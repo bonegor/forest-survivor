@@ -59,7 +59,9 @@ export const ELITE = {
   health: HARDER,
   late: null,
   xp: 1,
-  desc: `The night at full strength. Gold x${DIFF_GOLD.hard}.`,
+  // Each line says how it differs from the button before it, NORMAL, VETERAN, ELITE (FH-9 of the 22
+  // November 2026 review: Veteran's, written against Elite's, read as easier than Normal's).
+  desc: `The night at full strength: a bigger, faster horde that hits twice as hard and has over three times the health. Gold x${DIFF_GOLD.hard}.`,
 };
 
 // Veteran (Normal until 23 October 2026, the owner's: "the current normal difficulty will actually
@@ -92,7 +94,7 @@ export const VETERAN = {
   // "on normal, reduce the speed of monsters by 10%" (21 October 2026): every monster, bosses too,
   // walks 10% slower on Veteran (Enemy.update); the hero as before.
   foePace: 0.9,
-  desc: `Monsters have 70% less health and hit half as hard; fewer shoot or charge, more come late. Gold x${DIFF_GOLD.medium}.`,
+  desc: `Normal's monsters in a much bigger horde, and everyone moves faster. Gold x${DIFF_GOLD.medium}.`,
 };
 
 // Normal, the easiest, the owner's (23 October 2026): "there's going to be an easier difficulty
@@ -118,7 +120,7 @@ export const NORMAL = {
   pace: VETERAN.pace * 0.7,
   foePace: VETERAN.foePace * 0.9,
   xp: NORMAL_XP, // its horde's experience (above)
-  desc: `A steady stream with smaller swarms; everyone moves 30% slower, the monsters slower still. Gold x${DIFF_GOLD.easy}.`,
+  desc: `The gentlest night, with a small, slow horde. Gold x${DIFF_GOLD.easy}.`,
 };
 
 // By id, as a run report and the profile's wins keep it.

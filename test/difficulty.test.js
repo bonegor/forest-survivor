@@ -16,6 +16,7 @@ import { monsterHp, nightHpScale, hpScale } from '../public/js/data/waves.js';
 import { ENEMIES, CRYPT_LORD } from '../public/js/data/enemies.js';
 import { MAPS } from '../public/js/data/maps.js';
 import { mulberry32, fmtTime } from '../public/js/engine/util.js';
+import { wrapText } from '../public/js/engine/font.js';
 import { defaultProfile, metaBonuses, runReward, DIFF_GOLD, HERO_UNLOCK_TIME } from '../public/js/shared/profile.js';
 
 function game(o = {}, seed = 7) {
@@ -223,11 +224,28 @@ test('a Holy Relic leaves a crypt lord standing, the same share of it gone on Ve
 });
 
 test('the gold a difficulty pays is the profile\'s alone, and its card says so', () => {
-  for (const d of [VETERAN, ELITE]) {
+  for (const d of [NORMAL, VETERAN, ELITE]) {
     assert.equal(d.gold, undefined, `${d.name} keeps no gold of its own`);
     assert.ok(d.desc.endsWith(`Gold x${DIFF_GOLD[d.id]}.`), d.desc);
     const run = { mode: 's15', diff: d.id, victory: false, gold: 100 };
     assert.equal(runReward(run).collected, Math.round(100 * DIFF_GOLD[d.id]));
+  }
+});
+
+// FH-9 of the 22 November 2026 review: the trial screen shows the line of the difficulty in focus
+// under NORMAL, VETERAN, ELITE, and Veteran's, written against Elite ("70% less health, hit half as
+// hard"), read as easier than Normal's. Each says how it differs from the one before it, in the
+// three lines kept for it (ModeScreen.drawDifficulty: min(360, W - 28) - 8 wide), its gold last.
+test("each difficulty's line tells it against the one before it, and fits its three lines", () => {
+  assert.match(VETERAN.desc, /^Normal's monsters in a much bigger horde/);
+  assert.match(ELITE.desc, /^The night at full strength/, 'the Ranked note quotes it');
+  assert.match(ELITE.desc, /twice as hard/);
+  assert.equal(ELITE.hurt / VETERAN.hurt, 2, 'blows twice as hard');
+  assert.ok(ELITE.hp / VETERAN.hp > 3, 'over three times the health');
+  assert.ok(VETERAN.pace > NORMAL.pace && VETERAN.horde > NORMAL.horde, 'Veteran: bigger and faster than Normal');
+  assert.equal(VETERAN.hp, NORMAL.hp, "Normal's monsters");
+  for (const W of [240, 320, 427, 480]) {
+    for (const d of [NORMAL, VETERAN, ELITE]) assert.ok(wrapText(d.desc, Math.min(360, W - 28) - 8).length <= 3, `${W}: ${d.name}`);
   }
 });
 

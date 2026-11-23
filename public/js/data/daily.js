@@ -1,8 +1,9 @@
 // The Daily Night (G5 of the 21 November 2026 gameplay review; the owner's "one by one, work them"):
 // one Survival night a day, the same for everyone that day (by its date in UTC): its map, Veteran,
 // two oaths (data/oaths.js) and its run seed, which lays out its weather, an Abyss's lava or void
-// and its crypts (Game.seed). It is played with the hero last chosen, on a map open or not (a night
-// on a map the save hasn't opened marks no map: shared/profile.js sanitizeRun). The first attempt a
+// and its crypts (Game.seed). It is played with a hero chosen on its tab (the last one chosen
+// first), on a map open or not (a night on a map the save hasn't opened marks no map:
+// shared/profile.js sanitizeRun); the title shows the way in to it (dailyOpen). The first attempt a
 // day is the one that counts (recordDaily), kept with the settings with how many days in a row
 // have been played, and its result is a line to paste anywhere (dailyLine): no server needed.
 import { MAP_LADDER } from './maps.js';
@@ -10,6 +11,10 @@ import { OATH_IDS, OATH_OF, heatOf } from './oaths.js';
 
 // The day it is (UTC), as YYYY-MM-DD.
 export const dailyKey = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
+
+// Whether today's night is still unplayed: no first try kept for today with the settings (the
+// title's mark for it, ui/screens.js).
+export const dailyOpen = (settings, now = Date.now()) => settings?.daily?.key !== dailyKey(now);
 
 // A number for each day, and a run of them from it (FNV-1a, then a xorshift).
 function dice(key) {

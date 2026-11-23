@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { UI } from '../public/js/ui/ui.js';
 import { input } from '../public/js/engine/input.js';
-import { CodexScreen, ArmoryScreen, RecordsScreen, ModeScreen, OptionsScreen, menuEntries, upgradeEffect } from '../public/js/ui/screens.js';
+import { CodexScreen, ArmoryScreen, RecordsScreen, ModeScreen, OptionsScreen, menuEntries, upgradeEffect, armoryRowPrice, armoryStartRow } from '../public/js/ui/screens.js';
 import { codexSummary, evolutionRecipe } from '../public/js/ui/menu-copy.js';
 import { defaultProfile, openEverything, HERO_ORDER } from '../public/js/shared/profile.js';
 import { PROGRESS } from '../public/js/shared/progress.js';
@@ -65,6 +65,55 @@ test('Armory arrows follow the upgrade list and never jump diagonally at its edg
   press('ArrowUp');assert.equal(a.ui.focusId,'u_banish');
 });
 
+// MX-9, ME-3 and FH-6 of the 22 November 2026 review: the list showed no price and its three groups
+// no heading. Each row's price is the BUY button's (the first rank at its discount), none maxed,
+// shut or free; the headings are rows of the list, never in focus.
+test('the Armory list: a price on every row, the three headings scrolled with it', () => {
+  const p = { ...defaultProfile(), gold: 66 };
+  assert.deepEqual(armoryRowPrice(p, 'might'), { cost: 75, can: false });
+  assert.deepEqual(armoryRowPrice(p, 'magnet'), { cost: 50, can: true });
+  assert.equal(armoryRowPrice({ ...p, up: { echo: 1 } }, 'echo'), null, 'maxed');
+  assert.equal(armoryRowPrice(p, 'phoenix'), null, 'shut');
+  const a = app({ ...defaultProfile(), gold: 0 }), s = new ArmoryScreen();s.enter(a);draw(s,a);
+  // 480 x 270: a window of eight rows (176) over 23, the three headings among them.
+  a.ui.focusId = 'u_banish';draw(s,a);assert.equal(s.scroll, 23 * 22 - 176, 'the last row at the foot');
+  a.ui.focusId = 'u_armor';draw(s,a);assert.ok(s.scroll <= 7 * 22, 'SURVIVAL over its first upgrade');
+  a.ui.focusId = 'u_might';draw(s,a);assert.equal(s.scroll, 0, 'POWER over Might');
+  assert.ok(!a.ui.items.some((i) => /^u_(POWER|SURVIVAL|PREPARATION)/.test(i.id)), 'no heading in focus');
+  // Down from Echo, the last of POWER, goes on to Armor, past the heading.
+  a.ui.focusId = 'u_echo';draw(s,a);input.justDown.add('ArrowDown');draw(s,a);draw(s,a);assert.equal(a.ui.focusId, 'u_armor');
+  for (const [W, H] of [[480, 270], [293, 633], [640, 360]]) draw(s, a, W, H);
+});
+
+// Opened from the title, the Armory starts on Might while the gold buys it or buys nothing; else on
+// the cheapest rank it buys, BUY lit, rather than a greyed Might. A focus asked for still wins.
+test('the Armory opens on a rank the gold buys', () => {
+  for (const [gold, want] of [[0, 'might'], [49, 'might'], [66, 'magnet'], [100, 'might']]) {
+    const p = { ...defaultProfile(), gold };
+    assert.equal(armoryStartRow(p), want, `${gold} gold`);
+    const a = app(p), s = new ArmoryScreen();s.enter(a);draw(s,a);
+    assert.equal(s.selected, want);assert.equal(a.ui.focusId, 'u_' + want);
+  }
+  const s = new ArmoryScreen(), a = { ui: new UI() };s.enter(a, { focus: 'greed' });
+  assert.equal(s.selected, 'greed', 'the results\' focus, and no store read for it');
+});
+
+// ME-3: on a touch screen there is no hover to look first, so a tap on a row shows it and BUY buys.
+test('on a touch screen a tap on an Armory row selects it; BUY buys it', async () => {
+  const a = app({ ...defaultProfile(), gold: 500 });let calls = 0;
+  a.store.buy = async () => { calls++;return true; };
+  const s = new ArmoryScreen();s.enter(a);draw(s,a);
+  const was = input.device;input.device = 'touch';
+  try {
+    const row = a.ui.items.find((i) => i.id === 'u_haste');
+    Object.assign(input.mouse, { x: row.x + 30, y: row.y + 5, clicked: true });draw(s,a);await Promise.resolve();
+    assert.equal(calls, 0, 'the tap bought nothing');assert.equal(s.selected, 'haste');
+    const buy = a.ui.items.find((i) => i.id === 'buy_upgrade');
+    Object.assign(input.mouse, { x: buy.x + 10, y: buy.y + 5, clicked: true });draw(s,a);await Promise.resolve();
+    assert.equal(calls, 1, 'BUY bought one rank');
+  } finally { input.device = was;Object.assign(input.mouse, { x: -1, y: -1 }); }
+});
+
 test('low effects preset applies the existing controls together and can restore standard effects', () => {
   const a = app(), s = new OptionsScreen();
   Object.assign(a.settings, { music: 0.5, sfx: 0.75, shake: true, numbers: true, weather: true, softFlash: false, crt: true });
@@ -124,6 +173,36 @@ test('all ranked records remain accessible on short and narrow screens', () => {
     const a=app(),s=new RecordsScreen();s.enter(a);s.tab='ranked';draw(s,a,W,H);
     const rows=a.ui.items.filter(i=>i.id.startsWith('record_'));assert.equal(rows.length,HERO_ORDER.length);
     for(const r of rows) assert.ok(r.y>=54 && r.y+r.h<H-20);
+  }
+});
+
+// MX-11 of the 22 November 2026 review: the Records' tabs are a row of choices as the Codex's: the
+// keys moving along them show the tab they land on, Q and E step round them, a way into the row
+// from under it lands on the tab shown, and the pointer's hover changes nothing.
+test('the Records tabs follow the keys, step round with Q and E, and keep the tab on a way in from below', () => {
+  const a = app(), s = new RecordsScreen();s.enter(a);draw(s,a);
+  const press = (key) => { input.justDown.add(key);draw(s,a);draw(s,a); };
+  assert.equal(s.tab, 'overview');
+  press('ArrowRight');assert.deepEqual([a.ui.focusId, s.tab], ['records_heroes', 'heroes']);
+  press('KeyE');assert.deepEqual([a.ui.focusId, s.tab], ['records_ranked', 'ranked']);
+  press('ArrowDown');assert.ok(a.ui.focusId.startsWith('record_'), a.ui.focusId);
+  press('ArrowRight');assert.equal(s.tab, 'ranked', 'sideways off a record, the tab stays');
+  assert.ok(!a.ui.focusId.startsWith('records_') || a.ui.focusId === 'records_ranked', a.ui.focusId);
+  a.ui.focusId = 'record_' + HERO_ORDER[0];draw(s,a);
+  press('ArrowUp');assert.deepEqual([a.ui.focusId, s.tab], ['records_ranked', 'ranked'], 'back up onto the tab shown');
+  a.ui.focusId = 'records_overview';s.tab = 'overview';draw(s,a);
+  press('KeyQ');assert.deepEqual([a.ui.focusId, s.tab], ['records_history', 'history'], 'round from the first to the last');
+  const daily = a.ui.items.find((i) => i.id === 'records_daily');
+  Object.assign(input.mouse, { x: daily.x + 3, y: daily.y + 3, moved: true });draw(s,a);draw(s,a);
+  assert.deepEqual([a.ui.focusId, s.tab], ['records_daily', 'history'], 'the hover shows nothing new');
+  Object.assign(input.mouse, { x: -1, y: -1 });
+});
+
+// ME-12: OVERVIEW opens with the save's Journey and its seven parts, two to a row.
+test("the Records' OVERVIEW opens with the Journey, its parts under it, all in the panel", () => {
+  for (const [W, H] of [[480, 270], [427, 240], [293, 633]]) {
+    const a = app(), s = new RecordsScreen();s.enter(a);draw(s, a, W, H);
+    assert.ok(s.journey && s.journey.pct >= 0 && s.journey.parts.length === 7, `${W}x${H}`);
   }
 });
 
