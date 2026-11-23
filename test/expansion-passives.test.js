@@ -24,7 +24,8 @@ test('expansion relic milestones grant normal upgrade cards and bottom-row HUD i
   const locked = game(openFor(profile, 'knight'));
   assert.ok(!locked.upgradePool().some(c => RELICS.includes(c.id)));
 
-  const earned = applyRun(profile, { mode: 's15', diff: 'medium', hero: 'knight', time: 180, realTime: 180, level: 12, bosses: 2 }).profile;
+  // The War Drum at 3:00, the Pilgrim's Cord at level 12, the Bulwark Seal at 150,000 slain (counted as on Veteran).
+  const earned = applyRun({ ...profile, effort: 150000 }, { mode: 's15', diff: 'medium', hero: 'knight', time: 180, realTime: 180, level: 12 }).profile;
   const g = game(openFor(earned, 'knight'));
   for (const id of RELICS) {
     const card = g.upgradePool().find(c => c.id === id);

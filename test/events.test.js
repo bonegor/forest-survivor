@@ -180,23 +180,26 @@ test('a lock waits while a screen is about to open, and stays whole under one op
   }, { locks: [{ type: 'weapon', id: 'frost', need: 'time', at: 60, from: 0, after: 0, name: 'Frost Nova' }] }));
 
 // 28 October 2026: Ram's Horn is reached at 5:00, as the next hero is; his banner and sting come first,
-// and the lock's LOCK_GAP after, with its own sting.
-test("a lock reached with the next hero's unlock comes LOCK_GAP after his banner", () =>
-  game((g) => {
-    g.spawner.update = () => {};
-    const told = [], banner = g.banner.bind(g), hero = `${HEROES.archer.title} unlocked!`;
-    g.banner = (title, ...rest) => {
-      if (title === hero || title === "Ram's Horn") told.push(title);
-      return banner(title, ...rest);
-    };
-    g.setTime(5 * 60);
-    g.update(1 / 60);
-    assert.deepEqual(told, [hero], 'the next hero first, alone');
-    for (let f = 0; f < (LOCK_GAP - 0.5) * 60; f++) g.update(1 / 60);
-    assert.deepEqual(told, [hero], 'the lock not yet');
-    for (let f = 0; f < 2 * 60 && told.length < 2; f++) g.update(1 / 60);
-    assert.deepEqual(told, [hero, "Ram's Horn"]);
-  }, { unlocks: 'archer', locks: [{ type: 'relic', id: 'ramhorn', need: 'time', at: 5 * 60, from: 0, after: 0, name: "Ram's Horn" }] }));
+// and the lock's LOCK_GAP after, with its own sting. The Ranger comes at 3:00 (22 November 2026), as
+// the War Drum does, and the same holds.
+for (const [hero, unlocks, id, name, at] of [['knight', 'archer', 'wardrum', 'War Drum', 3 * 60], ['archer', 'mage', 'ramhorn', "Ram's Horn", 5 * 60]]) {
+  test(`a lock reached with the next hero's unlock comes LOCK_GAP after his banner (${name} at ${at / 60}:00)`, () =>
+    game((g) => {
+      g.spawner.update = () => {};
+      const told = [], banner = g.banner.bind(g), next = `${HEROES[unlocks].title} unlocked!`;
+      g.banner = (title, ...rest) => {
+        if (title === next || title === name) told.push(title);
+        return banner(title, ...rest);
+      };
+      g.setTime(at);
+      g.update(1 / 60);
+      assert.deepEqual(told, [next], 'the next hero first, alone');
+      for (let f = 0; f < (LOCK_GAP - 0.5) * 60; f++) g.update(1 / 60);
+      assert.deepEqual(told, [next], 'the lock not yet');
+      for (let f = 0; f < 2 * 60 && told.length < 2; f++) g.update(1 / 60);
+      assert.deepEqual(told, [next, name]);
+    }, { hero, unlocks, locks: [{ type: 'relic', id, need: 'time', at, from: 0, after: 0, name }] }));
+}
 
 // The review's C8(c) (28 October 2026): past 85% of the most kills a run has made, the HUD shows
 // that record, dim, beside the count, and NEW BEST once the banner has told it passed; never in the

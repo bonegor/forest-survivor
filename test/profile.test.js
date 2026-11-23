@@ -251,8 +251,11 @@ test('each ordinary hero recruits the next at the listed time, leaving Ea-nāṣ
     if (r.ok) p = r.profile;
     return r;
   };
-  assert.deepEqual(run('knight', P.HERO_UNLOCK_TIME - 1).reward.unlocks, [], '4:59 is not enough');
-  assert.deepEqual(P.nextGoal(p), { type: 'survive', hero: 'knight', unlocks: 'archer', minutes: 5 });
+  // The Ranger comes at 3:00, before the first boss (22 November 2026); the rest keep their times.
+  assert.equal(P.heroUnlockTime('archer'), 180);
+  assert.equal(P.heroUnlockTime('mage'), P.HERO_UNLOCK_TIME);
+  assert.deepEqual(run('knight', P.heroUnlockTime('archer') - 1).reward.unlocks, [], '2:59 is not enough');
+  assert.deepEqual(P.nextGoal(p), { type: 'survive', hero: 'knight', unlocks: 'archer', minutes: 3 });
   assert.equal(run('archer', 600).ok, false, 'a locked hero cannot play');
   for (const [i, h] of TIMED_HEROES.slice(0, -1).entries()) {
     const next = TIMED_HEROES[i + 1];
@@ -281,7 +284,11 @@ test('a save from before keeps its heroes, and a night won brings in the next he
   assert.deepEqual(p.heroes, ['knight', 'archer', 'mage']);
   assert.deepEqual(p.gear, { knight: { ring }, archer: { ring }, mage: { ring } }, 'every hero keeps a copy of the gear they shared');
   assert.notEqual(p.gear.knight.ring, p.gear.archer.ring, 'copies, not one item');
-  assert.deepEqual(P.sanitizeProfile({ heroes: ['knight'], ranked: { knight: 300 } }).heroes, ['knight', 'archer'], 'five minutes in Ranked count too');
+  assert.deepEqual(P.sanitizeProfile({ heroes: ['knight'], ranked: { knight: 180 } }).heroes, ['knight', 'archer'], 'her three minutes in Ranked count too');
+  assert.deepEqual(P.sanitizeProfile({ heroes: ['knight', 'archer'], ranked: { archer: 299 } }).heroes, ['knight', 'archer'], "the Sorcerer's are still five");
+  // A Knight's longest run of 3:00 or more brings the Ranger in on load (her bar would show full).
+  assert.deepEqual(P.sanitizeProfile({ heroes: ['knight'], bt: { knight: 180 } }).heroes, ['knight', 'archer'], 'three minutes with the Knight');
+  assert.deepEqual(P.sanitizeProfile({ heroes: ['knight'], bt: { knight: 179 } }).heroes, ['knight'], 'a second short');
   assert.deepEqual(P.sanitizeProfile({ heroes: ['knight', 'dragon'] }).heroes, ['knight']);
 });
 
@@ -300,7 +307,7 @@ test('the full ladder: nights survived, then the Dungeon hero by hero, then Rank
     if (r.ok) p = r.profile;
     return r;
   };
-  assert.deepEqual(P.nextGoal(p), { type: 'survive', hero: 'knight', unlocks: 'archer', minutes: 5 });
+  assert.deepEqual(P.nextGoal(p), { type: 'survive', hero: 'knight', unlocks: 'archer', minutes: 3 });
   assert.equal(P.canPlay(p, 'dungeon', 'knight'), false);
   assert.equal(P.canPlay(p, 'ranked', 'knight'), false);
   assert.equal(run({ mode: 'dungeon', diff: 'easy', hero: 'knight' }).ok, false, 'locked modes are refused');
