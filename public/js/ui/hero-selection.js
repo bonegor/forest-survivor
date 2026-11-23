@@ -8,12 +8,13 @@ import { WEAPONS } from '../data/weapons.js';
 import { PROGRESS } from '../shared/progress.js';
 import { MAP_LADDER } from '../data/maps.js';
 import { nextHeroUnlock, nextGoal, openFor, heroUnlockTime, transferUnlocked, transferQuote, gearRevision, TRANSFER_ACHIEVEMENT, identificationCost, MAX_STASH } from '../shared/profile.js';
-import { SLOTS, SLOT_NAMES, itemName, itemLines, itemPrice, RARITIES, itemIdentified, canEquipItem, sameItem } from '../shared/items.js';
+import { SLOTS, SLOT_NAMES, itemName, itemLines, itemPrice, RARITIES, itemIdentified, canEquipItem, sameItem, itemIcon, powerWorn } from '../shared/items.js';
 import { panel, button, dim, drawText, wrapText, textWidth, textCanvas } from './ui.js';
 import { heroCrop, mix } from './scenes.js';
 import { goalText, featStars } from './ladder.js';
 import { flank } from './skin.js';
 import { MenuDialog } from './menu-dialog.js';
+import { drawGearDoll, gearDollFits, DOLL_FOOT } from './gear-doll.js';
 import { IDENTIFICATION_RULE } from './menu-copy.js';
 import { gearPreview } from './gear-preview.js';
 import { HeroShowcase, heroMenuScale } from './hero-showcase.js';
@@ -140,8 +141,10 @@ export class HeroScreen {
       const hint = input.device === 'pad' ? `${padKey('A')}: ATTACK` : input.device === 'touch' ? 'TAP TO ATTACK' : ui.focusSource === 'pointer' ? 'CLICK TO ATTACK' : 'ENTER: ATTACK';
       drawText(ctx, hint, stage.x + stage.w / 2, stage.y + stage.h - 10, { align: 'center', color: '#fee761' });
     }
-    this.identity(ctx, h, L.header, locked);
+    const doll = gearDollFits(L);
+    this.identity(ctx, h, L.header, locked, doll ? DOLL_FOOT : 0);
     this.details(ctx, ui, L.info, h, locked, dt);
+    if (doll) drawGearDoll(ctx, ui, this, L, id, locked);
 
     if (button(ctx, ui, 'back', L.x, H - 21, 44, 15, 'BACK', { fallback: true })) app.go('title');
     if (button(ctx, ui, 'equipment', L.x + 50, H - 21, 48, 15, 'GEAR', { disabled: locked })) this.equipment(id);
@@ -279,13 +282,14 @@ export class HeroScreen {
     }
   }
 
-  identity(ctx, h, box, locked) {
+  // foot: the header's bottom rows kept for the gear row (gear-doll.js).
+  identity(ctx, h, box, locked, foot = 0) {
     const { x, y, w, h: height } = box;
     panel(ctx, x, y, w, height, { rivets: false, fill: '#1c1923', trim: ['#59505b', '#262b44'] });
     const earned = locked ? [] : featStars(this.app.store.profile, h.id).filter(s => s[2]);
     const title = h.title.toUpperCase();
     const wrapStars = earned.length && textWidth(title) + earned.length * 7 + 20 > w;
-    const top = y + Math.floor((height - (wrapStars ? 36 : 29)) / 2);
+    const top = y + Math.floor((height - foot - (wrapStars ? 36 : 29)) / 2);
     drawText(ctx, fit(h.name, w - 16, 'heading'), x + 8, top, { font: 'heading', color: ['#fff6c2', '#fee761', '#feae34'] });
     drawText(ctx, fit(title, w - 16), x + 8, top + 17, { color: locked ? '#c28569' : '#c0cbdc' });
     const starsX = wrapStars ? x + 8 : x + w - 6 - earned.length * 7;
@@ -372,11 +376,17 @@ export class HeroScreen {
   equipment(id) {
     const profile = this.app.store.profile, gear = profile.gear[id] || {};
     const lines = [{ text: `${HEROES[id].title}'s equipment · kept between runs`, color: '#fee761' }];
-    for (const slot of SLOTS) {
-      const it = gear[slot];
-      lines.push({ text: it ? itemName(it) : `${SLOT_NAMES[slot]} · empty`, color: it ? RARITIES[it.rarity].color : '#8b9bb4' });
-      if (it) lines.push(...itemLines(it));
-    }
+    // The eight slots as cells, each worn item's lines shown while it has the focus (MX-8). An empty
+    // one opens the inventory on a stored item that fits it, if one does.
+    const fits = slot => profile.stash.findIndex(s => s.slot === slot && canEquipItem(s, id));
+    const cells = SLOTS.map(slot => {
+      const it = gear[slot], count = profile.stash.filter(s => s.slot === slot && canEquipItem(s, id)).length;
+      if (!it) return { id: slot, icon: 'g_' + slot, color: '#3a4466', dim: true, disabled: !count, lines: [{ text: `${SLOT_NAMES[slot]} · empty`, color: '#8b9bb4' },
+        ...(count ? [{ text: `${count} stored ${count === 1 ? 'item fits' : 'items fit'} here`, color: '#fee761' }] : [])] };
+      const color = RARITIES[it.rarity].color;
+      return { id: slot, icon: itemIcon(it), color, mark: itemIdentified(it) ? '' : '?', dim: !canEquipItem(it, id),
+        lines: [{ text: itemName(it), color }, ...itemLines(it), ...(canEquipItem(it, id) ? [] : ['This weapon belongs to another fighting style.'])] };
+    });
     const unlocked = transferUnlocked(profile);
     lines.splice(1, 0, unlocked
       ? 'Quartermaster earned. Hand worn gear straight to a recruit with a free slot. It costs nothing.'
@@ -384,36 +394,45 @@ export class HeroScreen {
     lines.splice(1, 0, `${profile.gold} gold · Next identification: ${identificationCost(profile)} gold`, IDENTIFICATION_RULE, `Inventory: ${profile.stash.length}/${MAX_STASH}. Replaced equipment is stored here.`);
     const actions = [
       { id: 'inventory', label: 'INVENTORY / STASH' },
-      { id: 'inspect', label: 'MANAGE WORN GEAR', disabled: !Object.keys(gear).length },
       { id: 'transfer', label: 'TRANSFER GEAR', disabled: !unlocked || !Object.keys(gear).length },
     ];
+    // The focus starts on the slot last looked at, else the first worn one, else the inventory.
+    const focus = gear[this.gearAt] ? this.gearAt : SLOTS.find(slot => gear[slot]) || 'inventory';
     this.gearDialog('Equipment', lines, actions, action => {
       if (action === 'transfer') this.transferSlots(id);
       else if (action === 'inventory') this.inventory(id);
-      else if (action === 'inspect') this.inventory(id, 'gear');
-    });
+      else if (action === 'close') this.app.ui.focus('equipment');
+      else if (gear[action]) this.inspectOwned(id, 'gear', { item: gear[action], slot: action }, 0);
+      else if (fits(action) >= 0) {
+        this.gearAt = fits(action);
+        this.inventory(id);
+      }
+    }, { cells, cols: 8, focus });
   }
 
-  inventory(hero, source = 'stash', page = 0) {
-    const profile = this.app.store.profile, gear = profile.gear[hero] || {};
-    const items = source === 'stash' ? profile.stash.map((item, index) => ({ item, index })) : SLOTS.filter(slot => gear[slot]).map(slot => ({ item: gear[slot], slot }));
-    const pages = Math.max(1, Math.ceil(items.length / 3));
-    page = Math.min(page, pages - 1);
-    const shown = items.slice(page * 3, page * 3 + 3);
+  // The shared inventory as a bag of twelve cells (MX-8), every stored item at once.
+  inventory(hero, source = 'stash') {
+    if (source === 'gear') return this.equipment(hero);
+    const profile = this.app.store.profile, items = profile.stash.map((item, index) => ({ item, index }));
     const lines = [`${HEROES[hero].title} · ${profile.gold} gold`, `Next identification: ${identificationCost(profile)} gold`, IDENTIFICATION_RULE];
     if (!items.length) lines.push('No items stored yet. Choose STASH after a run to keep a find.');
-    shown.forEach(({ item }) => lines.push({ text: `${SLOT_NAMES[item.slot]} · ${itemName(item)}`, color: RARITIES[item.rarity].color }));
-    const actions = shown.map((entry, i) => ({ id: String(i), label: `${SLOT_NAMES[entry.item.slot].toUpperCase()} · INSPECT`, color: RARITIES[entry.item.rarity].color }));
-    if (pages > 1) actions.push({ id: 'page', label: `NEXT ITEMS · ${page + 1}/${pages}` });
-    this.gearDialog(source === 'stash' ? `Inventory ${items.length}/${MAX_STASH}` : 'Worn equipment', lines, actions, action => {
-      if (action === 'page') this.inventory(hero, source, (page + 1) % pages);
-      else if (action === 'close') this.equipment(hero);
-      else if (shown[Number(action)]) this.inspectOwned(hero, source, shown[Number(action)], page);
+    const cells = Array.from({ length: MAX_STASH }, (_, index) => {
+      const item = profile.stash[index];
+      if (!item) return { id: 'e' + index, inert: true };
+      const color = RARITIES[item.rarity].color, fits = canEquipItem(item, hero);
+      return { id: String(index), icon: itemIcon(item), color, mark: itemIdentified(item) ? '' : '?', dim: !fits,
+        lines: [{ text: `${SLOT_NAMES[item.slot]} · ${itemName(item)}`, color }, ...itemLines(item), ...(fits ? [] : ['This weapon belongs to another fighting style.'])] };
     });
+    const focus = Number.isInteger(this.gearAt) && profile.stash[this.gearAt] ? String(this.gearAt) : items.length ? '0' : 'close';
+    this.gearDialog(`Inventory ${items.length}/${MAX_STASH}`, lines, [], action => {
+      if (action === 'close') this.equipment(hero);
+      else if (items[Number(action)]) this.inspectOwned(hero, 'stash', items[Number(action)], 0);
+    }, { cells, cols: 6, focus });
   }
 
   inspectOwned(hero, source, entry, page, { revealed = false, error } = {}) {
     const profile = this.app.store.profile, { item } = entry, cost = identificationCost(profile);
+    this.gearAt = entry.index ?? entry.slot;
     const accent = item.power || item.grant ? '#fee761' : '#63b8ff';
     const ordinary = Object.keys(item.base || {}).length + Number(!!item.weaponType);
     const effects = itemLines(item).map((text, i) => revealed && i >= ordinary ? { text, color: accent } : text);
@@ -428,6 +447,11 @@ export class HeroScreen {
       { id: 'compare', label: 'NEXT RUN STATS' },
     ];
     const decision = { hero, source, index: entry.index, slot: entry.slot, expected: item, expectedGearRev: gearRevision(profile, hero), expectedCost: cost };
+    // The focus starts on what costs nothing and undoes as easily: a stored item's EQUIP, a worn one's
+    // NEXT RUN STATS. Never on IDENTIFY or SELL, and on BACK just after a reveal or an error, so a
+    // fast second Enter does nothing.
+    const wearable = canEquipItem(item, hero) && !(itemIdentified(item) && powerWorn(profile.gear[hero], item.power, item.slot));
+    const focus = revealed || error ? undefined : source === 'stash' ? (wearable ? 'equip' : undefined) : 'compare';
     this.gearDialog(revealed ? 'Magic revealed' : 'Inspect item', lines, actions, async action => {
       if (action === 'close') return this.inventory(hero, source, page);
       const { store } = this.app;
@@ -454,18 +478,19 @@ export class HeroScreen {
         sfx(action === 'sell' ? 'coin' : 'pick');
         this.inventory(hero, source, page);
       } else this.gearDialog('Inventory unchanged', [result.error], [], () => this.inventory(hero, source, page));
-    });
+    }, { focus });
     if (revealed) this.app.ui.lock(0);
   }
 
-  gearDialog(title, lines, actions, handle) {
-    this.dialog = new MenuDialog(title, lines, actions);
+  // opts: MenuDialog's, and focus: the action or cell the dialog opens on (BACK if none).
+  gearDialog(title, lines, actions, handle, opts = {}) {
+    this.dialog = new MenuDialog(title, lines, actions, opts);
     this.dialogAction = handle;
-    this.app.ui.focus('detail_close');
+    this.app.ui.focus('detail_' + (opts.focus ?? 'close'));
     this.app.ui.lock(0.2);
   }
 
-  transferSlots(from, page = 0) {
+  transferSlots(from, page = 0, paged = false) {
     const gear = this.app.store.profile.gear[from] || {};
     const slots = SLOTS.filter(slot => gear[slot]);
     if (!slots.length) return this.equipment(from);
@@ -479,13 +504,13 @@ export class HeroScreen {
     });
     if (pages > 1) actions.push({ id: 'page', label: `NEXT ITEMS · ${page + 1}/${pages}` });
     this.gearDialog('Transfer gear', lines, actions, action => {
-      if (action === 'page') this.transferSlots(from, (page + 1) % pages);
+      if (action === 'page') this.transferSlots(from, (page + 1) % pages, true);
       else if (action === 'close') this.equipment(from);
       else this.transferRecipients(from, action);
-    });
+    }, { compact: true, focus: paged ? 'page' : actions.find(a => !a.disabled)?.id });
   }
 
-  transferRecipients(from, slot, page = 0) {
+  transferRecipients(from, slot, page = 0, paged = false) {
     const p = this.app.store.profile, it = p.gear[from]?.[slot];
     if (!it) return this.equipment(from);
     const heroes = HERO_ORDER.filter(id => id !== from && p.heroes.includes(id));
@@ -499,10 +524,10 @@ export class HeroScreen {
     });
     if (pages > 1) actions.push({ id: 'page', label: `NEXT RECIPIENTS · ${page + 1}/${pages}` });
     this.gearDialog('Choose a recipient', lines, actions, action => {
-      if (action === 'page') this.transferRecipients(from, slot, (page + 1) % pages);
+      if (action === 'page') this.transferRecipients(from, slot, (page + 1) % pages, true);
       else if (action === 'close') this.transferSlots(from);
       else this.confirmTransfer(from, action, slot);
-    });
+    }, { compact: true, focus: paged ? 'page' : actions.find(a => !a.disabled)?.id });
   }
 
   confirmTransfer(from, to, slot) {

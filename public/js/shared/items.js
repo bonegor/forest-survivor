@@ -275,6 +275,31 @@ export function itemLines(it) {
   return out;
 }
 
+// What an item adds per stat while worn, in roll units: its base, plus its enchantments once identified.
+export function itemStats(it) {
+  const out = { ...(it?.base || {}) };
+  if (it && itemIdentified(it)) for (const [id, v] of Object.entries(it.stats || {})) out[id] = (out[id] || 0) + v;
+  return out;
+}
+
+// One entry per itemLines(it) line, in the same order: { id, delta } for a stat line, delta being this
+// item's total in that stat less `other`'s (roll units; bigger is always better, cooldowns too), and
+// null for a line that is no stat (weapon class, dormant magic, power, rank grant).
+export function itemDeltas(it, other = null) {
+  const mine = itemStats(it), theirs = itemStats(other);
+  const row = id => ({ id, delta: mine[id] - (theirs[id] || 0) });
+  const out = Object.keys(it.base || {}).map(row);
+  if (it.weaponType) out.push(null);
+  if (!itemIdentified(it)) {
+    out.push(null);
+    return out;
+  }
+  out.push(...Object.keys(it.stats).map(row));
+  if (it.power) out.push(null);
+  if (it.grant) out.push(null);
+  return out;
+}
+
 // What a set of worn items adds to the hero, in the hero's own units: fractions
 // for percentages, points of armor, health per second.
 export const BONUS_KEYS = [...Object.keys(STATS), 'amount', 'critMult', 'revival'];

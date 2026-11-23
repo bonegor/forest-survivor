@@ -3,7 +3,8 @@ import { sfx } from '../engine/audio.js';
 import { SPR } from '../engine/sprites.js';
 import { clamp, ease } from '../engine/util.js';
 import { HEROES } from '../data/heroes.js';
-import { RARITIES, SLOTS, SLOT_NAMES, itemName, itemLines, itemPrice, powerWorn, itemIdentified, canEquipItem, itemIcon } from '../shared/items.js';
+import { RARITIES, SLOTS, SLOT_NAMES, itemName, itemLines, itemPrice, powerWorn, itemIdentified, canEquipItem, itemIcon, itemDeltas, itemStats } from '../shared/items.js';
+import { glow, glint } from '../game/fxsprites.js';
 import { gearRevision, identificationCost, MAX_STASH } from '../shared/profile.js';
 import { MAX_CLAIMS, unpackSpoils } from '../shared/spoils.js';
 import { MenuDialog } from './menu-dialog.js';
@@ -25,6 +26,51 @@ const LAND = 0.14, GLINT = 0.2;
 const WASH = 0.6, WASH_SOFT = 0.2;
 // How much of the kick is left, landedFor s after the reel landed: 1 as it lands, down to 0.
 export const reelKick = (landedFor) => (landedFor >= 0 && landedFor < LAND ? 1 - landedFor / LAND : 0);
+
+// Identifying a find (the review of 22 November 2026, CB-13 and DF-4): the lines it brings out land one
+// by one, REVEAL_STEP apart, each a note up the scale (REVEAL_PITCH); a Legendary's power and skill
+// rank wait REVEAL_HOLD more and land last, the power with its slam. A line flashes white for
+// REVEAL_FLASH as it lands, and a gold halo round the card fades over REVEAL_GLOW from the power's
+// landing. Nothing waits on it: every button stays live, and any press shows the rest at once.
+const REVEAL_STEP = 0.18, REVEAL_HOLD = 0.35, REVEAL_FLASH = 0.12, REVEAL_GLOW = 1;
+const REVEAL_PITCH = [1, 1.122, 1.26, 1.498, 1.682];
+// When hidden line j (0-based) of `hidden` lands, the last `special` of them a power and a rank.
+export const revealAt = (j, hidden, special) => j * REVEAL_STEP + (j >= hidden - special ? REVEAL_HOLD : 0);
+// How many of them have landed t seconds after the identification (all of them when none is running).
+export function revealLanded(t, hidden, special) {
+  if (t == null) return hidden;
+  let n = 0;
+  while (n < hidden && revealAt(n, hidden, special) <= t) n++;
+  return n;
+}
+// An item's lines as identification splits them: `ordinary` ones shown all along (its base bonus,
+// its weapon class), then `hidden` ones it brings out, the last `special` of them power and rank.
+function revealShape(item) {
+  const ordinary = Object.keys(item.base || {}).length + Number(!!item.weaponType);
+  return { ordinary, hidden: itemLines(item).length - ordinary, special: Number(!!item.power) + Number(!!item.grant) };
+}
+// Any key, click, tap, turn of the wheel or pad button this frame.
+function anyPress() {
+  const pad = input.pad;
+  if (input.justDown.size || input.virtual.size || input.mouse.clicked || input.mouse.wheel || pad.nav) return true;
+  for (let i = 0; i < pad.buttons.length; i++) if (pad.buttons[i] && !pad.prev[i]) return true;
+  return false;
+}
+
+// Which way each line of a find's card and of the worn item's moves if the find is equipped (the
+// review of 22 November 2026, DF-5): 1 up, -1 down, 0 no mark, one entry per itemLines line. The
+// find: up where it beats what is worn (an empty slot counts as nothing), down where it falls short.
+// The worn item: down on a stat the find lacks altogether, lost on equipping. An unidentified find
+// only promises gains, since its hidden magic may make up a loss; a weapon of the other fighting
+// style marks nothing, as none of it would work.
+export function claimMarks(item, worn, hero) {
+  if (!canEquipItem(item, hero)) return { fresh: [], old: [] };
+  const other = worn && canEquipItem(worn, hero) ? worn : null, known = itemIdentified(item), has = itemStats(item);
+  return {
+    fresh: itemDeltas(item, other).map(r => !r ? 0 : r.delta > 0 ? 1 : r.delta < 0 && known ? -1 : 0),
+    old: other && known ? itemDeltas(other, item).map(r => r && !(r.id in has) ? -1 : 0) : [],
+  };
+}
 
 export function reelProgress(t, start, end) {
   return clamp((t - start) / (end - start), 0, 1);
@@ -180,6 +226,10 @@ export class SpoilsReveal {
     this.claimError = null;
     this.claimReady = false;
     this.revealedMagic = false;
+    // An identification's lines landing (revealLanded): seconds since it, null when none is running;
+    // and how many of them have rung.
+    this.revealT = null;
+    this.revealHeard = 0;
     this.detailScroll = {};
     this.app.ui.lock(0.2);
   }
@@ -356,6 +406,14 @@ export class SpoilsReveal {
       return;
     }
     const { item } = this.claims[claim];
+    const shape = this.revealT != null ? revealShape(item) : null;
+    const revealEnd = shape ? revealAt(shape.hidden - 1, shape.hidden, shape.special) : 0;
+    if (shape) {
+      // Paused while NEXT RUN STATS is open (above). Any press after the identifying one shows the
+      // rest at once, and still does what it was aimed at.
+      if (this.revealT > 0 && anyPress()) this.revealT = Math.max(this.revealT, revealEnd);
+      else this.revealT += dt;
+    }
     const rarity = RARITIES[item.rarity], center = Math.round(W / 2), gear = app.store.profile.gear[receipt.hero] || {};
     const worn = gear[item.slot], duplicate = itemIdentified(item) && powerWorn(gear, item.power, item.slot);
     const compatible = canEquipItem(item, receipt.hero), cost = identificationCost(app.store.profile);
@@ -371,11 +429,19 @@ export class SpoilsReveal {
     const cardW = Math.min(150, Math.floor((W - 24) / 2)), cardH = Math.min(134, H - titleH - 124);
     const start = Math.max(5, Math.round((H - titleH - cardH - 112) / 2));
     ctx.drawImage(title, Math.round(center - title.width * scale / 2), start, Math.round(title.width * scale), titleH);
+    // The find at a whole 2x (its 16-pixel art in the 32 rows between the count and the cards), an
+    // enchanted or rarer one breathing a glow of its colour behind it and the count.
+    const icon = (SPR[itemIcon(item)] ?? SPR.i_greed).frames[0].c, soft = app.settings?.softFlash === true;
+    const iconScale = Math.max(1, Math.min(2, Math.floor(32 / Math.max(icon.width, icon.height))));
+    const iconW = icon.width * iconScale, iconH = icon.height * iconScale;
+    const iconCx = center, iconCy = start + titleH + 29;
+    if (item.rarity >= 2) {
+      ctx.globalAlpha = soft ? 0.45 : 0.45 + 0.15 * Math.sin(ui.t * 2.2);
+      ctx.drawImage(glow(rarity.color, 64), iconCx - 30, iconCy - 30, 60, 60);
+      ctx.globalAlpha = 1;
+    }
     drawText(ctx, `${claim + 1} OF ${this.claims.length} · ${app.store.profile.gold} GOLD`, center, start + titleH + 5, { align: 'center', color: '#c0cbdc' });
-    const icon = (SPR[itemIcon(item)] ?? SPR.i_greed).frames[0].c;
-    const iconScale = Math.min(2, 24 / Math.max(icon.width, icon.height));
-    const iconW = Math.round(icon.width * iconScale), iconH = Math.round(icon.height * iconScale);
-    ctx.drawImage(icon, center - Math.floor(iconW / 2), start + titleH + 17, iconW, iconH);
+    ctx.drawImage(icon, iconCx - Math.floor(iconW / 2), iconCy - Math.floor(iconH / 2), iconW, iconH);
     const top = start + titleH + 45, left = center - cardW - 3, right = center + 3;
     ui.begin(dt);
     const compareW = Math.min(94, center - 25);
@@ -388,8 +454,11 @@ export class SpoilsReveal {
     if (button(ctx, ui, 'claim_compare', center + 18, top - 24, compareW, 15, W < 220 ? 'COMPARE' : 'NEXT RUN STATS', { disabled: this.saving })) {
       this.showClaimDialog(`Next run · ${HEROES[receipt.hero].title}`, gearPreview(app.store.profile, receipt.hero, item), [], () => this.closeClaimDialog('claim_compare'));
     }
-    this.claimCard(ctx, left, top, cardW, cardH, this.revealedMagic ? 'MAGIC REVEALED' : 'NEW ' + rarity.name.toUpperCase(), item, 'new');
-    this.claimCard(ctx, right, top, cardW, cardH, `WORN ${SLOT_NAMES[item.slot].toUpperCase()}`, worn, 'worn');
+    const marks = claimMarks(item, worn, receipt.hero);
+    this.claimCard(ctx, left, top, cardW, cardH, this.revealedMagic ? 'MAGIC REVEALED' : 'NEW ' + rarity.name.toUpperCase(), item, 'new', marks.fresh);
+    // What the worn item would lose shows once every revealed line has landed (its lines laid out for
+    // the arrows all along, so they do not re-wrap when the arrows come).
+    this.claimCard(ctx, right, top, cardW, cardH, `WORN ${SLOT_NAMES[item.slot].toUpperCase()}`, worn, 'worn', marks.old, !!shape && this.revealHeard < shape.hidden);
     const foot = top + cardH + 14;
     const message = this.claimError || (!compatible ? 'This weapon belongs to another fighting style' : duplicate ? 'That legendary power is already equipped' : full ? 'Manage inventory to make room for gear' : worn ? 'Replaced equipment goes to your inventory' : !itemIdentified(item) ? 'Equip now for base bonuses; identify to reveal magic' : '');
     if (message) {
@@ -405,6 +474,16 @@ export class SpoilsReveal {
     }
     if (!itemIdentified(item)) drawText(ctx, IDENTIFICATION_RULE, center, foot + 40, { align: 'center', color: '#c0cbdc' });
     ui.end();
+    if (shape?.special && this.revealT != null && !soft) {
+      // The power landing: eight glints thrown out round the find, over the buttons.
+      const u = (this.revealT - revealAt(shape.hidden - shape.special, shape.hidden, shape.special)) / 0.5;
+      if (u >= 0 && u < 1) for (let k = 0; k < 8; k++) {
+        const a = k * Math.PI / 4 + u * 0.6, r = 10 + 14 * u;
+        glint(ctx, iconCx + Math.cos(a) * r, iconCy + Math.sin(a) * r, 1 + 3 * (1 - u), 1, k % 2 ? '#ffffff' : '#fee761');
+      }
+    }
+    // Every line landed and rung, the halo faded: the card rests as identified magic always shows.
+    if (shape && this.revealT != null && this.revealHeard >= shape.hidden && this.revealT >= revealEnd + REVEAL_GLOW) this.revealT = null;
   }
 
   showClaimDialog(title, lines, actions, handle) {
@@ -462,21 +541,50 @@ export class SpoilsReveal {
     });
   }
 
-  claimCard(ctx, x, y, w, h, heading, item, key) {
+  // marks: claimMarks's arrows, one per itemLines line, drawn left of the line; hold: room kept for
+  // them, none drawn yet.
+  claimCard(ctx, x, y, w, h, heading, item, key, marks = [], hold = false) {
     const color = item ? RARITIES[item.rarity].color : '#8b9bb4';
     const revealed = key === 'new' && this.revealedMagic;
     const accent = item?.power || item?.grant ? '#fee761' : '#63b8ff';
-    panel(ctx, x, y, w, h, { fill: '#171421', trim: [revealed ? accent : color, '#302238'], rivets: false });
+    // An identification still landing its lines (revealLanded), on the find's card only.
+    const t = revealed && item && this.revealT != null ? this.revealT : null, soft = this.app.settings?.softFlash === true;
+    const shape = t != null ? revealShape(item) : null;
+    const powerAge = shape?.special ? t - revealAt(shape.hidden - shape.special, shape.hidden, shape.special) : -1;
+    if (powerAge >= 0 && powerAge < REVEAL_GLOW) {
+      // The power landing: a gold halo round the card, four rims each fainter outward, fading.
+      const a = 0.9 * (1 - powerAge / REVEAL_GLOW);
+      ctx.save();
+      ctx.fillStyle = '#fee761';
+      for (let ring = 1; ring <= 4; ring++) {
+        const rx = x - ring, ry = y - ring, rw = w + ring * 2, rh = h + ring * 2;
+        ctx.globalAlpha = a * (1 - ring / 5);
+        ctx.fillRect(rx, ry, rw, 1);
+        ctx.fillRect(rx, ry + rh - 1, rw, 1);
+        ctx.fillRect(rx, ry + 1, 1, rh - 2);
+        ctx.fillRect(rx + rw - 1, ry + 1, 1, rh - 2);
+      }
+      ctx.restore();
+    }
+    const trim = powerAge >= 0 && powerAge < REVEAL_FLASH && !soft ? '#ffffff' : revealed ? accent : color;
+    panel(ctx, x, y, w, h, { fill: '#171421', trim: [trim, '#302238'], rivets: false });
     drawText(ctx, heading, x + w / 2, y + 5, { align: 'center', color: revealed ? accent : '#c28569' });
     const lines = item ? wrapText(itemName(item), w - 10) : ['Empty slot'];
-    lines.forEach((line, i) => drawText(ctx, line, x + w / 2, y + 16 + i * 9, { align: 'center', color }));
+    const nameColor = t != null && t < 0.2 && !soft ? '#ffffff' : color;
+    lines.forEach((line, i) => drawText(ctx, line, x + w / 2, y + 16 + i * 9, { align: 'center', color: nameColor }));
     if (!item) return;
     const dy = 19 + lines.length * 9, rows = Math.max(1, Math.floor((h - 6 - dy) / 8));
     const effects = itemLines(item), ordinary = Object.keys(item.base || {}).length + Number(!!item.weaponType);
-    const wrapEffects = width => effects.flatMap((line, i) => wrapText(line, width).map(text => ({ text, color: revealed && i >= ordinary ? accent : '#c0cbdc' })));
-    let details = wrapEffects(w - 10);
+    // Laid out from every line, landed or not, so nothing re-wraps or jumps as they land; an arrow
+    // takes 16 pixels off every line's width.
+    const pad = marks.some(Boolean) ? 16 : 0;
+    const wrapEffects = width => effects.flatMap((line, i) => wrapText(line, width).map((text, k) =>
+      ({ text, i, first: k === 0, mark: k ? 0 : marks[i] || 0, color: revealed && i >= ordinary ? accent : '#c0cbdc' })));
+    let details = wrapEffects(w - 10 - pad);
     const overflow = details.length > rows;
-    if (overflow) details = wrapEffects(w - 29);
+    if (overflow) details = wrapEffects(w - 29 - pad);
+    const hidden = effects.length - ordinary, special = shape?.special ?? 0;
+    const landed = t != null ? revealLanded(t, hidden, special) : hidden, newly = t != null && landed > this.revealHeard;
     const most = Math.max(0, details.length - rows), mouse = input.mouse;
     this.detailScroll ??= {};
     let scroll = this.detailScroll[key] || 0;
@@ -486,9 +594,38 @@ export class SpoilsReveal {
       if (button(ctx, ui, `claim_${key}_up`, x + w - 20, y + dy, 15, 12, '↑', { disabled: scroll <= 0 })) scroll -= 2;
       if (button(ctx, ui, `claim_${key}_down`, x + w - 20, y + h - 18, 15, 12, '↓', { disabled: scroll >= most })) scroll += 2;
     }
+    if (newly) {
+      // A line landing below the card's window brings it into view (on a small screen, a Legendary's
+      // power and rank); in between, the scroll stays the player's.
+      let last = 0;
+      for (let r = 0; r < details.length; r++) if (details[r].i === ordinary + landed - 1) last = r;
+      scroll = Math.max(scroll, last - rows + 1);
+      // One cue a frame however many lines landed in it (a long frame, a skip): the power's slam if
+      // it is among them, else the newest line's note up the scale, the rank's an octave up.
+      const from = this.revealHeard, newest = landed - 1, power = hidden - special;
+      this.revealHeard = landed;
+      if (special && from <= power && newest >= power) sfx('legendary');
+      else sfx('reveal', { pitch: special && newest >= power ? 2 : REVEAL_PITCH[Math.min(REVEAL_PITCH.length - 1, newest)] });
+    }
     scroll = this.detailScroll[key] = clamp(scroll, 0, most);
-    details.slice(scroll, scroll + rows).forEach(({ text, color }, i) => {
-      drawText(ctx, text, x + (w - (overflow ? 18 : 0)) / 2, y + dy + i * 8, { align: 'center', color });
+    const cx = x + (w - (overflow ? 18 : 0)) / 2;
+    details.slice(scroll, scroll + rows).forEach(({ text, color, i, first, mark }, r) => {
+      const rowY = y + dy + r * 8, j = i - ordinary;
+      if (j >= landed) {
+        if (first) drawText(ctx, '? ? ?', cx, rowY, { align: 'center', color: '#5a6988' });
+        return;
+      }
+      const fresh = t != null && j >= 0 && t - revealAt(j, hidden, special) < REVEAL_FLASH;
+      if (fresh) {
+        ctx.save();
+        ctx.globalAlpha = 0.2;
+        ctx.fillStyle = accent;
+        ctx.fillRect(x + 4, rowY - 1, w - 8 - (overflow ? 18 : 0), 8);
+        ctx.restore();
+      }
+      const tw = drawText(ctx, text, cx, rowY, { align: 'center', color: fresh && !soft ? '#ffffff' : color });
+      // Shape and colour both, for colour-blind eyes.
+      if (mark && !hold) drawText(ctx, mark > 0 ? '↑' : '↓', Math.round(cx - tw / 2) - 8, rowY, { color: mark > 0 ? '#63c74d' : '#e43b44' });
     });
   }
 
@@ -509,7 +646,10 @@ export class SpoilsReveal {
         this.claimError = null;
         this.detailScroll.new = 0;
         this.revealedMagic = true;
-        sfx(identified.item.power || identified.item.grant ? 'legendary' : 'reveal');
+        // Its lines land one by one from here, each with its cue (claimCard).
+        this.revealHeard = 0;
+        if (revealShape(identified.item).hidden > 0) this.revealT = 0;
+        else sfx(identified.item.power || identified.item.grant ? 'legendary' : 'reveal');
       } else {
         if (r.ok) sfx(action === 'sell' ? 'coin' : 'pick');
         this.loadClaims(receipt);
