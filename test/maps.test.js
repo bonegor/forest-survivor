@@ -62,7 +62,7 @@ const BLASTS = new Set([...between(source('../public/js/game/effects.js'), 'cons
 // where a boss fighting with it has none of his own (def.bolt, def.summon, def.lines).
 const KIT_BOLT = { boneking: 'bone', butcher: null, lich: 'skullbolt', demonlord: 'firebolt' };
 const KIT_SUMMON = { boneking: 'skeleton', butcher: null, lich: 'ghost', demonlord: 'imp' };
-const KIT_LINES = { boneking: ['summon'], butcher: ['enrage', 'dash'], lich: ['summon'], demonlord: ['rage', 'meteor'] };
+const KIT_LINES = { boneking: ['summon', 'enrage'], butcher: ['enrage', 'dash'], lich: ['summon', 'enrage'], demonlord: ['rage', 'meteor'] };
 
 // What a boss calls up on a map: his own summons, else his kit's, as the map's own kind where it
 // has one in its place (data/maps.js summons, Game.summonRing).

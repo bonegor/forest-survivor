@@ -14,6 +14,7 @@ import { pilgrimStep, sealDamage } from './expansion-relics.js';
 import { boonStats } from '../data/boons.js';
 import { bossPatchAt } from './boss-mechanics.js';
 import { RECENT } from '../shared/history.js';
+import { vfxBurst } from './fxart.js';
 
 export const BASE_SPEED = 70;
 // Let go, a hero steps on while his pace eases out and stands once it is under this (world px/s).
@@ -27,6 +28,36 @@ export const COOLDOWN_FLOOR = 0.35;
 // all of it together never more than ARMOR_MOST of the blow: every point adds a little less.
 export const ARMOR_CUT = 0.1;
 export const ARMOR_MOST = 0.95;
+// Armor that takes at least PLATE.share of a blow rings and sparks (Player.hurt), at most once in
+// PLATE.rest s: a cue that it worked, under his hurt sound, never a number.
+export const PLATE = { share: 0.4, rest: 0.45 };
+
+// A blow told by the share of his health it took (Player.hurt), as he has no number for his
+// wounds: one of `from` or less shakes and flashes as every blow always did (a crowd lands 4.5
+// a second, and 0.35 of shake a blow is what the shake loses in a grace, so its nibbles never
+// build it up or strobe the screen red); a heavier one, up to `full` of his health, shakes up to
+// `shake` more and flashes up to `flash` more (FLASHES: SOFT keeps every flash a nibble's). Its
+// sound grows with the share as well (audio.js hurt, its size), and his bar shows what it took
+// (Hud.trackHp).
+export const WOUND = { from: 0.05, full: 0.25, shake: 0.3, flash: 0.65 };
+const HURT_SOUND = { size: 1 }; // sfx('hurt')'s options, one object for every blow
+
+// Under `at` of his health he is near death: the screen's edges redden, coming in over `ramp`
+// below it so health wavering at the line does not blink it, `base` there and `deep` more toward
+// none, and beating `beat` more with each heartbeat over `pulse` s (none with FLASHES: SOFT);
+// with a blow's flash on top, never over `cap` (lowHealthAlpha, Game.draw). His heart beats every
+// `slow` s at `at` and quickens to every `fast` s toward none (heartEvery, Player.update).
+export const LOW_HEALTH = { at: 0.3, ramp: 0.03, base: 0.18, deep: 0.3, beat: 0.12, pulse: 0.3, cap: 0.7, slow: 0.9, fast: 0.55 };
+export const heartEvery = (low) => LOW_HEALTH.slow - (LOW_HEALTH.slow - LOW_HEALTH.fast) * clamp(1 - low / LOW_HEALTH.at, 0, 1);
+// The red at the screen's edges for health `low` (a share), `since` s after the last heartbeat.
+export function lowHealthAlpha(low, since, soft) {
+  const L = LOW_HEALTH;
+  if (!(low < L.at)) return 0;
+  const k = 1 - Math.max(0, low) / L.at, beat = soft ? 0 : Math.max(0, 1 - since / L.pulse);
+  return Math.min(1, (L.at - low) / L.ramp) * (L.base + L.deep * k + L.beat * beat);
+}
+const HEART_SOUND = { size: 1 }; // sfx('heartbeat')'s options: 1 at LOW_HEALTH.at, 2 at none
+const WARD_TICK = { pitch: 1.5 }; // sfx('buffout')'s, the Ward Bubble's last second (Player.update)
 
 // What the levels themselves give, the user's: "level up make hero slightly stronger", then "do
 // not cap, let it go wild. Also, let it be exponential for health", and on 16 October 2026
@@ -174,7 +205,9 @@ export class Player {
     this.ultLocked = false; // the hero's ultimate not yet opened (Game: open.ult): no fury, no ultimate
     this.dead = false;
     this.stepT = 0;
-    this.heartT = 0;
+    this.heartT = 0; // to the next heartbeat while he is near death (LOW_HEALTH)
+    this.heartEvery = LOW_HEALTH.slow; // and the last one's gap (Game.draw beats the red with it)
+    this.plateAt = -1e9; // when his armor last rang (PLATE)
     this.healPool = 0; // sanctuary heal accumulator
     this.leechLeft = 0; // what kills may heal him yet this second (leech)
     this.fangLeft = 0; // what Vampire Fang may heal yet this second (FANG_MOST)
@@ -489,10 +522,15 @@ export class Player {
 
   update(dt) {
     const g = this.g;
+    // A power-up or a blessing running out is heard (a soft falling chime), the Ward Bubble's a
+    // second before it goes too, a step higher, as its shell starts to flicker (Game.drawWard).
     for (const [id, b] of this.buffs) {
+      const was = b.t;
       b.t -= dt;
+      if (id === 'ward' && was > 1 && b.t <= 1 && b.t > 0) sfx('buffout', WARD_TICK);
       if (b.t <= 0) {
         this.buffs.delete(id);
+        sfx('buffout');
         if (id === 'mirror') this.recompute(); // the extra shot goes
       }
     }
@@ -653,14 +691,17 @@ export class Player {
     this.swingT = Math.max(0, (this.swingT || 0) - dt);
     this.flash = Math.max(0, this.flash - dt);
 
-    // Low health heartbeat.
-    if (this.hp / this.maxHp < 0.3 && !this.dead) {
+    // Near death his heart beats, quicker and louder the lower he is (LOW_HEALTH, heartEvery), the
+    // first beat the moment he drops under the line.
+    const low = this.hp / this.maxHp;
+    if (low < LOW_HEALTH.at && !this.dead) {
       this.heartT -= dt;
       if (this.heartT <= 0) {
-        this.heartT = 0.9;
-        sfx('heartbeat');
+        this.heartEvery = this.heartT = heartEvery(low);
+        HEART_SOUND.size = 1 + clamp(1 - low / LOW_HEALTH.at, 0, 1);
+        sfx('heartbeat', HEART_SOUND);
       }
-    }
+    } else this.heartT = 0;
 
     // Blows struck by hand, where the hero fights that way (Game.caveStrike): a press waits a
     // moment for the weapon to be ready, and holding the key strikes each time it is.
@@ -702,7 +743,10 @@ export class Player {
     // The difficulty's damage and the Survival map's (data/maps.js foe dmg: the Sunscorch's 0.7, the
     // Abyss's 1.25; 28 October 2026), before his armor: every blow, a touch, a shot or a boss's slam.
     // (A hero shown on the hero screen stands in a game with no map: hero-showcase.js.)
-    let dmg = armored(amount * g.diff.dmg * (g.map?.foe?.dmg ?? 1), this.armor);
+    const raw = amount * g.diff.dmg * (g.map?.foe?.dmg ?? 1);
+    let dmg = armored(raw, this.armor);
+    // Whether his armor itself turned PLATE.share of it or more (before the Protection and the rest).
+    const turned = this.armor > 0 && dmg <= raw * (1 - PLATE.share);
     if (this.buff('protection')) dmg *= 0.5;
     if (kind !== 'projectile' && this.ult?.type === 'whirlwind') dmg *= 0.5;
     // Normal halves what he takes, after all of that (difficulty.js hurt). A blow always lands.
@@ -729,14 +773,29 @@ export class Player {
     while (this.recent[0].t < g.clock - RECENT) this.recent.shift();
     g.stats.minHp = Math.min(g.stats.minHp, Math.max(0, this.hp) / this.maxHp);
     // No number for his own wounds (the owner's, 28 October 2026: "not shown when deal on hero"):
-    // the screen's red flash, the shake and his bar tell them.
-    g.shake(0.35);
-    g.hurtFlash = 0.35;
-    sfx('hurt');
+    // the screen's red flash, the shake, the sound and his bar tell them, each as hard as the share
+    // of his health the blow took (WOUND); a Brutal champion's blow shakes as a heavy one.
+    const share = dmg / this.maxHp, big = clamp((share - WOUND.from) / (WOUND.full - WOUND.from), 0, 1);
+    g.shake(Math.max(0.35 + WOUND.shake * big, src && src.mod && src.mod.id === 'brutal' ? 0.5 : 0));
+    g.hurtFlash = Math.max(g.hurtFlash, g.settings?.softFlash === true ? 0.35 : 0.35 + WOUND.flash * big);
+    HURT_SOUND.size = clamp(0.8 + 4 * share, 0.8, 1.8);
+    sfx('hurt', HURT_SOUND);
+    // Armor that turned much of it rings, a silver spark on the side it came from (PLATE): never
+    // more than once in PLATE.rest s, and no number.
+    if (turned && g.effects && g.clock - this.plateAt >= PLATE.rest) {
+      this.plateAt = g.clock;
+      sfx('plate');
+      const side = (src && Math.sign(src.x - this.x)) || this.face;
+      vfxBurst(g, 'vfx_silver_small', this.x + side * 6, this.y - 9, { to: 2, fps: 20, flip: side < 0 });
+    }
     g.particles.burst(this.x, this.y - 8, 6, 10, [PC.r, PC.R, PC.x], 60, 0.5, 1, P.GROUND | P.FADE, { grav: 200, vz: 60 });
     // Shove nearby enemies back so a crowd can't stun-lock you.
     g.pushback(this.x, this.y, 30, 120);
-    if (src && src.vampiric) src.hp = Math.min(src.maxHp, src.hp + dmg * 3);
+    // A Vampiric champion feeds on the blow, and a ring closes in on it as it does (Game.feed).
+    if (src && src.vampiric) {
+      src.hp = Math.min(src.maxHp, src.hp + dmg * 3);
+      g.feed?.(src);
+    }
     // Thornmail: the foe that struck him by contact is struck back (his might applies).
     if (this.thorns > 0 && src && src.hp > 0 && !src.dead) g.hitEnemy(src, this.thorns, { type: 'normal', kb: 0, noCrit: true });
     // Rimeheart: the foes about him freeze, then it rests a while.
@@ -800,7 +859,8 @@ export class Player {
   }
 
   // The orb fills; the moment it is full a chime rings, once until it has been emptied, and the HUD
-  // bursts a ring out of it (furyFullAt, on the game's clock).
+  // bursts a ring out of it (furyFullAt, on the game's clock), and the hero too (Game.furyFilled;
+  // his ring then has a second one round it until he fires: Game.drawHeroRing).
   addFury(v) {
     if (this.ultLocked) return; // nothing to fill it for while his ultimate is locked
     const was = this.fury;
@@ -808,6 +868,7 @@ export class Player {
     if (was < 100 && this.fury >= 100) {
       this.furyFullAt = this.g.clock;
       sfx('furyready');
+      this.g.furyFilled?.();
     }
   }
 

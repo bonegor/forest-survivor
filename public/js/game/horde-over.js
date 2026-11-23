@@ -11,7 +11,8 @@
 
 import { makeCanvas } from '../engine/util.js';
 
-let maskC = null, keepC = null;
+// The two canvases and their contexts, kept (asked for every frame they cost a little each time).
+let maskC = null, keepC = null, maskX = null, keepX = null;
 
 // A canvas the size of the screen, made once and resized with it.
 function screen(c, cam) {
@@ -44,7 +45,9 @@ function drawShape(m, o, cam) {
 
 // The mask's context, the size of the screen.
 function maskContext(cam) {
-  return (maskC = screen(maskC, cam)).getContext('2d');
+  if (!maskC) maskX = (maskC = screen(maskC, cam)).getContext('2d');
+  else screen(maskC, cam);
+  return maskX;
 }
 
 // The mask of the monsters among the scene's y-sorted figures (`list`, drawn in its order), the
@@ -55,15 +58,18 @@ export function maskHorde(cam, list, p, m = maskContext(cam)) {
   m.globalAlpha = 1;
   m.imageSmoothingEnabled = false;
   m.clearRect(0, 0, cam.pxW, cam.pxH);
-  let any = false;
+  let any = false, cut = false;
   for (const o of list) {
     if (o === p) continue;
     if (o.minion || (o.def && !o.prop)) {
-      m.globalCompositeOperation = 'source-over';
+      // Back to drawing only after a cut (setting it for every monster cost a little each time).
+      if (cut) m.globalCompositeOperation = 'source-over';
+      cut = false;
       if (drawShape(m, o, cam)) any = true;
     } else if (any && o._rect) {
       // Not a monster: cuts its shape out of those behind it, exactly where it was drawn.
       const r = o._rect;
+      cut = true;
       m.globalCompositeOperation = 'destination-out';
       m.globalAlpha = 1;
       if (o.def) m.drawImage(o._img, Math.round(r[0]), Math.round(r[1]), Math.round(r[2]), Math.round(r[3]));
@@ -86,7 +92,9 @@ export function maskBosses(cam, tops, any, m = maskContext(cam)) {
 
 // What shows of the monsters on the screen now (ctx: the screen's own context), kept aside.
 export function keepHorde(ctx, cam) {
-  const k = (keepC = screen(keepC, cam)).getContext('2d');
+  if (!keepC) keepX = (keepC = screen(keepC, cam)).getContext('2d');
+  else screen(keepC, cam);
+  const k = keepX;
   k.globalAlpha = 1;
   k.globalCompositeOperation = 'copy';
   k.drawImage(ctx.canvas, 0, 0);

@@ -67,6 +67,15 @@ function cutIndex(ang) {
   return (c < 0 ? 3 : 0) + (a < -0.275 ? 0 : a > 0.275 ? 2 : 1);
 }
 
+// Whether a slash from the hero's chest at `ang` (reach R, `arc` across) lands on foe e: Slash.strike's
+// own test, for the crypt's aim (Game.strikeAim). Keep the two the same (cave-strike.test.js).
+export function slashLands(p, e, ang, R, arc) {
+  const body = Math.max(e.hr, (e.h || 0) * 0.3);
+  const dx = e.x - p.x, dy = e.y - (e.h || 0) * 0.5 - (p.y - 7), d = Math.hypot(dx, dy);
+  if (d > Math.round(R) + body + SLASH_HIT.reach) return false;
+  return d <= 8 || Math.abs(angleDiff(ang, Math.atan2(dy, dx))) <= arc / 2 + Math.atan2(body + SLASH_HIT.reach, d);
+}
+
 export class Slash {
   constructor(g, w, ang, R, arc, dmg, holy) {
     this.g = g;
@@ -1193,6 +1202,74 @@ export class Ring {
     ctx.globalAlpha = 1 - u;
     blitCentered(ctx, ringSprite(r, this.color, this.thick), sx, sy, cam.S);
     ctx.globalAlpha = 1;
+  }
+}
+
+// ------------------------------------------------------------- a boss's fall --
+
+// A slain boss or crypt lord doesn't vanish on the blow (the review of 22 November 2026): its body,
+// the frame it died in, stands `hold` s in its own blast, shuddering and flashing white (`flick` a
+// second; a faint white laid over it with FLASHES: SOFT), a flyer dropping to the ground the while,
+// then sinks into the earth over `sink` s, dust rising about it, and is gone with a ring in its colour,
+// a thud and a shake. Seconds of the real clock, so the kill's slow motion plays it at its pace
+// (a boss's 0.95 s under its 1.1 s, a lord's 0.65 under its 0.8).
+export const BOSS_FALL = { boss: { hold: 0.3, sink: 0.65 }, lord: { hold: 0.2, sink: 0.45 }, flick: 12, dust: 8 };
+
+// o: { fr, flip, x, y, s, below, lift, h, col, seed }, made by Game.fallOf: never the Enemy itself
+// (its body goes back to the pool). Draw only, over the horde with the bosses still standing
+// (Game.draw: drawTop); no dice, no particles.
+export class BossFall {
+  constructor(g, o, T) {
+    this.g = g;
+    Object.assign(this, o);
+    this.hold = T.hold;
+    this.sink = T.sink;
+    this.t = 0;
+  }
+
+  update(dt) {
+    const g = this.g, k = g.timeScale * g.pace;
+    this.t += k > 0 ? dt / k : dt;
+    if (this.t < this.hold + this.sink) return true;
+    g.effects.push(new Ring(g, this.x, this.y, 6, Math.max(30, this.h * 0.9), 0.45, this.col, false, 2));
+    g.shake(0.25);
+    sfx('thunk');
+    return false;
+  }
+
+  drawTop(ctx, cam) {
+    const g = this.g, S = cam.S, t = this.t, F = BOSS_FALL;
+    const sinking = t > this.hold, u = sinking ? clamp((t - this.hold) / this.sink, 0, 1) : 0;
+    const soft = g.settings.softFlash === true, white = !sinking && !soft && Math.floor(t * F.flick) % 2 === 0;
+    const img = white ? this.fr.white(this.flip) : this.fr.get(this.flip);
+    const w = img.width * S * this.s, h = img.height * S * this.s;
+    const jx = sinking ? 0 : Math.floor(t * 30) % 2 ? S : -S;
+    const lift = this.lift * (1 - clamp(t / this.hold, 0, 1));
+    const X = (this.x - cam.x) * S - w / 2 + jx, Y = (this.y - cam.y) * S - h + S + this.below * S * this.s - lift * S;
+    const rows = Math.round(img.height * (1 - u * u)), k = h / img.height;
+    if (rows > 0) {
+      const dy = Math.round(Y + h - rows * k), dh = Math.round(rows * k);
+      ctx.drawImage(img, 0, 0, img.width, rows, Math.round(X), dy, Math.round(w), dh);
+      if (soft && !sinking) {
+        ctx.globalAlpha = 0.2;
+        ctx.drawImage(this.fr.white(this.flip), 0, 0, img.width, rows, Math.round(X), dy, Math.round(w), dh);
+        ctx.globalAlpha = 1;
+      }
+    }
+    if (sinking) {
+      // Dust rising where it goes under, each mote on a path of its own (hash2: no dice).
+      const px = Math.max(1, Math.round(2 * S));
+      for (let i = 0; i < F.dust; i++) {
+        const a = hash2(i, this.seed, 1), b = hash2(i, this.seed, 2), p = (u * 3 + b) % 1;
+        ctx.globalAlpha = (1 - p) * 0.8;
+        ctx.fillStyle = i % 2 ? this.col : '#c0cbdc';
+        ctx.fillRect(Math.round((this.x + (a - 0.5) * this.fr.w * this.s * 0.8 - cam.x) * S), Math.round((this.y + 1 - p * 7 - cam.y) * S), px, px);
+      }
+      ctx.globalAlpha = 1;
+    }
+    // In a light of its own as it stood, fading as it goes under (Game.draw's bosses').
+    const lk = rows / img.height;
+    if (lk > 0) g.light(this.x, this.y - this.h * 0.5 * lk, Math.max(56, this.h * 1.6), 'white', 0.85 * lk);
   }
 }
 

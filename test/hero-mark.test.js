@@ -7,10 +7,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
-import { Game, HERO_MARK } from '../public/js/game/game.js';
+import { Game, HERO_MARK, HERO_BLINK } from '../public/js/game/game.js';
 import { Lantern } from '../public/js/game/weapons-light.js';
 import { HEROES } from '../public/js/data/heroes.js';
-import { SPR } from '../public/js/engine/sprites.js';
+import { SPR, TINTS } from '../public/js/engine/sprites.js';
+import { groundRing } from '../public/js/game/fxsprites.js';
+import { OUTLINE } from '../public/js/art/palette.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
@@ -64,8 +66,91 @@ function overHim(p, drawn) {
 }
 
 test('the mark is a ring; no line', () => {
-  assert.deepEqual(Object.keys(HERO_MARK).sort(), ['hurt', 'low', 'rx', 'ry']);
+  assert.deepEqual(Object.keys(HERO_MARK).sort(), ['hurt', 'low', 'rx', 'ry', 'w']);
   assert.equal(Game.prototype.drawHeroLine, undefined, 'no outline left to draw');
+});
+
+// The ring wide enough to show past his boots and the bar under him (the review of 22 November
+// 2026): drawn once in the open, again at full strength over a foe in front of him, before him.
+test('the ring is wider than his boots and bar, seen in the open and again over a crowd', () => {
+  game('knight', (g, p) => {
+    const ring = groundRing(HERO_MARK.rx, HERO_MARK.ry, p.hero.color, HERO_MARK.w);
+    assert.ok(ring.width >= 27 && HERO_MARK.w === 2, 'wider than the 18 px bar, 2 px thick');
+    const open = frame(g).filter((d) => d.img === ring);
+    assert.equal(open.length, 1, 'once in the open');
+    assert.ok(open[0].alpha >= 0.5 - 1e-9 && open[0].alpha <= 0.9 + 1e-9, `seen: alpha ${open[0].alpha}`);
+    const foe = g.spawnEnemy('skeleton', p.x + 2, p.y + 5, { instant: true, aware: true });
+    foe.ai = () => [0, 0, 0];
+    const drawn = frame(g), at = drawn.flatMap((d, i) => (d.img === ring ? [i] : []));
+    assert.equal(at.length, 2, 'again over the foe in front of him');
+    assert.equal(drawn[at[1]].alpha, drawn[at[0]].alpha, 'as strongly as under him');
+    const foeAt = drawn.findLastIndex((d) => d.img === foe._img), him = drawn.findLastIndex((d) => d.img === p._rect[6]);
+    assert.ok(foeAt < at[1] && at[1] < him, 'over the foe, under him');
+  });
+});
+
+// Struck, he keeps his shape and colours in a red cast, whole; the white is a blow of his. He
+// blinks only through a long grace (HERO_BLINK), never the 0.22 s after a blow.
+test('a struck hero turns red, not white, and blinks only through a long grace', () => {
+  game('knight', (g, p) => {
+    p.flash = 0.12;
+    for (let inv = 0.3; inv >= 0; inv -= 1 / 60) {
+      p.invuln = inv;
+      g.placePlayer(g.cam);
+      const [, , , , fr, flip, img, alpha] = p._rect;
+      assert.equal(img, fr.variant('hurt', TINTS.hurt, flip), 'his red frame');
+      assert.notEqual(img, fr.white(flip), 'not a white silhouette');
+      assert.equal(alpha, 1, `whole at ${inv.toFixed(3)} s of grace`);
+    }
+    p.flash = 0;
+    const seen = new Set();
+    for (let inv = 2.5; inv > HERO_BLINK; inv -= 1 / 60) {
+      p.invuln = inv;
+      g.placePlayer(g.cam);
+      seen.add(p._rect[7]);
+    }
+    assert.deepEqual([...seen].sort(), [0.45, 1], 'a revive\'s grace blinks');
+    p.invuln = HERO_BLINK;
+    g.placePlayer(g.cam);
+    assert.equal(p._rect[7], 1, 'never at a dodge\'s grace or under');
+    // The tint keeps every pixel's alpha and his ink, and changes his colours.
+    const fr = p._rect[4], b = fr.buf, t = TINTS.hurt(b), ink = b.ink ?? OUTLINE;
+    let changed = 0;
+    for (let i = 0; i < b.d.length; i++) {
+      assert.equal(t.d[i] >>> 24, b.d[i] >>> 24, 'alpha kept');
+      if (b.d[i] === ink) assert.equal(t.d[i], ink, 'ink kept');
+      else if (t.d[i] !== b.d[i]) changed++;
+    }
+    assert.ok(changed > 0, 'his colours turn red');
+  });
+});
+
+// His ultimate ready: a burst at his feet when the orb fills, and a second ring round his own until
+// it is fired (FURY_READY); none while it is locked or running.
+test('a full fury orb bursts from the hero and rings him until fired', () => {
+  game('knight', (g, p) => {
+    const ready = groundRing(HERO_MARK.rx + 2, HERO_MARK.ry + 2, '#f6757a');
+    const has = () => frame(g).some((d) => d.img === ready);
+    p.fury = 99;
+    assert.ok(!has(), 'not at 99');
+    const before = g.effects.length;
+    p.addFury(5);
+    const rings = g.effects.slice(before).filter((e) => e.constructor.name === 'Ring');
+    assert.equal(rings.length, 2, 'a burst of two rings at him');
+    assert.ok(rings.every((r) => r.follow), 'which follow him');
+    p.addFury(5);
+    assert.equal(g.effects.length, before + 2, 'none when full again');
+    assert.ok(has(), 'the ready ring round his');
+    assert.deepEqual(overHim(p, frame(g)), [], 'nothing over him');
+    p.ultLocked = true;
+    assert.ok(!has(), 'none while locked');
+    p.ultLocked = false;
+    p.ult = { type: 'whirlwind', t: 1, max: 3.5, k: 0 };
+    assert.ok(!has(), 'none while it runs');
+    p.ult = null;
+    p.hp = p.maxHp * 0.1;
+    assert.ok(has(), 'at low health too');
+  });
 });
 
 test('every hero is drawn over everything, with no line round him: in the open, with a foe in front of him, in the Lantern\'s beam', () => {

@@ -9,7 +9,7 @@ import { Gas, shieldTakes } from './pressure.js';
 import { STALL, WARES, price } from './stall.js';
 import { lastMoments } from '../shared/history.js';
 import { HEROES, startWeapons, weaponsFor } from '../data/heroes.js';
-import { WEAPONS, MAX_WEAPON_LEVEL, MAX_WEAPONS, MAX_RELICS, RANDOM_EVOLUTION } from '../data/weapons.js';
+import { WEAPONS, MAX_WEAPON_LEVEL, MAX_WEAPONS, MAX_RELICS, RANDOM_EVOLUTION, HEX_BURST } from '../data/weapons.js';
 import { COPPER_IDS, WHIP_ID, WHIP_EVOLUTION, isCopper, isCursedCopper } from '../data/copper.js';
 import { PASSIVES, PASSIVE_IDS, FILLERS, FILLER_IDS, FILLER_ROOM, BLESSING } from '../data/passives.js';
 import { ENEMIES } from '../data/enemies.js';
@@ -20,20 +20,21 @@ import { killCredit } from '../shared/population.js';
 import { RARITIES, SLOT_NAMES, rollItem, sanitizeGear, itemPrice, lordDrop, itemName, itemLines, canEquipItem, itemBaseName, itemIdentified } from '../shared/items.js';
 import { SPR, TINTS, walkFrame, idleFrame, PALETTE_CSS } from '../engine/sprites.js';
 import { SOUL_RELEASE } from '../art/hero-fall.js';
-import { sfx, playMusic, stopMusic, cutToMusic } from '../engine/audio.js';
+import { sfx, playMusic, stopMusic, cutToMusic, primeMusic } from '../engine/audio.js';
 import { ARRIVAL, LOW_HP, CARD_END } from './arrival.js';
 import { ULT_LAUNCH, RECEIPT, compact, ultBlow } from './ultimate.js';
 import { WARN, eventWords, sideWord, RECORDS, RECORD_GRACE, LOCK_KIND, LOCK_GAP } from './events.js';
 import { view } from '../engine/view.js';
 import { input, padKey } from '../engine/input.js';
 import { rand, pick, chance, TAU, clamp, damp, weighted, mulberry32, hash2, ease, hexToRgb, makeCanvas, fmtTime } from '../engine/util.js';
-import { Player, ULT_DURATION, FURY, COOLDOWN_FLOOR, QUICKSAND } from './player.js';
+import { Player, ULT_DURATION, FURY, COOLDOWN_FLOOR, QUICKSAND, LOW_HEALTH, lowHealthAlpha } from './player.js';
 import { heroAttackPose, strikeClip } from './hero-animation.js';
 export { strikeClip } from './hero-animation.js';
 import { runSpoils } from '../shared/spoils.js';
-import { Weapon, aimAt } from './weapons.js';
+import { Weapon, aimAt, SWORD_ARC, SWORD_R, swingAngle } from './weapons.js';
+import { faceAttack } from './facing.js';
 import { CopperRecall } from './weapons-copper.js';
-import { Enemy, makeEnemyPool, drawNightEdge, THIEF_LOOT } from './enemies.js';
+import { Enemy, makeEnemyPool, drawNightEdge, THIEF_LOOT, HOVER } from './enemies.js';
 import { maskHorde, maskBosses, keepHorde, putHorde } from './horde-over.js';
 import { Pickup } from './pickups.js';
 import { Particles, PC, P } from './particles.js';
@@ -49,7 +50,7 @@ import { makeHazards } from './hazards/index.js';
 import { Dungeon, cryptLords, cryptLook, cryptHasEaNasir } from './dungeon.js';
 import { Hud, SHRINE_COLORS, SHRINE_INFO } from './hud.js';
 import { releaseProjectile } from './projectiles.js';
-import { explode, Ring, Beam, Whirl, ArrowRain, ShadowDance, Meteor, Sanctum, Overgrowth, Frenzy, Purge, FRENZY, ultFlash, prewarmUlt, stunFoe, rootFoe } from './effects.js';
+import { explode, slashLands, Ring, BossFall, BOSS_FALL, Beam, Whirl, ArrowRain, ShadowDance, Meteor, Sanctum, Overgrowth, Frenzy, Purge, FRENZY, ultFlash, prewarmUlt, stunFoe, rootFoe } from './effects.js';
 import { REACT, exposed, isHeavy, scalds, combusts, react } from './reactions.js';
 import { shadowSprite, glow, splatSprite, vignette, groundRing } from './fxsprites.js';
 import { Minion } from './minions.js';
@@ -97,6 +98,13 @@ export const DAWN_BURN = { boss: 2.5 };
 // The options' FLASHES: SOFT (27 October 2026): no white flash over the screen or a boss's bar
 // brighter than this, crits in one steady gold, no white pulse.
 export const FLASH_SOFT = 0.2;
+// A foe's pieces thrown along the blow that killed it (Game.deathFx, the review of 22 November 2026),
+// px/s added to each: `base` times its overkill's share (`min` for a chip kill, 1 at an exact
+// one-shot, up `over` a whole health more, `max` at most), `crit` times for a crit, flattened `flat`
+// up and down as the ground is; its kind's burst within `spread` rad of the blow's way, its decal
+// thrown `decal` px that way. Late in the night nearly every kill is an overkill: hence the cap.
+export const DEATH_PUSH = { base: 40, min: 0.6, max: 1.8, over: 0.4, crit: 1.4, flat: 0.7, spread: 1.1, decal: 3 };
+const NO_BLOW = Object.freeze({}); // a death with no blow's way (deathFx)
 // The kill streak (28 October 2026, the 27 October review's C7): kills with no lull of `hold`
 // seconds of the world's time between them (Game.update), kept for the record (Game.stats.maxCombo,
 // the save's best.combo) and no longer shown. The owner's, the same day: "the combo counter on the
@@ -149,8 +157,17 @@ export const SIGNATURE_PITY = 2;
 // of the world (Game.drawHero): the owner's (27 October 2026) "Some attacks, like lighthouse seem
 // to cover the hero. Hero must always be on top of everything". No line round him: the owner's
 // (20 October 2026) "hero has an outline that is too bright. Undo that bright outline, we dont
-// need it because the hero is visible since its always in center".
-export const HERO_MARK = { rx: 9, ry: 4, low: 0.3, hurt: '#e43b44' };
+// need it because the hero is visible since its always in center". The ring is `w` px wide and
+// wider than his boots and the bar under him (18 HUD px), so its sides always show (at 9 × 4, 1 px,
+// his boots hid its back and his bar its front: the review of 22 November 2026).
+export const HERO_MARK = { rx: 13, ry: 6, w: 2, low: 0.3, hurt: '#e43b44' };
+// He blinks only through a long grace (a revive's 2.5 s, waking by a crypt 3 s, climbing back out
+// of one 1.5 s), never the 0.22 s after a blow, a dodge's 0.3 s or an ultimate's launch (0.3 s): at
+// that length the blink hid him for half of every hit (Game.placePlayer).
+export const HERO_BLINK = 0.3;
+// The ultimate ready to fire (Player.fury full, not locked, not running): a second ring round his
+// own, `grow` art px out, in the fury orb's pink, pulsing at the orb's ALMOST pace (drawHeroRing).
+const FURY_READY = { grow: 2, color: '#f6757a', rate: 7 };
 
 
 // A foe the hero's weapons may pick out, to aim, cast or chain at (nearestEnemy, nearestEnemies,
@@ -278,6 +295,7 @@ export class Game {
     // the splash bursts drawn this second.
     this.reactSaid = {};
     this.reactBursts = { t: -Infinity, n: 0 };
+    this.hexBursts = { t: -Infinity, n: 0 }; // and a Hex curse's bursts this second (hexBurst, HEX_BURST)
     this.duration = this.mode === 's15' ? 15 * 60 : Infinity;
     this.rankedBest = o.rankedBest || 0; // personal best to beat in Ranked
     this.rankIdx = 0;
@@ -341,6 +359,9 @@ export class Game {
     // The Codex's locks this run may open as it goes (shared/profile.js runLocks, named by the game
     // screen), each told once as it is reached (checkLocks); none given, none told (the tests, the bots).
     this.locks = o.locks ? [...o.locks] : [];
+    // The clock at which this run opens his ultimate for the next (0: nothing to open), taken now
+    // as checkLocks takes its lock out once told; the locked fury orb counts down to it (Hud.lockLabel).
+    this.ultAt = this.locks.find((l) => l.type === 'ult')?.at || 0;
     this.lockGapT = 0; // till the next may be told (LOCK_GAP); lockT is a foe's and the ui's
     this.stats.bestUlt = null; // { kills, dmg } the run's best ultimate
     this.gemCombo = 0;
@@ -418,6 +439,7 @@ export class Game {
     this.shrines = [];
     this.drawList = [];
     this.topList = []; // bosses and crypt lords, drawn over the rest
+    this.flashCrowd = 0; // draw: foes flashing on the screen this frame (enemies.js FLASH_CROWD)
     // A headless run (tools/headless.mjs, the bots) skips what only the screen shows: particles
     // and the forest's ground pixels.
     this.headless = !!o.headless;
@@ -1432,14 +1454,18 @@ export class Game {
     e.fierce = this.oath.kings;
     // The Crypt's guardian is the gentler first boss: cramped rooms make every blow count.
     this.bossPower = this.mode === 'dungeon' && this.floor === 1 ? 0.75 : 1;
+    // Asleep (a Dungeon Run's guardian), his piece loads while the floor is explored (primeMusic).
     if (!o.sleeping) this.bossIntro(e);
+    else primeMusic('boss');
     return e;
   }
 
-  // Something stirs in the dark: the edges darken and a rumble rises before a night's boss.
+  // Something stirs in the dark: the edges darken and a rumble rises before a night's boss, and his
+  // piece starts loading, so the cut's slam lands with his name card (primeMusic).
   bossStir(id) {
     this.stir = { id, t: 0, after: 0 };
     sfx('rumble');
+    primeMusic('boss');
   }
 
   // A boss comes (arrival.js). A night's boss or a Dungeon Run's guardian: the horde near it
@@ -1529,7 +1555,14 @@ export class Game {
         if (crit) d *= p.critMult + (o.critDmg || 0);
       }
       d *= rand(0.9, 1.1);
-      if (e.mod && e.mod.id === 'stone') d *= 0.65;
+      if (e.mod && e.mod.id === 'stone') {
+        d *= 0.65;
+        // Blows ring off a Stoneskin champion: a small grey ring at its middle, a few a second at most.
+        if (!sealed && e.life - e.tellAt >= 0.3) {
+          e.tellAt = e.life;
+          this.effects.push(new Ring(this, e.x, e.y - e.h * 0.5, 4, e.hr + 8, 0.18, '#c0cbdc', false, 1));
+        }
+      }
       // A Shieldbearer's shield (game/pressure.js): a blow from the hero's side of it, the less.
       if (e.def.shield) d *= shieldTakes(e, o, p);
       // Shatter (reactions.js): Frozen Heart's shards and, since 21 November 2026, every heavy
@@ -1583,7 +1616,7 @@ export class Game {
     if (this.numbers.enabled && !o.noNum) this.numbers.add(e.x, e.y - e.h * 0.85, d, crit ? 'crit' : o.type || 'normal', e);
     // Dealt: the health it took, not the overkill.
     const took = Math.min(d, Math.max(0, e.hp + d));
-    if (e.curseT > 0) e.curseRec += took; // Hex Hourglass's curse (Enemy.curse)
+    if (e.curseT > 0 && !o.hex) e.curseRec += took; // Hex Hourglass's curse (Enemy.curse); never a curse's own burst
     if (o.w) o.w.dmgDealt += took;
     if (o.w?.owner) o.w.owner.dmgDealt += took; // a fusion's part counts for the fusion too
     if (this.ultRun && ultBlow(o)) this.ultRun.dmg += took;
@@ -1598,7 +1631,13 @@ export class Game {
     if (crit) sfx('crit', { pitch: rand(0.9, 1.1), pan });
     else sfx('hit', { pitch: rand(0.8, 1.2), pan });
     if (crit) this.particles.burst(e.x, e.y - e.h * 0.5, 4, 5, [PC.Y, PC.w], 90, 0.25, 1, P.GLOW | P.FADE, {});
-    if (e.hp <= 0) this.killEnemy(e, o);
+    if (e.hp <= 0) {
+      // The killing blow's share of its health and whether it was a crit, on the body (not on the
+      // game or the caller's options): its pieces fly the harder for them (deathFx, DEATH_PUSH).
+      e.killOver = d / e.maxHp;
+      e.killCrit = crit;
+      this.killEnemy(e, o);
+    }
     // The reaction the blow set off, once it is dealt (reactions.js): Scald's splash, Combust's.
     if (scald) react(this, e, 'scald', d, o.w);
     else if (combusts(this, e, o, lit)) react(this, e, 'combust', d, o.w);
@@ -1634,7 +1673,7 @@ export class Game {
     }
     // Weapons that watch every foe fall, whoever struck it (Weapon.onFoeDeath).
     for (const w of p.combatWeapons) w.onFoeDeath(e);
-    this.deathFx(e, fr, sprite);
+    this.deathFx(e, fr, sprite, o);
     // Loot.
     if (e.xp > 0) this.dropGem(e.x, e.y, e.xp);
     const luck = p.luck;
@@ -1651,8 +1690,9 @@ export class Game {
       this.lordDefeated(e);
     } else if (e.elite) {
       // A champion leaves its chest and gold. Potions, scrolls, relics and runes come only
-      // from what the hero breaks (PROP_LOOT).
-      this.addPickup('chest', e.x, e.y, 0, { kind: 'elite' });
+      // from what the hero breaks (PROP_LOOT). A crypt's hoard keeper's (dungeon.js KEEPER) is a
+      // lord's chest: in a crypt luck plays no part (rollChest).
+      this.addPickup('chest', e.x, e.y, 0, { kind: this.inCrypt ? 'lord' : 'elite' });
       this.addPickup('goldpile', e.x + rand(-8, 8), e.y, Math.round(rand(10, 20)));
       this.effects.push(new Ring(this, e.x, e.y, 4, 34, 0.45, '#fee761', false, 2)); // a gold ring where it fell, its chest on the way
     } else {
@@ -1683,11 +1723,21 @@ export class Game {
     if (e.ate > 0) this.dropGem(e.x, e.y, e.ate);
   }
 
-  deathFx(e, fr, sprite = e.spr) {
+  // A foe's death: its sprite shattered into its own pixels, its kind's burst and decal and sound.
+  // The pieces and the burst fly along the killing blow (o.kx, o.ky), the harder the more it overkilled
+  // and harder again for a crit (DEATH_PUSH; Enemy.killOver, killCrit), the decal thrown a little that
+  // way; a death with no blow's way (a burn, a curse) crumbles where it stands, as every one did.
+  // Not a roll more or less either way.
+  deathFx(e, fr, sprite = e.spr, o = NO_BLOW) {
     const ps = this.particles;
     const pix = fr.pixels;
     const S = e.scale / (sprite.hires || 1);
     const ox = e.x - (fr.w * S) / 2, oy = e.y - (fr.h - sprite.below) * S;
+    const DP = DEATH_PUSH, kl = Math.hypot(o.kx || 0, o.ky || 0), way = kl > 0.001;
+    const ux = way ? o.kx / kl : 0, uy = way ? o.ky / kl : 0;
+    const push = way ? DP.base * clamp(DP.min + DP.over * (e.killOver || 0), DP.min, DP.max) * (e.killCrit ? DP.crit : 1) : 0;
+    const pvx = ux * push, pvy = uy * push * DP.flat, ang = way ? Math.atan2(uy, ux) : undefined;
+    const dx0 = e.x + ux * DP.decal, dy0 = e.y + uy * DP.decal * DP.flat;
     // The sprite shatters into its own pixels.
     const step = pix.length > 300 ? 3 : 1;
     const flip = e.face < 0;
@@ -1696,24 +1746,24 @@ export class Game {
       const px = flip ? fr.w - 1 - pix[i] : pix[i];
       const x = ox + px * S, y = oy + pix[i + 1] * S;
       const dx = x - e.x, dy = y - (e.y - fr.h * S * 0.5);
-      ps.emit(e.x + dx * 0.2, e.y, (e.y - y) + 1, dx * rand(3, 7) + rand(-20, 20), dy * rand(1, 3) + rand(-10, 10), rand(40, 110), rand(0.6, 1.3), S > 1.2 ? 2 : 1, pix[i + 2], P.GROUND | P.FADE, 1.5, 300);
+      ps.emit(e.x + dx * 0.2, e.y, (e.y - y) + 1, dx * rand(3, 7) + rand(-20, 20) + pvx, dy * rand(1, 3) + rand(-10, 10) + pvy, rand(40, 110), rand(0.6, 1.3), S > 1.2 ? 2 : 1, pix[i + 2], P.GROUND | P.FADE, 1.5, 300);
     }
     const D = e.def.death;
     const pan = clamp((e.x - this.player.x) / 200, -1, 1);
     switch (D) {
       case 'blood':
-        ps.burst(e.x, e.y, 6, 8, [PC.r, PC.R, PC.x], 70, 0.7, 1, P.GROUND | P.FADE, { vz: 70, grav: 280 });
-        if (chance(0.6)) this.addDecal('blood', e.x, e.y, 3 + e.r * 0.6);
+        ps.burst(e.x, e.y, 6, 8, [PC.r, PC.R, PC.x], 70, 0.7, 1, P.GROUND | P.FADE, { vz: 70, grav: 280, angle: ang, spread: DP.spread });
+        if (chance(0.6)) this.addDecal('blood', dx0, dy0, 3 + e.r * 0.6);
         sfx('die', { pitch: rand(0.8, 1.1), pan });
         break;
       case 'bones':
-        ps.burst(e.x, e.y, 8, 6, [PC.z, PC.Z, PC.T], 80, 1, 1, P.GROUND | P.FADE, { vz: 100, grav: 300 });
-        if (chance(0.5)) this.addDecal('bones', e.x, e.y, 4);
+        ps.burst(e.x, e.y, 8, 6, [PC.z, PC.Z, PC.T], 80, 1, 1, P.GROUND | P.FADE, { vz: 100, grav: 300, angle: ang, spread: DP.spread });
+        if (chance(0.5)) this.addDecal('bones', dx0, dy0, 4);
         sfx('bones', { pitch: rand(0.9, 1.2), pan });
         break;
       case 'goo':
-        ps.burst(e.x, e.y, 4, 10, [PC.L, PC.l, PC.e], 70, 0.7, 1, P.GROUND | P.FADE, { vz: 60, grav: 250 });
-        this.addDecal('goo', e.x, e.y, 3 + e.r * 0.6);
+        ps.burst(e.x, e.y, 4, 10, [PC.L, PC.l, PC.e], 70, 0.7, 1, P.GROUND | P.FADE, { vz: 60, grav: 250, angle: ang, spread: DP.spread });
+        this.addDecal('goo', dx0, dy0, 3 + e.r * 0.6);
         sfx('goo', { pitch: rand(0.9, 1.3), pan });
         break;
       case 'ecto':
@@ -1735,20 +1785,20 @@ export class Game {
       // the Frostfell's shatter in shards of ice, the Bloomvale's burst in sap and petals. Each with
       // the death's own sound, pitched: low and dry, high and glassy, the goo's lower and wetter.
       case 'sand':
-        ps.burst(e.x, e.y, 6, 10, [PC.T, PC.C, PC.D], 60, 0.8, 1, P.GROUND | P.FADE, { vz: 60, grav: 260 });
+        ps.burst(e.x, e.y, 6, 10, [PC.T, PC.C, PC.D], 60, 0.8, 1, P.GROUND | P.FADE, { vz: 60, grav: 260, angle: ang, spread: DP.spread });
         ps.burst(e.x, e.y - 4, 4, 6, [PC.t, PC.D, PC.H], 25, 1.2, 2, P.FADE, { vz: 20, drag: 1.5 });
-        if (chance(0.5)) this.addDecal('sand', e.x, e.y, 3 + e.r * 0.6);
+        if (chance(0.5)) this.addDecal('sand', dx0, dy0, 3 + e.r * 0.6);
         sfx('die', { pitch: rand(0.6, 0.75), pan });
         break;
       case 'ice':
-        ps.burst(e.x, e.y - 4, 6, 12, [PC.w, PC.X, PC.c, PC.G], 80, 0.7, 1, P.GLOW | P.GROUND | P.FADE, { vz: 90, grav: 300 });
-        if (chance(0.5)) this.addDecal('ice', e.x, e.y, 3 + e.r * 0.5);
+        ps.burst(e.x, e.y - 4, 6, 12, [PC.w, PC.X, PC.c, PC.G], 80, 0.7, 1, P.GLOW | P.GROUND | P.FADE, { vz: 90, grav: 300, angle: ang, spread: DP.spread });
+        if (chance(0.5)) this.addDecal('ice', dx0, dy0, 3 + e.r * 0.5);
         sfx('die', { pitch: rand(1.4, 1.7), pan });
         break;
       case 'sap':
-        ps.burst(e.x, e.y, 6, 8, [PC.L, PC.e, PC.y], 70, 0.7, 1, P.GROUND | P.FADE, { vz: 70, grav: 280 });
+        ps.burst(e.x, e.y, 6, 8, [PC.L, PC.e, PC.y], 70, 0.7, 1, P.GROUND | P.FADE, { vz: 70, grav: 280, angle: ang, spread: DP.spread });
         ps.burst(e.x, e.y - 6, 6, 6, [PC.i, PC.P, PC.Y, PC.l], 30, 1.3, 1, P.FADE, { vz: 25, drag: 2.5 });
-        if (chance(0.6)) this.addDecal('sap', e.x, e.y, 3 + e.r * 0.6);
+        if (chance(0.6)) this.addDecal('sap', dx0, dy0, 3 + e.r * 0.6);
         sfx('goo', { pitch: rand(0.7, 0.9), pan });
         break;
       case 'gold':
@@ -1859,6 +1909,9 @@ export class Game {
     this.slowT = 1.1;
     this.whiteFlash = 0.6;
     sfx('bossslain');
+    // His body stands a moment in his blast and sinks into the ground (BossFall), before the blast,
+    // so it is never dressed as the blast's.
+    this.effects.push(new BossFall(this, this.fallOf(e), BOSS_FALL.boss));
     const fx = this.deathBlast(deathLook(e));
     explode(this, e.x, e.y - 8, 60, 0, null, 'fire');
     for (let i = 0; i < 6; i++) {
@@ -1937,6 +1990,7 @@ export class Game {
     this.slowT = 0.8;
     this.whiteFlash = 0.4;
     sfx('lordslain');
+    this.effects.push(new BossFall(this, this.fallOf(e), BOSS_FALL.lord)); // its body's fall, as a boss's
     const fx = this.deathBlast(deathLook(e));
     explode(this, e.x, e.y - 8, 40, 0, null, 'fire');
     this.dressDeath(fx);
@@ -1982,6 +2036,13 @@ export class Game {
   deathBlast(look) {
     this.fxLook = look;
     return { look, n: this.effects.length, k: this.particles.n };
+  }
+
+  // What a slain boss's or lord's fall (effects.js BossFall) needs of its body, as it was drawn when
+  // it fell: never the Enemy itself, which goes back to the pool. No dice.
+  fallOf(e) {
+    const spr = e.drawSprite;
+    return { fr: spr.frames[e.frameIndex()], flip: e.face < 0, x: e.x, y: e.y, s: e.drawScale, below: spr.below, lift: e.def.fly ? HOVER.up : 0, h: e.h, col: e.rimColor(), seed: e.id | 0 };
   }
 
   dressDeath({ look, n, k }) {
@@ -2037,14 +2098,30 @@ export class Game {
       (w.baseId === w.id && !WEAPONS[id].evo?.random && w.id === into)) || this.player.weapons.find(isCopper) || null;
   }
 
+  // The foe a blow struck by hand goes for, the way it goes and whether it lands (`lands`: false
+  // only for a sword whose sideways swing can reach no foe near him, Hud.drawCryptStrike's STEP
+  // BESIDE IT). The Knight's sword (rule: sideways only) goes first for the nearest foe its swing
+  // lands on, turned to it standing as Player.strike turns him; with none, for the nearest as before,
+  // so he still turns to one coming at him. Every other weapon as it always did. No dice.
   strikeAim(w) {
-    const p = this.player;
-    const melee = w.def.kind === 'sword' || w.def.directional;
-    const target = this.nearestEnemy(p.x, p.y, w.reach, e =>
-      this.world.lineOfSight(p.x, p.y, e.x, e.y) &&
-      (!melee || !p.moving || (e.x - p.x) * p.face >= 0));
+    const p = this.player, sword = w.def.kind === 'sword', melee = sword || w.def.directional, W = this.world;
+    // In sight; and for what flies, its way clear past a wall's corner too, where sight's coarser
+    // steps let one through that the shot then dies on (Dungeon.clearShot). A blade's reach is sight.
+    const seen = (e) => W.lineOfSight(p.x, p.y, e.x, e.y) && (melee || !W.clearShot || W.clearShot(p.x, p.y - 1, e.x, e.y)) && (!melee || !p.moving || (e.x - p.x) * p.face >= 0);
+    let target = null, lands = true;
+    if (sword) {
+      const R = Math.round(SWORD_R * w.s.area), n = Math.max(1, w.s.amount || 1);
+      target = this.nearestEnemy(p.x, p.y, w.reach, (e) => {
+        if (!seen(e)) return false;
+        const side = faceAttack(p.face, p.moving, e.x - p.x, e.y - p.y) < 0 ? Math.PI : 0;
+        for (let i = 0; i < n; i++) if (slashLands(p, e, swingAngle(side, i), R, SWORD_ARC)) return true;
+        return false;
+      });
+      lands = !!target || !!w.s.wave; // Excalibur's wave flies on past the blade: no hint for it
+    }
+    target ||= this.nearestEnemy(p.x, p.y, w.reach, seen);
     const fallback = !melee ? p.aim : p.face < 0 ? Math.PI : 0;
-    return { target, angle: aimAt(p, target, fallback) };
+    return { target, angle: aimAt(p, target, fallback), lands: lands || !target };
   }
 
   // A blow struck by the player (Player.update reads the keys), once the weapon is ready: at
@@ -2135,7 +2212,7 @@ export class Game {
       this.gatherMinions();
       this.snapCam();
       this.objective = '';
-      this.banner(name, this.world.eanasir ? 'Ea-nāṣir waits below. Beware his poor quality copper.' : `Here the night stands still. ${LORDS_WORD[this.world.lordCount] || this.world.lordCount} lords sleep below`, this.world.eanasir ? '#c28569' : '#b55088', 3.2);
+      this.banner(name, this.world.eanasir ? 'Ea-nāṣir waits below. Beware his poor quality copper.' : `Here the night stands still. ${LORDS_WORD[this.world.lordCount] || this.world.lordCount} lords${this.world.keeper ? ' and a hoard keeper' : ''} sleep below`, this.world.eanasir ? '#c28569' : '#b55088', 3.2);
       // The other weapons wait outside: their blades and auras go out until he is back, a fusion's
       // parts' too (Hallowed Aegis's blades and holy ground).
       const main = this.mainWeapon();
@@ -2312,12 +2389,16 @@ export class Game {
     c.y = p.y - 8 - c.H / 2;
   }
 
-  // A crypt's pack wakes together.
+  // A crypt's pack wakes together; a hoard keeper among it (dungeon.js KEEPER) with its name and a horn.
   wakePack(e) {
     for (const o of this.enemies) {
       if (o.dormant && o.pack === e.pack) {
         o.dormant = false;
         o.aware = true;
+        if (o.elite && !o.lord) {
+          this.banner(o.name, 'The hoard keeper wakes', o.mod ? o.mod.color : '#feae34', 2.2);
+          sfx('champion');
+        }
       }
     }
   }
@@ -2501,6 +2582,41 @@ export class Game {
     this.trauma = Math.min(1, this.trauma + a);
   }
 
+  // A Vampiric champion feeding on a blow it dealt (Player.hurt): a ring closing in on it in its
+  // colour, and its bar flashes as it fills (Hud.drawNames, its tellAt).
+  feed(e) {
+    e.tellAt = e.life;
+    this.effects.push(new Ring(this, e.x, e.y - e.h * 0.45, 26, 4, 0.35, '#b55088', false, 2));
+  }
+
+  // A Hex curse's payoff bursting on the foes about its foe, as the curse ends (Enemy.update) or the
+  // foe falls (weapons.js hex.death): `pay` (its share of all it suffered) times the weapon's spill,
+  // on up to HEX_BURST.most within HEX_BURST.R, dealt as it is (o.raw: no crit, no reaction) and never
+  // recorded by another curse (o.hex), so bursts never feed bursts; at most HEX_BURST.cap a second,
+  // the damage too, whatever Doom's spreading curses bring. No dice of its own.
+  hexBurst(e, pay, w) {
+    if (!w || !(w.s.spill > 0)) return;
+    const dmg = pay * w.s.spill;
+    if (dmg < 1) return;
+    const b = this.hexBursts;
+    if (this.clock - b.t > HEX_BURST.per) {
+      b.t = this.clock;
+      b.n = 0;
+    }
+    if (b.n >= HEX_BURST.cap) return;
+    b.n++;
+    // A fresh list: a burst may fell a cursed foe whose own burst runs inside this loop.
+    const cands = this.grid.foes(e.x, e.y, HEX_BURST.R);
+    for (let i = 0, n = 0; i < cands.length && n < HEX_BURST.most; i++) {
+      const f = cands[i];
+      if (f === e || f.dead || f.prop || f.sealed) continue;
+      if (Math.hypot(f.x - e.x, f.y - e.y) > HEX_BURST.R + f.hr) continue;
+      this.hitEnemy(f, dmg, { w, type: 'dark', kb: 0, noCrit: true, raw: true, noReact: true, hex: true });
+      n++;
+    }
+    this.effects.push(new Ring(this, e.x, e.y, 6, HEX_BURST.R, 0.3, '#68386c', false, 3));
+  }
+
   // A banner: at most BANNERS_MOST at once (the oldest gives way), and one with the same title
   // takes its twin's place rather than stacking under it.
   banner(title, sub = '', color = '#ffffff', dur = 2.4) {
@@ -2682,6 +2798,14 @@ export class Game {
 
   // ---------------------------------------------------------- ultimate --
 
+  // The fury orb just filled (Player.addFury): its burst at the hero too, where the player is
+  // looking, half the size of the release's (startUlt), so ready reads as launch's smaller sibling.
+  furyFilled() {
+    const p = this.player;
+    if (!p || !this.effects) return;
+    this.effects.push(new Ring(this, p.x, p.y, 4, 46, 0.5, '#f6757a', true, 2), new Ring(this, p.x, p.y, 3, 30, 0.35, '#ffffff', true));
+  }
+
   // The press: the world stops for ULT_LAUNCH.stop (the hero and the HUD go on) under the cut-in,
   // with the sound and a low hit; then the ultimate itself (startUlt, from update once the stop ends).
   launchUlt(type) {
@@ -2689,7 +2813,7 @@ export class Game {
     this.ultLaunch = { type, t: 0, started: false };
     this.ultStop = ULT_LAUNCH.stop;
     p.invuln = Math.max(p.invuln, ULT_LAUNCH.stop + 0.1);
-    sfx('ult');
+    sfx('ult', { kind: type }); // its own chord (audio.js ULT_VOICE)
     prewarmUlt(this, type); // its baked art made ready under the stop (effects.js)
   }
 
@@ -3116,13 +3240,14 @@ export class Game {
       if (this.comboT <= 0) this.combo = 0;
     }
     if (this.state === 'play') {
-      // A boss nearly done: its heart beats (and its bar pulses, Hud.drawBoss).
+      // A boss nearly done: a slow drum of its own (not the hero's quickening heart: the two had
+      // one sound and cut each other off), and its bar pulses (Hud.drawBoss).
       const b = this.boss;
       if (b && !b.dead && b.hp < b.maxHp * LOW_HP) {
         this.bossBeatT -= rdt;
         if (this.bossBeatT <= 0) {
           this.bossBeatT = ARRIVAL.beat;
-          sfx('heartbeat');
+          sfx('bossbeat');
         }
       } else this.bossBeatT = 0;
       p.update(pdt);
@@ -3601,7 +3726,18 @@ export class Game {
     this.world.collectProps(c, list);
     for (const s of this.shrines) list.push(s);
     for (const d of this.crypts) if (onScreen(c, d.x, d.y, 60)) list.push(d);
-    for (const e of this.enemies) if (!e.dead && onScreen(c, e.x, e.y, 60) && this.inView(e)) (e.boss || e.lord ? tops : list).push(e);
+    // And how many of the horde flash on the screen this frame (enemies.js FLASH_CROWD), counted as
+    // they are gathered, before any is drawn.
+    let struck = 0;
+    for (const e of this.enemies) {
+      if (e.dead || !onScreen(c, e.x, e.y, 60) || !this.inView(e)) continue;
+      if (e.boss || e.lord) tops.push(e);
+      else {
+        list.push(e);
+        if (e.flash > 0 && !e.prop) struck++;
+      }
+    }
+    this.flashCrowd = struck;
     for (const m of this.minions) if (onScreen(c, m.x, m.y, 60)) list.push(m);
     list.push(p);
     list.sort((a, b) => a.y - b.y);
@@ -3640,7 +3776,9 @@ export class Game {
     this.particles.draw(ctx, c, false);
     // Bosses and crypt lords over everything of the world but the hero (the trees, the horde, the
     // weapons' shots and blasts), each in a light of its own so the night can't hide it either:
-    // only the hero, the HUD and its own telegraphs, on the ground, go over one.
+    // only the hero, the HUD and its own telegraphs, on the ground, go over one. A slain one's body
+    // sinking into the ground (BossFall) first, under any still standing, over its own blast.
+    for (const e of this.effects) if (e.drawTop && onScreen(c, e.x, e.y, 80) && this.inView(e)) e.drawTop(ctx, c);
     tops.sort((a, b) => a.y - b.y);
     for (const e of tops) {
       e.draw(ctx, c);
@@ -3717,10 +3855,13 @@ export class Game {
     // Screen-space post effects.
     if (this.world.daylight) ctx.drawImage(vig, 0, 0, c.pxW, c.pxH);
     if (p.dead && this.deathT !== undefined) this.drawFallen(ctx, c);
-    const low = p.hp / p.maxHp;
-    if (this.hurtFlash > 0 || (low < 0.3 && !p.dead)) {
-      const a = Math.max(this.hurtFlash * 0.7, low < 0.3 ? (0.25 + 0.15 * Math.sin(this.clock * 6)) * (1 - low / 0.3) : 0);
-      ctx.globalAlpha = Math.min(1, a);
+    // A blow's red flash (Player.hurt: as strong as the share of his health it took) over the red
+    // of being near death (LOW_HEALTH: deeper the lower he is, beating with his heart), the two
+    // added so a blow still shows over it, never over LOW_HEALTH.cap; by day a little stronger, as
+    // sand and snow swallow red. The screen's middle stays clear, the hero and the foes on him with it.
+    const lowA = p.dead ? 0 : lowHealthAlpha(p.hp / p.maxHp, p.heartEvery - p.heartT, this.settings.softFlash === true);
+    if (this.hurtFlash > 0 || lowA > 0) {
+      ctx.globalAlpha = Math.min(LOW_HEALTH.cap, (lowA + this.hurtFlash * 0.7) * (this.world.daylight ? 1.25 : 1));
       ctx.drawImage(vignette(256, 144, '200,20,40', 0.9), 0, 0, c.pxW, c.pxH);
       ctx.globalAlpha = 1;
     }
@@ -3783,7 +3924,9 @@ export class Game {
   // 2026): frozen by a gust, his standing frame in the frozen foes' ice tint (TINTS.frozen), still;
   // sliding on ice, his standing frame, no bob; wading in quicksand (29 October 2026), walking on,
   // sunk `sink` px into it (Player.sink, easing in and out), as many rows cut off his feet as he is
-  // drawn lower (heroImage), so his feet stay at the sand's top.
+  // drawn lower (heroImage), so his feet stay at the sand's top. Struck, his frame in TINTS.hurt
+  // (red, his colours and ink kept), whole; half seen on alternate 1/18 s only while more than
+  // HERO_BLINK of a grace is left.
   placePlayer(c) {
     const p = this.player;
     const S = c.S;
@@ -3798,7 +3941,7 @@ export class Game {
     const attackPose = still ? null : heroAttackPose(this, spr, step);
     if (attackPose) fr = attackPose.frame;
     const flip = attackPose ? attackPose.flip : p.face < 0;
-    let img = p.flash > 0 ? fr.white(flip) : frozen ? fr.variant('frozen', TINTS.frozen, flip) : fr.get(flip);
+    let img = p.flash > 0 ? fr.variant('hurt', TINTS.hurt, flip) : frozen ? fr.variant('frozen', TINTS.frozen, flip) : fr.get(flip);
     // Walk cycles carry their own body bob; two-frame sprites hop on alternate steps.
     const bob = spr.selfBob || still ? 0 : moving ? (spr.walk ? 0 : -(step % 2)) : Math.sin(p.idleAnim * 2) > 0.6 ? -1 : 0;
     // Higher-density art carries finer authored detail, not a larger world body.
@@ -3810,7 +3953,7 @@ export class Game {
     const X = Math.round((p.x - c.x) * S) - Math.round(w / 2);
     const Y = Math.round((p.y - c.y) * S) - Math.round((spr.anchorY / density - bob + p.hop) * S) + Math.round(sink * S);
     let alpha = 1;
-    if (p.invuln > 0 && !(p.ult && p.ult.type === 'shadowdance') && Math.floor(p.invuln * 18) % 2 === 0) alpha = 0.45;
+    if (p.invuln > HERO_BLINK && !(p.ult && p.ult.type === 'shadowdance') && Math.floor(p.invuln * 18) % 2 === 0) alpha = 0.45;
     if (p.ult && p.ult.type === 'shadowdance') alpha = 0.35 + 0.15 * Math.sin(this.clock * 20);
     p._rect = [X, Y, w, h, fr, flip, img, alpha, sink];
   }
@@ -3853,13 +3996,21 @@ export class Game {
   }
 
   // The ring on the ground under the hero (HERO_MARK): his colour, pulsing; red when he is low.
-  // k: how strongly (drawHero draws it again over the crowd).
+  // His ultimate ready to fire, a second ring round it in the fury orb's pink, pulsing until it is
+  // fired (FURY_READY), at low health too, when its launch's grace matters most.
+  // k: how strongly (drawHero draws them again over the crowd).
   drawHeroRing(ctx, c, k = 1) {
     const p = this.player, M = HERO_MARK, S = c.S;
     const low = p.hp / p.maxHp < M.low;
-    const img = groundRing(M.rx, M.ry, low ? M.hurt : p.hero.color);
-    ctx.globalAlpha = k * ((low ? 0.7 : 0.55) + (low ? 0.3 : 0.25) * Math.sin(this.clock * (low ? 9 : 3)));
-    ctx.drawImage(img, Math.round((p.x - c.x) * S) - Math.round((img.width * S) / 2), Math.round((p.y - c.y) * S) + Math.round(S - (img.height * S) / 2), img.width * S, img.height * S);
+    const sx = Math.round((p.x - c.x) * S), sy = Math.round((p.y - c.y) * S) + Math.round(S);
+    const img = groundRing(M.rx, M.ry, low ? M.hurt : p.hero.color, M.w);
+    ctx.globalAlpha = k * (0.7 + (low ? 0.3 : 0.2) * Math.sin(this.clock * (low ? 9 : 3)));
+    ctx.drawImage(img, sx - Math.round((img.width * S) / 2), sy - Math.round((img.height * S) / 2), img.width * S, img.height * S);
+    if (p.fury >= 100 && !p.ult && !p.ultLocked) {
+      const F = FURY_READY, rdy = groundRing(M.rx + F.grow, M.ry + F.grow, F.color);
+      ctx.globalAlpha = k * (0.55 + 0.35 * Math.sin(this.clock * F.rate));
+      ctx.drawImage(rdy, sx - Math.round((rdy.width * S) / 2), sy - Math.round((rdy.height * S) / 2), rdy.width * S, rdy.height * S);
+    }
     ctx.globalAlpha = 1;
   }
 
@@ -3870,7 +4021,7 @@ export class Game {
     const p = this.player;
     if (p.dead || !p._rect) return;
     const r = p._rect;
-    if (this.heroCovered && !(p.ult && p.ult.type === 'shadowdance')) this.drawHeroRing(ctx, c, 0.8);
+    if (this.heroCovered && !(p.ult && p.ult.type === 'shadowdance')) this.drawHeroRing(ctx, c);
     if (p.held || p.sink > 0) this.drawHold(ctx, c);
     ctx.globalAlpha = r[7];
     heroImage(ctx, r[6], r, c.S);
@@ -3965,16 +4116,19 @@ export class Game {
 // Canvases the size of the screen, drawn into and laid over the scene within a frame: 0 the unlit
 // layers' (Game.drawUnlit) and a death blast's (drawDeathFx), 1 that blast in its colour (deathTint).
 // Each comes cleared, drawn into as the scene is (no smoothing).
-const layers = [null, null];
+// Each canvas's 2D context is kept beside it: asked for again every frame it cost a little each time.
+const layers = [null, null], layerCtx = [null, null];
 function screenLayer(i, c) {
   const w = Math.max(1, c.pxW), h = Math.max(1, c.pxH);
   let cv = layers[i];
-  if (!cv) cv = layers[i] = makeCanvas(w, h);
-  else if (cv.width !== w || cv.height !== h) {
+  if (!cv) {
+    cv = layers[i] = makeCanvas(w, h);
+    layerCtx[i] = cv.getContext('2d');
+  } else if (cv.width !== w || cv.height !== h) {
     cv.width = w;
     cv.height = h;
   }
-  const l = cv.getContext('2d');
+  const l = layerCtx[i];
   l.globalCompositeOperation = 'source-over';
   l.globalAlpha = 1;
   l.imageSmoothingEnabled = false;

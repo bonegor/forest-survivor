@@ -324,3 +324,38 @@ test('the warned fans come as often as before: Azgaroth’s every 4 s, the Pit L
   assert.equal(fans, 4 * 5, `four fans of five in 15 s (${fans} bolts)`);
   assert.ok(lanes >= 3, 'each warned');
 }));
+
+// Every boss tells his change of phase (the review of 22 November 2026; five of the eight turned in
+// silence): his line, the horn, a shake and a ring in his colour, once, rolling no die; just over
+// his kit's line he is still in his first phase (bosses.js PHASE_AT).
+test('every boss tells his change of phase once, with a ring in his colour and no dice', async () => {
+  const {PHASE_AT} = await mod('public/js/game/bosses.js');
+  const {Ring} = await mod('public/js/game/effects.js');
+  const {ENEMIES} = await mod('public/js/data/enemies.js');
+  const said = { boneking: 'THE CROWN DOES NOT FALL!', lich: 'DEATH HAS MORE TO SHOW YOU.', butcher: 'NOW I AM ANGRY!' };
+  for (const type of ['boneking', 'pharaoh', 'pitlord', 'lich', 'thornqueen', 'butcher', 'frostgiant']) gameCase((g) => {
+    step(g, 2);
+    const p = g.player, def = ENEMIES[type], kit = def.kit ?? type;
+    const e = g.spawnBoss(type, p.x + 150, p.y);
+    const hold = () => { e.cdT = e.cd2 = e.cd3 = 99; e.state = 'move'; };
+    hold();
+    e.hp = e.maxHp * (PHASE_AT[kit][0] + 0.01);
+    e.ai(e, 1/60);
+    assert.equal(e.phase, 0, `${type}: over the line, the first phase`);
+    const rings = () => g.effects.filter((x) => x instanceof Ring && x.color === def.color).length;
+    const count = (fn) => { const r = Math.random; let n = 0; Math.random = () => (n++, r()); try { fn(); } finally { Math.random = r; } return n; };
+    hold();
+    e.hp = e.maxHp * (PHASE_AT[kit][0] - 0.01);
+    const before = rings(), trauma = g.trauma;
+    const turning = count(() => e.ai(e, 1/60));
+    assert.equal(e.phase, 1, `${type}: under it, the second`);
+    assert.ok(e.data.enraged, type);
+    assert.equal(rings(), before + 1, `${type}: one ring in his colour`);
+    assert.equal(e.speech?.text, def.lines?.enrage ?? said[kit], `${type}: his line`);
+    assert.ok(g.trauma > trauma, `${type}: a shake`);
+    hold();
+    const next = count(() => e.ai(e, 1/60));
+    assert.equal(rings(), before + 1, `${type}: once`);
+    assert.equal(turning, next, `${type}: the turn rolls no die of its own`);
+  });
+});

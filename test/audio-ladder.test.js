@@ -6,10 +6,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import '../tools/headless.mjs';
-import { soundNames, limited, DUCK, DUCKED, ducks, COMBAT, CUTS, COMBAT_DUCK, GEAR_CUT } from '../public/js/engine/audio.js';
+import { soundNames, limited, DUCK, DUCKED, ducks, COMBAT, CUTS, COMBAT_DUCK, GEAR_CUT, ultVoices } from '../public/js/engine/audio.js';
+import { ULT_DURATION } from '../public/js/game/player.js';
 
 const STINGERS = ['levelup', 'chest', 'evolve', 'epic', 'legendary', 'bossslain', 'lordslain', 'record', 'milestone', 'revive', 'unlock'];
-const BEATS = ['rumble', 'lordsting', 'heartbeat', 'warnswarm', 'warnring', 'warnpack', 'warnstand'];
+const BEATS = ['rumble', 'lordsting', 'heartbeat', 'bossbeat', 'warnswarm', 'warnring', 'warnpack', 'warnstand'];
 // Sounds of their own where cues had borrowed the hero's (a Shaman's rally, the Gem Eater's gulp, a
 // champion's horn, the thief's coins, a boss's boon) and the level-up deal's (a card flipping up, the
 // lucky fourth), the 2026-11-22 pass.
@@ -33,6 +34,22 @@ test('each beat has a stinger of its own, and each is limited', () => {
   // A screen-wide kill is one rattle and one squelch a frame, as 'die' is (the 2026-11-22 pass).
   for (const s of ['die', 'bones', 'goo']) assert.ok(names.includes(s) && limited(s), s);
   for (const s of OWN) assert.ok(names.includes(s) && limited(s), s);
+});
+
+// Sounds of the 2026-11-22 likeability pass: his armor ringing, a power-up running out, each
+// reaction's own, a boss's drum apart from the hero's heart, and each ultimate's own chord in its
+// launch. None ducks the music.
+test('armor, a buff running out and each reaction are heard, each limited; every ultimate has its chord', () => {
+  const names = soundNames();
+  for (const s of ['plate', 'buffout', 'scald', 'combust', 'shatter', 'bossbeat']) {
+    assert.ok(names.includes(s) && limited(s), `${s} is a sound with its LIMITS`);
+    assert.ok(!DUCKED.has(s), `${s} ducks nothing`);
+  }
+  for (const s of ['scald', 'combust', 'shatter']) assert.ok(COMBAT.has(s), `${s} is the fight's`);
+  assert.ok(!DUCKED.has('ult'));
+  for (const type of Object.keys(ULT_DURATION)) assert.ok(ultVoices().includes(type), `${type} has its chord`);
+  const src = readFileSync(new URL('../public/js/game/reactions.js', import.meta.url), 'utf8');
+  assert.match(src, /sfx\(kind, HEARD\)/, 'a reaction plays the sound named as it is');
 });
 
 test('the music ducks about 8 dB for about 1.2 s under every T4 and T5 stinger', () => {

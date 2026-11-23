@@ -137,9 +137,10 @@ test("a taken card's sound at size 1 is the two notes it always was; bigger card
     env: o.connections[0].gain.events.map(([k, v, at]) => [k, v, +(at - t).toFixed(9)]),
     stop: +(o.end - t).toFixed(9), to: o.connections[0].connections[0] === sfxBus,
   }));
-  // The recipe as it stood before the pass: two square notes, 784 then 1175 Hz.
+  // The recipe as it stood before the pass: two square notes, 784 then 1175 Hz (at 0.09 since the
+  // likeability pass of 22 November 2026 lifted it over a coin's level, AU-5).
   const old = [[0, 784, 0.06], [0.07, 1175, 0.15]].map(([d, f, dur]) => ({
-    type: 'square', f: [['set', f, d]], env: [['set', 0.0001, d], ['ramp', 0.06, +(d + 0.002).toFixed(9)], ['exp', 0.0001, +(d + dur).toFixed(9)]],
+    type: 'square', f: [['set', f, d]], env: [['set', 0.0001, d], ['ramp', 0.09, +(d + 0.002).toFixed(9)], ['exp', 0.0001, +(d + dur).toFixed(9)]],
     stop: +(d + dur + 0.05).toFixed(9), to: true,
   }));
   let t = now + 0.005;

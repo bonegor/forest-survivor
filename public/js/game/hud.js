@@ -18,12 +18,18 @@ import { ULT_LAUNCH, COMET } from './ultimate.js';
 import { WARN, RECORD_GRACE } from './events.js';
 import { THIEF } from './enemies.js';
 import { faceAttack } from './facing.js';
+import { LOW_HEALTH } from './player.js';
+import { phaseMarks } from './bosses.js';
 
 const ORB_R = 21, ORB_S = ORB_R * 2 + 6;
 // The fury orb's three states: filling; ALMOST from `almost`% (its rim glows and pulses, the
 // liquid shines `glow` of a full orb's); FULL (a chime and a ring bursting out of it for `burst` s
 // when it fills: Player.addFury, then the key to press).
 export const FURY_ORB = { almost: 85, glow: 0.45, burst: 0.55 };
+// What blows just took off the hero's health, in the bar under him (Hud.trackHp): an amber span, as
+// a boss's bar shows his, held `hold` s after the last blow, then easing away (`ease` of it left a
+// frame at 60 fps). No number (the owner's: none on his wounds).
+export const HP_TRAIL = { hold: 0.35, ease: 0.9, color: '#feae34' };
 
 // An orb's shape, the same for every orb and every frame: what each pixel of its square is. The
 // glass's rims never change, so only the liquid inside is painted again each frame.
@@ -596,6 +602,25 @@ export class Hud {
     this.goldRoll = 0;
     this.goldPulse = 0;
     this.flung = [];
+    // The hero's health as last seen and what blows just took from it, as the bar under him shows
+    // it (trackHp, HP_TRAIL), in health points so a card that raises his most shows no loss; and the
+    // locked fury orb's countdown, its line made again only when its second changes (lockLabel).
+    this.hpSeen = null;
+    this.hpTrail = 0;
+    this.hpHold = 0;
+    this.lockLeft = -1;
+    this.lockText = '';
+  }
+
+  // What blows took off the hero's health lies on in his bar (HP_TRAIL) for `hold` s from the last,
+  // so a flurry reads as one span, then drains away; a heal or a revive takes it up at once.
+  trackHp(p, dt) {
+    if (this.hpSeen === null || p.dead) this.hpSeen = this.hpTrail = p.hp;
+    if (p.hp < this.hpSeen - 0.01) this.hpHold = HP_TRAIL.hold;
+    else if (this.hpHold > 0) this.hpHold -= dt;
+    else this.hpTrail += (p.hp - this.hpTrail) * (1 - Math.pow(HP_TRAIL.ease, dt * 60));
+    if (p.hp >= this.hpTrail) this.hpTrail = p.hp;
+    this.hpSeen = p.hp;
   }
 
   // A coin flying from world point (x, y) to the gold counter (a gold pile picked up).
@@ -624,6 +649,7 @@ export class Hud {
     const g = this.g, p = g.player;
     const belt = this.loadout(W, H);
     this.lastDt = dt;
+    this.trackHp(p, dt);
     // What belongs to the world first, under the HUD's own chrome: the rings on the ground, the
     // ultimate's dimming, the elites' names and the hero's bar (they printed over the plates and
     // orbs), and a night boss's letterbox bars (they cut the orbs and plates in half).
@@ -905,7 +931,26 @@ export class Hud {
     const hpImg = this.hp.render(p.hp / p.maxHp, t, false, dt);
     const ox = 4 + view.safe.left, oy = H - view.safe.bottom - hpImg.height - 4;
     ctx.drawImage(hpImg, ox, oy);
-    drawText(ctx, `${Math.ceil(p.hp)}`, ox + hpImg.width / 2, oy + hpImg.height / 2 - 4, { align: 'center', color: '#ffffff' });
+    // Near death (LOW_HEALTH) its number goes light red over the emptied glass, and its rim glows
+    // red, beating with his heart (FLASHES: SOFT: steady).
+    const hcx = ox + hpImg.width / 2, hcy = oy + hpImg.height / 2, soft = g.settings.softFlash === true;
+    const lowHp = !p.dead && p.hp / p.maxHp < LOW_HEALTH.at;
+    drawText(ctx, `${Math.ceil(p.hp)}`, hcx, hcy - 4, { align: 'center', color: lowHp ? '#f6757a' : '#ffffff' });
+    if (lowHp) {
+      const beat = soft ? 0 : Math.max(0, 1 - (p.heartEvery - p.heartT) / LOW_HEALTH.pulse);
+      ctx.globalAlpha = 0.45 + 0.45 * beat;
+      orbRing(ctx, hcx, hcy, ORB_R + 3, '#ff0044');
+      ctx.globalAlpha = 0.2 + 0.3 * beat;
+      orbRing(ctx, hcx, hcy, ORB_R + 4, '#f6757a');
+      ctx.globalAlpha = 1;
+    }
+    // A heavy blow: a white ring round it, as long and as strong as the blow was heavy
+    // (Game.hurtFlash, WOUND); a nibble's all but unseen, so a crowd's bites don't strobe it.
+    if ((g.hurtFlash || 0) > 0.3) {
+      ctx.globalAlpha = Math.min(soft ? FLASH_SOFT : 1, (g.hurtFlash - 0.3) / 0.4);
+      orbRing(ctx, hcx, hcy, ORB_R + 2, '#ffffff');
+      ctx.globalAlpha = 1;
+    }
     const shown = this.shownFury();
     const full = p.fury >= 100 && shown >= 100, almost = !full && shown >= FURY_ORB.almost;
     const fImg = (full ? this.furyFull : this.fury).render(shown / 100, t, full ? 1 : almost ? FURY_ORB.glow : 0, dt);
@@ -974,7 +1019,14 @@ export class Hud {
     // not while its cut-in is up, which shows it big (its band's rule ran through this one).
     const cutIn = (this.ultT() ?? Infinity) < ULT_LAUNCH.dur;
     if (p.ultLocked) {
-      // Nothing over a locked orb.
+      // Over a locked orb, only where this run opens it: its name and the time to that, slate, the
+      // last ten seconds blinking, then gold (lockLabel). Not while a boss's name card is up.
+      const lt = g.card ? '' : this.lockLabel(W);
+      if (lt) {
+        const left = this.lockLeft;
+        const color = left > 10 ? '#8b9bb4' : left > 0 && Math.floor(t * 3) % 2 === 0 ? '#ffffff' : '#fee761';
+        drawText(ctx, lt, fx + fImg.width, this.ultLabelY(W, H, belt, lt), { align: 'right', color });
+      }
     } else if (p.ult) {
       if (!cutIn) drawText(ctx, this.ultLabel(), fx + fImg.width, this.ultLabelY(W, H, belt), { align: 'right', color: '#f6757a' });
     } else if (full) {
@@ -1009,9 +1061,26 @@ export class Hud {
     return (this.ultName ??= this.g.player.hero.ultName.toUpperCase());
   }
 
-  ultLabelY(W, H, belt) {
+  // Over a locked fury orb whose ultimate this run opens (Game.ultAt): its name and the time left to
+  // that ('WHIRLWIND 01:42'), then '· NEXT RUN' once reached; '' when nothing is to open. Made again
+  // only when its second changes; on a narrow screen the time or NEXT RUN alone.
+  lockLabel(W) {
+    const g = this.g;
+    if (!g.player.ultLocked || !(g.ultAt > 0)) return '';
+    const left = Math.max(0, g.ultAt - Math.floor(g.time));
+    if (left !== this.lockLeft || W !== this.lockW) {
+      this.lockLeft = left;
+      this.lockW = W;
+      const short = left > 0 ? fmtTime(left) : 'NEXT RUN';
+      const text = `${this.ultLabel()} ${left > 0 ? short : '· NEXT RUN'}`;
+      this.lockText = textWidth(text) > W - view.safe.left - view.safe.right - 2 * ORB_S - 16 ? short : text;
+    }
+    return this.lockText;
+  }
+
+  ultLabelY(W, H, belt, label = this.ultLabel()) {
     const y = H - view.safe.bottom - ORB_S - 15;
-    const left = W - view.safe.right - 5 - textWidth(this.ultLabel());
+    const left = W - view.safe.right - 5 - textWidth(label);
     return left < belt.x + belt.w && y + GLYPH_H + 1 >= belt.y && y <= belt.y + belt.h
       ? belt.y - GLYPH_H - 3 : y;
   }
@@ -1073,6 +1142,11 @@ export class Hud {
     ctx.fillStyle = '#f6757a';
     ctx.fillRect(x, y, Math.round(w * f), 1);
     barNotches(ctx, x, y, w);
+    // A gold mark through the frame where each of his changes of phase still to come lies
+    // (bosses.js PHASE_AT); gone once it comes. None for a lord.
+    const marks = phaseMarks(b);
+    ctx.fillStyle = '#fee761';
+    for (let i = 0; i < marks.length; i++) if (b.phase <= i) ctx.fillRect(x + Math.round(w * marks[i]), y - 2, 1, 10);
     // Landed: a white flash. Nearly done (under LOW_HP): the bar pulses white with its heartbeat.
     // (FLASHES: SOFT: the landing flash held to FLASH_SOFT, no pulse.)
     this.pulseT = (this.pulseT || 0) + dt;
@@ -1317,7 +1391,8 @@ export class Hud {
         const w = 26, f = clamp(e.hp / e.maxHp, 0, 1);
         ctx.fillStyle = '#181425';
         ctx.fillRect(Math.round(x - w / 2 - 1), Math.round(y + 1), w + 2, 4);
-        ctx.fillStyle = '#e43b44';
+        // A Vampiric one's bar flashes as it feeds on him (Game.feed).
+        ctx.fillStyle = e.vampiric && e.life - e.tellAt < 0.2 ? (g.settings.softFlash === true ? '#f6757a' : '#ffffff') : '#e43b44';
         ctx.fillRect(Math.round(x - w / 2), Math.round(y + 2), Math.round(w * f), 2);
         take(Math.round(x - w / 2 - 1), Math.round(y + 1), w + 2, 4);
       } else if (e.type === 'thief') {
@@ -1411,6 +1486,12 @@ export class Hud {
       ctx.fillRect(x - 9, y, 18, 4);
       ctx.fillStyle = '#3e2731';
       ctx.fillRect(x - 8, y + 1, 16, 2);
+      // What the last blows took, lying on behind his health a moment (trackHp).
+      const tr = this.hpSeen === null ? f : clamp(this.hpTrail / p.maxHp, 0, 1);
+      if (Math.round(16 * tr) > Math.round(16 * f)) {
+        ctx.fillStyle = HP_TRAIL.color;
+        ctx.fillRect(x - 8, y + 1, Math.round(16 * tr), 2);
+      }
       ctx.fillStyle = f < 0.3 ? '#ff0044' : '#e43b44';
       ctx.fillRect(x - 8, y + 1, Math.round(16 * f), 2);
     }
@@ -1449,7 +1530,11 @@ export class Hud {
     const x = Math.round((p.x - cam.x) * z), y = Math.round((p.y - cam.y) * z);
     const copper = isCopper(weapon), ready = copper || weapon.cd <= 0;
     const key = input.device === 'touch' ? '2ND FINGER' : input.device === 'pad' ? padKey('RB') : 'X / SHIFT';
-    const label = copper ? 'COPPER · AUTO' : `${key} · ${ready ? 'READY' : 'RECOVERING'}`;
+    // The Knight's sword swings sideways only: a foe near him that it can't land on (above, below or
+    // too far) is told as STEP BESIDE IT while the hint shows (Game.strikeAim's lands).
+    const aimed = copper ? null : g.strikeAim(weapon);
+    const beside = ready && aimed && weapon.def.kind === 'sword' && aimed.target && !aimed.lands;
+    const label = copper ? 'COPPER · AUTO' : `${key} · ${beside ? 'STEP BESIDE IT' : ready ? 'READY' : 'RECOVERING'}`;
     const color = ready ? '#fee761' : '#c0cbdc';
     if ((g.inCrypt.strikes || 0) < 10) {
       const width = textWidth(label) + 10, left = Math.round(clamp(x - width / 2, 2, W - width - 2));
@@ -1464,7 +1549,7 @@ export class Hud {
     }
 
     if (copper || weapon.def.kind === 'summon' || weapon.def.kind === 'meteor') return;
-    let { target, angle } = g.strikeAim(weapon);
+    let { target, angle } = aimed;
     if (target && !g.inView(target)) return;
     if (weapon.def.kind === 'sword') angle = faceAttack(p.face, p.moving, Math.cos(angle), Math.sin(angle)) < 0 ? Math.PI : 0;
     ctx.save();
@@ -1633,6 +1718,12 @@ export class Hud {
     if (p.ult || p.fury >= 100) {
       const tw = textWidth(this.ultLabel());
       keep(W - view.safe.right - 5 - tw, this.ultLabelY(W, H, belt) - 1, tw + 2, GLYPH_H + 2);
+    }
+    // The locked orb's countdown (lockLabel) likewise.
+    const lt = this.lockLabel(W);
+    if (lt) {
+      const tw = textWidth(lt);
+      keep(W - view.safe.right - 5 - tw, this.ultLabelY(W, H, belt, lt) - 1, tw + 2, GLYPH_H + 2);
     }
     // The ultimate's kill count beside the fury orb (a marker landed on its ×3 for the whole ult).
     const kb = this.killBox;

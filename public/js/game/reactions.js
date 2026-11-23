@@ -4,11 +4,14 @@
 
 import { REACT, EXPOSED, REACT_WORD } from '../data/reactions.js';
 import { explode } from './effects.js';
+import { sfx } from '../engine/audio.js';
 
 export { REACT, isHeavy } from '../data/reactions.js';
 
-// The same word over the field no oftener than this, in s of the game's clock.
+// The same word over the field no oftener than this, in s of the game's clock; and its sound's
+// options (react), one object for every reaction.
 const WORD_EVERY = 0.4;
+const HEARD = { pan: 0 };
 const WORD_UP = 16;
 // Splash bursts drawn a second at most; past it the splash still lands, unseen.
 const BURSTS = { per: 1, most: 10 };
@@ -70,6 +73,9 @@ export function react(g, e, kind, d, w) {
   const W = REACT_WORD[kind], at = g.reactSaid;
   if ((at[kind] ?? -Infinity) > g.clock - WORD_EVERY) return;
   at[kind] = g.clock;
+  // Its own sound with its word, damage numbers shown or not (audio.js; panned to where it went).
+  HEARD.pan = Math.max(-1, Math.min(1, (e.x - g.player.x) / 200));
+  sfx(kind, HEARD);
   // The word loud (Numbers.text), WORD_UP px over the foe's head: above where its splash's numbers
   // are born, and drawn over them.
   if (g.numbers.enabled) g.numbers.text(e.x, e.y - e.h - WORD_UP, W.word, W.style, true);

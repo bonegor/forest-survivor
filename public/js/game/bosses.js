@@ -53,6 +53,23 @@ function say(e, text, dur = 2.2) {
   e.speech = { text, t: dur };
 }
 
+// Where each kit's fight turns (its share of his health left), the Demon Lord's twice: what the
+// kits below test, and the gold marks on his bar (Hud.drawBoss: phaseMarks).
+export const PHASE_AT = { boneking: [0.5], butcher: [0.3], lich: [0.5], demonlord: [0.55, 0.25] };
+const NO_MARKS = [];
+export const phaseMarks = (e) => (e.boss && PHASE_AT[e.def.kit ?? e.type]) || NO_MARKS;
+
+// A boss's fight turning (the review of 22 November 2026: five of the eight changed phase in
+// silence): his line, the boss horn, a shake and a ring in his colour, as the Demon Lord always had.
+// Nothing rolls and nothing moves (no shove: a seeded run's dice stay where they were).
+function enrage(e, text) {
+  const g = e.g;
+  say(e, text);
+  sfx('boss');
+  g.shake(0.6);
+  g.effects.push(new Ring(g, e.x, e.y, 6, 120, 0.7, e.def.color, false, 3));
+}
+
 // A boss's own particle colours (def.sparks, palette keys), as the particles take them: worked out
 // once a set. Null for a boss without (his kit's own then).
 const SPARKS = new Map();
@@ -222,8 +239,13 @@ export function bossAI(def, type) {
 export const BOSS_AI = {
   boneking(e, dt) {
     const g = e.g;
-    // His second phase below half his health, or from the first under the Oath of Kings (fierce).
-    e.phase = e.fierce || e.hp / e.maxHp < 0.5 ? 1 : 0;
+    // His second phase below half his health, or from the first under the Oath of Kings (fierce),
+    // told as it comes (enrage).
+    e.phase = e.fierce || e.hp / e.maxHp < PHASE_AT.boneking[0] ? 1 : 0;
+    if (e.phase && !e.data.enraged) {
+      e.data.enraged = true;
+      enrage(e, e.def.lines?.enrage ?? 'THE CROWN DOES NOT FALL!');
+    }
     const inCast = casting(e, dt);
     // His cooldowns run on through his five-bone attack (the sword sweep, the warned fan), so it
     // comes every 3.75 s as it did when the fan flew unwarned.
@@ -271,11 +293,10 @@ export const BOSS_AI = {
 
   butcher(e, dt) {
     const g = e.g, p = g.player;
-    e.phase = e.fierce || e.hp / e.maxHp < 0.3 ? 1 : 0;
+    e.phase = e.fierce || e.hp / e.maxHp < PHASE_AT.butcher[0] ? 1 : 0;
     if (e.phase && !e.data.enraged) {
       e.data.enraged = true;
-      say(e, e.def.lines?.enrage ?? 'NOW I AM ANGRY!');
-      sfx('boss');
+      enrage(e, e.def.lines?.enrage ?? 'NOW I AM ANGRY!');
     }
     e.cdT -= dt;
     e.cd2 -= dt;
@@ -346,7 +367,11 @@ export const BOSS_AI = {
 
   lich(e, dt) {
     const g = e.g, p = g.player;
-    e.phase = e.fierce || e.hp / e.maxHp < 0.5 ? 1 : 0;
+    e.phase = e.fierce || e.hp / e.maxHp < PHASE_AT.lich[0] ? 1 : 0;
+    if (e.phase && !e.data.enraged) {
+      e.data.enraged = true;
+      enrage(e, e.def.lines?.enrage ?? 'DEATH HAS MORE TO SHOW YOU.');
+    }
     if (casting(e, dt)) return [0, 0, 0];
     e.cdT -= dt;
     e.cd2 -= dt;
@@ -394,15 +419,12 @@ export const BOSS_AI = {
   demonlord(e, dt) {
     const g = e.g, p = g.player;
     const hpf = e.hp / e.maxHp;
-    const phase = hpf < 0.25 ? 2 : hpf < 0.55 || e.fierce ? 1 : 0;
+    const phase = hpf < PHASE_AT.demonlord[1] ? 2 : hpf < PHASE_AT.demonlord[0] || e.fierce ? 1 : 0;
     if (phase > e.phase) {
       e.phase = phase;
       const rage = e.def.lines?.rage;
-      say(e, rage ? rage[phase - 1] : phase === 2 ? 'I WILL BURN THIS WORLD!' : 'YOU DARE?!');
-      sfx('boss');
-      g.shake(0.6);
-      // In his colour (Azgaroth's '#f77622').
-      g.effects.push(new Ring(g, e.x, e.y, 6, 120, 0.7, e.def.color, false, 3));
+      // His line, the horn, a shake and a ring in his colour (Azgaroth's '#f77622').
+      enrage(e, rage ? rage[phase - 1] : phase === 2 ? 'I WILL BURN THIS WORLD!' : 'YOU DARE?!');
     }
     // His cooldowns run on through his fan's warning (warnFan), so his volleys, meteors, nova and
     // summons come as often as when the fan flew unwarned; the 0.4 s he stands after it is his rest.

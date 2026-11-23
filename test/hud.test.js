@@ -455,7 +455,7 @@ test('crypt strike instructions end after ten accepted gestures and reset on ano
     const shown = () => {
       const { ctx, calls } = recorder();
       g.hud.draw(ctx, 480, 270, g.clock);
-      return calls.some(c => c[0] === 'drawImage' && ['X / SHIFT · READY', 'X / SHIFT · RECOVERING', 'COPPER · AUTO'].some(label =>
+      return calls.some(c => c[0] === 'drawImage' && ['X / SHIFT · READY', 'X / SHIFT · RECOVERING', 'X / SHIFT · STEP BESIDE IT', 'COPPER · AUTO'].some(label =>
         ['#fee761', '#c0cbdc'].some(color => c[1] === textCanvas(label, color))));
     };
     const oldDevice = input.device;
@@ -464,6 +464,21 @@ test('crypt strike instructions end after ten accepted gestures and reset on ano
       visit('1,0');
       assert.equal(g.inCrypt.strikes, 0);
       assert.equal(shown(), true, `${id}: instructions on entry`);
+      if (id === 'sword') {
+        // A lone foe straight over his head, which his sideways swing can't land on: told so.
+        const p = g.player, foe = g.spawnEnemy('skeleton', p.x, p.y - 20, { instant: true });
+        foe.dormant = true;
+        const los = g.world.lineOfSight;
+        g.world.lineOfSight = () => true;
+        g.grid.rebuild(g.enemies, p.x, p.y);
+        w.cd = 0;
+        const { ctx, calls } = recorder();
+        g.hud.drawCryptStrike(ctx, 480, 270);
+        assert.ok(calls.some(c => c[0] === 'drawImage' && c[1] === textCanvas('X / SHIFT · STEP BESIDE IT', '#fee761')), 'STEP BESIDE IT');
+        g.world.lineOfSight = los;
+        foe.dead = true;
+        g.grid.rebuild(g.enemies, p.x, p.y);
+      }
       for (let count = 1; count <= 10; count++) {
         w.cd = 0; w.handAt = null;
         g.cryptTime += 1;
@@ -515,6 +530,24 @@ test('boss health and plain name follow the visible boss instead of the top of t
   calls.length = 0;
   g.hud.drawBoss(ctx, 480, 1 / 60, 270);
   assert.equal(calls.length, 0, 'offscreen bosses have no persistent screen bar');
+}));
+
+// The 22 November 2026 likeability review (BS-4): a gold mark through a boss's bar where his change
+// of phase lies, gone once it has come; none for a lord.
+test("a boss's bar marks where his phase changes in gold, until it has", () => game((g, p) => {
+  const b = g.spawnBoss('boneking', p.x + 30, p.y + 60);
+  b.introT = 10;
+  b.slamAt = 0;
+  const gold = (calls) => calls.filter((c, i) => c[0] === 'fillRect' && c[3] === 1 && c[4] === 10 && calls.slice(0, i).findLast((d) => d[0] === '=fillStyle')?.[1] === '#fee761');
+  let { ctx, calls } = recorder();
+  g.hud.drawBoss(ctx, 480, 1 / 60, 270);
+  const marks = gold(calls), x = g.hud.barPoint.x, w = g.hud.barPoint.cx * 2 - 2 * x;
+  assert.equal(marks.length, 1, 'one mark');
+  assert.equal(marks[0][1], x + Math.round(w * 0.5), 'at half his health');
+  b.phase = 1;
+  ({ ctx, calls } = recorder());
+  g.hud.drawBoss(ctx, 480, 1 / 60, 270);
+  assert.equal(gold(calls).length, 0, 'gone once he has turned');
 }));
 
 // The 22 November 2026 review (HR-9): a tall boss coming down from the top had neither bar (his head

@@ -140,7 +140,9 @@ export function hordePace(type, o = {}) {
 export const NIGHT_EDGE = { floor: 0.95, lift: 90, gamma: 20, sat: 40, contrast: 25, ring: '#8b9bb4', allyRing: '#63c74d', ringA: 0.4, haloA: 0.16, near: 60, hole: 0.5 };
 
 // A flyer is drawn up off the ground, bobbing a little (draw, body).
-const HOVER = { up: 6, bob: 2 };
+export const HOVER = { up: 6, bob: 2 };
+// How long a crypt's lord comes round to the hero once two of its shots in a row broke on a wall (caster).
+export const LORD_CLOSE = 1.5;
 
 // What a boss sheet without poses.rest plays through a warned fan's wind (frameIndex), by sprite:
 // Azgaroth's wings swept low and wide, the downstroke before his volley's up-throw (the tail of his
@@ -194,6 +196,15 @@ export class Enemy {
     this._whiteAt = -1; // draw: its clock (life) at a boss's or lord's last whole white frame (BOSS_FLASH)
     this._vis = 0; // draw: of a foe rising from the ground, how many of its frame's rows show
     this._ring = null; // draw: a champion's ink round its gold edge, as drawn round _rect
+    this._fi = 0; // draw: the frame it was drawn in this frame (frameIndex), for drawEmissive and the night layer
+    this._trailX = 0; // draw: a Swift champion's afterimages' point, and its clock then (drawTrail)
+    this._trailY = 0;
+    this._trailT = 0;
+    this.tellAt = -9; // its life when its champion's affix last showed (Game.hitEnemy's Stoneskin ring, Game.feed)
+    this.killOver = 0; // Game.hitEnemy: the killing blow's share of its health, and whether it was a crit (Game.deathFx)
+    this.killCrit = false;
+    this.wallShots = 0; // a lord's shots in a row a wall took (EnemyShot), and its time coming round to him (caster: LORD_CLOSE)
+    this.closeT = 0;
     this._cell = undefined; // grid.js
     this._shown = undefined; // hud.js, a boss's health shown
     this._mTick = undefined; // minions.js
@@ -258,6 +269,15 @@ export class Enemy {
     this.slowF = 0;
     this.freezeT = 0;
     this.shatterOnDeath = false; // Frozen Heart's mark (Game.hitEnemy): a body back from the pool brings none with it
+    // Nor a killing blow's, an affix's last tell, a lord's walls or a trail of its last life.
+    this.killOver = 0;
+    this.killCrit = false;
+    this.wallShots = 0;
+    this.closeT = 0;
+    this.tellAt = -9;
+    this._trailX = x;
+    this._trailY = y;
+    this._trailT = 0;
     // Branded by Smite (Game.hitEnemy: every blow does brandK more while brandT lasts) and held
     // by roots (rootT: it can't move, though it still strikes what touches it and still shoots);
     // stunned (stunT, Sanctum's: held, and what touches it is not struck).
@@ -417,6 +437,8 @@ export class Enemy {
         const rec = this.curseRec * this.curseShare;
         this.curseRec = 0;
         g.particles.burst(this.x, this.y - this.h * 0.5, 6, 6, [PC.P, PC.p, PC.i], 50, 0.5, 1, P.GLOW | P.FADE, {});
+        // Bursting on those about it first (Game.hexBurst), then its own blow.
+        g.hexBurst?.(this, rec, this.curseW);
         if (rec >= 1) g.hitEnemy(this, rec, { w: this.curseW, type: 'dark', kb: 0, noCrit: true, raw: true });
         if (this.dead) return;
       }
@@ -838,6 +860,7 @@ export class Enemy {
           g.eshots.push(new EnemyShot(g, this.x, this.y - 2, a, s.spd, dmg, s.kind, {
             by: shotName(this, s.kind), boss: bossOf(this), swept: this.lord,
             z: s.kind === 'cryptfireball' ? 18 : 8, // the mage casts from its raised hand
+            shooter: this.lord ? this : null, // a lord's shot tells it when a wall took it (wallShots)
           }));
         }
         sfx('enemyshot', { pan: clamp((this.x - p.x) / 200, -1, 1) });
@@ -849,7 +872,24 @@ export class Enemy {
     // sampled from 6 px along the line (Dungeon.lineOfSight), so one just inside a wall's face
     // would "see" him from there (27 October 2026).
     const open = !g.world.throughWalls || !g.world.solid(this.x, this.y);
-    if (this.cdT <= 0 && dist < s.range && open && g.world.lineOfSight(this.x, this.y, p.x, p.y)) {
+    // A crypt's lord shoots only where its shot gets through, past a wall's corner too
+    // (Dungeon.clearShot), and keeps its distance only then; with no way through, or its last two
+    // shots broken on a wall (EnemyShot: wallShots), it comes round to him for LORD_CLOSE s before
+    // it tries again (the review of 22 November 2026: a lord and a ranged hero stood off across a
+    // corner, every shot of both dying on it). No dice in any of it.
+    const W = g.world, lordShot = this.lord && !!W.clearShot;
+    if (lordShot && this.wallShots >= 2) {
+      this.wallShots = 0;
+      this.closeT = LORD_CLOSE;
+    }
+    if (this.closeT > 0) {
+      this.closeT -= dt;
+      const d = W.steer(this, p);
+      return aim(d[0], d[1], 1);
+    }
+    const ready = this.cdT <= 0 && dist < s.range && open;
+    const sight = ready || (lordShot && dist < s.range * 0.6) ? (lordShot ? W.clearShot(this.x, this.y - 2, p.x, p.y) : W.lineOfSight(this.x, this.y, p.x, p.y)) : false;
+    if (ready && sight) {
       this.state = 'wind';
       this.stateT = s.wind;
       // A shot wound up standing still: it turns toward the hero first (facing.js).
@@ -861,7 +901,7 @@ export class Enemy {
     // wall would never see him to shoot, nor come out. Out on open floor it backs off no further
     // than the wall's face: a step back into the rock would take it out of the fight again, so
     // there it stands its ground.
-    if (dist < s.range * 0.6 && (!g.world.throughWalls || (open && g.world.lineOfSight(this.x, this.y, p.x, p.y)))) {
+    if (dist < s.range * 0.6 && (!lordShot || sight) && (!g.world.throughWalls || (open && g.world.lineOfSight(this.x, this.y, p.x, p.y)))) {
       if (g.world.throughWalls && g.world.solid(this.x - (dx / dist) * 8, this.y - (dy / dist) * 8)) return aim(0, 0, 0);
       return aim(-dx / dist, -dy / dist, 0.8);
     }
@@ -956,7 +996,10 @@ export class Enemy {
   draw(ctx, cam) {
     const S = cam.S;
     const sprite = this.drawSprite;
-    const fr = sprite.frames[this.frameIndex()];
+    // The frame drawn, kept for its glowing parts and its night layer this frame (drawEmissive,
+    // drawNightEdge): worked out three times a foe a frame, it cost a millisecond or more.
+    const fi = (this._fi = this.frameIndex());
+    const fr = sprite.frames[fi];
     const flip = this.face < 0, soft = this.g.settings.softFlash === true, elite = this.elite;
     let img, look = 0, wind = false;
     if (this.burnT > 0 && (soft || Math.floor(this.burnT * 10) % 2 === 0)) {
@@ -993,12 +1036,18 @@ export class Enemy {
     // clock: e.flash itself also stretches the body blows are tested against (renderScale).
     // A foe winding up to charge or shoot is paled on its tint's beat (WIND_FLASH): the burn's orange
     // alone hardly shows on a red robe or an orange hound.
+    // A crowd struck at once (FLASH_CROWD): with more foes flashing on the screen than it allows,
+    // only so many of them, spread evenly by their ids, turn white; the rest take the white faintly
+    // over their own look, so a thick pack stays so many monsters. Never a boss, a lord, a champion
+    // or a box.
     let flash = null;
+    const base = img;
     this._flashA = 0;
     if (this.flash > 0) {
-      const big = this.boss || this.lord;
+      const big = this.boss || this.lord, n = this.g.flashCrowd;
       flash = big ? fr.white(flip) : fr.variant('white-ink', whiteInkBuf, flip);
-      this._flashA = soft ? FLASH_HIT_SOFT : 1;
+      const crowd = !soft && !big && !elite && !this.prop && n > FLASH_CROWD.full && ((this.id * 0.618034) % 1) * n >= FLASH_CROWD.full;
+      this._flashA = soft ? FLASH_HIT_SOFT : crowd ? FLASH_CROWD.alpha : 1;
       if (big && !soft) {
         const now = this.life;
         if (now < this._whiteAt || now - this._whiteAt >= BOSS_FLASH.every) this._whiteAt = now;
@@ -1052,6 +1101,8 @@ export class Enemy {
       return;
     }
     if (this.spawnT > 0) alpha *= 1 - this.spawnT / this.spawnMax;
+    // A Swift champion leaves afterimages of itself where it just was (CHAMPION_MODS swift).
+    if (this.mod && this.mod.id === 'swift' && this.spawnT <= 0) this.drawTrail(ctx, cam, base, X, by, w, h, alpha);
     if (alpha < 1) ctx.globalAlpha = alpha;
     ctx.drawImage(img, Math.round(X), Math.round(by), Math.round(w), Math.round(h));
     // A champion's ink outside its gold edge (eliteRingBuf), a pixel of the frame out all round, so
@@ -1086,11 +1137,41 @@ export class Enemy {
     return this.sealed ? FROST.most - (FROST.most - FROST.least) * clamp(this.thaw || 0, 0, 1) : 0;
   }
 
+  // A Swift champion's afterimages (draw): a point trailing it, easing after it on its own clock (its
+  // life), and its own picture twice along the way back to that point, fainter the further back, under
+  // it. Standing, it closes up under the body by itself; off the screen a while, it snaps back to it.
+  // Draw only: nothing of it feeds the run.
+  drawTrail(ctx, cam, img, X, Y, w, h, alpha) {
+    const dl = Math.min(0.1, Math.max(0, this.life - this._trailT));
+    this._trailT = this.life;
+    if (Math.abs(this.x - this._trailX) + Math.abs(this.y - this._trailY) > 40) {
+      this._trailX = this.x;
+      this._trailY = this.y;
+    } else {
+      const k = 1 - Math.exp(-8 * dl);
+      this._trailX += (this.x - this._trailX) * k;
+      this._trailY += (this.y - this._trailY) * k;
+    }
+    let lx = this._trailX - this.x, ly = this._trailY - this.y;
+    const L = Math.hypot(lx, ly);
+    if (L <= 1.5) return;
+    if (L > 10) {
+      lx *= 10 / L;
+      ly *= 10 / L;
+    }
+    const S = cam.S;
+    ctx.globalAlpha = alpha * 0.14;
+    ctx.drawImage(img, Math.round(X + lx * S), Math.round(Y + ly * S), Math.round(w), Math.round(h));
+    ctx.globalAlpha = alpha * 0.28;
+    ctx.drawImage(img, Math.round(X + lx * S * 0.5), Math.round(Y + ly * S * 0.5), Math.round(w), Math.round(h));
+    ctx.globalAlpha = 1;
+  }
+
   // Unlit layer: glowing eyes, embers, champion auras, and a boss's outline burning in its
   // colour, so the night can't swallow it.
   drawEmissive(ctx, cam) {
     if (!this._rect || this.spawnT > 0) return;
-    const index = this.frameIndex();
+    const index = this._fi; // the frame draw drew this frame
     const sprite = this.drawSprite;
     const fr = sprite.frames[index];
     const r = this._rect, X = r[0], Y = r[1], w = r[2], h = r[3], flip = r[4];
@@ -1219,10 +1300,13 @@ export class Enemy {
       ctx.globalAlpha = 1;
       return;
     }
+    // A boss past his change of phase burns hotter (bosses.js PHASE_AT), and a Brutal champion's
+    // aura beats harder and wider (a lord's is boss-sized already).
+    const hot = this.boss && this.phase > 0, brutal = !hot && this.mod && this.mod.id === 'brutal';
     const sx = (this.x - cam.x) * S, sy = (this.y - this.h * 0.45 - cam.y) * S;
-    const s = this.h * 2.6 * S;
+    const s = this.h * (hot ? 3 : 2.6) * S * (brutal && !this.lord ? 1.25 : 1);
     const col = this.boss ? this.def.color : this.mod ? this.mod.color : this.def.color || '#feae34';
-    ctx.globalAlpha = 0.28 + 0.1 * Math.sin(this.life * 5);
+    ctx.globalAlpha = hot ? 0.38 + 0.12 * Math.sin(this.life * 9) : brutal ? 0.34 + 0.16 * Math.sin(this.life * 9) : 0.28 + 0.1 * Math.sin(this.life * 5);
     auraOver(ctx, glow(col), sx - s / 2, sy - s / 2, s, this, cam);
     ctx.globalAlpha = 1;
   }
@@ -1366,6 +1450,12 @@ const CHAMPION_LOOK = { 0: 3, 1: 4, 2: 5, 6: 7 };
 // How strongly a blow's white flash goes over a foe with FLASHES: SOFT: as the screen's white
 // flashes are held then (game.js FLASH_SOFT).
 export const FLASH_HIT_SOFT = 0.2;
+// A crowd struck at once (Enemy.draw; the review of 22 November 2026: a late night's evolved area
+// weapon had a quarter of the screen's horde white at any moment, one white sheet round the hero):
+// with more than `full` foes flashing on the screen (Game.flashCrowd), only `full` of them, spread
+// evenly, turn white; the rest take the white at `alpha` over their own look. full: Infinity is
+// the old look.
+export const FLASH_CROWD = { full: 40, alpha: 0.5 };
 // A boss's or crypt lord's flash under fire (Enemy.draw; the 22 November 2026 review: under steady
 // fire he was a blank white cut-out a fifth to a half of the time, his wind-up poses with him): his
 // whole white silhouette at most once in `every` s, for `full` s, and any other moment of a blow's
@@ -1426,7 +1516,7 @@ export function drawNightEdge(ctx, cam, g, n = nightContext(cam)) {
       if (o.spawnT > 0 && o.def.rise) rows = o._vis;
       flash = o._flashA;
       const r = o._rect, look = NIGHT_LOOKS[o._look];
-      fr = o.spr.frames[o.frameIndex()];
+      fr = o.spr.frames[o._fi]; // the frame Enemy.draw drew this frame
       key = look[0];
       fn = look[1];
       flip = r[4];
@@ -1503,15 +1593,18 @@ function nightCut(n, o, p, cut) {
   return true;
 }
 
-let nightC = null, holeC = null;
+let nightC = null, nightX = null, holeC = null;
 // The night canvas, the size of the screen.
 function nightContext(cam) {
-  if (!nightC) nightC = makeCanvas(cam.pxW, cam.pxH);
+  if (!nightC) {
+    nightC = makeCanvas(cam.pxW, cam.pxH);
+    nightX = nightC.getContext('2d'); // kept: asked for every frame it cost a little each time
+  }
   if (nightC.width !== cam.pxW || nightC.height !== cam.pxH) {
     nightC.width = cam.pxW;
     nightC.height = cam.pxH;
   }
-  return nightC.getContext('2d');
+  return nightX;
 }
 
 // The hole round the hero: opaque at its middle, clear at its edge, straight between.

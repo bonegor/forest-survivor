@@ -202,3 +202,58 @@ test('in the forest a death still ends the run', () => gameCase((g, p) => {
   assert.ok(p.dead);
   assert.equal(g.state, 'dying');
 }));
+
+// A lord and a ranged hero stood off across a wall's corner, each "seeing" the other along the
+// coarse sight line while every shot died on the corner (the review of 22 November 2026, MO-14): a
+// shot's way is now walked finer and a little to either side (Dungeon.clearShot), a lord's shots
+// tell it when a wall took them, and after two in a row it comes round to the hero.
+test('a shot\'s way is clear only past a wall\'s corner too; sight alone let it through', async () => {
+  const { Dungeon, CLEAR_SHOT } = await import('../public/js/game/dungeon.js');
+  const d = Object.create(Dungeon.prototype);
+  d.W = 12;
+  d.H = 12;
+  d.grid = new Uint8Array(144);
+  d.grid[5 * 12 + 5] = 1; // one wall tile, (80..96, 80..96)
+  let grazing = 0;
+  for (let x0 = 20; x0 < 80; x0 += 3) {
+    for (let y1 = 70; y1 < 130; y1 += 1.5) {
+      const sight = d.lineOfSight(x0, 60, 150, y1), clear = d.clearShot(x0, 60, 150, y1);
+      if (sight && !clear) grazing++;
+    }
+  }
+  assert.ok(CLEAR_SHOT > 0);
+  assert.ok(grazing > 0, 'lines that slipped past the corner by sight are no clear shot');
+  assert.ok(d.clearShot(20, 40, 150, 40), 'a way well clear of it is');
+  assert.ok(!d.clearShot(20, 88, 150, 88), 'nor one straight through it');
+});
+
+test('a lord\'s shots tell it when a wall takes them, and after two it comes round to the hero', () => gameCase((g, p) => {
+  enterStartCrypt(g, p);
+  const lord = g.enemies.find((e) => e.lord);
+  lord.sleeping = false;
+  lord.wallShots = 0;
+  // A wall right before it: its shot dies on it, short of him.
+  const solid = g.world.solid.bind(g.world);
+  g.world.solid = (x, y) => Math.hypot(x - lord.x, y - (lord.y - 2)) > 6;
+  lord.state = 'wind';
+  lord.stateT = 0;
+  lord.cdT = 0;
+  p.x = lord.x + 80;
+  p.y = lord.y;
+  lord.caster(1 / 60);
+  const shots = g.eshots.filter((s) => s.shooter === lord);
+  assert.ok(shots.length >= 1);
+  for (const s of shots) for (let i = 0; i < 60 && s.update(1 / 60); i++);
+  assert.equal(lord.wallShots, shots.length, 'the wall took it');
+  g.world.solid = solid;
+  lord.wallShots = 2;
+  lord.state = 'move';
+  lord.cdT = 99;
+  const steer = g.world.steer.bind(g.world);
+  let steered = 0;
+  g.world.steer = (e, q) => (steered++, steer(e, q));
+  lord.caster(1 / 60);
+  assert.ok(lord.closeT > 0 && lord.wallShots === 0, 'it comes round to him');
+  assert.equal(steered, 1);
+  g.world.steer = steer;
+}));

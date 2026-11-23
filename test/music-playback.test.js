@@ -809,3 +809,35 @@ test('preview before audio unlock and a late manifest never starts a full record
   assert.equal(media.length, 2);
   assert.equal(api.musicState().piece, 'combat-steel-tread');
 });
+
+// A boss stirring (Game.bossStir) or a Dungeon Run's guardian asleep on its floor (Game.spawnBoss):
+// the boss piece starts loading then, so the cut's slam lands on time on a hosted page, and nothing
+// that plays is touched (the review of 22 November 2026, AU-12).
+test('the boss piece is primed while the boss stirs, without a sound or a second load', async (t) => {
+  const { api, tick } = await player(t, { manifest: fullManifest, roleDefaults: true });
+  api.playMusic('forest');
+  tick(1000);
+  api.primeMusic('boss');
+  const boss = api.musicState().tracks.get('combat-epic-boss-battle');
+  assert.ok(boss, 'its player is made');
+  assert.equal(boss.playing, false);
+  const el = boss.voices[0].el;
+  assert.equal(el.preload, 'auto');
+  assert.equal(el.loads, 1);
+  assert.equal(el.plays, 0, 'not heard');
+  assert.equal(api.musicState().piece, 'combat-boss-battle-2', 'the night\'s piece plays on');
+  assert.equal(api.musicState().tracks.get('combat-boss-battle-2').playing, true);
+  api.primeMusic('boss');
+  assert.equal(el.loads, 1, 'primed once');
+  api.cutToMusic('boss', .4);
+  tick(400);
+  assert.equal(api.musicState().piece, 'combat-epic-boss-battle');
+  assert.equal(boss.playing, true);
+  assert.equal(el.loads, 1, 'the cut does not load it again');
+});
+
+test('nothing is primed before the sound is on', async (t) => {
+  const { api, media } = await player(t, { manifest: fullManifest, roleDefaults: true, init: false });
+  api.primeMusic('boss');
+  assert.equal(media.length, 0);
+});

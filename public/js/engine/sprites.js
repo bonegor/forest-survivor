@@ -341,8 +341,9 @@ export function sprite(name) {
   return s;
 }
 
-// Tints: a frozen or winding-up foe (enemies.js), a shrine used up (Game.drawShrine). A frozen,
-// burning or charmed foe keeps its outline (a tuned sprite's own: b.ink) and rim (b.rim) as drawn,
+// Tints: a frozen or winding-up foe (enemies.js), a shrine used up (Game.drawShrine), the hero
+// struck (Game.placePlayer). A frozen, burning or charmed foe, and the struck hero, keep the
+// outline (a tuned sprite's own: b.ink) and rim (b.rim) as drawn,
 // the dark edge that parts it from the ground and its neighbours: tinted with the body, the ink
 // went pale (#62889d frozen) and the foe looked out of focus (the graphics review of 22 November
 // 2026).
@@ -354,6 +355,9 @@ export const TINTS = {
   // A sleeper in a fae-sown circle (the Bloomvale's Fae Thread, game/fae.js, 29 October 2026):
   // charmed pink, apart from the frozen's ice and the burn's orange.
   charmed: (b) => px.tint(b, px.hexPack('#ffb8d8'), 0.45, asDrawn(b)),
+  // The hero struck: red over his own colours (game.js HERO_MARK's low-health red), his ink kept,
+  // so he keeps his shape in a crowd flashing white; white stays what a blow of his looks like.
+  hurt: (b) => px.tint(b, px.hexPack('#e43b44'), 0.5, asDrawn(b)),
 };
 
 // The night look of a frame (enemies.js NIGHT_EDGE, which lifts its colours first: nightLift):

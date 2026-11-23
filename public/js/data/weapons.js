@@ -40,6 +40,10 @@ export const WEAPON_SPRITES = {
 
 // How long a foe Smite or Judgement struck stays Branded, in seconds (Enemy.brandT).
 export const BRAND_TIME = 3;
+// A Hex curse's burst (Game.hexBurst; Hex Hourglass and Doom's `spill`): on the foes within R px of
+// the cursed one, `most` at most, and no more than `cap` bursts in any `per` s of the game's clock,
+// their damage too (Doom's spreading curses could run away else).
+export const HEX_BURST = { R: 34, most: 8, per: 1, cap: 5 };
 
 export const WEAPONS = {
   ...EXPANSION_WEAPONS,
@@ -364,9 +368,13 @@ export const WEAPONS = {
     name: 'Hex Hourglass',
     icon: 'i_hex',
     kind: 'hex',
-    desc: 'Curses the toughest foes near you. When the curse ends, they take a share of all they suffered under it.',
-    // dur: how long a curse records; share: of the damage recorded, struck again as one blow.
-    base: { cd: 5, amount: 2, area: 1, dur: 3, share: 0.4 },
+    desc: 'Curses the toughest foes near you. When the curse ends they take a share of all they suffered, and as it ends or they fall, part of that bursts on those about them.',
+    // dur: how long a curse records; share: of the damage recorded, struck again as one blow when it
+    // ends; spill: how much of that share bursts on the foes about it as it ends or the foe falls
+    // (HEX_BURST, Game.hexBurst; the review of 22 November 2026: in a horde its foes fell first and
+    // it paid nothing). Measured on tools/dps.mjs beside the Arcane Ray, the wall's uplift: about 28%
+    // at level 8 (5% before) and Doom's 88% (16%); the boss's as it was (no neighbours).
+    base: { cd: 5, amount: 2, area: 1, dur: 3, share: 0.4, spill: 0.6 },
     levels: [
       { share: 0.05, text: 'Struck again for {+5%} more.' },
       { amount: 1, text: '{+1} curse per cast.' },
@@ -866,8 +874,8 @@ export const WEAPONS = {
     icon: 'i_doom',
     kind: 'hex',
     evolved: true,
-    desc: 'Many curses, struck again almost in full; a cursed foe that falls spreads its curse to two more.',
-    base: { cd: 3, amount: 5, area: 1.6, dur: 4, share: 0.85, spread: 2 },
+    desc: 'Many curses, paid again almost in full and bursting on those about them; a cursed foe that falls spreads its curse to two more.',
+    base: { cd: 3, amount: 5, area: 1.6, dur: 4, share: 0.85, spread: 2, spill: 0.62 },
   },
   purifier: {
     name: 'Purifier',

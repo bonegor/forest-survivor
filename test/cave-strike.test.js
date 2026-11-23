@@ -6,7 +6,9 @@ import { SPR } from '../public/js/engine/sprites.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { cryptsNear, start } from '../public/js/game/darkwood.js';
-import { Slash, Pillar, Burrow, Chop } from '../public/js/game/effects.js';
+import { Slash, Pillar, Burrow, Chop, slashLands } from '../public/js/game/effects.js';
+import { SWORD_ARC, SWORD_R } from '../public/js/game/weapons.js';
+import { faceAttack } from '../public/js/game/facing.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
 
 const context = { globalAlpha: 1, drawImage() {} };
@@ -136,6 +138,76 @@ test('a strike starts with the sword raised and lands as it sweeps', () => gameC
   assert.ok(Math.abs(p.strikeAt - at - w.s.cd) < 3 / 60, 'held, it strikes again as the sword readies');
   step(g, 60);
   assert.ok(!spr.attack.includes(shown(g)), 'and then he stands');
+}));
+
+// The crypt's aim asks the Slash's own test (effects.js slashLands): wherever a foe stands about the
+// standing Knight, it lands by that test exactly when a real hand strike at it reaches the foe.
+test('the sword\'s aim and its blow agree on where a sideways swing lands', () => gameCase((g, p) => {
+  enterStartCrypt(g, p);
+  for (const e of g.enemies) e.dead = true;
+  g.world.lineOfSight = () => true;
+  const w = g.mainWeapon(), x0 = p.x, y0 = p.y;
+  const foe = g.spawnEnemy('skeleton', p.x + 20, p.y, { instant: true });
+  foe.ai = () => [0, 0, 0];
+  let checked = 0;
+  for (let dx = -54; dx <= 54; dx += 9) {
+    for (let dy = -54; dy <= 54; dy += 9) {
+      if (Math.hypot(dx, dy) < 6) continue;
+      p.x = x0;
+      p.y = y0;
+      p.face = dx < 0 ? -1 : 1;
+      foe.x = p.x + dx;
+      foe.y = p.y + dy;
+      foe.hp = foe.maxHp = 1e9;
+      foe.dormant = true;
+      g.grid.rebuild(g.enemies, p.x, p.y);
+      const side = faceAttack(p.face, false, dx, dy) < 0 ? Math.PI : 0;
+      const lands = slashLands(p, foe, side, SWORD_R * w.s.area, SWORD_ARC);
+      g.effects.length = 0;
+      w.cd = 0;
+      w.handAt = null;
+      let hit = false;
+      const hitEnemy = g.hitEnemy;
+      g.hitEnemy = (e, ...a) => (e === foe && (hit = true), 0);
+      p.strike(side, g.clock);
+      w.strike(side, 0, foe);
+      step(g, 30);
+      g.hitEnemy = hitEnemy;
+      assert.equal(hit, lands, `a foe at (${dx}, ${dy}): ${lands ? 'lands' : 'misses'}`);
+      checked++;
+    }
+  }
+  assert.ok(checked > 100);
+}));
+
+// The Knight goes for the foe his swing can land on, beside him, before a nearer one over his head;
+// with only one over his head he still turns to it, and the hint says STEP BESIDE IT.
+test('the knight strikes at the foe beside him, not the one above, and is told to step beside a lone one above', () => gameCase((g, p) => {
+  enterStartCrypt(g, p);
+  for (const e of g.enemies) e.dead = true;
+  g.world.lineOfSight = () => true;
+  const w = g.mainWeapon();
+  p.face = 1;
+  const above = g.spawnEnemy('skeleton', p.x, p.y - 20, { instant: true });
+  const beside = g.spawnEnemy('skeleton', p.x - 30, p.y, { instant: true });
+  for (const e of [above, beside]) {
+    e.dormant = true;
+    e.ai = () => [0, 0, 0];
+  }
+  g.grid.rebuild(g.enemies, p.x, p.y);
+  let aim = g.strikeAim(w);
+  assert.equal(aim.target, beside, 'the one it lands on');
+  assert.equal(aim.lands, true);
+  beside.dead = true;
+  g.grid.rebuild(g.enemies, p.x, p.y);
+  aim = g.strikeAim(w);
+  assert.equal(aim.target, above, 'a lone one above is still aimed at');
+  assert.equal(aim.lands, false, 'but nothing would land');
+  above.dead = true;
+  g.grid.rebuild(g.enemies, p.x, p.y);
+  aim = g.strikeAim(w);
+  assert.equal(aim.target, null);
+  assert.equal(aim.lands, true, 'no foe, no hint');
 }));
 
 test('back in the forest every weapon fights by itself again while the hero stays idle', () => gameCase((g, p) => {
@@ -316,4 +388,20 @@ test('the ranger shoots a foe 200 px off, one behind her too, and on the move sh
   }
   input.bot = { x: 0, y: 0 };
   assert.ok(back && back.vx < 0, 'the arrow flies behind her');
+}, 'archer'));
+
+// In a crypt a shot is aimed only at a foe its way is clear to, past a wall's corner too
+// (Dungeon.clearShot, the review of 22 November 2026): sight alone let the hero and a lord shoot
+// each other across a corner for ever. A blade's reach is sight alone.
+test('archer: in a crypt no shot is aimed at a foe whose way a wall\'s corner cuts', () => gameCase((g, p) => {
+  enterStartCrypt(g, p);
+  for (const e of g.enemies) e.dead = true;
+  const foe = g.spawnEnemy('zombie', p.x + 40, p.y, { instant: true, hpMul: 1e6 });
+  foe.dormant = true;
+  g.world.lineOfSight = () => true;
+  g.grid.rebuild(g.enemies, p.x, p.y);
+  g.world.clearShot = () => false;
+  assert.equal(g.strikeAim(g.mainWeapon()).target, null, 'a corner in the way');
+  g.world.clearShot = () => true;
+  assert.equal(g.strikeAim(g.mainWeapon()).target, foe, 'clear');
 }, 'archer'));

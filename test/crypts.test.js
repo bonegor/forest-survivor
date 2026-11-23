@@ -10,7 +10,7 @@ const {Game} = await mod('public/js/game/game.js');
 const {input} = await mod('public/js/engine/input.js');
 const {mulberry32} = await mod('public/js/engine/util.js');
 const {isCrypt, roadExists, cryptsNear} = await mod('public/js/game/darkwood.js');
-const {Dungeon, cryptLords, CRYPT_LEAVE} = await mod('public/js/game/dungeon.js');
+const {Dungeon, cryptLords, CRYPT_LEAVE, KEEPER} = await mod('public/js/game/dungeon.js');
 const {textCanvas} = await mod('public/js/engine/font.js');
 const P = await mod('public/js/shared/profile.js');
 const I = await mod('public/js/shared/items.js');
@@ -78,7 +78,7 @@ test('a crypt stops the night; each of its lords drops something, and the last o
   const lords = g.enemies.filter(e => e.lord);
   assert.equal(lords.length, 2, 'two lords at dusk');
   assert.ok(lords.every(l => l.sleeping && l.elite && l.name), 'named lords wait');
-  assert.ok(g.banners.some(b => b.sub === 'Here the night stands still. Two lords sleep below'), 'and he is told how many');
+  assert.ok(g.banners.some(b => b.sub === 'Here the night stands still. Two lords and a hoard keeper sleep below'), 'and he is told how many, and of its keeper');
   const t = g.time, c = g.clock;
   step(g, 120);
   assert.equal(g.time, t, 'the night clock stands still');
@@ -572,7 +572,8 @@ test('weapons that strike a foe again and again do so in a crypt as in the fores
 
 test('a Frost Rune wears off packs asleep in a crypt, not only the ones awake', () => gameCase((g, p) => {
   enterFirstCrypt(g, p);
-  const sleepers = g.enemies.filter(e => e.dormant && !e.prop);
+  // The packs' own (a hoard keeper among them is a champion, slowed rather than frozen: freezeAll).
+  const sleepers = g.enemies.filter(e => e.dormant && !e.prop && !e.elite);
   assert.ok(sleepers.length > 5, 'packs sleep in the rooms');
   g.freezeAll(6);
   assert.ok(sleepers.every(e => e.freezeT > 0), 'the rune freezes them all');
@@ -646,3 +647,66 @@ test('the save keeps the gear worn at the end, never more new pieces than the ru
   assert.deepEqual(I.sanitizeGear(I.packGear({ring, helm})), {ring, helm}, 'packed for the cookie, then read back');
   assert.deepEqual(I.sanitizeGear({ring:[3, 9, -1, 0, 4, 1, 99, 2, 15]}), {}, 'a packed item is checked like any other');
 });
+
+// A crypt's hoard keeper (dungeon.js KEEPER, the review of 22 November 2026): a named champion asleep
+// among its pack in the side room farthest from the stairs and every lord, half a lord's health, that
+// leaves a lord's chest and gold when it falls (nothing standing about for a hero who only walks in
+// and out), wakes with its name, and shows gold on the map once seen. None where Ea-nasir waits.
+test('a crypt\'s farthest side room holds a hoard keeper that pays a chest when it falls', () => gameCase((g, p) => {
+  enterFirstCrypt(g, p);
+  const w = g.world, T = 16;
+  assert.equal(KEEPER.health, 0.5);
+  const keepers = g.enemies.filter(e => e.elite && !e.lord && !e.dead);
+  assert.equal(keepers.length, 1, 'one keeper');
+  const k = keepers[0];
+  assert.equal(w.keeper, k);
+  assert.ok(k.dormant && k.name && k.mod && !['stone', 'swift'].includes(k.mod.id), 'named, asleep, Brutal or Vampiric');
+  const room = w.rooms.find(r => k.x >= r.x * T && k.x < (r.x + r.w) * T && k.y >= r.y * T && k.y < (r.y + r.h) * T);
+  assert.ok(room && room !== w.startRoom && !w.lordRooms.includes(room), 'in a side room');
+  assert.equal(room, w.keepRoom);
+  const lord = g.enemies.find(e => e.lord);
+  assert.ok(Math.abs(k.maxHp - lord.maxHp * 0.5) < 1e-6, `half a lord's health (${k.maxHp} of ${lord.maxHp})`);
+  // Marked on the map only once seen.
+  const marks = () => { const out = []; w.mapMarks(true, 2, (x, y, c) => out.push([x, y, c])); return out.filter(([x, y, c]) => c === '#feae34' && x === k.x && y === k.y); };
+  w.seen[Math.floor(k.y / T) * w.W + Math.floor(k.x / T)] = 0;
+  assert.equal(marks().length, 0, 'unseen, unmarked');
+  w.seen[Math.floor(k.y / T) * w.W + Math.floor(k.x / T)] = 1;
+  assert.equal(marks().length, 1, 'seen, gold on the map');
+  // Struck, it wakes with its name; slain, a lord's chest and gold.
+  p.invuln = 999;
+  g.banners.length = 0;
+  g.hitEnemy(k, 1, {});
+  assert.ok(g.banners.some(b => b.title === k.name && b.sub === 'The hoard keeper wakes'), 'its name as it wakes');
+  const before = g.pickups.length;
+  g.hitEnemy(k, 1e12, {});
+  const dropped = g.pickups.slice(before);
+  assert.ok(dropped.some(pk => pk.kind === 'chest' && pk.opts.kind === 'lord'), 'a lord\'s chest, luck no part of it');
+  assert.ok(dropped.some(pk => pk.kind === 'goldpile'), 'and gold');
+  assert.equal(marks().length, 0, 'fallen, no mark');
+}));
+
+test('entering and leaving a crypt at once pays no chest; Ea-nasir\'s crypt has no keeper', () => gameCase((g, p) => {
+  enterFirstCrypt(g, p);
+  const chests = g.stats.chests || 0;
+  assert.ok(!g.pickups.some(pk => pk.kind === 'chest'), 'no chest stands about');
+  g.leaveCrypt();
+  step(g, 120);
+  assert.equal(g.stats.chests || 0, chests, 'nothing to sweep up on the way out');
+  const w = Object.create(Dungeon.prototype);
+  w.eanasir = true;
+  assert.equal(w.pickKeepRoom(), null);
+}));
+
+// A keeper rolled as a rat or a bat stands as its map's Skeleton (the map's fallback: a Myconid in
+// the Bloomvale), any other kind as it was rolled; its affix and name from the crypt's own stream.
+test('a hoard keeper rolled as a rat stands as its map\'s Skeleton', () => gameCase((g, p) => {
+  enterFirstCrypt(g, p);
+  const w = g.world, T = 16, k = w.keeper, tx = Math.floor(k.x / T), ty = Math.floor(k.y / T), map = g.map;
+  g.map = { ...map, fallback: 'myconid' };
+  try {
+    assert.equal(w.spawnKeeper('rat', tx, ty, 99, () => 0).type, 'myconid', 'a rat rolled: the map\'s Skeleton');
+    assert.equal(w.spawnKeeper('zombie', tx, ty, 99, () => 0).type, 'zombie', 'any other kind as rolled');
+  } finally {
+    g.map = map;
+  }
+}));

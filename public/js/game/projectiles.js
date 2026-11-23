@@ -472,6 +472,10 @@ export class EnemyShot {
     this.by = opts.by || null; // its shooter's, as the results name it (names.js shotName)
     this.boss = opts.boss || null; // a boss's name alone, for the results' wounds (names.js bossOf)
     this.swept = opts.swept === true; // fast crypt shots test the space crossed, not only the endpoint
+    // A crypt lord's shot (Enemy.caster): it tells its shooter, while it is still that foe, when a
+    // wall took it (wallShots up one) or when it struck or flew past the hero (back to none).
+    this.shooter = opts.shooter || null;
+    this.shooterId = this.shooter ? this.shooter.id : 0;
     // A boss's volley (bosses.js ring and fan): the turn from one shot to the next, and how far
     // out from his chest it set off, for how big it is drawn as the volley spreads (bloom).
     this.gap = opts.gap || 0;
@@ -498,17 +502,27 @@ export class EnemyShot {
     }
     this.rot += (this.look.spin || 0) * dt;
     const steps = this.swept ? Math.max(1, Math.ceil(Math.hypot(this.vx, this.vy) * dt / 4)) : 1;
+    const S = this.shooter && this.shooter.id === this.shooterId ? this.shooter : null;
     for (let i = 0; i < steps; i++) {
       this.x += this.vx * dt / steps;
       this.y += this.vy * dt / steps;
-      if (g.world.solid(this.x, this.y) && !this.look.through) this.dead = true;
+      if (g.world.solid(this.x, this.y) && !this.look.through) {
+        this.dead = true;
+        // Short of him, a wall took it; past him, it was a clean miss.
+        if (S) {
+          const ax = p.x - this.x0, ay = p.y - this.y0;
+          S.wallShots = (this.x - this.x0) * ax + (this.y - this.y0) * ay >= ax * ax + ay * ay ? 0 : S.wallShots + 1;
+        }
+      }
       if (!this.dead && this.touches(p)) {
         const damage = p.hurt(this.dmg, null, this.by, this.boss, 'projectile');
         if (damage > 0 && this.kind === 'pqc') g.infestCopper();
         if (damage > 0 || !p.untouchable) this.dead = true;
+        if (S) S.wallShots = 0;
       }
       if (this.dead) break;
     }
+    if (S && !this.dead && this.life <= 0) S.wallShots = 0; // a clean miss past him
     if (this.dead || this.life <= 0) {
       g.particles.burst(this.x, this.y, this.z, 6, this.look.burst || SHOT_BURST, 40, 0.3, 1, P.FADE | P.GLOW, {});
       return false;

@@ -398,6 +398,15 @@ function chops(w) {
 // 2.4 radians, some 137°, before).
 export const sideways = (p) => (p.face < 0 ? Math.PI : 0);
 export const SWORD_ARC = Math.PI / 4;
+// Its cut's reach at area 1 (KINDS.sword; the crypt's aim asks it too: Game.strikeAim).
+export const SWORD_R = 30;
+// The i-th swing of a burst from `ang`: the second behind him, the third and on a little off the
+// first two, by turns (KINDS.sword, Game.strikeAim).
+export function swingAngle(ang, i) {
+  if (i % 2 === 1) ang += Math.PI;
+  if (i >= 2) ang += i % 4 < 2 ? 0.55 : -0.55;
+  return ang;
+}
 
 export const KINDS = {
   ...EXPANSION_BEHAVIORS,
@@ -425,13 +434,11 @@ export const KINDS = {
     },
     shoot(w, i) {
       const g = w.g, p = g.player;
-      let ang = w.aimAng ?? sideways(p);
-      if (i % 2 === 1) ang += Math.PI;
-      if (i >= 2) ang += i % 4 < 2 ? 0.55 : -0.55;
+      const ang = swingAngle(w.aimAng ?? sideways(p), i);
       const holy = !!w.s.wave;
       // Record the combat gesture before the impact can kill the final target.
       recordHeroAttack(w, ang);
-      g.effects.push(new Slash(g, w, ang, 30 * w.s.area, SWORD_ARC, w.s.dmg, holy));
+      g.effects.push(new Slash(g, w, ang, SWORD_R * w.s.area, SWORD_ARC, w.s.dmg, holy));
       // No slash turns him, not even one at a foe behind him (facing.js).
       p.swing(ang);
       if (holy) {
@@ -774,8 +781,8 @@ export const KINDS = {
     },
   },
 
-  // Hex Hourglass: curses the toughest foes near him (Enemy.curse); Doom's curse leaps to others
-  // when the cursed foe falls.
+  // Hex Hourglass: curses the toughest foes near him (Enemy.curse); a cursed foe's payoff bursts on
+  // those about it as the curse ends or it falls (Game.hexBurst), and Doom's curse leaps to others then.
   hex: {
     reach: 150,
     fire(w) {
@@ -785,9 +792,17 @@ export const KINDS = {
       for (const e of foes) hexCurse(g, w, e);
       sfx('zap', { pitch: 0.55, pan: panOf(g, foes[0].x) });
     },
+    // A cursed foe that falls bursts first (Game.hexBurst: the share of all it suffered, the killing
+    // blow too, on those about it), Hex's and Doom's alike; then Doom's curse leaps to `spread` more.
     death(w, e) {
-      if (!w.s.spread || e.curseT <= 0 || e.curseW !== w) return;
+      if (e.curseT <= 0 || e.curseW !== w) return;
       const g = w.g;
+      if (e.curseRec > 0) {
+        const pay = e.curseRec * e.curseShare;
+        e.curseRec = 0;
+        g.hexBurst(e, pay, w);
+      }
+      if (!w.s.spread) return;
       let n = w.s.spread;
       for (const o of g.nearestEnemies(e.x, e.y, 8, 90)) {
         if (n <= 0) break;
