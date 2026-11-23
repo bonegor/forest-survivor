@@ -408,7 +408,7 @@ const SHOT_GROW = 1.25;
 // The least of its size a shot of a boss's volley is drawn at, leaving his chest (EnemyShot.bloom).
 const BLOOM_LEAST = 0.4;
 const SHOT_BURST = [PC.P, PC.i, PC.p];
-const SHOT_LOOK = {
+export const SHOT_LOOK = {
   // The Cultist's: a big, slow orb, easy to see coming.
   darkbolt: { sprite: 'darkbolt', glow: '#b55088', light: 'purple', scale: 1.5, upright: true },
   // The Bone King's: tumbling bones with burning gold at the knobs, so they can't hide in the

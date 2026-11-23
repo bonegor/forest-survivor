@@ -110,3 +110,36 @@ test('slam and nova impact poses meet the existing real AI telegraph release',()
   const g=game(),p=g.player,e=g.spawnEnemy(id,p.x+30,p.y,{instant:true,always:true});e.spawnT=0;e.aware=true;e.cdT=pose==='nova'?0:100;e.cd2=pose==='slam'?0:100;e.cd3=100;e.ai(e,0);assert.equal(e.pose,pose);const warning=g.effects.find(f=>f.constructor.name==='Telegraph');assert.ok(warning,id+' existing AI warning');e.life=e.poseAt+release;const phase=e.spr.poses[pose].indexOf(e.frameIndex());assert.ok(phase>=17&&phase<=19,id+' release frame '+phase);e.life=e.poseAt+release+.24;assert.notEqual(e.frameIndex(),e.spr.poses[pose][18],id+' recovers from impact');
  }
 });
+// Azgaroth's warned fan (bosses.js warnFan): his wings sweep low through the lanes' warning (his
+// meteor gather's last frames, FAN_GATHER) and are thrown up (his volley) as the bolts fly; on Normal,
+// warned longer, the downstroke is played as much slower.
+test('Azgaroth gathers his wings through the fan’s warning and throws them up as it flies',async()=>{
+ const{FAN_GATHER}=await import('../public/js/game/enemies.js');
+ // The frames are his sheet's own: the downstroke just before the up-throw in his meteor gather.
+ const meteor=SPR.demonlord.poses.meteor,order=[...FAN_GATHER.demonlord,12].map(f=>meteor.indexOf(f));
+ assert.ok(order[0]>0&&order.every((at,i)=>!i||at>order[i-1]),'in his meteor gather, in that order: '+order);
+ assert.equal(SPR.demonlord.poses.volley[0],12,'his volley opens wings up');
+ for(const diff of['hard','easy']){
+  const g=new Game({hero:'knight',mode:'s15',diff,meta:metaBonuses(defaultProfile()),settings:{numbers:false}});g.spawner.update=()=>{};g.enemies=[];g.player.weapons=[];g.player.devGod=true;
+  const p=g.player,e=g.spawnEnemy('demonlord',p.x+90,p.y,{instant:true,always:true});e.spawnT=0;e.aware=true;e.cdT=0;e.cd2=e.cd3=100;e.data.cd4=100;
+  e.ai(e,1/60);assert.equal(e.pose,'fanWind');
+  const wind=.45/(g.diff.pace??1),seen=[];
+  for(const u of[.05,.4,.7,.97]){e.life=e.poseAt+wind*u;seen.push(e.frameIndex());}
+  assert.deepEqual(seen,[9,10,11,11],diff+': wings swept low across the warning');
+  e.life=e.poseAt+wind;
+  const lane=g.effects.filter(f=>f.o?.shape==='line'&&f.o.follow===e).pop();lane.t=lane.o.dur;lane.update(0);
+  assert.equal(e.pose,'volley');assert.equal(e.frameIndex(),12,diff+': thrown up as the bolts fly');
+ }
+});
+// A crypt's door sweeps the forest's warnings away (Game.clearTransient): a fan whose lanes went never
+// flies, and the boss walks on in his travel frames, not held in the fan's wind.
+test('a map boss whose fan lanes were swept away walks on, not held in the wind',()=>{
+ for(const id of['pharaoh','pitlord']){
+  const g=game(),p=g.player,e=g.spawnEnemy(id,p.x+90,p.y,{instant:true,always:true});e.spawnT=0;e.aware=true;e.hp=e.maxHp*.4;e.cdT=e.cd2=100;e.cd3=0;e.data.mechT=100;
+  e.ai(e,1/60);assert.equal(e.pose,'fanWind');assert.ok(e.spr.poses.volleyWind.includes(e.frameIndex()),id+' winding');
+  g.effects.length=0;
+  for(let i=0;i<120&&e.state==='cast';i++){e.life+=1/60;e.ai(e,1/60);}
+  assert.equal(e.state,'move');assert.equal(e.pose,'fanWind',id+': no release came');
+  e.anim=0;assert.equal(e.frameIndex(),e.spr.poses.travel[0],id+' walks in his travel frames');
+ }
+});

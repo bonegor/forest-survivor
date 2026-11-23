@@ -11,7 +11,7 @@
 
 import { sfx } from '../engine/audio.js';
 import { rand, TAU, pick } from '../engine/util.js';
-import { EnemyShot } from './projectiles.js';
+import { EnemyShot, SHOT_LOOK } from './projectiles.js';
 import { Telegraph, Explosion, Ring } from './effects.js';
 import { boneKingSweep, sweepHitsPlayer } from './boneking-sweep.js';
 import { BoneKingSweepWarning } from './boneking-sweep-fx.js';
@@ -36,6 +36,18 @@ const still = (e, id) => !e.dead && e.id === id;
 const bossDamage = (g, damage) => damage * (1 + (g.dmgScale - 1) * 0.6) * g.bossPower;
 const BONE_KING_SWEEP_WINDUP = 0.7;
 const BONE_KING_SWEEP_DAMAGE = 20;
+// How many times longer than Elite's a boss's warned blow is warned: as much longer as the hero
+// walks slower (the difficulty's pace: Veteran's 0.8, Normal's 0.56), so he has as many steps to
+// get out of the red on every difficulty, Elite's being the tuned ones (the 22 November 2026
+// review: on Normal the first slam left a tenth of a second, the Demon Lord's nova none). Elite,
+// Ranked and Nightmare have no pace: exactly 1, every warning as it was. From the difficulty, not
+// g.move, which tests and tools set as they like. The boss's hold and pose stretch with it; his
+// cooldowns, damage and reach do not.
+export const warnSlow = (g) => 1 / (g.diff?.pace ?? 1);
+// The fans that flew unwarned (Azgaroth's, and Neferkhet's and Belzakor's in their second phase)
+// show each bolt's lane in red for FAN.wind s first, aimed where the hero stood as they rose and
+// held there, FAN.len px out from the chest (the 22 November 2026 review).
+const FAN = { wind: 0.45, len: 130 };
 
 function say(e, text, dur = 2.2) {
   e.speech = { text, t: dur };
@@ -102,24 +114,30 @@ function strike(g, e, x, y, r, dmg, delay, style = 'fire') {
   const by = foeName(e), boss = bossOf(e), id = e.id;
   // Lands only while its caster stands (still): the Demon Lord's meteors fall no more once he has (27 October 2026).
   g.effects.push(new Telegraph(g, {
-    shape: 'circle', x, y, r, dur: delay,
+    shape: 'circle', x, y, r, dur: delay * warnSlow(g),
     onDone: () => {
       if (still(e, id)) blast(g, x, y, r, dmg, style, by, boss);
     },
   }));
 }
 
-// Stands casting for t s, in a pose of its sprite's if it has one (Enemy.frameIndex).
-function cast(e, t, pose = null) {
+// Stands casting for t s, in a pose of its sprite's if it has one (Enemy.frameIndex). A warned
+// blow's pose winds up k times slower up to its release at `warn` s (Elite's), so it lands as the
+// blast does (warnSlow; boss-animation.js poseClock).
+function cast(e, t, pose = null, warn = 0, k = 1) {
   e.state = 'cast';
   e.stateT = t;
   strikePose(e, pose);
+  e.poseWarn = warn;
+  e.poseK = k;
 }
 
 // A pose played from now, cast or not.
 function strikePose(e, pose) {
   e.pose = pose;
   e.poseAt = e.life;
+  e.poseWarn = 0;
+  e.poseK = 1;
 }
 
 function casting(e, dt) {
@@ -135,11 +153,13 @@ function warnBoneKingSweep(e) {
   const face = faceAttack(e.face, false, p.x - e.x, p.y - e.y);
   const area = boneKingSweep(e.x, e.y, face, e.drawScale);
   const recovery = (e.spr.poses.volley.length - 3) / e.spr.poseFps;
+  // The wind-up pose is one held frame (Enemy.frameIndex), so only its length stretches.
+  const wind = BONE_KING_SWEEP_WINDUP * warnSlow(g);
   e.face = face;
-  cast(e, BONE_KING_SWEEP_WINDUP + recovery, 'sweepWind');
+  cast(e, wind + recovery, 'sweepWind');
   g.effects.push(new BoneKingSweepWarning(g, {
     area,
-    dur: BONE_KING_SWEEP_WINDUP,
+    dur: wind,
     follow: e,
     active: () => e.state === 'cast' && e.pose === 'sweepWind' && e.face === face &&
       !e.sleeping && !e.dormant && e.lullT <= 0 && e.fearT <= 0 && e.confuseT <= 0,
@@ -151,6 +171,29 @@ function warnBoneKingSweep(e) {
       }
     },
   }));
+}
+
+// A fan of n bolts warned first (FAN): a red lane along each, from his chest where they will leave
+// it, as wide as a bolt reaches either side of it (its r and the hero's: feet out of the red are
+// safe, as with the Butcher's line), aimed where the hero stands now and held there. He stands
+// winding up in 'fanWind' (FAN.wind s, longer as the hero walks slower: warnSlow), then looses them
+// all down the lanes and stands `rest` s more in his volley's pose. The lanes go with him if he
+// falls, and nothing flies (Telegraph follow); n is the phase's as the lanes rose, so a phase
+// changing mid-wind looses no more bolts than were shown.
+function warnFan(e, n, spread, kind, speed, dmg, rest) {
+  const g = e.g, id = e.id, aim = angP(e), oy = -10 * e.scale, k = warnSlow(g), wind = FAN.wind * k;
+  const w = 2 * ((SHOT_LOOK[kind]?.r ?? 3) + g.player.r);
+  cast(e, wind + rest, 'fanWind', FAN.wind, k);
+  for (let i = 0; i < n; i++) {
+    g.effects.push(new Telegraph(g, {
+      shape: 'line', x: e.x, y: e.y + oy, oy, ang: aim + (i - (n - 1) / 2) * spread, len: FAN.len, w, dur: wind, follow: e,
+      onDone: i < n - 1 ? null : () => {
+        if (!still(e, id)) return;
+        fan(g, e, n, spread, kind, speed, dmg, { aim });
+        strikePose(e, 'volley');
+      },
+    }));
+  }
 }
 
 // A boss's AI (Enemy.ai): its kit's, and a map boss's mechanic of his own after it (def.mech,
@@ -182,17 +225,20 @@ export const BOSS_AI = {
     // His second phase below half his health, or from the first under the Oath of Kings (fierce).
     e.phase = e.fierce || e.hp / e.maxHp < 0.5 ? 1 : 0;
     const inCast = casting(e, dt);
-    if (inCast && e.pose !== 'sweepWind' && e.pose !== 'sweep') return [0, 0, 0];
+    // His cooldowns run on through his five-bone attack (the sword sweep, the warned fan), so it
+    // comes every 3.75 s as it did when the fan flew unwarned.
+    if (inCast && e.pose !== 'sweepWind' && e.pose !== 'sweep' && e.pose !== 'fanWind' && e.pose !== 'volley') return [0, 0, 0];
     e.cdT -= dt;
     e.cd2 -= dt;
     e.cd3 -= dt;
     if (inCast) return [0, 0, 0];
     if (e.cdT <= 0 && distP(e) < 160) {
       e.cdT = e.phase ? 4.6 : 6.4;
-      cast(e, 1.15, 'nova');
+      const k = warnSlow(g);
+      cast(e, 1.15 + (k - 1) * 1, 'nova', 1, k);
       const R = 64, id = e.id;
       g.effects.push(new Telegraph(g, {
-        shape: 'circle', x: e.x, y: e.y, r: R, dur: 1, follow: e,
+        shape: 'circle', x: e.x, y: e.y, r: R, dur: 1 * k, follow: e,
         onDone: () => {
           if (!still(e, id)) return;
           blast(g, e.x, e.y, R, 24, e.def.blast ?? 'dark', foeName(e), bossOf(e));
@@ -213,13 +259,11 @@ export const BOSS_AI = {
     }
     if (e.phase && e.cd3 <= 0) {
       // Five bones, the middle one at the hero; every 3.75 s, so as few as four a volley would be.
+      // The King's own come after his sword sweep; a map boss's fan is warned in lanes (warnFan).
       e.cd3 = 3.75;
-      if (e.type === 'boneking') {
-        warnBoneKingSweep(e);
-        return [0, 0, 0];
-      }
-      fan(g, e, 5, 0.22, e.def.bolt ?? 'bone', 115, 12);
-      strikePose(e, 'volley');
+      if (e.type === 'boneking') warnBoneKingSweep(e);
+      else warnFan(e, 5, 0.22, e.def.bolt ?? 'bone', 115, 12, 0.1);
+      return [0, 0, 0];
     }
     const v = toward(e);
     return [v[0], v[1], e.phase ? 1.3 : 1];
@@ -273,7 +317,8 @@ export const BOSS_AI = {
     if (e.cdT <= 0 && d < 220) {
       e.cdT = e.phase ? 2.8 : 4.6;
       e.state = 'aim';
-      e.stateT = e.phase ? 0.55 : 0.8;
+      // Aimed as much longer as the hero walks slower (warnSlow): the line to step out of is as wide.
+      e.stateT = (e.phase ? 0.55 : 0.8) * warnSlow(g);
       const a = angP(e);
       e.lockX = Math.cos(a);
       e.lockY = Math.sin(a);
@@ -285,10 +330,10 @@ export const BOSS_AI = {
     }
     if (e.cd2 <= 0 && d < 70) {
       e.cd2 = 5;
-      cast(e, 0.95, 'slam');
-      const id = e.id;
+      const k = warnSlow(g), id = e.id;
+      cast(e, 0.95 + (k - 1) * 0.85, 'slam', 0.85, k);
       g.effects.push(new Telegraph(g, {
-        shape: 'circle', x: e.x, y: e.y, r: 54, dur: 0.85, follow: e,
+        shape: 'circle', x: e.x, y: e.y, r: 54, dur: 0.85 * k, follow: e,
         onDone: () => {
           if (still(e, id)) blast(g, e.x, e.y, 54, 30, e.def.blast ?? 'blood', foeName(e), bossOf(e));
         },
@@ -359,16 +404,19 @@ export const BOSS_AI = {
       // In his colour (Azgaroth's '#f77622').
       g.effects.push(new Ring(g, e.x, e.y, 6, 120, 0.7, e.def.color, false, 3));
     }
-    if (casting(e, dt)) return [0, 0, 0];
+    // His cooldowns run on through his fan's warning (warnFan), so his volleys, meteors, nova and
+    // summons come as often as when the fan flew unwarned; the 0.4 s he stands after it is his rest.
+    const inCast = casting(e, dt);
+    if (inCast && e.pose !== 'fanWind') return [0, 0, 0];
     e.cdT -= dt;
     e.cd2 -= dt;
     e.cd3 -= dt;
     e.data.cd4 = (e.data.cd4 ?? 6) - dt;
+    if (inCast) return [0, 0, 0];
     const d = distP(e);
     if (e.cdT <= 0) {
       e.cdT = [3.6, 2.8, 2][e.phase];
-      fan(g, e, [5, 7, 9][e.phase], 0.2, e.def.bolt ?? 'firebolt', 105, 15);
-      cast(e, 0.4, 'volley');
+      warnFan(e, [5, 7, 9][e.phase], 0.2, e.def.bolt ?? 'firebolt', 105, 15, 0.4);
       return [0, 0, 0];
     }
     if (e.cd2 <= 0) {
@@ -384,10 +432,10 @@ export const BOSS_AI = {
     }
     if (e.data.cd4 <= 0 && d < 85) {
       e.data.cd4 = 5;
-      cast(e, 1, 'nova');
-      const id = e.id;
+      const k = warnSlow(g), id = e.id;
+      cast(e, 1 + (k - 1) * 0.9, 'nova', 0.9, k);
       g.effects.push(new Telegraph(g, {
-        shape: 'circle', x: e.x, y: e.y, r: 84, dur: 0.9, follow: e,
+        shape: 'circle', x: e.x, y: e.y, r: 84, dur: 0.9 * k, follow: e,
         onDone: () => {
           if (!still(e, id)) return;
           blast(g, e.x, e.y, 84, 32, e.def.blast ?? 'fire', foeName(e), bossOf(e));

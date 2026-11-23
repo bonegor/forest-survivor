@@ -1266,7 +1266,8 @@ function paintCells(ctx, cam, ox, oy, rows, color, alpha, lane = null, reach = 0
   ctx.fill();
 }
 
-// o: shape ('circle': x, y, r; 'line': from x, y along ang for len, w wide), dur, follow, onDone,
+// o: shape ('circle': x, y, r; 'line': from x, y along ang for len, w wide), dur, follow (and oy,
+// how far below whom it follows it keeps: a fan's lanes start at his chest, bosses.js warnFan), onDone,
 // and its colours: color, the ground it warns of (the faint whole of it; red when none), and fill,
 // the part grown as it comes (color when none, red when neither: a map boss's quicksand and ice,
 // boss-mechanics.js, warn in their own colours, so they are not read as one more red blast; the
@@ -1288,7 +1289,7 @@ export class Telegraph {
       // Its caster fell: the warning goes with it, and nothing lands.
       if (f.dead || f.id !== this.followId) return false;
       this.o.x = f.x;
-      this.o.y = f.y;
+      this.o.y = f.y + (this.o.oy || 0);
     }
     if (this.t >= this.o.dur) {
       if (this.o.onDone) this.o.onDone();

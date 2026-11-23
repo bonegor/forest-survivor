@@ -14,10 +14,10 @@ import { sfx } from '../engine/audio.js';
 import { rand, TAU, clamp, pick, makeCanvas, chance } from '../engine/util.js';
 import { shadowSprite, glow } from './fxsprites.js';
 import { PC, P } from './particles.js';
-import { EnemyShot } from './projectiles.js';
+import { EnemyShot, SHOT_LOOK } from './projectiles.js';
 import { bossAI } from './bosses.js';
 import { shamanAI, gemEaterAI } from './pressure.js';
-import { bossFrame } from './boss-animation.js';
+import { bossFrame, poseClock } from './boss-animation.js';
 import { merchantAI, ENRAGED_UP } from './eanasir-boss.js';
 import { faceAlong, faceAttack } from './facing.js';
 import { shotName, bossOf } from './names.js';
@@ -142,6 +142,11 @@ export const NIGHT_EDGE = { floor: 0.95, lift: 90, gamma: 20, sat: 40, contrast:
 // A flyer is drawn up off the ground, bobbing a little (draw, body).
 const HOVER = { up: 6, bob: 2 };
 
+// What a boss sheet without poses.rest plays through a warned fan's wind (frameIndex), by sprite:
+// Azgaroth's wings swept low and wide, the downstroke before his volley's up-throw (the tail of his
+// meteor's gather, poses.meteor), so he gathers and then throws (the 22 November 2026 review).
+export const FAN_GATHER = { demonlord: [9, 10, 11] };
+
 // Drawing and collision share the same squash/stretch. One scratch pair,
 // consumed immediately, so body queries in the projectile hot path allocate nothing.
 const DRAW_SCALE = [1, 1];
@@ -185,7 +190,8 @@ export class Enemy {
     this._bob = undefined; // draw
     this._look = -1; // draw: its night look (NIGHT_LOOKS), -1 for none
     this._img = null; // draw: the picture it was drawn as
-    this._flashA = 0; // draw: how strongly a blow's white flash is over it (1 white, FLASH_HIT_SOFT faint)
+    this._flashA = 0; // draw: how strongly a white flash is over it (1 white; FLASH_HIT_SOFT, BOSS_FLASH.wash, WIND_FLASH faint)
+    this._whiteAt = -1; // draw: its clock (life) at a boss's or lord's last whole white frame (BOSS_FLASH)
     this._vis = 0; // draw: of a foe rising from the ground, how many of its frame's rows show
     this._ring = null; // draw: a champion's ink round its gold edge, as drawn round _rect
     this._cell = undefined; // grid.js
@@ -246,6 +252,7 @@ export class Enemy {
     this.face = Math.random() < 0.5 ? -1 : 1;
     this.anim = rand(10);
     this.flash = 0;
+    this._whiteAt = -1; // a body back from the pool brings no white frame's stamp (BOSS_FLASH)
     this.dead = false;
     this.slowT = 0;
     this.slowF = 0;
@@ -344,6 +351,8 @@ export class Enemy {
     this.phase = 0;
     this.pose = null; // a boss's pose as it strikes (game/bosses.js), from life = poseAt
     this.poseAt = 0;
+    this.poseWarn = 0; // and a warned blow's release in it, its wind-up poseK times slower (boss-animation.js poseClock)
+    this.poseK = 1;
     this.speech = null;
     this.shake = 0;
     // A boss fights as his kit's (data/enemies.js kit: a new map's boss with a night boss's attacks).
@@ -866,10 +875,18 @@ export class Enemy {
   // frame (attack) holds it while it takes aim. A boss with poses plays the one it strikes in
   // (game/bosses.js), held at its end while it casts, and its idle while it stands (asleep,
   // rising, or casting with no pose); its walk goes motionRate frames to a step of the old one.
+  // A warned blow's wind-up plays slower as it is warned longer (boss-animation.js poseClock). A
+  // warned fan's wind (bosses.js warnFan) on a sheet without poses.rest: Azgaroth's wings sweep low
+  // (FAN_GATHER) across the lanes' warning, before his volley throws them up as the bolts fly.
   frameIndex() {
     const s = this.spr;
     if (s.poses?.rest) return bossFrame(this);
     if (this.state === 'cast' && this.pose === 'sweepWind') return s.poses.volley[0];
+    if (this.state === 'cast' && this.pose === 'fanWind') {
+      const gather = FAN_GATHER[this.def.sprite];
+      if (!gather) return s.poses.volley[0];
+      return gather[Math.min(gather.length - 1, Math.floor((poseClock(this) / this.poseWarn) * gather.length))];
+    }
     if (this.state === 'cast' && this.pose === 'sweep') {
       const volley = s.poses.volley;
       const step = Math.floor((this.life - this.poseAt) * s.poseFps);
@@ -891,7 +908,7 @@ export class Enemy {
     if (s.poses) {
       const seq = this.pose && s.poses[this.pose];
       if (seq) {
-        const i = Math.floor((this.life - this.poseAt) * s.poseFps);
+        const i = Math.floor(poseClock(this) * s.poseFps);
         if (i < seq.length || this.state === 'cast') return seq[Math.min(i, seq.length - 1)];
       }
       if (s.idle && (this.sleeping || this.spawnT > 0 || this.state === 'cast')) return s.idle[Math.floor(this.life * IDLE_FPS) % s.idle.length];
@@ -941,7 +958,7 @@ export class Enemy {
     const sprite = this.drawSprite;
     const fr = sprite.frames[this.frameIndex()];
     const flip = this.face < 0, soft = this.g.settings.softFlash === true, elite = this.elite;
-    let img, look = 0;
+    let img, look = 0, wind = false;
     if (this.burnT > 0 && (soft || Math.floor(this.burnT * 10) % 2 === 0)) {
       // Burning in the sunrise (Game.burnBoss): the burn's tint flickering, held steady with
       // FLASHES: SOFT, never a white frame.
@@ -952,9 +969,10 @@ export class Enemy {
       look = 1;
     } else if (this.state === 'wind' && (soft || Math.floor(this.life * 20) % 2)) {
       // Winding up: the burn's tint flickering at 10 Hz, held steady with FLASHES: SOFT as the
-      // sunrise's is.
+      // sunrise's is, and paled on the beat (WIND_FLASH, below).
       img = tinted(fr, 'burn', elite, flip);
       look = 2;
+      wind = true;
     } else if (this.lullT > 0) {
       // Asleep in a fae-sown circle (the Bloomvale's thread, game/fae.js): charmed pink, and ringed in
       // pink by night.
@@ -969,13 +987,27 @@ export class Enemy {
     // look as well: drawn here alone, under the lighting, it came out the dark's slate grey, darker
     // than the foe; the 22 November 2026 review). With FLASHES: SOFT it is laid over the foe faintly
     // (FLASH_HIT_SOFT) instead. A boss or crypt lord, in a white light of its own (Game.draw) and with
-    // no night look, flashes in its plain white silhouette.
+    // no night look, flashes in its plain white silhouette, but at most once in BOSS_FLASH.every s;
+    // between, a blow lays that white over his own picture (BOSS_FLASH.wash), so his art, eyes, rim
+    // and the pose that warns of his next blow stay in sight under steady fire. Timed here, on his own
+    // clock: e.flash itself also stretches the body blows are tested against (renderScale).
+    // A foe winding up to charge or shoot is paled on its tint's beat (WIND_FLASH): the burn's orange
+    // alone hardly shows on a red robe or an orange hound.
     let flash = null;
     this._flashA = 0;
     if (this.flash > 0) {
-      flash = this.boss || this.lord ? fr.white(flip) : fr.variant('white-ink', whiteInkBuf, flip);
+      const big = this.boss || this.lord;
+      flash = big ? fr.white(flip) : fr.variant('white-ink', whiteInkBuf, flip);
       this._flashA = soft ? FLASH_HIT_SOFT : 1;
-      if (!soft) img = flash;
+      if (big && !soft) {
+        const now = this.life;
+        if (now < this._whiteAt || now - this._whiteAt >= BOSS_FLASH.every) this._whiteAt = now;
+        if (now - this._whiteAt >= BOSS_FLASH.full) this._flashA = BOSS_FLASH.wash;
+      }
+      if (this._flashA >= 1) img = flash;
+    } else if (wind && this._look >= 0) {
+      flash = fr.variant('white-ink', whiteInkBuf, flip);
+      this._flashA = soft ? WIND_FLASH.soft : WIND_FLASH.a;
     }
     this._img = img;
 
@@ -983,8 +1015,14 @@ export class Enemy {
     const [sx, sy] = renderScale(this, this.state !== 'cast' || this.pose !== 'sweep');
     const w = img.width * S * sx, h = img.height * S * sy;
     let X = (this.x - cam.x) * S - w / 2;
-    const Y = (this.y - cam.y) * S - h + S + sprite.below * S * sy;
+    let Y = (this.y - cam.y) * S - h + S + sprite.below * S * sy;
     if (this.shake) X += (Math.random() - 0.5) * S * 2;
+    // A charger rears back from its line as it winds up (WIND_LEAN), its feet (shadow, body) left where they stand.
+    if (this.state === 'wind' && this.freezeT <= 0 && this.def.ai === 'charger') {
+      const u = clamp(1 - this.stateT / this.def.charge.wind, 0, 1), k = WIND_LEAN * (1 - (1 - u) * (1 - u)) * S;
+      X -= this.lockX * k;
+      Y -= this.lockY * k;
+    }
     if (this.def.fly) {
       const bob = Math.sin(this.life * 6 + this.wob) * HOVER.bob * S;
       this._bob = bob;
@@ -1061,6 +1099,19 @@ export class Enemy {
       ctx.globalAlpha = this.alpha;
       ctx.drawImage(flip ? fr.emf : fr.em, Math.round(X), Math.round(Y), Math.round(w), Math.round(h));
       ctx.globalAlpha = 1;
+    }
+    // A caster with no drawing frame of its own (the Cultist, the witches) gathers its bolt as it winds
+    // up: a mote in the bolt's glow swelling at its hand, where the bolt is then born (caster: y - 2,
+    // 8 up), gone as it flies and its own glow takes over (MOTE).
+    if (this.state === 'wind' && this.freezeT <= 0 && this._look >= 0 && this.def.ai === 'caster' && !this.spr.attack) {
+      const s = this.def.shot, gl = SHOT_LOOK[s.kind]?.glow;
+      if (gl) {
+        const S = cam.S, u = clamp(1 - this.stateT / s.wind, 0, 1), d = (MOTE.least + (MOTE.most - MOTE.least) * u) * S;
+        const cx = X + w / 2 + (flip ? -MOTE.out : MOTE.out) * S, cy = (this.y - MOTE.up - cam.y) * S;
+        ctx.globalAlpha = this.alpha * (0.5 + 0.5 * u);
+        ctx.drawImage(glow(gl), cx - d / 2, cy - d / 2, d, d);
+        ctx.globalAlpha = 1;
+      }
     }
     if (this.brandT > 0 || this.curseT > 0 || this.confuseT > 0) {
       const topPad = (fr.h - sprite.below) - (this.spr.frames[index].h - this.spr.below);
@@ -1314,7 +1365,22 @@ function tinted(fr, key, elite, flip) {
 const CHAMPION_LOOK = { 0: 3, 1: 4, 2: 5, 6: 7 };
 // How strongly a blow's white flash goes over a foe with FLASHES: SOFT: as the screen's white
 // flashes are held then (game.js FLASH_SOFT).
-const FLASH_HIT_SOFT = 0.2;
+export const FLASH_HIT_SOFT = 0.2;
+// A boss's or crypt lord's flash under fire (Enemy.draw; the 22 November 2026 review: under steady
+// fire he was a blank white cut-out a fifth to a half of the time, his wind-up poses with him): his
+// whole white silhouette at most once in `every` s, for `full` s, and any other moment of a blow's
+// flash that white laid over his own picture at `wash`. Levers for the eye: wash 1 and every 0 is
+// the old look.
+export const BOSS_FLASH = { every: 0.35, full: 0.05, wash: 0.3 };
+// How strongly a foe winding up (Enemy.draw) is paled on its burn tint's beat (`a`), or steadily with
+// FLASHES: SOFT (`soft`): the orange alone barely shows on a red Cultist or an orange Hellhound (the
+// 22 November 2026 review).
+export const WIND_FLASH = { a: 0.4, soft: 0.25 };
+// How far (world px) a charger rears back from its line over its wind-up (Enemy.draw).
+export const WIND_LEAN = 2;
+// A frameless caster's gathering bolt (Enemy.drawEmissive): a glow `least` to `most` world px
+// across as the wind-up runs, `out` px before its middle the way it faces and `up` px over its feet.
+export const MOTE = { least: 8, most: 24, out: 3, up: 10 };
 // A blow's white flash (Enemy.draw): the frame white, each pixel at its own alpha, but its ink
 // (and a tuned sprite's rim) as dark as drawn, so foes struck together stay apart.
 function whiteInkBuf(b) {
