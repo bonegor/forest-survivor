@@ -4,7 +4,8 @@
 // (world.steer, wander), where a monster, a pickup and the Guardian Blades are drawn. Monsters
 // move the same whether a heading's pair is read at once or copied (steer's contract), Arrow
 // Storm's arrows fall on the foes on screen and strike what they land on, and a burst without
-// options is one with empty ones.
+// options is one with empty ones. The crowd eases apart on arrays (crowd.js, 23 November 2026)
+// exactly as it did read off the foes pair by pair.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -457,4 +458,97 @@ test('a burst without options is a burst with empty ones', () => {
   }
   assert.equal(a.n, 12);
   for (const k of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'life', 'size', 'col', 'flags', 'drag', 'grav']) assert.deepEqual(a[k], b[k], k);
+});
+
+// ------------------------------------------------------------- crowd separation --
+
+const { jostle, CROWD } = await mod('public/js/game/crowd.js');
+const { SpatialGrid } = await mod('public/js/game/grid.js');
+
+// crowd.js's jostle as it was until 23 November 2026, reading each foe's place and give off it for
+// every pair: 20 ms and 9 MB of garbage a frame with 2,300 foes on the hero.
+const jostleBefore = (() => {
+  const SMALL = 8, grid = new SpatialGrid(2 * SMALL * CROWD.room, 96, 96);
+  const AHEAD = [[1, 0], [-1, 1], [0, 1], [1, 1]], small = [], big = [], near = [];
+  let firm = 0;
+  const give = (e) => (e.boss || e.lord || e.prop || e.sleeping || e.dormant ? 0 : 1 / ((e.def.mass || 1) * (e.elite ? 3 : 1)));
+  function bump(a, b) {
+    const ga = give(a), gb = give(b);
+    if (ga + gb === 0) return;
+    let dx = b.x - a.x, dy = b.y - a.y;
+    const rr = (a.r + b.r) * CROWD.room, d2 = dx * dx + dy * dy;
+    if (d2 >= rr * rr) return;
+    let d = Math.sqrt(d2);
+    if (d < 1e-3) {
+      const t = ((a.id * 7919 + b.id * 104729) % 628) / 100;
+      dx = Math.cos(t);
+      dy = Math.sin(t);
+      d = 1;
+    }
+    const push = ((rr - Math.min(d, rr)) * firm) / (ga + gb) / d;
+    a.x -= dx * push * ga;
+    a.y -= dy * push * ga;
+    b.x += dx * push * gb;
+    b.y += dy * push * gb;
+  }
+  return (list, cx, cy, dt) => {
+    firm = 1 - Math.exp(-CROWD.rate * dt);
+    if (firm <= 0) return;
+    small.length = big.length = 0;
+    for (const e of list) {
+      if (e.dead || e.prop || e.def.ai === 'phaser') continue;
+      (e.r > SMALL ? big : small).push(e);
+    }
+    grid.rebuild(small, cx, cy);
+    const { head, next, items, cols, rows } = grid;
+    for (let gy = 0; gy < rows; gy++) {
+      for (let gx = 0; gx < cols; gx++) {
+        for (let i = head[gy * cols + gx]; i !== -1; i = next[i]) {
+          const a = items[i];
+          for (let j = next[i]; j !== -1; j = next[j]) bump(a, items[j]);
+          for (const [ox, oy] of AHEAD) {
+            const x = gx + ox, y = gy + oy;
+            if (x < 0 || x >= cols || y >= rows) continue;
+            for (let j = head[y * cols + x]; j !== -1; j = next[j]) bump(a, items[j]);
+          }
+        }
+      }
+    }
+    for (let i = 0; i < big.length; i++) {
+      const a = big[i];
+      for (let j = i + 1; j < big.length; j++) bump(a, big[j]);
+      for (const b of grid.query(a.x, a.y, (a.r + SMALL) * CROWD.room, near)) bump(a, b);
+    }
+  };
+})();
+
+// A horde of 2,600 piled round (500, 300): small and big, light and heavy, champions, a boss and a
+// lord, sleepers, the dead, props and Wraiths; some on the very same spot, some far off the grid.
+function pile() {
+  const rnd = mulberry32(5), R = [3, 4, 4, 5, 5, 6, 7, 8, 8.5, 9, 12, 16], M = [undefined, 0.5, 0.6, 1, 2, 4], out = [];
+  for (let i = 0; i < 2600; i++) {
+    const a = rnd() * TAU, d = Math.sqrt(rnd()) * 150;
+    out.push({
+      id: i + 1, x: 500 + Math.cos(a) * d, y: 300 + Math.sin(a) * d * 0.8, r: R[(rnd() * R.length) | 0],
+      def: { mass: M[(rnd() * M.length) | 0], ai: rnd() < 0.02 ? 'phaser' : 'walker' },
+      elite: rnd() < 0.03, dead: rnd() < 0.02, prop: rnd() < 0.01, boss: i === 7, lord: i === 8, sleeping: rnd() < 0.01, dormant: rnd() < 0.01,
+    });
+  }
+  for (let i = 0; i < 30; i++) Object.assign(out[100 + i], { x: out[200 + i].x, y: out[200 + i].y });
+  for (let i = 0; i < 12; i++) Object.assign(out[300 + i], { x: 4500 + (i % 3), y: -2700 });
+  return out;
+}
+
+test('the crowd eases apart on arrays exactly as it did read off the foes: every foe at the very same place', () => {
+  const was = pile(), now = pile();
+  const differ = () => now.filter((e, i) => !Object.is(e.x, was[i].x) || !Object.is(e.y, was[i].y)).length;
+  let moved = 0;
+  for (const dt of [...Array(40).fill(1 / 60), 0.05, 0.1, 0, 1 / 30]) {
+    const x = now.map((e) => e.x);
+    jostleBefore(was, 500, 300, dt);
+    jostle(now, 500, 300, dt);
+    assert.equal(differ(), 0, `after a step of ${dt} s`);
+    moved = Math.max(moved, now.filter((e, i) => e.x !== x[i]).length);
+  }
+  assert.ok(moved > 1500, `the pile moves (${moved} foes in a step)`);
 });

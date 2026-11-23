@@ -18,13 +18,13 @@
 // of a lower tier never pushes out one of a higher. No hit on the horde is shown within CLEAR px
 // of the hero, and no number but a boss's own is born on a boss's or a lord's body.
 
-import { textCanvas, textWidth } from '../engine/font.js';
-import { rand, ease, clamp } from '../engine/util.js';
+import { textCanvas, textWidth, digitLayers, digitsWidth, paintDigits } from '../engine/font.js';
+import { rand, ease, clamp, makeCanvas } from '../engine/util.js';
 import { glint } from './fxsprites.js';
 
 // color: top to bottom; edge: the 3D edge under each digit; cycle: colours flashed in turn;
 // stars: twinkles around it; plain: no shine (the hero's own wounds).
-const STYLES = {
+export const STYLES = {
   normal: { color: ['#ffffff', '#fff3a8', '#feae34'], edge: '#be4a2f', scale: 0.6 },
   crit: {
     cycle: [
@@ -49,6 +49,14 @@ const STYLES = {
   // What a boss, a lord or a champion has taken lately, held over its head (HELD).
   held: { color: ['#ffffff', '#fee761', '#f77622'], edge: '#733e39', scale: 0.85 },
 };
+// Each style's looks as the bold digits' layers (font.js digitLayers, for Sheet): its colours (each
+// of a crit's in turn), then the shine's white, then the flash's.
+for (const st of Object.values(STYLES)) {
+  const edge = st.edge || null;
+  st.looks = (st.cycle || [st.color]).map((c) => digitLayers(c, '#181425', edge));
+  st.looks.push(digitLayers('#ffffff', '#181425', edge), digitLayers('#ffffff', '#ffffff', st.edge ? '#ffffff' : null));
+}
+const SHINE = -2, FLASH = -1; // their strips, from the last
 // The plain hits on the horde: shown only while there is room for them (PLAIN_MAX).
 const PLAIN = new Set(['normal', 'fire', 'frost', 'holy', 'shock', 'dark', 'poison', 'bleed']);
 // The tiers, lowest first.
@@ -74,6 +82,54 @@ const LOUD_BOOST = 1.6, LOUD_CLEAR = 8, LOUD_ABOVE = 34;
 const SHINE_FROM = 0.05, SHINE_FOR = 0.32, SHINE_W = 3;
 // The white flash every number pops in with (seconds), and a crit's (draw).
 const POP_FLASH = 0.08, CRIT_FLASH = 0.09;
+
+// A number's looks in its style (its colours, each of a crit's, then the shine's white and the
+// flash's: STYLES' looks), one strip under another on a canvas of its own, painted when its string
+// or style changes and not again (a crit's colours flash by as strips). Each look had been a
+// textCanvas, and nearly every one new (a crit changes colour 16 times a second, a merged hit
+// changes its string): several ms a frame in a thick night, and the cache shared with the HUD's text
+// churned (the review of 22 November 2026). The canvas only grows (each strip is drawn from its
+// left, w × h of it). Anything but the bold digits and signs (a word) is still a textCanvas.
+class Sheet {
+  constructor() {
+    this.c = null;
+    this.g = null;
+    this.img = null;
+    this.d = null;
+    this.str = null; // what it holds
+    this.st = null;
+    this.w = 0; // a strip's size
+    this.h = 0;
+  }
+
+  // Holds str in style st's looks; false if str isn't all digits and signs.
+  hold(str, st) {
+    if (str === this.str && st === this.st) return true;
+    const w = digitsWidth(str);
+    if (!w) return false;
+    const L = st.looks, h = L[0].h, H = h * L.length;
+    if (!this.c || w > this.c.width || H > this.c.height) {
+      const cw = Math.max(w, this.c ? this.c.width : 0), ch = Math.max(H, this.c ? this.c.height : 0);
+      if (this.c) {
+        this.c.width = cw;
+        this.c.height = ch;
+      } else this.c = makeCanvas(cw, ch);
+      // Not willReadFrequently: kept off the GPU, it was no faster in Chrome and blended a shade
+      // off textCanvas's under a fading alpha.
+      this.g ??= this.c.getContext('2d');
+      this.img = this.g.createImageData(cw, ch);
+      this.d = new Uint32Array(this.img.data.buffer);
+    } else this.d.fill(0);
+    const stride = this.c.width;
+    for (let i = 0; i < L.length; i++) paintDigits(str, L[i], this.d, stride, i * h * stride);
+    this.g.putImageData(this.img, 0, 0);
+    this.str = str;
+    this.st = st;
+    this.w = w;
+    this.h = h;
+    return true;
+  }
+}
 
 export class Numbers {
   constructor() {
@@ -204,7 +260,7 @@ export class Numbers {
       if (at < 0) return null;
       this.drop(at);
     }
-    const n = this.pool.pop() || {};
+    const n = this.pool.pop() || { sheet: new Sheet() };
     n.tier = tier;
     this.count[tier]++;
     n.hold = null;
@@ -292,35 +348,36 @@ export class Numbers {
     const sx = (n.x - cam.x) * S;
     const sy = (n.y - n.z - cam.y) * S;
     if (sx < -200 || sy < -200 || sx > cam.pxW + 200 || sy > cam.pxH + 200) return;
-    const color = st.cycle ? (this.steady ? st.cycle[0] : st.cycle[(Math.floor(t * 16) + n.seed) % st.cycle.length]) : st.color;
-    const c = textCanvas(n.str, color, '#181425', st.edge || null, n.font);
-    const w = c.width * unit, h = c.height * unit;
+    const edge = st.edge || null, ci = st.cycle ? (this.steady ? 0 : (Math.floor(t * 16) + n.seed) % st.cycle.length) : 0;
+    // Its looks: strips of its own sheet, or (a word, anything but digits) textCanvases.
+    const own = n.font === 'bold' && n.sheet.hold(n.str, st), sh = n.sheet, L = st.looks.length;
+    const c = own ? sh.c : textCanvas(n.str, st.cycle ? st.cycle[ci] : st.color, '#181425', edge, n.font);
+    const cw = own ? sh.w : c.width, ch = own ? sh.h : c.height;
+    const w = cw * unit, h = ch * unit;
     const shake = n.spin && t < 0.3 ? Math.round(n.spin * 8 * (1 - t / 0.3) * Math.sin(t * 45)) * unit : 0;
     ctx.globalAlpha = alpha;
     // Top-left of the number; a held one stands on its foe's head.
     const X = Math.round(sx - w / 2) + shake, Y = n.style === 'held' ? Math.round(sy - h) : Math.round(sy - h / 2);
-    ctx.drawImage(c, X, Y, w, h);
+    ctx.drawImage(c, 0, own ? ci * ch : 0, cw, ch, X, Y, w, h);
     // The shine: a band of the digits drawn white, sweeping left to right as it lands.
     if (!st.plain && t > SHINE_FROM && t < SHINE_FROM + SHINE_FOR) {
-      const wc = textCanvas(n.str, '#ffffff', '#181425', st.edge || null, n.font);
-      const at = Math.round(-SHINE_W + ((t - SHINE_FROM) / SHINE_FOR) * (c.width + SHINE_W));
-      const x0 = Math.max(0, at), x1 = Math.min(c.width, at + SHINE_W);
+      const at = Math.round(-SHINE_W + ((t - SHINE_FROM) / SHINE_FOR) * (cw + SHINE_W));
+      const x0 = Math.max(0, at), x1 = Math.min(cw, at + SHINE_W);
       if (x1 > x0) {
+        const wc = own ? c : textCanvas(n.str, '#ffffff', '#181425', edge, n.font);
         ctx.globalAlpha = alpha * 0.9;
-        ctx.drawImage(wc, x0, 0, x1 - x0, c.height, X + x0 * unit, Y, (x1 - x0) * unit, h);
+        ctx.drawImage(wc, x0, own ? (L + SHINE) * ch : 0, x1 - x0, ch, X + x0 * unit, Y, (x1 - x0) * unit, h);
       }
     }
     // White-hot flash on the first frames of a crit, and on a held number a crit was just added to.
-    if ((st.crit && t < CRIT_FLASH) || n.critT > 0) {
-      const fc = textCanvas(n.str, '#ffffff', '#ffffff', st.edge ? '#ffffff' : null, 'bold');
-      ctx.globalAlpha = 0.85 * (1 - t / CRIT_FLASH);
-      ctx.drawImage(fc, X, Y, w, h);
-    } else if (t < POP_FLASH && !this.steady) {
-      // Every other number flashes white as it pops, and again as a hit merged into it re-pops it
-      // (add: its clock set back to 0.05); never with FLASHES: SOFT.
-      const fc = textCanvas(n.str, '#ffffff', '#ffffff', st.edge ? '#ffffff' : null, n.font);
-      ctx.globalAlpha = alpha * 0.8 * (1 - t / POP_FLASH);
-      ctx.drawImage(fc, X, Y, w, h);
+    // Every other number flashes white as it pops, and again as a hit merged into it re-pops it
+    // (add: its clock set back to 0.05); never with FLASHES: SOFT.
+    const crit = (st.crit && t < CRIT_FLASH) || n.critT > 0;
+    if (crit || (t < POP_FLASH && !this.steady)) {
+      const f = own ? c : textCanvas(n.str, '#ffffff', '#ffffff', st.edge ? '#ffffff' : null, crit ? 'bold' : n.font);
+      ctx.globalAlpha = crit ? 0.85 * (1 - t / CRIT_FLASH) : alpha * 0.8 * (1 - t / POP_FLASH);
+      if (own) ctx.drawImage(f, 0, (L + FLASH) * ch, cw, ch, X, Y, w, h);
+      else ctx.drawImage(f, 0, 0, f.width, f.height, X, Y, w, h);
     }
     // Twinkles circling a crit or gold, each breathing in turn.
     if (st.stars && t > 0.04) {
