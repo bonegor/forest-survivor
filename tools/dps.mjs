@@ -2,9 +2,13 @@
 // a neutral hero (the Knight with might, cooldown, area, amount, crit... all 1 or 0, no relics, no
 // level-ups, pickups, fury or ultimate) kiting the same stop-go star path (walk 1.5 s at full pace,
 // stand 1 s, turn 2.4 rad, so he keeps turning back into what follows him), at level 1, level 8 and
-// as its evolution (added by id, so no relic's stats leak in). Foe health follows the stage: Veteran
-// minute 1 for L1, minute 5 for L8, minute 10 for EVO. Four fights, the same seeds for every weapon
-// (the spawn ring has its own random stream, so every weapon meets the same spawn layout):
+// as its evolution (added by id, so no relic's stats leak in). Foe health is pinned to the day the
+// band anchors were frozen (27 October 2026: a Veteran horde Ghoul of 41 / 58 / 227 hp at L1 / L8 /
+// EVO), not the live night's curve, so a score stays comparable with the anchors (the Bands table at
+// the end: each weapon over the anchors, its band, a signature's horde and boss apart); --hp=live
+// follows today's Veteran minute 1, 5 and 10 instead, with no Bands table. Four fights, the same
+// seeds for every weapon (the spawn ring has its own random stream, so every weapon meets the same
+// spawn layout):
 //   horde: 120 Ghouls, kept at 120, refilled 320-360 px out (past the screen's edge);
 //   tough: 36 of them at five times that health, same ring;
 //   wall: 40 Ghouls that never die, round him: raw damage with no supply cap and no overkill (the
@@ -37,6 +41,7 @@ async function worker() {
   const { input } = await import('../public/js/engine/input.js');
   const { mulberry32 } = await import('../public/js/engine/util.js');
   const { monsterHp } = await import('../public/js/data/waves.js');
+  const { ENEMIES } = await import('../public/js/data/enemies.js');
   const { defaultProfile, metaBonuses } = await import('../public/js/shared/profile.js');
 
   // The hero's multipliers, neutral (Player.recompute sets them; we set them back after it).
@@ -47,11 +52,18 @@ async function worker() {
     wall: { type: 'zombie', n: 40, hp: 1e6, R: [60, 160] },
     boss: { type: 'zombie', n: 1, hp: 1e6, R: [170, 170], elite: true },
   };
+  // A horde Ghoul's health at the stages' phases on the day the anchors were frozen (27 October
+  // 2026): Veteran's 1.3219 of 28 hp under that night's curve, 1 + 0.08p + 0.8 max(0, p - 9) +
+  // max(0, p - 16). Since 18 November the curve is 1 + 12p / 21 (67 / 185 / 333 hp), and on those
+  // Ghouls less of every blow is lost to overkill, so every weapon read 1.3-1.7x the anchors on the
+  // horde and the tough. Kept absolute, so no later change to the curve or to Veteran's or the
+  // Ghoul's health can move the bench again.
+  const ANCHOR_HP = { 1.4: 41.16, 7: 57.74, 14: 226.52 };
   // Stop-go star: walk LEG.go s at full pace, stand LEG.stand s, turn LEG.turn rad. The legs sum to a
   // closed star, so he stays near home, and each new leg points partly back at his pursuers.
   const LEG = { go: 1.5, stand: 1, turn: 2.4 };
 
-  function run({ weapons, scen, seed, secs, warm, phase }) {
+  function run({ weapons, scen, seed, secs, warm, phase, live }) {
     const random = Math.random, bot = input.bot;
     Math.random = mulberry32(seed * 1013 + 7);
     const ringRand = mulberry32(seed * 7919 + 3);
@@ -104,7 +116,7 @@ async function worker() {
       p.recompute();
 
       const S = SCEN[scen];
-      const hpMul = monsterHp(phase, 's15') * g.diff.hp * S.hp; // Veteran, at the stage's minute
+      const hpMul = (live ? monsterHp(phase, 's15') * g.diff.hp : ANCHOR_HP[phase] / ENEMIES[S.type].hp) * S.hp; // the anchors' day; --hp=live: Veteran today at the stage's minute
       const foes = [];
       let foeHp = 0;
       const top = () => {
@@ -194,7 +206,8 @@ async function main() {
   if (extra.length) POOLS.Other = extra;
   const STAGES = ['L1', 'L8', 'EVO'];
   const SCENS = ['horde', 'tough', 'wall', 'boss'];
-  const PHASE = { L1: 1.4, L8: 7, EVO: 14 }; // foe health at Veteran minute 1, 5 and 10
+  const PHASE = { L1: 1.4, L8: 7, EVO: 14 }; // Veteran minute 1, 5 and 10: the supply rate (and with --hp=live the foes' health)
+  const hpLive = arg('hp', 'anchor') === 'live';
   const at = (id, st) => (st === 'L1' ? [id, 1] : st === 'L8' ? [id, MAX_WEAPON_LEVEL] : [WEAPONS[id].evo.into, MAX_WEAPON_LEVEL]);
 
   // Configs: each weapon alone at each stage, the supports beside the reference, and no weapon.
@@ -204,7 +217,7 @@ async function main() {
   if (needRef) for (const st of STAGES) configs[`${REF}@${st}`] ??= [at(REF, st)];
   for (const id of base) if (SUPPORT.includes(id) && id !== REF) for (const st of STAGES) configs[`${id}+${REF}@${st}`] = [at(REF, st), at(id, st)];
   const jobs = [];
-  for (const [cfg, weapons] of Object.entries(configs)) for (const scen of SCENS) for (let s = 1; s <= seeds; s++) jobs.push({ key: `${cfg}|${scen}|${s}`, weapons, scen, seed: s, secs, warm, phase: PHASE[cfg.split('@')[1]] ?? 7 });
+  for (const [cfg, weapons] of Object.entries(configs)) for (const scen of SCENS) for (let s = 1; s <= seeds; s++) jobs.push({ key: `${cfg}|${scen}|${s}`, weapons, scen, seed: s, secs, warm, phase: PHASE[cfg.split('@')[1]] ?? 7, live: hpLive });
 
   const t0 = Date.now();
   const results = {};
@@ -267,7 +280,10 @@ async function main() {
   for (const id of base) if (WEAPONS[id].evo?.random) L.push(`${WEAPONS[id].name}: the EVO benchmark samples ${WEAPONS[WEAPONS[id].evo.into].name}. Possible forms: ${WEAPONS[id].evo.random.map(into => WEAPONS[into].name).join(', ')}.`, '');
   const sup = (st) => agg[`${REF}@${st}`]?.horde?.supply ?? agg[`${base[0]}@${st}`]?.horde?.supply;
   L.push(`Real game, headless. Neutral Knight (all multipliers 1, crit 0, no relics), stop-go star kite (walk 1.5 s at full pace, stand 1 s, turn 2.4 rad). ${seeds} seed(s), median; ${warm} s warm-up then ${secs} s measured. Runtime ${runtime.toFixed(0)} s.`);
-  L.push(`Foe health per stage: Veteran minute 1 at L1, minute 5 at L8, minute 10 at EVO; a horde Ghoul has ${STAGES.map((st) => Math.round(agg[`${base[0]}@${st}`]?.horde?.foeHp)).join(' / ')} hp.`);
+  const ghoulHp = STAGES.map((st) => Math.round(agg[`${base[0]}@${st}`]?.horde?.foeHp)).join(' / ');
+  L.push(hpLive
+    ? `Foe health per stage: Veteran minute 1 at L1, minute 5 at L8, minute 10 at EVO; a horde Ghoul has ${ghoulHp} hp (--hp=live: not comparable with the frozen anchors, no Bands table).`
+    : `Foe health per stage: pinned to the anchors' day (27 October 2026); a horde Ghoul has ${ghoulHp} hp.`);
   L.push(`Fights: **H** horde = 120 Ghouls kept at 120, refilled 320-360 px out (past the screen edge); **T** tough = 36 at 5x health, same ring; **W** wall = 40 Ghouls that never die, round him: raw damage with no supply cap or overkill (execute and on-death effects read 0); **B** boss = one undying champion at full Ghoul pace (touches him while he stands, falls behind while he walks). DPS = all damage dealt / s (Scythe reaps included).`);
   L.push(`The real game's Veteran horde arrives at ${STAGES.map((st) => `${f0(sup(st))}/s (${st})`).join(', ')}; a horde kills/s above that (marked *) is beyond what the night supplies.`);
   L.push(`Would-be damage taken / s with no weapon: H ${f0(none.horde.hurt)}, T ${f0(none.tough.hurt)}, W ${f0(none.wall.hurt)}, B ${f0(none.boss.hurt)}. "Taken" columns below are % of the horde's (lower = the weapon keeps foes off better).`, '');
@@ -337,13 +353,67 @@ async function main() {
     L.push('', 'Growth outliers (evolution under 1.1x its L8, or growth more than 2x / under half the median):', '');
     for (const f of gflags) L.push(`- ${f}`);
   }
+
+  // The owner's bands (27 October 2026): a weapon's DPS over the anchors (the medians frozen that
+  // day) fight by fight, the four ratios' geometric mean its score. Signatures 1.5-2.5x at L1 and L8
+  // (evolved 2-3x), shared 0.5-1.2x (evolved 0.8-1.6x); Ea-nasir's wares were never banded (scored,
+  // no verdict). A mean hides a signature that can't clear the screen: on 22 November ten of the
+  // twelve recruits' were in band or over it at L1, all twelve under 0.9x the anchor on the horde
+  // (and up to 20x on the boss), and their heroes fell to the opening rats. So a signature under the
+  // anchor on the horde (1x: the median weapon's of that day; the sword, fireball, daggers, smite,
+  // roots, twin axes and miasma sit at 1.3-2.2x) or over 5x on the boss at L1 or L8 is flagged too.
+  // The horde floor is proposed, for the owner to confirm.
+  const bands = [];
+  if (!hpLive) {
+    const { HEROES, SHARED_WEAPONS } = await import('../public/js/data/heroes.js');
+    const ANCHORS = { L1: [243, 115, 129, 8.8], L8: [814, 568, 882, 28.7], EVO: [3085, 1707, 2218, 59.5] }; // H / T / W / B
+    const BANDS = { signature: { L1: [1.5, 2.5], L8: [1.5, 2.5], EVO: [2, 3] }, shared: { L1: [0.5, 1.2], L8: [0.5, 1.2], EVO: [0.8, 1.6] } };
+    const FLOOR = { horde: 1, boss: 5 };
+    const CROWD = ['hollow', 'spores']; // they hold the crowd off and hardly touch a boss: scored on H / T / W
+    const sigs = new Set(Object.values(HEROES).flatMap((h) => h.unique));
+    const kindOf = (id) => (WEAPONS[id].special ? 'special' : sigs.has(id) ? 'signature' : SHARED_WEAPONS.includes(id) ? 'shared' : 'other');
+    for (const id of base) {
+      const kind = kindOf(id), row = { id, kind, flags: [] };
+      for (const st of STAGES) {
+        const ratios = SCENS.map((sc, i) => dpsOf(id, st, sc) / ANCHORS[st][i]);
+        const used = CROWD.includes(id) ? ratios.slice(0, 3) : ratios;
+        const score = Math.exp(used.reduce((s, x) => s + Math.log(x), 0) / used.length);
+        const band = BANDS[kind]?.[st], s2 = Math.round(score * 100) / 100; // a printed 2.50 is never HIGH
+        const verdict = id === 'hex' ? 'support' : !band || !isFinite(score) ? '-' : s2 < band[0] ? 'LOW' : s2 > band[1] ? 'HIGH' : 'ok';
+        row[st] = { score, ratios, verdict };
+      }
+      if (sigs.has(id)) for (const st of ['L1', 'L8']) { // a hero's own (Ea-nasir's whip and copper too), not his Poor Quality Copper
+        const [h, , , b] = row[st].ratios;
+        if (h < FLOOR.horde) row.flags.push(`${st} horde ${f0(h)}x`);
+        if (b > FLOOR.boss) row.flags.push(`${st} boss ${f0(b)}x`);
+      }
+      bands.push(row);
+    }
+    const KINDS = ['signature', 'special', 'shared', 'other'];
+    bands.sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || (b.L8.score || 0) - (a.L8.score || 0));
+    const f2 = (v) => (isFinite(v) ? v.toFixed(2) : '-');
+    L.push('', '## Bands (against the anchors frozen 27 October 2026)', '');
+    L.push(`Score = geometric mean of DPS / anchor over the four fights (anchors H / T / W / B: L1 ${ANCHORS.L1.join(' / ')}, L8 ${ANCHORS.L8.join(' / ')}, EVO ${ANCHORS.EVO.join(' / ')}), the four ratios in brackets; ${CROWD.join(' and ')} on H / T / W only (crowd); hex is support (its table above). Bands: signatures ${BANDS.signature.L1.join('-')}x at L1 and L8, ${BANDS.signature.EVO.join('-')}x evolved; shared ${BANDS.shared.L1.join('-')}x, ${BANDS.shared.EVO.join('-')}x evolved. They hold for the default --seeds=3 --secs=60. Flags (each hero's own weapons, Ea-nasir's whip and copper too; L1 and L8): horde under ${FLOOR.horde}x the anchor (the proposed horde floor: a signature clears the screen at least as well as the median weapon) or boss over ${FLOOR.boss}x.`, '');
+    L.push('| weapon | kind | L1 | L8 | EVO | horde / boss flags |');
+    L.push('|---|---|---|---|---|---|');
+    const cell = (c) => `${f2(c.score)} ${c.verdict} (${c.ratios.map(f0).join('/')})`;
+    for (const r of bands) L.push(`| ${r.id} | ${r.kind}${CROWD.includes(r.id) ? ', crowd' : ''} | ${cell(r.L1)} | ${cell(r.L8)} | ${cell(r.EVO)} | ${r.flags.join(', ')} |`);
+    const off = bands.flatMap((r) => STAGES.filter((st) => r[st].verdict === 'LOW' || r[st].verdict === 'HIGH').map((st) => `${r.id} ${st} ${r[st].verdict} ${f2(r[st].score)}`));
+    L.push('', `Out of band: ${off.join(', ') || 'none'}.`);
+    // In band (or over it) on the mean, yet under the floor on the horde: what the mean hides.
+    const hid = bands.filter((r) => r.kind === 'signature').flatMap((r) => ['L1', 'L8'].filter((st) => r[st].verdict !== 'LOW' && r[st].ratios[0] < FLOOR.horde).map((st) => `${r.id} ${st} ${f2(r[st].score)} (horde ${f0(r[st].ratios[0])}x, boss ${f0(r[st].ratios[3])}x)`));
+    L.push('', `In band or over it on the mean, yet under ${FLOOR.horde}x on the horde: ${hid.join(', ') || 'none'}.`);
+  }
   const stuck = Object.entries(agg).filter(([, v]) => SCENS.some((s) => v[s].notPlay > 0)).map(([k]) => k);
   if (stuck.length) L.push('', `Left 'play' state (forced back): ${stuck.join(', ')}`);
   const errs = Object.entries(results).filter(([, r]) => r.error).map(([k]) => k);
   if (errs.length) L.push('', `Errors: ${errs.join(', ')}`);
+  // A worker that can't load the game dies before it answers (its error is above): say so, not '-'.
+  const missing = jobs.filter((j) => !results[j.key]).length;
+  if (missing) L.push('', `No result for ${missing} of ${jobs.length} cases: a worker died (see its error above).`);
 
   mkdirSync(out, { recursive: true });
-  writeFileSync(join(out, 'dps.json'), JSON.stringify({ seeds, secs, warm, runtime, pools: POOLS, agg, results }, null, 1));
+  writeFileSync(join(out, 'dps.json'), JSON.stringify({ seeds, secs, warm, runtime, hp: hpLive ? 'live' : 'anchor', pools: POOLS, bands, agg, results }, null, 1));
   const md = L.join('\n') + '\n';
   writeFileSync(join(out, 'dps.md'), md);
   console.log(md);

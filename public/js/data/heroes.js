@@ -19,7 +19,15 @@ import { GOOD_COPPER_ID, WHIP_ID } from './copper.js';
 // The owner's (22 November 2026): "heroes can be one harder than the other, but not too much".
 // On Veteran with half the Armory (tactician, tactical picks, seeds 1-8) the Ranger, Necromancer,
 // Druid and Witch Hunter fell at 2:13-3:13 against a pack at 4:41-5:22 (Paladin, Berserker,
-// Sorcerer, Shadow); 30% more health brought them to 2:53-5:41. The Knight (10:49) still leads.
+// Sorcerer, Shadow); 30% more health brought them to 2:53-5:41. The Knight's 10:49 there was luck:
+// over seeds 1-24 (23 November 2026) he wins 7 at a median of 4:52, beside the Ranger (3 wins,
+// 4:50), the Shadow (0, 4:46), the Berserker (5, 5:35) and the Witch Hunter (2, 5:26); the Sorcerer
+// wins 9 (5:41), and his 5 of 8 on Elite with the full Armory fell to 1 when his experience bonus
+// was halved. Any change reshuffles the level-up rolls, so 8 runs are a new sample each time: no
+// trim on them. Compare heroes over 24 seeds (--runs=24) by how many runs fall before 1:15 (the
+// first wave), at 1:15-3:20 (the second, with the slimes), at 3:20-5:40 (the first boss and the
+// Bloaters) and how many win, not by the median: the Knight 0 / 3 / 13 / 7 wins, the Sorcerer
+// 0 / 3 / 9 / 9, the Necromancer 0 / 14 / 10 / 0, the Paladin 13 / 2 / 4 / 5 (the rest fell later).
 export const HEROES = {
   knight: {
     id: 'knight',

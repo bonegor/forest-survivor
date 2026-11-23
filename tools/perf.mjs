@@ -1,8 +1,13 @@
 // Frame cost, headless: how long a frame's update, world drawing and HUD take in JavaScript,
 // and how much garbage each leaves. The canvases are tools/headless.mjs's dummies, so drawing
-// costs only the game's own code. An unkillable Knight on Normal is played by a bot to the
+// costs only the game's own code. An unkillable Knight on Veteran is played by a bot to the
 // starting minute (the horde is hundreds strong by minute 10), then timed for `secs` of game time.
+// That takes some 11 minutes; --scene=cap takes about 80 s: Elite Nightmare with the full Armory,
+// the Knight's sword and five more weapons at level 8, the clock set to `from` (12:00) and played
+// for `fill` (30 s) to the horde cap (2,500), then timed for `secs` (10). Real frames, the GPU's
+// part and first-use stalls: tools/perf-browser.mjs.
 //   node --expose-gc tools/perf.mjs [--seed=1] [--from=570] [--secs=60] [--bot=autopilot] [--hero=knight]
+//   node --expose-gc tools/perf.mjs --scene=cap [--from=720] [--fill=30] [--secs=10] [--weapons=blades,aura,lightning,fireball,frost]
 //   node tools/perf.mjs --detail      # also times the drawing paths one by one (slower)
 //   node tools/perf.mjs --root=DIR    # another checkout of the game (DIR/public, DIR/tools/headless.mjs)
 //   node tools/perf.mjs --sites=25    # where the garbage is made: the top 25 allocation sites
@@ -20,8 +25,12 @@ const args = Object.fromEntries(process.argv.slice(2).map((a) => {
 }));
 const root = args.root ? pathToFileURL(args.root.replace(/[\\/]?$/, '/')).href : new URL('../', import.meta.url).href;
 const mod = (file) => import(new URL(file, root).href);
-const seed = Number(args.seed ?? 1), from = Number(args.from ?? 570), secs = Number(args.secs ?? 60);
+const scene = args.scene || 'night';
+if (!['night', 'cap'].includes(scene)) throw new Error('--scene must be night or cap');
+const CAP = scene === 'cap';
+const seed = Number(args.seed ?? 1), from = Number(args.from ?? (CAP ? 720 : 570)), secs = Number(args.secs ?? (CAP ? 10 : 60));
 const hero = args.hero || 'knight', bot = args.bot || 'autopilot', detail = !!args.detail;
+const fill = Number(args.fill ?? 30), capWeapons = String(args.weapons ?? 'blades,aura,lightning,fireball,frost').split(',').filter(Boolean);
 
 await mod('tools/headless.mjs');
 const { Game } = await mod('public/js/game/game.js');
@@ -33,19 +42,28 @@ const { Pickup } = await mod('public/js/game/pickups.js');
 const FX = await mod('public/js/game/effects.js');
 const P = await mod('public/js/shared/profile.js');
 
-// A 1080p screen: the world at 3.2 screen pixels an art pixel, the HUD at 4.
+// A 1080p screen: the HUD at 4 screen pixels an art pixel, the world at 3 (view.js rounds 0.8 of 4 to
+// a whole number under PIXEL_WORLD; resize() never runs headless, so it is set here).
 view.pxW = 1920;
 view.pxH = 1080;
+view.zoom = 0.75;
 const wctx = document.createElement('canvas').getContext('2d');
 const uctx = document.createElement('canvas').getContext('2d');
 
 const random = Math.random;
 Math.random = mulberry32(seed);
-const g = new Game({ hero, mode: 's15', diff: 'medium', meta: P.metaBonuses(P.sanitizeProfile({})), settings: {}, crypts: false });
+// The cap: every Armory rank, and room for the five weapons beside the sword.
+const meta = P.metaBonuses(P.sanitizeProfile(CAP ? { up: Object.fromEntries(P.UPGRADES.map((u) => [u.id, u.max])) } : {}));
+if (CAP) meta.weaponSlots = Math.max(meta.weaponSlots, 1 + capWeapons.length);
+const g = new Game({ hero, mode: 's15', diff: CAP ? 'hard' : 'medium', nightmare: CAP, meta, settings: {}, crypts: false });
 g.player.devGod = true;
 const d = new Driver(g, { bot, hz: 60, rng: mulberry32(Math.imul(seed, 0x9e3779b1) ^ 0x5bd1e995) });
 let t0 = performance.now();
-d.run(from);
+if (CAP) {
+  for (const id of capWeapons) g.addWeapon(id, 8);
+  g.setTime(from);
+  d.run(fill);
+} else d.run(from);
 const warm = performance.now() - t0;
 
 // --detail: the drawing paths one by one. Accumulators are a typed array, so timing them adds no garbage.
@@ -137,7 +155,9 @@ const inWindow = gcs.filter((e) => e.startTime >= mStart && e.startTime <= mEnd)
 const minor = inWindow.filter((e) => (e.detail?.kind ?? e.kind) === 1);
 const f2 = (v) => v.toFixed(2).padStart(7);
 
-console.log(`${hero} · Veteran · ${bot} · seed ${seed} · ${frames.length} frames timed from ${Math.floor(from / 60)}:${String(from % 60).padStart(2, '0')} (warm-up ${(warm / 1000).toFixed(1)} s)`);
+const start = CAP ? from + fill : from;
+console.log(`${hero} · ${CAP ? 'Elite Nightmare, full Armory, at the cap' : 'Veteran'} · ${bot} · seed ${seed} · ${frames.length} frames timed from ${Math.floor(start / 60)}:${String(start % 60).padStart(2, '0')} (warm-up ${(warm / 1000).toFixed(1)} s)`);
+if (CAP) console.log(`weapons ${g.player.weapons.map((w) => `${w.id}:${w.level}`).join(' ')}`);
 console.log(`monsters alive ${Math.round(mean(col('live')))} (max ${Math.max(...col('live'))}) · pickups ${Math.round(mean(col('pickups')))}`);
 console.log('phase       mean ms   p50 ms   p95 ms   garbage KB/frame');
 for (const [name, t, a] of [['update', 'upd', 'aStep'], ['world draw', 'draw', 'aDraw'], ['HUD', 'hud', 'aHud']]) {

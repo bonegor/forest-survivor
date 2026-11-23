@@ -23,7 +23,7 @@ await import('./headless.mjs');
 const { Game } = await import('../public/js/game/game.js');
 const { isFew, timedHordeCount, waveAt, RING, JOLT, CHAMPION } = await import('../public/js/game/spawner.js');
 const { ENEMIES, CHAMPION_MODS } = await import('../public/js/data/enemies.js');
-const { SWARM_BATCH, HORDE_RATE, RANKED_BOSSES, RANKED_BOSS_EVERY, kindWeightsBy, minuteOf, pocketAt } = await import('../public/js/data/waves.js');
+const { SWARM_BATCH, HORDE_RATE, RANKED_BOSSES, RANKED_BOSS_EVERY, DAWN_PHASE, kindWeightsBy, minuteOf, pocketAt } = await import('../public/js/data/waves.js');
 const { MAPS } = await import('../public/js/data/maps.js');
 const { PACE_OF } = await import('../public/js/game/enemies.js');
 const { defaultProfile, metaBonuses } = await import('../public/js/shared/profile.js');
@@ -114,9 +114,14 @@ export function pressureTable({ mode = 's15', diff = 'hard', map = 'forest', nig
     const mx = mix(ph, Object.keys(ENEMIES).filter((k) => ENEMIES[k].fry));
     return { mx, x: 13 * (1 + 0.4 / CHAMPION_MODS.length) }; // a Stoneskin's 1.4, as often as any mod
   };
+  // A batch's swarms come SWARM_BATCH.gap game seconds apart at the pace the night's events are rolled
+  // with, at its start (Spawner.batch): 1.4 phases a minute, in Ranked past dawn too. Survival's clock
+  // stops at dawn, so it never fires Ranked's later events; reckoned from that stopped clock, the imp
+  // batch at phase 27 used to be booked backwards, into 2:00, 6:00 and 10:00.
+  const gapPh = at(SWARM_BATCH.gap) - at(0);
   for (const ev of events) {
+    if (mode === 's15' && ev.at > DAWN_PHASE) continue;
     if (ev.type === 'swarm') {
-      const gapPh = at(timeOf(ev.at) + SWARM_BATCH.gap) - ev.at;
       for (let i = 0; i < SWARM_BATCH.max; i++) {
         const p = sizes.filter((n) => n > i).length / sizes.length, ph = ev.at + i * gapPh, t = timeOf(ph);
         arrive(t, p * evCount({ ...ev, count: ev.count * SWARM_BATCH.more }, ph), ev.enemy);
