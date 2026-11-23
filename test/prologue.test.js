@@ -181,3 +181,64 @@ test('pause freezes the path and its reminder, and the screen draws at compact s
     }
   } finally { screen.leave(); input.bot = bot; }
 });
+
+// MX-2 of the 22 November 2026 review: SKIP INTRO and the pause button were ordinary buttons, the
+// walking keys moving a focus between them (a tick each time) and Enter or a pad's A pressing the one
+// in focus: the only tutorial thrown away by the attack button. Now a click or a tap only; Esc,
+// P or Start opens the pause panel, where SKIP THE ROAD is.
+test('walking keys and Enter leave SKIP INTRO and the pause button alone; Esc or a click reaches them', () => {
+  const bot = input.bot, device = input.device;
+  const app = makeApp(), screen = new PrologueScreen();
+  const frame = () => { screen.frame(1 / 60); input.endFrame(); };
+  const press = (code) => { input.justDown.add(code); frame(); };
+  try {
+    screen.enter(app); screen.game.headless = true; input.bot = { x: 0, y: 0 };
+    for (let i = 0; i < 30; i++) frame();
+    assert.equal(app.ui.items.length, 0, 'no key focus on either');
+    assert.equal(app.ui.focusId, null);
+    for (const code of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) {
+      press(code);
+      assert.equal(app.ui.focusId, null, `${code} moves no focus`);
+    }
+    for (const code of ['Enter', 'NumpadEnter', 'Space']) press(code);
+    assert.equal(screen.finished, false, 'Enter does not skip the road');
+    assert.equal(screen.paused, false);
+    assert.deepEqual(app.visits, []);
+    press('Escape');
+    assert.equal(screen.paused, true, 'Esc pauses');
+    for (let i = 0; i < 15; i++) frame();
+    assert.deepEqual(app.ui.items.map((i) => i.id), ['road_resume', 'road_music', 'road_leave']);
+    assert.equal(app.ui.focusId, 'road_resume');
+    press('ArrowDown'); press('ArrowDown'); press('Enter');
+    assert.equal(app.visits.at(-1)?.name, 'game', 'SKIP THE ROAD from the panel');
+    screen.leave();
+    // The mouse still skips with a click.
+    const other = makeApp(), s2 = new PrologueScreen();
+    s2.enter(other); s2.game.headless = true;
+    for (let i = 0; i < 30; i++) { s2.frame(1 / 60); input.endFrame(); }
+    input.device = 'mouse';
+    Object.assign(input.mouse, { x: view.W - 40, y: 14, clicked: true });
+    s2.frame(1 / 60); input.endFrame();
+    assert.equal(s2.finished, true, 'a click on SKIP INTRO');
+    s2.leave();
+  } finally {
+    input.bot = bot; input.device = device;
+    Object.assign(input.mouse, { x: -1, y: -1, clicked: false });
+    input.justDown.clear();
+  }
+});
+
+// FH-5: one who walked the whole road is not told how to move again on the first night (the
+// existing 'move' hint, in the one write the road's end makes); a skipped road marks nothing.
+test('walking the whole road marks the move hint as said; skipping it does not', () => {
+  const app = makeApp(), screen = new PrologueScreen();
+  screen.enter(app); screen.game.reached = true;
+  screen.finish();
+  assert.deepEqual(app.settings.hints, { move: 1 });
+  screen.leave();
+  const skip = makeApp(), s2 = new PrologueScreen();
+  s2.enter(skip);
+  s2.finish();
+  assert.equal(skip.settings.hints, undefined);
+  s2.leave();
+});

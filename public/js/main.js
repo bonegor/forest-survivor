@@ -9,6 +9,7 @@ import { validOaths } from './data/oaths.js';
 import { initAudio, setVolumes, setMusicTracks, stopCombatMusicPreview } from './engine/audio.js';
 import { drawText } from './engine/font.js';
 import { makeCanvas } from './engine/util.js';
+import { loadHistory, lastHero } from './shared/history.js';
 import { UI } from './ui/ui.js';
 import { MenuScene } from './ui/background.js';
 import { TitleScreen, HeroScreen, ModeScreen, ArmoryScreen, CodexScreen, RecordsScreen, OptionsScreen } from './ui/screens.js';
@@ -49,6 +50,7 @@ const app = {
     this.screenName = name;
     this.ui.focusId = null;
     this.screen.enter(this, params);
+    this.ui.handoff();
   },
 
   startRun() {
@@ -120,6 +122,7 @@ function loop(now) {
     if (input.pressed('fullscreen') && (input.justDown.has('F11') || app.screen?.game?.state !== 'play')) app.toggleFullscreen();
     if (s.frame) s.frame(dt);
     else s.draw(view.uctx, view.W, view.H, dt);
+    if (app.screen !== s) app.ui.settle(); // the screen changed mid-frame: the focus its enter() set (ui.js handoff)
     presentUI();
     if (app.settings.crt) scanlines(view.ctx);
     if (app.settings.fps) {
@@ -160,6 +163,10 @@ async function boot() {
     if (loading) loading.textContent = 'THE SAVE COULD NOT BE OPENED: ' + (e?.message || e);
     throw e;
   }
+  // The hero of the latest run kept (this browser's run history), if the save still has him: a
+  // player who mains the Sorcerer finds him chosen, not the Knight, at the start of a session.
+  const last = lastHero(loadHistory(), store.profile?.heroes || []);
+  if (last) app.choice.hero = last;
   setVolumes(app.settings.music, app.settings.sfx);
   setMusicTracks(app.settings.musicTracks);
   // Browsers only allow audio after a user gesture.

@@ -7,7 +7,7 @@ import { Game } from '../public/js/game/game.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
-import { RECENT, HISTORY_MOST, lastMoments, momentsLine, recordRun, historyRow, loadHistory, saveHistory } from '../public/js/shared/history.js';
+import { RECENT, HISTORY_MOST, lastMoments, momentsLine, recordRun, historyRow, loadHistory, saveHistory, lastHero } from '../public/js/shared/history.js';
 
 test('the last moments: the blows of the last seconds by who struck them, the hardest first', () => {
   const recent = [
@@ -56,4 +56,14 @@ test('the history keeps the last runs, the latest first, and tells each in a row
   // Kept in this browser alone, never in a cookie: read back as written, and nothing where storage fails.
   saveHistory(list);
   assert.deepEqual(loadHistory(), typeof globalThis.localStorage?.setItem === 'function' ? list : []);
+});
+
+// MX-4 of the 22 November 2026 review: a session begins with the hero of the latest run kept
+// (main.js boot), where the save still has him; else the Knight, as before.
+test('the hero last played: the latest run\'s, if the save still has him', () => {
+  const list = recordRun(recordRun([], { hero: 'knight', mode: 's15', time: 60 }), { hero: 'mage', mode: 's15', time: 90 });
+  assert.equal(lastHero(list, ['knight', 'mage']), 'mage');
+  assert.equal(lastHero(list, ['knight']), null, 'a hero the save no longer has (a reset since)');
+  assert.equal(lastHero([], ['knight']), null);
+  assert.equal(lastHero(null, ['knight']), null);
 });

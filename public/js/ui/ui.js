@@ -9,6 +9,10 @@ import * as px from '../engine/pixels.js';
 import { bufToCanvas } from '../engine/sprites.js';
 import { panelFrame, PANEL_MIN, buttonFace, buttonShade, pointer } from './skin.js';
 
+// A tap within TAP_SLOP art pixels of a widget smaller than TAP_SMALL on its shorter side, landing
+// on none, presses it (UI.end): on a phone a 13-high row is some 17 CSS pixels, under a thumb.
+export const TAP_SLOP = 5, TAP_SMALL = 24;
+
 export class UI {
   constructor() {
     this.items = [];
@@ -18,6 +22,10 @@ export class UI {
     this.lockT = 0;
     this.noSpace = false; // Space doesn't confirm: a choice that popped up mid-fight, where Space is the ultimate
     this.taken = new Set(); // directions a widget in focus uses itself this frame (take): they don't move the focus
+    this.handed = null; // the focus a screen's enter() chose in mid-frame, given back once the frame is over (handoff)
+    this.hot = null; // the pointer-only button under the mouse this frame (item opts.pointerOnly)
+    this.tap = null; // a tap that missed every widget, given to the small one beside it, this frame (end: tap slop)
+    this.tapNext = null;
   }
 
   begin(dt) {
@@ -26,6 +34,9 @@ export class UI {
     this.items.length = 0;
     this.taken.clear();
     this.fired = false;
+    this.hot = null;
+    this.tap = this.tapNext; // a one-frame one-shot
+    this.tapNext = null;
     if (this.pending !== undefined) {
       this.focusId = this.pending;
       this.pending = undefined;
@@ -35,6 +46,22 @@ export class UI {
   // Move focus to a widget that will exist next frame (e.g. a dialog).
   focus(id) {
     this.pending = id;
+  }
+
+  // A screen change in the middle of a frame (a button's press calls app.go): the screen being left
+  // still draws the rest of its frame, and its other items and its end() would move the focus the
+  // new screen's enter() has just set onto one of its own; the new screen then fell to its first
+  // item (the hero screen to its top row, the trial screen to Normal). handoff keeps what enter()
+  // asked for, settle puts it back once that frame is over (main.js go and loop).
+  handoff() {
+    this.handed = { focusId: this.focusId, pending: this.pending };
+  }
+
+  settle() {
+    if (!this.handed) return;
+    this.focusId = this.handed.focusId;
+    this.pending = this.handed.pending;
+    this.handed = null;
   }
 
   // The focused widget uses these directions itself this frame (a stepper's left and right), so
@@ -52,14 +79,29 @@ export class UI {
   // focus (hover, the keys, a click or a tap) but can't be activated yet, and a press on it is
   // dropped, never kept for later (the level-up's cards in their first moments).
   // opts.group and opts.home: a row of choices (the trials, the difficulties, the Codex's tabs). Up
-  // or down into the row lands on its home, the one chosen, not on whichever is nearest (end).
+  // or down into the row lands on its home, the one chosen, not on whichever is nearest; left and
+  // right keep to the row while it goes on that way, before anything else is looked at (end).
   // opts.fallback: reached by the arrows only when nothing else lies that way (BACK, in its corner).
+  // opts.pointerOnly: a mouse-only button over live play (the intro's SKIP INTRO and pause): never
+  // one of the items, so the walking keys can't move a focus onto it and Enter or a pad's A can't
+  // press it; lit while the mouse is over it (hot), pressed by a click.
   item(id, x, y, w, h, opts = {}) {
-    const it = { id, x, y, w, h, disabled: !!opts.disabled, group: opts.group || null, home: !!opts.home, fallback: !!opts.fallback };
-    this.items.push(it);
     const m = input.mouse;
+    if (opts.pointerOnly) {
+      const inside = m.x >= x && m.y >= y && m.x < x + w && m.y < y + h;
+      if (inside && input.device === 'mouse') this.hot = id;
+      if (!inside || !m.clicked || this.lockT > 0 || this.fired) return false;
+      this.fired = true;
+      m.clicked = false;
+      sfx('select');
+      return true;
+    }
+    const it = { id, x, y, w, h, disabled: !!opts.disabled, group: opts.group || null, home: !!opts.home, fallback: !!opts.fallback, noMouse: !!opts.noMouse };
+    this.items.push(it);
     // opts.noMouse: the mouse leaves it be (a Codex tile scrolled under the tabs or the foot).
     const inside = !opts.noMouse && m.x >= x && m.y >= y && m.x < x + w && m.y < y + h;
+    // A tap just beside it last frame, given to it (end: tap slop), if it still stands where it stood.
+    const t = this.tap, tapped = t !== null && t.id === id && t.x === x && t.y === y && t.w === w && t.h === h;
     if (inside && m.moved && this.focusId !== id) {
       this.focusId = id;
       this.focusSource = 'pointer';
@@ -68,7 +110,7 @@ export class UI {
     if (this.focusId === null) this.focusId = id;
     // One activation per frame, so moving focus can't chain a second click.
     if (this.lockT > 0 || this.fired) return false;
-    const activated = (inside && m.clicked) || (this.focusId === id && input.pressed(this.noSpace ? 'select' : 'confirm'));
+    const activated = (inside && m.clicked) || tapped || (this.focusId === id && input.pressed(this.noSpace ? 'select' : 'confirm'));
     if (activated) {
       this.fired = true;
       if (opts.held) {
@@ -97,15 +139,40 @@ export class UI {
     if (!this.items.length || this.pending !== undefined) return;
     if (!this.items.some((i) => i.id === this.focusId)) this.focusId = this.items[0].id;
     if (this.lockT > 0) return;
+    // Tap slop: on a touch screen a tap that landed on no widget goes to the nearest small one within
+    // TAP_SLOP, pressed on the next frame if it still stands there (item). A finger is wider than a
+    // 13-high row; widgets TAP_SMALL or more across are finger-sized already and left out, so no
+    // level-up card or FINISH LEVEL is ever pressed by a near miss.
+    if (input.device === 'touch' && input.mouse.clicked && !this.fired) {
+      const m = input.mouse;
+      let near = null, nd = TAP_SLOP;
+      for (const it of this.items) {
+        if (it.disabled || it.noMouse || Math.min(it.w, it.h) >= TAP_SMALL) continue;
+        const d = Math.hypot(Math.max(it.x - m.x, 0, m.x - (it.x + it.w)), Math.max(it.y - m.y, 0, m.y - (it.y + it.h)));
+        if (d < nd || (d === nd && !near)) {
+          nd = d;
+          near = it;
+        }
+      }
+      if (near) {
+        this.tapNext = near;
+        this.focusId = near.id;
+        this.focusSource = 'pointer';
+        m.clicked = false;
+      }
+    }
     const dirs = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
     for (const [k, [dx, dy]] of Object.entries(dirs)) {
       if (!input.pressed(k) || this.taken.has(k)) continue;
       const cur = this.items.find((i) => i.id === this.focusId);
       const cx = cur.x + cur.w / 2, cy = cur.y + cur.h / 2;
       let best = null, bs = Infinity;
-      for (const pass of [false, true]) {
+      // Three passes: left or right first along the focused one's own row of choices (Left from ELITE
+      // is VETERAN, not the OATHS under it), then everything but the fallbacks, then those.
+      for (const pass of [0, 1, 2]) {
+        if (pass === 0 && !(dx && cur.group)) continue;
         for (const it of this.items) {
-          if (it === cur || it.fallback !== pass) continue;
+          if (it === cur || it.fallback !== (pass === 2) || (pass === 0 && it.group !== cur.group)) continue;
           const ix = it.x + it.w / 2, iy = it.y + it.h / 2;
           const vx = ix - cx, vy = iy - cy;
           const along = vx * dx + vy * dy;
@@ -237,7 +304,7 @@ function panelTitle(ctx, x, y, w, title) {
 const onFace = (state) => ({ outline: null, shadow: buttonShade(state) });
 export function button(ctx, ui, id, x, y, w, h, label, o = {}) {
   const hit = ui.item(id, x, y, w, h, o);
-  const f = ui.focused(id);
+  const f = o.pointerOnly ? ui.hot === id : ui.focused(id);
   x = Math.round(x);
   y = Math.round(y);
   const lit = f && !o.disabled;
@@ -247,10 +314,11 @@ export function button(ctx, ui, id, x, y, w, h, label, o = {}) {
   drawText(ctx, label, x + w / 2, y + Math.floor((h - 8) / 2), { align: 'center', color, ...onFace(state) });
   // The arrow reaches 17 to the left. Not in a row of choices (o.group: tabs, difficulties), whose
   // pulsing rim marks the one in focus, nor where it would land on a control drawn before this one
-  // (BEGIN beside the music, a pair of buttons 4 apart); o.pointer asks for it or not outright.
+  // (BEGIN beside the music, a pair of buttons 4 apart), nor on a pointer-only one (the mouse is on
+  // it); o.pointer asks for it or not outright.
   const ay = y + Math.floor((h - 1) / 2);
   const crowded = () => ui.items.some((i) => i.id !== id && i.x < x - 1 && i.x + i.w > x - 17 && i.y < ay + 7 && i.y + i.h > ay - 6);
-  if (lit && (o.pointer ?? !o.group) && !crowded()) pointer(ctx, x - 2 + Math.round(Math.sin(ui.t * 8)), ay);
+  if (lit && (o.pointer ?? !(o.group || o.pointerOnly)) && !crowded()) pointer(ctx, x - 2 + Math.round(Math.sin(ui.t * 8)), ay);
   return hit;
 }
 
@@ -277,9 +345,11 @@ export function stepper(ctx, ui, id, x, y, w, label, value, o = {}) {
 const TICK = [[0, 2], [1, 3], [2, 4], [3, 3], [4, 2], [5, 1], [6, 0]];
 export const checkboxWidth = (label) => textWidth(label) + 30;
 export function checkbox(ctx, ui, id, x, y, label, on, o = {}) {
-  const hit = button(ctx, ui, id, x, y, o.w ?? checkboxWidth(label), 13, '', { pointer: true, disabled: o.disabled });
+  // o.h: taller than 13 (the oath list on a touch screen), the box and its label centred in it.
+  const h = o.h ?? 13, off = (h - 13) >> 1;
+  const hit = button(ctx, ui, id, x, y, o.w ?? checkboxWidth(label), h, '', { pointer: true, disabled: o.disabled });
   const f = ui.focused(id), color = o.disabled ? '#5d4a52' : o.color || '#fee761';
-  const bx = Math.round(x) + 9, by = Math.round(y) + 2;
+  const bx = Math.round(x) + 9, by = Math.round(y) + 2 + off;
   ctx.fillStyle = on ? color : o.disabled ? '#4a3540' : '#9e5b47';
   ctx.fillRect(bx, by, 9, 9);
   ctx.fillStyle = '#0d0b14';
@@ -288,7 +358,7 @@ export function checkbox(ctx, ui, id, x, y, label, on, o = {}) {
     ctx.fillStyle = color;
     for (const [tx, ty] of TICK) ctx.fillRect(bx + 1 + tx, by + 1 + ty, 1, 2);
   }
-  drawText(ctx, label, bx + 13, y + 2, { color: o.disabled ? color : f ? '#fee761' : on ? color : '#c28569', ...onFace(o.disabled ? 'off' : f ? 'focus' : 'idle') });
+  drawText(ctx, label, bx + 13, y + 2 + off, { color: o.disabled ? color : f ? '#fee761' : on ? color : '#c28569', ...onFace(o.disabled ? 'off' : f ? 'focus' : 'idle') });
   return hit;
 }
 

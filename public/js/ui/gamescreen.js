@@ -21,6 +21,8 @@ import { BIOMES } from '../game/biomes.js';
 import { metaBonuses, openFor, rankTitle, unlocksNext, nextGoal, UPGRADES, upgradeCost, upgradeOpen, PROGRESS, needText, runLocks } from '../shared/profile.js';
 import { rankGrantName, itemIdentified, canEquipItem } from '../shared/items.js';
 import { unlockText, goalText, nearestLocks, codexName, codexRecord, codexIcon } from './ladder.js';
+import { UnlockReveal, unlockCards } from './recruit.js';
+import { FIELD_TARGETING } from './hero-selection.js';
 import { panel, button, dim, drawText, drawRich, wrapText, textWidth, textCanvas, logo } from './ui.js';
 import { buttonFace } from './skin.js';
 import { OptionsScreen, codexBar } from './screens.js';
@@ -76,6 +78,8 @@ export class GameScreen {
       hints: true,
       saveSettings: () => saveSettings(app.settings),
     });
+    // The first run with this hero (no time of his kept yet: profile bt): how his weapon aims (hints.js 'aim').
+    if (this.game.hints && !app.store.profile.bt?.[hero] && FIELD_TARGETING[hero]) this.game.hints.aim = [this.game.player.weapons[0].def.name, FIELD_TARGETING[hero]];
     this.game.gold = this.game.stats.gold = params.prologueGold || 0;
     // Nothing of the run is saved while it lasts: its results reach the save when it ends
     // (ResultsOverlay), by death, Quit Run or victory.
@@ -1585,11 +1589,12 @@ export class PauseOverlay {
     // to the room above them (DETAILS has them all); where the weapons alone don't fit there (a
     // full build on a low screen), it covers the plates whole, the same build, rather than half.
     const belt = g.hud.loadout(W, H), above = belt.y - 6 - 14;
-    const rowsIn = (room) => Math.floor((room - 122 - (auto ? 18 : 0)) / 15);
+    const tall = input.device === 'touch' ? 22 : 0; // on a touch screen the four buttons 17 high at a 24 pitch: room for a thumb
+    const rowsIn = (room) => Math.floor((room - 122 - tall - (auto ? 18 : 0)) / 15);
     const clear = Math.max(1, p.weapons.length) <= rowsIn(above);
     const visiblePowers = Math.max(1, Math.min(6, rowsIn(clear ? above : H - 22)));
     const listed = Math.max(1, p.weapons.length, Math.min(visiblePowers, powers.length));
-    const pw = Math.min(W - 16, 320), ph = Math.min(H - 20, 26 + 12 + listed * 15 + 8 + 76 + (auto ? 18 : 0));
+    const pw = Math.min(W - 16, 320), ph = Math.min(H - 20, 26 + 12 + listed * 15 + 8 + 76 + tall + (auto ? 18 : 0));
     const centred = Math.round(H / 2 - ph / 2) + 4;
     const x = Math.round(W / 2 - pw / 2), y = Math.max(14, clear ? Math.min(centred, belt.y - 6 - ph) : belt.y + belt.h - ph);
     panel(ctx, x, y, pw, ph, { title: 'PAUSED' });
@@ -1635,7 +1640,7 @@ export class PauseOverlay {
     }
     // RESUME, MUSIC, OPTIONS and QUIT RUN one under another at the foot (the owner's, 23 October 2026:
     // menus that "respect left, right, up, down"), the way out last.
-    const bw = 110, bx = Math.round(W / 2 - bw / 2), row = (k) => y + ph - 20 - (3 - k) * 18;
+    const bw = 110, bx = Math.round(W / 2 - bw / 2), row = (k) => y + ph - 20 - (tall ? 4 : 0) - (3 - k) * (tall ? 24 : 18);
     // The filler every level-up takes since the player ticked ALWAYS on it, and the way back to
     // being asked (Game.autoPick).
     if (auto) {
@@ -1648,12 +1653,12 @@ export class PauseOverlay {
       }
     }
     // Start, Esc or P, or a pad's B (back), as every other screen goes back.
-    if (button(ctx, ui, 'resume', bx, row(0), bw, 13, 'RESUME') || ((input.pressed('pause') || input.pressed('back')) && ui.lockT <= 0)) {
+    if (button(ctx, ui, 'resume', bx, row(0), bw, tall ? 17 : 13, 'RESUME') || ((input.pressed('pause') || input.pressed('back')) && ui.lockT <= 0)) {
       g.state = g.playState;
       return 'close';
     }
-    if (button(ctx, ui, 'music', bx, row(1), bw, 13, 'MUSIC')) this.musicMenu = new MusicMenu(app);
-    if (button(ctx, ui, 'opts', bx, row(2), bw, 13, 'OPTIONS')) {
+    if (button(ctx, ui, 'music', bx, row(1), bw, tall ? 17 : 13, 'MUSIC')) this.musicMenu = new MusicMenu(app);
+    if (button(ctx, ui, 'opts', bx, row(2), bw, tall ? 17 : 13, 'OPTIONS')) {
       this.options = new OptionsScreen();
       this.options.enter(app, { back: null });
     }
@@ -1667,7 +1672,7 @@ export class PauseOverlay {
     }
     // One way out of a run: it ends, with its results and gold. (A run is never saved to pick
     // up again.)
-    if (button(ctx, ui, 'quit', bx, row(3), bw, 13, g.levelComplete ? 'FINISH LEVEL' : this.confirm ? 'SURE? QUIT RUN' : 'QUIT RUN', { color: g.levelComplete ? '#fee761' : '#e43b44' })) {
+    if (button(ctx, ui, 'quit', bx, row(3), bw, tall ? 17 : 13, g.levelComplete ? 'FINISH LEVEL' : this.confirm ? 'SURE? QUIT RUN' : 'QUIT RUN', { color: g.levelComplete ? '#fee761' : '#e43b44' })) {
       if (g.levelComplete) {
         g.state = g.playState;
         if (!g.finishLevel()) return 'close';
@@ -1698,20 +1703,35 @@ export class PauseOverlay {
 // `page` seconds where there are more than fit (chipView). Any key, click or tap shows it all at
 // once; only then does RETURN TO CAMP take a press.
 export const TALLY = { rows: 0.6, row: 0.16, weapon: 0.08, gap: 0.3, goldMin: 1.5, goldMax: 2.5, beat: 0.35, countMin: 0.6, page: 2.4 };
+// The payout's show (CB-11 of the 22 November 2026 review), all within the tally's own time: a won
+// night's title slams in (slam s) with a fanfare, coins fall while its gold counts (one every
+// `every` s, at the fixed places RAIN_X) and the hero stands beside the panel; on any run the
+// total pops as it lands (pop s) and throws a ring of `coins` coins (ring s).
+export const PAYOUT = { slam: 0.25, pop: 0.12, ring: 0.5, coins: 12, every: 0.09 };
+const RAIN_X = [0.03, 0.97, 0.09, 0.91, 0.14, 0.86, 0.06, 0.94, 0.3, 0.7, 0.11, 0.89, 0.5, 0.02];
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 
-function cheapestArmoryRank(p) {
-  let cheapest = null;
-  for (const u of UPGRADES) {
-    const rank = p.up[u.id] || 0;
-    if (rank >= u.max || !upgradeOpen(p, u)) continue;
-    const cost = upgradeCost(u.id, rank);
-    if (!cheapest || cost < cheapest.cost) cheapest = { id: u.id, cost, name: `${u.name} ${ROMAN[rank] || rank + 1}`, desc: u.desc };
+// The Armory rank the results name and UPGRADES opens on (the 22 November 2026 review, ME-2 and
+// FH-10: the cheapest named Magnetism under a tip for Armor and Vitality): the first in this order
+// the gold buys, a fall's own ranks first (WOUND_RANKS, the ones its tip names); where the gold
+// buys none, the nearest of the first five, and how far it is. An upgrade added later is named last.
+const ARMORY_ORDER = ['arsenal', 'vitality', 'might', 'armor', 'reroll', 'swiftness', 'reliquary', 'recovery', 'haste', 'reach', 'banish', 'wisdom', 'greed', 'magnet', 'fortune', 'endurance', 'velocity', 'revival', 'echo', 'phoenix'];
+export const WOUND_RANKS = { mobs: ['armor', 'vitality', 'recovery'], boss: ['swiftness', 'vitality'], shots: ['swiftness', 'vitality'] };
+export function recommendedArmoryRank(p, res) {
+  const front = WOUND_RANKS[worstWound(res)] || [];
+  const ids = [...front, ...ARMORY_ORDER.filter((id) => !front.includes(id)), ...UPGRADES.map((u) => u.id).filter((id) => !ARMORY_ORDER.includes(id))];
+  let near = null, seen = 0;
+  for (const id of ids) {
+    const u = UPGRADES.find((x) => x.id === id), rank = u ? p.up[id] || 0 : 0;
+    if (!u || rank >= u.max || !upgradeOpen(p, u)) continue;
+    const cost = upgradeCost(id, rank), pick = { id, cost, name: `${u.name} ${ROMAN[rank] || rank + 1}`, desc: u.desc };
+    if (cost <= p.gold) return pick;
+    if (seen++ < 5 && (!near || cost < near.cost)) near = pick;
   }
-  return cheapest;
+  return near;
 }
 
-export function armoryLine(p, next = cheapestArmoryRank(p)) {
+export function armoryLine(p, next = recommendedArmoryRank(p)) {
   if (!next) return 'The Armory is complete';
   if (next.cost > p.gold) return `+${fmtNum(next.cost - p.gold)} gold to ${next.name}`;
   return `${next.name} · ${fmtNum(next.cost)} gold · ${next.desc}`;
@@ -1849,14 +1869,20 @@ function nearLines(list, w) {
 // A boss's share is all his blows, his touch, slams and shots (Player.hurt), and his tip is for both.
 export const WOUND_TIPS = {
   boss: "Tip: keep a boss at arm's length, out of the ground he marks",
-  mobs: "Tip: the Armory's Armor and Vitality hold the horde off longer",
+  mobs: 'Tip: Armor, Vitality and Recovery hold the horde off longer', // the ranks the Armory line names after it (WOUND_RANKS)
   shots: 'Tip: bolts and blasts are aimed where you stand: keep moving',
 };
+// The kind that dealt a fall most of its wounds ('boss', 'mobs' or 'shots'); null for a win or a quit.
+export function worstWound(res) {
+  const st = res?.stats;
+  if (!res?.died || !st?.damageTaken || !st.wounds) return null;
+  return [['boss', st.fromBoss], ['mobs', st.fromMobs], ['shots', st.fromShots]].sort((a, b) => b[1] - a[1])[0][0];
+}
 export function woundLines(res) {
   const st = res.stats, all = st?.damageTaken;
   if (!res.died || !all || !st.wounds) return [];
   const top = Object.entries(st.wounds).sort((a, b) => b[1] - a[1]).slice(0, 3);
-  const worst = [['boss', st.fromBoss], ['mobs', st.fromMobs], ['shots', st.fromShots]].sort((a, b) => b[1] - a[1])[0][0];
+  const worst = worstWound(res);
   return [
     ['Wounds: ' + top.map(([who, d]) => `${who} ${Math.round((100 * d) / all)}%`).join(' · '), '#c0cbdc'],
     [WOUND_TIPS[worst], '#8b9bb4'],
@@ -1910,12 +1936,14 @@ class ResultsOverlay {
     this.chipsAt = null; // when the UNLOCKED chips began to come in (this.t), and how many were heard
     this.chipsHeard = 0;
     this.landed = false; // the count is done (or skipped): RETURN TO CAMP takes a press
+    this.landedAt = null; // when the gold landed (this.t): its pop and ring of coins (PAYOUT)
     // The level-ups' FIRST FINDs of this run, kept now it is over (by a fall, Quit Run or a win).
     if (gs.offeredNew?.length) seenBox.add('offered', gs.offeredNew);
     this.submit();
     // The echo-guitar piece continues throughout a win or loss's results. Returning to camp
     // selects the menu music; quitting a living run also returns to that piece.
     playMusic(res.victory || this.g.player.dead ? 'results' : 'title');
+    if (res.victory) sfx('milestone'); // a won night's title slams in with a fanfare (PAYOUT.slam)
     gs.app.ui.focusId = 'camp';
   }
 
@@ -1946,6 +1974,8 @@ class ResultsOverlay {
     // SAVE AGAIN starts the gold's count afresh: the unsaved line had marked it landed, and a save
     // that then went through showed +0 GOLD.
     this.landed = false;
+    this.landedAt = null;
+    this.unlockReveal = undefined; // an unsaved run showed no cards: a save that goes through shows them
     this.shown = 0;
     this.goldAt = null;
     this.plan = null;
@@ -1996,7 +2026,13 @@ class ResultsOverlay {
   land() {
     if (this.landed) return;
     this.landed = true;
-    if (this.reward && this.reward.total > 0) sfx('thunk');
+    // A new hero, land or trial: its card (UnlockReveal) rings the unlock's bell, half a second on,
+    // not the notes or the chips as they show now.
+    if (unlockCards(this.reward?.unlocks).length && !this.reward.ranked?.personalBest) this.announced = true;
+    if (this.reward && this.reward.total > 0) {
+      sfx('thunk');
+      this.landedAt = this.t; // the total's pop and ring of coins (burst)
+    }
   }
 
   // A win's backdrop: a sunrise (a warm sky, slow rays from the sun under the panel). A fall's
@@ -2032,6 +2068,50 @@ class ResultsOverlay {
     ctx.globalAlpha = 1;
   }
 
+  // The gold landed: a ring of coins thrown out from the total, falling as they fade (PAYOUT.ring).
+  burst(ctx, cx, cy) {
+    if (this.landedAt == null) return;
+    const k = (this.t - this.landedAt) / PAYOUT.ring;
+    if (k >= 1) return;
+    const e = ease.outCubic(k), frames = SPR.coin.frames;
+    ctx.globalAlpha = 1 - k * k;
+    for (let i = 0; i < PAYOUT.coins; i++) {
+      const a = (i * TAU) / PAYOUT.coins + 0.26;
+      const x = cx + Math.cos(a) * (20 + 50 * e), y = cy + Math.sin(a) * (8 + 22 * e) + 10 * k * k;
+      ctx.drawImage(frames[(i + Math.floor(this.t * 12)) % frames.length].c, Math.round(x - 3), Math.round(y - 3));
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // A won night's gold counting: coins falling behind the panel, one every PAYOUT.every s at fixed
+  // places, none new once it has landed (those in the air fall on out).
+  rain(ctx, W, H) {
+    if (this.goldAt == null) return;
+    const at = this.t - this.goldAt, frames = SPR.coin.frames;
+    const last = Math.min(Math.floor(((this.landedAt ?? this.t) - this.goldAt) / PAYOUT.every), Math.floor(at / PAYOUT.every));
+    for (let n = Math.max(0, Math.floor((at - (H + 14) / 110) / PAYOUT.every)); n <= last; n++) {
+      const v = 110 + 5 * ((n * 5) % 7), y = (at - n * PAYOUT.every) * v - 7;
+      if (y > H) continue;
+      ctx.drawImage(frames[(n + Math.floor(this.t * 10)) % frames.length].c, Math.round(W * RAIN_X[n % RAIN_X.length]) - 3, Math.round(y));
+    }
+  }
+
+  // A won night's hero on the stage beside the panel (its left edge m), his final look at a whole
+  // scale where the margin holds him (none on a narrow screen), coming in with the rows.
+  stage(ctx, m, y, cap) {
+    const h = this.g.player.hero, pose = SPR[h.pose] || SPR[h.sprite];
+    const pf = pose.frames[pose.fps ? Math.floor(this.t * pose.fps) % pose.frames.length : 0].c;
+    const ps = pf.width * 2 + 6 <= m ? 2 : pf.width + 6 <= m ? 1 : 0;
+    if (!ps) return;
+    const feet = y + Math.min(104, cap - 6), hx = Math.round((m - pf.width * ps) / 2);
+    ctx.globalAlpha = clamp((this.t - (TALLY.rows - 0.2)) * 5, 0, 1);
+    ctx.fillStyle = 'rgba(24,20,37,0.4)';
+    ctx.fillRect(hx + 2 * ps, feet - ps, (pf.width - 4) * ps, 2 * ps);
+    ctx.fillRect(hx + 4 * ps, feet + ps, (pf.width - 8) * ps, ps);
+    ctx.drawImage(pf, hx, feet - pf.height * ps, pf.width * ps, pf.height * ps);
+    ctx.globalAlpha = 1;
+  }
+
   draw(ctx, W, H, dt) {
     const ui = this.gs.app.ui, app = this.gs.app, res = this.res;
     if (this.selection) {
@@ -2039,7 +2119,24 @@ class ResultsOverlay {
       this.selection.draw(ctx, W, H, dt);
       return null;
     }
-    const pending = !this.reveal && this.landed ? app.store.pendingReveal : null;
+    // A new hero, land or trial gets a card of its own (ui/recruit.js) once the gold has landed and
+    // its ring of coins is out, before the spoils (which wait for the ring too); its note line stays
+    // among the others; the card rings its own bell (land).
+    const settled = this.landed && (this.landedAt == null || this.t - this.landedAt >= PAYOUT.ring);
+    if (settled && this.unlockReveal === undefined) {
+      const cards = this.reward?.unsaved ? [] : unlockCards(this.reward?.unlocks);
+      this.unlockReveal = cards.length ? new UnlockReveal(app, cards) : null;
+    }
+    if (this.unlockReveal && !this.unlockReveal.done) {
+      this.backdrop(ctx, W, H);
+      this.unlockReveal.draw(ctx, W, H, dt);
+      if (this.unlockReveal.done) {
+        ui.focus('camp');
+        ui.lock(0.3);
+      }
+      return null;
+    }
+    const pending = !this.reveal && settled ? app.store.pendingReveal : null;
     if (pending && pending.id === this.gs.runId) {
       this.reveal = new SpoilsReveal(app, pending);
     }
@@ -2060,14 +2157,17 @@ class ResultsOverlay {
       ui.lock(Math.max(ui.lockT, 0.25)); // never cutting short the second the results open with
     }
     this.backdrop(ctx, W, H);
+    if (res.victory) this.rain(ctx, W, H);
     // A Survival win on a map spent in the sun (its look's sun, 28 October 2026) saw no dawn: a victory, as the Dungeon's.
     const sunlit = res.mode === 's15' && BIOMES[MAPS[res.map]?.look]?.sun;
     const title = res.victory ? (res.mode === 'dungeon' || sunlit ? 'VICTORY' : 'DAWN BREAKS') : this.quit ? 'RUN ENDED' : 'YOU HAVE FALLEN';
     const cols = res.victory ? ['#ffffff', '#fee761', '#feae34', '#f77622', '#be4a2f'] : this.quit ? ['#ffffff', '#e8eef6', '#c0cbdc', '#8b9bb4', '#5a6988'] : ['#f6757a', '#e43b44', '#a22633', '#5c0f1c', '#3e2731'];
     const L = logo(title, cols);
     const s = Math.min(1, (W - 20) / L.width);
-    ctx.globalAlpha = clamp(this.t * 2, 0, 1);
-    ctx.drawImage(L, Math.round(W / 2 - (L.width * s) / 2), 8, Math.round(L.width * s), Math.round(L.height * s));
+    // A win's title slams in from larger (PAYOUT.slam); a fall's or a quit's fades in.
+    const pop = res.victory && this.t < PAYOUT.slam ? 1.6 - 0.6 * ease.outBack(this.t / PAYOUT.slam) : 1, ts = s * pop;
+    ctx.globalAlpha = clamp(this.t * (res.victory ? 8 : 2), 0, 1);
+    ctx.drawImage(L, Math.round(W / 2 - (L.width * ts) / 2), Math.round(8 + (L.height * (s - ts)) / 2), Math.round(L.width * ts), Math.round(L.height * ts));
     ctx.globalAlpha = 1;
     const ranked = res.mode === 'ranked';
     // In Survival the map the night was spent on ('Sir Aldric · The Frostfell'; data/maps.js, 28
@@ -2158,6 +2258,7 @@ class ResultsOverlay {
     const ph = Math.min(cap, Math.max(base, tight + unH + nNear * 10));
     const x = Math.round(W / 2 - pw / 2), y = Math.round(24 + L.height * s);
     panel(ctx, x, y, pw, ph, res.victory ? { trim: ['#fee761', '#be4a2f'], rivets: true } : {});
+    if (res.victory) this.stage(ctx, x, y, cap);
     // The rows, one by one, each with a tick; a record broken stamped NEW BEST.
     const due = Math.min(this.rows.length, Math.floor((this.t - TALLY.rows) / TALLY.row) + 1);
     while (this.ticked < due) {
@@ -2266,10 +2367,19 @@ class ResultsOverlay {
       // The total flashes white as a stamp lands (held gold with FLASHES: SOFT).
       const hot = !this.g.settings?.softFlash && this.stampAt != null && this.t - this.stampAt < 0.12;
       const c = textCanvas(`+${fmtNum(Math.floor(this.shown))} GOLD`, hot ? ['#ffffff', '#ffffff', '#fee761'] : ['#fff3a8', '#fee761', '#feae34'], '#181425');
-      ctx.drawImage(c, Math.round(W / 2 - c.width), gy + 9, c.width * 2, c.height * 2);
+      // And pops to three times as it lands (PAYOUT.pop), where the panel is wide enough.
+      const big = this.landedAt != null && this.t - this.landedAt < PAYOUT.pop && c.width * 3 <= pw - 8 ? 3 : 2;
+      ctx.drawImage(c, Math.round(W / 2 - (c.width * big) / 2), gy + 9 - Math.round((c.height * (big - 2)) / 2), c.width * big, c.height * big);
     } else if (!this.reward) drawText(ctx, 'Counting your spoils…', W / 2, gy + 6, { align: 'center', color: '#8b9bb4' });
     const prof = app.store.profile;
-    const armoryRank = this.landed && this.reward ? cheapestArmoryRank(prof) : null;
+    // The rank the Armory line names and UPGRADES opens on (recommendedArmoryRank: a fall's own first),
+    // worked out once for each answer of the store.
+    if (this.landed && this.reward && (this.pickFor !== this.reward || this.pickProf !== prof)) {
+      this.pickFor = this.reward;
+      this.pickProf = prof;
+      this.pick = recommendedArmoryRank(prof, res);
+    }
+    const armoryRank = this.landed && this.reward ? this.pick : null;
     if (this.landed && this.reward) {
       // What next: the next goal, and what the gold buys.
       nearLines(near.slice(0, nNear), pw - 12).forEach((line, i) => drawText(ctx, line, W / 2, y + ph - 24 - (nNear - i) * 10, { align: 'center', color: '#c28569' }));
@@ -2288,6 +2398,7 @@ class ResultsOverlay {
       } else drawText(ctx, fitText('NEXT: ' + goalText(goal), pw - 12), W / 2, ny, { align: 'center', color: '#feae34' });
       drawText(ctx, fitText(this.reward.volatile ? 'Progress kept for this session only' : armoryLine(prof, armoryRank), pw - 12), W / 2, y + ph - 14, { align: 'center', color: '#c0cbdc' });
     }
+    this.burst(ctx, W / 2, gy + 18);
     ui.begin(dt);
     if (unsaved && this.reward.down && button(ctx, ui, 'resubmit', Math.round(W / 2 - 50), gy + 10, 100, 13, 'SAVE AGAIN')) this.submit();
     const by = Math.min(H - 20, y + ph + 6);
@@ -2300,7 +2411,8 @@ class ResultsOverlay {
       } else this.skip();
     }
     if (button(ctx, ui, 'upgrades', Math.round(W / 2 + 6), by, 100, 14, 'UPGRADES', { disabled: !this.landed || !this.reward || unsaved || beforeSpoils })) {
-      app.go('armory', armoryRank?.cost <= prof.gold ? { focus: armoryRank.id } : undefined);
+      // Onto the rank named above, bought or not yet; its BACK returns to this hero, PLAY in focus.
+      app.choice.hero = res.hero;app.go('armory', { back: 'hero', focus: armoryRank?.id });
     }
     ui.end();
     return null;

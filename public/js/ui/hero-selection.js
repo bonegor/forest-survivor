@@ -52,7 +52,7 @@ function fit(text, width, font = 'normal') {
   return text + '…';
 }
 
-const FIELD_TARGETING = {
+export const FIELD_TARGETING = {
   eanasir: 'Whip seals a foe. Your next copper disc hits it 50% harder',
   knight: 'Slashes left or right, toward the side you face',
   archer: 'Fires along your last movement direction',
@@ -100,7 +100,7 @@ export class HeroScreen {
     // Back from a run (the results' RETURN TO CAMP): the hero is as he was, so the focus starts on
     // PLAY, and the trial screen's on BEGIN. The way stays the owner's: every run starts here (db3987d).
     this.again = params.again && app.store.profile.heroes.includes(this.lastHero) ? this.lastHero : null;
-    app.ui.focusId = this.again ? 'hero_continue' : 'h_' + this.lastHero;
+    app.ui.focusId = this.again || owned.length < 2 ? 'hero_continue' : 'h_' + this.lastHero; // one hero: nothing to choose
   }
 
   draw(ctx, W, H, dt) {

@@ -9,6 +9,8 @@ import { flank } from './skin.js';
 import { MusicMenu } from './music-menu.js';
 import { stopCombatMusicPreview } from '../engine/audio.js';
 
+const POINTER_ONLY = { pointerOnly: true }; // ui.js item: a click or a tap only, no key focus
+
 export class PrologueScreen {
   enter(app, params = {}) {
     this.app = app;
@@ -50,6 +52,8 @@ export class PrologueScreen {
     // screen's until another map is picked: saved with the intro done, in the one write.
     app.settings.prologueDone = true;
     app.settings.map = FIRST_MAP;
+    // One who walked the whole road knows how to move: the first night's banners go to the rest.
+    if (this.game.reached) app.settings.hints = { ...app.settings.hints, move: 1 };
     saveSettings(app.settings);
     app.choice = { hero: 'knight', mode: 's15', diff: 'easy', nightmare: false, map: FIRST_MAP };
     // These coins join the first night and are banked with its ordinary end-of-run save.
@@ -133,20 +137,25 @@ export class PrologueScreen {
     ctx.fillStyle = '#feae34'; ctx.fillRect(44, 41, done, 3);
     ctx.fillStyle = '#fee761'; ctx.fillRect(44, 41, done, 1);
     if (!this.paused && g.state === 'play') {
+      // Both answer a click or a tap only (POINTER_ONLY): the walking keys moved a focus between
+      // them, and Enter or a pad's A threw the road away. Esc, P or Start opens the pause instead.
       ui.begin(dt);
-      if (button(ctx, ui, 'road_skip', W - 73, 7, 65, 14, this.replay ? 'END REPLAY' : 'SKIP INTRO') || (input.pressed('skip') && ui.lockT <= 0)) {
+      if (button(ctx, ui, 'road_skip', W - 73, 7, 65, 14, this.replay ? 'END REPLAY' : 'SKIP INTRO', POINTER_ONLY) || (input.pressed('skip') && ui.lockT <= 0)) {
         this.finish();
       }
-      if (button(ctx, ui, 'road_pause', W - 27, H - 23, 20, 15, 'II')) {
+      if (button(ctx, ui, 'road_pause', W - 27, H - 23, 20, 15, 'II', POINTER_ONLY)) {
         this.paused = true; g.state = 'paused'; input.releaseTouches(); ui.focus('road_resume'); ui.lock(0.2);
       }
       ui.end();
     }
     if (g.time < 7) {
       const move = input.device === 'touch' ? 'Drag to walk' : input.device === 'pad' ? 'Left stick to walk' : 'WASD or arrows to walk';
+      // The way to the pause panel (SKIP THE ROAD is there) for those who can't click the buttons.
+      const menu = input.device === 'touch' ? '' : input.device === 'pad' ? ' Start: menu.' : ' Esc: menu.';
       // In a framed panel as the menus' are, as wide as its words (a box to the screen's edge held
       // two lines in its left half), its words inside the frame's lines; well clear of the II button.
-      const lines = wrapText(`${move}. Follow the road east. Your sword attacks automatically.`, Math.min(300, W - 55));
+      // The sword cuts only to the side the hero faces (weapons.js sideways): said, not "automatically".
+      const lines = wrapText(`${move}. Follow the road east. Your sword swings by itself, to the side you face.${menu}`, Math.min(300, W - 55));
       const bw = Math.max(...lines.map((s) => textWidth(s))) + 14, bh = lines.length * 11 + 9, by = H - 5 - bh;
       panel(ctx, 5, by, bw, bh, { fill: 'rgba(21,19,31,0.88)', rivets: false });
       lines.forEach((s, i) => drawText(ctx, s, 12, by + 5 + i * 11, { color: '#ead4aa' }));

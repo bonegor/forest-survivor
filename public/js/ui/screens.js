@@ -510,11 +510,12 @@ export class ModeScreen {
       });
       const elite = app.choice.diff === ELITE.id, nightmare = elite && app.choice.nightmare === true;
       const label = elite ? NIGHTMARE.name.toUpperCase() : `${NIGHTMARE.name.toUpperCase()} · ELITE ONLY`;
-      const boxX = Math.round((W - checkboxWidth(label)) / 2);
+      const cw = checkboxWidth(label), boxX = Math.round(mode === 's15' && (W + cw) / 2 + 84 > W - 6 ? (W - cw - 84) / 2 : (W - cw) / 2);
       if (checkbox(ctx, ui, 'nightmare', boxX, ty + 24, label, nightmare, { color: '#f6757a', disabled: !elite })) {
         app.choice.nightmare = app.settings.nightmare = !nightmare;saveSettings(app.settings);
       }
-      // In Survival the OATHS button stands to its right (G4, 21 November 2026), the box still centred.
+      // In Survival the OATHS button stands to its right (G4, 21 November 2026), the box still centred
+      // where both fit; on a narrow screen (a phone held upright) the pair is centred instead.
       if (mode === 's15') this.oathPicker.draw(ctx, ui, Math.min(W - 82, boxX + checkboxWidth(label) + 8), ty + 24, 76, app.choice.oaths || []);
       const d = diffs.find(d => d.id === app.choice.diff) || NORMAL;
       const lines = wrapText(d.desc, width - 8);
@@ -558,6 +559,13 @@ export class ModeScreen {
       else if (ui.focusId === 'oaths' && input.pressed('down')) ui.focus('begin');
       else if (ui.focusId === 'oaths' && input.pressed('up')) ui.focus('d_' + app.choice.diff);
       else if (ui.focusId === 'begin' && input.pressed('up')) ui.focus('nightmare');
+      // Sideways on the Nightmare line stays on it (Left from OATHS fell onto ELITE, and the
+      // difficulty in focus is the one picked): the box to OATHS and back, else nowhere.
+      if (ui.focusId === 'nightmare' || ui.focusId === 'oaths') {
+        const onBox = ui.focusId === 'nightmare';
+        if (mode === 's15' && input.pressed(onBox ? 'right' : 'left')) ui.focus(onBox ? 'oaths' : 'nightmare');
+        else ui.take('left', 'right');
+      }
     }
     if (ui.focusId === 'begin' && (input.pressed('left') || input.pressed('right')) && !input.pressed('up') && !input.pressed('down')) ui.focus('combat_music');
     ui.end();
@@ -586,9 +594,9 @@ export function upgradeEffect(p, id) {
   return `${pct >= 0 ? '+' : ''}${pct}%`;
 }
 export class ArmoryScreen {
-  enter(app, { focus } = {}) {
+  enter(app, { focus, back } = {}) {
     const group = UPGRADE_GROUPS.find(([, , ids]) => ids.includes(focus));
-    this.app = app;this.selected = group ? focus : 'might';this.busy = false;this.scroll = 0;this.seen = null;this.drag = null;
+    this.app = app;this.selected = group ? focus : 'might';this.busy = false;this.scroll = 0;this.seen = null;this.drag = null;this.back = back === 'hero' ? 'hero' : 'title';
     app.ui.lock(0.2);app.ui.focusId = 'u_' + this.selected;playMusic('title');
   }
   buy(u) {
@@ -603,6 +611,8 @@ export class ArmoryScreen {
       .catch(() => { this.message = 'Purchase failed. Please try again.'; })
       .finally(() => { this.busy = false; });
   }
+  // Back where it was opened from: the title, onto UPGRADES; or, from a run's results, the hero screen with PLAY in focus.
+  exit() { this.app.go(this.back, this.back === 'hero' ? { again: true } : { focus: 'armory' }); }
   draw(ctx, W, H, dt) {
     const app = this.app, ui = app.ui, p = app.store.profile;
     app.scene.draw(ctx, W, H, dt, { campfire: false });dim(ctx, W, H, 0.65);
@@ -678,7 +688,7 @@ export class ArmoryScreen {
     }
 
     this.seen = ui.focusId;
-    if (button(ctx, ui, 'back', 14, H - 20, 50, 13, 'BACK', { fallback: true })) app.go('title');
+    if (button(ctx, ui, 'back', 14, H - 20, 50, 13, 'BACK', { fallback: true })) this.exit();
     if (this.message) drawText(ctx, this.message, W / 2, H - 34, { align: 'center', color: '#f6757a' });
     if (button(ctx, ui, DEBUG ? 'clearall' : 'refund', W - 98, H - 20, 90, 13, DEBUG ? 'CLEAR ALL' : 'REFUND ALL', { disabled: this.busy || !Object.values(p.up).some(Boolean) })) {
       if (DEBUG) app.store.setUpgrades(Object.fromEntries(UPGRADES.map(u => [u.id, 0])));
@@ -699,7 +709,7 @@ export class ArmoryScreen {
         ui.take('up');ui.focus('u_' + this.selected);
       }
     }
-    ui.end();if (input.pressed('back')) app.go('title');
+    ui.end();if (input.pressed('back')) this.exit();
   }
 }
 
@@ -1024,7 +1034,7 @@ export class RecordsScreen {
   draw(ctx, W, H, dt) {
     const app = this.app, ui = app.ui, p = app.store.profile;
     app.scene.draw(ctx, W, H, dt, { campfire: false });dim(ctx, W, H, 0.65);header(ctx, W, 'Records');
-    if (this.dialog) { if (this.dialog.draw(ctx, ui, W, H, dt)) { this.dialog = null;ui.focus('records_ranked');ui.lock(0.2); }return; }
+    if (this.dialog) { if (this.dialog.draw(ctx, ui, W, H, dt)) { this.dialog = null;ui.focus(this.dialogFrom || 'records_ranked');ui.lock(0.2); }return; }
     ui.begin(dt);
     // Three tabs side by side, narrower on a narrow screen.
     const tabs = ['overview', 'heroes', 'ranked', 'daily', 'history'], tw = Math.min(100, Math.floor((W - 24 - 8 * (tabs.length - 1)) / tabs.length));
@@ -1046,15 +1056,15 @@ export class RecordsScreen {
     rows.forEach(([label, value], i) => {
       const y = 61 + i * step;
       if (this.tab === 'ranked' && ui.item('record_' + HERO_ORDER[i], x + 6, y - 2, w - 12, step)) {
-        const best = p.ranked[HERO_ORDER[i]] || 0;
+        const best = p.ranked[HERO_ORDER[i]] || 0;this.dialogFrom = 'record_' + HERO_ORDER[i]; // closed, back on its row
         this.dialog = new MenuDialog(HEROES[HERO_ORDER[i]].title, [`Personal best: ${fmtTime(best)}`, `Title: ${rankTitle(best)}`, modeUnlocked(p, 'ranked') ? 'Endless runs on Elite. Your records are personal, not a shared leaderboard.' : 'Beat the Dungeon with the Necromancer to unlock Ranked.']);ui.focus('detail_close');ui.lock(0.2);
       }
       if (i % 2 === 0) { ctx.fillStyle = '#1d1b2a';ctx.fillRect(x + 3, y - 2, w - 6, step); }
       drawText(ctx, label, x + 10, y, { color: ui.focused('record_' + HERO_ORDER[i]) ? '#fee761' : '#c0cbdc' });
       drawText(ctx, value, x + w - 10, y, { align: 'right', color: '#fee761' });
     });
-    if (button(ctx, ui, 'back', 14, H - 20, 50, 13, 'BACK', { fallback: true })) app.go('title');
-    ui.end();if (input.pressed('back')) app.go('title');
+    if (button(ctx, ui, 'back', 14, H - 20, 50, 13, 'BACK', { fallback: true })) app.go('title', { focus: 'records' });
+    ui.end();if (input.pressed('back')) app.go('title', { focus: 'records' });
   }
 
   // HISTORY (G12 of the 21 November 2026 review, shared/history.js): the last runs, the latest first,
@@ -1249,7 +1259,7 @@ export class OptionsScreen {
     }
     if (button(ctx, ui, 'back', 14, H - 20, 50, 13, 'BACK', { fallback: true }) || input.pressed('back')) {
       if (embedded) return 'close';
-      app.go(this.back);
+      app.go(this.back, this.back === 'title' ? { focus: 'options' } : {});
     }
     if (button(ctx, ui, 'controls', W / 2 - 104, H - 44, 100, 15, 'CONTROLS')) {
       this.dialog = new MenuDialog('Controls', ['Move: WASD / arrows · gamepad stick / D-pad · drag on touch', `Ultimate: Space / E / Q · gamepad ${padKey('X')} / triggers · tap fury orb`, 'Crypt strike: X / Shift · shoulder buttons · second finger', 'Pause: Esc / P · Start · pause button', 'Map: Tab / M · gamepad Back', 'Fullscreen: F11 · F outside a fight', 'Menus: arrows to browse, Enter to choose, Escape to go back.', 'Level-up: 1–5 choose · R reroll · B banish']);ui.focus('detail_close');ui.lock(0.2);

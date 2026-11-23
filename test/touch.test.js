@@ -198,3 +198,97 @@ test('a run left behind (focus lost, tab hidden) pauses under the PAUSED panel',
     assert.ok(gs.overlay instanceof PauseOverlay);
   });
 });
+
+// MX-12 of the 22 November 2026 review: on a phone a 13-high row is some 17 CSS pixels, under a
+// thumb. A tap that lands on no widget goes to the nearest small one within TAP_SLOP (ui.js), on
+// the next frame, if it still stands where it stood; the pause's four buttons and the oath list
+// stand taller on a touch screen.
+const tapUI = (ui, items, x, y, device = 'touch') => {
+  input.device = device;
+  Object.assign(input.mouse, { x, y, clicked: true });
+  const fired = [];
+  for (let f = 0; f < 3; f++) {
+    ui.begin(1 / 60);
+    for (const [id, ix, iy, w, h, o] of typeof items === 'function' ? items(f) : items) if (ui.item(id, ix, iy, w, h, o)) fired.push([f, id]);
+    ui.end();
+    input.mouse.clicked = false;
+  }
+  return fired;
+};
+
+test('a tap just beside a small button presses it on the next frame, once; a mouse click there does nothing', () => {
+  const device = input.device;
+  try {
+    const rows = [['a', 10, 10, 110, 13], ['b', 10, 28, 110, 13]];
+    let ui = new UI();
+    assert.deepEqual(tapUI(ui, rows, 50, 25), [[1, 'a']], '2 px under A (3 above B): A, on the next frame, once');
+    assert.equal(ui.focusId, 'a');
+    assert.deepEqual(tapUI(new UI(), rows, 50, 25, 'mouse'), [], 'a mouse click in the gap is nothing');
+    assert.deepEqual(tapUI(new UI(), [rows[0]], 50, 10 + 13 + 6), [], 'beyond TAP_SLOP: nothing');
+    assert.deepEqual(tapUI(new UI(), [['a', 10, 10, 110, 13, { disabled: true }]], 50, 25), [], 'not a disabled one');
+    assert.deepEqual(tapUI(new UI(), [['a', 10, 10, 110, 13, { noMouse: true }]], 50, 25), [], 'nor one the pointer leaves be');
+    assert.deepEqual(tapUI(new UI(), [['card', 10, 10, 110, 72]], 50, 84), [], 'nor a finger-sized one (a level-up card)');
+    assert.deepEqual(tapUI(new UI(), (f) => [['a', 10, f ? 40 : 10, 110, 13]], 50, 25), [], 'nor one that moved before the next frame');
+    ui = new UI();
+    ui.lock(1);
+    assert.deepEqual(tapUI(ui, rows, 50, 25), [], 'nor while the screen is locked');
+  } finally {
+    input.device = device;
+    Object.assign(input.mouse, { x: -1, y: -1, clicked: false });
+  }
+});
+
+test('the pause on a touch screen: its four buttons 17 high at a 24 pitch, in the panel; a tap in a gap resumes', () => {
+  const device = input.device;
+  try {
+    for (const [W, H] of [[480, 270], [293, 633], [633, 293]]) {
+      Object.assign(view, { W, H, pxW: W, pxH: H });
+      run((gs, g) => {
+        input.device = 'touch';
+        gs.pause(true);
+        for (let f = 0; f < 30; f++) frame(gs);
+        const [resume, music, opts, quit] = ['resume', 'music', 'opts', 'quit'].map((id) => gs.app.ui.items.find((i) => i.id === id));
+        for (const b of [resume, music, opts, quit]) assert.equal(b.h, 17, `${W}x${H}: ${b.id} 17 high`);
+        assert.deepEqual([music.y - resume.y, opts.y - music.y, quit.y - opts.y], [24, 24, 24]);
+        assert.ok(quit.y + quit.h <= H - 7, `${W}x${H}: QUIT on the screen`);
+        Object.assign(input.mouse, { x: resume.x + 20, y: resume.y + resume.h + 3, clicked: true });
+        input.device = 'touch';
+        frame(gs);
+        frame(gs);
+        assert.equal(g.state, 'play', `${W}x${H}: the tap in the gap under RESUME resumed`);
+      });
+    }
+    Object.assign(view, { W: 480, H: 270, pxW: 480, pxH: 270 });
+    run((gs) => {
+      input.device = 'kb';
+      gs.pause(true);
+      for (let f = 0; f < 30; f++) frame(gs);
+      const [resume, music] = ['resume', 'music'].map((id) => gs.app.ui.items.find((i) => i.id === id));
+      assert.deepEqual([resume.h, music.y - resume.y], [13, 18], 'keys and mouse: as they were');
+    });
+  } finally {
+    Object.assign(view, { W: 480, H: 270, pxW: 480, pxH: 270 });
+    input.device = device;
+    Object.assign(input.mouse, { x: -1, y: -1, clicked: false });
+  }
+});
+
+test('the oath list on a touch screen: rows 17 high at 19 where the screen has the room, else as they were', async () => {
+  const { OathPicker } = await import('../public/js/ui/oath-picker.js');
+  const device = input.device;
+  try {
+    for (const [dev, H, h, pitch] of [['touch', 633, 17, 19], ['touch', 270, 13, 15], ['kb', 633, 13, 15]]) {
+      input.device = dev;
+      const ui = new UI(), picker = new OathPicker();
+      picker.open = true;
+      ui.begin(1 / 60);
+      picker.drawMenu(ctx, ui, 293, H, [], 0, () => {});
+      const rows = ui.items.filter((i) => i.id.startsWith('oath_') && i.id !== 'oath_done'), done = ui.items.find((i) => i.id === 'oath_done');
+      assert.ok(rows.every((r) => r.h === h), `${dev} at ${H}: rows ${h} high`);
+      assert.equal(rows[1].y - rows[0].y, pitch);
+      assert.ok(done.y + done.h <= H - 4, `${dev} at ${H}: DONE inside the panel`);
+    }
+  } finally {
+    input.device = device;
+  }
+});

@@ -95,6 +95,30 @@ test('mouse hover does not change mode or saved difficulty', () => {
   }
 });
 
+// MX-7 of the 22 November 2026 review: Left from ELITE landed on OATHS (the difficulty unchanged),
+// Left from OATHS on ELITE and from the Nightmare box on NORMAL (the difficulty in focus is the one
+// picked, so it changed unasked); on an upright phone the box and OATHS overlapped.
+test('the challenge step: sideways keeps to the difficulties, and to the Nightmare line; on a phone the box and OATHS stand apart', () => {
+  const p=openEverything(defaultProfile());p.heroes=[...HERO_ORDER];
+  const a=app(p),s=new ModeScreen();s.enter(a);a.choice.diff='hard';s.step='difficulty';draw(s,a);
+  const press=key=>{input.justDown.add(key);draw(s,a);draw(s,a);};
+  a.ui.focusId='d_hard';draw(s,a);
+  press('ArrowLeft');assert.equal(a.ui.focusId,'d_medium');assert.equal(a.choice.diff,'medium');
+  press('ArrowLeft');assert.equal(a.ui.focusId,'d_easy');
+  press('ArrowRight');press('ArrowRight');assert.equal(a.ui.focusId,'d_hard');assert.equal(a.choice.diff,'hard');
+  a.ui.focusId='oaths';a.choice.diff='easy';draw(s,a);
+  press('ArrowLeft');assert.equal(a.ui.focusId,'nightmare');assert.equal(a.choice.diff,'easy','OATHS to the box, the difficulty kept');
+  press('ArrowLeft');assert.equal(a.ui.focusId,'nightmare');assert.equal(a.choice.diff,'easy','nothing further left on the line');
+  press('ArrowRight');assert.equal(a.ui.focusId,'oaths');
+  press('ArrowRight');assert.equal(a.ui.focusId,'oaths');assert.equal(a.choice.diff,'easy');
+  for(const [W,H] of [[293,633],[480,270]]) {
+    draw(s,a,W,H);
+    const box=a.ui.items.find(i=>i.id==='nightmare'),oaths=a.ui.items.find(i=>i.id==='oaths');
+    assert.ok(box.x+box.w<=oaths.x,`${W}: the box ends before OATHS`);assert.ok(oaths.x+oaths.w<=W,`${W}: OATHS on the screen`);
+  }
+  const wide=a.ui.items.find(i=>i.id==='nightmare');assert.equal(wide.x,Math.round((480-wide.w)/2),'where both fit, the box still centred');
+});
+
 test('all ranked records remain accessible on short and narrow screens', () => {
   for(const [W,H] of [[480,270],[640,360],[390,844],[293,633]]) {
     const a=app(),s=new RecordsScreen();s.enter(a);s.tab='ranked';draw(s,a,W,H);

@@ -203,3 +203,48 @@ test("the first gem's hint and the first level-up screen's footer", () => {
   assert.ok(new Hints(g, { hintsDone: true }, () => {}).said('gem'), 'a first run from before knew it');
   assert.ok(!new Hints(g, { hintsDone: true }, () => {}).said('crypt'), 'but not one it never saw');
 });
+
+// FH-5 of the 22 November 2026 review: on the first run with a hero, how his weapon aims, in the
+// hero screen's own words (the Knight's sword cuts only to the side he faces, so walking away from
+// the swarm strikes nothing). Never kept in the settings: the hero's time kept (profile bt) tells it.
+test("the first run with a hero says how his weapon aims, once; a hero played before is not told", () => {
+  const random = Math.random, bot = input.bot;
+  Math.random = mulberry32(6);
+  input.bot = { x: 0, y: 0 };
+  const run = (profile) => {
+    const settings = { numbers: false, hints: { move: 1 } };
+    let saved = 0;
+    const app = { ui: new UI(), settings, devHold: false, choice: { hero: 'knight', mode: 's15', diff: 'medium' }, store: { profile, submitRun: async () => ({ collected: 0, bonus: 0, total: 0, multiplier: 1 }) }, go() {} };
+    const gs = new GameScreen();
+    gs.enter(app);
+    const g = gs.game;
+    g.player.devGod = true;
+    g.hints.save = () => saved++;
+    const seen = [];
+    for (let i = 0; i < 60 * 12; i++) {
+      gs.frame(1 / 60);
+      input.endFrame();
+      if (gs.overlay?.choose) gs.overlay.choose(0); // a level-up on the way: its first card
+      for (const b of g.banners) if (!seen.includes(b)) seen.push(b);
+    }
+    gs.leave();
+    return { seen, settings, saved, g };
+  };
+  try {
+    const first = run(defaultProfile());
+    const aim = first.seen.find((b) => b.title === 'Longsword');
+    assert.ok(aim, 'the Longsword, by name');
+    assert.equal(aim.sub, 'Slashes left or right, toward the side you face');
+    aim.t = aim.dur;
+    first.g.hints.update();
+    assert.equal(first.g.hints.aim, null, 'played out: done for this run');
+    first.g.hints.done();
+    assert.equal(first.settings.hints.aim, undefined, 'never kept in the settings');
+    assert.equal(first.saved, 0, 'nothing written for it');
+    const later = run({ ...defaultProfile(), bt: { knight: 60 } });
+    assert.ok(!later.seen.some((b) => b.title === 'Longsword'), 'a hero with a run kept is not told again');
+  } finally {
+    Math.random = random;
+    input.bot = bot;
+  }
+});

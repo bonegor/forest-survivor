@@ -10,7 +10,7 @@ import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
 import { EnemyShot } from '../public/js/game/projectiles.js';
 import { shotName } from '../public/js/game/names.js';
-import { armoryLine } from '../public/js/ui/gamescreen.js';
+import { armoryLine, recommendedArmoryRank, worstWound, WOUND_RANKS, WOUND_TIPS } from '../public/js/ui/gamescreen.js';
 import { ArmoryScreen } from '../public/js/ui/screens.js';
 import { UI } from '../public/js/ui/ui.js';
 import { input } from '../public/js/engine/input.js';
@@ -18,7 +18,7 @@ import { view } from '../public/js/engine/view.js';
 import { SPR } from '../public/js/engine/sprites.js';
 import { bounds } from '../public/js/engine/pixels.js';
 import { mulberry32 } from '../public/js/engine/util.js';
-import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
+import { defaultProfile, metaBonuses, UPGRADES } from '../public/js/shared/profile.js';
 
 function game(fn, hero = 'knight') {
   const random = Math.random, bot = input.bot;
@@ -471,15 +471,46 @@ test('a revive returns the Knight and Berserker to play with no fall or killer',
 test('the results tell what the gold buys at the Armory', () => {
   const p = defaultProfile();
   p.gold = 0;
-  // Every first rank at half price (shared/progress.js firstRank).
-  assert.equal(armoryLine(p), '+50 gold to Magnetism I', 'the cheapest rank, and how far it is');
+  // Every first rank at half price (shared/progress.js firstRank). With nothing in reach, the
+  // nearest of the first five in the Armory's order (recommendedArmoryRank), not the cheapest of all.
+  assert.equal(armoryLine(p), '+75 gold to Might I', 'the nearest of the starter ranks, and how far it is');
   p.gold = 50;
-  assert.equal(armoryLine(p), 'Magnetism I · 50 gold · +20% pickup range');
+  assert.equal(armoryLine(p), 'Magnetism I · 50 gold · +20% pickup range', 'all the gold buys, so named');
   p.up.magnet = 1;
   p.gold = 70;
   assert.equal(armoryLine(p), 'Recovery I · 60 gold · +0.1 health per second', 'the recommendation updates after a purchase');
+  const q = defaultProfile();
+  q.gold = 127;
+  assert.equal(armoryLine(q), 'Vitality I · 90 gold · +10% max health', 'the first in the order the gold buys');
+  q.gold = 1e9;
+  assert.equal(recommendedArmoryRank(q).id, 'arsenal');
   const app = { ui: new UI() }, screen = new ArmoryScreen();
   screen.enter(app, { focus: 'magnet' });
   assert.equal(screen.selected, 'magnet');
   assert.equal(app.ui.focusId, 'u_magnet');
+});
+
+test("after a fall the Armory line names the fall's own rank, the one its tip names", () => {
+  const p = defaultProfile(), stats = (mobs, boss, shots) => ({ damageTaken: mobs + boss + shots, wounds: { Rat: mobs + boss + shots }, fromMobs: mobs, fromBoss: boss, fromShots: shots });
+  const horde = { died: true, stats: stats(10, 0, 0) }, boss = { died: true, stats: stats(2, 10, 0) }, shots = { died: true, stats: stats(2, 0, 10) };
+  assert.equal(worstWound(horde), 'mobs');
+  assert.equal(worstWound(boss), 'boss');
+  assert.equal(worstWound({ died: false, victory: true, stats: horde.stats }), null, 'a win');
+  p.gold = 127;
+  assert.equal(armoryLine(p, recommendedArmoryRank(p, horde)), 'Armor I · 125 gold · +1 armor');
+  assert.equal(armoryLine(p, recommendedArmoryRank(p, boss)), 'Swiftness I · 100 gold · +5% move speed');
+  assert.equal(armoryLine(p, recommendedArmoryRank(p, shots)), 'Swiftness I · 100 gold · +5% move speed');
+  p.gold = 100;
+  assert.equal(armoryLine(p, recommendedArmoryRank(p, horde)), 'Vitality I · 90 gold · +10% max health');
+  p.gold = 65;
+  assert.equal(armoryLine(p, recommendedArmoryRank(p, horde)), 'Recovery I · 60 gold · +0.1 health per second');
+  p.gold = 20;
+  assert.equal(armoryLine(p, recommendedArmoryRank(p, horde)), '+40 gold to Recovery I', 'nothing in reach: the nearest, of its own first');
+  // Every rank the line names is one the horde's tip names, wherever the gold buys one of them.
+  for (const id of WOUND_RANKS.mobs) assert.match(WOUND_TIPS.mobs, new RegExp(UPGRADES.find((u) => u.id === id).name));
+  // Nothing left to buy.
+  const done = defaultProfile();
+  for (const u of UPGRADES) done.up[u.id] = u.max;
+  assert.equal(recommendedArmoryRank(done, horde), null);
+  assert.equal(armoryLine(done), 'The Armory is complete');
 });

@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
-import { GameScreen, woundLines, WOUND_TIPS, heroGoalBar, goldSteps } from '../public/js/ui/gamescreen.js';
+import { GameScreen, woundLines, worstWound, WOUND_TIPS, heroGoalBar, goldSteps, PAYOUT, TALLY } from '../public/js/ui/gamescreen.js';
 import { UI } from '../public/js/ui/ui.js';
 import { view } from '../public/js/engine/view.js';
 import { textWidth } from '../public/js/engine/font.js';
@@ -16,6 +16,8 @@ import { COPPER_IDS, COPPER_EVOLUTIONS } from '../public/js/data/copper.js';
 import { MAX_WEAPON_LEVEL } from '../public/js/data/weapons.js';
 import { Game } from '../public/js/game/game.js';
 import { musicState, playMusic } from '../public/js/engine/audio.js';
+import { rollItem } from '../public/js/shared/items.js';
+import { packSpoils } from '../public/js/shared/spoils.js';
 
 const ctx = document.createElement('canvas').getContext('2d');
 Object.assign(view, { ctx, uctx: ctx, W: 480, H: 270, S: 1, pxW: 480, pxH: 270 });
@@ -38,9 +40,10 @@ function makeApp(choice, pay) {
   };
   return {
     ui: new UI(), settings: { numbers: false }, devHold: false, store, sent, choice: { ...choice }, screen: null,
-    go(name) {
+    go(name, params) {
       this.screen?.leave();
       this.went = name;
+      this.wentWith = params;
     },
     startRun() {
       this.screen?.leave();
@@ -244,6 +247,104 @@ test("a fall's results name what wounded the hero most, with a tip for the worst
   assert.deepEqual(woundLines({ died: true, stats }), [["Wounds: Cultist's bolt 63% · Wolf 22% · Bone King 15%", '#c0cbdc'], [WOUND_TIPS.shots, '#8b9bb4']]);
   assert.deepEqual(woundLines({ died: false, victory: true, stats }), [], 'a win');
   assert.deepEqual(woundLines({ died: false, stats }), [], 'a quit');
+  assert.equal(worstWound({ died: true, stats }), 'shots');
+  assert.equal(worstWound({ died: false, victory: true, stats }), null, 'a win');
+  assert.equal(worstWound({ died: false, stats }), null, 'a quit');
+});
+
+// UPGRADES opens the Armory on the rank the line names, bought or not yet, with the run's hero
+// chosen and a way back to his PLAY (FH-2, MX-4, ME-2 and FH-10 of the 22 November 2026 review).
+test("UPGRADES opens the Armory on the rank the results name, its BACK set to the run's hero", async () => {
+  const app = makeApp({ hero: 'knight', mode: 's15', diff: 'medium' });
+  const gs = await playToResults(app, { gold: 40 });
+  app.choice.hero = 'archer';
+  gs.overlay.skip();
+  for (let f = 0; f < 70; f++) frame(gs);
+  const pick = gs.overlay.pick;
+  assert.ok(pick, 'a rank named');
+  click(gs, 'upgrades');
+  assert.equal(app.went, 'armory');
+  assert.deepEqual(app.wentWith, { back: 'hero', focus: pick.id });
+  assert.equal(app.choice.hero, 'knight', "the run's hero, as RETURN TO CAMP sets him");
+  gs.leave();
+});
+
+// CB-9: a new hero, land or trial gets a card of its own once the gold has landed, one press each,
+// before RETURN TO CAMP; the Dungeon's entry for a hero keeps its note line alone.
+test('a run that opens a hero and a land shows a card for each before RETURN TO CAMP; one that opens none shows none', async () => {
+  const app = makeApp({ hero: 'knight', mode: 's15', diff: 'medium' });
+  const gs = await playToResults(app);
+  const o = gs.overlay;
+  o.reward = { ...o.reward, unlocks: ['hero:archer', 'map:frozen', 'dungeon:archer'] };
+  o.skip();
+  for (let f = 0; f < 90; f++) frame(gs); // the ring of coins out (PAYOUT.ring), then the card's lock (RECRUIT.lock)
+  const ids = () => gs.app.ui.items.map((i) => i.id);
+  assert.ok(ids().includes('unlock_next') && !ids().includes('camp'), 'the card, not the results');
+  assert.equal(o.unlockReveal.cards.length, 2);
+  click(gs, 'unlock_next');
+  for (let f = 0; f < 60; f++) frame(gs);
+  assert.equal(o.unlockReveal.i, 1, 'the second card');
+  click(gs, 'unlock_next');
+  for (let f = 0; f < 30; f++) frame(gs);
+  assert.ok(o.unlockReveal.done && ids().includes('camp'), 'back to the results');
+  assert.equal(app.ui.focusId, 'camp');
+  gs.leave();
+  const plain = makeApp({ hero: 'knight', mode: 's15', diff: 'medium' });
+  const gp = await playToResults(plain);
+  gp.overlay.reward = { ...gp.overlay.reward, unlocks: ['dungeon:knight'] };
+  gp.overlay.skip();
+  for (let f = 0; f < 60; f++) frame(gp);
+  assert.equal(gp.overlay.unlockReveal, null);
+  assert.ok(gp.app.ui.items.some((i) => i.id === 'camp'));
+  gp.leave();
+});
+
+// The spoils wait for the ring of coins as the cards do, so a run with both shows its cards first
+// (the spoils' reveal had opened on the frame after the landing, the cards only after it).
+test('a run with a new hero and crypt spoils: the ring of coins, then the card, then the spoils', async () => {
+  const app = makeApp({ hero: 'knight', mode: 's15', diff: 'medium' });
+  const gs = await playToResults(app);
+  const o = gs.overlay, item = rollItem(mulberry32(3), { slot: 'ring' }), spoils = packSpoils([{ item, state: 'sealed' }]);
+  app.store.pendingReveal = { id: gs.runId, spoils, claims: spoils };
+  o.reward = { ...o.reward, unlocks: ['hero:archer'] };
+  o.skip();
+  frame(gs);
+  assert.ok(o.landedAt != null && !o.reveal && o.unlockReveal === undefined, 'the ring first: neither yet');
+  assert.equal(o.announced, true, "the notes' and chips' unlock bell held: the card rings its own");
+  for (let f = 0; f < 90; f++) frame(gs); // the ring (PAYOUT.ring), then past the card's lock (RECRUIT.lock)
+  assert.ok(o.unlockReveal && !o.unlockReveal.done, 'the card');
+  assert.equal(o.reveal, undefined, 'the spoils wait for it');
+  click(gs, 'unlock_next');
+  frame(gs);
+  assert.ok(o.unlockReveal.done && o.reveal, 'then the spoils');
+  gs.leave();
+});
+
+// CB-11: the gold's landing is a moment (the total pops, a ring of coins); a won night's title
+// slams in, coins fall while it counts and the hero stands beside the panel. All drawn within the
+// tally's own time; a run the store refused lands with none of it.
+test('the gold lands with a pop and a ring of coins; a win celebrates through its count; a refused run gets none', async () => {
+  assert.deepEqual(PAYOUT, { slam: 0.25, pop: 0.12, ring: 0.5, coins: 12, every: 0.09 });
+  const fall = makeApp({ hero: 'knight', mode: 's15', diff: 'medium' });
+  let gs = await playToResults(fall);
+  gs.overlay.skip();
+  assert.ok(gs.overlay.landedAt != null, 'a skipped count still lands with its hit');
+  for (let f = 0; f < 40; f++) frame(gs);
+  gs.leave();
+  const win = makeApp({ hero: 'knight', mode: 's15', diff: 'medium' });
+  gs = await playToResults(win, { win: true });
+  const o = gs.overlay;
+  for (let f = 0; f < 600 && !o.landed; f++) frame(gs);
+  assert.ok(o.landed && o.landedAt != null, 'landed in its own time');
+  assert.ok(o.landedAt <= o.rowsEnd + TALLY.gap + TALLY.goldMax + 0.1, 'the cascade no longer than it was');
+  for (let f = 0; f < 40; f++) frame(gs);
+  gs.leave();
+  const refused = makeApp({ hero: 'knight', mode: 's15', diff: 'medium' }, () => ({ collected: 0, bonus: 0, total: 0, multiplier: 1 }));
+  gs = await playToResults(refused);
+  for (let f = 0; f < 120; f++) frame(gs);
+  assert.ok(gs.overlay.landed);
+  assert.equal(gs.overlay.landedAt, null);
+  gs.leave();
 });
 
 // A boss's slams and shots count with his touch, under his name alone and as a boss's, so one boss

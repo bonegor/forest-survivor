@@ -41,6 +41,10 @@ export function saveHistory(list) {
   }
 }
 
+// The hero of the latest run kept, if the save still has him (owned: profile.heroes), else null:
+// the hero chosen when a session begins (main.js boot).
+export const lastHero = (list, owned) => (Array.isArray(list) && owned.includes(list[0]?.h) ? list[0].h : null);
+
 // A run ended (res: Game.result): first of the list (a copy), the oldest let go past HISTORY_MOST.
 export function recordRun(list, res, now = Date.now()) {
   const entry = {
