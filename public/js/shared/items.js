@@ -155,6 +155,16 @@ const OF = {
   area: 'of Reach', speed: 'of the Hare', magnet: 'of the Lodestone', luck: 'of Fortune', crit: 'of Precision',
   growth: 'of Wisdom', greed: 'of Greed', duration: 'of Ages', projSpeed: 'of the Hawk',
 };
+// A modern blue's second stat, before its base: "Keen Longsword of the Hawk".
+const PREFIX = {
+  might: 'Fierce', armor: 'Sturdy', maxHp: 'Stout', regen: 'Hale', cooldown: 'Quick', area: 'Broad',
+  speed: 'Fleet', magnet: 'Grasping', luck: 'Lucky', crit: 'Keen', growth: 'Sage', greed: 'Gilded',
+  duration: 'Lasting', projSpeed: 'Swift',
+};
+const BOWS = ['Bow', 'Longbow', 'War Bow', 'Great Bow'];
+// The longest name a one-line button still holds on a 240-wide screen (reward-reels.js 'KEEP · name');
+// a longer one drops its prefix.
+const NAME_MOST = 34;
 
 // The range a stat rolls at a rarity.
 export function statRange(stat, rarity) {
@@ -217,16 +227,30 @@ export function rollItem(rng, { minute = 0, depth = 1, slot = null, hero = null 
   return item;
 }
 
+// A modern common is base 0 or 1 of its slot, a blue 2 or 3, picked by its seed (so the same before
+// and after identification); legacy gear and legendaries keep the one base their rarity had.
 export function itemBaseName(it) {
-  if (it.slot === 'weapon' && it.weaponType === 'ranged') return ['Bow', 'Longbow', 'War Bow', 'Great Bow'][Math.min(it.rarity, 3)];
-  return BASES[it.slot][Math.min(it.rarity, BASES[it.slot].length - 1)];
+  const names = it.slot === 'weapon' && it.weaponType === 'ranged' ? BOWS : BASES[it.slot];
+  if (it.base === undefined || it.rarity === LEGENDARY) return names[Math.min(it.rarity, names.length - 1)];
+  const pick = Math.floor(it.seed / 3) % 2;
+  return names[it.rarity === 0 ? pick : 2 + pick];
 }
 
+// A modern blue is named for two of its three stats, picked by its seed: one as the suffix, the next
+// (in its slot's pool order, as a save reads them back) as the prefix, so no one name covers most finds
+// of a slot and the name never changes through a save.
 export function itemName(it) {
   if (!itemIdentified(it)) return `Unidentified ${itemBaseName(it)}`;
   if (it.rarity === LEGENDARY) return LEGENDS[it.slot][it.seed % LEGENDS[it.slot].length];
   const base = itemBaseName(it);
-  return it.rarity === 0 ? base : `${base} ${OF[Object.keys(it.stats)[0]]}`;
+  if (it.rarity === 0) return base;
+  if (it.base === undefined) return `${base} ${OF[Object.keys(it.stats)[0]]}`;
+  const pool = POOLS[it.slot], keys = Object.keys(it.stats).sort((a, b) => pool.indexOf(a) - pool.indexOf(b));
+  if (!keys.length) return base;
+  const at = it.seed % keys.length, plain = `${base} ${OF[keys[at]]}`;
+  if (keys.length < 2) return plain;
+  const full = `${PREFIX[keys[(at + 1) % keys.length]]} ${plain}`;
+  return full.length <= NAME_MOST ? full : plain;
 }
 
 export const itemPrice = (it) => RARITIES[it.rarity].price;

@@ -142,7 +142,10 @@ export class FaeCourt {
     const sx = this.lx, sy = this.ly;
     this.lx = p.x;
     this.ly = p.y;
-    if (g.state !== 'play' || p.dead || g.time >= T.last || this.restT > 0) {
+    // From 14:00 no thread, unless the Thorn Queen still stands: a loop round her is her fight's answer
+    // (sowLoop's daze), so it stays as long as she does, overtime too.
+    const queenUp = !!g.boss && !g.boss.dead && g.boss.def.mech === 'briars';
+    if (g.state !== 'play' || p.dead || (g.time >= T.last && !queenUp) || this.restT > 0) {
       if (th.n) th.clear();
       this.off = 0;
       return;

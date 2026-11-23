@@ -26,7 +26,7 @@ export const THREAD = {
   minArea: 4000, // px²: a smaller loop sows nothing (a circle about 72 px across)
   lull: 2.0, // s asleep
   rest: 8, // s with no thread after a sowing
-  last: 840, // no thread from 14:00 (the last stand and the dawn stay clean)
+  last: 840, // no thread from 14:00 (the last stand and the dawn stay clean) while no Thorn Queen stands (fae.js)
   jump: 160, // a step longer than this in one frame (a teleport) clears the thread
   verts: 48, // a loop is simplified to at most this many vertices for every test
   bloomEvery: 22, blooms: 48, // a moonbloom every 22 px of a sowing's rim, at most 48

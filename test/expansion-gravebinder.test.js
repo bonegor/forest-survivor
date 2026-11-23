@@ -101,6 +101,7 @@ test('an immediate Lich strike respects walls and cancels flights to recycled ta
   w.update(0, true);
   assert.equal(w.fx, null);
   assert.equal(blocked.hp, blocked.maxHp);
+  assert.ok(w.s.cd > 0.45 && w.cd <= 0.45, `a blow that found no foe is ready again almost at once (${w.cd})`);
 
   const target = foe(g, 34, 0);
   refresh(g);

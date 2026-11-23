@@ -191,6 +191,7 @@ export class Weapon {
         const r = K.fire(this);
         this.hand = false;
         if (typeof r === 'number') this.cd = r;
+        else if (r === false) this.cd = Math.min(this.cd, WHIFF);
       }
       this.handTarget = null;
       this.handTargetId = null;
@@ -311,11 +312,20 @@ function hexCurse(g, w, e) {
 
 // ------------------------------------------ the four of 20 October 2026 --
 
+// A blow struck by hand that found no foe (Smite, the Roots, the Gravebinder's raven with none in
+// reach) is ready again once its swing has played, not after the weapon's whole cooldown: the
+// Paladin's strike pose, the longest of the three, takes 0.42 s, so a held key swings whole blows.
+const WHIFF = 0.45;
+// Whether the hero at (x, y) sees foe e: no crypt wall between them (Dungeon.lineOfSight).
+const inSight = (g, x, y) => (e) => g.world.lineOfSight(x, y, e.x, e.y);
+
 // Who Smite strikes first: up to n foes within R of (x, y), the mightiest first (a boss, a crypt's
 // lord, a champion, then the one with the most health); `first`, a foe struck at by hand, ahead.
 const MIGHT = (e) => (e.boss ? 3 : e.lord ? 2 : e.elite ? 1 : 0);
-export function mightiest(g, x, y, R, n, first = null) {
-  const all = g.nearestEnemies(x, y, Infinity, R);
+// `seen`: in a crypt (world.vision) only foes the hero sees, none behind a wall (as strikeAim's).
+export function mightiest(g, x, y, R, n, first = null, seen = false) {
+  let all = g.nearestEnemies(x, y, Infinity, R);
+  if (seen && g.world.vision) all = all.filter(inSight(g, x, y));
   all.sort((a, b) => MIGHT(b) - MIGHT(a) || b.hp - a.hp);
   const i = first && !first.dead ? all.indexOf(first) : -1;
   if (i > 0) all.unshift(...all.splice(i, 1));
@@ -990,12 +1000,13 @@ export const KINDS = {
     },
   },
   // Smite and Judgement (the Paladin's): a pillar on each of the mightiest foes in reach, one
-  // after another (a foe struck at by hand first). None in reach: it waits.
+  // after another (a foe struck at by hand first). None in reach: it waits. In a crypt, none behind
+  // a wall.
   smite: {
     reach: 170,
     fire(w) {
       const g = w.g, p = g.player;
-      const foes = mightiest(g, p.x, p.y, w.reach, w.s.amount, w.handTarget);
+      const foes = mightiest(g, p.x, p.y, w.reach, w.s.amount, w.handTarget, true);
       if (!foes.length) { const prop = nearbyWeaponProp(w); if (prop) foes.push(prop); }
       if (!foes.length) return false;
       foes.forEach((e, i) => g.effects.push(new Pillar(g, w, e, i * 0.08)));
@@ -1005,11 +1016,14 @@ export const KINDS = {
 
   // Snaring Roots and World Root (the Druid's): a root tunnels to each of the nearest foes (a
   // foe struck at by hand first) and grips all round it where it surfaces. None in reach: it waits.
+  // In a crypt, none behind a wall.
   roots: {
     reach: 170,
     fire(w) {
       const g = w.g, p = g.player;
-      const foes = g.nearestEnemies(p.x, p.y, w.s.amount, w.reach);
+      const foes = g.world.vision
+        ? g.nearestEnemies(p.x, p.y, Infinity, w.reach).filter(inSight(g, p.x, p.y)).slice(0, w.s.amount)
+        : g.nearestEnemies(p.x, p.y, w.s.amount, w.reach);
       const t = w.handTarget;
       if (t && !t.dead && !foes.includes(t)) foes.unshift(t);
       if (!foes.length) { const prop = nearbyWeaponProp(w); if (prop) foes.push(prop); }
