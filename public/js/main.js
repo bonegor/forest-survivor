@@ -3,6 +3,7 @@
 import { initView, view, presentUI } from './engine/view.js';
 import { initInput, input } from './engine/input.js';
 import { buildSprites } from './engine/sprites.js';
+import { warmGpu } from './engine/warm.js';
 import { store, loadSettings, saveSettings, DEBUG } from './engine/storage.js';
 import { RELEASE } from './engine/build.js';
 import { validOaths } from './data/oaths.js';
@@ -154,6 +155,7 @@ async function boot() {
   const canvas = document.getElementById('game');
   initView(canvas);
   initInput(canvas);
+  warmGpu(view); // first: the GPU builds its shaders while the torches are lit, not in the run (engine/warm.js)
   buildSprites();
   try {
     await store.init();
