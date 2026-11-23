@@ -140,3 +140,17 @@ test('the copper arc chains once per foe, and Foundry Burst damages nearby targe
   advance(g, 0.35);
   assert.ok(enemies.every((e, i) => e.hp < health[i]), 'one disc burns the clustered foes');
 });
+
+// WB-12 (22 November 2026): Merchant's Arc was a dud (four leaps); it leaps through fourteen.
+test("Merchant's Arc leaps from the nearest foe through fourteen more, and no further", () => {
+  const g = arena();
+  const line = [];
+  for (let i = 0; i < 16; i++) line.push(foe(g, 45 + i * 12, 0));
+  const hp = line.map((e) => e.hp);
+  const w = g.addWeapon('copper_arc');
+  w.cd = 0;
+  w.update(0);
+  assert.equal(g.effects.filter((fx) => fx.style === 'chain').length, 15);
+  assert.ok(line.slice(0, 15).every((e, i) => e.hp < hp[i]), 'fifteen struck');
+  assert.equal(line[15].hp, hp[15], 'the sixteenth untouched');
+});

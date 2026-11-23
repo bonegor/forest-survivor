@@ -2289,7 +2289,10 @@ export class Mushroom {
 }
 
 // A mushroom of weapon w bursts: foes in the puff take its damage and, those regular enough, are
-// confused for its `dur` (Enemy.confuse), hurting the monsters they touch a third as much.
+// confused for its `dur` (Enemy.confuse), hurting the monsters they touch a third as much. All it
+// strikes are poisoned (SPORE_POISON: a share of its damage a second, for so long), so fire makes
+// them Combust (data/reactions.js; WB-9, 22 November 2026: Miasma's alone before, one hero's).
+export const SPORE_POISON = { share: 0.25, t: 3 };
 export function sporePuff(g, w, x, y) {
   const R = MUSHROOM.puffR * w.s.area;
   for (const e of g.grid.foes(x, y, R)) {
@@ -2297,7 +2300,9 @@ export function sporePuff(g, w, x, y) {
     const dx = e.x - x, dy = e.y - y, d = Math.hypot(dx, dy);
     if (d > R + e.hr) continue;
     g.hitEnemy(e, w.s.dmg, { w, type: 'poison', kb: 0.3, kx: dx / (d || 1), ky: dy / (d || 1), noCrit: true });
-    if (!e.dead) e.confuse(w.s.dur, w.s.dmg * 0.35, w);
+    if (e.dead) continue;
+    e.confuse(w.s.dur, w.s.dmg * 0.35, w);
+    e.addDot('poison', w.s.dmg * SPORE_POISON.share, SPORE_POISON.t, w);
   }
   g.effects.push(new Ring(g, x, y, 4, R, 0.45, '#9ee562', false, 2));
   g.particles.burst(x, y - 4, 16, 8, [PC.l, PC.L, PC.z], 55, 0.9, 1, P.GLOW | P.FADE, {});

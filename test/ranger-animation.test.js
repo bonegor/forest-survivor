@@ -123,7 +123,7 @@ test('walking while shooting keeps its leg cycle, and a foe behind her neither f
 }));
 
 test('standing, the ranger shoots straight the way she faces, a foe behind her or not',()=>run((g,p,w)=>{
-  w.levelUp();assert.equal(w.s.amount,2);
+  assert.equal(w.s.amount,2,'two arrows from level 1 (WB-3, 22 November 2026)');
   p.update(1/60);assert.equal(p.moving,false);assert.equal(p.face,1);
   for(const dx of [-40,60]){const foe=g.spawnEnemy('slime',p.x+dx,p.y,{instant:true,hpMul:10});foe.dormant=true;}
   g.grid.rebuild(g.enemies,p.x,p.y);w.cd=0;w.update(0);

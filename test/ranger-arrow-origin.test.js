@@ -44,11 +44,12 @@ test('a forward bow muzzle cannot hop through the adjoining crypt wall', () => {
   assert.equal(g.projectiles.length, 0, 'a wall between the hero and the bow blocks release');
 });
 
-test('the evolved bow keeps its five-arrow fan and moves every shaft ahead', () => {
+// Stormstring looses eight since WB-3 (22 November 2026; five before), in the same 0.06 rad steps.
+test('the evolved bow keeps its narrow eight-arrow fan and moves every shaft ahead', () => {
   const g = game(), p = g.player, w = p.weapons[0];
-  w.evolve(); w.cd = 0; p.aim = 0; w.update(0); w.update(.2);
-  assert.equal(g.projectiles.length, 5, 'every arrow in the evolved volley');
-  assert.ok(g.projectiles.every(arrow => Math.cos(arrow.ang) > .98), 'the fan keeps its existing narrow spread');
+  w.evolve(); w.cd = 0; p.aim = 0; w.update(0); w.update(.25);
+  assert.equal(g.projectiles.length, 8, 'every arrow in the evolved volley');
+  assert.ok(g.projectiles.every(arrow => Math.abs(arrow.ang) <= 0.24 + 1e-9), 'the fan keeps its narrow 0.06 rad steps');
   for (const arrow of g.projectiles) assert.ok((arrow.x - p.x) * Math.cos(arrow.ang) + (arrow.y - p.y + 1) * Math.sin(arrow.ang) > 17);
 });
 

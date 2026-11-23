@@ -28,6 +28,16 @@ import { GOOD_COPPER_ID, WHIP_ID } from './copper.js';
 // first wave), at 1:15-3:20 (the second, with the slimes), at 3:20-5:40 (the first boss and the
 // Bloaters) and how many win, not by the median: the Knight 0 / 3 / 13 / 7 wins, the Sorcerer
 // 0 / 3 / 9 / 9, the Necromancer 0 / 14 / 10 / 0, the Paladin 13 / 2 / 4 / 5 (the rest fell later).
+// Later on 23 November 2026 (the likeability pass, the tree easier by then; same settings, seeds
+// 1-24; falls before 1:15 / 1:15-3:20 / 3:20-5:40 / later, then wins): the Knight 0 / 4 / 1 / 1,
+// 18 wins; the Sorcerer 0 / 5 / 4 / 2, 13; the Witch Hunter 2 / 7 / 0 / 3, 12; the Shadow
+// 0 / 4 / 4 / 8, 8; the Berserker 0 / 5 / 8 / 10, 1. Two Smite pillars from level 1 took the
+// Paladin from 13 / 1 / 4 / 0, 6 wins to 1 / 8 / 1 / 0, 14; 186 health (was 143) the Druid from
+// 0 / 15 / 4 / 2, 3 to 0 / 8 / 0 / 2, 14; the Hunting Bow in its band the Ranger from 1 / 10 / 2 / 4,
+// 7 to 0 / 1 / 0 / 2, 21 at 104 health, so 92: 0 / 3 / 1 / 1, 19. Harder skeletons took the
+// Necromancer from 0 / 16 / 5 / 2, 1 to 0 / 11 / 10 / 2, 1 (median 2:27 to 4:03: he falls to the
+// first boss now); the Whip's new table Ea-nāṣir from 9 / 15 / 0 / 0, 0 to 1 / 19 / 2 / 0, 2
+// (median 1:20 to 2:09: the opening rats and bats still take him).
 export const HEROES = {
   knight: {
     id: 'knight',
@@ -60,9 +70,10 @@ export const HEROES = {
     // The owner's (20 October 2026): "make ranger attack faster and stronger (both by 20%) and
     // increase ranger health by 50%". Faster is how often her weapons strike (every cooldown
     // divided by 1.2), not her pace, which the thief is measured against; stronger is her damage
-    // (might), the bow's and all else she fires. Her health, 150 then, is 80 since the rule above, and
-    // 104 since 22 November 2026 (the rule below HEROES' head).
-    stats: { maxHp: 104, might: 1.2, cooldown: 1 / 1.2, speed: 1.15, crit: 0.12, projSpeed: 1.1 },
+    // (might), the bow's and all else she fires. Her health, 150 then, is 80 since the rule above,
+    // 104 since 22 November 2026 (the rule below HEROES' head), and 92 since the bow became a
+    // signature's (WB-3, 23 November 2026): at 104 with it she won 21 of 24 there, past the Knight.
+    stats: { maxHp: 92, might: 1.2, cooldown: 1 / 1.2, speed: 1.15, crit: 0.12, projSpeed: 1.1 },
     perk: 'Eagle Eye: +20% damage & attack speed, +12% crit',
     ult: 'arrowstorm',
     ultName: 'Arrow Storm',
@@ -157,7 +168,7 @@ export const HEROES = {
     color: '#b86f50',
     // Grove Warden: `grove` more damage while a tree stands within GROVE.near of him (the forest's;
     // never in a crypt or the Dungeon), and he regenerates.
-    stats: { maxHp: 143, regen: 0.4, grove: 0.25 },
+    stats: { maxHp: 186, regen: 0.4, grove: 0.25 },
     perk: 'Grove Warden: +25% damage near trees, regenerates',
     ult: 'overgrowth',
     ultName: 'Overgrowth',

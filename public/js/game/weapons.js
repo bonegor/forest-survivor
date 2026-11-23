@@ -83,6 +83,7 @@ export class Weapon {
     this.gap = 0.1;
     this.shot = 0;
     this.volley = 0;
+    this.chill = 0; // Frost Nova's shards so far: every tenth freezes (KINDS.frost)
     this.dmgDealt = 0;
     this.kills = 0;
     this.since = g.time;
@@ -881,6 +882,9 @@ export const KINDS = {
     },
   },
 
+  // Frost Nova (WB-5, 22 November 2026): every tenth shard freezes what it strikes, from level 1,
+  // by count, not dice (a freeze of 1 rolls nothing in Game.hitEnemy), so Shatter and Scald happen
+  // early; once the weapon has a freeze chance of its own (level 6), that chance rolls instead.
   frost: {
     fire(w) {
       const g = w.g, p = g.player;
@@ -891,7 +895,7 @@ export const KINDS = {
         spawnProjectile(g, {
           kind: 'shard', sprite: 'shard', x: p.x, y: p.y - 1, z: 6, ang, speed: 140 * w.s.speed, life: 0.95, r: 3,
           dmg: w.s.dmg, pierce: w.s.pierce, kb: w.s.kb, w, type: 'frost', slow: w.s.slow, slowT: 1.8,
-          freeze: w.s.freeze, shatter: w.s.shatter,
+          freeze: w.s.freeze || (++w.chill % 10 === 0 ? 1 : 0), shatter: w.s.shatter,
         });
       }
       g.effects.push(new Ring(g, p.x, p.y, 4, 30 * w.s.area, 0.3, '#2ce8f5', true));

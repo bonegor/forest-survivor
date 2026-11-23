@@ -124,15 +124,17 @@ export const WEAPONS = {
     icon: 'i_bow',
     kind: 'bow',
     desc: 'Looses arrows straight ahead.',
-    base: { dmg: 36, cd: 0.7, amount: 1, speed: 1.3, pierce: 5, kb: 0.6 },
+    // WB-3 (22 November 2026): two arrows from the start and the damage of a signature; it was
+    // the weakest signature by far (0.63 / 0.66 / 0.67 of the anchors). Still straight ahead.
+    base: { dmg: 56, cd: 0.7, amount: 2, speed: 1.3, pierce: 6, kb: 0.6 },
     levels: [
       { amount: 1, text: '{+1} arrow.' },
-      { dmg: 4, text: 'Damage {+4}.' },
+      { dmg: 14, text: 'Damage {+14}.' },
       { pierce: 1, text: 'Arrows pierce {+1} foe.' },
       { amount: 1, text: '{+1} arrow.' },
-      { cd: -0.1, text: 'Fires {faster}.' },
-      { pierce: 1, dmg: 4, text: 'Pierce {+1}, damage {+4}.' },
-      { dmg: 6, text: 'Damage {+6}.' },
+      { cd: -0.2, text: 'Fires {faster}.' },
+      { pierce: 1, dmg: 16, text: 'Pierce {+1}, damage {+16}.' },
+      { amount: 1, dmg: 24, text: '{+1} arrow, damage {+24}.' },
     ],
     evo: { into: 'stormstring', with: 'projspeed' },
   },
@@ -244,14 +246,16 @@ export const WEAPONS = {
     name: 'Frost Nova',
     icon: 'i_frost',
     kind: 'frost',
-    desc: 'Ice shards burst outward and chill foes.',
+    desc: 'Ice shards burst outward and chill foes. Every tenth shard freezes solid.',
+    // freeze: the chance a shard freezes what it strikes; until it has one, every tenth shard
+    // freezes for sure (game/weapons.js KINDS.frost; WB-5, 22 November 2026).
     base: { dmg: 15, cd: 2.6, amount: 6, speed: 1, pierce: 1, slow: 0.45, freeze: 0, kb: 0.5 },
     levels: [
       { amount: 2, text: '{+2} shards.' },
       { dmg: 5, text: 'Damage {+5}.' },
       { pierce: 1, text: 'Pierce {+1}.' },
       { amount: 2, text: '{+2} shards.' },
-      { freeze: 0.12, text: '{12%} chance to freeze solid.' },
+      { freeze: 0.12, text: 'Every shard: {12%} chance to freeze solid.' },
       { dmg: 6, cd: -0.3, text: 'Damage {+6}, bursts faster.' },
       { amount: 3, freeze: 0.08, text: '{+3} shards, freeze {+8%}.' },
     ],
@@ -350,7 +354,7 @@ export const WEAPONS = {
     name: 'Puffcap Spores',
     icon: 'i_spores',
     kind: 'spores',
-    desc: 'Mushrooms sprout where foes fall. A foe that treads on one is confused in its spores.',
+    desc: 'Mushrooms sprout where foes fall. A foe that treads on one is confused and poisoned in its spores.',
     // chance: of a mushroom where a foe dies; cap: most on the map at once; dur: the confusion.
     base: { dmg: 8, cd: 5, amount: 2, area: 1, dur: 2, chance: 0.1, cap: 8 },
     levels: [
@@ -536,15 +540,20 @@ export const WEAPONS = {
     icon: 'i_raise',
     kind: 'summon',
     desc: 'Skeletons claw out of the earth to fight for you.',
-    base: { dmg: 16, cd: 3.4, amount: 2, dur: 9, speed: 1, kb: 0.6 },
+    // HB-9 (22 November 2026): skeletons that hold the line early (22 damage at level 1, was 16;
+    // two thirds of his Veteran nights ended at the second wave, Miasma clearing the horde alone).
+    // Level 8 stays 28: Legion of the Damned must beat it on every stat and sits at the top of its
+    // band already. So two damage cards of +3 and a last level of a skeleton alone, not three
+    // cards of a dull +2.
+    base: { dmg: 22, cd: 3.4, amount: 2, dur: 9, speed: 1, kb: 0.6 },
     levels: [
       { amount: 1, text: '{+1} skeleton per call.' },
       { dmg: 3, text: 'Damage {+3}.' },
       { dur: 2, text: 'Skeletons last {+2s}.' },
       { amount: 1, text: '{+1} skeleton per call.' },
-      { dmg: 4, cd: -0.5, text: 'Damage {+4}, raised faster.' },
+      { dmg: 3, cd: -0.5, text: 'Damage {+3}, raised faster.' },
       { dur: 2, speed: 0.2, text: 'Last {+2s}, move {+20%} faster.' },
-      { amount: 1, dmg: 5, text: '{+1} skeleton, damage {+5}.' },
+      { amount: 1, text: '{+1} skeleton per call.' },
     ],
     evo: { into: 'legion', with: 'growth' },
   },
@@ -576,12 +585,15 @@ export const WEAPONS = {
     name: 'Smite',
     icon: 'i_smite',
     kind: 'smite',
-    desc: 'A pillar of holy light strikes the mightiest foe near and brands all it burns.',
-    base: { dmg: 26, cd: 1.35, amount: 1, area: 1, kb: 0.6, brand: 0.15 },
+    desc: 'Pillars of holy light strike the mightiest foes near and brand all they burn.',
+    // HB-4 (22 November 2026): two pillars from the start, each lighter, so the opening crowd
+    // thins before it reaches her (she fell before 1:15 in 13 of 24 Veteran runs with one). Level
+    // 8 is as it was: 56 damage, three pillars.
+    base: { dmg: 18, cd: 1.35, amount: 2, area: 1, kb: 0.6, brand: 0.15 },
     levels: [
       { dmg: 8, text: 'Damage {+8}.' },
       { area: 0.25, text: 'Splash {+25%} wider.' },
-      { amount: 1, text: '{+1} pillar.' },
+      { dmg: 8, text: 'Damage {+8}.' },
       { dmg: 10, text: 'Damage {+10}.' },
       { cd: -0.25, text: 'Strikes {faster}.' },
       { amount: 1, area: 0.2, text: '{+1} pillar, splash {+20%}.' },
@@ -691,7 +703,7 @@ export const WEAPONS = {
     kind: 'bow',
     evolved: true,
     desc: 'Arrows of wind fly straight and pierce all.',
-    base: { dmg: 60, cd: 0.55, amount: 5, speed: 1.5, pierce: 99, kb: 1.2 },
+    base: { dmg: 160, cd: 0.45, amount: 8, speed: 1.5, pierce: 99, kb: 1.2 },
   },
   lodestar: {
     name: 'Lodestar',

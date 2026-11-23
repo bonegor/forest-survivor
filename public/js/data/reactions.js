@@ -37,10 +37,12 @@ export const HEAVY = withEvos(HEAVY_OF);
 export const isHeavy = (w) => !!w && HEAVY.has(w.id);
 
 // Fire blows (o.type 'fire'): the fireball, the flask, the lantern and theirs; and what sets the
-// others up: frost freezes, Miasma poisons. Ember Heart's burn counts as fire, Rimeheart as frost.
+// others up: frost freezes, Miasma and the Puffcap Spores poison (the spores since WB-9, 22
+// November 2026: Combust was the Necromancer's alone). Ember Heart's burn counts as fire,
+// Rimeheart as frost.
 const FIRE = withEvos(['fireball', 'flask', 'lantern']);
 const FREEZE = new Set(['frost', 'frozenheart', 'rime']);
-const POISON = new Set(['miasma', 'pestilence']);
+const POISON = new Set(['miasma', 'pestilence', 'spores', 'fairyring']);
 
 // Each reaction's name, the style of its word over the foe (numbers.js), its colour on a card and
 // the hint it teaches the first time it is seen (hints.js).

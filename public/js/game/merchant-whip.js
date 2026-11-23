@@ -60,8 +60,10 @@ export class MerchantLash {
     this.strike();
   }
 
+  // HB-6 (22 November 2026): the lash strikes 7 px either side of its line (3 before: it missed what
+  // it was drawn over), and is drawn 2 px thicker to match.
   strike() {
-    const { w } = this, { g } = w, radius = 3 * Math.min(2, w.s.area);
+    const { w } = this, { g } = w, radius = 7 * Math.min(2, w.s.area);
     let claimant = null, farthest = -Infinity;
     for (const e of g.grid.foes(this.x, this.y, whipReach(w) + 12)) {
       if (e.dead || this.hit.has(e.id) || e.spawnT > .3 || !g.inView(e)) continue;
@@ -102,8 +104,8 @@ export class MerchantLash {
       for (let j = 0; j <= steps; j++) {
         const x = Math.round(ax + (bx - ax) * j / steps - cam.x) * S;
         const y = Math.round(ay + (by - ay) * j / steps - HEIGHT - cam.y) * S;
-        ctx.fillStyle = '#4a2c29'; ctx.fillRect(x - S, y - S, 3 * S, 3 * S);
-        ctx.fillStyle = this.w.evolved ? '#feae34' : '#c28569'; ctx.fillRect(x, y, S, S);
+        ctx.fillStyle = '#4a2c29'; ctx.fillRect(x - 2 * S, y - 2 * S, 5 * S, 5 * S);
+        ctx.fillStyle = this.w.evolved ? '#feae34' : '#c28569'; ctx.fillRect(x - S, y - S, 3 * S, 3 * S);
       }
     }
     if (this.t < .1) {

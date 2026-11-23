@@ -83,7 +83,7 @@ test("every class's signature is offered to it alone, and the shared weapons rea
 test('the bow looses its arrows straight the way the hero faces, whatever foes are about', () => {
   gameCase('archer', (g, p) => {
     const w = p.weapons[0];
-    for (let i = 0; i < 6; i++) w.levelUp(); // three arrows
+    for (let i = 0; i < 2; i++) w.levelUp(); // three arrows (two from level 1 since WB-3)
     assert.equal(w.s.amount, 3);
     for (const [dx, dy] of [[-40, 0], [0, 50], [70, -30]]) foe(g, dx, dy).dormant = true;
     g.grid.rebuild(g.enemies, p.x, p.y);
