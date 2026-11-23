@@ -14,7 +14,9 @@ test('a campaign plays from a fresh save, banks its runs and buys in the Armory,
   assert.equal(a.runs[0].outcome, 'dead', 'the bare Knight falls on this seed');
   assert.equal(a.won, a.runs.findIndex((r) => r.outcome === 'win') + 1);
   assert.equal(a.runs.length, a.won || 4, 'the campaign stops at the first win or the run limit');
-  for (const r of a.runs) assert.ok(r.banked > 0 && r.wage > 0 && r.banked === r.collected + r.wage + r.bonus, `run ${r.run} banks`);
+  // Picked up, the wage, a win's bonus and the bounty for what it opened (PROGRESS.bounty).
+  for (const r of a.runs) assert.ok(r.banked > 0 && r.wage > 0 && r.banked === r.collected + r.wage + r.bonus + r.bounty, `run ${r.run} banks`);
+  assert.ok(a.runs.some((r) => r.bounty > 0), 'an unlock paid its bounty');
   // The gold banked is the gold spent plus the gold left: every rank at the game's price.
   const spent = Object.entries(a.profile.up).reduce((s, [id, n]) => s + Array.from({ length: n }, (_, k) => P.upgradeCost(id, k)).reduce((x, y) => x + y, 0), 0);
   assert.ok(spent > 0, 'it bought a rank');

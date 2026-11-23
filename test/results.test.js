@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
-import { GameScreen, woundLines, worstWound, WOUND_TIPS, heroGoalBar, goldSteps, PAYOUT, TALLY } from '../public/js/ui/gamescreen.js';
+import { GameScreen, woundLines, worstWound, WOUND_TIPS, heroGoalBar, goldSteps, goldParts, PAYOUT, TALLY } from '../public/js/ui/gamescreen.js';
 import { UI } from '../public/js/ui/ui.js';
 import { view } from '../public/js/engine/view.js';
 import { textWidth } from '../public/js/engine/font.js';
@@ -406,4 +406,17 @@ test("the results' gold comes as a cascade: the gold found, then the rate above 
   assert.ok(!normal.stamps.some((st) => st.key === 'mult'), 'never a step down');
   assert.equal(normal.stamps.at(-1).to, 355);
   assert.equal(goldSteps({ gold: 0, multiplier: 1, collected: 0, wage: 5, bonus: 0, total: 5 }, 1.5).count, 0, 'no gold found: only the wage');
+});
+
+// ME-1 (22 November 2026): what the run opened pays its bounty, the cascade's last stamp, read off
+// the total (shared/profile.js bountyOf: the receipt keeps no field of its own for it).
+test("the unlock bounty is the cascade's last stamp, and only where a run opened something", () => {
+  const r = { gold: 40, multiplier: 0.75, collected: 30, wage: 23, bonus: 0, total: 30 + 23 + 250 };
+  const s = goldSteps(r, 2);
+  assert.deepEqual(s.stamps.map((st) => [st.key, st.to]), [['wage', 53], ['bounty', 303]]);
+  assert.ok(Math.abs(s.end - 2) < 1e-9, 'in the same span');
+  const parts = goldParts(r, 40, 185, s, 1000);
+  assert.deepEqual(parts, ['Collected 40 × 0.75', ' + 23 wage for 03:05', ' + 250 unlock bounty']);
+  assert.equal(goldParts(r, 40, 185, s, 60).at(-1), ' + 250 bounty', 'its short form where the line is narrow');
+  assert.ok(!goldSteps({ ...r, total: 53 }, 2).stamps.some((st) => st.key === 'bounty'), 'nothing opened, no stamp');
 });

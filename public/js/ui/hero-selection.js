@@ -379,7 +379,7 @@ export class HeroScreen {
     }
     const unlocked = transferUnlocked(profile);
     lines.splice(1, 0, unlocked
-      ? 'Quartermaster earned. Transfer equipped gear to a recruit with a free slot for ten times its sale value.'
+      ? 'Quartermaster earned. Hand worn gear straight to a recruit with a free slot. It costs nothing.'
       : `Transfer locked. ${TRANSFER_ACHIEVEMENT}.`);
     lines.splice(1, 0, `${profile.gold} gold · Next identification: ${identificationCost(profile)} gold`, IDENTIFICATION_RULE, `Inventory: ${profile.stash.length}/${MAX_STASH}. Replaced equipment is stored here.`);
     const actions = [
@@ -473,8 +473,8 @@ export class HeroScreen {
     const visible = slots.slice(page * 3, page * 3 + 3);
     const lines = [`Choose an equipped item from ${HEROES[from].title}.`];
     const actions = visible.map(slot => {
-      const it = gear[slot], cost = itemPrice(it) * 10;
-      lines.push(`${SLOT_NAMES[slot]} · ${itemName(it)} · ${cost} gold`);
+      const it = gear[slot];
+      lines.push(`${SLOT_NAMES[slot]} · ${itemName(it)}`);
       return { id: slot, label: SLOT_NAMES[slot].toUpperCase() };
     });
     if (pages > 1) actions.push({ id: 'page', label: `NEXT ITEMS · ${page + 1}/${pages}` });
@@ -490,7 +490,7 @@ export class HeroScreen {
     if (!it) return this.equipment(from);
     const heroes = HERO_ORDER.filter(id => id !== from && p.heroes.includes(id));
     const pages = Math.ceil(heroes.length / 3);
-    const lines = [`${itemName(it)} · ${itemPrice(it) * 10} gold · You have ${p.gold} gold`];
+    const lines = [`${itemName(it)} · free to hand over`];
     if (!heroes.length) lines.push('Recruit another hero to transfer this item.');
     const actions = heroes.slice(page * 3, page * 3 + 3).map(id => {
       const quote = transferQuote(p, from, id, slot);
@@ -511,8 +511,8 @@ export class HeroScreen {
     const details = { from, to, slot, expected: quote.item, fromRev: gearRevision(p, from), toRev: gearRevision(p, to) };
     this.gearDialog('Confirm transfer', [
       `${itemName(quote.item)} · ${HEROES[from].title} → ${HEROES[to].title}`,
-      `Pay ${quote.cost} gold. ${p.gold - quote.cost} gold will remain.`,
-    ], [{ id: 'confirm', label: `TRANSFER · ${quote.cost} GOLD` }], async action => {
+      `No gold is spent. ${HEROES[from].title} gives the item up.`,
+    ], [{ id: 'confirm', label: 'TRANSFER' }], async action => {
       if (action !== 'confirm') return this.transferRecipients(from, slot);
       // Held open until the answer comes, as an inventory save is: dismissed mid-request, its result
       // popped up later, perhaps once a run had begun with the gear as it was.
@@ -521,8 +521,9 @@ export class HeroScreen {
       const result = await this.app.store.transfer(details).catch(() => ({ ok: false, error: 'Could not save. Try again.' }));
       this.inventorySaving = false;
       const line = result.ok
-        ? `${HEROES[to].title} received ${itemName(quote.item)}. ${quote.cost} gold paid.`
+        ? `${HEROES[to].title} received ${itemName(quote.item)}.`
         : result.error;
+      if (result.ok) sfx('pick');
       const lines = result.kept === false ? [line, 'This browser could not save the change.'] : [line];
       this.gearDialog(result.ok ? 'Transfer complete' : 'Transfer unavailable', lines, [], () => this.equipment(from));
     });

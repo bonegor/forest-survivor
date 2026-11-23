@@ -10,6 +10,7 @@ import '../tools/headless.mjs';
 import { Game, isFiller } from '../public/js/game/game.js';
 import { FILLER_IDS, PASSIVES, BLESSING } from '../public/js/data/passives.js';
 import { GameScreen, LevelUpOverlay, ChestOverlay, PauseOverlay, LEVELUP_DELAY } from '../public/js/ui/gamescreen.js';
+import { CEREMONY } from '../public/js/game/chests.js';
 const PAST = LEVELUP_DELAY + 0.05; // a level-up screen past its first moments, when a card can be taken
 import { UI } from '../public/js/ui/ui.js';
 import { view } from '../public/js/engine/view.js';
@@ -325,6 +326,59 @@ test('a chest on a maxed build gives the auto-pick, else Blessings, and its scre
       for (let i = 0; i < 30; i++) chest.draw(ctx, 480, 270, 0.15);
       assert.equal(chest.revealed, items.length, 'every item shown');
       assert.equal(chest.slots.length, 1, 'alike, they share one place on the screen');
+    });
+  }
+});
+
+// AU-3 of the 22 November 2026 review: a first press on a chest that holds an evolution not yet
+// broken lands on its flash (its stinger, the music's duck, the new weapon and its name), held for
+// the flash; the next press shows the rest. A chest with none still shows it all at the first press.
+test('a first press on an evolving chest lands on the evolution, the next shows it all', () => {
+  screen((g, gs, p) => {
+    const sword = p.weapons.find((w) => w.id === 'sword');
+    while (sword.level < 8) sword.levelUp();
+    g.addPassive('might', 1);
+    g.state = 'chest';
+    const chest = new ChestOverlay(gs, 'boss');
+    assert.ok(chest.evo, 'it evolves the Longsword');
+    chest.draw(ctx, 480, 270, 0.7);
+    chest.skip();
+    chest.draw(ctx, 480, 270, 0);
+    assert.equal(chest.stung, true, 'the stinger played');
+    assert.equal(chest.revealed, chest.items.length, 'everything up to it shown');
+    assert.ok(chest.t < chest.tl.end && !chest.goldShown, 'the gold not yet');
+    assert.equal(chest.lockTime, chest.evoAt + CEREMONY.crack + CEREMONY.flash, 'presses held for the flash');
+    chest.skip();
+    chest.draw(ctx, 480, 270, 0);
+    assert.ok(chest.t >= chest.tl.end && chest.goldShown, 'the second press shows it all');
+  });
+  screen((g, gs) => {
+    g.state = 'chest';
+    const chest = new ChestOverlay(gs, 'boss');
+    assert.equal(chest.evo, null);
+    chest.draw(ctx, 480, 270, 0.7);
+    chest.skip();
+    chest.draw(ctx, 480, 270, 0);
+    assert.ok(chest.t >= chest.tl.end && chest.goldShown, 'no evolution: one press shows it all');
+  });
+});
+
+// CB-1/CB-2/AN-3/AN-7/AN-8: every frame of a chest's screen draws, the five-draw roll's and the
+// evolution's ceremony among them, at the 2x size and a phone's.
+test("a chest's screen draws through every moment, a rich roll and an evolution's ceremony, wide and narrow", () => {
+  for (const W of [480, 270]) {
+    screen((g, gs, p) => {
+      const sword = p.weapons.find((w) => w.id === 'sword');
+      while (sword.level < 8) sword.levelUp();
+      g.addPassive('might', 1);
+      g.state = 'chest';
+      const random = Math.random;
+      Math.random = () => 0.01; // a boss's five draws
+      const chest = new ChestOverlay(gs, 'boss');
+      Math.random = random;
+      assert.equal(chest.tease.rich, 2);
+      for (let t = 0; t < chest.tl.end + 0.5; t += 1 / 30) chest.draw(ctx, W, 270, 1 / 30);
+      assert.ok(chest.goldShown && chest.stung);
     });
   }
 });

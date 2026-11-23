@@ -91,6 +91,32 @@ test('a card that completes an evolution has the gold back; a NEW weapon the blu
   });
 });
 
+// CB-7 of the 22 November 2026 review: each card's note (audio.js flip, as big as its back) plays
+// once as it turns face up, the lucky fourth card's run once a deal; a card drawn in place of one
+// banished sounds as it turns in its turn, the lucky run not again.
+test('each card sounds once as it turns face up; one drawn in place of a banished card sounds again', () => {
+  screen((g, gs, p) => {
+    toLevel(sword(p), 8);
+    g.levelChoices = () => [relicCard('might'), { type: 'weapon', id: 'axe', level: 1, isNew: true }, relicCard('regen'), levelCard('sword', 8)];
+    g.state = 'levelup';
+    g.pendingLevels = 1;
+    const lv = new LevelUpOverlay(gs);
+    assert.deepEqual(lv.heard, [false, false, false, false]);
+    assert.equal(lv.luckyHeard, false);
+    lv.draw(ctx, 480, 270, 0.12); // the first card has turned (0.05 s, then half its flip)
+    assert.deepEqual(lv.heard, [true, false, false, false]);
+    lv.draw(ctx, 480, 270, cardsReadyAt(4));
+    assert.deepEqual(lv.heard, [true, true, true, true]);
+    assert.equal(lv.luckyHeard, true, 'four cards: the lucky run, once');
+    lv.draw(ctx, 480, 270, LEVELUP_DELAY);
+    assert.ok(lv.banishCard(1), 'banished');
+    assert.equal(lv.heard[1], false, 'its replacement sounds as it turns');
+    lv.draw(ctx, 480, 270, 0.5);
+    assert.equal(lv.heard[1], true);
+    assert.equal(lv.luckyHeard, true);
+  });
+});
+
 // Plays on until the level-up screen opens, after the beam's lead-in.
 function openScreen(gs) {
   for (let f = 0; f < 30 && !gs.overlay; f++) gs.frame(1 / 60);

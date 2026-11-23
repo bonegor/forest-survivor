@@ -602,10 +602,15 @@ export const hasFeat = (p, hero, bit) => ((p.feats?.[hero] || 0) & bit) !== 0;
 export const TRANSFER_ACHIEVEMENT = 'Quartermaster · Clear the Dungeon with any hero';
 export const transferUnlocked = (p) => HERO_ORDER.some(h => hasFeat(p, h, FEAT.dungeon));
 export const gearRevision = (p, hero) => p.gearRev?.[hero] || 0;
+// What a transfer costs, in sale prices. Nothing: the shared stash already moves worn gear between
+// heroes for free (manageInventory), so a fee here was a trap (the review of 22 November 2026,
+// ME-8; 10 until then). Raise it and the transfer dialogs in ui/hero-selection.js must name the
+// price again.
+export const TRANSFER_FEE = 0;
 
 export function transferQuote(p, from, to, slot) {
   const item = p.gear[from]?.[slot];
-  const cost = item && SLOTS.includes(slot) ? 10 * itemPrice(item) : 0;
+  const cost = item && SLOTS.includes(slot) ? TRANSFER_FEE * itemPrice(item) : 0;
   let error = null;
   if (!transferUnlocked(p)) error = 'Earn Quartermaster to transfer gear';
   else if (from === to) error = 'Choose a different hero';
@@ -874,6 +879,16 @@ export function runReward(run) {
   // (applyRun), for the results line to print what was paid for, not what was claimed.
   return { gold: run.gold, collected, wage, bonus, total: collected + wage + bonus, multiplier };
 }
+
+// The unlock bounty (PROGRESS.bounty) a settled reward earns: for each milestone it reached (its
+// `unlocked`: a weapon, a relic, an ultimate; nothing for a relic only put up for sale) and each
+// hero, map and mode it opened (its `unlocks`; nothing for a Dungeon hero or an achievement).
+const bountyFor = (type) => (Object.hasOwn(PROGRESS.bounty, type) ? PROGRESS.bounty[type] : 0);
+export const unlockGold = (r) =>
+  (r.unlocked || []).reduce((n, e) => n + (e.buy ? 0 : bountyFor(e.type)), 0) + (r.unlocks || []).reduce((n, k) => n + bountyFor(k.split(':')[0]), 0);
+// What of a settled reward's total is its bounty: all of it past the gold, the wage and the bonus
+// (the receipt keeps no field of its own for it). 0 for an older reward.
+export const bountyOf = (r) => Math.max(0, (r.total || 0) - (r.collected || 0) - (r.wage || 0) - (r.bonus || 0));
 
 // Modern runs accumulate credit at each kill, so a changing rate never takes back progress.
 // Older reports without that total use the end-of-run rate. Both are bounded by the nominal
@@ -1182,6 +1197,10 @@ export function applyRun(profile, rawRun) {
     if (lockOpen(p, i) && !hasBit(ul0, i)) reward.unlocked.push({ type: l.type, id: l.id, need: needText(l), ...(l.buy ? { buy: true } : {}) }); // buy: only put up for sale (the results say so)
   });
   if ((p.uu & ~uu0) !== 0) reward.unlocked.push({ type: 'ult', id: run.hero, need: needText({ need: 'time', at: PROGRESS.ultTime }) + ' with this hero' });
+  // Each opened pays its bounty once (unlockGold): told only as it opens, so nothing pays twice.
+  const bounty = unlockGold(reward);
+  reward.total += bounty;
+  p.gold = int(p.gold + bounty, 0, 1e9);
   if (run.mode === 'ranked') reward.ranked = { time: run.time, best: p.ranked[run.hero] || 0, personalBest, title: rankTitle(run.time) };
   if (modern) {
     const { claims, history, overflowGold } = sealed

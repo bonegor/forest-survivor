@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { Game, CRYPT_PUSH } from '../public/js/game/game.js';
 import { xpFor } from '../public/js/game/player.js';
-import { GameScreen } from '../public/js/ui/gamescreen.js';
+import { GameScreen, ChestOverlay, STRONGBOX } from '../public/js/ui/gamescreen.js';
 import { Hints } from '../public/js/game/hints.js';
 import { UI } from '../public/js/ui/ui.js';
 import { view } from '../public/js/engine/view.js';
@@ -243,6 +243,71 @@ test("the first run with a hero says how his weapon aims, once; a hero played be
     assert.equal(first.saved, 0, 'nothing written for it');
     const later = run({ ...defaultProfile(), bt: { knight: 60 } });
     assert.ok(!later.seen.some((b) => b.title === 'Longsword'), 'a hero with a run kept is not told again');
+  } finally {
+    Math.random = random;
+    input.bot = bot;
+  }
+});
+
+// FH-4 of the 22 November 2026 review: the first champion's chest comes at 2:20 and a new hero falls
+// before it, so a save's first runs never saw the chest screen. On its first STRONGBOX.runs Survival
+// nights a champion's chest stands by the camp, told from the second on; it draws no dice as it is
+// put down, and walked over it opens as any chest does, a rank of the hero's own weapon in it.
+test("a strongbox by the camp on a save's first three nights, told from the second, drawing no dice", () => {
+  const random = Math.random, bot = input.bot;
+  const enter = (runs, mode = 's15') => {
+    const app = {
+      ui: new UI(), settings: { numbers: false }, devHold: false, choice: { hero: 'knight', mode, diff: 'medium' },
+      store: { profile: { ...defaultProfile(), runs }, submitRun: async () => ({ collected: 0, bonus: 0, total: 0, multiplier: 1 }) },
+      go() {},
+    };
+    const gs = new GameScreen();
+    gs.enter(app);
+    return gs;
+  };
+  const boxes = (g) => g.pickups.filter((pk) => pk.kind === 'chest');
+  const told = (g) => g.banners.find((b) => b.title === "The caravan's strongbox");
+  try {
+    input.bot = { x: 0, y: 0 };
+    assert.equal(STRONGBOX.runs, 3);
+    for (const runs of [0, 1, 2]) {
+      Math.random = mulberry32(6);
+      const gs = enter(runs), g = gs.game, p = g.player, [box] = boxes(g);
+      assert.equal(boxes(g).length, 1, `run ${runs + 1}: one strongbox`);
+      assert.equal(box.opts.kind, 'elite', "a champion's chest");
+      assert.ok(Math.abs(Math.hypot(box.x - p.x, box.y - p.y) - Math.hypot(STRONGBOX.dx, STRONGBOX.dy)) < 1e-6, 'by the camp');
+      assert.ok(!g.world.free || g.world.free(box.x, box.y), 'on open ground');
+      if (runs === 0) assert.equal(told(g), undefined, "the first night's hints keep the banners' room");
+      else assert.equal(told(g)?.sub, `${runs + 1} of 3 · walk over it`);
+      gs.leave();
+    }
+    Math.random = mulberry32(6);
+    let gs = enter(3);
+    assert.equal(boxes(gs.game).length, 0, 'the fourth night has none');
+    const after = Math.random();
+    gs.leave();
+    Math.random = mulberry32(6);
+    gs = enter(0);
+    assert.equal(Math.random(), after, 'putting it down drew no dice');
+    gs.leave();
+    Math.random = mulberry32(6);
+    gs = enter(0, 'ranked');
+    assert.equal(boxes(gs.game).length, 0, 'none in Ranked');
+    gs.leave();
+    // Walked over, it opens: a rank or more of the Longsword, as any champion's chest gives.
+    Math.random = mulberry32(6);
+    gs = enter(0);
+    const g = gs.game;
+    g.player.devGod = true;
+    input.bot = { x: 1, y: 0 };
+    for (let i = 0; i < 90 && !(gs.overlay instanceof ChestOverlay); i++) {
+      gs.frame(1 / 60);
+      input.endFrame();
+    }
+    assert.ok(gs.overlay instanceof ChestOverlay, 'its screen opens');
+    assert.equal(g.stats.chests, 1);
+    assert.ok(gs.overlay.items.every((it) => it.type === 'weapon' && it.id === 'sword'), 'the Longsword raised');
+    gs.leave();
   } finally {
     Math.random = random;
     input.bot = bot;

@@ -8,7 +8,7 @@ import { SPR, buildSprite } from '../engine/sprites.js';
 import { hexPack } from '../engine/pixels.js';
 import { PAL } from '../art/palette.js';
 import { WEAPONS, MAX_WEAPON_LEVEL, statsAt } from '../data/weapons.js';
-import { FILLER_IDS } from '../data/passives.js';
+import { FILLER_IDS, PASSIVES } from '../data/passives.js';
 import { fusionLines } from '../data/fusions.js';
 
 // The chest sprite's own colours (art/items.js) and what each tier paints them.
@@ -74,10 +74,34 @@ export function worldChest(kind) {
   return recoloured(bigChest.frames[0], kind);
 }
 
+// The chest opening on its screen (the review of 22 November 2026, AN-3): ajar with a line of
+// light, the lid half up over gold, the lid thrown back over a heap of it, 0.04 s a frame (ui/
+// gamescreen.js ChestOverlay). Three rows taller than the shut chest, its body (rows 8-12) the shut
+// chest's rows 5-9, so it never jumps. Wood, bands and lock in the tier's keys (b B y Y o), the
+// inside and the gold in keys no tier recolours (m, F, f, w): gold on every tier, where the old
+// open frame's strip came out tan on a champion's chest and white on a lord's and a boss's.
+const OPEN_BODY = ['yyyyyyYYyyyyyy', 'bBBBBByoBBBBBb', 'bBBBBBBBBBBBBb', 'byBBBBBBBBBByb', 'bbbbbbbbbbbbbb'];
+export const OPEN_CHEST = {
+  emissive: '',
+  frames: [
+    ['..............', '..............', '..bbbbbbbbbb..', '.bBBBBBBBBBBb.', 'byyyyyyyyyyyyb', 'bBBBBBBBBBBBBb', 'bBBBBByyBBBBBb', 'wfwffwffwffwfw', ...OPEN_BODY],
+    ['..............', '..bbbbbbbbbb..', '.bBBBBBBBBBBb.', 'byyyyyyyyyyyyb', 'bBBBBByyBBBBBb', 'bmmmmmmmmmmmmb', 'bmfFfFFfFfFfmb', 'bFfFFfFFfFfFFb', ...OPEN_BODY],
+    ['.bbbbbbbbbbbb.', 'bymmmmmmmmmmyb', 'bmmmmmmmmmmmmb', 'bmmmmfFfmmmmmb', 'bmmfFfFwFfFmmb', 'bmFfFwFfFFfFmb', 'bFfFFfFfFwFfFb', 'bfFfFFfFFfFFfb', ...OPEN_BODY],
+  ],
+};
+let openChest = null;
+export function chestOpenFrame(kind, i) {
+  openChest ??= buildSprite('chest_open', OPEN_CHEST);
+  return recoloured(openChest.frames[i < 0 ? 0 : i > 2 ? 2 : i], kind);
+}
+
 // The tease, always true: as many beams leak from the crack as the chest holds things, one of them
-// orange when it holds an evolution.
+// orange when it holds an evolution. And how rich the roll was (Game.rollChest draws one, three or
+// five, an evolution taking two of them): 0 one draw, 1 three (3 things, or 2 with an evolution), 2
+// five (5, or 4 with an evolution), for the screen to open a rich one louder (CB-2: a chime, or a
+// sting, more coins and HOARD!; the same timing). Read off the real items, so always true too.
 export function chestTease(items) {
-  return { beams: items.length, orange: items.some((it) => it.type === 'evolve') };
+  return { beams: items.length, orange: items.some((it) => it.type === 'evolve'), rich: items.length >= 4 ? 2 : items.length >= 2 ? 1 : 0 };
 }
 
 // The order things are shown in, least first: a filler, a relic a rank up, a weapon a level up, a
@@ -94,23 +118,47 @@ export function revealOrder(items) {
   return keyed.sort((a, b) => a.rank - b.rank || a.i - b.i).map((k) => k.it);
 }
 
-// The places a chest's things take on its screen, in the order shown (revealOrder): each its own,
-// but fillers of one kind (a maxed build's Blessings, heals or purses) share one, whose count
-// climbs as each is shown (28 October 2026), so a boss's chest on a full build no longer shows
-// five Blessings alike side by side. Each place: the indices in `items` of its things. What is
-// drawn, and when each is shown, doesn't change.
+// The places a chest's things take on its screen, in the order shown (revealOrder): things alike
+// share one, whose count climbs as each is shown: fillers of one kind (a maxed build's Blessings,
+// heals or purses, 28 October 2026), and the draws of one weapon or one relic (the review of 22
+// November 2026, CB-1: "Moonglaive LV 5, LV 6, LV 7, LV 8" took four places alike, the row pushed
+// down to the small size). An evolution has its own. Each place: the indices in `items` of its
+// things. What is drawn, and when each is shown, doesn't change.
 export function chestSlots(items) {
-  const slots = [], byType = new Map();
+  const slots = [], byKey = new Map();
   items.forEach((it, i) => {
-    const filler = FILLER_IDS.includes(it.type), s = filler ? byType.get(it.type) : null;
+    const key = FILLER_IDS.includes(it.type) ? it.type : it.type === 'weapon' || it.type === 'passive' ? `${it.type}:${it.id}` : null;
+    const s = key ? byKey.get(key) : null;
     if (s) s.push(i);
     else {
       const ns = [i];
       slots.push(ns);
-      if (filler) byType.set(it.type, ns);
+      if (key) byKey.set(key, ns);
     }
   });
   return slots;
+}
+
+// Whether a weapon or relic the chest gave is at its top (MAX! on the chest's screen): a weapon at
+// MAX_WEAPON_LEVEL, a relic of more than one rank at its last. A relic of one rank (the Phoenix
+// Heart) is never MAX.
+export const chestTop = (it) =>
+  it.type === 'weapon' ? it.level >= MAX_WEAPON_LEVEL : it.type === 'passive' ? (PASSIVES[it.id].max || 1) > 1 && it.level >= PASSIVES[it.id].max : false;
+
+// Where a weapon's or relic's place stands with its first n draws shown (ix: its indices in
+// items): its level before them (0 for a NEW one), after them, its top, and whether that is
+// reached. Null for a filler, an evolution or nothing shown yet.
+export function slotLevels(items, ix, n) {
+  const first = items[ix[0]];
+  if (!n || (first.type !== 'weapon' && first.type !== 'passive')) return null;
+  const last = items[ix[n - 1]];
+  return {
+    isNew: !!first.isNew,
+    from: first.isNew ? 0 : first.level - 1,
+    to: last.level,
+    max: first.type === 'weapon' ? MAX_WEAPON_LEVEL : PASSIVES[first.id].max || 1,
+    top: chestTop(last),
+  };
 }
 
 // How a chest's screen runs, in seconds (real time): shake sets, the lid, the things one by one

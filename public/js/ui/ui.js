@@ -77,7 +77,7 @@ export class UI {
 
   // Registers a focusable rect. Returns true when activated this frame. opts.held: it takes the
   // focus (hover, the keys, a click or a tap) but can't be activated yet, and a press on it is
-  // dropped, never kept for later (the level-up's cards in their first moments).
+  // dropped, never kept for later, heard as a low blip (the level-up's cards in their first moments).
   // opts.group and opts.home: a row of choices (the trials, the difficulties, the Codex's tabs). Up
   // or down into the row lands on its home, the one chosen, not on whichever is nearest; left and
   // right keep to the row while it goes on that way, before anything else is looked at (end).
@@ -114,7 +114,8 @@ export class UI {
     if (activated) {
       this.fired = true;
       if (opts.held) {
-        if (this.focusId !== id) sfx('ui', { pitch: 1.2 });
+        // Moved onto it, the focus's blip; already on it, a low one: the press was heard, and dropped.
+        sfx('ui', { pitch: this.focusId !== id ? 1.2 : 0.7 });
         this.focusId = id;
         input.mouse.clicked = false;
         return false;

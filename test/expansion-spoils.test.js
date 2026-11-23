@@ -9,7 +9,7 @@ import { Game } from '../public/js/game/game.js';
 import { rollItem, itemPrice, RARITIES } from '../public/js/shared/items.js';
 import { acknowledgeReveal, applyRun, decodeState, defaultProfile, encodeState, manageInventory, MAX_STASH, metaBonuses, packProfile, resolveSpoil, sanitizeProfile } from '../public/js/shared/profile.js';
 import { MAX_CLAIMS, makeRunId, packSpoils, unpackSpoils } from '../public/js/shared/spoils.js';
-import { reelPosition, reelProgress, SpoilsReveal, SpoilsSelection } from '../public/js/ui/reward-reels.js';
+import { reelPosition, reelProgress, reelKick, SpoilsReveal, SpoilsSelection } from '../public/js/ui/reward-reels.js';
 import { HeroScreen } from '../public/js/ui/hero-selection.js';
 import { UI } from '../public/js/ui/ui.js';
 
@@ -358,4 +358,10 @@ test('reels wind down deterministically and end precisely on the settled symbol'
     assert.ok(reelPosition(0.3, seed) > reelPosition(0.8, seed));
     assert.equal(reelPosition(1, seed), 0);
   }
+  // AN-8 (22 November 2026): it lands with a kick, by the time since it landed, not by its winding.
+  assert.equal(reelKick(0), 1, 'all of it as it lands');
+  assert.ok(reelKick(0.07) > 0 && reelKick(0.07) < 1, 'easing off');
+  assert.equal(reelKick(0.14), 0, 'gone in 0.14 s');
+  assert.equal(reelKick(-1), 0, 'none before it lands');
+  assert.equal(reelKick(Infinity), 0);
 });

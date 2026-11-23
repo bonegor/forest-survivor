@@ -6,7 +6,7 @@ import { HEROES } from '../public/js/data/heroes.js';
 import { WEAPONS, MAX_WEAPON_LEVEL } from '../public/js/data/weapons.js';
 import { PASSIVES } from '../public/js/data/passives.js';
 import { applyRun, defaultProfile, encodeState, decodeState, FEAT, gearRevision, HERO_ORDER, metaBonuses,
-  packProfile, sanitizeProfile, transferItem, transferQuote } from '../public/js/shared/profile.js';
+  packProfile, sanitizeProfile, transferItem, transferQuote, TRANSFER_FEE } from '../public/js/shared/profile.js';
 import { itemPrice, POOLS, packGear, sanitizeGear, sanitizeItem, statRange } from '../public/js/shared/items.js';
 import { packSpoils, unpackSpoils } from '../public/js/shared/spoils.js';
 import { saveBox } from '../public/js/engine/storage.js';
@@ -25,7 +25,10 @@ function action(profile, slot, from = 'knight', to = 'archer') {
     fromRev: gearRevision(profile, from), toRev: gearRevision(profile, to) };
 }
 
-test('Quartermaster transfers worn items at ten times sale price with atomic validation', () => {
+// The fee was ten times the sale price until 22 November 2026 (ME-8): the shared stash already
+// moved worn gear between heroes for nothing, so the transfer is free too (TRANSFER_FEE).
+test('Quartermaster transfers worn items free of charge with atomic validation', () => {
+  assert.equal(TRANSFER_FEE, 0);
   for (const rarity of [0, 1, 2, 3, 4]) {
     const ring = item('ring', rarity);
     const p = sanitizeProfile({ v: 4, heroes: ['knight', 'archer'], gold: 7500, gear: { knight: { ring } } });
@@ -33,21 +36,23 @@ test('Quartermaster transfers worn items at ten times sale price with atomic val
     p.feats.knight = FEAT.dungeon;
     assert.equal(transferItem(p, action(p, 'ring', 'knight', 'knight')).ok, false);
     assert.equal(transferItem(p, action(p, 'ring', 'knight', 'mage')).ok, false);
-    assert.equal(transferQuote({ ...p, gold: itemPrice(ring) * 10 - 1 }, 'knight', 'archer', 'ring').error, 'Insufficient gold');
+    const broke = transferQuote({ ...p, gold: 0 }, 'knight', 'archer', 'ring');
+    assert.ok(broke.ok, 'an empty purse can still transfer');
+    assert.equal(broke.cost, 0);
     assert.equal(transferItem({ ...p, gear: { ...p.gear, archer: { ring } } }, action(p, 'ring')).ok, false, 'recipient slot occupied');
     if (rarity === 4) {
       const gear = { ...p.gear, archer: { helm: item('helm', 4) } };
       assert.equal(transferItem({ ...p, gear }, action(p, 'ring')).ok, false, 'duplicate legendary power');
     }
     const attempt = action(p, 'ring'), r = transferItem(p, attempt);
-    assert.equal(r.cost, itemPrice(ring) * 10);
-    assert.equal(r.profile.gold, p.gold - r.cost);
+    assert.equal(r.cost, 0);
+    assert.equal(r.profile.gold, p.gold);
     assert.deepEqual(r.profile.gear, { archer: { ring } });
     assert.deepEqual(p.gear, { knight: { ring } });
     const roundTrip = sanitizeProfile(decodeState(encodeState(packProfile(r.profile))));
     assert.deepEqual(roundTrip.gear, r.profile.gear);
     assert.equal(gearRevision(roundTrip, 'knight'), 1);
-    assert.deepEqual(transferItem(roundTrip, attempt).profile, roundTrip, 'retry cannot charge again');
+    assert.deepEqual(transferItem(roundTrip, attempt).profile, roundTrip, 'a retry moves nothing twice');
   }
 });
 

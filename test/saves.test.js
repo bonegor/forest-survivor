@@ -198,8 +198,11 @@ test('a forged run report is held to what its mode allows', () => {
   // Two hours at most for the night with its crypts, its gold a second grown with the phase and
   // the most greed and luck (profile.js goldCap), at this save's Armory Greed (none), and a crypt
   // every 45 seconds at most, each with four lords at most, each of them dropping one find at most.
-  // And the wage for the night's 15 minutes on the clock (shared/progress.js), at Elite's rate.
-  const cap = Math.round(P.goldCap({ mode: 's15', time: 900, realTime: 7200, found: 4 * (7200 / 45 + 1) }, 1) * 1.5) + 500 + Math.round(900 * P.PROGRESS.wage * 1.5);
+  // And the wage for the night's 15 minutes on the clock (shared/progress.js), at Elite's rate, and
+  // the unlock bounty for what it opened, each thing once (PROGRESS.bounty, 22 November 2026).
+  const bounty = P.unlockGold(r.reward);
+  assert.equal(P.bountyOf(r.reward), bounty, 'the bounty is what it opened, no more');
+  const cap = Math.round(P.goldCap({ mode: 's15', time: 900, realTime: 7200, found: 4 * (7200 / 45 + 1) }, 1) * 1.5) + 500 + Math.round(900 * P.PROGRESS.wage * 1.5) + bounty;
   assert.ok(r.reward.total <= cap, `paid ${r.reward.total}, at most ${cap}`);
   assert.equal(P.sanitizeRun({ ...forged, mode: 'dungeon' }).found, 3, 'the Dungeon has no crypts, but a piece from each of its three guardians (27 October 2026)');
 });

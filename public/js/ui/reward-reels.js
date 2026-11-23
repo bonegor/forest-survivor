@@ -17,6 +17,14 @@ const NEUTRAL = '#c28569';
 const PAGE = 4;
 const SPIN = 0.78;
 const GAP = 0.22;
+// A reel's landing (the review of 22 November 2026, AN-8), in seconds: the kick (the prize punching
+// up, slipping past the line and back, a white wash fading) and the glints off a rare find's
+// corners (GLINT under GAP, so a page reopened, already played, shows none). The wash at most WASH,
+// WASH_SOFT under FLASHES: SOFT (the game's FLASH_SOFT, not imported: this file loads without the game).
+const LAND = 0.14, GLINT = 0.2;
+const WASH = 0.6, WASH_SOFT = 0.2;
+// How much of the kick is left, landedFor s after the reel landed: 1 as it lands, down to 0.
+export const reelKick = (landedFor) => (landedFor >= 0 && landedFor < LAND ? 1 - landedFor / LAND : 0);
 
 export function reelProgress(t, start, end) {
   return clamp((t - start) / (end - start), 0, 1);
@@ -27,11 +35,14 @@ export function reelPosition(progress, seed) {
 }
 
 // The selected result is symbol zero; intermediate symbols are a fixed visual strip.
-// The strip never chooses loot and uses no gameplay random numbers.
-export function drawRewardReel(ctx, { x, y, w, h, progress, icon, color, seed, gear = false }) {
+// The strip never chooses loot and uses no gameplay random numbers. landedFor: seconds since it
+// landed (below 0, not yet), for its kick (reelKick) and, with glint, the corners' glints; soft:
+// FLASHES: SOFT. Only the prize moves in the kick: no neighbour comes into the window (no near miss).
+export function drawRewardReel(ctx, { x, y, w, h, progress, icon, color, seed, gear = false, landedFor = -1, soft = false, glint = false }) {
   const accent = progress >= 1 ? color : NEUTRAL;
   const symbols = gear ? GEAR_SYMBOLS : CHEST_SYMBOLS;
   const position = reelPosition(progress, seed), row = Math.floor(position), pitch = h - 4;
+  const kick = progress >= 1 ? reelKick(landedFor) : 0, u = 1 - kick;
   x = Math.round(x);
   y = Math.round(y);
   panel(ctx, x, y, w, h, { fill: '#11101a', trim: [accent, '#3a2945'], rivets: false });
@@ -44,10 +55,17 @@ export function drawRewardReel(ctx, { x, y, w, h, progress, icon, color, seed, g
   for (let index = Math.max(0, row - 1); index <= row + 1; index++) {
     const id = index === 0 ? icon : symbols[(index + seed) % symbols.length];
     const img = (SPR[id] ?? SPR.i_greed).frames[0].c;
-    const scale = Math.min(w - 8, h - 7) >= 30 ? 2 : 1;
-    const sy = y + h / 2 + (index - position) * pitch;
+    const punch = index === 0 && kick > 0 ? 1 + 0.3 * kick * kick : 1;
+    const scale = (Math.min(w - 8, h - 7) >= 30 ? 2 : 1) * punch;
+    const dip = index === 0 && kick > 0 ? Math.round(pitch * 0.15 * Math.sin(Math.PI * u)) : 0;
+    const sy = y + h / 2 + (index - position) * pitch + dip;
     ctx.globalAlpha = index === 0 ? 1 : 0.56;
-    ctx.drawImage(img, Math.round(x + w / 2 - img.width * scale / 2), Math.round(sy - img.height * scale / 2), img.width * scale, img.height * scale);
+    ctx.drawImage(img, Math.round(x + w / 2 - img.width * scale / 2), Math.round(sy - img.height * scale / 2), Math.round(img.width * scale), Math.round(img.height * scale));
+  }
+  if (kick > 0) {
+    ctx.globalAlpha = (soft ? WASH_SOFT : WASH) * kick;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x + 3, y + 3, w - 6, h - 6);
   }
   ctx.restore();
   ctx.fillStyle = accent;
@@ -58,6 +76,17 @@ export function drawRewardReel(ctx, { x, y, w, h, progress, icon, color, seed, g
     ctx.fillStyle = '#fee761';
     const lane = Math.round((w - 10) * progress);
     ctx.fillRect(x + 4 + lane, y + h - 3, 3, 1);
+  }
+  if (glint && progress >= 1 && landedFor >= 0 && landedFor < GLINT) {
+    // A rare find: a glint off each corner, thrown outward as it fades.
+    const gk = 1 - landedFor / GLINT, o = Math.round(3 * (1 - gk));
+    ctx.globalAlpha = gk;
+    ctx.fillStyle = soft ? color : '#ffffff';
+    for (const [gx, gy] of [[x + 1 - o, y + 1 - o], [x + w - 2 + o, y + 1 - o], [x + 1 - o, y + h - 2 + o], [x + w - 2 + o, y + h - 2 + o]]) {
+      ctx.fillRect(gx - 1, gy, 3, 1);
+      ctx.fillRect(gx, gy - 1, 1, 3);
+    }
+    ctx.globalAlpha = 1;
   }
 }
 
@@ -215,9 +244,9 @@ export class SpoilsReveal {
       const row = Math.floor(i / cols), cells = Math.min(cols, shown.length - row * cols);
       const x = Math.round((W - cells * w - (cells - 1) * gap) / 2) + (i % cols) * (w + gap), y = top + row * (h + gap);
       const rarity = RARITIES[item.rarity], icon = itemIcon(item);
-      const p = reelProgress(this.t, 0, SPIN + i * GAP), landed = p >= 1;
+      const p = reelProgress(this.t, 0, SPIN + i * GAP), landed = p >= 1, landedFor = this.t - (SPIN + i * GAP);
       panel(ctx, x, y, w, h, { fill: '#171421', trim: [landed ? rarity.color : '#5a3f3a', '#302238'], rivets: false });
-      drawRewardReel(ctx, { x: x + Math.round((w - 40) / 2), y: y + 4, w: 40, h: 34, progress: p, icon, color: rarity.color, seed: i + this.page * PAGE, gear: true });
+      drawRewardReel(ctx, { x: x + Math.round((w - 40) / 2), y: y + 4, w: 40, h: 34, progress: p, icon, color: rarity.color, seed: i + this.page * PAGE, gear: true, landedFor, soft: this.app.settings?.softFlash === true, glint: item.rarity >= 3 });
       if (!landed) return;
       if (i >= this.heard) {
         this.heard = i + 1;
@@ -230,7 +259,8 @@ export class SpoilsReveal {
       }
       const name = wrapText(itemName(item), w - 8);
       const maxName = h < 82 ? 1 : 2;
-      name.slice(0, maxName).forEach((line, j) => drawText(ctx, line, x + w / 2, y + 41 + j * 9, { align: 'center', color: rarity.color }));
+      // The name drops in a px low and settles, with the reel's kick.
+      name.slice(0, maxName).forEach((line, j) => drawText(ctx, line, x + w / 2, y + 41 + j * 9 + (landedFor < 0.07 ? 1 : 0), { align: 'center', color: rarity.color }));
       const detailY = y + 43 + Math.min(name.length, maxName) * 9;
       const details = itemLines(item).flatMap(line => wrapText(line, w - 8));
       const detailRows = Math.max(0, Math.floor((y + h - 15 - detailY) / 8));
