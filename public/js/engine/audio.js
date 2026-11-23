@@ -26,11 +26,35 @@ const XF = 0.06, LEAD_IN = 0.03;
 // smoothly. The stingers that do it:
 export const DUCK = { db: -8, secs: 1.2, down: 0.08, up: 0.4 };
 export const DUCKED = new Set(['evolve', 'epic', 'legendary', 'bossslain', 'revive', 'record', 'unlock']);
+// A piece of gear landing in a run ducks it too, from Epic up (its rarity is the sound's size);
+// Common to Enchanted clinks do not.
+export const ducks = (name, size = 1) => DUCKED.has(name) || (name === 'gear' && size >= 3);
+
+// The fight's own sounds (blows, blasts, deaths) go through a bus of their own, which dips
+// COMBAT_DUCK.db under the cues that tell the player something: CUTS[name] seconds each (gear by
+// rarity, GEAR_CUT). Measured in a dense fight (Veteran Knight at 6:00, 150-450 foes, 22 November
+// 2026): the combat bed at -22 dB RMS at the effects bus, while the fury chime, a rare find, Enchanted
+// gear, a lord's waking, the level-up, the warnings and the hero's own hurt came to -36 to -21 dB over
+// their loudest 40 ms, under it or level with it. The ultimate's launch and the T4/T5 stingers are
+// 4-8 dB over it already and dip nothing. Gems, coins, enemy shots, chargers and slams stay out of the
+// bus: pips the player counts and tells he must hear. db: 0 turns the dip off.
+export const COMBAT = new Set(['hit', 'crit', 'slash', 'whoosh', 'reap', 'arrow', 'dagger', 'fireball', 'explode', 'bigexplode', 'zap', 'axe', 'shard', 'flask', 'burn', 'blade', 'aura', 'die', 'bones', 'goo', 'bigdie', 'wood']);
+export const COMBAT_DUCK = { db: -6, down: 0.03, up: 0.2 };
+// The hurt's dip outlasts the 0.22 s grace after a hit, so a hero hit over and over holds the bed
+// down (between about -6 and -3.5 dB) instead of fluttering it. The heartbeat (the hero's under 30%
+// health every 0.9 s, a boss's last tenth every 0.7 s) dips for less than a beat, so the fight
+// breathes with it. A champion's horn and the thief's coins (2026-11-22 pass) dip like a lord's waking.
+export const CUTS = { furyready: 0.6, find: 0.5, treasure: 0.8, chestland: 0.4, levelup: 0.6, milestone: 1, lordsting: 0.6, champion: 0.8, thief: 0.8,
+  warnswarm: 0.9, warnring: 0.9, warnpack: 1, warnstand: 1.2, rumble: 1.6, boss: 1.4, hurt: 0.35, heartbeat: 0.3 };
+export const GEAR_CUT = { rarity: 2, secs: 0.6 };
 
 const A = {
   ctx: null,
   master: null,
   sfxBus: null,
+  combatBus: null, // the fight's own sounds, into sfxBus: what duckCombat lowers
+  combatDuckEnd: 0,
+  hushed: false, // out of sight: hush() stopped the sound, wake() brings it back
   musicBus: null,
   backgroundMusicBus: null, // normal recordings can be quiet while a short preview uses the music bus
   preview: null,
@@ -83,8 +107,9 @@ function menuOverride() {
 
 export function initAudio() {
   if (A.ctx) {
-    // Suspended, or Safari's interrupted (a call, Siri), which only a resume brings back.
-    if (A.ctx.state !== 'running' && A.ctx.state !== 'closed') A.ctx.resume().catch(() => {});
+    // Suspended, or Safari's interrupted (a call, Siri), which only a resume brings back; and a
+    // piece a browser would not restart from the tab being shown again plays on at this gesture.
+    wake();
     return;
   }
   const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -107,6 +132,9 @@ export function initAudio() {
   A.duck = ctx.createGain();
   A.musicBus.connect(A.duck);
   A.duck.connect(A.comp);
+  // Made after the others, so their order stays as it was (test/music-playback.test.js counts them).
+  A.combatBus = ctx.createGain();
+  A.combatBus.connect(A.sfxBus);
   A.comp.connect(A.master);
   A.master.connect(ctx.destination);
   applyVolumes();
@@ -116,7 +144,7 @@ export function initAudio() {
   for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
   A.samplesReady = loadSamples();
   if (A.songName && !A.preview && !A.startingPreview) startPiece(A.songName);
-  globalThis.document?.addEventListener?.('visibilitychange', wake);
+  globalThis.document?.addEventListener?.('visibilitychange', () => (globalThis.document.hidden ? hush() : wake()));
 }
 
 // ------------------------------------------------------------- samples --
@@ -246,11 +274,15 @@ function env(g, t, vol, attack, dur, curve = 'exp') {
   else g.gain.linearRampToValueAtTime(0, t + dur);
 }
 
+// The bus the sound sfx() is making goes to (the combat bus for COMBAT names), set for its recipe.
+let BUS = null;
+
 function out(pan) {
-  if (!pan || !A.ctx.createStereoPanner) return A.sfxBus;
+  const bus = BUS || A.sfxBus;
+  if (!pan || !A.ctx.createStereoPanner) return bus;
   const p = A.ctx.createStereoPanner();
   p.pan.value = Math.max(-1, Math.min(1, pan));
-  p.connect(A.sfxBus);
+  p.connect(bus);
   return p;
 }
 
@@ -307,11 +339,25 @@ const LIMITS = {
   explode: [0.06, 4], zap: [0.06, 3], axe: [0.08, 3], shard: [0.1, 2], gem: [0.025, 5], coin: [0.04, 4],
   die: [0.03, 6], hurt: [0.15, 1], flask: [0.1, 2], burn: [0.15, 2], blade: [0.12, 2], aura: [0.3, 1],
   bigdie: [0.1, 2], wood: [0.05, 3], enemyshot: [0.12, 3], charge: [0.2, 2], ui: [0.03, 2], step: [0.2, 1],
-  furyready: [1, 1], tally: [0.05, 2], thunk: [0.3, 1], chestshake: [0.15, 1], reveal: [0.05, 2], evolve: [1, 1], gear: [0.08, 2], epic: [1, 1], legendary: [1, 1], milestone: [1, 1],
+  furyready: [1, 1], tally: [0.05, 2], thunk: [0.3, 1], chestshake: [0.15, 1], reveal: [0.05, 2], evolve: [1, 1], gear: [0.08, 2], milestone: [1, 1],
   rumble: [1, 1], thunder: [0.8, 2], bigthunder: [4, 1], wetstep: [0.15, 2], lordsting: [0.5, 1], heartbeat: [0.3, 1], warnswarm: [1, 1], warnring: [1, 1], warnpack: [1, 1], warnstand: [1, 1],
   levelup: [0.15, 1], chest: [0.3, 1], bossslain: [1, 1], lordslain: [0.6, 1], revive: [1, 1], record: [1, 1], unlock: [1, 1],
   thaw: [0.5, 1], banish: [0.1, 1], find: [0.12, 2], treasure: [0.5, 1], chestland: [0.15, 2], coinland: [0.02, 6],
   stamp: [0.1, 2], // the results' gold formula, a beat (TALLY.beat) apart
+  // The spoils reels land 0.22 s apart (reward-reels GAP), so each Epic and Legendary on a page
+  // rings; one frame's (STOP REELS) still fold into one. At [1, 1] the second Epic on a page was mute.
+  epic: [0.15, 2], legendary: [0.15, 2],
+  // Deaths by kind, as 'die': a screen cleared at once is one rattle and one squelch a frame, not
+  // one per skeleton or slime (a skeleton ring made 360 audio nodes in a frame, a slime pack pulled
+  // the mix down 7 dB). The Necromancer's raise and the Gravebinder share 'bones', so its interval is
+  // under a frame: the next frame's launch still sounds (2026-11-22 pass).
+  bones: [0.012, 6], goo: [0.04, 4],
+  // One-shots a frame can ask for several times over: fury orbs drawn in together, a boss's circles
+  // ending at once, gusts, two Holy Relics in one magnet's pull.
+  pick: [0.05, 2], freeze: [0.3, 1], slam: [0.1, 2], teleport: [0.1, 2], boss: [0.4, 1], bell: [0.3, 2], shrine: [0.3, 1], relic: [0.5, 1], chestopen: [0.2, 1],
+  // Cues of their own (2026-11-22 pass): a Shaman's rally, the Gem Eater's gulp, a champion's horn,
+  // the thief's coins, a boss's boon taken, a level-up card flipping face up and the lucky fourth.
+  rally: [0.9, 1], gulp: [0.12, 2], champion: [0.5, 1], thief: [1, 1], boon: [0.5, 1], flip: [0.04, 4], lucky: [0.5, 1],
   // A combo's tiers: the game asks for one sting a frame at most and four a combo (Game.update),
   // so none is held back. Two tiers come to a few frames apart ring both, the second a step
   // higher; at 0.3 s apart the second was dropped while its word popped (28 October 2026).
@@ -550,10 +596,34 @@ const SFX = {
   },
   // A card taken, a box ticked, a results row stamped NEW BEST: its pitch the caller's (the results'
   // NEW BEST rows step up, 28 October 2026; every other caller gives none and hears it as ever).
+  // Its size the card's (2026-11-22 pass): 1, every caller before, the two notes as ever; 2 a NEW
+  // weapon or relic, the octave ringing on; 3 the card that completes an evolution, a thump under
+  // it and a bell and a shimmer over it.
   pick: (t, o) => {
     tone(t, { type: 'square', f0: 784 * o.p, dur: 0.06, vol: 0.06 });
     tone(t + 0.07, { type: 'square', f0: 1175 * o.p, dur: 0.15, vol: 0.06 });
+    if (o.size >= 2) tone(t + 0.14, { type: 'triangle', f0: 1568 * o.p, dur: 0.3, vol: 0.05 });
+    if (o.size >= 3) {
+      tone(t, { type: 'sine', f0: 196, f1: 98, dur: 0.3, vol: 0.16 });
+      tone(t + 0.21, { type: 'sine', f0: 2349 * o.p, dur: 0.7, vol: 0.04, attack: 0.005 });
+      noise(t + 0.15, { filter: 'highpass', f0: 6000, f1: 10000, dur: 0.4, vol: 0.03, attack: 0.05 });
+    }
   },
+  // A level-up card turning face up: a papery snap and a soft note, its pitch the card's step up the
+  // scale (the caller's); its size what the card's back shows, 2 a NEW card with a glint over it, 3
+  // a gold one with two bells and a shimmer.
+  flip: (t, o) => {
+    noise(t, { filter: 'bandpass', f0: 2600, f1: 1400, q: 2, dur: 0.035, vol: 0.09 });
+    tone(t, { type: 'triangle', f0: 523 * o.p, dur: 0.07, vol: 0.05 });
+    if (o.size === 2) tone(t + 0.02, { type: 'sine', f0: 2093 * o.p, dur: 0.18, vol: 0.03, attack: 0.003 });
+    if (o.size >= 3) {
+      tone(t + 0.02, { type: 'sine', f0: 1568, dur: 0.5, vol: 0.07, attack: 0.003 });
+      tone(t + 0.1, { type: 'sine', f0: 2349, dur: 0.6, vol: 0.05, attack: 0.003 });
+      noise(t + 0.08, { filter: 'highpass', f0: 6000, f1: 10000, dur: 0.4, vol: 0.03, attack: 0.05 });
+    }
+  },
+  // The lucky fourth card dealt: a quick run of four high notes over its flip.
+  lucky: (t) => arp(t + 0.03, [1568, 2093, 2637, 3136], 0.04, { type: 'triangle', dur: 0.16, vol: 0.045 }),
   // A combo's new tier (Game.update, 28 October 2026): a rising sweep into a bright chord stab, a
   // step up the chord each tier (o.size 1-4: root, third, fifth, octave) and a shimmer growing with
   // it. Not the level-up's square arpeggio.
@@ -682,6 +752,14 @@ const SFX = {
     arp(t, [440, 554, 659, 880], 0.08, { type: 'triangle', dur: 0.6, vol: 0.08, attack: 0.04 });
     noise(t, { filter: 'bandpass', f0: 2000, f1: 6000, q: 2, dur: 1, vol: 0.06, attack: 0.3 });
   },
+  // A boss's boon taken for the night (the trophy's card): a warm rising swell under a slow triangle
+  // chord and a bell, not the altar's shrine (heard when it is touched) or the level-up's square run;
+  // just under the level-up.
+  boon: (t) => {
+    tone(t, { type: 'sine', f0: 131, f1: 196, dur: 0.5, vol: 0.105, attack: 0.03 });
+    arp(t, [392, 494, 587, 784], 0.07, { type: 'triangle', dur: 0.5, vol: 0.052, attack: 0.01 });
+    tone(t + 0.28, { type: 'sine', f0: 1568, dur: 0.9, vol: 0.034, attack: 0.005 });
+  },
   boss: (t) => {
     tone(t, { type: 'sawtooth', f0: 110, f1: 55, dur: 1.4, vol: 0.2, lp: 700, attack: 0.05 });
     tone(t, { type: 'sawtooth', f0: 116, f1: 52, dur: 1.4, vol: 0.18, lp: 500, attack: 0.05 });
@@ -710,6 +788,35 @@ const SFX = {
   },
   enemyshot: (t, o) => tone(t, { type: 'sawtooth', f0: 300, f1: 900, dur: 0.15, vol: 0.05, lp: 1800, pan: o.pan }),
   charge: (t, o) => tone(t, { type: 'sawtooth', f0: 90, f1: 240, dur: 0.35, vol: 0.08, lp: 900, pan: o.pan }),
+  // Cues that had borrowed the hero's own sounds (2026-11-22 pass), tones only, at or under their
+  // neighbours. A Shaman's rally (the horde round it quicker and hardier): two low grunts over two
+  // drum beats, not the hero's heal chime.
+  rally: (t, o) => {
+    for (const d of [0, 0.15]) {
+      tone(t + d, { type: 'sawtooth', f0: 185, f1: 139, dur: 0.12, vol: 0.06, lp: 1200, pan: o.pan });
+      tone(t + d, { type: 'sine', f0: 110, f1: 65, dur: 0.14, vol: 0.12, pan: o.pan });
+    }
+  },
+  // The Gem Eater swallowing a soul gem: a falling gulp, not the hero's gem ding.
+  gulp: (t, o) => {
+    tone(t, { type: 'sine', f0: 520, f1: 140, dur: 0.1, vol: 0.09, pan: o.pan });
+    tone(t + 0.07, { type: 'square', f0: 180, f1: 110, dur: 0.05, vol: 0.03, pan: o.pan });
+  },
+  // A champion come: a horn call, two short notes and a long one a fifth up over a low thump; it
+  // rises where a lord's waking (lordsting) falls, and is not a charger's dash. Level with that
+  // waking (measured at the effects bus: -30 dB over its loudest 40 ms, the waking's -31).
+  champion: (t) => {
+    for (const d of [0, 0.13]) tone(t + d, { type: 'sawtooth', f0: 165, dur: 0.11, vol: 0.06, lp: 1300 });
+    tone(t + 0.26, { type: 'sawtooth', f0: 247, dur: 0.5, vol: 0.066, lp: 1500, attack: 0.015 });
+    tone(t + 0.26, { type: 'sawtooth', f0: 249, dur: 0.5, vol: 0.042, lp: 1500, attack: 0.015 });
+    tone(t, { type: 'sine', f0: 82, f1: 55, dur: 0.3, vol: 0.12 });
+  },
+  // The Gilded Thief come: a run of coins up to a bell, not the one coin of every pickup.
+  thief: (t) => {
+    arp(t, [1319, 988, 1319, 1568, 1976], 0.06, { type: 'square', dur: 0.09, vol: 0.055 });
+    tone(t + 0.3, { type: 'triangle', f0: 2637, dur: 0.45, vol: 0.05, attack: 0.003 });
+    tone(t + 0.3, { type: 'sine', f0: 1319, dur: 0.45, vol: 0.04, attack: 0.003 });
+  },
   slam: (t) => {
     noise(t, { f0: 700, f1: 60, dur: 0.6, vol: 0.4 });
     tone(t, { type: 'sine', f0: 70, f1: 30, dur: 0.5, vol: 0.45 });
@@ -745,7 +852,8 @@ const SFX = {
 };
 
 export function sfx(name, opts = {}) {
-  if (!A.ctx || A.muted || A.vol.sfx <= 0) return;
+  // Out of sight the context is suspended: a sound asked for now would ring out on the way back.
+  if (!A.ctx || A.muted || A.vol.sfx <= 0 || A.hushed) return;
   if (A.weaponAudition !== null && (!WEAPON_SOUND_NAMES.has(name) || opts.weaponSound === false)) return;
   const t = A.ctx.currentTime;
   const lim = LIMITS[name];
@@ -762,12 +870,19 @@ export function sfx(name, opts = {}) {
   if (!fn) return;
   try {
     const o = { p: opts.pitch ?? 1, pan: opts.pan ?? 0, size: opts.size ?? 1 };
+    // Nested recipes (thaw, banish) follow the outer name's bus.
+    BUS = COMBAT.has(name) ? A.combatBus : A.sfxBus;
     const rate = (1 + (o.p - 1) * RECORDED.pitch) / Math.pow(o.size, 0.25);
-    const alternative = opts.weaponSound !== false && scheduleWeaponSound(A.ctx, A.sfxBus, name, A.weaponAudition ?? weaponSoundStyle(), opts, t + 0.005);
+    const alternative = opts.weaponSound !== false && scheduleWeaponSound(A.ctx, BUS, name, A.weaponAudition ?? weaponSoundStyle(), opts, t + 0.005);
     if (!alternative && !(RECORDED.names.has(name) && sample(t + 0.005, name, { vol: RECORDED.vol, pan: o.pan, rate }))) fn(t + 0.005, o);
-    if (DUCKED.has(name)) duckMusic();
+    if (ducks(name, o.size)) duckMusic();
+    // After the limits above: a cue its limit swallowed dips nothing.
+    const cut = name === 'gear' ? (o.size >= GEAR_CUT.rarity ? GEAR_CUT.secs : 0) : CUTS[name];
+    if (cut) duckCombat(cut);
   } catch {
     /* audio graph errors should never break the game */
+  } finally {
+    BUS = null;
   }
 }
 
@@ -781,6 +896,19 @@ export function duckMusic(secs = DUCK.secs, db = DUCK.db) {
   g.linearRampToValueAtTime(low, now + DUCK.down);
   g.setValueAtTime(low, now + Math.max(DUCK.down, secs - DUCK.up));
   g.linearRampToValueAtTime(1, now + secs);
+}
+
+// The fight's sounds lowered under a cue (CUTS), as duckMusic lowers the music. A dip never ends
+// sooner than one already running, so a short chime can't cut a warning's dip short.
+export function duckCombat(secs, db = COMBAT_DUCK.db) {
+  if (!A.ctx || !A.combatBus || !(secs > 0) || !db) return;
+  const g = A.combatBus.gain, now = A.ctx.currentTime, low = Math.pow(10, db / 20);
+  const end = A.combatDuckEnd = Math.max(now + secs, A.combatDuckEnd);
+  g.cancelScheduledValues(now);
+  g.setValueAtTime(g.value, now);
+  g.linearRampToValueAtTime(low, now + COMBAT_DUCK.down);
+  g.setValueAtTime(low, Math.max(now + COMBAT_DUCK.down, end - COMBAT_DUCK.up));
+  g.linearRampToValueAtTime(1, end);
 }
 
 // The weather's bed (game/weather.js): rain, the recorded shower looping under the sound effects'
@@ -1108,12 +1236,30 @@ function handOff(t) {
   t.cur = 1 - t.cur;
 }
 
+// Out of sight (another tab, a minimised window): the run has paused (input.js away), so the sound
+// stops with it, and the music picks up on the way back at the bar where it stopped. A piece still
+// loading is left alone, since pausing it would fail its start and drop it; the suspended context
+// keeps it silent. A music preview is left to its own timer too. Only a hidden page: a window
+// merely unfocused (an alt-tab) keeps its music under the PAUSED panel.
+function hush() {
+  if (!A.ctx) return;
+  A.hushed = true;
+  for (const t of A.tracks.values()) {
+    if (!t.playing || t.pendingStart) continue;
+    for (const v of t.voices) v.el.pause();
+  }
+  if (A.ctx.state === 'running') A.ctx.suspend?.()?.catch?.(() => {});
+}
+
 // Back in sight (a phone's app switch, a tab shown again): the browser may have suspended the sound
-// or stopped a piece's player meanwhile. The context wakes, and each piece playing plays on, or
-// hands on if its player ran out.
+// or stopped a piece's player meanwhile, or hush() did. The context wakes, and each piece playing
+// plays on, or hands on if its player ran out.
 function wake() {
   if (!A.ctx || globalThis.document?.hidden) return;
-  if (A.ctx.state !== 'running' && A.ctx.state !== 'closed') A.ctx.resume().catch(() => {}); // suspended, or Safari's interrupted
+  // Suspended, or Safari's interrupted; and a suspend asked for by hush() may not have landed yet
+  // (the state still 'running'), so after a hush it resumes regardless.
+  if ((A.hushed || A.ctx.state !== 'running') && A.ctx.state !== 'closed') A.ctx.resume().catch(() => {});
+  A.hushed = false;
   for (const t of A.tracks.values()) {
     if (!t.playing) continue;
     const el = t.voices[t.cur].el;

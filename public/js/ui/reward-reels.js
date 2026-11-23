@@ -221,7 +221,12 @@ export class SpoilsReveal {
       if (!landed) return;
       if (i >= this.heard) {
         this.heard = i + 1;
-        sfx(item.rarity === 4 ? 'legendary' : item.rarity === 3 ? 'epic' : 'reveal', { pitch: 1.05 + i * 0.13 });
+        // Each reel rings its rarity: a note up the scale, the Enchanted ping the piece landed with
+        // in the run, or the Epic and Legendary slams (each on a page heard, audio.js LIMITS).
+        const r = item.rarity;
+        if (r >= 3) sfx(r === 4 ? 'legendary' : 'epic');
+        else if (r === 2) sfx('gear', { size: 2 });
+        else sfx('reveal', { pitch: 1.05 + i * 0.13 });
       }
       const name = wrapText(itemName(item), w - 8);
       const maxName = h < 82 ? 1 : 2;

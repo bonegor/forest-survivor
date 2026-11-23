@@ -4,11 +4,16 @@
 // and so is a combo's new tier (28 October 2026), synthesised, never ducking the music.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import '../tools/headless.mjs';
-import { soundNames, limited, DUCK, DUCKED } from '../public/js/engine/audio.js';
+import { soundNames, limited, DUCK, DUCKED, ducks, COMBAT, CUTS, COMBAT_DUCK, GEAR_CUT } from '../public/js/engine/audio.js';
 
 const STINGERS = ['levelup', 'chest', 'evolve', 'epic', 'legendary', 'bossslain', 'lordslain', 'record', 'milestone', 'revive', 'unlock'];
 const BEATS = ['rumble', 'lordsting', 'heartbeat', 'warnswarm', 'warnring', 'warnpack', 'warnstand'];
+// Sounds of their own where cues had borrowed the hero's (a Shaman's rally, the Gem Eater's gulp, a
+// champion's horn, the thief's coins, a boss's boon) and the level-up deal's (a card flipping up, the
+// lucky fourth), the 2026-11-22 pass.
+const OWN = ['rally', 'gulp', 'champion', 'thief', 'boon', 'flip', 'lucky'];
 
 test('each beat has a stinger of its own, and each is limited', () => {
   const names = soundNames();
@@ -25,11 +30,44 @@ test('each beat has a stinger of its own, and each is limited', () => {
   assert.ok(names.includes('combo') && limited('combo'), "a combo's new tier has its sting");
   // A step of the results' gold formula stamped in (the review's C11, 28 October 2026).
   assert.ok(names.includes('stamp') && limited('stamp'), "the results' gold has its stamp");
+  // A screen-wide kill is one rattle and one squelch a frame, as 'die' is (the 2026-11-22 pass).
+  for (const s of ['die', 'bones', 'goo']) assert.ok(names.includes(s) && limited(s), s);
+  for (const s of OWN) assert.ok(names.includes(s) && limited(s), s);
 });
 
 test('the music ducks about 8 dB for about 1.2 s under every T4 and T5 stinger', () => {
   assert.equal(DUCK.db, -8);
   assert.ok(DUCK.secs >= 1 && DUCK.secs <= 1.5);
   for (const s of ['evolve', 'epic', 'legendary', 'bossslain', 'revive', 'record', 'unlock']) assert.ok(DUCKED.has(s), s);
-  for (const s of ['levelup', 'chest', 'coin', 'milestone', 'find', 'treasure', 'chestland', 'coinland', 'combo', 'stamp', ...BEATS]) assert.ok(!DUCKED.has(s), `${s} is no jackpot`);
+  for (const s of ['levelup', 'chest', 'coin', 'milestone', 'find', 'treasure', 'chestland', 'coinland', 'combo', 'stamp', 'pick', ...BEATS, ...OWN]) assert.ok(!DUCKED.has(s), `${s} is no jackpot`);
+  // An Epic or Legendary piece of gear landing in a run ducks it too; an Enchanted one or less not.
+  assert.ok(ducks('gear', 3) && ducks('gear', 4));
+  assert.ok(!ducks('gear', 2) && !ducks('gear', 1) && !ducks('gear', 0));
+  assert.ok(ducks('epic') && !ducks('levelup'));
+});
+
+test('every sound a death plays is limited', () => {
+  const src = readFileSync(new URL('../public/js/game/game.js', import.meta.url), 'utf8');
+  const start = src.indexOf('\n  deathFx('), end = src.indexOf('\n  breakProp(', start);
+  assert.ok(start > 0 && end > start, 'Game.deathFx and Game.breakProp found');
+  const played = new Set([...src.slice(start, end).matchAll(/sfx\('(\w+)'/g)].map((m) => m[1]));
+  for (const s of ['die', 'bones', 'goo', 'bigdie']) assert.ok(played.has(s), `a death plays ${s}`);
+  for (const s of played) assert.ok(soundNames().includes(s) && limited(s), `${s} is a sound with its LIMITS`);
+});
+
+test("the fight's own sounds dip under the cues that tell the player something", () => {
+  const names = soundNames();
+  for (const s of [...COMBAT, ...Object.keys(CUTS)]) assert.ok(names.includes(s), `${s} is a sound`);
+  for (const s of COMBAT) assert.ok(!(s in CUTS), `${s} is the fight's, not a cue over it`);
+  // The jackpots duck the music and are loud over the fight already; the ultimate's mass kills are its payoff.
+  for (const s of [...DUCKED, 'ult']) assert.ok(!(s in CUTS), `${s} dips nothing`);
+  assert.equal(COMBAT_DUCK.db, -6);
+  for (const [s, secs] of Object.entries(CUTS)) assert.ok(secs >= 0.25 && secs <= 1.6, `${s} dips ${secs} s`);
+  for (const s of ['hit', 'crit', 'die', 'bones', 'explode']) assert.ok(COMBAT.has(s), `${s} is the fight's`);
+  for (const s of ['furyready', 'find', 'treasure', 'chestland', 'hurt', 'heartbeat', 'warnswarm', 'warnring', 'warnpack', 'warnstand']) assert.ok(s in CUTS, `${s} dips the fight`);
+  // Pips the player counts and tells he must hear stay out of both.
+  for (const s of ['gem', 'coin', 'enemyshot', 'charge', 'slam']) assert.ok(!COMBAT.has(s) && !(s in CUTS), `${s} neither dips nor is dipped`);
+  // Gear dips from Enchanted up, by its rarity (the sound's size).
+  assert.equal(GEAR_CUT.rarity, 2);
+  assert.ok(GEAR_CUT.secs >= 0.25 && GEAR_CUT.secs <= 1.6);
 });

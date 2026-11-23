@@ -55,7 +55,7 @@ async function player(t, options = {}) {
   const node = () => ({ connections: [], connect(target) { this.connections.push(target); }, disconnect() {} });
   let context;
   class Context {
-    constructor() { context = this; this.sampleRate = 10; this.state = 'running'; this.destination = node(); this.resumes = 0; this.gains = []; this.mediaSources = []; }
+    constructor() { context = this; this.sampleRate = 10; this.state = 'running'; this.destination = node(); this.resumes = 0; this.suspends = 0; this.gains = []; this.mediaSources = []; }
     get currentTime() { return ms / 1000; }
     createGain() { const gain = { ...node(), gain: new Param() }; this.gains.push(gain); return gain; }
     createDynamicsCompressor() {
@@ -64,6 +64,7 @@ async function player(t, options = {}) {
     createBuffer(channels, frames) { return { getChannelData: () => new Float32Array(frames) }; }
     createMediaElementSource(el) { const source = node(); this.mediaSources.push({ el, source }); return source; }
     resume() { this.resumes++; this.state = 'running'; return Promise.resolve(); }
+    suspend() { this.suspends++; this.state = 'suspended'; return Promise.resolve(); }
   }
   const media = [];
   class Media {
@@ -533,6 +534,65 @@ test('native ended and visibility recovery restart at zero safely, but never rev
   el.currentTime = el.duration; el.ended = true; el.paused = true;
   el.emit('ended'); wake();
   assert.equal(el.plays, 4, 'stopped music cannot restart from an ended or visibility callback');
+});
+
+// Out of sight the run pauses (input.js away), and since the 2026-11-22 pass the sound with it:
+// the music's players pause and the context is suspended; back in sight, the piece plays on from
+// the bar where it stopped.
+test('a hidden page goes quiet, and comes back where its music stopped', async (t) => {
+  const { api, context, doc, wake } = await player(t);
+  api.playMusic('legacy');
+  const track = api.musicState().tracks.get('legacy');
+  const [a, b] = track.voices.map((v) => v.el);
+  a.currentTime = 50;
+  doc.hidden = true; wake();
+  assert.equal(a.paused, true, 'the piece heard is paused');
+  assert.equal(b.paused, true);
+  assert.equal(context.suspends, 1);
+  assert.equal(context.state, 'suspended');
+  assert.equal(context.resumes, 0);
+  doc.hidden = false; wake();
+  assert.equal(context.resumes, 1);
+  assert.equal(a.paused, false);
+  assert.equal(a.plays, 2);
+  assert.equal(a.currentTime, 50, 'it plays on from where it stopped');
+  assert.equal(b.plays, 0, 'only the current player comes back');
+  assert.equal(track.playing, true);
+  // A browser that would not restart it from the tab being shown: the next key or click does.
+  a.paused = true;
+  api.initAudio();
+  assert.equal(a.plays, 3);
+  assert.equal(a.currentTime, 50);
+});
+
+test('a piece still loading when the page is hidden is left to start', async (t) => {
+  const { api, doc, wake, media } = await player(t, { manifest: combatManifest, deferTrack: 'steel-tread-v2' });
+  api.playMusic('forest');
+  api.setCombatMusic('steel-tread');
+  const heard = media[0], loading = media[1];
+  doc.hidden = true; wake();
+  assert.equal(heard.paused, true, 'the piece heard stops');
+  assert.equal(loading.pauses, 0, 'pausing a piece still loading would fail its start');
+  loading.begin(); await Promise.resolve();
+  doc.hidden = false; wake();
+  assert.equal(api.musicState().piece, 'combat-steel-tread');
+  assert.equal(api.musicState().tracks.get('combat-steel-tread').playing, true);
+  assert.equal(loading.paused, false);
+});
+
+test('a hide and a show at once still wake the sound', async (t) => {
+  const { api, context, doc, wake } = await player(t);
+  api.playMusic('results');
+  const el = api.musicState().tracks.get('results').voices[0].el;
+  // The suspend has not landed: the state still reads 'running' when the page is shown again.
+  context.suspend = function () { this.suspends++; return Promise.resolve(); };
+  doc.hidden = true; wake();
+  assert.equal(context.suspends, 1);
+  assert.equal(context.state, 'running');
+  doc.hidden = false; wake();
+  assert.equal(context.resumes, 1, 'resumed although the state still read running');
+  assert.equal(el.paused, false);
+  assert.equal(el.plays, 2);
 });
 
 test('legacy MP3s retain two players and their lead-in crossfade, while jingles still play once', async (t) => {
