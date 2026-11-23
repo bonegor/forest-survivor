@@ -145,6 +145,10 @@ test('back in the forest every weapon fights by itself again while the hero stay
   p.strikeBuf = .2;
   enterStartCrypt(g, p);
   assert.equal(p.strikeAt, null, 'entering a crypt clears earlier strike poses');
+  // Let go, he steps out what is left of his walk up the stairs (COAST_GAIT) and then stands:
+  // only a hero who has come to a stand is the stationary hero this is about.
+  for (let i = 0; i < 60 && p.walking; i++) step(g);
+  assert.ok(!p.walking, 'he has stepped out his walk in and stands');
   g.mainWeapon().cd = 0;
   assert.equal(g.strike(), true);
   g.leaveCrypt(false);
@@ -225,6 +229,60 @@ for (const [hero, what] of Object.entries(OWN)) {
     step(g, 60);
     assert.ok(!g.projectiles.some((pr) => pr.kind === 'axe'), 'the axe still waits outside');
     assert.ok(![...hits].some((id) => id !== w.id), `only the ${w.def.name} has struck (${[...hits]})`);
+  }, hero));
+}
+
+// A blow by hand that finds no foe in reach (Smite, Snaring Roots: they wait for one) is ready again
+// once its swing has played, not after the weapon's whole cooldown; one that lands costs the whole of it.
+const pillarsOrRoots = (g, kind) => g.effects.filter((e) => e instanceof kind && !e.dead);
+for (const [hero, kind] of [['paladin', Pillar], ['druid', Burrow]]) {
+  test(`${hero}: a strike with no foe in reach is ready again almost at once`, () => gameCase((g, p) => {
+    enterStartCrypt(g, p);
+    for (const e of g.enemies) e.dead = true;
+    step(g);
+    const w = g.mainWeapon(), spr = SPR[p.hero.sprite], clip = strikeClip(spr);
+    assert.ok(w.s.cd > 1, 'a cooldown worth refunding');
+    w.cd = 0;
+    press(g, 'KeyX');
+    for (let i = 0; i < 30 && w.handAt != null; i++) step(g);
+    assert.equal(pillarsOrRoots(g, kind).length, 0, 'nothing to strike, nothing made');
+    assert.ok(w.cd <= 0.45, `ready again once the swing has played (${w.cd.toFixed(2)} s left)`);
+    // Held, the next blow waits for this one's pose to end, so it is never cut off mid-swing.
+    assert.ok(g.clock - p.strikeAt + w.cd >= (spr.attack.length - clip.from) / spr.attackFps, 'the whole swing plays');
+    const foe = g.spawnEnemy('zombie', p.x - 40, p.y, { instant: true, hpMul: 1e6 });
+    foe.spd = 0;
+    for (let i = 0; i < 60 && w.cd > 0; i++) step(g);
+    press(g, 'KeyX');
+    for (let i = 0; i < 30 && w.handAt != null; i++) step(g);
+    assert.equal(pillarsOrRoots(g, kind)[0]?.target, foe, 'a foe in reach is struck');
+    assert.ok(w.cd > w.s.cd - 0.5, `and the blow costs the whole cooldown (${w.cd.toFixed(2)} of ${w.s.cd})`);
+  }, hero));
+}
+
+// In a crypt Smite drops no pillar on a foe the hero cannot see (one behind a wall), as no other
+// weapon struck by hand does; the Druid's roots tunnel to none either.
+for (const [hero, kind] of [['paladin', Pillar], ['druid', Burrow]]) {
+  test(`${hero}: in a crypt a foe behind a wall is not struck`, () => gameCase((g, p) => {
+    enterStartCrypt(g, p);
+    for (const e of g.enemies) e.dead = true;
+    step(g);
+    const w = g.mainWeapon();
+    const foe = g.spawnEnemy('zombie', p.x - 40, p.y, { instant: true, hpMul: 1e6 });
+    foe.spd = 0;
+    foe.dormant = true;
+    g.world.lineOfSight = (_x, _y, tx, ty) => tx !== foe.x || ty !== foe.y;
+    step(g);
+    const hp = foe.hp;
+    w.cd = 0;
+    press(g, 'KeyX');
+    for (let i = 0; i < 30; i++) step(g);
+    assert.equal(pillarsOrRoots(g, kind).length, 0, 'nothing is sent at a foe out of sight');
+    assert.equal(foe.hp, hp, 'and it is not hurt');
+    delete g.world.lineOfSight;
+    w.cd = 0;
+    press(g, 'KeyX');
+    for (let i = 0; i < 30 && w.handAt != null; i++) step(g);
+    assert.equal(pillarsOrRoots(g, kind)[0]?.target, foe, 'in sight, it is struck');
   }, hero));
 }
 

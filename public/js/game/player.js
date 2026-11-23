@@ -16,6 +16,8 @@ import { bossPatchAt } from './boss-mechanics.js';
 import { RECENT } from '../shared/history.js';
 
 export const BASE_SPEED = 70;
+// Let go, a hero steps on while his pace eases out and stands once it is under this (world px/s).
+export const COAST_GAIT = 12;
 export const BASE_MAGNET = 42;
 // The floor every cooldown multiplier has (derived), however many relics, Armory ranks and
 // Blessings of Haste press it down: past it a Blessing of Haste gives nothing (Game.blessingCapped).
@@ -476,9 +478,11 @@ export class Player {
   // and wall collisions. Rest has its own clock so it cannot scramble the next
   // footfall. The selection stage uses this same clock with simulated travel.
   advanceAnimation(dt, distance) {
-    // Releasing input plants the feet; below one world pixel per second a
-    // pressed direction has not yet produced meaningful travel either.
-    this.walking = this.moving && dt > 0 && distance > dt;
+    // Steered, he walks once a step covers ground (over 1 world px/s). Let go,
+    // he steps out his coast while his pace is over COAST_GAIT, then stands, so
+    // a stop reads as a step or two and a settle, not a glide in the standing
+    // pose. Only the picture: dust, step sounds and crypt strikes also ask moving.
+    this.walking = dt > 0 && distance > (this.moving ? 1 : COAST_GAIT) * dt;
     if (this.walking) this.anim += 7 * distance / BASE_SPEED;
     else this.idleAnim += dt * 1.6;
   }
@@ -595,7 +599,8 @@ export class Player {
         this.sprayT = 0.06;
         g.particles.emit(this.x + rand(-3, 3), this.y, 0, -this.vx * 0.2 + rand(-10, 10), -this.vy * 0.2 + rand(-5, 5), rand(10, 20), 0.35, 1, rand(1) < 0.5 ? PC.w : PC.c, P.FADE | P.GROUND, 3, 60);
       }
-    } else if (this.walking && !floating) {
+    } else if (this.walking && this.moving && !floating) {
+      // Steered steps only: the coast after a release throws no dust and rolls no dice (seeded runs).
       // Wading in quicksand: the wet sand he churns thrown up about his shins, as often however slowly
       // he goes (29 October 2026). Never out of it, so the Darkwood's dice fall as they did.
       if (this.wade > 0.5 && (this.sprayT -= dt) <= 0) {

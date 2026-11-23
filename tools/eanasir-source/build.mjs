@@ -12,7 +12,9 @@ const palette=[0],colors=new Map([[0,0]]),pack=({w,h,d})=>{let x0=w,y0=h,x1=-1,y
 const packed=frames.map(pack);
 const fallLayers=Object.fromEntries(['farFoot','nearFoot','skirt','bust','copper','whip'].map(layer=>[layer,pack(nativeFrame({layer}))]));
 const soulWalk=Array.from({length:16},(_,i)=>pack(nativeFrame({unarmed:true,moving:true,phase:i/16})));
-const data={w:W,h:H,hires:1,anchorY:56,below:7,body:[25,44],idle,walk,attack,attackWalk,motionRate:2,idleRate:16/1.875/1.6,idleFps:16/1.875,walkFps:19.6,attackFps:18,attackRelease:2,manualDelay:2/18,selfBob:true,outline:false,
+// Walk cadence: motionRate 4 (walkFps 39.2) steps him as often as the grounded heroes (about 1.8 px
+// a pose, 29 px a cycle). The first 8-pose sprite's cadence (motionRate 2) let his feet skate 57 px a cycle.
+const data={w:W,h:H,hires:1,anchorY:56,below:7,body:[25,44],idle,walk,attack,attackWalk,motionRate:4,idleRate:16/1.875/1.6,idleFps:16/1.875,walkFps:39.2,attackFps:18,attackRelease:2,manualDelay:2/18,selfBob:true,outline:false,
  sourceRevision:'native-stone-worshiper-2026-11-15',source:'tools/eanasir-source/native-model.mjs',reference:'tools/eanasir-source/reference/standing-male-worshiper.jpg',sourceModel:'tools/eanasir-source/model.png',sourceSha256:createHash('sha256').update(readFileSync('tools/eanasir-source/model.png')).digest('hex'),rigSource:'tools/eanasir-source/native-model.mjs',attackGrips:ATTACK_GRIPS,palette,indexBytes:1,frames:packed,fallLayers,soulWalk};
 const output=process.env.EANASIR_OUT||'public/assets/heroes-authored',diagnostics=process.env.EANASIR_DIAGNOSTICS||'output/eanasir-statue/candidate';mkdirSync(output,{recursive:true});mkdirSync(diagnostics,{recursive:true});
 writeFileSync(output+'/eanasir.js','// Rebuild: node tools/eanasir-source/build.mjs\nexport default '+JSON.stringify(data)+';\n');
