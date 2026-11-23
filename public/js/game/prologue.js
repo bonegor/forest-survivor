@@ -9,7 +9,7 @@ import { layoutChunk, CHUNK } from './darkwood.js';
 import { BASE_SPEED } from './player.js';
 import { HEROES } from '../data/heroes.js';
 import { defaultProfile, metaBonuses } from '../shared/profile.js';
-import { clamp, damp, hash2 } from '../engine/util.js';
+import { clamp, damp, hash2, TAU } from '../engine/util.js';
 import { playMusic } from '../engine/audio.js';
 
 export const ROAD = {
@@ -20,7 +20,22 @@ export const ROAD = {
   guideAfter: 8,
   encounters: [[200, 2], [650, 2], [1150, 3], [1675, 3], [2210, 3], [2750, 3]],
   bends: [[0, 0], [0.14, 0], [0.27, -90], [0.42, -90], [0.58, 95], [0.75, 95], [0.9, 0], [1, 0]],
+  // The caravan's pay for the escort, once: it joins the first night's gold (ui/prologue.js
+  // finish), so even a quick first fall affords an Armory rank (80 at Normal's 0.75 banks 60; the
+  // cheapest first ranks cost 50-65). A replay of the road pays nothing.
+  pay: 80,
 };
+
+// The last stand at the road's end (FH-8 of the 22 November 2026 review): rats come up out of the
+// sand round the camp, his fury stands full (its chime, the pink rings round him: the road's screen
+// has no orb), and one press shows the Whirlwind, the ultimate the first night still keeps locked. ring: the first ring's rats, r px off (squash: its height's share,
+// about two seconds' walk for them); waves: rings more while the spin lasts, `wave` rats at waveR,
+// the first `first` s into it and then `every` s apart, each about a second's walk from its blade,
+// so its 3.5 s have something to cut to the end (measured: the kills run on to 0.5 s before it
+// stops, pressed at once or late); wait: never pressed, the road ends this long after; after: the
+// coins' flight in once it is over; coin: what a rat of the stand is worth (a road rat's 3), so
+// the whole stand pays at most 52.
+export const STAND = { ring: 24, r: 104, squash: 0.8, waves: 2, wave: 14, waveR: 90, every: 1, first: 0.2, wait: 10, after: 1.4, coin: 1 };
 
 // A few soft turns, always heading east. The camps keep a straight approach.
 export function roadY(x) {
@@ -135,6 +150,7 @@ export class Prologue extends Game {
     this.guideIdle = 0;
     this.guideAlpha = 0;
     this.reached = false;
+    this.stand = null; // the last stand at the road's end (beginStand), once he is there
     this.spawner = { update: () => this.spawnRoad() };
     this.snapCam();
     playMusic('title');
@@ -170,19 +186,83 @@ export class Prologue extends Game {
     const killed = !e.dead && !this.player.dead;
     super.killEnemy(e, options);
     if (!killed || !e.dead) return;
-    this.addPickup('coin', e.x, e.y, 3);
-    if (this.kills % 3 === 0 || this.player.hp < this.player.maxHp * 0.7) this.addPickup('potion', e.x + 8, e.y, 1);
+    this.addPickup('coin', e.x, e.y, this.stand ? STAND.coin : 3);
+    // In the stand a potion only when he needs one: fifty kills at a third each littered the camp.
+    const low = this.player.hp < this.player.maxHp * 0.7;
+    if (this.stand ? low : this.kills % 3 === 0 || low) this.addPickup('potion', e.x + 8, e.y, 1);
   }
 
   update(dt) {
     const wasPlaying = this.state === 'play', x = this.player.x;
     super.update(dt);
     if (!wasPlaying || this.state !== 'play' || this.reached) return;
+    if (this.stand) {
+      this.updateStand(dt);
+      return;
+    }
     const p = this.player;
     const headingRight = p.x - x > dt * 4 && Math.abs(p.y - roadY(p.x)) < 70 && p.x < ROAD.length;
     this.guideIdle = headingRight ? 0 : this.guideIdle + dt;
     this.guideAlpha = damp(this.guideAlpha, this.guideIdle >= ROAD.guideAfter ? 1 : 0, 2, dt);
-    if (p.x >= ROAD.length && Math.abs(p.y - roadY(ROAD.length)) <= 42) this.reached = true;
+    if (p.x >= ROAD.length && Math.abs(p.y - roadY(ROAD.length)) <= 42) this.beginStand();
+  }
+
+  // A ring of n road rats round the hero, r px off (squashed in height as the view is), turned by
+  // `turn` of a place so the rings after the first come up between the last one's.
+  ringOfRats(n, r, turn = 0) {
+    const p = this.player;
+    for (let i = 0; i < n; i++) {
+      const a = ((i + turn) / n) * TAU;
+      // Not instant: each fades up out of the sand over the usual quarter second (Enemy spawnT).
+      const e = this.spawnEnemy('rat', p.x + Math.cos(a) * r, p.y + Math.sin(a) * r * STAND.squash, { spdMul: 0.55, dmgMul: 0.15 });
+      if (!e) continue;
+      e.hp = e.maxHp = 8;
+      e.xp = 0;
+    }
+  }
+
+  // At the road's end: the ring comes up, his ultimate opens for this once, and his fury fills
+  // (Player.addFury rings its chime, Game.furyFilled its rings). The screen shows the key to press
+  // (ui/prologue.js drawHud).
+  beginStand() {
+    const p = this.player;
+    this.stand = { t: 0, pressed: false, waves: 0, next: STAND.first, over: -1, slain: 0 };
+    this.guideIdle = 0;
+    this.ringOfRats(STAND.ring, STAND.r);
+    p.ultLocked = false;
+    p.addFury(100);
+    this.shake(0.25);
+  }
+
+  updateStand(dt) {
+    const s = this.stand, p = this.player;
+    s.t += dt;
+    this.guideAlpha = damp(this.guideAlpha, 0, 2, dt);
+    const ulting = !!this.ultLaunch || !!p.ult;
+    if (ulting) s.pressed = true;
+    if (this.ultRun) s.slain = this.ultRun.kills;
+    // The spin under way: more rats come up round it, between the last ring's.
+    if (s.pressed && p.ult && s.waves < STAND.waves && (s.next -= dt) <= 0) {
+      s.waves++;
+      s.next = STAND.every;
+      this.ringOfRats(STAND.wave, STAND.waveR, s.waves * 0.5);
+    }
+    if (s.pressed && !ulting && !this.ultRun) {
+      // Over (its receipt taken, Game.ultReceipt): every coin on the sand flies to him, the pull a
+      // magnet's (Pickup.update), a straggler's the sword cuts down meanwhile too, and the road
+      // ends as they land.
+      if (s.over < 0) s.over = 0;
+      for (const q of this.pickups) if (q.kind === 'coin' && !q.pulled) { q.pulled = true; q.speed = -60; }
+      if ((s.over += dt) >= STAND.after) this.endStand();
+    } else if (!s.pressed && s.t >= STAND.wait) this.endStand();
+  }
+
+  // The stand over, pressed or not: the orb locked again, as the first night will have it.
+  endStand() {
+    const p = this.player;
+    p.ultLocked = true;
+    p.fury = 0;
+    this.reached = true;
   }
 
   guideTarget() {

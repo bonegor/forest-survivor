@@ -1,9 +1,10 @@
-import { Prologue } from '../game/prologue.js';
-import { input } from '../engine/input.js';
+import { Prologue, ROAD } from '../game/prologue.js';
+import { input, padKey } from '../engine/input.js';
 import { view } from '../engine/view.js';
 import { saveSettings } from '../engine/storage.js';
 import { clamp } from '../engine/util.js';
 import { FIRST_MAP } from '../data/maps.js';
+import { PROGRESS } from '../shared/progress.js';
 import { button, panel, dim, drawText, wrapText, textWidth, textCanvas } from './ui.js';
 import { flank } from './skin.js';
 import { MusicMenu } from './music-menu.js';
@@ -20,11 +21,19 @@ export class PrologueScreen {
     this.musicMenu = null;
     this.arrival = null;
     this.finished = false;
+    this.ultRect = null; // the stand's key panel, a tap or a click on it the press (drawStand)
+    // What the stand's panel says as last drawn, made anew only when it changes (drawStand).
+    this.keyFor = null;
+    this.slainN = this.tallyN = -1;
     app.ui.lock(0.4);
     app.ui.noSpace = true;
     input.releaseTouches();
     input.joystickEnabled = true;
     input.touchRegions = (x, y) => {
+      // The ultimate's press as the night's orb gives it (Player.update reads 'ult'): Space still
+      // can't reach SKIP INTRO (ui.noSpace), and 'skip' has no key of its own.
+      const r = this.ultRect;
+      if (r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return 'ult';
       if (x > view.W - 78 && y < 28) return 'skip';
       if (x > view.W - 32 && y > view.H - 28) return 'pause';
       return null;
@@ -52,12 +61,15 @@ export class PrologueScreen {
     // screen's until another map is picked: saved with the intro done, in the one write.
     app.settings.prologueDone = true;
     app.settings.map = FIRST_MAP;
-    // One who walked the whole road knows how to move: the first night's banners go to the rest.
-    if (this.game.reached) app.settings.hints = { ...app.settings.hints, move: 1 };
+    // One who walked the whole road knows how to move (at its end, the stand there skipped or not):
+    // the first night's banners go to the rest.
+    if (this.game.reached || this.game.stand) app.settings.hints = { ...app.settings.hints, move: 1 };
     saveSettings(app.settings);
     app.choice = { hero: 'knight', mode: 's15', diff: 'easy', nightmare: false, map: FIRST_MAP };
-    // These coins join the first night and are banked with its ordinary end-of-run save.
-    app.go('game', { prologueGold: this.game.gold });
+    // These coins join the first night, and with them the caravan's pay for the escort (ROAD.pay,
+    // however the road ended: walked, skipped or left from its pause), all banked with the night's
+    // ordinary end-of-run save, so even a quick first fall buys an Armory rank.
+    app.go('game', { prologueGold: this.game.gold + ROAD.pay });
   }
 
   frame(dt) {
@@ -72,16 +84,22 @@ export class PrologueScreen {
       ui.lock(0.2);
     }
     input.joystickEnabled = !this.paused && this.arrival === null && g.state !== 'over';
+    // A click on the stand's key panel looses the ultimate too, as a tap on it does (touchRegions).
+    const r = this.ultRect, m = input.mouse;
+    if (r && m.clicked && m.x >= r.x && m.x < r.x + r.w && m.y >= r.y && m.y < r.y + r.h) input.virtual.add('ult');
     if (!app.devHold && !this.paused && this.arrival === null) g.update(dt);
     if (g.reached && this.arrival === null) {
       this.arrival = 0;
       g.state = 'paused';
       input.releaseTouches();
+      this.ultRect = null; // no key panel under the card (its RETURN TO CAMP took no tap there)
     }
+    // The card holds longer when it names the ultimate's goal too (a Whirlwind shown at the stand).
+    const goal = !this.replay && !!g.stand?.pressed;
     if (this.arrival !== null) {
       this.arrival += dt;
       g.fade = clamp(this.arrival / 1.2, 0, 1);
-      if (!this.replay && this.arrival >= 4) { this.finish(); return; }
+      if (!this.replay && this.arrival >= (goal ? 5.5 : 4)) { this.finish(); return; }
     }
     g.draw(view.ctx);
     const ctx = view.uctx, W = view.W, H = view.H;
@@ -94,15 +112,32 @@ export class PrologueScreen {
       ctx.fillStyle = `rgba(13,11,20,${g.fade})`;
       ctx.fillRect(0, 0, W, H);
       ctx.globalAlpha = g.fade;
+      // Its words in blocks 5 pixels apart: the story; then, on the way to the first night, the
+      // gems' lesson, the caravan's pay (ROAD.pay) and, if the stand's Whirlwind was shown, when it
+      // is his to keep (the next run after one of PROGRESS.ultTime). Title and words centred
+      // together on the screen once they run longer than the title is tall.
+      const wrap = Math.min(290, W - 32), blocks = (this.cardBlocks ??= []);
+      blocks.length = 0;
+      blocks.push([wrapText('By midday, Aldric reached the Sunscorch. Something stirred beneath the sand.', wrap), '#ead4aa']);
+      if (!this.replay) {
+        blocks.push([wrapText('In the Sunscorch, gather soul gems to choose an upgrade.', wrap), '#8fb8ff']);
+        blocks.push([wrapText(`The caravan pays you ${ROAD.pay} gold.`, wrap), '#fee761']);
+        // As the hero screen says it (hero-selection.js: 'Survive 02:00 with this hero to use
+        // Whirlwind next run'), the time as prose writes it, on one line at 320 wide: it opens for
+        // the run after one that lasts it, never during it.
+        const t = PROGRESS.ultTime, at = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+        if (goal) blocks.push([wrapText(`Survive ${at} to use the ${g.player.hero.ultName} from your next run.`, wrap), '#f6757a']);
+      }
+      const textH = blocks.reduce((n, [ls]) => n + ls.length * 11, 0) + (blocks.length - 1) * 5;
       const title = textCanvas('The Sunscorch', ['#fff6c2', '#fee761', '#feae34', '#f77622'], '#181425', '#0d0b14', 'heading');
-      const hw = title.width / 2, ty = Math.round(H / 2 - 8 - title.height);
+      const top = Math.round(H / 2 - Math.max(0, (textH - 8 - title.height) / 2));
+      const hw = title.width / 2, ty = top - 8 - title.height;
       ctx.drawImage(title, Math.round(W / 2 - hw), ty);
       flank(ctx, W / 2 - hw - 4, W / 2 + hw + 4, ty + 9, Math.min(48, W / 2 - hw - 10));
-      const lines = wrapText('By midday, Aldric reached the Sunscorch. Something stirred beneath the sand.', Math.min(290, W - 32));
-      lines.forEach((s, i) => drawText(ctx, s, W / 2, H / 2 + i * 11, { align: 'center', color: '#ead4aa' }));
-      if (!this.replay) {
-        const lesson = wrapText('In the Sunscorch, gather soul gems to choose an upgrade.', Math.min(290, W - 32));
-        lesson.forEach((s, i) => drawText(ctx, s, W / 2, H / 2 + (lines.length + i) * 11 + 5, { align: 'center', color: '#8fb8ff' }));
+      let y = top;
+      for (const [ls, color] of blocks) {
+        for (const s of ls) { drawText(ctx, s, W / 2, y, { align: 'center', color }); y += 11; }
+        y += 5;
       }
       ctx.globalAlpha = 1;
       if (this.replay) {
@@ -112,7 +147,11 @@ export class PrologueScreen {
       }
       return;
     }
+    // The stand's Whirlwind launched as the night's is (Hud: the dimming round him under the band,
+    // the cut-in over it all); neither draws anything without a launch.
+    g.hud.drawUltDim(ctx, W, H);
     this.drawHud(ctx, W, H, dt);
+    g.hud.drawUltBand(ctx, W, H);
     if (this.paused || g.state === 'over') this.drawPause(ctx, W, H, dt);
   }
 
@@ -174,6 +213,58 @@ export class PrologueScreen {
       drawText(ctx, 'Follow the path', W / 2, H - 44, { align: 'center', color: '#fff0b0' });
       ctx.globalAlpha = 1;
     }
+    this.ultRect = null;
+    if (g.stand && !this.paused && g.state === 'play') this.drawStand(ctx, W, H);
+  }
+
+  // The last stand at the road's end (game/prologue.js STAND), over the bottom of the screen: the
+  // key that looses the ultimate in a framed panel as the walking hint's, blinking as the night's
+  // orb does when full (hud.js drawOrbs), a tap on it the press (touchRegions); once pressed, its
+  // kills counting there as beside the night's orb, then its tally.
+  drawStand(ctx, W, H) {
+    const g = this.game, s = g.stand, foot = H - 34;
+    if (!s.pressed) {
+      const device = input.device;
+      if (this.keyFor !== device || this.keyPs !== input.pad.ps) {
+        this.keyFor = device;
+        this.keyPs = input.pad.ps;
+        this.keyText = device === 'pad' ? `Press ${padKey('X')}` : device === 'touch' ? 'Tap here' : 'Press SPACE';
+        this.ultText = g.player.hero.ultName.toUpperCase();
+      }
+      const bw = Math.max(textWidth(this.keyText), textWidth(this.ultText)) + 20, bh = 31;
+      const bx = Math.round(W / 2 - bw / 2), by = foot - bh;
+      panel(ctx, bx, by, bw, bh, { fill: 'rgba(21,19,31,0.88)', rivets: false });
+      const blink = Math.floor(g.time * 3) % 2 === 0;
+      drawText(ctx, this.keyText, W / 2, by + 6, { align: 'center', color: blink ? '#ffffff' : '#fee761' });
+      drawText(ctx, this.ultText, W / 2, by + 17, { align: 'center', color: '#f6757a' });
+      // Its tap target 10 pixels round it, short of the II button's corner.
+      const r = (this.ultAt ??= { x: 0, y: 0, w: 0, h: 0 });
+      r.x = bx - 10;
+      r.y = by - 10;
+      r.w = Math.min(bw + 20, W - 36 - r.x);
+      r.h = bh + 20;
+      this.ultRect = r;
+      return;
+    }
+    if (s.over < 0) {
+      const run = g.ultRun;
+      if (!run || run.kills <= 0) return;
+      if (this.slainN !== run.kills) {
+        this.slainN = run.kills;
+        this.slainImg = textCanvas(`×${run.kills}`, ['#ffffff', '#f6757a', '#be4a2f'], '#181425', null, 'bold');
+      }
+      const c = this.slainImg;
+      ctx.drawImage(c, Math.round(W / 2 - c.width), foot - c.height * 2, c.width * 2, c.height * 2);
+      return;
+    }
+    // Its tally where the count was, lettered as the night's receipt banner is (Hud.layoutBanners):
+    // twice its size where that fits.
+    if (this.tallyN !== s.slain) {
+      this.tallyN = s.slain;
+      this.tallyImg = textCanvas(`${g.player.hero.ultName.toUpperCase()} · ${s.slain} slain`, ['#ffffff', '#f6757a', '#f6757a'], '#181425');
+    }
+    const c = this.tallyImg, k = c.width * 2 <= W - 16 ? 2 : 1;
+    ctx.drawImage(c, Math.round(W / 2 - (c.width * k) / 2), foot - c.height * k, c.width * k, c.height * k);
   }
 
   drawPause(ctx, W, H, dt) {
