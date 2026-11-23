@@ -1,7 +1,7 @@
 // Things to pick up: soul gems (XP), gold, potions, scrolls, relics, chests, gear.
 
 import { SPR, buildSprite } from '../engine/sprites.js';
-import { RARITIES } from '../shared/items.js';
+import { RARITIES, itemIcon } from '../shared/items.js';
 import { sfx } from '../engine/audio.js';
 import { rand } from '../engine/util.js';
 import { shadowSprite, glow, glint, beamSprite } from './fxsprites.js';
@@ -154,7 +154,8 @@ export class Pickup {
       this.twinkle = PC[tier[4]];
     } else if (this.kind === 'item') {
       const it = this.opts.item;
-      this.sprite = this.art = SPR['g_' + it.slot];
+      // A ranged hero's weapon lies as a bow, as its reward reels show it (itemIcon).
+      this.sprite = this.art = SPR[itemIcon(it)] ?? SPR['g_' + it.slot];
       this.glowColor = RARITIES[it.rarity].color;
       this.lightKey = GEAR_LIGHT[it.rarity];
     } else if (this.kind === 'chest') {

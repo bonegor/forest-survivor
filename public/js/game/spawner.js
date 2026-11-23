@@ -505,7 +505,7 @@ export class Spawner {
       e.xp *= 8;
       if (!quiet) {
         g.banner(name, '', mod.color, 2.2);
-        sfx('charge');
+        sfx('champion'); // its own horn call (audio.js), not a charger's dash
       }
     }
     return e;
@@ -553,7 +553,7 @@ export class Spawner {
       // One with a chest says so (Enemy.init rolls it as it comes; the 27 October 2026 review, C10),
       // for the default 2.4 s as its escape's line has (Game.escape), so the longer line can be read.
       g.banner('A Gilded Thief!', e.chest ? 'It carries a chest! Catch it before it escapes' : 'Catch it before it escapes!', '#feae34', e.chest ? 2.4 : 2);
-      sfx('coin');
+      sfx('thief'); // a run of coins up to a bell (audio.js), not the one coin of every pickup
     }
   }
 

@@ -17,15 +17,36 @@ import { discSprite } from './fxsprites.js';
 import { PC, P } from './particles.js';
 import { rand } from '../engine/util.js';
 
-export const GAS = { r: 34, dur: 4, dmg: 4, tick: 0.5, grow: 0.3 };
+export const GAS = { r: 34, dur: 4, dmg: 4, tick: 0.5, grow: 0.3, arm: 0.5 };
+
+// A foe the player can see, or nearly (the camera and 40 px about it, as gusts.js inView): only then
+// is a Shaman's rally or a Gem Eater's gulp heard, so the ones off the screen don't fill the night.
+const heard = (g, e) => {
+  const c = g.cam;
+  return !!c && e.x > c.x - 40 && e.x < c.x + c.W + 40 && e.y > c.y - 40 && e.y < c.y + c.H + 40;
+};
+const panOf = (g, e) => Math.max(-1, Math.min(1, (e.x - g.player.x) / 200));
+// What the two AIs return: a heading and a share of the monster's own speed. The one triple is
+// reused by the next call, so Enemy.update reads it at once and never keeps it (as enemies.js AIM).
+const AIM = [0, 0, 0];
+function aim(d, k) {
+  AIM[0] = d[0];
+  AIM[1] = d[1];
+  AIM[2] = k;
+  return AIM;
+}
 
 // ------------------------------------------------------------------ bloater --
 
+const GAS_COLORS = ['#9ee562', '#63c74d', '#3e8948'];
+
 // A Bloater's gas where it burst (Game.killEnemy): grows over GAS.grow s, lies GAS.dur s; the hero in
-// it is bitten every GAS.tick s (GAS.dmg as the night's monsters' blows grow). No monster minds it.
+// it is bitten every GAS.tick s (GAS.dmg as the night's monsters' blows grow), the first time only
+// once it has swelled GAS.arm s (drawn paler till then), so a kill in sword reach can be stepped out
+// of before it bites. No monster minds it.
 export class Gas {
   constructor(g, x, y) {
-    Object.assign(this, { g, x, y, t: 0, hitT: 0 });
+    Object.assign(this, { g, x, y, t: 0, hitT: GAS.arm });
   }
 
   update(dt) {
@@ -43,8 +64,8 @@ export class Gas {
 
   drawGround(ctx, cam) {
     const S = cam.S, r = GAS.r * Math.min(1, this.t / GAS.grow), k = Math.min(1, (GAS.dur - this.t) / 0.8);
-    const img = discSprite(Math.max(2, r), ['#9ee562', '#63c74d', '#3e8948'], 0.6);
-    ctx.globalAlpha = 0.38 * k;
+    const img = discSprite(Math.max(2, r), GAS_COLORS, 0.6);
+    ctx.globalAlpha = (this.t < GAS.arm ? 0.19 : 0.38) * k;
     ctx.drawImage(img, (this.x - cam.x) * S - (img.width * S) / 2, (this.y - cam.y) * S - (img.height * S * 0.8) / 2, img.width * S, img.height * S * 0.8);
     ctx.globalAlpha = 1;
   }
@@ -80,36 +101,41 @@ export function shamanAI(e, dt) {
       f.hp = Math.min(f.maxHp, f.hp + f.maxHp * R.heal);
     }
     g.effects.push(new Ring(g, e.x, e.y, 6, R.r, 0.5, '#9ee562', false, 2));
-    sfx('heal', { pan: Math.max(-1, Math.min(1, (e.x - g.player.x) / 200)) });
+    // Its own grunts (audio.js rally), not the hero's heal chime, and only from one he can see.
+    if (heard(g, e)) sfx('rally', { pan: panOf(g, e) });
   }
-  const d = g.world.steer(e, g.player);
-  return [d[0], d[1], 1];
+  return aim(g.world.steer(e, g.player), 1);
 }
 
 // ---------------------------------------------------------------- gem eater --
 
 // A Gem Eater: at the nearest soul gem within eats.r if there is one, a little quicker (eats.pace),
-// eating it on reaching it; else at the hero.
+// eating it on reaching it; else at the hero. It looks over every pickup each frame, so a gem as far
+// as the nearest one so far on either axis alone is passed over before its distance is taken (that
+// can't be nearer: the same gem is chosen, in the same order).
 const TO = { x: 0, y: 0 };
 export function gemEaterAI(e, dt) {
-  const g = e.g, E = e.def.eats;
+  const g = e.g, E = e.def.eats, list = g.pickups, ex = e.x, ey = e.y;
   let best = null, bd = E.r;
-  for (const pk of g.pickups) {
+  for (let i = 0; i < list.length; i++) {
+    const pk = list[i];
     if (pk.dead || pk.kind !== 'gem' || pk.pulled) continue;
-    const d = Math.hypot(pk.x - e.x, pk.y - e.y);
-    if (d < bd) [best, bd] = [pk, d];
+    const dx = pk.x - ex, dy = pk.y - ey;
+    if (dx >= bd || -dx >= bd || dy >= bd || -dy >= bd) continue;
+    const d = Math.hypot(dx, dy);
+    if (d < bd) {
+      best = pk;
+      bd = d;
+    }
   }
   if (best && bd < e.r + 4) {
     best.dead = true;
     e.ate += best.value;
-    sfx('gem', { pitch: 0.6 });
+    // Its own gulp (audio.js), not the hero's gem ding, and only from one he can see.
+    if (heard(g, e)) sfx('gulp', { pan: panOf(g, e) });
   }
-  if (!best) {
-    const d = g.world.steer(e, g.player);
-    return [d[0], d[1], 1];
-  }
+  if (!best) return aim(g.world.steer(e, g.player), 1);
   TO.x = best.x;
   TO.y = best.y;
-  const d = g.world.steer(e, TO);
-  return [d[0], d[1], E.pace];
+  return aim(g.world.steer(e, TO), E.pace);
 }
