@@ -5,7 +5,7 @@ import { recordHeroAttack } from '../../game/hero-animation.js';
 import { reachesFeet, reachesBody } from '../../game/hitbox.js';
 import { PC, P } from '../../game/particles.js';
 
-const REACH = 33, HEIGHT = 8, CUT_TIME = 0.17, ARC = 0.94, MAX_CUTS = 6;
+const REACH = 33, HEIGHT = 8, CUT_TIME = 0.17, ARC = 0.94, MAX_CUTS = 6, MAX_WIDTH = 18;
 const GUARD_RECOVERY = 0.72, GUARD_DURATION_CAP = 0.34, CHARGE_TIME = 1.9;
 const STEEL = ['#333951', '#506c8a', '#95b4cb', '#d9ecff'];
 const GOLD = ['#5e4350', '#b28042', '#ffc665', '#fff4ca'];
@@ -16,7 +16,7 @@ const cutReach = (w) => Math.min(72, REACH * w.s.area);
 function targets(w, angle, props = false) {
   const { g } = w, p = g.player;
   const dx = Math.cos(angle), dy = Math.sin(angle);
-  const reach = cutReach(w), width = Math.min(14, 7 * w.s.area);
+  const reach = cutReach(w), width = Math.min(MAX_WIDTH, w.s.width * w.s.area);
   const x = p.x + dx * reach, y = p.y + dy * reach;
   const found = [];
   for (const e of g.grid.foes(p.x, p.y, reach + width)) {
@@ -30,6 +30,14 @@ function targets(w, angle, props = false) {
   }
   found.sort((a, b) => a.distance - b.distance);
   return found;
+}
+
+// Where the cut goes (the hero himself never turns to it, rule 4): the nearest foe in reach on the
+// side he faces, else the nearest on either side, so the pack that follows a walking hero is cut.
+function aimFoe(w) {
+  const { g } = w, p = g.player, reach = cutReach(w) + 6;
+  return g.nearestEnemy(p.x, p.y, reach, e => (e.x - p.x) * p.face >= 0 && g.world.lineOfSight(p.x, p.y, e.x, e.y)) ||
+    g.nearestEnemy(p.x, p.y, reach, e => g.world.lineOfSight(p.x, p.y, e.x, e.y));
 }
 
 function ward(w, state) {
@@ -110,15 +118,13 @@ class ShieldwardStroke {
 
 export default {
   reach: 48,
-  previewTarget(w) {
-    return targets(w, ahead(w.g.player))[0]?.e ?? null;
-  },
+  previewTarget: aimFoe,
   tick(w) {
     if (w.shieldward) ward(w, stateFor(w));
   },
   fire(w) {
     const { g, s } = w, p = g.player, state = stateFor(w);
-    const first = w.hand ? null : targets(w, ahead(p))[0]?.e;
+    const first = w.hand ? null : aimFoe(w);
     const angle = w.hand ? p.strikeAng : first ? Math.atan2(first.y - p.y, first.x - p.x) : ahead(p);
     const dx = Math.cos(angle), dy = Math.sin(angle);
     const charged = state.chargeUntil > g.clock;
@@ -140,9 +146,9 @@ export default {
     let left = Math.min(MAX_CUTS, s.amount + 1);
     for (const { e } of targets(w, angle, true)) {
       if (!e.prop && !left) continue;
-      if (!e.prop) left--;
       const kb = e.boss || e.elite || e.lord ? 0 : s.kb;
       g.hitEnemy(e, damage, { w, kb, kx: dx, ky: dy });
+      if (!e.prop && !e.dead) left--; // a foe the cut kills does not use up the budget
     }
   },
 };

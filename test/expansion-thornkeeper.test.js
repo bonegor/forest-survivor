@@ -66,7 +66,8 @@ test('overlapping spokes cannot multiply lord damage, and evolution raises bound
   assert.equal(p.heroAttack.ang, Math.PI);
   for (let i = 0; i < 24; i++) cast.update(1 / 60);
   assert.equal(cast.hit.size, 1);
-  assert.ok(lord.maxHp - lord.hp >= 68 && lord.maxHp - lord.hp <= 86);
+  const thorn = blueprint.weapon.base.dmg; // one thorn's blow, however many spokes cross the lord
+  assert.ok(lord.maxHp - lord.hp >= thorn * 0.88 && lord.maxHp - lord.hp <= thorn * 1.12);
   assert.equal(lord.kx, 0);
   assert.equal(lord.stunT, 0);
   for (let rank = 1; rank < 8; rank++) w.levelUp();

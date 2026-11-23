@@ -5,7 +5,9 @@ import { PC } from '../../game/particles.js';
 import { nearbyWeaponProp } from '../../game/weapon-targets.js';
 
 const REACH = 216;
-const SPLINTER_DMG = 0.48;
+// A splinter's share of the bolt's damage: enough that one fells a foe of the opening horde and
+// flies on (carry), so the splinters thin a crowd while the bolt's own blow stays single.
+const SPLINTER_DMG = 0.7;
 const FAN_STEP = Math.PI / 9;
 
 function splitPin(pin, foe) {
@@ -29,7 +31,7 @@ function splitPin(pin, foe) {
         x: pin.x, y: pin.y, z: pin.z, ang: pin.ang + side * offset,
         speed: 235 * w.s.speed, life: 0.28 * w.s.area * w.s.dur, r: 1.3,
         dmg: pin.dmg * SPLINTER_DMG, pierce: w.s.pierce, kb: pin.kb * 0.5,
-        w, onHit: spreadHit,
+        w, onHit: spreadHit, carry: true, // a foe a splinter kills does not use up its pierce
       });
       fragment.hits.add(foe.id);
       fragments.push(fragment);

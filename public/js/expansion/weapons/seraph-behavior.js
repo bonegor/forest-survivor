@@ -9,10 +9,13 @@ function clear(world, x, y, tx, ty) {
   return !world.solid(tx, ty) && world.lineOfSight(x, y, tx, ty);
 }
 
+// The nearest foe in reach on the side the hero faces, else on either side: the cleave goes to it
+// (he never turns to it, rule 4), so the pack that follows a walking hero is cut.
 function previewTarget(w) {
   const { g, s } = w, p = g.player;
   return g.nearestEnemy(p.x, p.y, REACH * Math.min(2, s.area), e =>
-    (e.x - p.x) * p.face >= 0 && clear(g.world, p.x, p.y, e.x, e.y));
+    (e.x - p.x) * p.face >= 0 && clear(g.world, p.x, p.y, e.x, e.y)) ||
+    g.nearestEnemy(p.x, p.y, REACH * Math.min(2, s.area), e => clear(g.world, p.x, p.y, e.x, e.y));
 }
 
 class SunwingCut {
@@ -26,6 +29,7 @@ class SunwingCut {
     this.dx = Math.cos(ang);
     this.dy = Math.sin(ang);
     this.area = Math.min(2, s.area);
+    this.spread = s.spread; // how far out to the flanks the wings sweep, and how broad they cut
     this.dmg = s.dmg;
     this.wingDamage = s.dmg * s.wing;
     this.kb = s.kb;
@@ -58,7 +62,7 @@ class SunwingCut {
     for (let i = 0; i <= STEPS; i++) {
       const progress = i / STEPS;
       const forward = (WING_START + WING_TRAVEL * progress) * this.area;
-      const lateral = side * WING_SPREAD * Math.sin(progress * Math.PI / 2) * this.area;
+      const lateral = side * WING_SPREAD * this.spread * Math.sin(progress * Math.PI / 2) * this.area;
       const point = this.point(forward, lateral), prev = path.at(-1);
       if (!clear(this.world, prev.x, prev.y, point.x, point.y)) break;
       path.push(point);
@@ -80,13 +84,13 @@ class SunwingCut {
       if (!e.prop && (limit <= 0 || this.left <= 0)) continue;
       if (e.dead) continue;
       this.hit.add(e.id);
-      if (!e.prop) {
-        this.left--;
-        limit--;
-      }
       g.hitEnemy(e, dmg, {
         w: this.w, type: 'holy', kb: e.boss || e.lord || e.elite ? 0 : this.kb, kx: this.dx, ky: this.dy,
       });
+      if (!e.prop && !e.dead) { // a foe the blow kills does not use up the budget
+        this.left--;
+        limit--;
+      }
     }
   }
 
@@ -97,7 +101,7 @@ class SunwingCut {
     while (this.step < next) {
       for (const wing of this.wings) {
         if (this.step + 1 >= wing.length) continue;
-        this.strike(wing[this.step], wing[this.step + 1], 3 * this.area, this.wingDamage, this.left);
+        this.strike(wing[this.step], wing[this.step + 1], 3 * this.area * this.spread, this.wingDamage, this.left);
       }
       this.step++;
     }

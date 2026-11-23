@@ -74,9 +74,12 @@ function levy(w, target) {
     if (gap <= radius ** 2 && visible(world, x, y, foe)) candidates.push({ foe, gap });
   }
   candidates.sort((a, b) => a.gap - b.gap || a.foe.id - b.foe.id);
-  let fed = 0;
-  for (const { foe } of candidates.slice(0, Math.min(MAX_SIPHONS, s.amount))) {
+  // A foe the siphon kills does not use up the budget: only one left standing does.
+  let fed = 0, left = Math.min(MAX_SIPHONS, s.amount);
+  for (const { foe } of candidates) {
+    if (!left) break;
     if (!g.hitEnemy(foe, s.dmg * s.siphon, { w, type: 'dark' })) continue;
+    if (!foe.dead) left--;
     fed++;
     g.effects.push(new Ring(g, foe.x, foe.y, 7, 2, FLIGHT, VIOLET, false, 1));
   }

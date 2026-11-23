@@ -4,8 +4,8 @@ export default {
   id,
   weapon: {
     name: 'Briar Compass', icon: 'i_thornkeeper_briar_compass', kind: id,
-    desc: 'Send thorns sweeping inward from around a foe. Each body can be struck once per convergence.',
-    base: { dmg: 77, cd: 1.07, area: 1, speed: 1, amount: 1, pierce: 1, kb: 0.45 },
+    desc: 'Send thorns sweeping inward from around a foe. Each body can be struck once per convergence; foes the thorns kill do not count against its limit.',
+    base: { dmg: 26, cd: 0.64, area: 1, speed: 1, amount: 1, pierce: 1, kb: 0.45 },
     levels: [
       { dmg: 9, text: 'Damage {+9}.' },
       { area: 0.15, text: 'Convergence radius {+15%}.' },
@@ -20,6 +20,6 @@ export default {
   evolution: {
     name: 'Heartwood Convergence', icon: 'i_thornkeeper_heartwood_convergence', kind: id, evolved: true,
     desc: 'More and stronger thorns converge across a wider clearing.',
-    base: { dmg: 162, cd: 0.76, area: 1.55, speed: 1.3, amount: 5, pierce: 4, kb: 0.6 },
+    base: { dmg: 142, cd: 0.45, area: 1.55, speed: 1.3, amount: 5, pierce: 4, kb: 0.6 },
   },
 };

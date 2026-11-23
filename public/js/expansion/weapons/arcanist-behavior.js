@@ -5,7 +5,7 @@ import { recordHeroAttack } from '../../game/hero-animation.js';
 import { reachesFeet } from '../../game/hitbox.js';
 import { nearbyWeaponProp } from '../../game/weapon-targets.js';
 
-const REACH = 132, FALLBACK_DISTANCE = 48, EDGE = 3.5, TAIL = 0.11, MAX_HITS = 10;
+const REACH = 132, FALLBACK_DISTANCE = 48, EDGE = 3.5, TAIL = 0.11, MAX_HITS = 10, MIN_TRAVEL = 34;
 
 function visible(world, x, y, tx, ty) {
   return !world.solid(tx, ty) && world.lineOfSight(x, y, tx, ty);
@@ -23,8 +23,11 @@ class MeridianSweep {
     this.world = g.world;
     this.x = g.player.x;
     this.y = g.player.y;
-    this.start = angle - direction * s.sweep;
-    this.arc = 2 * direction * s.sweep;
+    // The crystal travels at least about 34 px of arc each way (more with area): a close foe gets
+    // the widest swing, most of the way round him, where a fixed angle was a flick at point-blank.
+    const sweep = Math.min(Math.PI, Math.max(s.sweep, MIN_TRAVEL * s.area / Math.max(8, radius)));
+    this.start = angle - direction * sweep;
+    this.arc = 2 * direction * sweep;
     this.radius = radius;
     this.edge = EDGE * s.area;
     this.steps = Math.max(1, Math.ceil(Math.abs(this.arc * radius) / 5));
@@ -51,8 +54,8 @@ class MeridianSweep {
       if (e.dead || (!e.prop && !this.charges) || e.spawnT > 0.3 || this.hit.has(e.id) ||
           !reachesFeet(e, ax, ay, bx, by, this.edge) || !visible(world, x, y, e.x, e.y)) continue;
       this.hit.add(e.id);
-      if (!e.prop) this.charges--;
       w.g.hitEnemy(e, this.damage, { w, type: 'shock', kb: 0 });
+      if (!e.prop && !e.dead) this.charges--; // a foe the crystal kills does not use up a charge
     }
   }
 

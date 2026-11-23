@@ -74,8 +74,9 @@ test('the arc pays one charge per body and its evolution widens and hastens the 
   p.x += 12;
   sweep.update(0.3);
   assert.equal(sweep.x, origin, 'an attack keeps its casting position');
-  assert.equal(enemies.filter(e => e.hp < e.maxHp).length, 4);
-  assert.equal(sweep.hit.size, 4);
+  // Three charges and one a foe (two at level 1), spent only on foes that live on.
+  assert.equal(enemies.filter(e => e.hp < e.maxHp).length, 5);
+  assert.equal(sweep.hit.size, 5);
   assert.equal(distant.hp, distant.maxHp);
   for (let i = 1; i < 8; i++) w.levelUp();
   const capped = w.s;
@@ -87,6 +88,28 @@ test('the arc pays one charge per body and its evolution widens and hastens the 
   w.cd = 0;
   w.update(0);
   assert.equal(g.effects.at(-1).charges, 10, 'Echo cannot make a sweep unbounded');
+}));
+
+test('a foe the crystal kills does not use up a charge: it cuts on through a crowd it fells', () => combat((g, p, w) => {
+  // The middle one nearest, so the sweep is centred on it.
+  const crowd = [-0.6, -0.45, -0.3, -0.15, 0, 0.15, 0.3, 0.45, 0.6].map(a => foe(g, a ? 60 : 58, a, { hpMul: 0.01 }));
+  w.update(0);
+  g.effects.at(-1).update(0.3);
+  assert.equal(crowd.filter(e => e.dead).length, 9, 'all nine fall to a sweep of five charges');
+  assert.equal(g.effects.at(-1).charges, 3 + w.s.amount, 'and not one charge was spent');
+}));
+
+test('a close foe gets the widest swing; one at 50 px or more the arc it always had', () => combat((g, p, w) => {
+  foe(g, 15);
+  w.update(0);
+  const close = g.effects.at(-1);
+  assert.ok(Math.abs(close.arc) > 4.4 && Math.abs(close.arc) <= 2 * Math.PI, `most of the way round him (${close.arc})`);
+  assert.ok(Math.abs(close.arc * close.radius) >= 2 * 34 - 1e-9, 'the crystal travels at least 34 px each way');
+  g.enemies.length = 0;
+  foe(g, 80);
+  w.update(w.s.cd);
+  const far = g.effects.at(-1);
+  assert.ok(Math.abs(Math.abs(far.arc) - 2 * w.s.sweep) < 1e-9, 'far off, the weapon\'s own sweep');
 }));
 
 test('a manual crypt sweep releases immediately and cannot strike through stone', () => combat((g, p, w) => {

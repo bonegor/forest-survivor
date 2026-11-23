@@ -83,7 +83,8 @@ class RatchetBolt extends Projectile {
       const stops = strong(e);
       g.hitEnemy(e, this.dmg * (1 + this.charge), { w, kb: stops ? 0 : this.kb, kx: dx, ky: dy });
       g.particles.burst(e.x, e.y, z, 3, [PC.w, this.charge ? PC.Y : PC.G], 45, 0.2, 1, P.FADE);
-      if (--this.left === 0 || stops) return false;
+      // A strong foe stops the bolt; one it kills does not use up an impact.
+      if (stops || (!e.dead && --this.left === 0)) return false;
       if (!e.prop) {
         this.charge = Math.min(this.crankCap, this.charge + this.crank);
         this.glowSpec = CHARGED_GLOW;

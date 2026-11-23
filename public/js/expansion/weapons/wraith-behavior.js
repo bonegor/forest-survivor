@@ -6,7 +6,8 @@ import { SPR } from '../../engine/sprites.js';
 import { hexPack, tint } from '../../engine/pixels.js';
 import { reachesFeet } from '../../game/hitbox.js';
 
-const REACH = 32, ARC = Math.PI * 0.58, MAX_ECHO_GAP = 104;
+// The cut's sweep is the weapon's arc (radians: 0.58 pi at level 1, wider with its levels).
+const REACH = 32, MAX_ECHO_GAP = 104;
 const CUT_DURATION = 0.18, CUT_FRAMES = 6;
 const BLADE = ['#342046', '#704c92', '#a67cc6', '#e6d3f4', '#fff3ff'];
 const SHADE = ['#262240', '#4c3a73', '#7255a2', '#af8dcc', '#d9c3ed'];
@@ -14,10 +15,13 @@ const mist = buf => tint(buf, hexPack('#a381ce'), .68);
 
 const openLine = (world, x, y, tx, ty) => !world.solid(tx, ty) && world.lineOfSight(x, y, tx, ty);
 
+// The nearest foe in reach on the side the hero faces, else on either side: the cut goes to it
+// (he never turns to it, rule 4), so the pack that follows a walking hero is cut.
 function targetAhead(w) {
   const { g, s } = w, p = g.player;
   return g.nearestEnemy(p.x, p.y, REACH * s.area + 6, e =>
-    (e.x - p.x) * p.face >= 0 && openLine(g.world, p.x, p.y, e.x, e.y));
+    (e.x - p.x) * p.face >= 0 && openLine(g.world, p.x, p.y, e.x, e.y)) ||
+    g.nearestEnemy(p.x, p.y, REACH * s.area + 6, e => openLine(g.world, p.x, p.y, e.x, e.y));
 }
 
 class ShadeAnchor {
@@ -62,7 +66,7 @@ class ShadeAnchor {
 
 class VeilCut {
   constructor(w, x, y, ang, radius, echo, threadEnd) {
-    Object.assign(this, { w, x, y, radius, echo, threadEnd, t: 0 });
+    Object.assign(this, { w, x, y, radius, echo, threadEnd, t: 0, arc: w.s.arc });
     this.angleIdx = (Math.round(ang * 32 / TAU) + 32) % 32;
   }
 
@@ -74,7 +78,7 @@ class VeilCut {
   draw(ctx, cam) {
     if (this.dead) return;
     const phase = Math.min(CUT_FRAMES - 1, Math.floor(this.t * CUT_FRAMES / CUT_DURATION));
-    const image = slashFrame(this.radius, ARC, this.angleIdx, phase, CUT_FRAMES, this.echo ? SHADE : BLADE);
+    const image = slashFrame(this.radius, this.arc, this.angleIdx, phase, CUT_FRAMES, this.echo ? SHADE : BLADE);
     const S = cam.S, x = this.x - cam.x, y = this.y - cam.y - 7;
     if (this.threadEnd) {
       const dx = this.threadEnd.x - this.x, dy = this.threadEnd.y - this.y;
@@ -100,7 +104,7 @@ function cut(w, { x, y, ang }, hit, echo, threadEnd) {
     if (e.dead || e.spawnT > 0.3 || hit.has(e.id)) continue;
     const dx = e.x - x, dy = e.y - (e.h || 0) / 2 - y + 7;
     const gap = Math.hypot(dx, dy), body = Math.max(e.hr, (e.h || 0) * 0.3);
-    if (gap > radius + body || Math.abs(angleDiff(Math.atan2(dy, dx), ang)) > ARC / 2 + Math.atan2(body, gap)) continue;
+    if (gap > radius + body || Math.abs(angleDiff(Math.atan2(dy, dx), ang)) > s.arc / 2 + Math.atan2(body, gap)) continue;
     if (!openLine(g.world, x, y, e.x, e.y)) continue;
     choices.push({ e, dx, dy, gap });
   }
@@ -108,10 +112,10 @@ function cut(w, { x, y, ang }, hit, echo, threadEnd) {
   let left = max;
   for (const { e, dx, dy, gap } of choices) {
     if (!e.prop && !left) continue;
-    if (!e.prop) left--;
     hit.add(e.id);
     g.hitEnemy(e, s.dmg * (echo ? s.echo : 1), { w, type: 'dark', kb: s.kb * (echo ? 0.35 : 1),
       kx: dx / (gap || 1), ky: dy / (gap || 1) });
+    if (!e.prop && !e.dead) left--; // a foe the cut kills does not use up the budget
   }
   g.effects.push(new VeilCut(w, x, y, ang, radius, echo, threadEnd));
 }

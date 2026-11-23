@@ -50,15 +50,17 @@ test('Ratchet Crossbow orders a fast sweep front to back and spends exactly thre
   assert.equal(w.previewTarget(), first);
   w.update(0);
   assert.equal(p.heroAttack.weapon, w);
-  assert.equal(w.cd, 1.1);
-  w.update(1);
+  assert.equal(w.cd, data.weapon.base.cd);
+  w.update(w.s.cd - 0.2);
   assert.equal(bolts(g).length, 1, 'the weapon waits for its cooldown');
   sweep(g, 0.35);
   assert.deepEqual(strikes.map(([e]) => e), [first, second, third]);
-  assert.deepEqual(strikes.map(([, damage]) => Math.round(damage * 10)), [1080, 1210, 1339]);
+  // Each ordinary foe pierced cranks the next impact 12% (foes that live on: each spends an impact).
+  assert.deepEqual(strikes.map(([, damage]) => Math.round(damage * 10)),
+    [1, 1.12, 1.24].map(k => Math.round(data.weapon.base.dmg * k * 10)));
   assert.equal(far.hp, far.maxHp);
   assert.equal(w.dmgDealt, g.stats.damage);
-  w.update(0.11);
+  w.update(0.21);
   assert.equal(bolts(g).length, 1);
 }));
 

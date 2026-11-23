@@ -93,6 +93,9 @@ export class Projectile {
     this.dmg = o.dmg ?? 0;
     this.damageAt = o.damageAt || null;
     this.pierce = o.pierce ?? 0;
+    // A shot that carries on through a foe it kills without spending pierce on it (the Marksman's
+    // splinters); every other shot spends one on each foe it strikes.
+    this.carry = !!o.carry;
     this.kb = o.kb ?? 1;
     this.w = o.w || null;
     this.type = o.type || 'normal';
@@ -303,7 +306,7 @@ export class Projectile {
         }
         if (this.kind === 'wisp') g.particles.burst(this.x, this.y, this.z, 5, wispSparks(this.trail), 60, 0.3, 1, P.GLOW | P.FADE);
         else g.particles.burst(this.x, this.y, this.z, 3, HIT_SPARKS, 50, 0.2, 1, P.FADE);
-        if (--this.pierce < 0) {
+        if (!(this.carry && e.dead) && --this.pierce < 0) {
           this.dead = true;
           return false;
         }

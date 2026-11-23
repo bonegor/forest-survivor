@@ -75,10 +75,10 @@ class Convergence {
         if (!reachesFeet(e, x + dx * from, y + dy * from, x + dx * to, y + dy * to, width) ||
             !visible(world, x, y, e.x, e.y)) continue;
         this.hit.add(e.id);
-        if (!e.prop) this.left--;
         const strong = e.boss || e.lord || e.elite;
         const length = Math.hypot(dx, dy);
         g.hitEnemy(e, this.dmg, { w, kb: strong ? 0 : this.kb, kx: -dx / length, ky: -dy / length });
+        if (!e.prop && !e.dead) this.left--; // a foe the thorns kill does not use up the budget
       }
     }
   }

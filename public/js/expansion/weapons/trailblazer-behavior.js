@@ -6,8 +6,8 @@ import { spawnProjectile } from '../../game/projectiles.js';
 import { nearbyWeaponProp } from '../../game/weapon-targets.js';
 
 const REACH = 210, SPEED = 294;
-const LINE_REACH = 118, LINE_WIDTH = 4, LINE_SCAN = 0.065;
-const MAX_LINES = 3, MAX_TRIPS = 7, LINE_FADE = 0.18;
+const LINE_REACH = 118, LINE_SCAN = 0.065; // the wire's width is the weapon's (4 px at level 1)
+const MAX_LINES = 3, MAX_TRIPS = 9, LINE_FADE = 0.18;
 
 class Tripline {
   constructor(arrow, pin) {
@@ -22,7 +22,7 @@ class Tripline {
     this.mx = (this.ax + this.bx) / 2;
     this.my = (this.ay + this.by) / 2;
     this.radius = (distance * back) / 2;
-    this.width = LINE_WIDTH * s.area;
+    this.width = s.width * s.area;
     this.damage = arrow.dmg * (w.evolved ? 0.7 : 0.63);
     this.slow = s.slow;
     this.evolved = w.evolved;
@@ -54,11 +54,13 @@ class Tripline {
     }
     // The foes closest to the wire get the charges if a large pack arrives together.
     contacts.sort((a, b) => a.gap - b.gap || a.e.id - b.e.id);
-    for (const { e } of contacts.slice(0, this.left)) {
+    // A foe the wire kills does not use up a charge: only one left standing does.
+    for (const { e } of contacts) {
+      if (!this.left) break;
       if (e.dead) continue;
       this.hits.add(e.id);
-      this.left--;
       g.hitEnemy(e, this.damage, { w, slow: e.elite ? 0 : this.slow, slowT: 0.75 });
+      if (!e.dead) this.left--;
     }
     if (!this.left) this.dur = Math.min(this.dur, this.t + LINE_FADE);
   }

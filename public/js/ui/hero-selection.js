@@ -64,18 +64,18 @@ export const FIELD_TARGETING = {
   druid: 'Roots the nearest foe',
   berserker: 'Leaps at a foe ahead; chops nearby foes on landing',
   witchhunter: 'Prioritizes strong foes',
-  footman: 'Cuts the first foe ahead; a shock hits the rank behind it',
+  footman: 'Cuts a foe ahead and one behind; shocks hit their ranks',
   marksman: 'Aimed bolt splits sideways on its first impact',
   templar: 'Ward cuts passing foes. Step on its seal to ready your blade',
   trailblazer: 'Fires at a nearby foe and leaves a tripline',
   thornkeeper: 'Thorns converge inward around the nearest visible foe',
-  wraith: 'Cuts in front and from the previous shade',
+  wraith: 'Cuts the nearest foe, ahead first, and from the last shade',
   gravebinder: 'Favors strong foes; nearby lesser foes empower the crow',
   arcanist: 'Sweeps a narrow arc at the nearest foe’s distance',
-  praetorian: 'Face the target: the short slash hits a narrow lane ahead',
-  seraph: 'Cleaves ahead and sweeps the flanks',
+  praetorian: 'A short, narrow slash at the nearest foe, ahead first',
+  seraph: 'Cleaves the nearest foe, ahead first; sweeps the flanks',
   boltguard: 'Aimed bolt strengthens through lesser foes; strong foes stop it',
-  swordbearer: 'Walk steadily to charge a longer cut along your stride',
+  swordbearer: 'Walk to charge a longer cut; a backswing cuts behind you',
 };
 
 const PERK_COPY = {
