@@ -100,8 +100,10 @@ export function chestOpenFrame(kind, i) {
 // five, an evolution taking two of them): 0 one draw, 1 three (3 things, or 2 with an evolution), 2
 // five (5, or 4 with an evolution), for the screen to open a rich one louder (CB-2: a chime, or a
 // sting, more coins and HOARD!; the same timing). Read off the real items, so always true too.
+// fused: the evolution is a fusion (Game.fuse), its one orange beam white-hot at the core (a beam
+// still for each thing inside).
 export function chestTease(items) {
-  return { beams: items.length, orange: items.some((it) => it.type === 'evolve'), rich: items.length >= 4 ? 2 : items.length >= 2 ? 1 : 0 };
+  return { beams: items.length, orange: items.some((it) => it.type === 'evolve'), fused: items.some((it) => it.type === 'evolve' && it.fusion), rich: items.length >= 4 ? 2 : items.length >= 2 ? 1 : 0 };
 }
 
 // The order things are shown in, least first: a filler, a relic a rank up, a weapon a level up, a

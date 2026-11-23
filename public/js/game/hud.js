@@ -12,8 +12,8 @@ import { RARITIES, itemBaseName } from '../shared/items.js';
 import { blessingTypes, drawLoadout, loadoutItems, loadoutLayout } from './loadout.js';
 import { view } from '../engine/view.js';
 import { ringSprite } from './fxsprites.js';
-import { FLASH_SOFT } from './game.js';
-import { ARRIVAL, LOW_HP, CARD_END } from './arrival.js';
+import { FLASH_SOFT, DAWN_COUNT } from './game.js';
+import { ARRIVAL, LOW_HP, CARD_END, stirY } from './arrival.js';
 import { ULT_LAUNCH, COMET } from './ultimate.js';
 import { WARN, RECORD_GRACE } from './events.js';
 import { THIEF } from './enemies.js';
@@ -166,6 +166,22 @@ function lockedOrb() {
   }
   g.putImageData(img, 0, 0);
   return (LOCKED_ORB = c);
+}
+
+// A won night's banner in logo letters (layoutBanners), the results' victory ramp.
+const DAWN_LOGO = ['#ffffff', '#fee761', '#feae34', '#f77622', '#be4a2f'];
+// The clock's colours (drawTop): under a minute left, past a Ranked best, else; made once.
+const CLOCK_GOLD = ['#ffffff', '#fee761', '#feae34'], CLOCK_GREEN = ['#ffffff', '#9ee562', '#63c74d'], CLOCK_PLAIN = ['#ffffff', '#ffffff', '#c0cbdc'];
+
+// A dark backing behind a line by day (the banners', the stir's): w by h at x, y, stepped at its
+// ends, in the caller's alpha.
+function stepBacking(ctx, x, y, w, h) {
+  ctx.fillStyle = '#181425';
+  ctx.fillRect(x + 2, y, w - 4, 1);
+  ctx.fillRect(x + 1, y + 1, w - 2, 1);
+  ctx.fillRect(x, y + 2, w, h - 4);
+  ctx.fillRect(x + 1, y + h - 2, w - 2, 1);
+  ctx.fillRect(x + 2, y + h - 1, w - 4, 1);
 }
 
 // A line of text cut to w px with an ellipsis, whole when it fits (as gamescreen.js's).
@@ -521,9 +537,18 @@ export const slotsLeftOf = (x) => Math.max(0, Math.floor((x - 2) / 18));
 // weapon or relic a level up or new. (A filler shows in no slot: a Blessing, a heal, and a Purse
 // of Gold, whose gold the chest's screen counts with its own and its coins carry to the counter,
 // 28 October 2026.) Returns the slot it changed, { row: 'w' (a weapon's) or 'r' (a relic's), i },
-// or null: the chest's screen lights it up (drawSlots' lit).
+// or null: the chest's screen lights it up (drawSlots' lit). A fusion's two parents' cells become
+// one, in the first's place, and it says which cell it took away (gone, in the cells as they were).
 export function revealOn(held, it, g) {
   if (it.type === 'evolve') {
+    if (it.fusion && it.w.parts) {
+      // A fusion (Game.fuse): the held build still holds its two parents.
+      const [a, b] = it.w.parts, ia = held.weapons.findIndex((x) => x.w === a), ib = held.weapons.findIndex((x) => x.w === b);
+      if (ia < 0 || ib < 0) return null;
+      held.weapons[ia] = { w: it.w, icon: WEAPONS[it.id].icon, level: MAX_WEAPON_LEVEL, rankBonus: 0, evolved: true };
+      held.weapons.splice(ib, 1);
+      return { row: 'w', i: ia - (ib < ia ? 1 : 0), gone: ib };
+    }
     const i = held.weapons.findIndex((x) => x.w === it.w);
     if (i >= 0) {
       Object.assign(held.weapons[i], { icon: WEAPONS[it.id].icon, level: MAX_WEAPON_LEVEL, evolved: true });
@@ -657,9 +682,11 @@ export class Hud {
     this.drawUltDim(ctx, W, H);
     this.drawNames(ctx, W, H);
     this.drawLetterbox(ctx, W, H);
+    this.drawArrivalEdge(ctx, W, H); // the edge a boss comes in by, inside the bars
     this.drawXp(ctx, W, p, dt);
     drawLoadout(ctx, belt, t);
     this.drawTop(ctx, W, t, dt);
+    if (input.device === 'touch') this.drawTouchHp(ctx, W, p, t); // HR-8: the orb's corner is under the steering thumb
     this.drawOrbs(ctx, W, H, p, t, belt, dt);
     this.layoutBanners(W, H); // the block the boss's bar keeps off
     this.drawBoss(ctx, W, dt, H);
@@ -772,7 +799,7 @@ export class Hud {
       // EVOLVE READY: the next chest opened evolves it (Game.evolvable, kept as evoReady). Not one
       // evolved since evoReady was last taken: a chest's screen holds the run still, and Game.update
       // with it, so the weapon it has just evolved would still be marked over the screen.
-      if (w && !held && !w.evolved && this.g.evoReady.includes(w)) this.evoMark(ctx, x, y, this.g.clock);
+      if (w && !held && (w.evolved ? !!this.g.fuseReady?.includes(w) : this.g.evoReady.includes(w))) this.evoMark(ctx, x, y, this.g.clock); // a fusion's two halves too (WB-8)
       ctx.globalAlpha = 1;
       if (lit) this.litMark(ctx, x, y, litK(lit, 'w', i));
       x += 18;
@@ -882,11 +909,15 @@ export class Hud {
 
   drawTop(ctx, W, t, dt = 1 / 60) {
     const g = this.g, remain = clockTime(g);
-    const color = clockCountsDown(g) && remain < 60
-      ? ['#ffffff', '#fee761', '#feae34']
+    const base = clockCountsDown(g) && remain < 60
+      ? CLOCK_GOLD
       : g.mode === 'ranked' && g.bestBeaten
-        ? ['#ffffff', '#9ee562', '#63c74d']
-        : ['#ffffff', '#ffffff', '#c0cbdc'];
+        ? CLOCK_GREEN
+        : CLOCK_PLAIN;
+    // The last seconds of a won night (DAWN_COUNT, its last boss slain): each opens on a white clock,
+    // at its own size (the clock stays small), as the tick sounds (Game.update).
+    const last = g.mode === 's15' && g.finalBossDefeated && remain > 0 && remain <= DAWN_COUNT;
+    const color = last && Math.ceil(remain) - remain < 0.2 ? '#ffffff' : base;
     // On the level's line (topLines): at 8 its outline ran into the experience bar's frame.
     drawText(ctx, fmtTime(remain), Math.floor(W / 2), 9, { align: 'center', color });
     // Gold, rolling up to what it is (never down: a fresh run, or a shown chest's held gold, snaps).
@@ -900,6 +931,30 @@ export class Hud {
     this.goldPulse = Math.max(0, this.goldPulse - dt);
     // Chest reveals still use the gold counter; loose coins no longer fly toward an invisible HUD.
     this.flung.length = 0;
+  }
+
+  // Touch only (HR-8 of the 22 November 2026 review): a small health bar at the top left, clear of
+  // the steering thumb that grips the orb's corner, its number beside it as the orb shows it, bright
+  // red and pulsing under 30% with the vignette's beat (steady with FLASHES: SOFT). It ends at y 20,
+  // above the edge markers' band (topLines() + 2), so no marker need keep off it.
+  drawTouchHp(ctx, W, p, t) {
+    const x = 5 + view.safe.left, y = 11, w = Math.min(64, Math.floor(W / 2) - 52 - view.safe.left);
+    if (w < 24) return;
+    const f = p.dead ? 0 : clamp(p.hp / p.maxHp, 0, 1), fw = Math.round(w * f);
+    barFrame(ctx, x, y, w);
+    ctx.fillStyle = '#a22633';
+    ctx.fillRect(x, y, fw, 6);
+    ctx.fillStyle = f < 0.3 ? '#ff0044' : '#e43b44';
+    ctx.fillRect(x, y, fw, 3);
+    ctx.fillStyle = '#f6757a';
+    ctx.fillRect(x, y, fw, 1);
+    if (f < 0.3 && !p.dead && this.g.settings.softFlash !== true) {
+      ctx.globalAlpha = 0.15 + 0.25 * (0.5 + 0.5 * Math.sin(t * 6));
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x - 1, y - 1, w + 2, 8);
+      ctx.globalAlpha = 1;
+    }
+    drawText(ctx, `${Math.ceil(p.hp)}`, x + w + 4, y - 1, { color: '#ffffff' });
   }
 
   // The gold counter as it stands (drawTop rolls it up, once a frame). Also painted over a chest's
@@ -1254,17 +1309,51 @@ export class Hud {
   drawLetterbox(ctx, W, H) {
     const c = this.g.card;
     if (!c || !c.letterbox) return;
-    const t = c.t, gone = c.end != null ? clamp(1 - (t - c.end) / CARD_END, 0, 1) : 1;
-    const L = ARRIVAL.letterbox, k = gone * (t < 0.15 ? t / 0.15 : t < L ? 1 : clamp(1 - (t - L) / 0.25, 0, 1));
-    const bh = Math.round(H * 0.12 * ease.outCubic(k));
+    const bh = this.barsH(H);
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, W, bh);
     ctx.fillRect(0, H - bh, W, bh);
   }
 
+  // How tall the letterbox bars stand now (HUD px), 0 with no card or none of them: they slide in,
+  // hold for ARRIVAL.letterbox and go, and go with a card cut short (CARD_END).
+  barsH(H) {
+    const c = this.g.card;
+    if (!c || !c.letterbox) return 0;
+    const t = c.t, gone = c.end != null ? clamp(1 - (t - c.end) / CARD_END, 0, 1) : 1;
+    const L = ARRIVAL.letterbox, k = gone * (t < 0.15 ? t / 0.15 : t < L ? 1 : clamp(1 - (t - L) / 0.25, 0, 1));
+    return Math.round(H * ARRIVAL.bars * ease.outCubic(k));
+  }
+
+  // A boss coming in beyond the screen's edge (BS-11): while his name card is up, that edge glows in
+  // his colour where he will step in, a stepped mound of whole-pixel bands just inside the letterbox
+  // bars (following them as they go), fading with the card and as he reaches the edge. Under the
+  // HUD's chrome (drawn after the letterbox). Nothing allocated.
+  drawArrivalEdge(ctx, W, H) {
+    const g = this.g, c = g.card, b = g.boss;
+    if (!c || !b || b.dead || b.lord) return;
+    const cam = g.cam, z = cam.S / view.S, sx = (b.x - cam.x) * z, sy = (b.y - 10 - cam.y) * z;
+    const offX = Math.max(-sx, sx - W), offY = Math.max(-sy, sy - H), off = Math.max(offX, offY);
+    if (off <= 0) return; // he is on the screen
+    const E = ARRIVAL.edge, t = c.t, gone = c.end != null ? clamp(1 - (t - c.end) / CARD_END, 0, 1) : 1;
+    const pulse = g.settings.softFlash === true ? 0.85 : 0.75 + 0.25 * Math.sin(t * 9);
+    const a = gone * (t < 0.12 ? t / 0.12 : clamp((ARRIVAL.card - t) / 0.6, 0, 1)) * clamp(off / (E.fadeIn * z), 0, 1) * pulse;
+    if (a <= 0) return;
+    const bh = this.barsH(H);
+    ctx.fillStyle = c.color;
+    for (let i = 0; i < E.bands; i++) {
+      const k = 1 - i / E.bands, half = Math.round(E.half * k);
+      ctx.globalAlpha = a * E.alpha * k;
+      if (offY >= offX) ctx.fillRect(clamp(Math.round(sx), half, W - half) - half, sy < 0 ? bh + i * E.step : H - bh - (i + 1) * E.step, half * 2, E.step);
+      else ctx.fillRect(sx < 0 ? i * E.step : W - (i + 1) * E.step, clamp(Math.round(sy), bh + half, H - bh - half) - half, E.step, half * 2);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   // A boss's arrival (arrival.js): before it, the screen's edges darken with "Something stirs in the
-  // dark…"; as it comes, its name card (its name big in its colour, its title under it), over a
-  // night's boss's letterbox bars (drawLetterbox).
+  // dark…" (its words by the map and by which boss: stirWords; the line kept clear of the banners,
+  // stirY, on a dark backing by day as theirs); as it comes, its name card (its name big in its
+  // colour, its title under it), over a night's boss's letterbox bars (drawLetterbox).
   drawArrival(ctx, W, H) {
     const g = this.g, s = g.stir, c = g.card;
     if (s) {
@@ -1275,8 +1364,14 @@ export class Hud {
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, W, H);
       if (!s.done) {
-        ctx.globalAlpha = clamp(s.t / 0.5, 0, 1);
-        drawText(ctx, 'Something stirs in the dark…', W / 2, Math.round(H * 0.3), { align: 'center', color: '#c0cbdc' });
+        const la = clamp(s.t / 0.5, 0, 1), words = fitText(s.words || 'Something stirs in the dark…', W - 8);
+        const y = stirY(Math.round(H * 0.3), GLYPH_H, this.bannerSpan, this.topLines() + 2, Math.round(H * 0.44));
+        if (g.look?.sun) {
+          ctx.globalAlpha = 0.5 * la;
+          stepBacking(ctx, Math.round(W / 2 - (textWidth(words) + 8) / 2), y - 1, textWidth(words) + 8, GLYPH_H + 2);
+        }
+        ctx.globalAlpha = la;
+        drawText(ctx, words, W / 2, y, { align: 'center', color: '#c0cbdc' });
         ctx.globalAlpha = 1;
       }
     }
@@ -1866,9 +1961,17 @@ export class Hud {
       // Twice its size where that fits the screen, else at its own (as drawSlain), cut short only
       // if even that is too wide; its sub-line cut to the screen (an ultimate's receipt ran off both
       // edges of a phone).
-      let c = textCanvas(b.title, ['#ffffff', b.color, b.color], '#181425');
-      const s = c.width * 2 <= W - 8 ? 2 : 1;
-      if (c.width > W - 8) c = textCanvas(fitText(b.title, W - 10), ['#ffffff', b.color, b.color], '#181425');
+      // A night won's (b.logo, Game.victory) in the big logo's letters where it fits (BS-3), made once
+      // and kept on the banner.
+      let c, s;
+      if (b.logo && (b.art ??= logo(b.title.toUpperCase(), DAWN_LOGO)).width <= W - 8) {
+        c = b.art;
+        s = 1;
+      } else {
+        c = textCanvas(b.title, ['#ffffff', b.color, b.color], '#181425');
+        s = c.width * 2 <= W - 8 ? 2 : 1;
+        if (c.width > W - 8) c = textCanvas(fitText(b.title, W - 10), ['#ffffff', b.color, b.color], '#181425');
+      }
       const sub = b.sub ? fitText(b.sub, W - 8) : '', th = c.height * s;
       const w = Math.max(c.width * s, sub ? textWidth(sub) + 2 : 0), h = sub ? th + GLYPH_H : th;
       const r = (pool[rows.length] ??= {});
@@ -1909,14 +2012,9 @@ export class Hud {
       // By day (the Sunscorch, the Frostfell) the light ground took the white of the letters and the
       // sub-line's grey: a dark backing behind each banner, stepped at its ends.
       if (sun) {
-        const w = r.w + 8, x = Math.round(W / 2 - w / 2), y = r.y - 1, h = r.h + 2;
+        const w = r.w + 8;
         ctx.globalAlpha = 0.5 * a;
-        ctx.fillStyle = '#181425';
-        ctx.fillRect(x + 2, y, w - 4, 1);
-        ctx.fillRect(x + 1, y + 1, w - 2, 1);
-        ctx.fillRect(x, y + 2, w, h - 4);
-        ctx.fillRect(x + 1, y + h - 2, w - 2, 1);
-        ctx.fillRect(x + 2, y + h - 1, w - 4, 1);
+        stepBacking(ctx, Math.round(W / 2 - w / 2), r.y - 1, w, r.h + 2);
       }
       // It pops in one size up, then its own, in whole steps (a fraction drew some strokes a pixel
       // wider than others), the step up only where it fits.
@@ -1944,13 +2042,14 @@ export class Hud {
       ctx.drawImage(knob, Math.round(s.ox + dx * k - knob.width / 2), Math.round(s.oy + dy * k - knob.height / 2));
       ctx.globalAlpha = 1;
     }
-    // Pause button, on whole pixels at any width (at an odd one, W / 2 put its edges on half pixels).
+    // Pause button, on whole pixels at any width (at an odd one, W / 2 put its edges on half pixels):
+    // as tall as the MAP button beside it (HR-8, its touch region the bigger with it: GameScreen regions).
     const cx = Math.floor(W / 2);
     ctx.fillStyle = '#181425';
-    ctx.fillRect(cx - 9, H - 18, 18, 14);
+    ctx.fillRect(cx - 13, H - 20, 26, 18);
     ctx.fillStyle = '#c0cbdc';
-    ctx.fillRect(cx - 4, H - 15, 3, 8);
-    ctx.fillRect(cx + 1, H - 15, 3, 8);
+    ctx.fillRect(cx - 5, H - 16, 4, 10);
+    ctx.fillRect(cx + 1, H - 16, 4, 10);
     if (this.g.inCrypt || this.g.mode === 'dungeon') {
       ctx.fillStyle = '#181425';
       ctx.fillRect(cx + 19, H - 20, 32, 18);

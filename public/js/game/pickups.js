@@ -97,6 +97,19 @@ export const CHEST_SETTLE = 0.82;
 // s of the last a `step` up, at most `cap` steps, so a boss's fountain rings up the scale (28
 // October 2026). Sound only.
 export const COIN_COMBO = { window: 0.35, cap: 16, step: 0.04 };
+// The soul gems' chime (Pickup.collect): each gem within `window` s of the last a `step` up, `cap`
+// steps at most, as ever. Past that climb it no longer sits on its top note for the rest of the night
+// (the review of 22 November 2026, CF-3): every `thin`-th gem sounds, a rung at a time up an octave of
+// five-note scale (`roll`: semitones under the top) and round again. Sound only: gemCombo, which the
+// twinkles count by, stays capped (Game.gemRoll counts past it). A red or gold gem rings one bell of
+// its own over it (AU-7: audio.js gemrich, by its rank), at a fixed pitch.
+export const GEM_CHIME = { window: 0.35, cap: 24, step: 0.035, thin: 2, roll: [-12, -9, -7, -5, -2, 0] };
+const GEM_ROLL = GEM_CHIME.roll.map((s) => (1 + GEM_CHIME.cap * GEM_CHIME.step) * 2 ** (s / 12)); // 0.92 ... 1.84
+const GEM_BELL = [null, null, { size: 2 }, { size: 3 }]; // by rank; made once, so no gem makes one
+// The chime's pitch for a gem `combo` steps up its climb and `roll` gems past it; 0: this one is silent.
+export function gemPitch(combo, roll) {
+  return !roll ? 1 + combo * GEM_CHIME.step : roll % GEM_CHIME.thin ? 0 : GEM_ROLL[(roll / GEM_CHIME.thin - 1) % GEM_ROLL.length];
+}
 // How far the hero steps off the merchant's stall before walking up to it asks again (px).
 export const STALL_AWAY = 24;
 // A champion's chest landing (the thief's too): a thud and a glint off its lid for `glint` seconds
@@ -258,9 +271,14 @@ export class Pickup {
       case 'gem': {
         p.addXp(this.value);
         if (g.hints) g.hints.gemTaken = true; // the first gem's hint (hints.js)
-        g.gemCombo = g.gemComboT > 0 ? Math.min(g.gemCombo + 1, 24) : 0;
-        g.gemComboT = 0.35;
-        sfx('gem', { pitch: 1 + g.gemCombo * 0.035 });
+        const C = GEM_CHIME;
+        if (g.gemComboT <= 0) g.gemCombo = g.gemRoll = 0;
+        else if (g.gemCombo < C.cap) g.gemCombo++;
+        else g.gemRoll++;
+        g.gemComboT = C.window;
+        const pitch = gemPitch(g.gemCombo, g.gemRoll);
+        if (pitch) sfx('gem', { pitch });
+        if (GEM_BELL[this.rank]) sfx('gemrich', GEM_BELL[this.rank]); // a red or gold gem's bell
         // A little jackpot of twinkles: more for a richer gem, and more on a streak.
         g.particles.burst(p.x, p.y - 8, 2, 1 + this.rank + Math.floor(g.gemCombo / 8), [this.twinkle, PC.w, PC.Y], 55, 0.45, 1.5, P.GLOW | P.FADE | P.STAR, { vz: 45 });
         break;
@@ -272,7 +290,9 @@ export class Pickup {
         g.stats.gold += v;
         g.coinCombo = g.coinComboT > 0 ? Math.min(g.coinCombo + 1, COIN_COMBO.cap) : 0;
         g.coinComboT = COIN_COMBO.window;
-        sfx('coin', { pitch: 1 + g.coinCombo * COIN_COMBO.step });
+        // A gold pile rings as a purse (AU-7), a long one for a pile of 25 or more (a boss's, the
+        // thief's, a lord's, the map's purse); a coin as ever.
+        sfx(this.kind === 'goldpile' ? 'purse' : 'coin', { pitch: 1 + g.coinCombo * COIN_COMBO.step, size: this.kind === 'goldpile' && this.value >= 25 ? 2 : 1 });
         if (p.goldFury) p.addFury(this.kind === 'goldpile' ? MISER_FURY.pile : MISER_FURY.coin); // Miser's Ring
         if (this.kind === 'goldpile') {
           g.numbers.add(p.x, p.y - 20, v, 'gold');
@@ -413,8 +433,9 @@ export class Pickup {
     const big = this.kind === 'chest' || this.kind === 'relic' || this.kind === 'elixir' || this.kind === 'item' || this.kind === 'trophy' || this.kind === 'altar' || this.kind === 'stall';
     const s = (big ? 40 * (this.scale || 1) : this.kind === 'gem' ? 12 : 14) * S;
     if (this.kind === 'item') this.drawPillar(ctx, cam, sx, sy);
-    // EVOLVE READY: while a weapon waits on a chest to evolve, every chest lying about glows orange.
-    const ready = this.kind === 'chest' && this.g.evoReady.length > 0;
+    // EVOLVE READY: while a weapon waits on a chest to evolve, or two to fuse, every chest lying
+    // about glows orange.
+    const ready = this.kind === 'chest' && (this.g.evoReady.length > 0 || !!this.g.fuseReady);
     ctx.globalAlpha = big ? (ready ? 0.7 + 0.3 * Math.sin(this.t * 8) : 0.55 + 0.15 * Math.sin(this.t * 5)) : 0.45;
     ctx.drawImage(ready ? glow('#f77622') : this.glowSprite(), sx - s / 2, sy - s / 2, s, s);
     ctx.globalAlpha = 1;

@@ -126,6 +126,9 @@ export const DIFF_GOLD = { easy: 0.75, medium: 1, hard: 1.5 };
 export const NIGHTMARE_GOLD = 1.5;
 const VICTORY_BONUS = { s15: 200, dungeon: 400 };
 const DIFF_BONUS = { easy: 1, medium: 1.5, hard: 2.5 };
+// The first night won on each Survival map on each difficulty pays this once more (firstWin, ME-6 of
+// the 22 November 2026 review): a Nightmare counts as Elite; no oath raises it.
+export const FIRST_WIN = { easy: 250, medium: 500, hard: 1000 };
 // Upper bounds used to reject absurd run reports.
 const MAX_TIME = { s15: 16 * 60, dungeon: 3 * 60 * 60, ranked: 4 * 60 * 60 };
 // A run's time played, crypts included (the night's clock stands still in them): the
@@ -380,6 +383,13 @@ const ALL_MAPS = 2 ** MAP_IDS.length - 1, ALL_MAP_WINS = 2 ** (3 * MAP_IDS.lengt
 // difficulty): the trial screen's map row, the run's credit (applyRun).
 export const mapOpen = (p, m) => mapI(m) >= 0 && hasBit(p?.mo, mapI(m));
 export const mapWon = (p, m) => mapI(m) >= 0 && [0, 1, 2].some((d) => hasBit(p?.mw, winBit(m, d)));
+// And on one difficulty (d: DIFFICULTIES' index; a Nightmare is Elite's), and how many of the grid's
+// cells (maps times difficulties) are won: the trial screen's pips, the Records (ME-6).
+export const mapWonOn = (p, m, d) => mapI(m) >= 0 && d >= 0 && d < 3 && hasBit(p?.mw, winBit(m, d));
+export const mapWins = (p) => MAP_ORDER.reduce((n, m) => n + [0, 1, 2].filter((d) => mapWonOn(p, m, d)).length, 0);
+// A night won on an open map on a difficulty it was never won on before pays FIRST_WIN once (ME-6),
+// flat (no oath or Nightmare raises it), in the reward's bonus: 0 for any other run.
+export const firstWin = (p, run) => (run?.victory && run.mode === 's15' && mapOpen(p, run.map) && !mapWonOn(p, run.map, DIFFICULTIES.indexOf(run.diff)) ? FIRST_WIN[run.diff] || 0 : 0);
 // The maps a profile's nights have earned, on top of those open: the ladder's first, and every one
 // after a map with a night won on it.
 const mapsEarned = (p) => MAP_ORDER.reduce((n, m, k) => (k === 0 || mapWon(p, MAP_ORDER[k - 1]) ? withBit(n, mapI(m)) : n), p.mo || 0);
@@ -845,6 +855,9 @@ export function sanitizeRun(raw, armoryGreed = TOP_GREED) {
     // Selling what the crypts gave pays too; applyRun adds what selling worn gear paid.
     gold: int(raw.gold, 0, goldCap({ mode: raw.mode, time, realTime, found, map }, armoryGreed)),
     claim: int(raw.gold, 0, 1e9),
+    // Picked up, whatever was then spent at the merchant's stall (Game.spent): for the record and its
+    // locks (applyRun), under the same cap as the gold; never banked.
+    picked: int(int(raw.gold, 0, 1e9) + int(raw.spent, 0, 1e9), 0, goldCap({ mode: raw.mode, time, realTime, found, map }, armoryGreed)),
     kills,
     effort: countedKills(kills, time, diff, nightmare, map, raw.effort, raw.mode),
     // His longest kill streak (Game.stats.maxCombo), for the record: never more than his kills.
@@ -1122,7 +1135,7 @@ export function applyRun(profile, rawRun) {
   if (!run) return { ok: false, profile: p, error: 'Invalid run' };
   if (!canPlay(p, run.mode, run.hero)) return { ok: false, profile: p, error: 'That mode is locked for this hero' };
   const before = new Set(openings(p));
-  const ul0 = p.ul, uu0 = p.uu, pickedUp = run.gold;
+  const ul0 = p.ul, uu0 = p.uu, pickedUp = run.picked; // what he picked up, the stall's spending too (BG-1)
   // The gear the hero wears at the end is theirs to keep, as long as no more of it is new than
   // the run found; whatever they wore coming in that is gone was sold, and its price may be in
   // the gold. Other heroes' gear is theirs alone.
@@ -1135,6 +1148,12 @@ export function applyRun(profile, rawRun) {
   if (next && run.time >= heroUnlockTime(next)) p.heroes.push(next);
   if (run.copperVictory && !p.heroes.includes('eanasir')) p.heroes.push('eanasir');
   const reward = runReward(run);
+  // A first win on this map and difficulty (firstWin): in the bonus, read before the win marks it.
+  const first = firstWin(p, run);
+  if (first) {
+    reward.bonus += first;
+    reward.total += first;
+  }
   if (gearConflict) reward.gearConflict = true;
   p.gold = int(p.gold + reward.total, 0, 1e9);
   p.runs = int(p.runs + 1, 0, 1e7);

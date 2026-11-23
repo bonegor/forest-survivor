@@ -10,15 +10,16 @@ import { Game, MILESTONES, isFiller, FLASH_SOFT, POWER_UPS } from '../game/game.
 import { tierOf, chestFrame, chestOpenFrame, chestTease, revealOrder, chestSlots, chestTop, slotLevels, chestTimeline, CHEST_TIME, CEREMONY, evolvedFrom, evolveLines, iconColor } from '../game/chests.js';
 import { clockCountsDown, clockTime, heldBuild, revealOn, SHRINE_INFO, SLOT_LIT } from '../game/hud.js';
 import { drawLoadout, loadoutItems } from '../game/loadout.js';
+import { takenFlyer, drawTaken } from './taken.js';
 import { levelBonus } from '../game/player.js';
 import { heroStats } from '../game/weapons.js';
 import { WEAPONS, MAX_WEAPON_LEVEL, RANDOM_EVOLUTION } from '../data/weapons.js';
 import { PASSIVES, FILLERS, BLESSING, OVERCHARGE, overDamage } from '../data/passives.js';
 import { HEROES } from '../data/heroes.js';
-import { MODES, NIGHTMARE } from '../data/difficulty.js';
+import { MODES, NIGHTMARE, DIFFS, blessingFor } from '../data/difficulty.js';
 import { MAPS } from '../data/maps.js';
 import { BIOMES } from '../game/biomes.js';
-import { metaBonuses, openFor, rankTitle, unlocksNext, nextGoal, UPGRADES, upgradeCost, upgradeOpen, PROGRESS, needText, runLocks, bountyOf } from '../shared/profile.js';
+import { metaBonuses, openFor, rankTitle, unlocksNext, nextGoal, UPGRADES, upgradeCost, upgradeOpen, PROGRESS, needText, runLocks, bountyOf, firstWin } from '../shared/profile.js';
 import { rankGrantName, itemIdentified, canEquipItem } from '../shared/items.js';
 import { unlockText, goalText, nearestLocks, codexName, codexRecord, codexIcon } from './ladder.js';
 import { UnlockReveal, unlockCards } from './recruit.js';
@@ -35,7 +36,7 @@ import { TrophyOverlay } from './trophy.js';
 import { cardReaction } from '../data/reactions.js';
 import { heatOf } from '../data/oaths.js';
 import { recordDaily } from '../data/daily.js';
-import { recordRun, momentsLine, loadHistory, saveHistory } from '../shared/history.js';
+import { recordRun, momentsLine, loadHistory, saveHistory, knownFusions, recordFusions } from '../shared/history.js';
 import { drawWorld } from './world-hold.js';
 import { loopFrame } from '../engine/sprites.js';
 import { glint } from '../game/fxsprites.js';
@@ -70,6 +71,7 @@ export class GameScreen {
       // (Game: mapFor). Its report names it (ResultsOverlay.submit).
       map: daily ? daily.map : app.choice.map,
       diff: daily ? daily.diff : app.choice.diff || 'easy', // Normal, Veteran or Elite: Normal unless chosen, as the trial screen shows
+      blessing: daily ? 0 : blessingFor(app.store.profile.runs, app.choice.diff || 'easy', mode), // a new save's first nights on Normal (FH-11)
       nightmare: !daily && app.choice.nightmare === true, // three times the monsters, if ticked there (Elite only, never on Ranked)
       oaths: daily ? daily.oaths : app.choice.oaths || [], // the oaths sworn on the trial screen (data/oaths.js; Survival only, Game)
       seed: daily?.seed, // a Daily Night's own (its weather, its crypts, an Abyss's lava or void)
@@ -83,11 +85,13 @@ export class GameScreen {
       locks: runLocks(app.store.profile, hero).map((l) => ({ ...l, name: codexName(l) })),
       meta: metaBonuses(app.store.profile),
       open: openFor(app.store.profile, hero), // the weapons, relics and ultimate opened so far
+      fusions: knownFusions(), // the fusions this browser has seen made, whose recipes are told (Game.fuseState)
       gear: this.gearStart, // this hero's own
       sealedGear: true,
       unlocks: unlocksNext(app.store.profile, hero),
       settings: app.settings,
       hints: true,
+      feel: true, // a champion's fall and a blow by hand hold the world a blink (Game.impact, handLanded): the real screen's only
       saveSettings: () => saveSettings(app.settings),
     });
     // The first run with this hero (no time of his kept yet: profile bt): how his weapon aims (hints.js 'aim').
@@ -120,7 +124,7 @@ export class GameScreen {
       if (this.game.state === 'cleared' && r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return 'finish-level';
       const W = view.W, H = view.H - view.safe.bottom;
       if (y >= H) return null;
-      if (x > W / 2 - 14 && x < W / 2 + 14 && y > H - 22) return 'pause';
+      if (x > W / 2 - 18 && x < W / 2 + 18 && y > H - 25) return 'pause';
       if ((this.game.inCrypt || this.game.mode === 'dungeon') && x >= W / 2 + 19 && x < W / 2 + 51 && y >= H - 20) return 'map';
       if (x > W - view.safe.right - 56 && x < W - view.safe.right && y > H - 56) return 'ult';
       return null;
@@ -229,6 +233,9 @@ export class GameScreen {
         this.touchFor(null);
       }
     }
+    // A level-up card taken flying to its cell (ui/taken.js): over the next cards of a chain and the
+    // run resumed; a chest, a trophy, the pause or the results opening drops it.
+    if (this.took && ((this.overlay && !(this.overlay instanceof LevelUpOverlay)) || !drawTaken(ctx, W, H, dt, this.took, ChestOverlay.prototype.litCell))) this.took = null;
   }
 
   drawFinish(ctx, W, H, dt) {
@@ -395,6 +402,15 @@ export function cardReactionLine(g, c) {
   return cardReaction(c.id, held);
 }
 
+// WB-8 (22 November 2026): a weapon card of one that can fuse says so on the same free line (after a
+// reaction's): "Fuses: ???" until a run in this browser has made that fusion (Game.fuseState, held
+// or not, so nothing is given away), then its partner, bright while he holds it.
+export function cardFusionLine(g, c) {
+  if (c.type !== 'weapon') return null;
+  const s = g.fuseState(c.id);
+  return s && { text: `Fuses: ${s.state === 'unknown' ? UNTOLD : s.name}`, color: s.held ? '#fee761' : '#8b9bb4' };
+}
+
 // What a card shows: its name, icon and text; its tag (a NEW weapon or relic, or the level it
 // brings) and colour; what it evolves with (evoHint); its change in numbers (cardChange); its
 // synergy with the hero's perk (cardSynergy) or a reaction with what he holds (cardReactionLine);
@@ -405,13 +421,13 @@ function choiceInfo(g, c) {
     const def = WEAPONS[c.id];
     const desc = c.isNew ? def.desc : def.levels[c.level - 2]?.text || def.desc;
     const hint = def.evo ? evoHint(g, c.id) : null;
-    return { name: def.name, icon: def.icon, desc, isNew: !!c.isNew, tag: c.isNew ? 'NEW WEAPON' : `LV ${c.level}`, color: c.isNew ? '#0099db' : '#c0cbdc', hint, change: cardChange(g, c), synergy: cardReactionLine(g, c), max: MAX_WEAPON_LEVEL };
+    return { name: def.name, icon: def.icon, desc, isNew: !!c.isNew, tag: c.isNew ? 'NEW WEAPON' : `LV ${c.level}`, color: c.isNew ? '#0099db' : '#c0cbdc', hint, change: cardChange(g, c), synergy: cardReactionLine(g, c) || cardFusionLine(g, c), max: MAX_WEAPON_LEVEL };
   }
   if (c.type === 'passive') {
     const def = PASSIVES[c.id];
     let hint = null;
     // The weapon it evolves, only once that evolution is known (Game.evoKnown).
-    for (const w of p.weapons) if (!w.evolved && w.def.evo && w.def.evo.with === c.id && g.evoKnown(w.id)) hint = { name: w.def.name, icon: w.def.icon, owned: true, word: 'evolves', line2: 'Evolves it', color: '#feae34' };
+    for (const w of p.weapons) if (!p.noEvolve && !w.evolved && w.def.evo && w.def.evo.with === c.id && g.evoKnown(w.id)) hint = { name: w.def.name, icon: w.def.icon, owned: true, word: 'evolves', line2: 'Evolves it', color: '#feae34' };
     return { name: def.name, icon: def.icon, desc: def.desc, isNew: !!c.isNew, tag: c.isNew ? 'NEW RELIC' : `LV ${c.level}`, color: c.isNew ? '#63c74d' : '#9ee562', hint, change: cardChange(g, c), synergy: cardSynergy(g, c) || cardReactionLine(g, c), max: def.max };
   }
   const { name, icon } = FILLERS[c.type], B = BLESSING;
@@ -628,8 +644,12 @@ export class LevelUpOverlay {
   // unseen, and so do any levels still waiting.
   choose(i, always = this.always === i) {
     const g = this.g, c = this.choices[i];
+    // The card as drawn (none: taken with no frame drawn, as the tests do), read before it is given
+    // (an Overcharge's icon is its weapon's) and before roll() deals the next.
+    const rect = this.rects?.[i], info = rect ? choiceInfo(g, c) : null, gold = this.backs[i] === 'gold';
     if (always && this.fillersOnly) g.autoPick = c.type;
     g.applyChoice(c);
+    this.gs.took = info ? takenFlyer(g, c, rect, info, gold) : null; // it flies to its cell (ui/taken.js)
     if (this.teach) {
       const def = c.type === 'weapon' ? WEAPONS[c.id] : c.type === 'passive' ? PASSIVES[c.id] : null;
       if (def) g.hints.firstChoice = c.isNew ? `${def.name} learned` : `${def.name} reached rank ${c.level}`;
@@ -641,7 +661,10 @@ export class LevelUpOverlay {
     sfx('pick', { size: backSize(this.backs[i]) });
     g.state = g.playState;
     if (g.hints) g.hints.levelClosed = true; // the first-run hint on weapons and gems comes next
-    if (g.resolveAutoLevels()) return 'close';
+    if (g.resolveAutoLevels()) {
+      if (info) g.cardTaken(gold ? '#fee761' : info.color); // a beam and a ring on the hero as play resumes
+      return 'close';
+    }
     g.state = 'levelup';
     this.roll(); // the next level's cards, held until they are up (no lock on the keys: browsing goes on)
     return null;
@@ -800,7 +823,7 @@ export class LevelUpOverlay {
       if (result || this.choices !== shown) break; // a card was taken: the next level's cards come next frame
       const c = this.choices[i], info = choiceInfo(g, c);
       const [x, y] = at(i);
-      this.rects[i] = { x, y, w, h };
+      this.rects[i] = { x, y, w, h, ix: vertical ? x + 22 : Math.round(x + w / 2), iy: vertical ? y + Math.min(21, h >> 1) : y + 24 }; // ix, iy: its icon's middle (ui/taken.js)
       const id = 'c' + i, held = this.heldCard(i);
       // Touch: a finger held on a card banishes it (BANISH_HOLD), its fill told on the card.
       const m = input.mouse, under = m.x >= x && m.x < x + w && m.y >= y && m.y < y + h;
@@ -1183,6 +1206,14 @@ export class ChestOverlay {
       this.evoAt = this.tl.at[this.items.length - 1];
       this.evoLines = evolveLines(this.evoFrom, this.evo.id);
       this.signature = this.g.player.hero.unique.includes(this.evoFrom);
+      // A fusion (Game.fuse) is told as one: its two parents meet in the ceremony (evoParts).
+      this.fusion = !!this.evo.fusion;
+      this.evoParts = this.fusion ? WEAPONS[this.evo.id].of : null;
+      // An evolution this save has never made (open.evos, rule 19's own list) is stamped NEW DISCOVERY,
+      // once a run. Never a fusion (the save keeps none), never without a profile's list (tests, bots).
+      const known = this.g.open?.evos, told = (this.g.discovered ??= new Set());
+      this.discovery = !!known && !this.fusion && PROGRESS.evolutions.includes(this.evo.id) && !known.includes(this.evo.id) && !told.has(this.evo.id);
+      if (this.discovery) told.add(this.evo.id);
       this.tl.gold += CEREMONY.dur;
       this.tl.end += CEREMONY.dur;
     }
@@ -1246,7 +1277,7 @@ export class ChestOverlay {
     }
     // An evolution's ceremony (drawCeremony), and EVOLUTION! over the screen's top once it is over.
     const ceremony = this.evo && t >= this.evoAt && t < this.evoAt + CEREMONY.dur;
-    const evoLogo = this.evo && t >= this.evoAt + CEREMONY.dur ? evolutionLogo(W) : null;
+    const evoLogo = this.evo && t >= this.evoAt + CEREMONY.dur ? evolutionLogo(W, this.fusion) : null;
     // What the chest gives lands on the build as the HUD shows it (28 October 2026): each cell of
     // the WEAPONS and POWERS plates it raises comes up out of the dim in full light for a moment
     // (SLOT_LIT), framed and washed in white, fading back as the next comes (litCell; until the
@@ -1296,8 +1327,9 @@ export class ChestOverlay {
     }
     const cw = Math.round(fr.width * s * sx), ch = Math.round(fr.height * s * sy), foot = Math.round(cy + (shut.height * s) / 2);
     const left = Math.round(cx - cw / 2 + shake), top = foot - ch;
-    ctx.drawImage(fr, left, top, cw, ch);
-    if (opened && u >= CHEST_TIME.lid) {
+    // Not under an evolution's ceremony: its icon stands where the chest does (it comes back after).
+    if (!ceremony) ctx.drawImage(fr, left, top, cw, ch);
+    if (opened && u >= CHEST_TIME.lid && !ceremony) {
       const gi = Math.floor((u % 1.2) / 0.1);
       if (gi < CHEST_GLINT.length) {
         const [gx, gy] = CHEST_GLINT[gi];
@@ -1314,18 +1346,24 @@ export class ChestOverlay {
         const a = -Math.PI / 2 + (n > 1 ? (i / (n - 1) - 0.5) * 1.6 : 0);
         const len = (26 + 14 * set + 6 * rich) * (0.8 + 0.2 * Math.sin(t * 20 + i));
         ctx.globalAlpha = 0.55 + 0.35 * Math.sin(t * 13 + i * 2);
-        ctx.strokeStyle = this.tease.orange && i === Math.floor(n / 2) ? '#f77622' : T.ray;
-        ctx.lineWidth = rich === 2 ? 3 : 2;
+        const evoBeam = this.tease.orange && i === Math.floor(n / 2);
+        ctx.strokeStyle = evoBeam ? '#f77622' : T.ray;
+        ctx.lineWidth = evoBeam && this.tease.fused ? 4 : rich === 2 ? 3 : 2; // a fusion's heavier, white-hot at its core
         ctx.beginPath();
         ctx.moveTo(cx + shake, crackY);
         ctx.lineTo(cx + shake + Math.cos(a) * len, crackY + Math.sin(a) * len);
         ctx.stroke();
+        if (evoBeam && this.tease.fused) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
       }
       ctx.restore();
     }
     if (opened && !this.burst) {
       this.burst = true;
-      sfx('chestopen');
+      sfx('chestlid', { size: T.shakes }); // the lid by tier (AU-7)
       for (let i = 0; i < 24 + 16 * T.shakes; i++) this.coins.push({ x: cx, y: cy - 6, vx: rand(-90, 90), vy: rand(-160, -60), life: rand(0.8, 1.6) });
       // A rich roll (chestTease): a chime over the lid for three draws, a sting for five, and more
       // coins, thrown without dice (their index's golden angle), so no roll moves.
@@ -1343,7 +1381,7 @@ export class ChestOverlay {
       c.vy += 260 * dt;
       c.x += c.vx * dt;
       c.y += c.vy * dt;
-      ctx.drawImage(SPR.coin.frames[Math.floor((c.life * 12) % 4)].c, Math.round(c.x), Math.round(c.y));
+      if (!ceremony) ctx.drawImage(SPR.coin.frames[Math.floor((c.life * 12) % 4)].c, Math.round(c.x), Math.round(c.y));
     }
     // A five-draw roll (chestTease rich 2): HOARD! stamped beside the chest as the lid goes, as
     // LUCKY! is beside the level-up's title (at the lid's height where the screen is narrow).
@@ -1362,11 +1400,13 @@ export class ChestOverlay {
     while (this.revealed < items.length && t >= tl.at[this.revealed]) {
       const it = items[this.revealed++];
       const raised = g.hud.held ? revealOn(g.hud.held, it, g) : null;
+      // A fusion took a cell away (revealOn's gone): the cells lit after it are one to the left now.
+      if (raised?.gone != null) for (const l of this.lit) if (l.row === 'w' && l.i > raised.gone) l.i--;
       // The slot it raised lights up; an evolution's once its ceremony is over.
       if (raised) this.lit.push({ ...raised, at: it.type === 'evolve' ? Math.max(t, this.evoAt + CEREMONY.dur) : t });
       // An evolution's sound and flash are its ceremony's.
       if (it.type === 'evolve') continue;
-      sfx('reveal', { pitch: SCALE[Math.min(SCALE.length - 1, this.revealed - 1)] });
+      sfx(it.isNew ? 'revealnew' : 'reveal', { pitch: SCALE[Math.min(SCALE.length - 1, this.revealed - 1)] });
       // The last of a five-draw roll's things: its sting again, higher, and a fountain of coins (no
       // dice). An evolution last has its ceremony, which owns that moment.
       if (rich === 2 && this.revealed === items.length) {
@@ -1405,6 +1445,11 @@ export class ChestOverlay {
         if (it.type === 'gold' && n > 1) info.sub = `+${ix.slice(0, n).reduce((sum, j) => sum + items[j].value, 0)}`;
         const { name, color } = info;
         let sub = info.sub, subColor = it.type === 'evolve' || it.isNew ? '#fee761' : '#8b9bb4';
+        if (it.type === 'evolve' && this.discovery) {
+          // Kept after the ceremony, which a press skips: the save's first of it.
+          sub = textWidth('NEW DISCOVERY') * k <= slot - 4 ? 'NEW DISCOVERY' : 'NEW!';
+          subColor = '#9ee562';
+        }
         if (L) {
           const forms = ready ? ['EVOLVE READY', 'MAX!'] : L.top ? ['MAX!'] : L.isNew && n === 1 ? ['NEW!'] : L.isNew ? [`NEW! LV ${L.to}`, `LV ${L.to}`] : [`LV ${L.from} → ${L.to}`, `LV ${L.to}`];
           sub = forms.find((f) => textWidth(f) * k <= slot - 4) || forms[forms.length - 1];
@@ -1469,6 +1514,7 @@ export class ChestOverlay {
       if (button(ctx, ui, 'take', Math.round(W / 2 - 40), H - 22, 80, 14, 'COLLECT') || input.pressed('back')) {
         this.g.state = this.g.playState;
         g.hud.held = null;
+        if (this.evo) g.evolutionLanded(iconColor(WEAPONS[this.evo.id].icon)); // it lands on the hero
         res = 'close';
       }
     } else if (t > this.lockTime && (input.pressed('select') || input.pressed('back') || input.mouse.clicked)) {
@@ -1514,11 +1560,49 @@ export class ChestOverlay {
   // trembling as cracks run through it; one flash; the new icon at 4x with rays in its colour, its
   // name in the logo's letters and what changed; for the hero's own weapon, him beside it and the
   // word SIGNATURE. Its own stinger as it breaks. Then the icon floats and twinkles and the hero
-  // breathes until it ends, rather than a still picture for its last second.
+  // breathes until it ends, rather than a still picture for its last second. A fusion's two parents
+  // are drawn together and meet instead of one cracking, under its own heavier stinger, its rays in
+  // both parents' colours and TWO BECOME ONE over it.
   drawCeremony(ctx, W, H, u) {
     const C = CEREMONY, from = WEAPONS[this.evoFrom], to = WEAPONS[this.evo.id];
     dim(ctx, W, H, 0.55);
     const cx = Math.round(W / 2), cy = Math.round(H * 0.4);
+    // A dark pool under the icon (the chest and its coins are not drawn meanwhile): the room's glow
+    // is most icons' own gold.
+    const pool = ctx.createRadialGradient(cx, cy, 4, cx, cy, 44);
+    pool.addColorStop(0, 'rgba(13,11,20,0.8)');
+    pool.addColorStop(1, 'rgba(13,11,20,0)');
+    ctx.fillStyle = pool;
+    ctx.fillRect(cx - 44, cy - 44, 88, 88);
+    if (u < C.crack && this.fusion) {
+      // A fusion: its two parents side by side at 3x, trembling (without dice), an arc leaping
+      // between them as they are drawn together, and a white glow where they meet; the flash then
+      // covers the meeting.
+      const k = u / C.crack, gap = Math.round(44 * (1 - ease.inCubic(k)));
+      for (let n = 0; n < 2; n++) {
+        const img = SPR[WEAPONS[this.evoParts[n]].icon].frames[0].c, w = img.width * 3, h = img.height * 3;
+        const jx = Math.round(Math.sin(u * 91 + n * 2) * 2 * k), jy = Math.round(Math.cos(u * 77 + n * 2) * 1.5 * k);
+        ctx.drawImage(img, Math.round(cx + (n ? gap : -gap) - w / 2) + jx, Math.round(cy - h / 2) + jy, w, h);
+      }
+      ctx.globalAlpha = 0.5 + 0.5 * k;
+      if (gap > 24) {
+        const x0 = cx - gap + 24, x1 = cx + gap - 24;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x0, cy);
+        for (let j = 1; j <= 3; j++) ctx.lineTo(Math.round(x0 + ((x1 - x0) * j) / 3), cy + (j < 3 ? Math.round(Math.sin(u * 60 + j * 2) * 3) : 0));
+        ctx.stroke();
+      } else {
+        ctx.globalAlpha = 0.6 * k;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 4 + 10 * k, 0, TAU);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      return;
+    }
     if (u < C.crack) {
       const k = u / C.crack, img = SPR[from.icon].frames[0].c, s = 3;
       const jx = Math.round(Math.sin(u * 91) * 2 * k), jy = Math.round(Math.cos(u * 77) * 1.5 * k); // trembling, without dice
@@ -1546,16 +1630,18 @@ export class ChestOverlay {
     const v = u - C.crack;
     if (!this.stung) {
       this.stung = true;
-      sfx('evolve');
+      sfx(this.fusion ? 'fuse' : 'evolve');
     }
-    // The new weapon, rays in its colour turning behind it.
+    // The new weapon, rays in its colour turning behind it (a fusion's in its two parents' by turns).
     const color = iconColor(to.icon);
+    const cA = this.fusion ? iconColor(WEAPONS[this.evoParts[0]].icon) : color, cB = this.fusion ? iconColor(WEAPONS[this.evoParts[1]].icon) : color;
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(v * 0.6);
     ctx.globalAlpha = 0.28 * Math.min(1, v / 0.3);
     ctx.fillStyle = color;
     for (let i = 0; i < 16; i++) {
+      if (this.fusion) ctx.fillStyle = i % 2 ? cB : cA;
       ctx.rotate(TAU / 16);
       ctx.beginPath();
       ctx.moveTo(0, 0);
@@ -1595,7 +1681,11 @@ export class ChestOverlay {
     if (v >= 0.3) drawText(ctx, fitText(to.desc, W - 16), cx, ty, { align: 'center', color: '#c0cbdc' });
     ty += 11;
     if (this.evoLines.length && v >= 0.42) drawText(ctx, fitText(this.evoLines.join(' · '), W - 16), cx, ty, { align: 'center', color: '#9ee562' });
-    if (this.signature) {
+    if (this.fusion) {
+      // A fusion's word over it, where a signature's would be.
+      const c = textCanvas('TWO BECOME ONE', ['#ffffff', '#fee761', '#feae34'], '#181425'), k2 = c.width * 2 <= W - 8 ? 2 : 1;
+      ctx.drawImage(c, Math.round(cx - (c.width * k2) / 2), cy - 52, c.width * k2, c.height * k2);
+    } else if (this.signature) {
       // The hero beside his own weapon, and the word.
       const pose = SPR[this.g.player.hero.pose] || SPR[this.g.player.hero.sprite];
       // At twice his size, every hero alike: a whole scale, as 64 px over his height (1.39-1.94
@@ -1606,6 +1696,18 @@ export class ChestOverlay {
       ctx.drawImage(pf, Math.max(2, Math.round(cx - 64 - pw)), Math.round(Math.min(cy - ph / 2, cy + 38 - ph)), pw, ph);
       const c = textCanvas('SIGNATURE', ['#ffffff', '#fee761', '#feae34'], '#181425');
       ctx.drawImage(c, Math.round(cx - c.width), cy - 52, c.width * 2, c.height * 2);
+    }
+    if (this.discovery && v >= 0.45) {
+      // The save's first of it (constructor): NEW DISCOVERY stamped in green over it all, popping as
+      // LUCKY! does, with a note on the stinger's own chord (C6 then G6).
+      if (!this.discSaid) {
+        this.discSaid = true;
+        sfx('pick', { pitch: 4 / 3 });
+      }
+      const c = tiltedStamp('NEW DISCOVERY', ['#ffffff', '#9ee562', '#63c74d'], true), sc = c.width * 2 <= W - 8 ? 2 : 1;
+      const w = v - 0.45, pk = w < 0.25 ? 2.2 - 1.2 * ease.outBack(w / 0.25) : 1, dw = c.width * sc * pk, dh = c.height * sc * pk;
+      const top = Math.max(2, cy - (this.signature ? 56 : 38) - c.height * sc);
+      ctx.drawImage(c, Math.round(cx - dw / 2), Math.round(top + (c.height * sc) / 2 - dh / 2), Math.round(dw), Math.round(dh));
     }
     // One flash as it breaks (≤0.6, FLASHES: SOFT's FLASH_SOFT), fading.
     if (v < C.flash) {
@@ -1681,10 +1783,10 @@ export function chestLayout(W, H, n, scale) {
   }
 }
 
-// EVOLUTION! over a chest's screen once its ceremony is over: centred at the HUD's height, at
-// most half the screen wide (above CHEST_TOP), drawn at x, y, w by h.
-function evolutionLogo(W) {
-  const L = logo('EVOLUTION!', ['#ffffff', '#fee761', '#feae34', '#f77622', '#be4a2f']);
+// EVOLUTION! (FUSION! for a fusion) over a chest's screen once its ceremony is over: centred at the
+// HUD's height, at most half the screen wide (above CHEST_TOP), drawn at x, y, w by h.
+function evolutionLogo(W, fusion) {
+  const L = logo(fusion ? 'FUSION!' : 'EVOLUTION!', ['#ffffff', '#fee761', '#feae34', '#f77622', '#be4a2f']);
   const kk = Math.min(1, W / 2 / L.width);
   return { L, x: Math.round(W / 2 - (L.width * kk) / 2), y: 10, w: Math.round(L.width * kk), h: Math.round(L.height * kk) };
 }
@@ -1699,7 +1801,7 @@ function drawScaled(ctx, s, x, y, k, color) {
 function chestItemInfo(g, it) {
   if (it.type === 'evolve') {
     const d = WEAPONS[it.id];
-    return { icon: d.icon, name: d.name, sub: 'EVOLVED!', color: '#f77622' };
+    return { icon: d.icon, name: d.name, sub: d.fusion ? 'FUSED!' : 'EVOLVED!', color: '#f77622' };
   }
   if (it.type === 'weapon' || it.type === 'passive') {
     const d = (it.type === 'weapon' ? WEAPONS : PASSIVES)[it.id];
@@ -1821,7 +1923,8 @@ export class PauseOverlay {
     // The build in two columns, a rule between: weapons and their levels, relics and their ranks.
     // The owner's (27 October 2026): after each weapon not yet evolved, its partner relic
     // (Game.evoState): its icon full if owned, dimmed if it may still come, dimmed under a red ×
-    // if blocked this run; a ? while its evolution isn't known yet; and "LV n/8".
+    // if blocked this run; a ? while its evolution isn't known yet; and "LV n/8". After an evolved
+    // one that can fuse, its partner (Game.fuseState, WB-8), or a ? while that fusion is unknown.
     const mid = x + Math.round(pw / 2), top = y + 26;
     const column = (cx, right, title, rows) => {
       drawText(ctx, title, cx, top, { color: '#8b9bb4' });
@@ -1835,7 +1938,7 @@ export class PauseOverlay {
         if (mark?.state === 'unknown') drawText(ctx, '?', mx + 6, ry + 1, { color: '#8b9bb4' });
         else if (mark) {
           ctx.globalAlpha = mark.state === 'owned' ? 1 : 0.35;
-          ctx.drawImage(SPR[PASSIVES[mark.relic].icon].frames[0].c, mx, ry - 3);
+          ctx.drawImage(SPR[mark.icon || PASSIVES[mark.relic].icon].frames[0].c, mx, ry - 3); // a fusion's partner's own icon (fuseState)
           ctx.globalAlpha = 1;
           if (mark.state === 'locked' || mark.state === 'banished' || mark.state === 'full') drawText(ctx, '×', mx + 6, ry + 1, { color: '#e43b44' });
         }
@@ -1843,7 +1946,7 @@ export class PauseOverlay {
       }
       return ry;
     };
-    const wy = column(x + 10, mid - 8, 'WEAPONS', p.weapons.map((w) => [w.def.icon, w.def.name, w.evolved ? 'MAX' : `LV ${w.level}/${MAX_WEAPON_LEVEL}`, w.evolved ? '#f77622' : '#c0cbdc', w.evolved ? null : g.evoState(w.id)]));
+    const wy = column(x + 10, mid - 8, 'WEAPONS', p.weapons.map((w) => [w.def.icon, w.def.name, w.evolved ? 'MAX' : `LV ${w.level}/${MAX_WEAPON_LEVEL}`, w.evolved ? '#f77622' : '#c0cbdc', w.evolved ? g.fuseState(w.id) : g.evoState(w.id)]));
     const ry = column(mid + 8, x + pw - 10, 'POWERS', powers.slice(0, visiblePowers));
     ctx.fillStyle = '#3a4466';
     ctx.fillRect(mid, top, 1, Math.max(wy, ry) - top - 4);
@@ -1976,17 +2079,22 @@ export function heroGoalBar(goal, res, w = Infinity) {
 // that rate already, the formula saying "× 0.75" beside it from the start. Last the unlock bounty,
 // what the things the run opened paid (shared/profile.js bountyOf). All in about the span the
 // single count took (goldFor). What is paid is runReward's and the bounty, as ever.
-//   { count: its seconds, countTo, stamps: [{ key: 'mult' | 'wage' | 'bonus' | 'bounty', to, at }], end }
+// A first win on a map and difficulty (ME-6: r.first, shared/profile.js firstWin) is paid in the
+// bonus: told as a stamp of its own after the victory bonus, where the bonus holds it (an older
+// server's bonus may not).
+//   { count: its seconds, countTo, stamps: [{ key: 'mult' | 'wage' | 'bonus' | 'first' | 'bounty', to, at }], end, first }
 export function goldSteps(r, span) {
   const up = r.multiplier > 1 && r.gold > 0, wage = r.wage || 0, bonus = r.bonus || 0, bounty = bountyOf(r), stamps = [];
+  const first = r.first && bonus > r.first ? r.first : 0, vb = bonus - first;
   if (up) stamps.push({ key: 'mult', to: r.collected });
   if (wage) stamps.push({ key: 'wage', to: r.collected + wage });
-  if (bonus) stamps.push({ key: 'bonus', to: r.collected + wage + bonus });
+  if (vb) stamps.push({ key: 'bonus', to: r.collected + wage + vb });
+  if (first) stamps.push({ key: 'first', to: r.collected + wage + bonus });
   if (bounty) stamps.push({ key: 'bounty', to: r.collected + wage + bonus + bounty });
   const countTo = up ? r.gold : r.collected;
   const count = countTo > 0 ? Math.max(TALLY.countMin, span - stamps.length * TALLY.beat) : 0;
   stamps.forEach((st, i) => (st.at = count + (i + 1) * TALLY.beat));
-  return { count, countTo, stamps, end: stamps.length ? stamps[stamps.length - 1].at : count };
+  return { count, countTo, stamps, end: stamps.length ? stamps[stamps.length - 1].at : count, first };
 }
 // The formula's parts, in the longest of its three forms whose whole line fits w: the gold found
 // (with its rate, where that is no stamp of its own), then one part for each stamp.
@@ -1996,7 +2104,7 @@ export function goldParts(r, gold, time, plan, w) {
   // paid is still the kept rate's (runReward), which the receipt's check matches as it is.
   const m = +Number(r.multiplier).toFixed(3), own = plan.stamps.some((st) => st.key === 'mult');
   const forms = [0, 1, 2].map((form) => {
-    const part = { mult: ` × ${m}`, wage: ` + ${r.wage} ${form === 0 ? `wage for ${fmtTime(time)}` : 'wage'}`, bonus: ` + ${r.bonus} ${form < 2 ? 'victory bonus' : 'bonus'}`, bounty: ` + ${bountyOf(r)} ${form < 2 ? 'unlock bounty' : 'bounty'}` };
+    const part = { mult: ` × ${m}`, wage: ` + ${r.wage} ${form === 0 ? `wage for ${fmtTime(time)}` : 'wage'}`, bonus: ` + ${r.bonus - (plan.first || 0)} ${form < 2 ? 'victory bonus' : 'bonus'}`, first: ` + ${plan.first} first win`, bounty: ` + ${bountyOf(r)} ${form < 2 ? 'unlock bounty' : 'bounty'}` };
     return [`${form < 2 ? 'Collected' : 'Gold'} ${gold}${own ? '' : ` × ${m}`}`, ...plan.stamps.map((st) => part[st.key])];
   });
   return forms.find((p) => textWidth(p.join('')) <= w) || forms[2];
@@ -2135,15 +2243,18 @@ class ResultsOverlay {
     this.wounds = woundLines(res);
     if (res.died && res.lastBlows?.length) this.wounds.push([momentsLine(res.lastBlows), '#f6757a']);
     saveHistory(recordRun(loadHistory(), res));
+    recordFusions(res.evos); // a fusion made: its recipe told from the next run on (WB-8)
     // Quit Run: no win and no fall (Game.finish's died). Its own neutral title, and the title piece.
     this.quit = !res.victory && !res.died;
     // The records as they stood before this run: a row beating one is stamped NEW BEST. All read
     // before submit, which the browser's own store applies at once.
     const prof = gs.app.store.profile;
     this.before = { ...prof.best };
+    this.evosBefore = new Set(openFor(prof, res.hero).evos); // the recipes known before it (RECIPE LEARNED)
     this.btBefore = prof.bt?.[res.hero] || 0; // his longest run before this one (the NEXT bar's tick)
     // The first night won shows the second circle (shared/profile.js hiddenLock): the results say so.
     this.firstNight = res.victory && res.mode === 's15' && !(prof.wins?.s15 || []).some((n) => n > 0);
+    this.first = firstWin(prof, res); // a first win on this map and difficulty: its bounty (ME-6), read before the save marks it
     this.rows = this.tally();
     this.ticked = 0; // rows that have ticked in
     this.goldAt = null; // when the gold began to count (this.t)
@@ -2199,7 +2310,7 @@ class ResultsOverlay {
     this.stamped = 0;
     this.stampAt = null;
     this.report ??= {
-      mode: res.mode, map: res.map, diff: res.diff, nightmare: res.nightmare, oaths: res.oaths, hero: res.hero, victory: res.victory, died: res.died, time: res.time, gold: res.gold, kills: res.kills, combo: res.combo, level: res.level, bosses: res.bosses, evolved: res.evolved, evos: res.evos, floor: res.floor,
+      mode: res.mode, map: res.map, diff: res.diff, nightmare: res.nightmare, oaths: res.oaths, hero: res.hero, victory: res.victory, died: res.died, time: res.time, gold: res.gold, ...(res.spent > 0 && { spent: res.spent }), kills: res.kills, combo: res.combo, level: res.level, bosses: res.bosses, evolved: res.evolved, evos: res.evos, floor: res.floor,
       gear: res.gear, realTime: res.realTime, found: res.found, copperWeapons: res.copperWeapons,
       effort: res.effort,
       spoils: res.spoils, sealedGear: res.sealedGear, selectSpoils: true, runId: this.gs.runId, runFrom: this.gs.runFrom, gearRev: this.gs.gearRev, gearStart: this.gs.gearStart,
@@ -2407,14 +2518,24 @@ class ResultsOverlay {
       if (this.daily) notes.push([this.daily.counted ? `DAILY NIGHT · day ${this.daily.streak} in a row · share it from RECORDS` : 'DAILY NIGHT · practice: the first try today counted', '#8fb8ff']);
       // A night won under more heat of oaths than this hero had won under (shared/profile.js oh).
       if (this.reward.heatBest) notes.push([`★ OATHS ${this.reward.heat} · ${HEROES[res.hero].name.toUpperCase()}'S BEST ★`, '#f6757a']);
+      // A first win on this map and difficulty (ME-6), where the store paid it.
+      const firstWon = this.first && this.reward.bonus > this.first && !this.reward.unsaved;
+      if (firstWon) notes.push([`FIRST WIN · ${MAPS[res.map].name.toUpperCase()} · ${DIFFS[res.diff].name.toUpperCase()} · +${fmtNum(this.first)} GOLD`, '#fee761']);
       for (const k of this.reward.unlocks || []) notes.push([unlockText(k), '#fee761']);
+      if (!this.reward.unsaved) {
+        // The evolutions this run made for the first time (read after the save, as this.near is):
+        // their relics are named on the cards from now on (rule 19). One line, however many.
+        this.learned ??= openFor(this.gs.app.store.profile, res.hero).evos.filter((id) => !this.evosBefore.has(id));
+        const n = this.learned.length;
+        if (n) notes.push([n === 1 ? `RECIPE LEARNED · ${WEAPONS[this.learned[0]].name} · its relic is named from now on` : `${n} RECIPES LEARNED · their relics are named from now on`, '#9ee562']);
+      }
       if (this.reward.gearConflict) notes.push(['Gear moved during the run. Current slots kept.', '#c28569']);
       if (this.reward.spoilsGold) notes.push([`Excess gear sold · +${fmtNum(this.reward.spoilsGold)} gold`, '#feae34']);
       // The first night won reveals the second circle (the review's C5, 28 October 2026): told here,
       // its weapons marked NEW in the Codex (ui/ladder.js isNewEntry).
       const circle = this.firstNight && !this.reward.unsaved;
       if (circle) notes.push([`THE SECOND CIRCLE STIRS · ${SECOND_CIRCLE} weapons revealed`, '#fee761']);
-      if (this.landed && !this.announced && (this.reward.unlocks?.length || rk?.personalBest || circle)) {
+      if (this.landed && !this.announced && (this.reward.unlocks?.length || rk?.personalBest || circle || this.learned?.length || firstWon)) {
         this.announced = true;
         sfx(rk?.personalBest ? 'record' : 'unlock');
       }
@@ -2550,7 +2671,7 @@ class ResultsOverlay {
       // with gear sold), so the line adds up; an older server's reward says only what was picked up.
       const r = this.reward, total = r.total, gold = r.gold ?? res.gold;
       this.goldAt ??= this.t;
-      const plan = (this.plan ??= goldSteps({ ...r, gold }, this.goldFor(total))), at = this.t - this.goldAt;
+      const plan = (this.plan ??= goldSteps({ ...r, gold, first: this.first }, this.goldFor(total))), at = this.t - this.goldAt;
       if (!total) this.land(); // nothing to count
       if (!this.landed) {
         if (!this.stamped) {

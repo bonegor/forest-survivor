@@ -18,7 +18,8 @@ export function loadoutItems(g, held) {
   const p = g.player, weapons = [], powers = [];
   const main = g.caveStrike && g.mainWeapon();
   const weapon = (w, icon, rank, evolved) => ({
-    icon, rank, evolved, ready: !held && !evolved && g.evoReady.includes(w),
+    // Ready: the next chest evolves it, or fuses it with another (Game.fuseReady: an evolved half).
+    icon, rank, evolved, ready: !held && (evolved ? !!g.fuseReady?.includes(w) : g.evoReady.includes(w)),
     dormant: main && main !== w && !isCopper(w),
   });
   if (held) {
@@ -141,6 +142,10 @@ function cell(ctx, x, y, item, power, t) {
     ctx.fillRect(x, y, 18, 2); ctx.fillRect(x, y + 2, 2, 3); ctx.fillRect(x + 16, y + 2, 2, 3);
   }
 }
+
+// Where cell i of a laid-out plate stands (its top left), as drawLoadout puts it: for a level-up
+// card taken to fly to (ui/taken.js).
+export const slotAt = (group, i) => [group.x + Math.floor((group.w - group.cols * CELL) / 2) + (i % group.cols) * CELL, group.y + group.header + Math.floor(i / group.cols) * ROW];
 
 export function drawLoadout(ctx, layout, t) {
   for (const group of layout.groups) {

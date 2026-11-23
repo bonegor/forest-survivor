@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { Game, PROP_LOOT, PROP_HOLD, BOX_FIND, BOSS_LOOT, LORD_LOOT } from '../public/js/game/game.js';
 import { Beam } from '../public/js/game/effects.js';
-import { COIN_COMBO, CHEST_SETTLE } from '../public/js/game/pickups.js';
+import { COIN_COMBO, CHEST_SETTLE, GEM_CHIME, gemPitch } from '../public/js/game/pickups.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
@@ -87,6 +87,26 @@ test("a run of coins climbs in pitch to its cap, and starts again after a pause"
     for (let i = 0; i < 30; i++) g.update(1 / 60);
     g.addPickup('coin', p.x, p.y, 1, { pop: false }).collect();
     assert.equal(g.coinCombo, 0, 'a pause: from the bottom again');
+  }));
+
+// CF-3 (22 November 2026): the gem chime climbs as ever to its cap, then rolls on instead of sitting
+// on its top note, every second gem a rung of a five-note octave; the climb's count (the twinkles')
+// is the same as before at every gem.
+test('the gem chime climbs to its cap and then rolls, every second gem a rung, and starts again after a pause', () =>
+  game((g, p) => {
+    for (let i = 0; i < 30; i++) g.addPickup('gem', p.x, p.y, 1, { pop: false }).collect();
+    assert.equal(g.gemCombo, GEM_CHIME.cap, 'the climb capped, as ever');
+    assert.equal(g.gemRoll, 5, 'five gems past it');
+    const top = 1 + GEM_CHIME.cap * GEM_CHIME.step;
+    assert.ok(Math.abs(gemPitch(24, 0) - top) < 1e-9);
+    assert.equal(gemPitch(24, 1), 0, 'every other one silent');
+    assert.ok(Math.abs(gemPitch(24, 2) - top / 2) < 1e-9, 'an octave under the top');
+    assert.ok(Math.abs(gemPitch(24, 12) - top) < 1e-9, 'up the octave in six rungs');
+    assert.equal(gemPitch(24, 14), gemPitch(24, 2), 'and round again');
+    for (let i = 0; i < 30; i++) g.update(1 / 60);
+    g.addPickup('gem', p.x, p.y, 1, { pop: false }).collect();
+    assert.equal(g.gemCombo, 0);
+    assert.equal(g.gemRoll, 0);
   }));
 
 test("a champion's chest lands, once, where it fell, and waits there; a boss's dropped without its thud lands quiet", () =>

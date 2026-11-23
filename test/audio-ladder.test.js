@@ -9,12 +9,16 @@ import '../tools/headless.mjs';
 import { soundNames, limited, DUCK, DUCKED, ducks, COMBAT, CUTS, COMBAT_DUCK, GEAR_CUT, ultVoices } from '../public/js/engine/audio.js';
 import { ULT_DURATION } from '../public/js/game/player.js';
 
-const STINGERS = ['levelup', 'chest', 'evolve', 'epic', 'legendary', 'bossslain', 'lordslain', 'record', 'milestone', 'revive', 'unlock'];
+// A fusion's own stinger, over an evolution's, and a night won's (the review of 22 November 2026, CB-4, AU-4).
+const STINGERS = ['levelup', 'chest', 'evolve', 'fuse', 'epic', 'legendary', 'bossslain', 'lordslain', 'record', 'milestone', 'revive', 'unlock', 'dawn'];
 const BEATS = ['rumble', 'lordsting', 'heartbeat', 'bossbeat', 'warnswarm', 'warnring', 'warnpack', 'warnstand'];
 // Sounds of their own where cues had borrowed the hero's (a Shaman's rally, the Gem Eater's gulp, a
 // champion's horn, the thief's coins, a boss's boon) and the level-up deal's (a card flipping up, the
 // lucky fourth), the 2026-11-22 pass.
 const OWN = ['rally', 'gulp', 'champion', 'thief', 'boon', 'flip', 'lucky'];
+// The 22 November 2026 review's: a champion's fall (CF-4), a blow by hand landing (CF-7), a rich gem's
+// bell, a gold pile's purse, a chest's lid by tier and a NEW thing a chest shows (AU-7). None ducks.
+const PAYOUTS = ['champslain', 'thud', 'gemrich', 'purse', 'chestlid', 'revealnew'];
 
 test('each beat has a stinger of its own, and each is limited', () => {
   const names = soundNames();
@@ -34,6 +38,7 @@ test('each beat has a stinger of its own, and each is limited', () => {
   // A screen-wide kill is one rattle and one squelch a frame, as 'die' is (the 2026-11-22 pass).
   for (const s of ['die', 'bones', 'goo']) assert.ok(names.includes(s) && limited(s), s);
   for (const s of OWN) assert.ok(names.includes(s) && limited(s), s);
+  for (const s of PAYOUTS) assert.ok(names.includes(s) && limited(s), s);
 });
 
 // Sounds of the 2026-11-22 likeability pass: his armor ringing, a power-up running out, each
@@ -55,8 +60,8 @@ test('armor, a buff running out and each reaction are heard, each limited; every
 test('the music ducks about 8 dB for about 1.2 s under every T4 and T5 stinger', () => {
   assert.equal(DUCK.db, -8);
   assert.ok(DUCK.secs >= 1 && DUCK.secs <= 1.5);
-  for (const s of ['evolve', 'epic', 'legendary', 'bossslain', 'revive', 'record', 'unlock']) assert.ok(DUCKED.has(s), s);
-  for (const s of ['levelup', 'chest', 'coin', 'milestone', 'find', 'treasure', 'chestland', 'coinland', 'combo', 'stamp', 'pick', ...BEATS, ...OWN]) assert.ok(!DUCKED.has(s), `${s} is no jackpot`);
+  for (const s of ['evolve', 'fuse', 'epic', 'legendary', 'bossslain', 'dawn', 'revive', 'record', 'unlock']) assert.ok(DUCKED.has(s), s);
+  for (const s of ['levelup', 'chest', 'coin', 'milestone', 'find', 'treasure', 'chestland', 'coinland', 'combo', 'stamp', 'pick', ...BEATS, ...OWN, ...PAYOUTS]) assert.ok(!DUCKED.has(s), `${s} is no jackpot`);
   // An Epic or Legendary piece of gear landing in a run ducks it too; an Enchanted one or less not.
   assert.ok(ducks('gear', 3) && ducks('gear', 4));
   assert.ok(!ducks('gear', 2) && !ducks('gear', 1) && !ducks('gear', 0));

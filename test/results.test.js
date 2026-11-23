@@ -420,3 +420,29 @@ test("the unlock bounty is the cascade's last stamp, and only where a run opened
   assert.equal(goldParts(r, 40, 185, s, 60).at(-1), ' + 250 bounty', 'its short form where the line is narrow');
   assert.ok(!goldSteps({ ...r, total: 53 }, 2).stamps.some((st) => st.key === 'bounty'), 'nothing opened, no stamp');
 });
+
+// CB-5 (22 November 2026): a run that made an evolution for the first time says so once, after the
+// save: its relic is named on the cards from now on. The next run that makes it again says nothing.
+test('the results tell a recipe learned, once', async () => {
+  const app = makeApp({ hero: 'knight', mode: 's15', diff: 'medium' });
+  const learned = [];
+  for (let run = 0; run < 2; run++) {
+    const gs = await playToResults(app, { prepare: (g) => { g.time = 130; g.addWeapon('excalibur'); } }); // known only from two minutes on (EVO_AFTER)
+    for (let f = 0; f < 240; f++) frame(gs);
+    learned.push(gs.overlay.learned);
+  }
+  assert.deepEqual(learned, [['excalibur'], []]);
+});
+
+// ME-6 (22 November 2026): a first win's bounty, paid in the bonus, is its own stamp after the
+// victory bonus; where the bonus does not hold it (an older server), no split.
+test("a first win's bounty is a stamp of its own after the victory bonus", () => {
+  const r = { gold: 340, multiplier: 1.5, collected: 510, wage: 450, bonus: 300 + 500, total: 510 + 450 + 800, first: 500 };
+  const s = goldSteps(r, 2.5);
+  assert.deepEqual(s.stamps.map((st) => [st.key, st.to]), [['mult', 510], ['wage', 960], ['bonus', 1260], ['first', 1760]]);
+  assert.equal(s.first, 500);
+  assert.deepEqual(goldParts(r, 340, 900, s, 1000).slice(-2), [' + 300 victory bonus', ' + 500 first win']);
+  const stale = goldSteps({ ...r, bonus: 300, total: 1260 }, 2.5);
+  assert.ok(!stale.stamps.some((st) => st.key === 'first'), 'not paid: no split');
+  assert.equal(stale.first, 0);
+});

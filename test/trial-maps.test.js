@@ -341,3 +341,18 @@ test('a run is played on the map chosen, and its report names it', async () => {
   assert.equal(sent[0].map, 'frozen', 'and the report');
   assert.ok(store.profile.runs === 1, 'taken');
 });
+
+// ME-6 (22 November 2026): the Challenge step's map line says what a first win on the difficulty
+// chosen pays, or that it has been won on it; in what room the screen has.
+test("the challenge's map line tells a first win's bounty, or the night won on that difficulty", () => {
+  for (const [W, H] of [[480, 270], [293, 633]]) {
+    const empty = trialScreen(defaultProfile(), { diff: 'medium' });
+    empty.s.step = 'difficulty';
+    frame(empty.s, W, H);
+    assert.match(empty.s.mapLine, /^The Sunscorch · \{(first win on Veteran: \+500 gold|\+500 first win)\}$/, `${W}x${H}: ${empty.s.mapLine}`);
+    const won = trialScreen(winning(['desert']), { diff: 'easy', map: 'desert' });
+    won.s.step = 'difficulty';
+    frame(won.s, W, H);
+    assert.equal(won.s.mapLine, 'The Sunscorch · won on Normal', `${W}x${H}`);
+  }
+});

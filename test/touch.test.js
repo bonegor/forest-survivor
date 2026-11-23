@@ -292,3 +292,35 @@ test('the oath list on a touch screen: rows 17 high at 19 where the screen has t
     input.device = device;
   }
 });
+
+// HR-8 (22 November 2026): on touch the pause button is a bigger target, down to the screen's foot,
+// between the steering stick's ground and the crypt's MAP button, clear of the plates over it; and a
+// small health bar stands at the top left, clear of the thumb on the orb's corner.
+test('the pause target on touch: 35 by 25 at the foot, short of MAP and of the plates', () => run((gs, g) => {
+  assert.equal(gs.regions(240 - 17, 266), 'pause');
+  assert.equal(gs.regions(240 + 17, 266), 'pause');
+  assert.equal(gs.regions(240 + 18, 266), null, 'its right edge');
+  assert.equal(gs.regions(240, 244), null, "the plates' foot above it");
+  assert.equal(gs.regions(240, 247), 'pause');
+  g.inCrypt = { key: 'touch-test' };
+  assert.equal(gs.regions(240 + 19, 266), 'map', 'MAP right beside it');
+  g.inCrypt = null;
+}));
+
+test('on touch a small health bar stands at the top left; with keys or a pad none', () => run((gs, g) => {
+  const device = input.device;
+  const drawn = () => {
+    const calls = [];
+    const rec = new Proxy({}, { get: (t, k) => (...a) => calls.push([k, ...a]), set: (t, k, v) => (calls.push(['=' + String(k), v]), true) });
+    g.hud.draw(rec, 480, 270, 0);
+    return calls.some((c) => c[0] === 'fillRect' && c[1] === 3 && c[2] === 9 && c[3] === 68 && c[4] === 10);
+  };
+  try {
+    input.device = 'touch';
+    assert.ok(drawn(), 'its frame at the top left');
+    input.device = 'keyboard';
+    assert.ok(!drawn());
+  } finally {
+    input.device = device;
+  }
+}));

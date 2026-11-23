@@ -4,6 +4,8 @@
 // (recordRun), a few short fields each, in this browser's localStorage alone (HISTORY_KEY: a
 // convenience of its own, never a cookie, and never the settings, which a run writes at most once).
 // Where localStorage can't be used, there is no history.
+import { FUSION_IDS } from '../data/fusions.js';
+
 export const RECENT = 5;
 export const HISTORY_MOST = 10;
 
@@ -39,6 +41,37 @@ export function saveHistory(list) {
   } catch {
     /* a full or blocked storage keeps no history */
   }
+}
+
+// The fusions this browser has seen made (WB-8 of the 22 November 2026 review): a recipe is named
+// only once a run has made it, as an evolution's relic is (rule 19), and the save's cookie has no
+// room for it, so it is kept here alone (FUSIONS_KEY), as the history is. Where localStorage can't
+// be used they are known for the page's life only. Read once, then kept (knownFusions).
+export const FUSIONS_KEY = 'fs_fusions';
+let fusionsMade = null;
+export function knownFusions() {
+  if (fusionsMade) return fusionsMade;
+  let list = [];
+  try {
+    list = JSON.parse(globalThis.localStorage?.getItem(FUSIONS_KEY) || '[]');
+  } catch {
+    list = [];
+  }
+  fusionsMade = Array.isArray(list) ? FUSION_IDS.filter((id) => list.includes(id)) : [];
+  return fusionsMade;
+}
+// A run ended with these evolutions (Game.result evos): the fusions among them not known before are
+// kept, and returned.
+export function recordFusions(evos) {
+  const known = knownFusions(), fresh = FUSION_IDS.filter((id) => Array.isArray(evos) && evos.includes(id) && !known.includes(id));
+  if (!fresh.length) return [];
+  fusionsMade = [...known, ...fresh];
+  try {
+    globalThis.localStorage?.setItem(FUSIONS_KEY, JSON.stringify(fusionsMade));
+  } catch {
+    /* a full or blocked storage keeps them for the page only */
+  }
+  return fresh;
 }
 
 // The hero of the latest run kept, if the save still has him (owned: profile.heroes), else null:

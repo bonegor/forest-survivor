@@ -5,7 +5,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
-import { ARRIVAL, LOW_HP } from '../public/js/game/arrival.js';
+import { ARRIVAL, LOW_HP, stirWords, stirY } from '../public/js/game/arrival.js';
+import { Ring } from '../public/js/game/effects.js';
+import { BIOMES } from '../public/js/game/biomes.js';
+import { MAPS } from '../public/js/data/maps.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
@@ -15,7 +18,7 @@ function game(fn, o = {}) {
   Math.random = mulberry32(o.seed ?? 11);
   try {
     input.bot = { x: 0, y: 0 };
-    const g = new Game({ hero: 'knight', mode: o.mode || 's15', meta: metaBonuses(defaultProfile()), settings: { numbers: false }, crypts: false });
+    const g = new Game({ hero: 'knight', mode: o.mode || 's15', map: o.map, meta: metaBonuses(defaultProfile()), settings: { numbers: false }, crypts: false });
     g.player.devGod = true;
     g.player.weapons.length = 0;
     g.update(1 / 60);
@@ -41,6 +44,8 @@ test('something stirs before a night’s boss, then it comes with its name card 
     assert.equal(g.stir, null, 'not yet');
     run(g, 0.2);
     assert.ok(g.stir && !g.stir.done, 'the stir has begun');
+    assert.equal(g.stir.last, false, "the night's first boss is not its final one");
+    assert.equal(g.stir.words, 'Something stirs in the dark…');
     assert.ok(!g.enemies.some((e) => e.boss && !e.dead), 'and no boss yet');
     run(g, ARRIVAL.stir + 0.1);
     const boss = g.enemies.find((e) => e.boss && !e.dead);
@@ -143,4 +148,104 @@ test('a boss slain under his card is no longer arriving', () =>
     const king = g.spawnBoss('boneking', p.x + 200, p.y);
     g.killEnemy(king);
     assert.ok(!g.arriving, 'his fall has its own beat (MOMENT.boss)');
+  }));
+
+// BS-6 and BS-7 (22 November 2026): the stir before the night's last boss says he is the final one,
+// and by day it comes from beyond the map's side; its line keeps clear of the banners; a boss's fall
+// says what is left of the night.
+test('the stir before the last boss names him the final one; by day it comes from beyond the dunes or the snows', () => {
+  game((g) => {
+    clearHorde(g);
+    g.setTime(780 - ARRIVAL.stir * g.pace - 0.2);
+    run(g, 0.3);
+    assert.ok(g.stir && g.stir.last, 'the final boss stirs');
+    assert.equal(g.stir.words, 'The final boss stirs…');
+  });
+  const words = (id) => stirWords(BIOMES[MAPS[id].look], MAPS[id]);
+  assert.equal(words('desert'), 'Something stirs beyond the dunes…');
+  assert.equal(words('frozen'), 'Something stirs beyond the snows…');
+  for (const id of ['meadow', 'forest', 'hell']) assert.equal(words(id), 'Something stirs in the dark…', id);
+  assert.equal(stirWords(null, null), 'Something stirs in the dark…');
+});
+
+test("the stir's line keeps clear of the banners: under them, or over them where under would reach the hero", () => {
+  assert.equal(stirY(81, 7, null, 21, 119), 81, 'no banners');
+  assert.equal(stirY(81, 7, { top: 40, bottom: 70 }, 21, 119), 81, 'banners above it');
+  assert.equal(stirY(81, 7, { top: 59, bottom: 90 }, 21, 119), 93, 'under them');
+  assert.equal(stirY(81, 7, { top: 59, bottom: 112 }, 21, 119), 49, 'over them, where under would reach the hero');
+});
+
+test("a boss's fall says what is left: how many of the night's are down, or the time still to hold after the final one", () => {
+  const slain = (g) => g.banners.find((b) => b.title.endsWith('is slain!'));
+  game((g, p) => {
+    const first = g.spawnBoss(g.map.bosses[0].id, p.x + 120, p.y);
+    g.hitEnemy(first, 1e9);
+    assert.equal(slain(g).sub, `1 of ${g.map.bosses.length} bosses slain`);
+  });
+  game((g, p) => {
+    g.setTime(800);
+    const last = g.spawnBoss(g.map.bosses.at(-1).id, p.x + 120, p.y);
+    g.hitEnemy(last, 1e9);
+    assert.ok(g.finalBossDefeated);
+    assert.equal(slain(g).sub, 'The final boss is down. Dawn in 01:40');
+  });
+  game((g, p) => {
+    g.setTime(800);
+    const last = g.spawnBoss(g.map.bosses.at(-1).id, p.x + 120, p.y);
+    g.hitEnemy(last, 1e9);
+    assert.ok(slain(g).sub.startsWith('The final boss is down. Hold out '), 'by day: held out, not dawn');
+  }, { map: 'desert' });
+  game((g, p) => {
+    g.setTime(g.duration + 5);
+    const last = g.spawnBoss(g.map.bosses.at(-1).id, p.x + 120, p.y);
+    g.hitEnemy(last, 1e9);
+    assert.equal(slain(g).sub, '', 'time up: the dawn says the rest');
+  });
+});
+
+// BS-11 (22 November 2026): a boss comes in beyond the screen's edge, so a second ring stands where he
+// will step on, inside the letterbox bars, with a blink of light; and that edge glows while his card
+// is up. Nothing moves the hero.
+test('a boss coming in off the screen gets a ring at its edge and a blink; one on it, and Ranked\'s, do not', () => {
+  game((g, p) => {
+    const rings = g.effects.filter((e) => e instanceof Ring).length, hx = p.x, hy = p.y;
+    g.spawnBoss('boneking', p.x + g.cam.W / 2 + 30, p.y);
+    const added = g.effects.filter((e) => e instanceof Ring).slice(rings);
+    assert.equal(added.length, 2, 'his ring, and one at the edge');
+    const edge = added.find((r) => r.r1 === ARRIVAL.edgeRing.r);
+    assert.ok(edge, 'the edge ring');
+    assert.ok(edge.x >= g.cam.x && edge.x <= g.cam.x + g.cam.W, 'on the screen');
+    assert.ok(g.whiteFlash >= ARRIVAL.flash);
+    assert.ok(p.x === hx && p.y === hy, 'the hero never moved');
+  });
+  game((g, p) => {
+    const rings = g.effects.filter((e) => e instanceof Ring).length;
+    g.spawnBoss('boneking', p.x + 40, p.y);
+    assert.equal(g.effects.filter((e) => e instanceof Ring).length - rings, 1, 'on the screen: his ring alone');
+  });
+  game((g, p) => {
+    g.spawnBoss('boneking', p.x + g.cam.W / 2 + 30, p.y);
+    assert.equal(g.whiteFlash, 0, "Ranked's lighter return: no blink");
+  }, { mode: 'ranked' });
+});
+
+test('while his card is up the edge he comes in by glows in his colour, in whole-pixel bands; none once he is on the screen', () =>
+  game((g, p) => {
+    const W = 480, H = 270, E = ARRIVAL.edge;
+    const king = g.spawnBoss('boneking', p.x + g.cam.W / 2 + 30, p.y);
+    g.card.t = 0.5;
+    const draw = () => {
+      const calls = [];
+      const ctx = new Proxy({}, { get: (t, k) => (...a) => calls.push([k, ...a]), set: (t, k, v) => (calls.push(['=' + String(k), v]), true) });
+      g.hud.drawArrivalEdge(ctx, W, H);
+      return calls;
+    };
+    const calls = draw(), rects = calls.filter((c) => c[0] === 'fillRect');
+    assert.equal(rects.length, E.bands);
+    assert.ok(rects.every((r) => r[1] >= W - E.bands * E.step), 'at the right edge');
+    assert.ok(calls.some((c) => c[0] === '=fillStyle' && c[1] === g.card.color), "in his colour");
+    king.x = p.x + 20;
+    assert.equal(draw().filter((c) => c[0] === 'fillRect').length, 0, 'on the screen: none');
+    g.card = null;
+    assert.equal(draw().filter((c) => c[0] === 'fillRect').length, 0, 'no card: none');
   }));

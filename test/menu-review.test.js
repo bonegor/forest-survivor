@@ -4,7 +4,7 @@ import '../tools/headless.mjs';
 import { UI } from '../public/js/ui/ui.js';
 import { input } from '../public/js/engine/input.js';
 import { CodexScreen, ArmoryScreen, RecordsScreen, ModeScreen, OptionsScreen, menuEntries, upgradeEffect, armoryRowPrice, armoryStartRow } from '../public/js/ui/screens.js';
-import { codexSummary, evolutionRecipe } from '../public/js/ui/menu-copy.js';
+import { codexSummary, evolutionRecipe, fusionRecipe } from '../public/js/ui/menu-copy.js';
 import { defaultProfile, openEverything, HERO_ORDER } from '../public/js/shared/profile.js';
 import { PROGRESS } from '../public/js/shared/progress.js';
 const ctx = document.createElement('canvas').getContext('2d');
@@ -215,6 +215,11 @@ test('mystery weapons share one discovery card and unlocked copy describes effec
   assert.equal(evolutionRecipe(axe,defaultProfile()),'Learned rank 8 + unknown relic + chest. Leave a relic slot free to experiment.');
   const known={...defaultProfile(),ek:2**PROGRESS.evolutions.indexOf('whirlwind')};
   assert.match(evolutionRecipe(axe,known),/Learned rank 8.*Giant.*Whirlwind/);
+  // WB-8 (22 November 2026): a fusion's recipe, only once a run in this browser has made it.
+  const frost={type:'weapon',id:'frost',open:true};
+  assert.equal(fusionRecipe(frost,[]),'Evolved + unknown evolved weapon + chest → ???');
+  assert.equal(fusionRecipe(frost,['steamvent']),'Frozen Heart + Hellfire + chest → Steamvent');
+  assert.equal(fusionRecipe(axe,['steamvent']),null,'the axe fuses with nothing');
   assert.equal(upgradeEffect({up:{might:2}},'might'),'+10%');
   assert.equal(upgradeEffect({up:{arsenal:1}},'arsenal'),'4');
 });

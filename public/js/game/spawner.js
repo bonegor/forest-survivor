@@ -368,7 +368,7 @@ export class Spawner {
     const next = bosses[this.bossIdx];
     if (g.stirFor !== this.bossIdx && g.time >= next.at - ARRIVAL.stir * g.pace) {
       g.stirFor = this.bossIdx;
-      g.bossStir(next.id);
+      g.bossStir(next.id, this.bossIdx === bosses.length - 1); // the night's last: told as the final one
     }
     if (g.time >= next.at) {
       const pt = g.world.spawnPoint(g, 30);

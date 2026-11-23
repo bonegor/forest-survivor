@@ -11,14 +11,14 @@ import { HEROES, HERO_ORDER } from '../data/heroes.js';
 import { trialScene, SCENE, heroCrop, PORTRAIT } from './scenes.js';
 import { MODES, NORMAL, VETERAN, ELITE, NIGHTMARE } from '../data/difficulty.js';
 import { MAPS, MAP_LADDER, FIRST_MAP } from '../data/maps.js';
-import { UPGRADES, upgradeCost, upgradeOpen, totalWins, nextGoal, canPlay, rankTitle, modeUnlocked, wonElite, affordableRanks, mapOpen } from '../shared/profile.js';
+import { UPGRADES, upgradeCost, upgradeOpen, totalWins, nextGoal, canPlay, rankTitle, modeUnlocked, wonElite, affordableRanks, mapOpen, mapWonOn, mapWins, FIRST_WIN, DIFFICULTIES } from '../shared/profile.js';
 import { PASSIVES } from '../data/passives.js';
 import { PROGRESS, needText } from '../shared/progress.js';
 import { panel, button, stepper, checkbox, checkboxWidth, logo, dim, drawText, drawRich, wrapText, textWidth, textCanvas, newDot, padlock } from './ui.js';
 import { goalText, lockReason, featStars, codexEntries, codexName, codexRecord, codexIcon, seenKey, isNewEntry, seenKeys } from './ladder.js';
 import { flank, pointer } from './skin.js';
 import { MenuDialog } from './menu-dialog.js';
-import { codexSummary, codexDescription, codexReaction, evolutionRecipe, shortNeed, EFFORT_NOTE } from './menu-copy.js';
+import { codexSummary, codexDescription, codexReaction, evolutionRecipe, fusionRecipe, shortNeed, EFFORT_NOTE } from './menu-copy.js';
 import { metaBonuses, exclusionState, lastInPlay } from '../shared/profile.js';
 import { needsPrologue } from '../game/prologue.js';
 import { BUY_FX, buyPitch, shownGold, rowWash, rowStamp, iconScale, currentLine, rankPips, drawBuyFx } from './armory-fx.js';
@@ -328,6 +328,8 @@ export function shownMap(profile, chosen) {
 }
 // The map row's height and the gap under it: what the row moves the rest of the screen down by.
 const MAP_ROW = 17;
+// A map tab's pips (ME-6), a night won on Normal, Veteran, Elite: the stars' colours.
+const PIP_WON = ['#fee761', '#c28569', '#c0cbdc'];
 
 export class ModeScreen {
   leave() {
@@ -460,6 +462,12 @@ export class ModeScreen {
         const label = textWidth(M.short) <= bw - 14 ? M.short : M.short.slice(0, 3);
         const activated = button(ctx, ui, id, mx, my, bw, 13, open ? label : '', { color: on ? '#fee761' : '#8b9bb4', on, disabled: !open, group: 'map', home: on });
         if (activated) { if (input.pressed('confirm')) goOn = true;else ui.focus('next'); }
+        // ME-6: under an open map's tab, a pip for each difficulty, lit where a night has been won on
+        // it (Normal gold, Veteran bronze, Elite silver, as the stars).
+        if (open) for (let d = 0; d < 3; d++) {
+          ctx.fillStyle = mapWonOn(prof, M.id, d) ? PIP_WON[d] : '#3a4466';
+          ctx.fillRect(Math.round(mx + bw / 2 - 7) + d * 5, my + 14, 4, 2);
+        }
         const f = ui.focused(id);
         if (f) focusMap = M.id;
         if ((activated || (f && ui.focusSource !== 'pointer')) && open && !on) {
@@ -521,7 +529,16 @@ export class ModeScreen {
     const width = Math.min(360, W - 28), x = Math.round((W - width) / 2);
     panel(ctx, x, 44, width, 36, { rivets: false, fill: '#15131f' });
     drawText(ctx, `${MODES[mode].name} · ${HEROES[app.choice.hero].title}`, W / 2, 51, { align: 'center', color: '#ead4aa' });
-    drawText(ctx, mode === 's15' ? MAPS[map].name : MODES[mode].sub, W / 2, 65, { align: 'center', color: mode === 's15' ? MAPS[map].color : '#8b9bb4' });
+    // Under Survival the map, and (ME-6) whether a night has been won on it on the difficulty chosen,
+    // or what its first win there pays (FIRST_WIN), shortened, then left out, where it doesn't fit.
+    let mapLine = mode === 's15' ? MAPS[map].name : MODES[mode].sub;
+    if (mode === 's15') {
+      const diff = app.choice.diff || 'easy', d = DIFFICULTIES.indexOf(diff), dn = [NORMAL, VETERAN, ELITE][d]?.name || '';
+      const forms = mapWonOn(prof, map, d) ? [`${mapLine} · won on ${dn}`] : [`${mapLine} · {first win on ${dn}: +${FIRST_WIN[diff]} gold}`, `${mapLine} · {+${FIRST_WIN[diff]} first win}`];
+      mapLine = forms.find((f) => textWidth(f.replace(/[{}]/g, '')) <= width - 8) || mapLine;
+    }
+    this.mapLine = mapLine; // what the line tells (test/trial-maps.test.js reads it)
+    drawRich(ctx, mapLine, W / 2, 65, { align: 'center', color: mode === 's15' ? MAPS[map].color : '#8b9bb4', hi: '#fee761' });
     const diffs = [NORMAL, VETERAN, ELITE], ty = 96;
     if (mode === 'ranked') {
       drawText(ctx, 'ELITE · ENDLESS', W / 2, ty + 5, { align: 'center', color: '#fee761' });
@@ -902,6 +919,9 @@ export function codexDetail(e, prof) {
       lines.push({ text: `Offered in runs · ${slots.level ? 'every exclusion slot in use' : 'no exclusion slot yet'}${more}`, color: '#feae34' });
     }
   }
+  // Its fusion (WB-8), last: on a short panel it is the line cut.
+  const fuses = fusionRecipe(e);
+  if (fuses) lines.push({ text: fuses, color: '#fee761' });
   return lines;
 }
 
@@ -1178,6 +1198,7 @@ export class RecordsScreen {
     const rows = this.tab === 'heroes' || this.tab === 'daily' || this.tab === 'history' ? [] : this.tab === 'overview' ? [
       ['Journey', `${j.pct}%`], ...journeyRows(j),
       ['Nights won', String(p.wins.s15.reduce((a,b) => a+b, 0))],
+      ['First wins', `${mapWins(p)}/${3 * MAP_LADDER.length}`], // ME-6: each map won on each difficulty
       ['Dungeons cleared', String(p.wins.dungeon.reduce((a,b) => a+b, 0))],
       ['Runs played', fmtNum(p.runs)], ['Monsters slain', fmtNum(p.kills)],
       ['Most kills / run', fmtNum(p.best.kills)], ['Highest level', String(p.best.level)],

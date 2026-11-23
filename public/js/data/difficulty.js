@@ -123,6 +123,15 @@ export const NORMAL = {
   desc: `The gentlest night, with a small, slow horde. Gold x${DIFF_GOLD.easy}.`,
 };
 
+// A new save's first nights on Normal open under the caravan's blessing (FH-11 of the 22 November
+// 2026 review): a Protection shrine's buff (half damage, regeneration) for the first `seconds`, on
+// a Survival night among the save's first `runs` runs (its profile runs). The hero without an
+// Armory still falls (the grind is by design); he just doesn't fall before he has played. runs: 0
+// switches it off.
+export const BLESSING = { runs: 3, seconds: 60 };
+// Its seconds for a run (0: none): Survival on Normal only, as the save stands (runs ended so far).
+export const blessingFor = (runs, diffId, mode) => (diffId === 'easy' && mode === 's15' && runs < BLESSING.runs ? BLESSING.seconds : 0);
+
 // By id, as a run report and the profile's wins keep it.
 export const DIFFS = { easy: NORMAL, medium: VETERAN, hard: ELITE };
 

@@ -66,9 +66,16 @@ test('under the Hollow Crown nothing evolves; a fallen boss leaves a trophy that
   sword.recompute();
   g.addPassive('might');
   assert.equal(g.evolvable().length, 1, 'the Longsword is ready');
+  // BG-9 (22 November 2026): the cards and the pause screen promise no evolution under it either.
+  const top = { type: 'weapon', id: 'sword', level: MAX_WEAPON_LEVEL }, heart = { type: 'passive', id: 'phoenix', isNew: true };
+  assert.equal(g.completesEvolution(top), 'excalibur');
+  assert.deepEqual(g.evoState('sword'), { relic: 'might', state: 'owned' });
   p.boons.add('hollowcrown');
   p.recompute();
   assert.deepEqual(g.evolvable(), [], 'not under the Hollow Crown');
+  assert.equal(g.completesEvolution(top), null, 'no card completes one');
+  assert.equal(g.completesEvolution(heart), null, 'nor a Phoenix Heart');
+  assert.equal(g.evoState('sword'), null, 'and no partner is told');
   const boss = g.spawnBoss('boneking', p.x + 120, p.y);
   g.killEnemy(boss);
   const trophy = g.pickups.find((pk) => pk.kind === 'trophy' && !pk.dead);

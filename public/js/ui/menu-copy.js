@@ -4,6 +4,8 @@ import { PASSIVES } from '../data/passives.js';
 import { HEROES } from '../data/heroes.js';
 import { IDENTIFICATION_STEP, knownEvos } from '../shared/profile.js';
 import { reactionLine } from '../data/reactions.js';
+import { fusionWith } from '../data/fusions.js';
+import { knownFusions } from '../shared/history.js';
 
 export const IDENTIFICATION_RULE = `Account-wide price · +${IDENTIFICATION_STEP} gold each time`;
 
@@ -78,4 +80,14 @@ export function evolutionRecipe(e, prof) {
   const rank = `Learned rank ${MAX_WEAPON_LEVEL}`;
   if (!(evo.random || [evo.into]).some(id => knownEvos(prof).includes(id))) return `${rank} + unknown relic + chest. Leave a relic slot free to experiment.`;
   return `${rank} + ${PASSIVES[evo.with].name} + chest → ${evo.random ? 'random copper evolution' : WEAPONS[evo.into].name}`;
+}
+
+// A weapon's fusion as the Codex tells it (WB-8 of the 22 November 2026 review): that it can fuse,
+// never with what, until a run in this browser has made that fusion (shared/history.js knownFusions);
+// then the recipe. Null for a weapon in none.
+export function fusionRecipe(e, known = knownFusions()) {
+  if (e.hidden || e.type !== 'weapon') return null;
+  const into = WEAPONS[e.id].evo?.into, f = into ? fusionWith(into) : null;
+  if (!f) return null;
+  return known.includes(f.id) ? `${WEAPONS[into].name} + ${WEAPONS[f.partner].name} + chest → ${WEAPONS[f.id].name}` : 'Evolved + unknown evolved weapon + chest → ???';
 }

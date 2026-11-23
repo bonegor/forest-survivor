@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
-import { Game, strikeClip } from '../public/js/game/game.js';
+import { Game, strikeClip, HAND_HIT } from '../public/js/game/game.js';
 import { SPR } from '../public/js/engine/sprites.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
@@ -24,11 +24,11 @@ function press(g, code) {
   input.held.delete(code);
 }
 
-function gameCase(fn, hero = 'knight') {
+function gameCase(fn, hero = 'knight', o = {}) {
   const oldRandom = Math.random, oldBot = input.bot;
   Math.random = mulberry32(99);
   try {
-    const g = new Game({ hero, mode: 's15', meta: metaBonuses(defaultProfile()), settings: { numbers: false } });
+    const g = new Game({ hero, mode: 's15', meta: metaBonuses(defaultProfile()), settings: { numbers: false }, ...o });
     g.player.devGod = true;
     return fn(g, g.player);
   } finally {
@@ -405,3 +405,81 @@ test('archer: in a crypt no shot is aimed at a foe whose way a wall\'s corner cu
   g.world.clearShot = () => true;
   assert.equal(g.strikeAim(g.mainWeapon()).target, foe, 'clear');
 }, 'archer'));
+
+// CF-7 (22 November 2026): a blow struck by hand that lands has weight on the game screen alone (Game
+// feel): the world, the hero too, holds a blink (HAND_HIT) with a knock and a camera kick, once a
+// press however many foes it strikes; never off the game screen, at empty air, or with shake off.
+function handBlow(g, p, foes = 2) {
+  enterStartCrypt(g, p);
+  for (const e of g.enemies) e.dead = true;
+  step(g);
+  const w = g.mainWeapon();
+  p.crit = 0;
+  for (let i = 0; i < foes; i++) {
+    const foe = g.spawnEnemy('skeleton', p.x - 16 - i * 4, p.y + i * 3, { instant: true, hpMul: 1e5 });
+    foe.dormant = true;
+  }
+  step(g);
+  w.cd = 0;
+  const trauma = g.trauma;
+  press(g, 'KeyX');
+  let stops = 0, landed = false;
+  for (let i = 0; i < 4 && !landed; i++) {
+    step(g);
+    landed = slashes(g) > 0;
+    if (g.handStop > 0) stops++;
+  }
+  return { trauma, landed, stops };
+}
+
+test('a hand blow that lands holds the world a blink on the game screen, once a press', () => gameCase((g, p) => {
+  const { landed } = handBlow(g, p);
+  assert.ok(landed, 'the sword landed on the two foes');
+  assert.equal(g.handStop, HAND_HIT.stop, 'held, once, however many it struck');
+  assert.equal(g.inCrypt.landed, g.inCrypt.strikes, 'this press has had its weight');
+  const clock = g.clock;
+  step(g);
+  assert.equal(g.clock, clock, 'the world held, the hero with it');
+  step(g, 3);
+  assert.ok(g.clock > clock, 'and then goes on');
+}, 'knight', { feel: true }));
+
+test('off the game screen, or with shake off, a hand blow holds nothing', () => {
+  gameCase((g, p) => {
+    const { landed, trauma } = handBlow(g, p);
+    assert.ok(landed);
+    assert.equal(g.handStop, 0, 'tests, bots and tools replay frame for frame');
+    assert.equal(g.trauma, trauma);
+  });
+  gameCase((g, p) => {
+    const { landed } = handBlow(g, p);
+    assert.ok(landed);
+    assert.equal(g.handStop, 0, 'SCREEN SHAKE off');
+  }, 'knight', { feel: true, settings: { numbers: false, shake: false } });
+});
+
+test('a hand blow at empty air holds nothing, and its weight rolls no die', () => {
+  gameCase((g, p) => {
+    const { stops } = handBlow(g, p, 0);
+    assert.equal(stops, 0);
+    assert.equal(g.handStop, 0);
+  }, 'knight', { feel: true });
+  const rolls = [];
+  for (const feel of [false, true]) {
+    gameCase((g, p) => {
+      enterStartCrypt(g, p);
+      const foe = g.spawnEnemy('skeleton', p.x - 16, p.y, { instant: true, hpMul: 1e5 });
+      g.inCrypt.strikes = 1;
+      const seeded = Math.random;
+      let n = 0;
+      Math.random = () => (n++, seeded());
+      try {
+        g.hitEnemy(foe, 10, { w: g.mainWeapon(), kb: 0 });
+      } finally {
+        Math.random = seeded;
+      }
+      rolls.push(n);
+    }, 'knight', { feel });
+  }
+  assert.equal(rolls[0], rolls[1]);
+});

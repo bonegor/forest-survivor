@@ -597,3 +597,33 @@ test("a map's caps allow its horde: the Abyss's more kills and gold, the others'
   assert.deepEqual([shut.run.gold, shut.run.kills, shut.profile.effort], [base, slain(), counted()], "shut: the Darkwood's");
   assert.deepEqual([open.run.gold, open.run.kills, open.profile.effort], [P.goldCap({ ...run, map: 'hell' }, 1), slain('hell'), counted('hell')], "open: the Abyss's");
 });
+
+// ME-6 (22 November 2026): the first night won on each map on each difficulty pays FIRST_WIN once,
+// in the reward's bonus (no receipt key of its own, total = collected + wage + bonus + bounty still);
+// a Nightmare is Elite's cell; a run with no map, or on a map still shut, pays the plain bonus.
+test('a first win on a map and difficulty pays its bounty once, in the bonus', () => {
+  const night = (p, diff, o = {}) => P.applyRun(p, { mode: 's15', hero: 'knight', map: 'desert', diff, victory: true, time: 900, gold: 0, ...o });
+  let p = P.defaultProfile();
+  assert.equal(P.mapWins(p), 0);
+  let r = night(p, 'easy');
+  assert.equal(r.reward.bonus, 200 + P.FIRST_WIN.easy, 'Normal: 200 and its first win');
+  assert.equal(r.reward.total, r.reward.collected + r.reward.wage + r.reward.bonus + P.bountyOf(r.reward));
+  p = r.profile;
+  assert.ok(P.mapWonOn(p, 'desert', 0) && !P.mapWonOn(p, 'desert', 1));
+  assert.equal(P.mapWins(p), 1);
+  assert.equal(night(p, 'easy').reward.bonus, 200, 'the same cell again: the plain bonus');
+  r = night(p, 'medium');
+  assert.equal(r.reward.bonus, 300 + P.FIRST_WIN.medium);
+  p = r.profile;
+  r = night(p, 'hard', { nightmare: true });
+  assert.equal(r.reward.bonus, 500 + P.FIRST_WIN.hard, "a Nightmare fills Elite's cell");
+  p = r.profile;
+  assert.ok(P.mapWonOn(p, 'desert', 2));
+  assert.equal(P.mapWins(p), 3);
+  assert.equal(night(p, 'hard').reward.bonus, 500, 'once');
+  assert.equal(night(P.defaultProfile(), 'easy', { map: undefined }).reward.bonus, 200, 'no map: the plain bonus');
+  assert.equal(night(P.defaultProfile(), 'easy', { map: 'hell' }).reward.bonus, 200, 'a map still shut: the plain bonus');
+  assert.equal(P.firstWin(P.defaultProfile(), { mode: 's15', map: 'desert', diff: 'easy', victory: false }), 0, 'a fall pays none');
+  const back = P.sanitizeProfile(P.decodeState(P.encodeState(P.packProfile(p))));
+  assert.equal(P.mapWins(back), 3, 'kept in the save as it was (mw)');
+});

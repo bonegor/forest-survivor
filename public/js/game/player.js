@@ -360,8 +360,10 @@ export class Player {
     return b && b.t > 0;
   }
 
+  // A buff taken never cuts one already running short (a Protection shrine under the caravan's
+  // blessing, FH-11): the longer stays.
   addBuff(id, t) {
-    this.buffs.set(id, { t, max: t });
+    if (!(this.buffs.get(id)?.t > t)) this.buffs.set(id, { t, max: t });
   }
 
   // The Berserker's Bloodrage: 0 at full health to 1 at none (none for any other hero), and how

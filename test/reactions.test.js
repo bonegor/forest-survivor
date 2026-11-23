@@ -11,6 +11,7 @@ import { mulberry32 } from '../public/js/engine/util.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
 import { REACT, EXPOSED, HEAVY, reactionOf, cardReaction, reactionLine } from '../public/js/data/reactions.js';
 import { exposed } from '../public/js/game/reactions.js';
+import { cardFusionLine, cardReactionLine } from '../public/js/ui/gamescreen.js';
 
 // A seeded game with no horde of its own; once it stands, every die at its middle: no crit (the
 // Knight's 5%, and a held foe's 25% more, under 0.5) and every blow at its own strength
@@ -124,3 +125,18 @@ test('the cards and the Codex tell what reacts with what', () => {
   assert.match(reactionLine('frost'), /Shatter/);
   assert.equal(reactionLine('glaive'), '');
 });
+
+// WB-8 (22 November 2026): a weapon card of one that can fuse says so on the free line, after a
+// reaction's: "Fuses: ???" until the fusion is known, then its partner, bright while held.
+test("a fusable weapon's card says it fuses: unknown, then its partner, bright once held; a reaction goes first", () => gameCase((g) => {
+  const frost = { type: 'weapon', id: 'frost', level: 1, isNew: true };
+  g.fusions = [];
+  assert.deepEqual(cardFusionLine(g, frost), { text: 'Fuses: ???', color: '#8b9bb4' });
+  g.fusions = ['steamvent'];
+  assert.deepEqual(cardFusionLine(g, frost), { text: 'Fuses: Firebomb Flask', color: '#8b9bb4' }, 'the base weapon he must find');
+  g.addWeapon('flask');
+  assert.deepEqual(cardFusionLine(g, frost), { text: 'Fuses: Firebomb Flask', color: '#fee761' }, 'bright while held');
+  assert.ok(cardReactionLine(g, frost), "a NEW Frost Nova reacts with what he holds: that line goes first on its card (choiceInfo)");
+  assert.equal(cardFusionLine(g, { type: 'weapon', id: 'sword', level: 2 }), null, 'a weapon in no recipe');
+  assert.equal(cardFusionLine(g, { type: 'passive', id: 'might', level: 1 }), null);
+}));

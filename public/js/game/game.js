@@ -4,7 +4,7 @@ import { diffFor, nightmareFor, moveFor } from '../data/difficulty.js';
 import { oathFlags, oathGold } from '../data/oaths.js';
 import { dailyDate, dailyOaths } from '../data/daily.js';
 import { BOONS, trophyChoices } from '../data/boons.js';
-import { FUSION, fusionOf, infuseOf } from '../data/fusions.js';
+import { FUSION, fusionOf, fusionWith, infuseOf } from '../data/fusions.js';
 import { Gas, shieldTakes } from './pressure.js';
 import { STALL, WARES, price } from './stall.js';
 import { lastMoments } from '../shared/history.js';
@@ -21,7 +21,8 @@ import { RARITIES, SLOT_NAMES, rollItem, sanitizeGear, itemPrice, lordDrop, item
 import { SPR, TINTS, walkFrame, idleFrame, PALETTE_CSS } from '../engine/sprites.js';
 import { SOUL_RELEASE } from '../art/hero-fall.js';
 import { sfx, playMusic, stopMusic, cutToMusic, primeMusic } from '../engine/audio.js';
-import { ARRIVAL, LOW_HP, CARD_END } from './arrival.js';
+import { ARRIVAL, LOW_HP, CARD_END, stirWords } from './arrival.js';
+import { DAWN_BURN, dawnFront, drawDawnLight } from './dawn-fx.js';
 import { ULT_LAUNCH, RECEIPT, compact, ultBlow } from './ultimate.js';
 import { WARN, eventWords, sideWord, RECORDS, RECORD_GRACE, LOCK_KIND, LOCK_GAP } from './events.js';
 import { view } from '../engine/view.js';
@@ -65,6 +66,15 @@ export const KNOCKBACK = 25;
 // How long each big beat holds every screen back, in real seconds (Game.moment): a boss's fall
 // (its 1.1 s slow motion and flash), a crypt lord's (0.8 s), a revive's.
 export const MOMENT = { boss: 1.3, lord: 1, revive: 1.1, levelup: 0.25 };
+// A champion's fall (Game.killEnemy, the review of 22 November 2026, CF-4): the world holds `stop`
+// real seconds (the hero and the HUD go on, as under the ultimate's launch), never again within
+// `gap`; a jolt of the camera (`shake`, never the hero); a gold beam `beam` s, `h` px tall where its
+// chest comes down. The stop is the game screen's alone (Game feel) and goes with SCREEN SHAKE off.
+export const CHAMP_FALL = { stop: 0.07, gap: 1, shake: 0.3, beam: 0.5, h: 70 };
+// A blow struck by hand in a crypt that lands (Game.handLanded, CF-7): the world, the hero with it,
+// holds `stop` real seconds (`big` for a crit or a killing blow), once a press and not again within
+// `gap`, with a camera kick of `shake` (`bigShake`) and a low knock. The game screen's alone, as above.
+export const HAND_HIT = { stop: 0.03, big: 0.05, gap: 0.25, shake: 0.2, bigShake: 0.3 };
 // The gold a boss leaves where its trophy would stand when the night is already won (bossDefeated):
 // half its pile again.
 export const TROPHY_GOLD = 30;
@@ -93,8 +103,12 @@ export const GEAR_TAKEN = [
 const ORIGINAL_DEATH = { drain: 1, flash: 0.12, fall: 0.45, name: 1.1, end: 2.8 };
 export const DEATH = { ...ORIGINAL_DEATH, name: SOUL_RELEASE, end: SOUL_RELEASE + 1.7 };
 // Any earlier boss left when the timer and final-boss objectives are met burns away during
-// the victory transition. The final boss itself must be slain (burnBoss).
-export const DAWN_BURN = { boss: 2.5 };
+// the victory transition. The final boss itself must be slain (burnBoss). The horde burns as the
+// dawn's light sweeps the screen from the east (BS-3: dawn-fx.js, where DAWN_BURN lives now).
+export { DAWN_BURN } from './dawn-fx.js';
+// The night's last seconds that tick once its last boss is slain (BS-10: Game.update, a rising
+// tally note each whole second; the HUD's clock opens each in white, at its own size).
+export const DAWN_COUNT = 10;
 // The options' FLASHES: SOFT (27 October 2026): no white flash over the screen or a boss's bar
 // brighter than this, crits in one steady gold, no white pulse.
 export const FLASH_SOFT = 0.2;
@@ -135,6 +149,13 @@ export function cryptName(key, look = BIOMES.forest) {
   const kind = cryptLookFor(key, look) === 'undercroft' ? 'Undercroft' : kinds[Math.floor(hash2(a, b, 41) * kinds.length)];
   return `${kind} of ${CRYPT_OF[Math.floor(hash2(a, b, 42) * CRYPT_OF.length)]}`;
 }
+
+// The weapon each evolution grows from (WEAPONS' evo.into), for a fusion's partner to be named as
+// the player must first find it (Game.fuseState).
+const BASE_OF = {};
+for (const k in WEAPONS) if (WEAPONS[k].evo?.into) BASE_OF[WEAPONS[k].evo.into] = k;
+// A weapon a fusion may take (Game.fusable): evolved, his own (not worn), not fused, no copper.
+const fusible = (w) => w.evolved && !w.fromGear && !w.parts && !w.def.copper;
 
 // Whether a card is one of the fillers a level-up falls back on once fewer upgrades are left than
 // it offers (data/passives.js FILLERS). With nothing else left a level-up shows just these, and
@@ -314,6 +335,9 @@ export class Game {
     // weapons and the relics a run may find and whether the hero's ultimate is open. None given,
     // everything is (the tests, the bots unless they play as a profile).
     this.open = o.open || null;
+    // The fusions this browser has seen made (shared/history.js knownFusions), whose recipes the
+    // cards may name (fusionKnown); none given, all are (the tests, the bots).
+    this.fusions = o.fusions || null;
     // The hero five minutes on the clock bring in, announced as the clock passes them.
     this.unlocks = o.unlocks || null;
     this.time = 0;
@@ -323,11 +347,14 @@ export class Game {
     this.levelComplete = false;
     this.finalBossDefeated = false;
     this.overtimeWarned = false;
+    this.dawnSting = 0; // a night won's fanfare, waiting out the last boss's fall (victory), dawn seconds
+    this.dawnTick = 0; // the last whole second of a won night that ticked (update, DAWN_COUNT)
     this.timeScale = 1;
     this.bossPower = 1;
     this.kills = 0;
     this.killEffort = 0; // fractional progression credit, fixed at each kill's population rate
     this.gold = 0;
+    this.spent = 0; // gold paid at the merchant's stall (takeCard): picked up all the same (lockReached, runReport)
     this.stats = { damage: 0, damageTaken: 0, gold: 0, bosses: 0, chests: 0, maxCombo: 0, minHp: 1, fromBoss: 0, fromMobs: 0, fromShots: 0, bossLog: [], killedBy: null, wounds: {} };
     // wounds: the damage taken by who dealt it, a foe by its kind, a boss by his name, a shot as its
     // shooter's (Player.hurt), for the results' wounds line (ui/gamescreen.js woundLines).
@@ -337,6 +364,13 @@ export class Game {
     this.whiteFlash = 0;
     this.calm = 0;
     this.dawn = 0;
+    // The dawn's sweep (BS-3, victory and update): the horde it has burned of how many stood, its
+    // finale played, its banner and that banner's words before the count.
+    this.dawnBurned = 0;
+    this.dawnFoes = 0;
+    this.dawnLit = false;
+    this.dawnBanner = null;
+    this.dawnSay = '';
     this.magnetAll = 0;
     this.skulls = 0; // Cursed Skulls taken this run (cursedSkull)
     this.combo = 0;
@@ -366,6 +400,7 @@ export class Game {
     this.stats.bestUlt = null; // { kills, dmg } the run's best ultimate
     this.gemCombo = 0;
     this.gemComboT = 0;
+    this.gemRoll = 0; // gems past the chime's climb (Pickup.collect, GEM_CHIME)
     // Soul gems whose bling was drawn this frame and the last (Pickup.drawBling: their glow budget).
     this.gemGlowN = 0;
     this.gemGlowLast = 0;
@@ -421,6 +456,7 @@ export class Game {
     this.cryptsOpen = o.crypts !== false; // the balance bots keep to the forest unless asked
     this.cryptDoor = null; // the crypt door whose steps the hero stands on (update)
     this.evoReady = []; // the weapons the next chest opened will evolve (update: evolvable)
+    this.fuseReady = null; // or, with none, the two it will fuse (update: fusable)
     this.milestones = new Set(); // the milestone levels (MILESTONES) whose stinger has played
     // The first run's hints (hints.js), where the game screen asks for them (o.hints), with the
     // way to keep the settings that remember them (o.saveSettings).
@@ -443,6 +479,13 @@ export class Game {
     // A headless run (tools/headless.mjs, the bots) skips what only the screen shows: particles
     // and the forest's ground pixels.
     this.headless = !!o.headless;
+    // The beats only the screen feels (CF-4, CF-7): a champion's fall and a blow by hand landing hold
+    // the world a blink. Only the game screen asks (o.feel): tests, bots and tools replay frame for frame.
+    this.feel = o.feel === true && !this.headless;
+    this.impactT = 0; // a champion's stop still to run (impact), real seconds
+    this.impactCd = 0; // till another may come (CHAMP_FALL.gap)
+    this.handStop = 0; // a hand blow's stop still to run (handLanded)
+    this.handGap = 0; // till another may come (HAND_HIT.gap)
     this.particles = new Particles(this.headless);
     this.numbers = new Numbers();
     this.numbers.enabled = this.settings.numbers !== false;
@@ -482,6 +525,14 @@ export class Game {
     this.syncCam();
     this.cam.x = this.player.x - this.cam.W / 2;
     this.cam.y = this.player.y - this.cam.H / 2;
+    // A new save's first nights on Normal (FH-11, data/difficulty.js BLESSING: the game screen's
+    // o.blessing, its seconds): a Protection shrine's buff for the first minute, its bar and seconds on
+    // the HUD. Told before the map's name, so a banner the screen adds after it (the strongbox's) takes
+    // this one's place, not the map's. No dice: a Map's set and a banner.
+    if (o.blessing > 0) {
+      this.player.addBuff('protection', o.blessing);
+      this.banner("The caravan's blessing", `Half damage for your first ${o.blessing} seconds`, '#63c74d', 3);
+    }
     // The map's name over its night (The Darkwood's as it always was).
     // A map spent in the sun (its look's sun: 28 October 2026) has no dawn to wait for.
     if (this.mode === 's15') this.banner(this.map.name, 'Survive 15 minutes and defeat the final boss', this.map.color, 3.5);
@@ -714,17 +765,43 @@ export class Game {
 
   // Two evolved weapons he holds that a fusion makes (data/fusions.js), [a, b, fusion id]; null if
   // none (or under the Hollow Crown, where nothing evolves).
+  // Taken every frame (update: fuseReady), so it makes no list to walk.
   fusable() {
     const p = this.player;
     if (p.noEvolve) return null;
-    const ws = p.weapons.filter((w) => w.evolved && !w.fromGear && !w.parts && !w.def.copper);
+    const ws = p.weapons;
     for (let i = 0; i < ws.length; i++) {
+      if (!fusible(ws[i])) continue;
       for (let j = i + 1; j < ws.length; j++) {
+        if (!fusible(ws[j])) continue;
         const id = fusionOf(ws[i].id, ws[j].id);
         if (id) return [ws[i], ws[j], id];
       }
     }
     return null;
+  }
+
+  // Whether the player knows a fusion's recipe (WB-8 of the 22 November 2026 review): once a run in
+  // this browser has made it (fusions, shared/history.js), as an evolution's relic is told once made
+  // (evoKnown). With no list (the tests, the bots) every one is.
+  fusionKnown(id) {
+    return !this.fusions || this.fusions.includes(id);
+  }
+
+  // What a weapon (or its evolution) may fuse with, as its card and the pause screen tell it, or null
+  // for one in no recipe (a fused weapon too, and under the Hollow Crown): { state: 'unknown' }
+  // until the recipe is known, never naming the partner, held or not; else { id, name, icon, held,
+  // state }: the partner as he holds it (its base weapon or its evolution), or the base weapon he
+  // must find; 'owned' once the partner's evolution is held, else 'open'.
+  fuseState(id) {
+    const def = WEAPONS[id], into = !def || def.fusion ? null : def.evolved ? id : def.evo?.into;
+    const f = into ? fusionWith(into) : null;
+    if (!f || this.player.noEvolve) return null;
+    if (!this.fusionKnown(f.id)) return { state: 'unknown' };
+    const ws = this.player.weapons, base = BASE_OF[f.partner];
+    const w = ws.find((x) => x.id === f.partner) || ws.find((x) => x.id === base);
+    const d = WEAPONS[w ? w.id : base];
+    return { id: f.id, name: d.name, icon: d.icon, held: !!w, state: w && w.id === f.partner ? 'owned' : 'open' };
   }
 
   // a and b become the fusion id (a chest's: rollChest), in a's place, b's slot freed: both go on
@@ -842,10 +919,10 @@ export class Game {
   // one with none: { state: 'unknown' } while evoKnown says no, else { relic, state }: 'owned'
   // (held; a Phoenix Heart held, which evolves any, is owned for all), 'open' (it may still
   // come), or blocked this run: 'locked' (the profile hasn't opened it), 'banished', or 'full'
-  // (no relic slot free).
+  // (no relic slot free). Null too under the Hollow Crown, where nothing evolves.
   evoState(id) {
     const evo = WEAPONS[id]?.evo, p = this.player;
-    if (!evo) return null;
+    if (!evo || p.noEvolve) return null;
     const any = [...p.passives.keys()].find((r) => PASSIVES[r].evolvesAny);
     if (any && !evo.onlyPartner && !p.passives.has(evo.with)) return { relic: any, state: 'owned' };
     if (!this.evoKnown(id)) return { state: 'unknown' };
@@ -1115,11 +1192,21 @@ export class Game {
     this.pushback(p.x, p.y, 50, 160);
   }
 
+  // The last card of a level-up taken on its screen (LevelUpOverlay.choose, as it closes): a short
+  // beam and a ring round the hero in the card's colour (7-digit hex, as beamSprite needs) as play
+  // resumes, while the card's icon flies to its cell (ui/taken.js). No dice, no sound, no push; bots
+  // and applyChoice never call it.
+  cardTaken(color) {
+    const p = this.player;
+    this.effects.push(new Beam(this, p.x, p.y, color, 0.5, 80), new Ring(this, p.x, p.y, 4, 44, 0.4, color, true, 2));
+  }
+
   // The weapon a card completes an evolution of (its id, or null): a level that brings a weapon to
   // the top while its relic is held (or the Phoenix Heart), or a new relic that pairs with a weapon
   // already at the top (the Phoenix Heart with any). The next chest then evolves it (evolvable).
   completesEvolution(c) {
     const p = this.player;
+    if (p.noEvolve) return null; // the Hollow Crown (data/boons.js): nothing to complete
     const anyRelic = [...p.passives.keys()].some((id) => PASSIVES[id].evolvesAny);
     if (c.type === 'weapon' && !c.isNew && c.level >= MAX_WEAPON_LEVEL) {
       const w = p.weapons.find((x) => x.id === c.id);
@@ -1160,7 +1247,8 @@ export class Game {
       const from = w.id;
       if (w.evolve()) items.push({ type: 'evolve', w, from, id: w.id });
     } else {
-      // With no evolution due, a fusion (G2, data/fusions.js), told as an evolution from its first.
+      // With no evolution due, a fusion (G2, data/fusions.js): an evolve item marked fusion, which the
+      // chest's screen tells as a fusion (ChestOverlay.fusion).
       const fz = this.fusable();
       if (fz) {
         const [a, b, id] = fz, from = a.id;
@@ -1362,6 +1450,7 @@ export class Game {
         if (!r || r >= PASSIVES[c.target].max) return null;
       }
       this.gold -= c.price;
+      this.spent += c.price; // still gold picked up, for the locks and the record (BG-1)
       // One ware a stall: the merchant packs up once he has sold it (stallTick).
       if (this.stall) this.stall.pk.dead = true;
       if (c.id === 'heal') p.heal(p.maxHp * 0.5);
@@ -1461,9 +1550,11 @@ export class Game {
   }
 
   // Something stirs in the dark: the edges darken and a rumble rises before a night's boss, and his
-  // piece starts loading, so the cut's slam lands with his name card (primeMusic).
-  bossStir(id) {
-    this.stir = { id, t: 0, after: 0 };
+  // piece starts loading, so the cut's slam lands with his name card (primeMusic). Its words are set
+  // once (arrival.js stirWords): the night's last boss is told as the final one, and by day the
+  // stir comes from beyond the map's side, not the dark.
+  bossStir(id, last = false) {
+    this.stir = { id, t: 0, after: 0, last, words: stirWords(this.look, this.map, last) };
     sfx('rumble');
     primeMusic('boss');
   }
@@ -1492,6 +1583,15 @@ export class Game {
       this.card = { name: e.def.name, title: '', color, t: 0, letterbox: full };
       e.slamAt = full ? ARRIVAL.slamAt : ARRIVAL.lightSlamAt;
       this.pushback(e.x, e.y, ARRIVAL.recoilR, ARRIVAL.recoilF);
+      // He comes in beyond the screen's edge (Spawner: 30 px out), where the ring and the recoil go
+      // unseen (BS-11): a second ring where he will step onto it, clear of the letterbox bars, and a
+      // blink of light. No dice; nothing moved.
+      const c = this.cam, R = ARRIVAL.edgeRing;
+      if (e.x < c.x || e.x > c.x + c.W || e.y < c.y || e.y > c.y + c.H) {
+        const lb = full ? c.H * ARRIVAL.bars : 0;
+        this.effects.push(new Ring(this, clamp(e.x, c.x + R.in, c.x + c.W - R.in), clamp(e.y, c.y + lb + R.in, c.y + c.H - lb - R.in), 4, R.r, R.dur, color, false, 3));
+      }
+      if (full) this.whiteFlash = Math.max(this.whiteFlash, ARRIVAL.flash);
       sfx('boss');
       if (full) cutToMusic('boss', ARRIVAL.gap);
       else playMusic('boss');
@@ -1630,6 +1730,10 @@ export class Game {
     const pan = clamp((e.x - p.x) / 200, -1, 1);
     if (crit) sfx('crit', { pitch: rand(0.9, 1.1), pan });
     else sfx('hit', { pitch: rand(0.8, 1.2), pan });
+    // A blow struck by hand in a crypt that lands: its weight (handLanded), once a press. feel first,
+    // so the horde's blows elsewhere cost one test.
+    const c = this.feel && this.inCrypt;
+    if (c && c.strikes > 0 && c.landed !== c.strikes && o.w && !o.tick && !o.raw && !e.prop && !isCopper(o.w)) this.handLanded(crit || e.hp <= 0, pan);
     if (crit) this.particles.burst(e.x, e.y - e.h * 0.5, 4, 5, [PC.Y, PC.w], 90, 0.25, 1, P.GLOW | P.FADE, {});
     if (e.hp <= 0) {
       // The killing blow's share of its health and whether it was a crit, on the body (not on the
@@ -1695,6 +1799,11 @@ export class Game {
       this.addPickup('chest', e.x, e.y, 0, { kind: this.inCrypt ? 'lord' : 'elite' });
       this.addPickup('goldpile', e.x + rand(-8, 8), e.y, Math.round(rand(10, 20)));
       this.effects.push(new Ring(this, e.x, e.y, 4, 34, 0.45, '#fee761', false, 2)); // a gold ring where it fell, its chest on the way
+      // Its fall's own beat (CHAMP_FALL): a gold beam, a jolt, a bell, the world held a blink. No dice.
+      this.effects.push(new Beam(this, e.x, e.y, '#fee761', CHAMP_FALL.beam, CHAMP_FALL.h, 'gold'));
+      this.shake(CHAMP_FALL.shake);
+      sfx('champslain', { pan: clamp((e.x - p.x) / 200, -1, 1) });
+      this.impact(CHAMP_FALL.stop);
     } else {
       // The horde leaves its soul gems and, now and then, a coin or a fury orb: nothing else.
       const r = Math.random();
@@ -1951,7 +2060,21 @@ export class Game {
       this.queueItem(gear);
     }
     const R = gear && RARITIES[gear.rarity];
-    this.banner(`${e.def.name} is slain!`, gear ? `${R.name} ${SLOT_NAMES[gear.slot].toLowerCase()} secured` : '', gear ? R.color : '#fee761', 3.2);
+    let sub = gear ? `${R.name} ${SLOT_NAMES[gear.slot].toLowerCase()} secured` : '';
+    if (this.mode === 's15') {
+      // What is left of the night (BS-6): the final boss down, the time still to hold (none once it
+      // is up: the dawn's own banner follows this frame); another, how many of the night's are down,
+      // counted by their falls (bossLog: lords log as 'lord …', so they are not among them).
+      const bosses = this.map.bosses;
+      if (e.type === bosses.at(-1)?.id) {
+        const left = this.duration - this.time;
+        if (left > 0) sub = `The final boss is down. ${this.look.sun ? 'Hold out' : 'Dawn in'} ${fmtTime(left)}`;
+      } else if (bosses.some((b) => b.id === e.type)) {
+        const n = this.stats.bossLog.filter((b) => b.kill !== undefined && bosses.some((m) => m.id === b.id)).length;
+        sub = `${n} of ${bosses.length} bosses slain`;
+      }
+    }
+    this.banner(`${e.def.name} is slain!`, sub, gear ? R.color : '#fee761', 3.2);
     if (this.mode === 'dungeon') {
       if (this.floor < 3) {
         this.world.openStairs(at.x, at.y);
@@ -2582,6 +2705,29 @@ export class Game {
     this.trauma = Math.min(1, this.trauma + a);
   }
 
+  // A big kill's beat (CHAMP_FALL): the world holds a moment, as under the ultimate's launch (the
+  // hero and the HUD go on, so nothing is lost to it). Only on the game screen (feel), never with
+  // SCREEN SHAKE off, and once per CHAMP_FALL.gap of real time.
+  impact(secs) {
+    if (!this.feel || this.settings.shake === false || this.impactCd > 0) return;
+    this.impactT = Math.max(this.impactT, secs);
+    this.impactCd = CHAMP_FALL.gap;
+  }
+
+  // A blow struck by hand in a crypt landed (hitEnemy, CF-7): a low knock, and the world, the hero
+  // too, held for a blink with a kick of the camera; big: a crit or the killing blow. Once a press,
+  // however many foes it strikes, and not again within HAND_HIT.gap. No dice.
+  handLanded(big, pan) {
+    const c = this.inCrypt;
+    c.landed = c.strikes;
+    if (this.handGap > 0) return;
+    this.handGap = HAND_HIT.gap;
+    sfx('thud', { pitch: big ? 0.85 : 1, pan });
+    if (this.settings.shake === false || this.slowT > 0 || this.ultStop > 0) return; // SCREEN SHAKE off: no stop, no kick
+    this.handStop = big ? HAND_HIT.big : HAND_HIT.stop;
+    this.shake(big ? HAND_HIT.bigShake : HAND_HIT.shake);
+  }
+
   // A Vampiric champion feeding on a blow it dealt (Player.hurt): a ring closing in on it in its
   // colour, and its bar flashes as it fills (Hud.drawNames, its tellAt).
   feed(e) {
@@ -2615,6 +2761,14 @@ export class Game {
       n++;
     }
     this.effects.push(new Ring(this, e.x, e.y, 6, HEX_BURST.R, 0.3, '#68386c', false, 3));
+  }
+
+  // An evolution (or a fusion) collected from its chest lands on the hero (ChestOverlay's COLLECT):
+  // a beam and a ring in the new weapon's colour. No dice, no push, no particles, no sound (its
+  // stinger has played).
+  evolutionLanded(color) {
+    const p = this.player;
+    this.effects.push(new Beam(this, p.x, p.y, color, 1.2, 150), new Ring(this, p.x, p.y, 4, 80, 0.6, color, true, 2));
   }
 
   // A banner: at most BANNERS_MOST at once (the oldest gives way), and one with the same title
@@ -2984,7 +3138,7 @@ export class Game {
       case 'level':
         return p.level >= l.at;
       case 'gold':
-        return this.gold >= l.at;
+        return this.gold + this.spent >= l.at; // picked up: what the stall took counts
       case 'bosses':
         return this.stats.bosses >= l.at;
       case 'kills':
@@ -3043,11 +3197,25 @@ export class Game {
     this.victoryKind = kind;
     // A boss still standing burns in the sunrise (burnBoss), and the dawn says so. On a map spent in
     // the sun (its look's sun, 28 October 2026) the horde breaks instead, the boss fleeing the field.
-    if (kind === 'survival' && this.look.sun) this.banner('The horde breaks!', 'The final boss is slain. You held out.', '#fee761', 4);
-    else if (kind === 'survival') this.banner('Dawn breaks!', 'The final boss is slain. You survived the night.', '#fee761', 4);
-    else this.banner('Victory!', 'The Lord of Cinders is no more', '#fee761', 4);
-    sfx('bell');
-    playMusic('results');
+    // Its banner in the big logo's letters (Hud.layoutBanners, BS-3), its sub-line counting the horde
+    // the light burns as it sweeps the field (update), the words before the count in dawnSay.
+    const sun = kind === 'survival' && this.look.sun;
+    const b = sun ? this.banner('The horde breaks!', 'The final boss is slain. You held out.', '#fee761', 4)
+      : kind === 'survival' ? this.banner('Dawn breaks!', 'The final boss is slain. You survived the night.', '#fee761', 4)
+      : this.banner('Victory!', 'The Lord of Cinders is no more', '#fee761', 4);
+    b.logo = true;
+    this.dawnBanner = b;
+    this.dawnSay = sun ? 'You held out' : kind === 'survival' ? 'You survived the night' : 'The Lord of Cinders is no more';
+    this.dawnBurned = 0;
+    this.dawnLit = false;
+    this.dawnFoes = 0;
+    for (const e of this.enemies) if (!e.dead && !e.prop && !e.boss) this.dawnFoes++;
+    // The win's own fanfare (audio.js dawn, AU-4). When the last blow is what won the night it waits
+    // out the boss's fall (its moment), so the two are heard in turn; the results piece rises under
+    // it with the sun.
+    this.dawnSting = this.momentKind === 'boss' && this.momentT > 0 ? this.momentT : 0;
+    if (!this.dawnSting) sfx('dawn');
+    playMusic('results', { fade: 2.5 });
     return true;
   }
 
@@ -3133,6 +3301,7 @@ export class Game {
       hero: p.id,
       time: Math.floor(this.mode === 's15' ? Math.min(this.time, this.duration) : this.time),
       gold: this.gold,
+      spent: this.spent, // paid at the stall: not banked, but picked up (sanitizeRun picked)
       kills: this.kills,
       effort: this.killEffort,
       level: p.level,
@@ -3192,6 +3361,12 @@ export class Game {
       }
     }
     this.ultStop = Math.max(0, this.ultStop - rdt);
+    // A champion's stop and a hand blow's (impact, handLanded), by real time: they run out under
+    // the cards too.
+    this.impactT = Math.max(0, this.impactT - rdt);
+    this.impactCd = Math.max(0, this.impactCd - rdt);
+    this.handStop = Math.max(0, this.handStop - rdt);
+    this.handGap = Math.max(0, this.handGap - rdt);
     for (const w of this.warnings) w.t += rdt;
     if (this.ultLaunch && this.ultLaunch.started && (this.ultLaunch.t += rdt) >= ULT_LAUNCH.dur) this.ultLaunch = null;
     // Banners too: one that came before the cards has had its say when they close. A boss's name
@@ -3213,12 +3388,18 @@ export class Game {
 
   update(rdt) {
     this.syncCam();
+    // A blow by hand that landed holds everything, the hero too (handLanded): read before fadeReal
+    // runs it down, so even a 30 fps frame holds once.
+    const held = this.handStop > 0;
     this.fadeReal(rdt);
-    // The weapons the next chest will evolve (EVOLVE READY on their slots and on the chests lying about).
+    // The weapons the next chest will evolve (EVOLVE READY on their slots and on the chests lying about),
+    // or with none, the two it will fuse (WB-8: marked and glowing alike), as rollChest takes them.
     this.evoReady = this.evolvable();
+    this.fuseReady = this.evoReady.length ? null : this.fusable();
     if (this.state === 'paused' || this.state === 'levelup' || this.state === 'chest' || this.state === 'item' || this.state === 'over') return;
-    // The ultimate's launch stops the world for a moment: the hero (and the HUD) go on.
-    const pdt = Math.min(rdt, 1 / 30) * this.timeScale * this.pace, dt = this.ultStop > 0 ? 0 : pdt;
+    // The ultimate's launch stops the world for a moment: the hero (and the HUD) go on; so does a
+    // champion's fall (impact).
+    const pdt = held ? 0 : Math.min(rdt, 1 / 30) * this.timeScale * this.pace, dt = this.ultStop > 0 || this.impactT > 0 ? 0 : pdt;
     this.frame++;
     if (this.ultLaunch && !this.ultLaunch.started && this.ultStop <= 0 && this.state === 'play') {
       this.ultLaunch.started = true;
@@ -3231,6 +3412,13 @@ export class Game {
       if (this.inCrypt) this.cryptTime += dt;
       else this.time += dt;
       this.floorTime += dt;
+      // A won night's last seconds tick (DAWN_COUNT), only once its last boss is slain, so the tick
+      // never promises a dawn that will not come. No dice (sfx is silent headless).
+      if (this.mode === 's15' && this.finalBossDefeated) {
+        const s = Math.ceil(this.duration - this.time);
+        if (s !== this.dawnTick && s >= 1 && s <= DAWN_COUNT) sfx('tally', { pitch: 0.85 + (DAWN_COUNT - s) * 0.035 });
+        this.dawnTick = s;
+      }
     }
     this.magnetAll = Math.max(0, this.magnetAll - dt);
     this.gemComboT -= dt;
@@ -3304,15 +3492,32 @@ export class Game {
       }
     } else if (this.state === 'dawn') {
       this.dawnT += rdt;
+      if (this.dawnSting > 0 && this.dawnT >= this.dawnSting) {
+        this.dawnSting = 0;
+        sfx('dawn');
+      }
       this.dawn = Math.min(1, this.dawnT / 2.5);
-      // Every foe burns away in the light; a boss slowly, in sight (burnBoss). By time, as 15% every
-      // third frame was at 60 fps: by frames, a 144 Hz screen burned the horde 2.4 times as fast.
-      const burn = 1 - Math.exp(-3.25 * rdt);
+      // The light sweeps the screen from the east over DAWN_BURN.sweep real seconds (BS-3), and each
+      // foe burns as it reaches it, by where it stands, not by dice or frames (its sparks only where
+      // it is seen); one off the screen to the east at once, one off it to the west at the end. A
+      // boss burns slowly, in sight (burnBoss). The banner counts them as they go, a soft tick a step
+      // higher every so many, and the sweep ends on a flash, a ring and a beam on the hero.
+      const c = this.cam, B = DAWN_BURN, k = Math.min(1, this.dawnT / B.sweep), front = dawnFront(c, k), before = this.dawnBurned;
       for (const e of this.enemies) {
-        if (!e.dead && !e.prop && !e.boss && Math.random() < burn) {
-          e.dead = true;
-          this.particles.burst(e.x, e.y - 6, 4, 8, [PC.y, PC.o, PC.w], 50, 0.8, 1, P.GLOW | P.FADE, { vz: 50 });
-        }
+        if (e.dead || e.prop || e.boss || (k < 1 && e.x < front)) continue;
+        e.dead = true;
+        this.dawnBurned++;
+        if (onScreen(c, e.x, e.y, 20)) this.particles.burst(e.x, e.y - 6, 4, 8, [PC.y, PC.o, PC.w], 50, 0.8, 1, P.GLOW | P.FADE, { vz: 50 });
+      }
+      if (this.dawnBurned !== before && this.dawnFoes >= 10) {
+        if (this.dawnBanner) this.dawnBanner.sub = `${this.dawnSay} · ${this.dawnBurned} ${this.look.sun && this.victoryKind === 'survival' ? 'routed' : 'burned away'}`;
+        const step = Math.max(1, Math.ceil(this.dawnFoes / B.tick));
+        if (Math.floor(this.dawnBurned / step) > Math.floor(before / step)) sfx('tally', { pitch: 0.8 + k });
+      }
+      if (k >= 1 && !this.dawnLit) {
+        this.dawnLit = true;
+        this.whiteFlash = Math.max(this.whiteFlash, 0.25);
+        this.effects.push(new Ring(this, p.x, p.y, 6, 200, 0.8, '#fee761', false, 3), new Beam(this, p.x, p.y, '#fee761', 0.9, 110));
       }
       for (const e of this.enemies) if (e.boss && !e.dead) this.burnBoss(e, rdt);
       p.update(dt);
@@ -3865,6 +4070,7 @@ export class Game {
       ctx.drawImage(vignette(256, 144, '200,20,40', 0.9), 0, 0, c.pxW, c.pxH);
       ctx.globalAlpha = 1;
     }
+    drawDawnLight(ctx, c, this); // a night won: the light sweeping the field, the sun's rays (BS-3)
     if (this.whiteFlash > 0) {
       ctx.globalAlpha = Math.min(this.settings.softFlash ? FLASH_SOFT : 0.85, this.whiteFlash);
       ctx.fillStyle = '#fff8e8';

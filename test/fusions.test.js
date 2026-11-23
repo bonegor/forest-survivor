@@ -11,8 +11,10 @@ import { mulberry32 } from '../public/js/engine/util.js';
 import { defaultProfile, metaBonuses, sanitizeRun } from '../public/js/shared/profile.js';
 import { WEAPONS, MAX_WEAPON_LEVEL } from '../public/js/data/weapons.js';
 import { SHARED_WEAPONS } from '../public/js/data/heroes.js';
-import { FUSION, FUSION_WEAPONS, FUSION_IDS, fusionOf } from '../public/js/data/fusions.js';
-import { evolveLines } from '../public/js/game/chests.js';
+import { FUSION, FUSION_WEAPONS, FUSION_IDS, fusionOf, fusionWith } from '../public/js/data/fusions.js';
+import { loadoutItems } from '../public/js/game/loadout.js';
+import { evolveLines, chestTease } from '../public/js/game/chests.js';
+import { heldBuild, revealOn } from '../public/js/game/hud.js';
 
 function gameCase(fn) {
   const oldRandom = Math.random, oldBot = input.bot;
@@ -146,6 +148,27 @@ test("Hallowed Aegis's blades and holy ground wait outside a crypt, as every oth
   }
 });
 
+// The review of 22 November 2026, CB-4: the chest's screen tells a fusion as one, and the HUD's
+// plate under it takes the two parents' cells as one in the first's place, the second's gone.
+test("a fusion's reveal makes its parents' two cells one; its tease's orange beam is a fusion's", () => gameCase((g, p) => {
+  g.addWeapon('frozenheart');
+  g.addWeapon('hellfire');
+  const held = heldBuild(g), n = held.weapons.length;
+  assert.deepEqual(held.weapons.map((x) => x.w.id), ['sword', 'frozenheart', 'hellfire']);
+  const roll = g.rollChest('boss'), it = roll.items.find((x) => x.fusion);
+  assert.ok(it, 'the chest fused them');
+  assert.deepEqual(revealOn(held, it, g), { row: 'w', i: 1, gone: 2 });
+  assert.equal(held.weapons.length, n - 1, 'one cell fewer');
+  assert.equal(held.weapons[1].w, it.w);
+  assert.equal(held.weapons[1].icon, 'i_steamvent');
+  assert.ok(held.weapons[1].evolved && held.weapons[1].level === MAX_WEAPON_LEVEL);
+  assert.ok(!held.weapons.some((x) => x.w.id === 'frozenheart' || x.w.id === 'hellfire'), 'neither parent left on the plate');
+  const tease = chestTease(roll.items);
+  assert.ok(tease.fused && tease.orange);
+  assert.equal(tease.beams, roll.items.length, 'still a beam for each thing inside');
+  assert.equal(chestTease([{ type: 'evolve', id: 'excalibur' }]).fused, false, 'a plain evolution is none');
+}));
+
 test('a fusion keeps its two evolutions on the run report: their relics stay known, a lock on one still opens', () => gameCase((g, p) => {
   g.addWeapon('thunderstorm');
   g.addWeapon('lodestar');
@@ -160,4 +183,55 @@ test('a fusion keeps its two evolutions on the run report: their relics stay kno
   assert.ok(evos.includes('thunderstorm') && evos.includes('lodestar'), 'both parts reported');
   assert.deepEqual(sanitizeRun(g.runReport()).evos, ['lodestar', 'thunderstorm'], 'kept as evolutions made, the fusion itself dropped');
   assert.ok(g.lockReached(lock), 'the lock waiting on Thunderstorm is still reached');
+}));
+
+// WB-8 (22 November 2026): a recipe is named only once a run in this browser has made it; before,
+// a weapon only says that it can fuse, never with what, held or not. With both halves evolved and
+// held and no evolution due, their cells are marked and the chests glow as for an evolution.
+test('each evolution is in one recipe at most, found either way round', () => {
+  assert.deepEqual(fusionWith('frozenheart'), { id: 'steamvent', partner: 'hellfire' });
+  assert.deepEqual(fusionWith('hellfire'), { id: 'steamvent', partner: 'frozenheart' });
+  assert.equal(fusionWith('excalibur'), null);
+  const seen = new Map();
+  for (const id of FUSION_IDS) for (const part of FUSION_WEAPONS[id].of) {
+    assert.ok(!seen.has(part), `${part} is in ${seen.get(part)} and ${id}`);
+    seen.set(part, id);
+  }
+});
+
+test("a weapon's fusion: unknown until made, then its partner as held, as its base, or owned", () => gameCase((g, p) => {
+  g.fusions = [];
+  assert.deepEqual(g.fuseState('frost'), { state: 'unknown' }, 'Frost Nova can fuse, with what is not told');
+  g.addWeapon('flask');
+  assert.deepEqual(g.fuseState('frost'), { state: 'unknown' }, 'nor while the partner is held');
+  g.fusions = null; // the tests' and the bots': every recipe known
+  assert.deepEqual(g.fuseState('frost'), { id: 'steamvent', name: WEAPONS.flask.name, icon: WEAPONS.flask.icon, held: true, state: 'open' });
+  g.fusions = ['steamvent'];
+  g.addWeapon('hellfire');
+  assert.equal(g.fuseState('frozenheart').state, 'owned', 'its partner evolved and held');
+  assert.equal(g.fuseState('frozenheart').name, 'Hellfire');
+  assert.equal(g.fuseState('steamvent'), null, 'a fusion fuses no further');
+  assert.equal(g.fuseState('sword'), null, 'a weapon in no recipe');
+  p.boons.add('hollowcrown');
+  p.recompute();
+  assert.equal(g.fuseState('frost'), null, 'nothing under the Hollow Crown');
+}));
+
+test('two halves held and no evolution due: both cells marked ready, the chests glow; an evolution due goes first', () => gameCase((g, p) => {
+  const fh = g.addWeapon('frozenheart'), hf = g.addWeapon('hellfire');
+  g.update(1 / 60);
+  assert.deepEqual(g.fuseReady.slice(0, 2), [fh, hf]);
+  const cells = loadoutItems(g, null).weapons;
+  assert.ok(cells[1].ready && cells[2].ready, 'both halves marked');
+  assert.ok(!cells[0].ready, 'the Longsword not');
+  const sword = p.weapons[0];
+  while (sword.level < MAX_WEAPON_LEVEL) sword.levelUp();
+  g.addPassive('might', 1);
+  g.update(1 / 60);
+  assert.equal(g.evoReady.length, 1, 'the Longsword is due');
+  assert.equal(g.fuseReady, null, 'the fusion waits, as rollChest takes them');
+  p.passives.delete('might');
+  p.recompute();
+  g.update(1 / 60);
+  assert.ok(g.fuseReady && g.evoReady.length === 0, 'no evolution due: the fusion is');
 }));

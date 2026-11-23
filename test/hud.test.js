@@ -817,3 +817,36 @@ test('the seal shows over the frozen guardian on the screen, its thaw as a bar, 
   g.hud.drawTop(calls.ctx, W, 0);
   assert.equal(calls.calls.filter((c) => c[0] === 'drawImage').length, 1);
 }, { mode: 'dungeon' }));
+
+// BS-3 (22 November 2026): a night won's banner in the big logo's letters where it fits, its own
+// row as tall as the logo; on a narrow screen the plain letters as ever.
+test("a night won's banner is laid out in the logo's letters where it fits, else in the plain ones", () => game((g) => {
+  const b = g.banner('Dawn breaks!', 'You survived the night', '#fee761', 4);
+  b.logo = true;
+  const wide = g.hud.layoutBanners(480, 270).find((r) => r.b === b);
+  assert.equal(wide.c, b.art, 'the logo');
+  assert.equal(wide.s, 1);
+  assert.equal(wide.h, b.art.height + GLYPH_H);
+  const narrow = g.hud.layoutBanners(b.art.width - 20, 270).find((r) => r.b === b);
+  assert.notEqual(narrow.c, b.art, 'too narrow: the plain letters');
+}));
+
+// BS-10 (22 November 2026): a won night's last ten seconds open each on a white clock, at its own
+// size, once its last boss is slain; never otherwise, and never in Ranked or the Dungeon.
+test("a won night's last seconds open on a white clock, at its own size", () => {
+  const clock = (mode, slain, left) => game((g) => {
+    g.finalBossDefeated = slain;
+    if (mode === 's15') g.time = g.duration - left;
+    else g.time = 100 + left;
+    const { ctx, calls } = recorder();
+    g.hud.drawTop(ctx, 480, 0);
+    const images = calls.filter((c) => c[0] === 'drawImage');
+    assert.equal(images.length, 1, 'the clock alone');
+    return images[0][1];
+  }, { mode });
+  // The clock shows whole seconds left (fmtTime: 4.95 is 00:04), and turns white as each comes.
+  assert.equal(clock('s15', true, 4.95), textCanvas('00:04', '#ffffff'), 'white as the second opens');
+  assert.equal(clock('s15', true, 4.5), textCanvas('00:04', ['#ffffff', '#fee761', '#feae34']), 'then gold');
+  assert.equal(clock('s15', false, 4.95), textCanvas('00:04', ['#ffffff', '#fee761', '#feae34']), 'the boss still to come');
+  assert.notEqual(clock('ranked', true, 0.95), textCanvas(fmtTime(100.95), '#ffffff'), 'never in Ranked');
+});

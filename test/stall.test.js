@@ -6,7 +6,7 @@ import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
-import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
+import { defaultProfile, metaBonuses, applyRun, sanitizeRun, goldCap } from '../public/js/shared/profile.js';
 import { STALL, WARES, price } from '../public/js/game/stall.js';
 import { PASSIVES } from '../public/js/data/passives.js';
 
@@ -179,3 +179,26 @@ test('no stall on a Dungeon Run floor', () => gameCase((g) => {
   g.stallTick();
   assert.equal(stalls(g).length, 0);
 }, 'dungeon'));
+
+// BG-1 (22 November 2026): gold spent at the stall is still gold picked up, for the Codex's locks
+// ("Pick up N gold in a run") and the record; it is not banked.
+test('gold spent at the stall still counts as picked up for the locks and the record, never as banked', () => gameCase((g) => {
+  g.time = 400;
+  g.gold = g.stats.gold = 520;
+  const lock = { need: 'gold', at: 500, after: 0 };
+  assert.ok(g.lockReached(lock));
+  const heal = g.stallCards().find((c) => c.id === 'heal');
+  g.takeCard(heal);
+  assert.equal(g.gold, 520 - heal.price);
+  assert.equal(g.spent, heal.price);
+  assert.ok(g.lockReached(lock), 'the lock it reached stays reached');
+  const report = g.runReport();
+  assert.equal(report.gold, 520 - heal.price);
+  assert.equal(report.spent, heal.price);
+  const r = applyRun(defaultProfile(), { ...report, time: 400, realTime: 400 });
+  assert.ok(r.ok);
+  assert.equal(r.profile.best.gold, 520, 'the record: all he picked up');
+  assert.equal(r.reward.gold, 520 - heal.price, 'banked: what he kept');
+  assert.equal(sanitizeRun({ mode: 's15', time: 10, realTime: 10, gold: 0, spent: 1e9 }).picked, goldCap({ mode: 's15', time: 10, realTime: 10, found: 0, map: null }), 'under the same cap as the gold');
+  assert.equal(sanitizeRun({ mode: 's15', time: 60, realTime: 60, gold: 50 }).picked, 50, 'none spent: the gold');
+}));
