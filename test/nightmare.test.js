@@ -100,7 +100,7 @@ test('a Nightmare triples the steady horde and the timed swarms, rings and packs
   assert.equal(NIGHTMARE.more, 3);
 });
 
-test('Ranked is never a Nightmare, and the HUD says NIGHTMARE beside the clock without trouble', () => {
+test('Ranked is never a Nightmare, and the HUD draws a Nightmare run without trouble', () => {
   const ranked = game({ mode: 'ranked', nightmare: true }), plain = game({ mode: 'ranked' });
   assert.equal(ranked.nightmare, false);
   const ev = { type: 'pack', enemy: 'goblin', count: 18 };

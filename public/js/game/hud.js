@@ -8,6 +8,7 @@ import { fmtTime, fmtNum, clamp, makeCanvas, hexToRgb, TAU, ease } from '../engi
 import { WEAPONS, MAX_WEAPON_LEVEL, MAX_WEAPONS, MAX_RELICS } from '../data/weapons.js';
 import { isCopper } from '../data/copper.js';
 import { FILLERS, PASSIVES } from '../data/passives.js';
+import { RARITIES, itemBaseName } from '../shared/items.js';
 import { blessingTypes, drawLoadout, loadoutItems, loadoutLayout } from './loadout.js';
 import { view } from '../engine/view.js';
 import { ringSprite } from './fxsprites.js';
@@ -332,6 +333,11 @@ export const clockTime = (g) => (clockCountsDown(g) ? Math.max(0, g.duration - g
 // middle is MARK_IN further in. The band's edges go round from the top: top, right, bottom, left.
 const MARK_R = 9, MARK_IN = 11;
 const IN_X = [0, -1, 0, 1], IN_Y = [1, 0, -1, 0];
+// A boss off the screen shows his health on his marker (Hud.pointer's hp): a bar 18×4 with its frame,
+// MARK_BAR_W of it his health, its top-left this far from the icon's middle by the edge it stands on:
+// under the icon at the top and the sides (slid inward there, clear of the arrow's reach and bob),
+// over it at the bottom.
+const MARK_BAR_W = 16, BAR_DX = [-9, -15, -9, -3], BAR_DY = [5, 5, -9, 5];
 // The icons: 6×6, 8×8 with the outline. A shrine's gem (#) is its shrine's colour.
 const MARK_ART = {
   boss: ['.zzzz.', 'zzzzzz', 'zxzzxz', 'zxzzxz', '.zzzz.', '.zkkz.'],
@@ -345,6 +351,9 @@ const MARK_ART = {
   // shaded magenta to the lower right (P), round a gold heart (Y lit, y); its inside goes to ink with
   // the outline, so the heart sits in a dark eye as the ring's own clear middle does.
   ring: ['.izii.', 'z....i', 'i.YY.P', 'i.Yy.P', 'i....P', '.iPPP.'],
+  // A boss's trophy left lying (Game.takeTrophy): its horned, red-eyed skull on its stone plinth, as
+  // it stands on the ground (i_trophy), not the boss's bare skull.
+  trophy: ['T....T', 'TzzzzT', 'zxzzxz', '.zzzz.', 'GGGGGG', 'NNNNNN'],
 };
 const SHRINE_GEMS = { fury: 'r', haste: 'c', fortune: 'y', wisdom: 'j', protection: 'L' };
 // What the world's own marker is, told by its colour (Dungeon.marker): the stairs down, a crypt's
@@ -384,11 +393,19 @@ function bandPoint(u) {
   else (SPOT.x = b.left), (SPOT.y = b.bottom - (u - 2 * w - h)), (SPOT.edge = 3);
 }
 
-// Whether a marker standing at SPOT, arrow and icon, is clear of every box it keeps off.
-function spotClear() {
-  const x = SPOT.x, y = SPOT.y, ix = x + IN_X[SPOT.edge] * MARK_IN, iy = y + IN_Y[SPOT.edge] * MARK_IN;
-  const x0 = Math.min(x - MARK_R, ix - 5), x1 = Math.max(x + MARK_R, ix + 5);
-  const y0 = Math.min(y - MARK_R, iy - 5), y1 = Math.max(y + MARK_R, iy + 5);
+// Whether a marker standing at SPOT, arrow and icon (and its health bar, a boss's: bar), is clear of
+// every box it keeps off.
+function spotClear(bar = false) {
+  const e = SPOT.edge, x = SPOT.x, y = SPOT.y, ix = x + IN_X[e] * MARK_IN, iy = y + IN_Y[e] * MARK_IN;
+  let x0 = Math.min(x - MARK_R, ix - 5), x1 = Math.max(x + MARK_R, ix + 5);
+  let y0 = Math.min(y - MARK_R, iy - 5), y1 = Math.max(y + MARK_R, iy + 5);
+  if (bar) {
+    const bx = ix + BAR_DX[e], by = iy + BAR_DY[e];
+    x0 = Math.min(x0, bx - 1);
+    x1 = Math.max(x1, bx + 19);
+    y0 = Math.min(y0, by - 1);
+    y1 = Math.max(y1, by + 5);
+  }
   for (let i = 0; i < keepN; i++) {
     const k = KEEP[i];
     if (x0 < k[0] + k[2] && x1 > k[0] && y0 < k[1] + k[3] && y1 > k[1]) return false;
@@ -398,8 +415,8 @@ function spotClear() {
 
 // Where the marker toward HUD point (sx, sy) stands, into SPOT: where the line from the band's
 // middle toward it crosses the band, or, if that is on something it keeps off, the nearest spot
-// along the band that is not.
-function placeMarker(sx, sy) {
+// along the band that is not. bar: it carries a boss's health bar too (spotClear).
+function placeMarker(sx, sy, bar = false) {
   const b = BAND, w = b.right - b.left, h = b.bottom - b.top;
   const a = Math.atan2(sy - (b.top + b.bottom) / 2, sx - (b.left + b.right) / 2), c = Math.cos(a), s = Math.sin(a);
   const kx = w / 2 / Math.abs(c || 1e-6), ky = h / 2 / Math.abs(s || 1e-6);
@@ -407,12 +424,12 @@ function placeMarker(sx, sy) {
   if (kx < ky) u = c > 0 ? w + h / 2 + s * kx : 2 * w + (3 * h) / 2 - s * kx;
   else u = s > 0 ? w + h + w / 2 - c * ky : w / 2 + c * ky;
   bandPoint(u);
-  if (spotClear()) return;
+  if (spotClear(bar)) return;
   for (let d = 1; d < w + h; d++) {
     bandPoint(u + d);
-    if (spotClear()) return;
+    if (spotClear(bar)) return;
     bandPoint(u - d);
-    if (spotClear()) return;
+    if (spotClear(bar)) return;
   }
   bandPoint(u);
 }
@@ -421,6 +438,21 @@ function placeMarker(sx, sy) {
 // fog he has lit (Dungeon.seenAt), and in a crypt with no wall between them now (Game.inView);
 // anywhere in the forest.
 const seenBy = (g, e) => (!g.world.seenAt || g.world.seenAt(e.x, e.y)) && g.inView(e);
+
+// Whether world point (wx, wy) stands far enough in on a W × H screen that no edge marker points at
+// it (Hud.pointer).
+function markOn(g, wx, wy, W, H) {
+  const cam = g.cam, z = cam.S / view.S, sx = (wx - cam.x) * z, sy = (wy - cam.y) * z;
+  return sx > 8 && sy > 8 && sx < W - 8 && sy < H - 8;
+}
+
+// A boss's trophy this near (world px) a chest still lying there shares the chest's marker: the two
+// lie side by side (Game.bossDefeated), and two markers would stand on one another.
+const TROPHY_BY = 48;
+function chestBy(g, t) {
+  for (const pk of g.pickups) if (pk.kind === 'chest' && !pk.dead && Math.abs(pk.x - t.x) < TROPHY_BY && Math.abs(pk.y - t.y) < TROPHY_BY) return true;
+  return false;
+}
 
 // The elites named this frame (the nearest the hero), and how far each is (squared).
 const NAMED = 3;
@@ -434,6 +466,12 @@ const FLY_LIFT = 8;
 // before, each [x, y, w, h]. Reused from frame to frame.
 const TAKEN = [];
 let takenN = 0;
+// A piece of gear's name on the ground (drawNames): its plate's foot this many world px over where
+// it lies, clear of its icon and its bob; and the text's settings, one object for every frame.
+const GEAR_LABEL = 19;
+const GEAR_TEXT = { align: 'center', color: '' };
+// A Dungeon Run floor's seal over its frozen guardian (Hud.drawSeal): the ice's cyan.
+const SEAL_TEXT = { align: 'center', color: '#2ce8f5' };
 function take(x, y, w, h) {
   const r = (TAKEN[takenN++] ??= [0, 0, 0, 0]);
   r[0] = x;
@@ -538,6 +576,15 @@ export class Hud {
     this.barLabel = '';
     this.barShown = 0;
     this.fall = null;
+    // Where that bar and its name stand this frame, [x, y, w, h], which the edge markers keep off
+    // (barKeep); barUp: whether one is up this frame.
+    this.barBox = [0, 0, 0, 0];
+    this.barUp = false;
+    // A Dungeon Run floor's seal as last shown over its frozen guardian (drawSeal): its percentage,
+    // what is left to do, and the line made of them, made again only when they change.
+    this.sealPct = -1;
+    this.sealAsk = '';
+    this.sealLabel = '';
     // The banners as laid out this frame, and the block they make, which a boss's bar keeps off
     // (layoutBanners).
     this.bannerRows = [];
@@ -592,6 +639,7 @@ export class Hud {
     this.drawBoss(ctx, W, dt, H);
     this.drawCryptStrike(ctx, W, H, belt);
     this.drawCryptDoor(ctx, W);
+    this.drawCryptLeave(ctx, W);
     this.drawIndicators(ctx, W, H, t, belt);
     this.drawMapHint(ctx, W, H, belt);
     this.drawSpeech(ctx, W, H);
@@ -981,14 +1029,19 @@ export class Hud {
     const was = this.barE;
     if (was && (was.dead || was.id !== this.barId) && !this.fall) this.fall = { t: 0, label: this.barLabel, shown: this.barShown, point: this.barPoint, pieces: null };
     this.barE = null;
+    this.barUp = false;
     if (this.fall) {
       this.barFall(ctx, W, dt, H);
       return;
     }
     // While it speaks too (its bar went away for every line, often just as an attack wound up): its
     // words then take its name's place over the bar (drawSpeech).
-    if (!b || !this.overHead(b, W, H) || !seenBy(g, b)) return;
-    if (AT.x < 0 || AT.y < 0 || AT.x > W || AT.y > H) return;
+    if (!b || !seenBy(g, b)) return;
+    // Over his head while that is on the screen; with his head off it but the point his edge marker
+    // stands aside for on it (a tall boss coming down from the top: neither bar nor marker showed),
+    // held on the screen under the clock. Off the screen, his marker carries his health (pointer).
+    const head = this.overHead(b, W, H) && AT.x >= 0 && AT.y >= 0 && AT.x <= W && AT.y <= H;
+    if (!head && !markOn(g, b.x, b.y - 10, W, H)) return;
     // It slams in at its time (Game.bossIntro: after a night boss's name card), dropping from
     // above with a white flash.
     const since = b.introT === undefined ? 9 : b.introT - (b.slamAt || 0);
@@ -1004,6 +1057,12 @@ export class Hud {
     this.barId = b.id;
     this.barLabel = label;
     this.barShown = b._shown;
+    // What the edge markers keep off: the bar and its name over it, or its words' bubble (drawSpeech).
+    const hw = textWidth(label) / 2 + 2, cx = Math.round(clamp(x + w / 2, hw, W - hw));
+    if (b.speech) {
+      const sw = textWidth(b.speech.text) / 2 + 4, sx = clamp(AT.x, sw + 1, W - sw - 1);
+      this.barKeep(Math.min(x - 2, sx - sw), y - 16, Math.max(x + w + 2, sx + sw), y + 8);
+    } else this.barKeep(Math.min(x - 2, cx - hw), y - 12, Math.max(x + w + 2, cx + hw), y + 8);
     barFrame(ctx, x, y, w);
     ctx.fillStyle = '#feae34';
     ctx.fillRect(x, y, Math.round(w * b._shown), 6);
@@ -1026,8 +1085,18 @@ export class Hud {
       ctx.globalAlpha = 1;
     }
     if (b.speech) return; // its words stand where its name does
-    const hw = textWidth(label) / 2 + 2;
-    drawText(ctx, label, Math.round(clamp(x + w / 2, hw, W - hw)), y - 11, { align: 'center', color: BAR_NAME });
+    drawText(ctx, label, cx, y - 11, { align: 'center', color: BAR_NAME });
+  }
+
+  // The box of a boss's bar and what stands over it, from (x0, y0) to (x1, y1), which the edge
+  // markers keep off this frame (markerBand): a crypt's marker stood in the middle of a lord's name.
+  barKeep(x0, y0, x1, y1) {
+    const b = this.barBox;
+    b[0] = Math.floor(x0);
+    b[1] = Math.floor(y0);
+    b[2] = Math.ceil(x1) - b[0];
+    b[3] = Math.ceil(y1) - b[1];
+    this.barUp = true;
   }
 
   // Where a boss's bar at y (its name over it, centred on cx) stands clear of the banners
@@ -1165,6 +1234,8 @@ export class Hud {
       this.fall = null;
       return;
     }
+    const hw = textWidth(F.label) / 2 + 2;
+    this.barKeep(Math.min(x - 2, cx - hw), y - 12, Math.max(x + w + 2, cx + hw), y + 8);
     if (t < H.hold + H.flash) {
       barFrame(ctx, x, y, w);
       if (t < H.hold) {
@@ -1270,6 +1341,13 @@ export class Hud {
         }
       }
     }
+    // The hero's own bar, drawn last (below): a name whose line crosses it goes up a line where one
+    // is free beside him or between his body and the bar; where none is (a champion right under him
+    // at the usual world scale), it stays over its own bar as before, and his bar, drawn after,
+    // stays whole on it.
+    if (!p.dead) take(Math.round((p.x - cam.x) * z) - 10, Math.round((p.y - cam.y + 3) * z) - 1, 20, 6);
+    // A Dungeon Run floor's seal over its frozen guardian, which the names keep off too.
+    this.drawSeal(ctx, W, H);
     // The names, nearest first, each kept whole on the screen, never cut at its edge: over its own
     // bar, or a line or two higher where that is taken (a pack's names printed over one another, and
     // over the hero). Never lifted onto the hero (over him it read as his): one that can only go on
@@ -1292,6 +1370,39 @@ export class Hud {
       take(bx, at - 1, bw, GLYPH_H + 2);
       drawText(ctx, e.name, x, at, { align: 'center', color: e.mod ? e.mod.color : '#feae34' });
     }
+    // Gear on the ground says what it is in its rarity's colour (its base name: what an enchantment
+    // does stays for its screen), on a dark plate, lined in that colour from Enchanted up. Only once
+    // it has landed, only where he sees it, never on him, a bar or a name: there its icon, glow and
+    // pillar say it alone, as before. A run with no gear dropped (Game.itemsFound) skips the walk.
+    if (g.itemsFound > 0) {
+      for (const pk of g.pickups) {
+        if (pk.kind !== 'item' || pk.dead || !pk.landed || pk.hold > 0 || !seenBy(g, pk)) continue;
+        const it = pk.opts.item, col = RARITIES[it.rarity].color;
+        const label = (pk.label ??= itemBaseName(it)), half = (pk.labelW ??= textWidth(label)) / 2 + 3;
+        const cx = (pk.x - cam.x) * z, cy = (pk.y - GEAR_LABEL - cam.y) * z - GLYPH_H - 2;
+        if (cx < -40 || cx > W + 40 || cy < 2 || cy > H) continue;
+        const x = Math.round(clamp(cx, half, W - half)), bx = Math.round(x - half), bw = Math.round(2 * half);
+        let at = -1;
+        for (let up = 0; up <= 1 && at < 0; up++) {
+          const y = Math.round(cy) - up * (GLYPH_H + 5);
+          const onHero = !p.dead && bx < hx + hw && bx + bw > hx && y - 2 < hy + hh && y + GLYPH_H + 2 > hy;
+          if (y >= 2 && !onHero && untaken(bx, y - 2, bw, GLYPH_H + 4)) at = y;
+        }
+        if (at < 0) continue;
+        take(bx, at - 2, bw, GLYPH_H + 4);
+        ctx.globalAlpha = 0.7;
+        ctx.fillStyle = '#181425';
+        ctx.fillRect(bx, at - 2, bw, GLYPH_H + 4);
+        ctx.globalAlpha = 1;
+        if (it.rarity >= 2) {
+          ctx.fillStyle = col;
+          ctx.fillRect(bx, at - 2, bw, 1);
+          ctx.fillRect(bx, at + GLYPH_H + 1, bw, 1);
+        }
+        GEAR_TEXT.color = col;
+        drawText(ctx, label, x, at, GEAR_TEXT);
+      }
+    }
     // Player health bar (classic survivors style).
     if (!p.dead) {
       const x = Math.round((p.x - cam.x) * z), y = Math.round((p.y - cam.y + 3) * z);
@@ -1303,6 +1414,30 @@ export class Hud {
       ctx.fillStyle = f < 0.3 ? '#ff0044' : '#e43b44';
       ctx.fillRect(x - 8, y + 1, Math.round(16 * f), 2);
     }
+  }
+
+  // A Dungeon Run floor's seal (Dungeon.update: sealPct, sealAsk) over its frozen guardian, while it
+  // is on the screen and seen: how far it has thawed as a bar where a champion's health shows, and
+  // over it the percentage, with STRIKE IT while blows on it still help. The seal is told on the
+  // guardian, as a boss's bar follows the boss: the top of the screen stays the clock's alone. Its
+  // boxes go into TAKEN (drawNames), so the champions' names keep off them.
+  drawSeal(ctx, W, H) {
+    const g = this.g, w = g.world, e = w.sealed ? w.guardian : null;
+    if (!e || e.dead || !e.sealed || !this.overHead(e, W, H) || !seenBy(g, e)) return;
+    if (w.sealPct !== this.sealPct || w.sealAsk !== this.sealAsk) {
+      this.sealPct = w.sealPct;
+      this.sealAsk = w.sealAsk;
+      this.sealLabel = `SEAL ${w.sealPct}%${w.sealAsk.includes('strike') ? ' · STRIKE IT' : ''}`;
+    }
+    const bw = 26, x = Math.round(AT.x), y = Math.round(clamp(AT.y, this.topLines() + GLYPH_H + 4, H - 12));
+    const half = textWidth(this.sealLabel) / 2 + 2, lx = Math.round(clamp(x, half, W - half));
+    ctx.fillStyle = '#181425';
+    ctx.fillRect(x - bw / 2 - 1, y + 1, bw + 2, 4);
+    ctx.fillStyle = '#2ce8f5';
+    ctx.fillRect(x - bw / 2, y + 2, Math.round(bw * clamp(e.thaw || 0, 0, 1)), 2);
+    take(x - bw / 2 - 1, y + 1, bw + 2, 4);
+    take(Math.round(lx - half), y - 10, Math.round(2 * half), GLYPH_H + 2);
+    drawText(ctx, this.sealLabel, lx, y - 9, SEAL_TEXT);
   }
 
   drawCryptStrike(ctx, W, H, belt = this.loadout(W, H)) {
@@ -1358,11 +1493,33 @@ export class Hud {
   drawCryptDoor(ctx, W) {
     const g = this.g, d = g.cryptDoor;
     if (!d) return;
-    const cam = g.cam, z = cam.S / view.S, info = g.doorInfo(d);
+    const info = g.doorInfo(d);
     const sub = `Time stands still · ${info.lords} lord${info.lords === 1 ? '' : 's'} below`;
     const key = input.device === 'pad' ? 'HOLD UP TO ENTER' : input.device === 'touch' ? 'PUSH UP TO ENTER' : 'HOLD UP TO ENTER';
-    const w = Math.max(textWidth(info.name), textWidth(sub), textWidth(key)) + 12, h = 40;
-    const x = Math.round(clamp((d.x - cam.x) * z - w / 2, 2, W - w - 2)), y = Math.round((d.y - 36 - cam.y) * z - h);
+    this.stepsPanel(ctx, W, d.x, d.y, info.name, sub, '#c0cbdc', key, info.k);
+  }
+
+  // In a crypt, on its stairs back up once he has stepped off them (Dungeon.leaveInfo): leaving is
+  // meant, as going in is. What he leaves behind (its lords still below, or none), and a bar that
+  // fills while he holds up on them (CRYPT_LEAVE in dungeon.js); full, he climbs out. It shows
+  // while he stands on them or pushes, so he knows what it costs before he goes, but not while he
+  // only walks across them.
+  drawCryptLeave(ctx, W) {
+    const g = this.g, w = g.world;
+    const info = g.inCrypt && g.state === 'play' && w.leaveInfo ? w.leaveInfo() : null;
+    if (!info) return;
+    const n = info.lords, sub = n ? `${n} lord${n === 1 ? '' : 's'} below · it will not open again` : 'Its lords are slain';
+    const key = input.device === 'touch' ? 'PUSH UP TO LEAVE' : 'HOLD UP TO LEAVE';
+    this.stepsPanel(ctx, W, info.x, info.y, 'Leave the crypt', sub, n ? '#f6757a' : '#63c74d', key, info.k);
+  }
+
+  // The panel over a crypt's door outside or its stairs inside, world point (wx, wy) under it: its
+  // title, a line of what lies below in subColor, a bar filled k of the way while he holds the key,
+  // and the key to hold.
+  stepsPanel(ctx, W, wx, wy, title, sub, subColor, key, k) {
+    const cam = this.g.cam, z = cam.S / view.S;
+    const w = Math.max(textWidth(title), textWidth(sub), textWidth(key)) + 12, h = 40;
+    const x = Math.round(clamp((wx - cam.x) * z - w / 2, 2, W - w - 2)), y = Math.round((wy - 36 - cam.y) * z - h);
     ctx.globalAlpha = 0.88;
     ctx.fillStyle = '#181425';
     ctx.fillRect(x, y, w, h);
@@ -1370,14 +1527,14 @@ export class Hud {
     ctx.fillStyle = '#b55088';
     ctx.fillRect(x, y, w, 1);
     ctx.fillRect(x, y + h - 1, w, 1);
-    drawText(ctx, info.name, x + w / 2, y + 3, { align: 'center', color: ['#ffffff', '#f4c4e4', '#b55088'] });
-    drawText(ctx, sub, x + w / 2, y + 13, { align: 'center', color: '#c0cbdc' });
+    drawText(ctx, title, x + w / 2, y + 3, { align: 'center', color: ['#ffffff', '#f4c4e4', '#b55088'] });
+    drawText(ctx, sub, x + w / 2, y + 13, { align: 'center', color: subColor });
     const bw = w - 16, bx = x + 8, by = y + 24;
     ctx.fillStyle = '#3a4466';
     ctx.fillRect(bx, by, bw, 3);
-    ctx.fillStyle = info.k >= 1 ? '#ffffff' : '#b55088';
-    ctx.fillRect(bx, by, Math.round(bw * info.k), 3);
-    drawText(ctx, key, x + w / 2, y + 29, { align: 'center', color: info.k > 0 ? '#fee761' : '#8b9bb4' });
+    ctx.fillStyle = k >= 1 ? '#ffffff' : '#b55088';
+    ctx.fillRect(bx, by, Math.round(bw * k), 3);
+    drawText(ctx, key, x + w / 2, y + 29, { align: 'center', color: k > 0 ? '#fee761' : '#8b9bb4' });
   }
 
   // What a boss says: after the names and the edge markers, over them; on the screen, below the
@@ -1386,7 +1543,8 @@ export class Hud {
   drawSpeech(ctx, W, H) {
     const top = this.topLines() + 1;
     for (const e of this.g.enemies) {
-      if (e.dead || !e.speech || !this.overHead(e, W, H)) continue;
+      // A boss with his head off the top still speaks over his bar, held under the clock (drawBoss).
+      if (e.dead || !e.speech || (!this.overHead(e, W, H) && e !== this.barE)) continue;
       const tw = textWidth(e.speech.text), base = e === this.barE ? this.barPoint.y - 2 : AT.y;
       const x = Math.round(clamp(AT.x, tw / 2 + 5, W - tw / 2 - 5)), y = Math.round(Math.max(base, top + 14));
       ctx.fillStyle = '#181425';
@@ -1398,8 +1556,10 @@ export class Hud {
     }
   }
 
-  // Markers at the screen's edge toward what's worth finding off it: the boss, shrines, crypts,
-  // chests, the thief and the world's own marker (the stairs, a sleeping lord), in that order.
+  // Markers at the screen's edge toward what's worth finding off it: the boss (his health on it, as
+  // his bar is not up), shrines, crypts, chests (and a boss's trophy left lying once its chest is
+  // gone: nothing sweeps it up in the open), the thief and the world's own marker (the stairs, a
+  // sleeping lord), in that order. Loot still held before it pops out (Pickup.hold) has none yet.
   // In a duststorm (the Sunscorch's: Hazards.hazeR, 28 October 2026) what stands on the screen but is
   // lost in the sand beyond the hero's clear sight shows its icon where it stands (hazeMark); what is off
   // the screen keeps its arrow. Without a haze (the Darkwood, every other map, a clear sky) as ever.
@@ -1407,10 +1567,20 @@ export class Hud {
     const g = this.g, m = marks();
     this.hazeR = g.hazards ? g.hazards.hazeR : null;
     this.markerBand(W, H, belt);
-    if (g.boss && !g.boss.dead) this.pointer(ctx, W, H, t, g.boss.x, g.boss.y - 10, '#e43b44', m.boss);
+    const b = g.boss;
+    if (b && !b.dead) {
+      // No health on it in a frame his bar is up (drawBoss: his head on the screen, his feet off it),
+      // nor before his bar has slammed in after his name card.
+      const bar = this.barE === b || (b.introT !== undefined && b.introT < (b.slamAt || 0));
+      this.pointer(ctx, W, H, t, b.x, b.y - 10, '#e43b44', m.boss, bar ? -1 : clamp(b.hp / b.maxHp, 0, 1));
+    }
     for (const s of g.shrines) if (!s.used) this.pointer(ctx, W, H, t, s.x, s.y - 10, SHRINE_COLORS[s.type], m.shrine[s.type]);
     for (const d of g.crypts) if (!d.sealed) this.pointer(ctx, W, H, t, d.x, d.y - 12, '#b55088', m.crypt);
-    for (const pk of g.pickups) if ((pk.kind === 'chest' || pk.kind === 'stall') && !pk.dead) this.pointer(ctx, W, H, t, pk.x, pk.y, '#feae34', m.chest); // and the merchant's stall (game/stall.js)
+    for (const pk of g.pickups) {
+      if (pk.dead || pk.hold > 0) continue;
+      if (pk.kind === 'chest' || pk.kind === 'stall') this.pointer(ctx, W, H, t, pk.x, pk.y, '#feae34', m.chest); // and the merchant's stall (game/stall.js)
+      else if (pk.kind === 'trophy' && !chestBy(g, pk)) this.pointer(ctx, W, H, t, pk.x, pk.y, '#f6757a', m.trophy);
+    }
     for (const e of g.enemies) if (e.type === 'thief' && !e.dead) this.pointer(ctx, W, H, t, e.x, e.y, '#fee761', m.coin);
     if (g.world.marker) {
       const w = g.world.marker();
@@ -1447,7 +1617,8 @@ export class Hud {
   }
 
   // Edge markers keep clear of the weapon row, corner orbs, revival feather,
-  // ultimate name, and the crypt's entry map reminder.
+  // ultimate name, the crypt's entry map reminder, and a boss's bar with its name over it
+  // (barKeep: drawn before them this frame, it can stand in their band).
   markerBand(W, H, belt = this.loadout(W, H)) {
     const g = this.g, p = g.player;
     BAND.top = this.topLines() + MARK_R + 2;
@@ -1471,11 +1642,16 @@ export class Hud {
       const width = textWidth(mapHint) + 12;
       keep(Math.round((W - width) / 2), Math.min(H - 39, belt.y - 15), width, 13);
     }
+    if (this.barUp) {
+      const b = this.barBox;
+      keep(b[0], b[1], b[2], b[3]);
+    }
   }
 
   // One of those markers, toward world point (wx, wy), unless that is on screen: an arrow in its
-  // colour and the icon of what it points at.
-  pointer(ctx, W, H, t, wx, wy, col, icon) {
+  // colour and the icon of what it points at; with hp from 0 to 1 (a boss off the screen), a small
+  // bar of his health by the icon, which does not bob, pulsing white below LOW_HP as his big bar does.
+  pointer(ctx, W, H, t, wx, wy, col, icon, hp = -1) {
     const cam = this.g.cam;
     const z = cam.S / view.S;
     const sx = (wx - cam.x) * z, sy = (wy - cam.y) * z;
@@ -1483,14 +1659,31 @@ export class Hud {
       if (this.hazeR != null && icon) this.hazeMark(ctx, t, wx, wy, sx, sy, icon);
       return;
     }
-    placeMarker(sx, sy);
-    const x = SPOT.x, y = SPOT.y, a = Math.atan2(sy - y, sx - x);
+    placeMarker(sx, sy, hp >= 0);
+    const x = SPOT.x, y = SPOT.y, e = SPOT.edge, a = Math.atan2(sy - y, sx - x);
     const bob = Math.sin(t * 6) * 1.5;
     ctx.save();
     ctx.translate(Math.round(x + Math.cos(a) * bob), Math.round(y + Math.sin(a) * bob));
     drawTurn(ctx, arrows(), a, col);
     ctx.restore();
-    if (icon) ctx.drawImage(icon, Math.round(x + IN_X[SPOT.edge] * MARK_IN - icon.width / 2), Math.round(y + IN_Y[SPOT.edge] * MARK_IN - icon.height / 2));
+    if (icon) ctx.drawImage(icon, Math.round(x + IN_X[e] * MARK_IN - icon.width / 2), Math.round(y + IN_Y[e] * MARK_IN - icon.height / 2));
+    if (hp < 0) return;
+    const bx = Math.round(x + IN_X[e] * MARK_IN) + BAR_DX[e], by = Math.round(y + IN_Y[e] * MARK_IN) + BAR_DY[e];
+    const n = hp > 0 ? Math.max(1, Math.round(MARK_BAR_W * hp)) : 0;
+    ctx.fillStyle = '#181425';
+    ctx.fillRect(bx, by, MARK_BAR_W + 2, 4);
+    ctx.fillStyle = '#3e2731';
+    ctx.fillRect(bx + 1, by + 1, MARK_BAR_W, 2);
+    ctx.fillStyle = '#a22633';
+    ctx.fillRect(bx + 1, by + 1, n, 2);
+    ctx.fillStyle = '#e43b44';
+    ctx.fillRect(bx + 1, by + 1, n, 1);
+    if (hp < LOW_HP && this.g.settings.softFlash !== true) {
+      ctx.globalAlpha = 0.15 + 0.4 * (0.5 + 0.5 * Math.cos((t * TAU) / ARRIVAL.beat));
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(bx, by, MARK_BAR_W + 2, 4);
+      ctx.globalAlpha = 1;
+    }
   }
 
   // A marker's icon where world point (wx, wy) stands on the screen (HUD point sx, sy), when it is
@@ -1574,10 +1767,9 @@ export class Hud {
     // first-run hint and a lock of the Codex reached, which wait: Game.fadeReal).
     if (g.state === 'levelup' || g.state === 'chest' || g.state === 'item' || g.state === 'paused') return rows;
     if (g.card) return rows; // a boss's name card has the screen; they wait (Game.fadeReal)
-    // Below the lines at the top: a boss's own banner came down on its name.
-    const top = Math.max(Math.round(H * 0.22), this.topLines() + 4);
+    // Laid out from nought, then set in place below (the block's top).
     const held = g.hintsHeld;
-    let y = top, x0 = W, x1 = 0;
+    let y = 0, x0 = W, x1 = 0;
     for (const b of g.banners) {
       if (b.hint && held) continue; // a first-run hint waits its turn (Game.hintsHeld)
       // Twice its size where that fits the screen, else at its own (as drawSlain), cut short only
@@ -1602,7 +1794,13 @@ export class Hud {
       y += sub ? th + 12 : th + 2;
     }
     if (rows.length) {
+      // The newest (the last: Game.banner pushes) holds the line at 22% of the height, and an older
+      // one stands above it, never over the lines at the top (a boss's own banner came down on its
+      // name). Laid downward from there, a second banner's sub-line came down on the hero's head
+      // and his bar, mid-screen. Only on a screen too short for that does the block run down.
       const span = (this.span ??= {}), last = rows[rows.length - 1];
+      const top = Math.max(this.topLines() + 4, Math.round(H * 0.22) - last.y);
+      for (const r of rows) r.y += top;
       span.x0 = x0;
       span.x1 = x1;
       span.top = top;

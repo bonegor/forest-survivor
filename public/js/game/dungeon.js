@@ -266,6 +266,17 @@ const pack = (hex, a = 255) => {
 // `drip` drops a second at a seal all but broken (fewer the less it is); when the seal breaks
 // the ice bursts off in `shards` shards and `melt` drops.
 const THAW = { hp: 1, most: 1, chips: 3, drip: 6, shards: 24, melt: 14 };
+// The seal is taught, not only shown (the 22 November 2026 review's MO-1: a first floor's kills were
+// done inside two minutes, then minutes of waiting at an ice statue with nothing said): on floor 1,
+// `first` s in (just after the "Floor 1" banner), a banner says what breaks it; on every floor, once
+// the kills are done while blows on it still help, one says to strike it. Each stays `dur` s.
+export const SEAL_TELL = { first: 3.4, dur: 4 };
+// Leaving a crypt by its stairs is meant, as going in is (Game CRYPT_PUSH): he holds up on them for
+// `push` s once its lords are slain, `lords` s while one still stands (the crypt is lost for good),
+// held on them meanwhile no higher than `top` px below where they lie, while a prompt over them says
+// what he leaves behind (Hud.drawCryptLeave). One step up across them in a fight threw away the
+// crypt's lords, gear and altar with no warning.
+export const CRYPT_LEAVE = { push: 0.5, lords: 1, top: 2 };
 // The ice's colours, and its meltwater's (particles).
 const ICE = [PC.w, PC.X, PC.c], MELT = [PC.U, PC.c];
 
@@ -345,6 +356,12 @@ export class Dungeon {
     this.sealTime = [4, 4.5, 5][floor - 1] * 60; // and enough time to grow stronger
     this.sealStart = g.kills;
     this.sealThaw = 0; // and the blows struck on it while sealed (THAW, strikeSeal)
+    // The seal as last reckoned, its percentage and what is left to do (Hud.drawSeal shows them over
+    // the guardian), and whether each of its banners has been shown on this floor (SEAL_TELL).
+    this.sealPct = 0;
+    this.sealAsk = '';
+    this.toldSeal = false;
+    this.toldStrike = false;
     this.sealed = !crypt;
     this.exit = null;
     this.way = null; // a crypt's lit way out, once its last lord has fallen: { path: [{ x, y, d }], at, t }
@@ -1065,7 +1082,9 @@ export class Dungeon {
       if (r === this.guardRoom) this.guardian = lord;
     }
     // The stairs he came down (entrance), and the way out (exit): the same until the last lord falls.
-    this.entrance = this.exit = { x: this.start.x, y: this.start.y + 2, armed: false };
+    // on: he stands still or holds up on them, armed (its prompt's); push: how long he has held up
+    // on them; from: where he stood as he began to (CRYPT_LEAVE).
+    this.entrance = this.exit = { x: this.start.x, y: this.start.y + 2, armed: false, on: false, push: 0, from: null };
     this.updateFlow(true);
   }
 
@@ -1132,6 +1151,17 @@ export class Dungeon {
       // its thaw does (THAW). With both whole the seal is broken already, whatever the time.
       const ask = k < 1 ? (h < THAW.most ? 'slay foes, strike it' : 'slay foes') : 'strike it';
       g.objective = `Break the seal: ${ask} (${pct}%)`;
+      this.sealPct = pct;
+      this.sealAsk = ask;
+      // Taught by banner (SEAL_TELL): no dice, and nothing of the floor waits on a banner.
+      if (!this.toldSeal && this.floor === 1 && g.floorTime >= SEAL_TELL.first) {
+        this.toldSeal = true;
+        g.banner('The guardian sleeps in ice', 'Slay foes and strike it to break the seal', '#2ce8f5', SEAL_TELL.dur);
+      }
+      if (!this.toldStrike && k >= 1 && h < THAW.most && pct < 100) {
+        this.toldStrike = true;
+        g.banner('The seal weakens', 'Strike the frozen guardian to break it sooner', '#2ce8f5', SEAL_TELL.dur);
+      }
       if (pct >= 100 || g.floorTime > 7 * 60) {
         this.sealed = false;
         gd.sealed = false;
@@ -1164,13 +1194,35 @@ export class Dungeon {
       else if (s.armed) g.descend();
     }
     // A crypt's stairs back up, by the door: open whenever the hero likes (the user's call, 16
-    // October 2026: "player can always exit"), once he has stepped off them, walking up them as he
-    // walked up to the door outside: a fight that only crosses them keeps him below. Once the last
-    // lord has fallen, the hole its fall broke in the wall leads up too.
+    // October 2026: "player can always exit"), once he has stepped off them, by holding up on them
+    // as he held up on the steps of the door outside (CRYPT_LEAVE, a prompt over them: Hud
+    // drawCryptLeave). Held, he climbs onto them and no higher; steering sideways slides him off,
+    // and stepping off or letting go starts over. A fight that only crosses them keeps him below.
+    // Once the last lord has fallen, the hole its fall broke in the wall leads up too, at once.
     if (this.entrance && g.state === 'play') {
       const e = this.entrance;
-      if (!onStairs(e)) e.armed = true;
-      else if (e.armed && p.moving && Math.sin(p.aim) < -0.5) g.leaveCrypt();
+      if (!onStairs(e)) {
+        e.armed = true;
+        e.on = false;
+        e.push = 0;
+        e.from = null;
+      } else if (e.armed) {
+        const up = p.moving && !p.leap && Math.sin(p.aim) < -0.5;
+        // Its prompt while he stands on them or holds up on them, not while he only walks across
+        // them (a fight in the first room: a big panel flicked up for a fifth of a second).
+        e.on = up || (!p.moving && !p.leap);
+        if (!up) {
+          e.push = 0;
+          e.from = null;
+        } else {
+          if (e.from === null) e.from = p.y;
+          // Up onto the stairs from below; never set back down if he came onto them higher.
+          const hold = Math.min(e.y + CRYPT_LEAVE.top, e.from);
+          if (p.y < hold) p.y = hold;
+          e.push += dt;
+          if (e.push >= this.leaveNeed()) g.leaveCrypt();
+        }
+      }
     }
     if (this.exit && this.exit.hole && g.state === 'play' && onStairs(this.exit)) g.leaveCrypt();
     if (this.way) this.updateWay(dt);
@@ -1260,6 +1312,32 @@ export class Dungeon {
   // pool and may come again as another foe.
   lordsLeft() {
     return this.g.enemies.filter((e) => e.lord && !e.dead);
+  }
+
+  // How many of them, without making the list (asked each frame he stands on the stairs up).
+  lordsStanding() {
+    let n = 0;
+    for (const e of this.g.enemies) if (e.lord && !e.dead) n++;
+    return n;
+  }
+
+  // How long he holds up on the stairs to leave the crypt (CRYPT_LEAVE): longer while a lord stands.
+  leaveNeed() {
+    return this.lordsStanding() ? CRYPT_LEAVE.lords : CRYPT_LEAVE.push;
+  }
+
+  // The prompt over the stairs up while he stands or holds up on them, armed (Hud.drawCryptLeave):
+  // where they are, how many lords he would leave below and how far his push has gone, 0 to 1; null
+  // while he is off them or only walks across them. One object, filled again each time.
+  leaveInfo() {
+    const e = this.entrance;
+    if (!e || !e.armed || !e.on) return null;
+    const L = (this.leaving ??= { x: 0, y: 0, lords: 0, k: 0 }), n = this.lordsStanding();
+    L.x = e.x;
+    L.y = e.y;
+    L.lords = n;
+    L.k = clamp(e.push / (n ? CRYPT_LEAVE.lords : CRYPT_LEAVE.push), 0, 1);
+    return L;
   }
 
   // Each of a crypt's lords sleeps until the hero comes near enough to see it, it is struck, or

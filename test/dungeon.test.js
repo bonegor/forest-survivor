@@ -6,7 +6,7 @@ const root = fileURLToPath(new URL('../',import.meta.url));
 const mod = file => import(pathToFileURL(root + '/' + file).href);
 await mod('tools/headless.mjs');
 const {Game} = await mod('public/js/game/game.js');
-const {findPath, HOLE_AWAY} = await mod('public/js/game/dungeon.js');
+const {findPath, HOLE_AWAY, SEAL_TELL} = await mod('public/js/game/dungeon.js');
 const {input} = await mod('public/js/engine/input.js');
 const {mulberry32} = await mod('public/js/engine/util.js');
 const P = await mod('public/js/shared/profile.js');
@@ -211,6 +211,40 @@ test("blows on a sealed guardian raise the seal's percentage and leave its healt
     assert.equal(gd.hp, gd.maxHp, `floor ${floor}: its health untouched`);
     assert.ok(gd.sealed && w.sealed && gd.sleeping && g.boss !== gd, `floor ${floor}: still sealed and asleep`);
     assert.equal(gd.thaw, pct() / 100, `floor ${floor}: its ice thaws as the seal breaks`);
+  }
+}, 'dungeon'));
+
+// The 22 November 2026 review (MO-1): the seal was shown nowhere (the top of the screen is the
+// clock's alone), so a first floor's kills were done inside two minutes and then minutes went by at
+// an ice statue with nothing said. It is taught by banner, and its percentage stands over the
+// guardian (Hud.drawSeal), read from the floor (sealPct, sealAsk).
+test('the seal is taught: what breaks it on floor 1, and on every floor to strike it once the kills are done', () => gameCase((g) => {
+  const p = g.player, told = (title) => g.banners.some(b => b.title === title);
+  const pct = () => Number(/\((\d+)%\)$/.exec(g.objective)[1]);
+  p.invuln = 999;
+  step(g, Math.floor(SEAL_TELL.first * 60) - 6);
+  assert.ok(!told('The guardian sleeps in ice'), 'not before the "Floor 1" banner has gone');
+  step(g, 12);
+  assert.ok(told('The guardian sleeps in ice'), 'floor 1: what breaks the seal');
+  assert.ok(!told('The seal weakens'), 'the kills not done yet');
+  for (const floor of [1, 2]) {
+    if (floor > 1) {
+      g.enterFloor(floor);
+      p.invuln = 999;
+      step(g, Math.floor(SEAL_TELL.first * 60) + 12);
+      assert.ok(!told('The guardian sleeps in ice'), `floor ${floor}: taught on floor 1 alone`);
+    }
+    const w = g.world;
+    assert.equal(w.sealPct, pct(), `floor ${floor}: its percentage as the objective has it`);
+    assert.equal(w.sealAsk, 'slay foes, strike it');
+    g.kills = w.sealStart + w.sealGoal;
+    step(g, 1);
+    assert.ok(told('The seal weakens'), `floor ${floor}: the kills done, to strike it`);
+    assert.equal(w.sealAsk, 'strike it');
+    assert.equal(w.sealPct, pct());
+    g.banners.length = 0;
+    step(g, 1);
+    assert.ok(!told('The seal weakens'), 'once a floor');
   }
 }, 'dungeon'));
 
