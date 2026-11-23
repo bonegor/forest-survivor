@@ -435,7 +435,7 @@ function choiceInfo(g, c) {
   if (c.type === 'over') {
     const w = p.weapons.find((x) => x.id === c.id) || g.overTarget(), r = (w?.over || 0) + 1;
     const area = Math.round(Math.min(OVERCHARGE.areaMost, OVERCHARGE.area * r) * 100);
-    return { name, icon: w ? w.def.icon : icon, desc: `${w ? w.def.name : 'Your best weapon'}: damage {+${Math.round(overDamage(r) * 100)}%}, area {+${area}%} in all.`, tag: `x${r}`, color: '#f77622', max: 0 };
+    return { name, icon: w ? w.def.icon : icon, desc: `${w ? w.def.name : 'Your best weapon'}: damage {+${Math.round(overDamage(r) * 100)}%}, area {+${area}%} in all.`, tag: `x${r}`, color: '#f77622', synergy: g.overRiderLine(w), max: 0 };
   }
   // The three Blessings (the owner's, 27 October 2026), each counted on its tag.
   if (c.type === 'bless') return { name, icon, desc: `Might {+${B.might * 100}%}, health {+${B.maxHp * 100}%}. Stacks.`, tag: `x${p.blessings + 1}`, color: '#fee761', max: 0 };

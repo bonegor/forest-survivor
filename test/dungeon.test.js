@@ -5,7 +5,8 @@ import {pathToFileURL,fileURLToPath} from 'node:url';
 const root = fileURLToPath(new URL('../',import.meta.url));
 const mod = file => import(pathToFileURL(root + '/' + file).href);
 await mod('tools/headless.mjs');
-const {Game} = await mod('public/js/game/game.js');
+const {Game, GUARDIAN_HP} = await mod('public/js/game/game.js');
+const {ENEMIES} = await mod('public/js/data/enemies.js');
 const {findPath, HOLE_AWAY, SEAL_TELL} = await mod('public/js/game/dungeon.js');
 const {input} = await mod('public/js/engine/input.js');
 const {mulberry32} = await mod('public/js/engine/util.js');
@@ -212,6 +213,20 @@ test("blows on a sealed guardian raise the seal's percentage and leave its healt
     assert.ok(gd.sealed && w.sealed && gd.sleeping && g.boss !== gd, `floor ${floor}: still sealed and asleep`);
     assert.equal(gd.thaw, pct() / 100, `floor ${floor}: its ice thaws as the seal breaks`);
   }
+}, 'dungeon'));
+
+// MO-11 (22 November 2026): at 1.3 and 4 times their health the later guardians fell in seconds,
+// before their second telegraph. Each floor's is GUARDIAN_HP times his own health, the difficulty's
+// and the map's: the Butcher twice his old, the Lord of Cinders half again his (at ten times it no
+// Elite bot hero lived through his fight), the Crypt's Bone King, the gentler first, as he was.
+test("each floor's guardian has GUARDIAN_HP times his health, rising floor by floor", () => gameCase((g) => {
+  assert.deepEqual(GUARDIAN_HP, [0.65, 2.6, 6]);
+  for (const floor of [1, 2, 3]) {
+    if (floor > 1) g.enterFloor(floor);
+    const gd = g.world.guardian;
+    assert.ok(Math.abs(gd.maxHp - ENEMIES[gd.type].hp * g.diff.hp * GUARDIAN_HP[floor - 1] * g.map.foe.hp) < 1e-6, `floor ${floor}: ${gd.type} at ${gd.maxHp}`);
+  }
+  assert.equal(g.bossPower, 1);
 }, 'dungeon'));
 
 // The 22 November 2026 review (MO-1): the seal was shown nowhere (the top of the screen is the

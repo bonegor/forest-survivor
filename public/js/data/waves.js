@@ -24,12 +24,15 @@ const LATER_POCKETS = [
   { minutes: [19, Infinity], spawn: { bat: 1, skeleton: 1.5, cultist: 1, orc: 2, imp: 4, hellhound: 3, deathknight: 2, ogre: 1.1, bloater: 1.2, shieldbearer: 1.5, shaman: 1 } },
 ];
 
-// Survival minutes, also used as the opening clock in Ranked.
+// Survival minutes, also used as the opening clock in Ranked. The slimes and the first skeletons ease
+// in (PD-2, 22 November 2026): on the stroke of 2:00 three in ten of the horde turned to Bog Slimes
+// (13 health and two slimelets each, against a bat's 5) inside the first bat batch, and that half
+// minute ended more nights on every difficulty than any other.
 export const POCKETS = [
   { minutes: [0, 1], spawn: { rat: 1 } },
   { minutes: [1, 2], spawn: { rat: 6, bat: 4 } },
-  { minutes: [2, 2.5], spawn: { rat: 4, bat: 3, slime: 3 } },
-  { minutes: [2.5, 3], spawn: { rat: 4, bat: 3, slime: 3, skeleton: 5 } },
+  { minutes: [2, 2.5], spawn: { rat: 4, bat: 3, slime: 1 } },
+  { minutes: [2.5, 3], spawn: { rat: 4, bat: 3, slime: 2, skeleton: 3 } },
   ...LATER_POCKETS,
 ];
 
@@ -108,12 +111,14 @@ export const monsterHp = (phase, mode) => (mode === 's15' ? nightHpScale(phase) 
 // from 9:39, on the Butcher's heels, to 10:30 (14.7: a batch of five is in by 10:58, before the
 // goblin raid's warning); the Wraith ring from 12:51, nine seconds before the Lich, to 12:00. The
 // last imp batch from 14:39 to 14:17 (20), so the whole batch is in by 14:50 and none is lost to
-// dawn (D15).
+// dawn (D15). The second bat batch and the first wolf pack changed places (PD-4, 22 November 2026):
+// at 5:00 its 2-5 swarms landed thirty seconds into the first boss's fight, the night's biggest
+// spike before 10:30, hiding his tells; now the wolves come in his fight and the bats at 6:47.
 export const EVENTS = [
   { at: 2.5, type: 'swarm', enemy: 'bat', count: 16 },
   { at: 4.5, type: 'ring', enemy: 'skeleton', count: 26 },
-  { at: 7, type: 'swarm', enemy: 'bat', count: 30 },
-  { at: 9.5, type: 'pack', enemy: 'wolf', count: 8 },
+  { at: 7, type: 'pack', enemy: 'wolf', count: 8 },
+  { at: 9.5, type: 'swarm', enemy: 'bat', count: 30 },
   { at: 11, type: 'ring', enemy: 'zombie', count: 34 },
   { at: 14.7, type: 'swarm', enemy: 'imp', count: 26 },
   { at: 15.5, type: 'pack', enemy: 'goblin', count: 18 },

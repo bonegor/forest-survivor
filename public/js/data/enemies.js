@@ -9,7 +9,16 @@
 
 // Crypt lords: ten times their previous health, chasing at 90% of an unequipped
 // Knight's pace. Below half health they fire three-shot spreads more frequently.
-export const CRYPT_LORD = { health: 20, pace: 0.9, damage: 1.25, enrageAt: 0.5, cooldown: 0.75, spread: 0.2, arrows: 3 };
+// hand (MO-2, 22 November 2026): struck by hand in a crypt, the crowd weapons bite a lord this much
+// deeper, keyed by the hero's signature (HEROES weapon): at 1 the Paladin, the Druid, the Berserker
+// and the Shadow took two to five times the Knight's while over a lord at their first crypt, a minute
+// or more of each. Sized by a bot clearing crypts at level 1 (Normal), 3 (Veteran, 3:00) and 6
+// (8:00) to about the Knight's time and never well under it at level 6; a signature not listed is 1
+// (the merchant's whip was already about his pace, and the Sorcerer's Fireball is from level 3).
+export const CRYPT_LORD = {
+  health: 20, pace: 0.9, damage: 1.25, enrageAt: 0.5, cooldown: 0.75, spread: 0.2, arrows: 3,
+  hand: { smite: 2.4, roots: 2.2, twinaxes: 2.3, daggers: 1.4 },
+};
 export const CRYPT_LORD_TYPES = ['skeletonarcher', 'skeletonmage'];
 export const EA_NASIR_CHANCE = 0.05;
 

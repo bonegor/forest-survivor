@@ -9,6 +9,8 @@ import { mulberry32 } from '../public/js/engine/util.js';
 import { defaultProfile, metaBonuses, applyRun, sanitizeRun, goldCap } from '../public/js/shared/profile.js';
 import { STALL, WARES, price } from '../public/js/game/stall.js';
 import { PASSIVES } from '../public/js/data/passives.js';
+import { SURVIVAL_BOSSES } from '../public/js/data/waves.js';
+import { ARRIVAL } from '../public/js/game/arrival.js';
 
 function gameCase(fn, mode = 's15') {
   const oldRandom = Math.random, oldBot = input.bot;
@@ -26,10 +28,11 @@ function gameCase(fn, mode = 's15') {
 const stalls = (g) => g.pickups.filter((pk) => pk.kind === 'stall' && !pk.dead);
 
 test('a stall sets up ahead of the hero on its clock, without a die, and moves on unvisited', () => gameCase((g, p) => {
-  g.time = STALL.first - 1;
+  const at = STALL.night[0];
+  g.time = at - 1;
   g.stallTick();
   assert.equal(stalls(g).length, 0, 'not before its time');
-  g.time = STALL.first;
+  g.time = at;
   let rolled = 0;
   const random = Math.random;
   Math.random = () => (rolled++, random());
@@ -41,8 +44,8 @@ test('a stall sets up ahead of the hero on its clock, without a die, and moves o
   assert.equal(rolled, 0, 'no die rolled for it');
   const [s] = stalls(g);
   assert.ok(s && Math.abs(Math.hypot(s.x - p.x, s.y - p.y) - STALL.ahead) < 1, 'ahead of him');
-  assert.equal(g.stallAt, STALL.first + STALL.every);
-  g.time = STALL.first + STALL.stay + 1;
+  assert.equal(g.stallAt, STALL.night[1]);
+  g.time = at + STALL.stay + 1;
   g.stallTick();
   assert.equal(stalls(g).length, 0, 'packed up');
 }));
@@ -99,7 +102,7 @@ test("a Sealed Casket is a champion's chest bought: opened as one picked up is, 
 }));
 
 test('the stall stands beside his way; walked up to it stays: with nothing he can afford it says so once, declined it waits, a ware bought packs it up', () => gameCase((g, p) => {
-  g.time = STALL.first;
+  g.time = STALL.night[0];
   g.stallTick();
   const [s] = stalls(g);
   const off = Math.atan2(s.y - p.y, s.x - p.x) - p.aim;
@@ -202,3 +205,27 @@ test('gold spent at the stall still counts as picked up for the locks and the re
   assert.equal(sanitizeRun({ mode: 's15', time: 10, realTime: 10, gold: 0, spent: 1e9 }).picked, goldCap({ mode: 's15', time: 10, realTime: 10, found: 0, map: null }), 'under the same cap as the gold');
   assert.equal(sanitizeRun({ mode: 's15', time: 60, realTime: 60, gold: 50 }).picked, 50, 'none spent: the gold');
 }));
+
+// PD-7 (22 November 2026): Survival's stalls came at 2:30 (nothing yet to spend), 5:30 and 8:30 (a
+// boss walking in on the shopping), 11:30 (a ring) and 14:30 (gold not banked for half a minute's
+// use). Now four, in the night's lulls, each packed up before a boss stirs; Ranked keeps its clock.
+test("Survival's four stalls stand in the night's lulls, clear of its bosses; Ranked's come every STALL.every s", () => {
+  const setUps = (mode, until) => gameCase((g) => {
+    const out = [];
+    for (let t = 0; t <= until; t++) {
+      g.time = t;
+      const n = g.stallN;
+      g.stallTick();
+      if (g.stallN > n) out.push(t);
+    }
+    return out;
+  }, mode);
+  const night = setUps('s15', 900);
+  assert.deepEqual(night, STALL.night);
+  assert.deepEqual(night, [215, 350, 490, 730]);
+  for (const t of night) {
+    for (const b of SURVIVAL_BOSSES.s15) assert.ok(t > b.at || t + STALL.stay <= b.at - ARRIVAL.stir - 3, `the stall at ${t} s gone before the boss at ${b.at} s stirs`);
+    assert.ok(t + STALL.stay < 15 * 60 - 60, 'none in the last minute');
+  }
+  assert.deepEqual(setUps('ranked', 700), [STALL.first, STALL.first + STALL.every, STALL.first + 2 * STALL.every, STALL.first + 3 * STALL.every]);
+});

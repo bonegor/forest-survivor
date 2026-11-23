@@ -8,14 +8,15 @@ import { mulberry32 } from '../public/js/engine/util.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
 import { ELITE } from '../public/js/data/difficulty.js';
 import { CRYPT_LORD } from '../public/js/data/enemies.js';
+import { HEROES } from '../public/js/data/heroes.js';
 
 const step = (g, n = 1) => { for (let i = 0; i < n; i++) g.update(1 / 60); };
 
-function gameCase(fn) {
+function gameCase(fn, hero = 'knight') {
   const oldRandom = Math.random, oldBot = input.bot;
   Math.random = mulberry32(7);
   try {
-    const g = new Game({ hero: 'knight', mode: 's15', meta: metaBonuses(defaultProfile()), settings: { numbers: false } });
+    const g = new Game({ hero, mode: 's15', meta: metaBonuses(defaultProfile()), settings: { numbers: false } });
     return fn(g, g.player);
   } finally {
     input.bot = oldBot;
@@ -257,3 +258,42 @@ test('a lord\'s shots tell it when a wall takes them, and after two it comes rou
   assert.equal(steered, 1);
   g.world.steer = steer;
 }));
+
+// MO-2 (22 November 2026): struck by hand, the crowd weapons took two to three times the Knight's
+// while over a lord. A blow on a crypt's lord with one of them bites CRYPT_LORD.hand times deeper,
+// keyed by the hero's signature; nothing else changes: not outside a crypt, not on a lesser foe, not
+// the ultimate's, not another hero's.
+test("a crowd weapon struck by hand bites a crypt's lord CRYPT_LORD.hand times deeper, and nothing else", () => {
+  const signatures = new Set(Object.values(HEROES).map((h) => h.weapon));
+  for (const [id, k] of Object.entries(CRYPT_LORD.hand)) {
+    assert.ok(signatures.has(id), `${id} is a hero's signature`);
+    assert.ok(k > 1 && k <= 2.6, `${id} x${k}`);
+  }
+  for (const id of ['sword', 'bow', 'raise', 'crossbow']) assert.equal(CRYPT_LORD.hand[id], undefined, `${id} left as it is`);
+  const blows = (hero) => gameCase((g, p) => {
+    enterStartCrypt(g, p);
+    const lord = g.enemies.find((e) => e.lord && !e.dead), w = g.mainWeapon();
+    const foe = g.spawnEnemy('skeleton', p.x + 30, p.y, { instant: true, hpMul: 100 });
+    const roll = Math.random;
+    Math.random = () => 0.5; // no crit, rand(0.9, 1.1) = 1
+    try {
+      const took = (e, o, crypt = g.inCrypt) => {
+        const was = g.inCrypt;
+        g.inCrypt = crypt;
+        const hp = e.hp;
+        g.hitEnemy(e, 100, o);
+        g.inCrypt = was;
+        return hp - e.hp;
+      };
+      return { k: CRYPT_LORD.hand[p.hero.weapon] || 1, might: p.might, lord: took(lord, { w }), outside: took(lord, { w }, null), ult: took(lord, { w, ult: true }), foe: took(foe, { w }) };
+    } finally {
+      Math.random = roll;
+    }
+  }, hero);
+  const pal = blows('paladin');
+  assert.equal(pal.k, CRYPT_LORD.hand.smite);
+  assert.equal(pal.lord, Math.round(100 * pal.might * pal.k), 'the Paladin bites a lord deeper');
+  for (const k of ['outside', 'ult', 'foe']) assert.equal(pal[k], Math.round(100 * pal.might), `${k}: as ever`);
+  const kn = blows('knight');
+  assert.equal(kn.lord, Math.round(100 * kn.might), 'the Knight as ever');
+});

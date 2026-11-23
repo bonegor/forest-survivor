@@ -23,8 +23,8 @@ const RELIC_SUMMARY = {
   might: '+10% damage', armor: '+1 armor', vitality: '+15% health', regen: '+0.3 health each second',
   cooldown: '-7% cooldowns', area: '+10% area', projspeed: '+12% projectile speed',
   duration: '+12% duration', movespeed: '+8% move speed', magnet: '+30% pickup range',
-  luck: '+10% luck, +2% crit', hunter: '+8% boss and elite damage', torc: 'Low-health damage bonus',
-  thornmail: '8 retaliation damage', cloak: '4% dodge chance', ember: '5% burn chance',
+  luck: '+10% luck, +2% crit', hunter: '+8% boss and elite damage', torc: '+4% damage, up to +10% at low health',
+  thornmail: 'Struck: spikes hit foes close by', cloak: '4% dodge chance', ember: '5% burn chance',
   ramhorn: '+15% knockback', fang: '0.4% damage as healing', rime: 'Freeze foes when hit',
   amount: '+1 projectile', growth: '+7% experience', phoenix: 'Revive + evolution aid',
 };

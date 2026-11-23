@@ -11,10 +11,10 @@ import { lastMoments } from '../shared/history.js';
 import { HEROES, startWeapons, weaponsFor } from '../data/heroes.js';
 import { WEAPONS, MAX_WEAPON_LEVEL, MAX_WEAPONS, MAX_RELICS, RANDOM_EVOLUTION, HEX_BURST } from '../data/weapons.js';
 import { COPPER_IDS, WHIP_ID, WHIP_EVOLUTION, isCopper, isCursedCopper } from '../data/copper.js';
-import { PASSIVES, PASSIVE_IDS, FILLERS, FILLER_IDS, FILLER_ROOM, BLESSING } from '../data/passives.js';
-import { ENEMIES } from '../data/enemies.js';
+import { PASSIVES, PASSIVE_IDS, FILLERS, FILLER_IDS, FILLER_ROOM, BLESSING, OVERCHARGE, TORC } from '../data/passives.js';
+import { ENEMIES, CRYPT_LORD } from '../data/enemies.js';
 import { DAWN_PHASE, FLOORS, monsterHp, minuteOf, HORDE_CAP, RANKED_BOSS_EVERY } from '../data/waves.js';
-import { mapFor } from '../data/maps.js';
+import { mapFor, foeAt } from '../data/maps.js';
 import { RANKS, heroUnlockTime, countedKills } from '../shared/profile.js';
 import { killCredit } from '../shared/population.js';
 import { RARITIES, SLOT_NAMES, rollItem, sanitizeGear, itemPrice, lordDrop, itemName, itemLines, canEquipItem, itemBaseName, itemIdentified } from '../shared/items.js';
@@ -85,6 +85,14 @@ export const RANKED_LORD_REST = 20;
 // minute and depth, floor by floor: the first as by the start at 5:00, the last floor's as three
 // crypts out at dawn. Luck plays no part (shared/items.js rarityOdds), as with the lords.
 export const GUARDIAN_GEAR = [{ minute: 5, depth: 1 }, { minute: 10, depth: 2 }, { minute: 15, depth: 3 }];
+// A Dungeon Run floor's guardian's health, floor by floor, times his own and the difficulty's (MO-11,
+// 22 November 2026: at 1.3 and 4 a full-Armory Elite hero felled the Butcher in a median 15 s, before
+// his second telegraph, and the Lord of Cinders, the run's finale, in 30). The Butcher has twice his
+// old health, the Lord half again his: at ten times it, about a minute, no bot hero lived through his
+// fight on Elite, where three in nine had; at six as many live. The Crypt's Bone King keeps his 0.65:
+// at 1 or 1.3 a Veteran half-Armory Sorcerer or Necromancer fell to him where they had felled him.
+// The seal's thaw is a share of it (dungeon.js THAW), so it keeps step.
+export const GUARDIAN_HP = [0.65, 2.6, 6];
 // The levels whose level-up is a milestone, with a stamp and a stinger of its own (LevelUpOverlay).
 export const MILESTONES = [10, 25, 50, 100];
 // The most banners on screen at once.
@@ -426,7 +434,9 @@ export class Game {
     this.trophyQueue = []; // a boss's trophies picked up, each its boons to choose from (ui/trophy.js)
     this.bossPatches = []; // a map boss's quicksand and ice lying a while (boss-mechanics.js)
     // The night's merchant (game/stall.js): when the next stall sets up, and the one standing.
-    this.stallAt = STALL.first;
+    // Survival's at the night's lulls (STALL.night), Ranked's every STALL.every s; stallN set up so far.
+    this.stallN = 0;
+    this.stallAt = this.mode === 's15' ? STALL.night[0] : STALL.first;
     this.stall = null;
     this.showMap = false;
     this.floor = 1;
@@ -732,6 +742,7 @@ export class Game {
     sp.eventIdx = sp.events.findIndex((e) => e.at > ph && e.at >= from);
     if (sp.eventIdx < 0) sp.eventIdx = sp.events.length;
     sp.loopAt = 0;
+    sp.waveClock = Math.max(0, sp.waveClock + d); // the waves' own clock jumps with it (Spawner.setPiece)
     sp.rewarn();
     if (this.mode === 'ranked') {
       sp.bossIdx = Math.floor(t / RANKED_BOSS_EVERY);
@@ -1087,6 +1098,28 @@ export class Game {
     return best;
   }
 
+  // WB-4 (22 November 2026): the hero's own signature that rides along with an Overcharge on w
+  // (every OVERCHARGE.also-th taken): one of his own at its top (evolved or not, or a fusion holding
+  // it), not w itself, the least charged first (the Necromancer's two by turns, and when w is one of
+  // them, the other); null when none but w is (a one-signature hero's own the target: it grows already).
+  overRider(w) {
+    const p = this.player, u = p.hero.unique;
+    const own = (x) => u.includes(x.baseId) || u.some((id) => !WEAPONS[id]?.evo?.random && WEAPONS[id]?.evo?.into === x.id);
+    let best = null;
+    for (const x of p.weapons) {
+      if (x === w || !x.maxed || x.fromGear || !(own(x) || (x.parts && x.parts.some(own)))) continue;
+      if (!best || x.over < best.over) best = x;
+    }
+    return best;
+  }
+
+  // What an Overcharge card on w says of its rider (overRider), in the hero's colour: that this one
+  // charges it too, or that the next one will.
+  overRiderLine(w) {
+    const o = w && this.overRider(w);
+    return o ? { text: (this.player.overcharges + 1) % OVERCHARGE.also === 0 ? `Also: ${o.def.name}` : `Next also: ${o.def.name}`, color: this.player.hero.color } : null;
+  }
+
   choiceCount() {
     return Math.random() < 0.06 + (this.player.luck - 1) * 0.6 ? 4 : 3;
   }
@@ -1117,6 +1150,13 @@ export class Game {
         w.over++;
         p.overcharges++;
         w.recompute();
+        // Every OVERCHARGE.also-th one taken also charges his own signature (overRider); the count
+        // stays the cards taken.
+        const own = p.overcharges % OVERCHARGE.also === 0 && this.overRider(w);
+        if (own) {
+          own.over++;
+          own.recompute();
+        }
       }
     } else if (FILLERS[c.type]?.count) {
       p[FILLERS[c.type].count]++; // a Blessing, of Valor, Haste or Reach
@@ -1312,8 +1352,8 @@ export class Game {
     if (this.time < this.stallAt) return;
     // Beside his way, not on it (STALL.aside radians off it, to the left and the right by turns), so
     // he walks up to it when he chooses rather than into it mid-fight.
-    const n = Math.round((this.stallAt - STALL.first) / STALL.every);
-    this.stallAt += STALL.every;
+    const n = this.stallN++;
+    this.stallAt = this.mode === 's15' ? STALL.night[n + 1] ?? Infinity : this.stallAt + STALL.every;
     const p = this.player, w = this.world, a = p.aim + (n % 2 ? -STALL.aside : STALL.aside);
     let x = p.x + Math.cos(a) * STALL.ahead, y = p.y + Math.sin(a) * STALL.ahead;
     if (w.free && !w.free(x, y)) {
@@ -1536,8 +1576,8 @@ export class Game {
   // A boss at the night's health (a Dungeon Run floor's its own), the difficulty's and the map's
   // (data/maps.js foe hp, last).
   spawnBoss(id, x, y, o = {}) {
-    const mul = this.mode === 'dungeon' ? [0.65, 1.3, 4][this.floor - 1] : monsterHp(this.phase, this.mode) * 0.8;
-    const e = this.spawnEnemy(id, x, y, { hpMul: this.diff.hp * mul * this.map.foe.hp, instant: true, always: true, ...o });
+    const mul = this.mode === 'dungeon' ? GUARDIAN_HP[this.floor - 1] : monsterHp(this.phase, this.mode) * 0.8;
+    const e = this.spawnEnemy(id, x, y, { hpMul: this.diff.hp * mul * foeAt(this, 'hp'), instant: true, always: true, ...o });
     if (!e) return null;
     // The Oath of Kings: he fights as he would below half his health from the first (bosses.js).
     e.fierce = this.oath.kings;
@@ -1607,7 +1647,7 @@ export class Game {
     type = this.map.summons?.[type] ?? type;
     // Summoned round the hero by a boss: they know where he is (Enemy.aware), and at the cap they
     // come in full and are never the ones that make room (recycleFar).
-    const st = { hpMul: monsterHp(this.phase, this.mode) * this.diff.hp * this.map.foe.hp, aware: true, summoned: true, ...o };
+    const st = { hpMul: monsterHp(this.phase, this.mode) * this.diff.hp * foeAt(this, 'hp'), aware: true, summoned: true, ...o };
     for (let i = 0; i < n; i++) {
       const a = (i / n) * TAU + rand(-0.2, 0.2);
       const spot = this.world.freeSpot(p.x + Math.cos(a) * R, p.y + Math.sin(a) * R * 0.85);
@@ -1645,9 +1685,13 @@ export class Game {
       const hs = p.hero.stats;
       if (hs.bane && (e.boss || e.lord || e.elite)) d *= 1 + hs.bane;
       if (p.huntBane && (e.boss || e.lord || e.elite)) d *= 1 + p.huntBane; // Hunter's Mark
-      if (p.torc) d *= 1 + p.torc * (1 - clamp(p.hp / p.maxHp, 0, 1)); // Berserker's Torc
+      // Berserker's Torc: TORC.full of it at full health (WB-10), the whole of it at none.
+      if (p.torc) d *= 1 + p.torc * (TORC.full + (1 - TORC.full) * (1 - clamp(p.hp / p.maxHp, 0, 1)));
       if (hs.rage) d *= 1 + hs.rage.might * p.rage;
       if (hs.grove && p.inGrove) d *= 1 + hs.grove;
+      // A crypt's lord struck by hand with a crowd weapon (CRYPT_LORD.hand, MO-2): keyed by his
+      // signature, as evolving changes the weapon's id. In a crypt only it and the copper discs fight.
+      if (this.inCrypt && e.lord && o.w && !o.ult && !isCopper(o.w)) d *= CRYPT_LORD.hand[p.hero.weapon] || 1;
       // A tick of damage over time (Enemy.addDot) never crits.
       if (!o.noCrit) {
         // A held or slowed foe is Exposed (reactions.js): crit the more easily.
@@ -1811,13 +1855,13 @@ export class Game {
       else if (!p.ultLocked && r < (0.007 + 0.5 * FURY.hordeOrb * Math.max(p.killShare, FURY.orbFloor)) * luck) this.addPickup('fury', e.x, e.y);
       // The Oath of the Restless: what rose from the ground rises once more where it fell, and
       // pays nothing the second time (no soul gem: xpMul 0).
-      if (this.oath.restless && e.def.rise && !e.risen) this.spawnEnemy(e.type, e.x, e.y, { hpMul: monsterHp(this.phase, this.mode) * this.diff.hp * this.map.foe.hp, aware: true, xpMul: 0, risen: true });
+      if (this.oath.restless && e.def.rise && !e.risen) this.spawnEnemy(e.type, e.x, e.y, { hpMul: monsterHp(this.phase, this.mode) * this.diff.hp * foeAt(this, 'hp'), aware: true, xpMul: 0, risen: true });
     }
     if (e.def.split && !o.noSplit) {
       for (let i = 0; i < e.def.splitN; i++) {
         // Its experience as its own: a Normal horde slime's slimelets pay NORMAL_XP times theirs,
         // a champion's or a crypt's as ever (Enemy xpMul).
-        const c = this.spawnEnemy(e.def.split, e.x + rand(-5, 5), e.y + rand(-5, 5), { hpMul: monsterHp(this.phase, this.mode) * this.diff.hp * this.map.foe.hp, instant: true, aware: true, xpMul: e.xpMul });
+        const c = this.spawnEnemy(e.def.split, e.x + rand(-5, 5), e.y + rand(-5, 5), { hpMul: monsterHp(this.phase, this.mode) * this.diff.hp * foeAt(this, 'hp'), instant: true, aware: true, xpMul: e.xpMul });
         if (c) {
           c.kx = rand(-60, 60);
           c.ky = rand(-60, 60);
@@ -2837,6 +2881,20 @@ export class Game {
     }
   }
 
+  // Thornmail (WB-10, data/passives.js THORNMAIL): struck, its spikes hit every foe within R of him
+  // for dmg, as its one foe's blow back was (his might and the rest apply), a small grey ring round
+  // him. Its own list of foes (as explode's): one felled here may split and ask the grid again.
+  // Not through a crypt's walls.
+  thornBurst(x, y, R, dmg) {
+    this.effects.push(new Ring(this, x, y, 4, R, 0.25, '#c0cbdc', true, 2));
+    for (const e of this.grid.foes(x, y, R)) {
+      if (e.dead || e.prop || e.sleeping || e.dormant) continue;
+      if (Math.hypot(e.x - x, e.y - y) > R + e.hr) continue;
+      if (this.inCrypt && !this.world.lineOfSight(x, y, e.x, e.y)) continue;
+      this.hitEnemy(e, dmg, { type: 'normal', kb: 0, noCrit: true });
+    }
+  }
+
   holyNova() {
     this.whiteFlash = 0.8;
     sfx('relic');
@@ -2849,7 +2907,7 @@ export class Game {
     // hp), so it takes the same share of them on Normal as on Veteran, in the Sunscorch as in the
     // Abyss: a flat 200 would take too large a share of a weakened Normal crypt lord.
     for (const e of this.enemiesOnScreen()) {
-      if (e.boss || e.elite) this.hitEnemy(e, 200 * this.diff.health * this.map.foe.hp, { type: 'holy' });
+      if (e.boss || e.elite) this.hitEnemy(e, 200 * this.diff.health * (e.lord ? this.map.foe.hp : foeAt(this, 'hp')), { type: 'holy' });
       else this.killEnemy(e, { noSplit: true });
     }
   }

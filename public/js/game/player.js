@@ -1,7 +1,8 @@
 // The hero: movement, stats, health, experience, fury and ultimates.
 
 import { HEROES, heroLook } from '../data/heroes.js';
-import { PASSIVES, BLESSING } from '../data/passives.js';
+import { PASSIVES, BLESSING, THORNMAIL } from '../data/passives.js';
+import { foeAt } from '../data/maps.js';
 import { gearBonuses, gearRanks } from '../shared/items.js';
 import { input } from '../engine/input.js';
 import { sfx } from '../engine/audio.js';
@@ -214,6 +215,7 @@ export class Player {
     this.trickled = 0; // what drops of healing mended since the last green number (TRICKLE)
     this.trickleT = 0;
     this.rimeCd = 0; // Rimeheart's rest between freezes
+    this.thornCd = 0; // Thornmail's rest between bursts
     this.sealReadyAt = 0;
     this.pilgrimDistance = 0;
     this.leap = null; // a leap of the Twin Axes under way (leapTo)
@@ -681,6 +683,7 @@ export class Player {
       }
     }
     if (this.rimeCd > 0) this.rimeCd -= dt;
+    if (this.thornCd > 0) this.thornCd -= dt;
     // Grove Warden: is a tree near him (the forest's; a crypt or the Dungeon has none)?
     if (this.hero.stats.grove && (this.groveT -= dt) <= 0) {
       this.groveT = GROVE.every;
@@ -743,9 +746,10 @@ export class Player {
       return 0;
     }
     // The difficulty's damage and the Survival map's (data/maps.js foe dmg: the Sunscorch's 0.7, the
-    // Abyss's 1.25; 28 October 2026), before his armor: every blow, a touch, a shot or a boss's slam.
-    // (A hero shown on the hero screen stands in a game with no map: hero-showcase.js.)
-    const raw = amount * g.diff.dmg * (g.map?.foe?.dmg ?? 1);
+    // Abyss's 1.25, rising to it over its first minutes: foeAt; 28 October 2026), before his armor:
+    // every blow, a touch, a shot or a boss's slam. (A hero shown on the hero screen stands in a game
+    // with no map: hero-showcase.js.)
+    const raw = amount * g.diff.dmg * foeAt(g, 'dmg');
     let dmg = armored(raw, this.armor);
     // Whether his armor itself turned PLATE.share of it or more (before the Protection and the rest).
     const turned = this.armor > 0 && dmg <= raw * (1 - PLATE.share);
@@ -798,8 +802,12 @@ export class Player {
       src.hp = Math.min(src.maxHp, src.hp + dmg * 3);
       g.feed?.(src);
     }
-    // Thornmail: the foe that struck him by contact is struck back (his might applies).
-    if (this.thorns > 0 && src && src.hp > 0 && !src.dead) g.hitEnemy(src, this.thorns, { type: 'normal', kb: 0, noCrit: true });
+    // Thornmail (WB-10): struck (a touch, a shot, a slam), its spikes hit every foe close by, the
+    // harder as the night's blows grow (Game.dmgScale), then rest a moment.
+    if (this.thorns > 0 && this.thornCd <= 0) {
+      this.thornCd = THORNMAIL.rest;
+      g.thornBurst?.(this.x, this.y, THORNMAIL.r, this.thorns * (g.dmgScale ?? 1));
+    }
     // Rimeheart: the foes about him freeze, then it rests a while.
     if (this.rime > 0 && this.rimeCd <= 0) {
       const n = this.rime - 1;

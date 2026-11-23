@@ -106,6 +106,11 @@ export const MAPS = {
     seed: 5,
     music: 'forest',
     foe: { hp: 1.15, dmg: 1.25, horde: 1.2, xp: 0.9 },
+    // Its factors above 1 ease in over its first `ramp` s (foeAt; PD-9, 22 November 2026): at full
+    // strength from the first second it spent all its extra in the opening, most nights out by 2:20
+    // and the rest a plain win; now it is the Darkwood's at dusk and the hardest night from 3:00 on,
+    // its first boss included.
+    ramp: 180,
     ...survivalSchedule([
       'cinderrat', 'flameskull', 'magmaslime', 'damned', 'fiend', 'hellwraith',
       'demonbrute', 'lavagolem',
@@ -118,6 +123,14 @@ export const MAPS = {
 // The order they open in (shared/progress.js mapLadder): the first is open from the start.
 export const MAP_LADDER = PROGRESS.mapLadder.map((id) => MAPS[id]);
 export const FIRST_MAP = PROGRESS.mapLadder[0];
+
+// A map's foe factor (hp, dmg, horde) at the night's clock: one above 1 rises from 1 at dusk to its
+// own over the map's `ramp` s, where it has one (the Abyss); one at or below 1, or a map without a
+// ramp, is itself all night. A game without a map (the hero screen's) has 1.
+export function foeAt(g, key) {
+  const m = g.map, f = m?.foe?.[key] ?? 1;
+  return f <= 1 || !m.ramp ? f : 1 + (f - 1) * Math.min(1, g.time / m.ramp);
+}
 
 // A run's map: Survival's as chosen, the Darkwood when none is (the tests, the bots, the tools, an
 // older client), when what is asked names none of them (never a name every object has, such as
