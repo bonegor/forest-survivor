@@ -65,6 +65,31 @@ test("an altar offers a boon, the weakest weapon's rank and a bargain; each is g
   assert.ok(p.hp < hp && p.blessings === bless + 6);
 }));
 
+test("an altar's cards are made afresh as its screen opens, its boon kept, no die thrown and nothing given for nothing", () => gameCase((g, p) => {
+  const sword = p.weapons[0];
+  sword.level = MAX_WEAPON_LEVEL - 1;
+  sword.recompute();
+  const cards = g.altarCards();
+  const rank = cards.find((c) => c.kind === 'rank');
+  assert.ok(rank && cards[0].kind === 'boon');
+  sword.levelUp(); // a chest or a level-up opened before the altar's screen
+  assert.equal(g.takeCard(rank), null, 'a rank for a weapon at its top is not given');
+  let rolls = 0, fresh;
+  const roll = Math.random;
+  Math.random = () => (rolls++, roll());
+  try {
+    fresh = g.freshCards({ title: 'ALTAR', cards });
+  } finally {
+    Math.random = roll;
+  }
+  assert.equal(rolls, 0, 'no die thrown');
+  assert.equal(fresh[0].kind, 'boon');
+  assert.equal(fresh[0].id, cards[0].id, 'the boon it drew');
+  assert.equal(fresh[1].kind, 'over', 'an Overcharge where the rank was');
+  p.boons.add(cards[0].id);
+  assert.ok(!g.freshCards({ title: 'ALTAR', cards }).some((c) => c.kind === 'boon'), 'no boon he has taken since');
+}));
+
 test("a crypt's last lord leaves its altar on open floor; walked up to, it opens its choice", () => gameCase((g, p) => {
   enterFirstCrypt(g, p);
   assert.ok(g.inCrypt, 'down the crypt');

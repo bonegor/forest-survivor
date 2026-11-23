@@ -172,6 +172,29 @@ test('a Holy Relic or a Frost Rune is no way past a crypt lord', () => gameCase(
   assert.ok(!(lord.freezeT > 0) && lord.slowT > 0, 'slowed, not frozen');
 }));
 
+test("the Frost-Bound Sigil's frost, and a fusion's, only slow a crypt lord", () => gameCase((g, p) => {
+  enterStartCrypt(g, p);
+  const lord = g.enemies.find((e) => e.lord);
+  p.frostHit = 1; // the Sigil, its one hit in ten made sure
+  g.hitEnemy(lord, 1, {});
+  assert.ok(!(lord.freezeT > 0), 'not frozen');
+  assert.ok(lord.slowT >= 1.6 - 1e-9 && lord.slowF >= 0.6, 'slowed as a Frost Rune slows it');
+  lord.slowT = 0;
+  const roll = Math.random;
+  Math.random = () => 0;
+  try {
+    g.infuse(lord, 'freeze', 10, null);
+  } finally {
+    Math.random = roll;
+  }
+  assert.ok(!(lord.freezeT > 0) && lord.slowT > 0, "nor by a fusion's freeze mark");
+  // A champion and the horde freeze as before.
+  const champ = g.spawnEnemy('skeleton', p.x + 20, p.y, { elite: true, instant: true });
+  assert.ok(champ, 'a champion beside him');
+  g.hitEnemy(champ, 1, {});
+  assert.ok(champ.freezeT > 0, 'a champion still freezes');
+}));
+
 test('in the forest a death still ends the run', () => gameCase((g, p) => {
   step(g, 2);
   p.revivals = 0;

@@ -72,7 +72,9 @@ export function shamanAI(e, dt) {
     const near = g.grid.foes(e.x, e.y, R.r);
     for (let i = 0; i < near.length; i++) {
       const f = near[i];
-      if (f.dead || f.prop || f.boss || f.lord || f.elite || f.sealed || Math.hypot(f.x - e.x, f.y - e.y) > R.r) continue;
+      // Never the Gilded Thief (always catchable: the owner's, at least a fifth slower than the
+      // slowest hero) nor a sleeper.
+      if (f.dead || f.prop || f.boss || f.lord || f.elite || f.sealed || f.def.ai === 'flee' || f.sleeping || f.dormant || Math.hypot(f.x - e.x, f.y - e.y) > R.r) continue;
       f.hasteT = Math.max(f.hasteT, R.dur);
       f.hasteK = R.haste;
       f.hp = Math.min(f.maxHp, f.hp + f.maxHp * R.heal);

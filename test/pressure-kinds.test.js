@@ -10,7 +10,7 @@ import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
 import { ENEMIES } from '../public/js/data/enemies.js';
-import { POCKETS, pocketAt } from '../public/js/data/waves.js';
+import { POCKETS, pocketAt, HORDE_CAP } from '../public/js/data/waves.js';
 
 const KINDS = ['bloater', 'shieldbearer', 'shaman', 'gemeater'];
 
@@ -78,6 +78,22 @@ test('a Shaman rallies the horde about it: faster for a while, and mended', () =
   assert.ok(z.hp > z.maxHp / 2, 'mended');
 }));
 
+test('a Shaman never rallies the Gilded Thief: it stays catchable, and no shove carries it off', () => gameCase((g, p) => {
+  const s = foe(g, 'shaman', 120), t = g.spawnEnemy('thief', p.x + 140, p.y, { instant: true, always: true });
+  t.hp = t.maxHp / 2;
+  const hp = t.hp;
+  g.grid.rebuild(g.enemies, p.x, p.y);
+  s.data.rallyT = 0;
+  shamanAI(s, 1 / 60);
+  assert.equal(t.hasteT, 0, 'not hasted');
+  assert.equal(t.hp, hp, 'not mended');
+  t.x = p.x + 20;
+  t.y = p.y;
+  g.grid.rebuild(g.enemies, p.x, p.y);
+  g.pushback(p.x, p.y, 50, 160);
+  assert.ok(t.kx === 0 && t.ky === 0, "the hero's hurt-shove leaves it be");
+}));
+
 test('a Gem Eater runs for a soul gem, eats it, and gives back what it ate where it falls', () => gameCase((g, p) => {
   const e = foe(g, 'gemeater', 100);
   g.pickups.length = 0;
@@ -90,4 +106,33 @@ test('a Gem Eater runs for a soul gem, eats it, and gives back what it ate where
   g.killEnemy(e);
   const back = g.pickups.filter((pk) => pk.kind === 'gem').reduce((s, pk) => s + pk.value, 0);
   assert.equal(back, 7 + ENEMIES.gemeater.xp * e.xpMul, 'its own gem and what it ate');
+}));
+
+test('a Gem Eater let go far off leaves what it ate where it stood, with no die thrown', () => gameCase((g, p) => {
+  for (const let_go of ['relocate', 'recycleFar']) {
+    const e = foe(g, 'gemeater', 3000);
+    e.steady = true; // one of the steady horde, left behind
+    e.ate = 40;
+    g.pickups.length = 0;
+    const roll = Math.random;
+    let rolls = 0;
+    Math.random = () => (rolls++, roll());
+    const most = HORDE_CAP.most;
+    try {
+      if (let_go === 'relocate') g.relocate();
+      else {
+        HORDE_CAP.most = 0; // at the cap
+        g.frame++;
+        g.recycleFar(true);
+      }
+    } finally {
+      Math.random = roll;
+      HORDE_CAP.most = most;
+    }
+    assert.ok(e.dead, `${let_go}: let go`);
+    const gems = g.pickups.filter((pk) => pk.kind === 'gem' && !pk.dead);
+    assert.equal(gems.length, 1, `${let_go}: its meal lies there`);
+    assert.ok(gems[0].value === 40 && gems[0].x === e.x && gems[0].y === e.y);
+    assert.equal(rolls, 0, `${let_go}: no die thrown`);
+  }
 }));

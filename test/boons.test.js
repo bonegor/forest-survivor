@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
-import { Game } from '../public/js/game/game.js';
+import { Game, TROPHY_GOLD } from '../public/js/game/game.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
@@ -73,12 +73,49 @@ test('under the Hollow Crown nothing evolves; a fallen boss leaves a trophy that
   g.killEnemy(boss);
   const trophy = g.pickups.find((pk) => pk.kind === 'trophy' && !pk.dead);
   assert.ok(trophy, 'its trophy beside its chest');
-  g.takeTrophy();
+  assert.equal(trophy.opts.from, boss.def.name, 'it carries the name of the boss it came from');
+  trophy.collect();
   assert.equal(g.trophyQueue.length, 1);
-  const { title, cards } = g.trophyQueue[0];
+  const { title, cards, from, color } = g.trophyQueue[0];
   assert.equal(title, 'TROPHY');
+  assert.ok(from === boss.def.name && color === boss.def.color, 'its screen names him, in his colour');
   assert.equal(cards.length, 3);
   assert.ok(cards.every((c) => c.kind === 'boon' && !p.boons.has(c.id)), 'none he already has');
   const said = g.takeCard(cards[0]);
   assert.ok(p.boons.has(cards[0].id) && said.name === BOONS[cards[0].id].name, 'taken, his for the run');
+});
+
+test("a trophy's cards, made afresh as its screen opens, drop a boon he has taken since", () => {
+  const g = game(), p = g.player;
+  g.takeTrophy();
+  g.takeTrophy();
+  const [first, second] = g.trophyQueue;
+  p.boons.add(first.cards[0].id);
+  p.boons.add(second.cards[0].id);
+  const fresh = g.freshCards(second);
+  assert.ok(fresh.length < second.cards.length && fresh.length > 0);
+  assert.ok(fresh.every((c) => !p.boons.has(c.id)), 'none he holds');
+});
+
+test('a trophy waits where it fell, as its chest does, however far the hero strays', () => {
+  const g = game(), p = g.player;
+  const chest = g.addPickup('chest', p.x + 40, p.y, 0, { kind: 'boss' });
+  const trophy = g.addPickup('trophy', p.x + 56, p.y + 4, 0);
+  const potion = g.addPickup('potion', p.x + 40, p.y + 20);
+  p.x += 1500;
+  g.relocate();
+  assert.ok(!chest.dead && !trophy.dead, 'the chest and the trophy wait');
+  assert.ok(potion.dead, 'a potion left behind fades as ever');
+});
+
+test('the final boss slain in the overtime leaves gold where its trophy would stand: no boon for a night already won', () => {
+  const g = game(), p = g.player;
+  g.time = g.duration + 5;
+  const id = g.map.bosses.at(-1).id;
+  const boss = g.spawnBoss(id, p.x + 120, p.y);
+  g.killEnemy(boss);
+  assert.ok(g.finalBossDefeated);
+  assert.ok(!g.pickups.some((pk) => pk.kind === 'trophy' && !pk.dead), 'no trophy');
+  const piles = g.pickups.filter((pk) => pk.kind === 'goldpile' && !pk.dead).map((pk) => pk.value).sort((a, b) => a - b);
+  assert.deepEqual(piles, [TROPHY_GOLD, 60], 'its pile, and a second where the trophy would stand');
 });

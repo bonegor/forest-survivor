@@ -120,6 +120,9 @@ export class Spawner {
     this.propT = 4;
     this.joltT = null; // the next jolt, rolled at the first update (so a new Game draws no random number for it)
     this.bossIdx = 0;
+    // Ranked: no lord before this on the clock, a breather after one that outstayed its turn fell
+    // (Game.bossDefeated: RANKED_LORD_REST).
+    this.lordRest = 0;
     this.loopAt = 0; // Ranked: next looping event, in phase minutes (put in events when near)
     this.warnIdx = 0; // the next of events to announce (warn)
     this.warned = new Map(); // events index -> the announced copy, its side rolled
@@ -341,17 +344,21 @@ export class Spawner {
         if (g.propCount >= PROP_SITES.most) g.propCount -= this.letPropsGo(g.propCount - PROP_SITES.most + PROP_SITES.boxes[1]);
         if (g.propCount < PROP_SITES.most) this.spawnProps();
       }
-      if (g.mode === 'ranked') {
-        // One lord at a time; the next waits until the last has fallen.
-        // A boss that can't be placed this frame is tried again the next, not skipped.
-        if (g.time >= (this.bossIdx + 1) * RANKED_BOSS_EVERY && (!g.boss || g.boss.dead)) {
-          const pt = g.world.spawnPoint(g, 30);
-          if (pt && g.spawnBoss(RANKED_BOSSES[this.bossIdx % RANKED_BOSSES.length], pt.x, pt.y)) this.bossIdx++;
-        }
-      }
+      if (g.mode === 'ranked') this.rankedLord();
       // Survival's night brings its map's three (data/maps.js bosses; the Darkwood's are data/waves.js
       // SURVIVAL_BOSSES.s15). Something stirs in the dark ARRIVAL.stir real seconds before each comes.
       this.survivalBosses();
+    }
+  }
+
+  // Ranked's lords in their rotation, every RANKED_BOSS_EVERY s. One lord at a time; the next waits
+  // until the last has fallen, and then its breather (lordRest), so a lord overdue never lands over
+  // the last one's fall. A boss that can't be placed this frame is tried again the next, not skipped.
+  rankedLord() {
+    const g = this.g;
+    if (g.time >= (this.bossIdx + 1) * RANKED_BOSS_EVERY && g.time >= this.lordRest && (!g.boss || g.boss.dead)) {
+      const pt = g.world.spawnPoint(g, 30);
+      if (pt && g.spawnBoss(RANKED_BOSSES[this.bossIdx % RANKED_BOSSES.length], pt.x, pt.y)) this.bossIdx++;
     }
   }
 

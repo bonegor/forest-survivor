@@ -5,9 +5,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
-import { Game, PROP_LOOT, PROP_HOLD, BOX_FIND } from '../public/js/game/game.js';
+import { Game, PROP_LOOT, PROP_HOLD, BOX_FIND, BOSS_LOOT, LORD_LOOT } from '../public/js/game/game.js';
 import { Beam } from '../public/js/game/effects.js';
-import { COIN_COMBO } from '../public/js/game/pickups.js';
+import { COIN_COMBO, CHEST_SETTLE } from '../public/js/game/pickups.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
@@ -89,7 +89,7 @@ test("a run of coins climbs in pitch to its cap, and starts again after a pause"
     assert.equal(g.coinCombo, 0, 'a pause: from the bottom again');
   }));
 
-test("a champion's chest lands, once, where it fell, and waits there; a boss's lands in its own beat", () =>
+test("a champion's chest lands, once, where it fell, and waits there; a boss's dropped without its thud lands quiet", () =>
   game((g, p) => {
     const c = g.addPickup('chest', p.x + 80, p.y, 0, { kind: 'elite' });
     const boss = g.addPickup('chest', p.x - 80, p.y, 0, { kind: 'boss' });
@@ -100,5 +100,73 @@ test("a champion's chest lands, once, where it fell, and waits there; a boss's l
     for (let i = 0; i < 30; i++) g.update(1 / 60);
     assert.equal(c.landedAt, at, 'its bounce lands no second time');
     for (let i = 0; i < 60; i++) g.update(1 / 60);
-    assert.ok(boss.z === 0 && !boss.landed, "a boss's chest is down, with no thud of its own over its beat");
+    assert.ok(boss.z === 0 && !boss.landed, "a boss's chest dropped without `thud` is down, with no thud of its own");
+  }));
+
+// A boss's loot as a fountain (BOSS_LOOT): its coins ring out one by one through the fall's slow
+// motion, then its pile, then its chest and its trophy each come out of a beam of light.
+test("a boss's loot comes out as a fountain: the coins one by one, the pile, then the chest and the trophy in beams", () =>
+  game((g, p) => {
+    const boss = g.spawnBoss('boneking', p.x + 300, p.y);
+    g.pickups.length = 0;
+    let rolls = 0;
+    const roll = Math.random;
+    Math.random = () => (rolls++, roll());
+    g.killEnemy(boss);
+    Math.random = roll;
+    const coins = g.pickups.filter((pk) => pk.kind === 'coin');
+    const chest = g.pickups.find((pk) => pk.kind === 'chest');
+    const trophy = g.pickups.find((pk) => pk.kind === 'trophy');
+    const elixir = g.pickups.find((pk) => pk.kind === 'elixir');
+    assert.equal(coins.length, 18);
+    coins.forEach((c, i) => assert.ok(Math.abs(c.hold - (BOSS_LOOT.first + i * BOSS_LOOT.gap)) < 1e-9, `coin ${i} leaves in its turn`));
+    assert.equal(chest.hold, BOSS_LOOT.chest);
+    assert.equal(trophy.hold, BOSS_LOOT.trophy);
+    assert.equal(elixir.hold, 0, 'a heal is not kept waiting');
+    assert.ok(rolls > 0);
+    const at = { x: chest.x, y: chest.y };
+    const beamed = (pk) => g.effects.some((e) => e instanceof Beam && e.color === pk.glowColor);
+    let chestBeam = false, trophyBeam = false;
+    for (let i = 0; i < 150; i++) {
+      g.update(1 / 60);
+      if (chest.hold <= 0 && !chestBeam) chestBeam = beamed(chest);
+      if (trophy.hold <= 0 && !trophyBeam) trophyBeam = beamed(trophy);
+    }
+    assert.ok(chestBeam, 'the chest out of a beam of its light');
+    assert.ok(trophyBeam, 'and the trophy out of its own');
+    assert.ok(chest.landed, 'the chest lands with its thud');
+    for (const c of coins) {
+      const d = Math.hypot(c.x - at.x, c.y - at.y);
+      assert.ok(!c.dead && d > 15 && d < 45, `a coin rang out ${d.toFixed(1)} px`);
+    }
+  }));
+
+test("a boss's chest under the hero waits its hold and its settling before it opens", () =>
+  game((g, p) => {
+    const boss = g.spawnBoss('boneking', p.x, p.y);
+    g.killEnemy(boss);
+    const chest = g.pickups.find((pk) => pk.kind === 'chest' && !pk.dead);
+    let t = 0;
+    for (let i = 0; i < 600 && !g.chestQueue.length; i++) {
+      const before = g.timeScale;
+      g.update(1 / 60);
+      t += (1 / 60) * before;
+    }
+    assert.ok(chest.dead && g.chestQueue.length === 1, 'opened in the end');
+    assert.ok(t >= BOSS_LOOT.chest + CHEST_SETTLE - 0.05, `not before its hold and settling (${t.toFixed(2)} s of the game's time)`);
+  }, 5));
+
+test("a crypt lord's coins ring out on a smaller ring; its gear and chest lie as ever", () =>
+  game((g, p) => {
+    const lord = g.spawner.spawnLord(p.x + 300, p.y);
+    g.pickups.length = 0;
+    g.killEnemy(lord);
+    const coins = g.pickups.filter((pk) => pk.kind === 'coin');
+    assert.equal(coins.length, 10);
+    coins.forEach((c, i) => assert.ok(Math.abs(c.hold - (LORD_LOOT.first + i * LORD_LOOT.gap)) < 1e-9));
+    assert.equal(g.pickups.find((pk) => pk.kind === 'goldpile').hold, LORD_LOOT.pile);
+    for (const pk of g.pickups) if (pk.kind === 'item' || pk.kind === 'chest') assert.equal(pk.hold, 0, `its ${pk.kind} at once`);
+    const at = { x: lord.x, y: lord.y };
+    for (let i = 0; i < 120; i++) g.update(1 / 60);
+    for (const c of coins) assert.ok(Math.hypot(c.x - at.x, c.y - at.y) < 34, 'within the smaller ring');
   }));

@@ -8,7 +8,7 @@ import { Game } from '../public/js/game/game.js';
 import { heroStats } from '../public/js/game/weapons.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
-import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
+import { defaultProfile, metaBonuses, sanitizeRun } from '../public/js/shared/profile.js';
 import { WEAPONS, MAX_WEAPON_LEVEL } from '../public/js/data/weapons.js';
 import { SHARED_WEAPONS } from '../public/js/data/heroes.js';
 import { FUSION, FUSION_WEAPONS, FUSION_IDS, fusionOf } from '../public/js/data/fusions.js';
@@ -78,4 +78,86 @@ test("a part's blow carries its partner's mark, and an Overcharge on the fusion 
   f.recompute();
   assert.equal(fh.over, 2);
   assert.ok(fh.s.dmg > dmg, 'the Overcharge reaches its parts');
+}));
+
+test("a part's burn and bleed are set by the blow as the weapon struck it: the hero's might is in each tick once", () => gameCase((g, p) => {
+  const fh = g.addWeapon('frozenheart'), hf = g.addWeapon('hellfire');
+  g.fuse(fh, hf, 'steamvent');
+  const shares = [];
+  for (const blessings of [0, 40]) {
+    p.blessings = blessings;
+    p.recompute();
+    const roll = Math.random;
+    Math.random = () => 0.5; // no crit, no spread
+    try {
+      const e = g.spawnEnemy('zombie', p.x + 80, p.y, { instant: true, hpMul: 1e6 });
+      const blow = g.hitEnemy(e, 100, { w: fh, kb: 0, noCrit: true });
+      assert.equal(e.dots.fire.dps, 100 * FUSION.burn, `the mark at might ${p.might.toFixed(2)}`);
+      const hp = e.hp;
+      for (let i = 0; i < 240; i++) e.update(1 / 60);
+      shares.push((hp - e.hp) / blow);
+      g.infuse(e, 'bleed', 100, fh);
+      assert.equal(e.dots.bleed.dps, 100 * FUSION.bleed);
+      e.dead = true;
+    } finally {
+      Math.random = roll;
+    }
+  }
+  assert.ok(p.might > 2.5, 'the second blow was struck at three times the might');
+  assert.ok(shares[0] > 0 && Math.abs(shares[0] - shares[1]) < 0.02, `the burn's share of the blow holds (${shares.map((s) => s.toFixed(3))})`);
+}));
+
+test("Hallowed Aegis's blades and holy ground wait outside a crypt, as every other weapon's do, and come back with him", () => {
+  const oldRandom = Math.random, oldBot = input.bot;
+  Math.random = mulberry32(77);
+  try {
+    input.bot = { x: 0, y: 0 };
+    const g = new Game({ hero: 'knight', mode: 's15', meta: metaBonuses(defaultProfile()), settings: { numbers: false }, crypts: true, maxWeapons: 6 });
+    g.spawner.update = () => {};
+    const p = g.player;
+    p.devGod = true;
+    const step = (s) => { for (let i = 0; i < Math.round(s * 60); i++) g.update(1 / 60); };
+    const a = g.addWeapon('aegis'), b = g.addWeapon('sanctuary');
+    step(1);
+    const f = g.fuse(a, b, 'hallowedaegis');
+    step(0.5);
+    assert.ok(a.fx && b.fx && g.effects.includes(a.fx) && g.effects.includes(b.fx), 'its blades and ground out in the night');
+    const d = { key: '3,4', depth: 1, x: p.x, y: p.y, t: 0 };
+    g.crypts.push(d);
+    g.enterCrypt(d);
+    step(2);
+    assert.ok(g.inCrypt, 'down in the crypt');
+    assert.ok(a.fx === null && b.fx === null, 'both put out');
+    assert.ok(!g.effects.some((e) => e.w === a || e.w === b), 'nothing of them left about him');
+    const e = g.spawnEnemy('skeleton', p.x + 20, p.y, { instant: true, hpMul: 1000 });
+    const dealt = f.dmgDealt;
+    step(2);
+    assert.equal(e.hp, e.maxHp, 'a foe beside him untouched with nothing struck');
+    assert.equal(f.dmgDealt, dealt);
+    g.leaveCrypt();
+    for (let i = 0; i < 600 && (g.inCrypt || g.state !== 'play'); i++) g.update(1 / 60);
+    assert.ok(!g.inCrypt && g.state === 'play', 'back up');
+    step(1);
+    assert.ok(a.fx && !a.fx.dead && b.fx && !b.fx.dead, 'they come back');
+    assert.ok(g.effects.includes(a.fx) && g.effects.includes(b.fx));
+  } finally {
+    input.bot = oldBot;
+    Math.random = oldRandom;
+  }
+});
+
+test('a fusion keeps its two evolutions on the run report: their relics stay known, a lock on one still opens', () => gameCase((g, p) => {
+  g.addWeapon('thunderstorm');
+  g.addWeapon('lodestar');
+  g.time = 600;
+  const lock = { need: 'evolution', of: 'thunderstorm', after: 0 }; // Chain Lightning's
+  assert.ok(g.lockReached(lock));
+  g.rollChest('boss');
+  let f = p.weapons.find((w) => w.id === 'stormglaive');
+  if (!f) f = g.fuse(p.weapons.find((w) => w.id === 'thunderstorm'), p.weapons.find((w) => w.id === 'lodestar'), 'stormglaive');
+  assert.equal(f.parts.length, 2);
+  const evos = g.runReport().evos;
+  assert.ok(evos.includes('thunderstorm') && evos.includes('lodestar'), 'both parts reported');
+  assert.deepEqual(sanitizeRun(g.runReport()).evos, ['lodestar', 'thunderstorm'], 'kept as evolutions made, the fusion itself dropped');
+  assert.ok(g.lockReached(lock), 'the lock waiting on Thunderstorm is still reached');
 }));

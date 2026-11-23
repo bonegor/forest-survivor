@@ -17,6 +17,7 @@ import { rollItem } from '../public/js/shared/items.js';
 import { MOMENT } from '../public/js/game/game.js';
 import { CHEST_SETTLE } from '../public/js/game/pickups.js';
 import { BAR_FALL } from '../public/js/game/hud.js';
+import { ARRIVAL } from '../public/js/game/arrival.js';
 
 const ctx = document.createElement('canvas').getContext('2d');
 Object.assign(view, { ctx, uctx: ctx, W: 480, H: 270, S: 1, pxW: 480, pxH: 270 });
@@ -103,6 +104,32 @@ test('a crypt lord and a revive hold the screens back too', () =>
     frame(gs, 59);
     assert.equal(overlay(gs), null);
     frame(gs, 10);
+    assert.equal(overlay(gs), 'LevelUpOverlay');
+  }));
+
+test("a boss's stir and his name card are never played out unseen under a level-up's cards", () =>
+  run((gs, g) => {
+    frame(gs, 5);
+    const p = g.player;
+    g.bossStir('boneking');
+    g.pendingLevels = 1;
+    frame(gs, 60);
+    assert.equal(overlay(gs), null, 'nothing opens over the stir');
+    g.spawnBoss('boneking', p.x + 200, p.y);
+    frame(gs, Math.floor(ARRIVAL.hold * 60) - 2);
+    assert.equal(overlay(gs), null, 'nor over his name card until his bar has landed');
+    frame(gs, 6);
+    assert.equal(overlay(gs), 'LevelUpOverlay', 'then the level-up');
+  }));
+
+test('a stir whose boss never comes lets the screens go after a while', () =>
+  run((gs, g) => {
+    frame(gs, 5);
+    g.bossStir('boneking');
+    g.pendingLevels = 1;
+    frame(gs, Math.floor(ARRIVAL.stirMost * 60) - 2);
+    assert.equal(overlay(gs), null);
+    frame(gs, 6);
     assert.equal(overlay(gs), 'LevelUpOverlay');
   }));
 

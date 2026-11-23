@@ -111,3 +111,36 @@ test('a boss’s fall fells no small fry, and the night goes on', () =>
     run(g, 3);
     assert.ok(spawned > 0, `the horde keeps coming (${spawned})`);
   }));
+
+// No level-up, chest or trophy screen opens over a boss's coming (Game.arriving): it holds until
+// his bar has landed, and lets go at once should he be slain under his card.
+test('the arrival holds the screens until the bar has landed, not past the card', () => {
+  assert.ok(ARRIVAL.hold >= ARRIVAL.slamAt + ARRIVAL.slam, 'a night boss: past the slam');
+  assert.ok(ARRIVAL.hold < ARRIVAL.card, 'and let go before the card is done');
+  assert.ok(ARRIVAL.lightHold >= ARRIVAL.lightSlamAt + ARRIVAL.slam, "Ranked's lighter return: past its slam");
+  assert.ok(ARRIVAL.stirMost > ARRIVAL.stir, 'a stir is never cut short by its own limit');
+});
+
+for (const [mode, hold] of [['s15', 'hold'], ['ranked', 'lightHold']]) {
+  test(`a boss's coming is a moment until ${hold} into its card (${mode}), and a pause spends none of it`, () =>
+    game((g, p) => {
+      const king = g.spawnBoss('boneking', p.x + 200, p.y);
+      assert.ok(g.arriving && g.momentRunning);
+      g.state = 'paused';
+      for (let i = 0; i < 120; i++) g.fadeReal(1 / 60);
+      assert.ok(g.card.t === 0 && king.introT === 0 && !king.slammed, 'paused, the card and the slam wait');
+      g.state = 'play';
+      for (let i = 0; i < Math.floor(ARRIVAL[hold] * 60) - 2; i++) g.fadeReal(1 / 60);
+      assert.ok(g.momentRunning, 'held while the bar comes in');
+      for (let i = 0; i < 4; i++) g.fadeReal(1 / 60);
+      assert.ok(king.slammed, 'the bar has landed');
+      assert.ok(!g.momentRunning, 'then the screens may open');
+    }, { mode }));
+}
+
+test('a boss slain under his card is no longer arriving', () =>
+  game((g, p) => {
+    const king = g.spawnBoss('boneking', p.x + 200, p.y);
+    g.killEnemy(king);
+    assert.ok(!g.arriving, 'his fall has its own beat (MOMENT.boss)');
+  }));

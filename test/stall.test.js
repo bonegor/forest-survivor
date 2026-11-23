@@ -8,6 +8,7 @@ import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
 import { STALL, WARES, price } from '../public/js/game/stall.js';
+import { PASSIVES } from '../public/js/data/passives.js';
 
 function gameCase(fn, mode = 's15') {
   const oldRandom = Math.random, oldBot = input.bot;
@@ -49,7 +50,7 @@ test('a stall sets up ahead of the hero on its clock, without a die, and moves o
 test('its wares are priced by the night; one bought costs the gold, one he cannot afford is greyed', () => gameCase((g, p) => {
   g.addPassive('might');
   const cards = g.stallCards();
-  assert.deepEqual(cards.map((c) => c.id), ['heal', 'whet', 'polish', 'reroll']);
+  assert.deepEqual(cards.map((c) => c.id), ['heal', 'whet', 'polish', 'reroll', 'casket']);
   for (const c of cards) assert.equal(c.price, WARES[c.id].base, `${c.id} at its base at dusk`);
   assert.ok(price('heal', 21) > 3 * WARES.heal.base - 1, 'about three times it by dawn');
   g.gold = 10;
@@ -66,6 +67,111 @@ test('its wares are priced by the night; one bought costs the gold, one he canno
   assert.equal(p.weapons[0].level, lvl + 1, 'the Whetstone');
   g.takeCard(cards[2]);
   assert.equal(p.passives.get('might'), 2, 'the polish');
+}));
+
+test("a Sealed Casket is a champion's chest bought: opened as one picked up is, nothing rolled at the buying", () => gameCase((g, p) => {
+  const cards = g.stallCards(), casket = cards.at(-1);
+  assert.equal(casket.id, 'casket', 'the last of the wares');
+  g.gold = 10;
+  assert.ok(g.cardInfo(casket).disabled);
+  assert.equal(g.takeCard(casket), null, 'too dear');
+  assert.deepEqual(g.chestQueue, []);
+  g.gold = 500;
+  const chests = g.stats.chests;
+  let rolls = 0;
+  const roll = Math.random;
+  Math.random = () => (rolls++, roll());
+  try {
+    assert.ok(g.takeCard(casket));
+  } finally {
+    Math.random = roll;
+  }
+  assert.equal(rolls, 0, 'no die at the buying');
+  assert.deepEqual(g.chestQueue, ['elite'], "a champion's chest, to open next");
+  assert.equal(g.gold, 500 - casket.price);
+  assert.equal(g.stats.chests, chests + 1);
+  // A ready evolution is told on its card, as EVOLVE READY tells it on a chest.
+  const sword = p.weapons[0];
+  sword.level = 8;
+  sword.recompute();
+  g.addPassive('might');
+  assert.match(g.cardInfo(casket).desc, /evolve \{Longsword\}/);
+}));
+
+test('the stall stands beside his way; walked up to it stays: with nothing he can afford it says so once, declined it waits, a ware bought packs it up', () => gameCase((g, p) => {
+  g.time = STALL.first;
+  g.stallTick();
+  const [s] = stalls(g);
+  const off = Math.atan2(s.y - p.y, s.x - p.x) - p.aim;
+  assert.ok(Math.abs(Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) - STALL.aside) < 1e-6, 'beside his way, not on it');
+  const told = [];
+  const banner = g.banner.bind(g);
+  g.banner = (title, ...rest) => (told.push(title), banner(title, ...rest));
+  const walkUp = () => {
+    p.x = s.x + 40;
+    s.update(1 / 60); // stepped off
+    p.x = s.x;
+    p.y = s.y + 3;
+    s.update(1 / 60); // and up to it
+  };
+  g.gold = 0;
+  walkUp();
+  assert.equal(g.trophyQueue.length, 0, 'with nothing he can afford, nothing opens');
+  assert.deepEqual(told, ['The merchant waits']);
+  assert.ok(!s.dead, 'and the merchant stays');
+  walkUp();
+  assert.equal(told.length, 1, 'told once a stall');
+  g.gold = 500;
+  walkUp();
+  assert.equal(g.trophyQueue.length, 1);
+  assert.equal(g.trophyQueue[0].title, 'MERCHANT');
+  assert.ok(!s.dead, 'walked up to, it stays');
+  g.trophyQueue.length = 0; // TAKE NONE
+  s.update(1 / 60);
+  assert.equal(g.trophyQueue.length, 0, 'it asks again only once he has stepped off it');
+  walkUp();
+  assert.equal(g.trophyQueue.length, 1, 'declined, it waits for him');
+  walkUp();
+  assert.equal(g.trophyQueue.length, 1, 'never twice in the queue');
+  const heal = g.freshCards(g.trophyQueue[0]).find((c) => c.id === 'heal');
+  assert.ok(g.takeCard(heal));
+  assert.ok(s.dead, 'one ware a stall');
+  g.stallTick();
+  assert.equal(g.stall, null);
+  assert.ok(!told.includes('The merchant moves on'), 'packed up quietly once he has bought');
+}));
+
+test('a ware drawn before a level-up opened is priced and aimed afresh as its screen opens: no gold for nothing', () => gameCase((g, p) => {
+  const sword = p.weapons[0];
+  sword.level = 7;
+  sword.recompute();
+  g.gold = 500;
+  g.takeStall();
+  const entry = g.trophyQueue[0];
+  const stale = entry.cards.find((c) => c.id === 'whet');
+  assert.ok(stale && !stale.over && stale.target === 'sword');
+  sword.levelUp(); // a level-up's screen opened before the merchant's
+  assert.equal(g.takeCard(stale), null, 'the stale Whetstone is not sold');
+  assert.equal(g.gold, 500, 'nor its gold taken');
+  const fresh = g.freshCards(entry).find((c) => c.id === 'whet');
+  assert.ok(fresh && fresh.over, 'made afresh: an Overcharge for his best, now at its top');
+  const over = sword.over;
+  g.takeCard(fresh);
+  assert.equal(sword.over, over + 1);
+  assert.equal(g.gold, 500 - fresh.price);
+  // A polish whose relic has since reached its last rank, likewise.
+  g.addPassive('might');
+  p.passives.set('might', PASSIVES.might.max - 1);
+  p.recompute();
+  g.gold = 500;
+  g.trophyQueue.length = 0;
+  g.takeStall();
+  const polish = g.trophyQueue[0].cards.find((c) => c.id === 'polish');
+  assert.ok(polish && polish.target === 'might');
+  p.passives.set('might', PASSIVES.might.max);
+  assert.equal(g.takeCard(polish), null);
+  assert.equal(g.gold, 500);
+  assert.ok(!g.freshCards(g.trophyQueue[0]).some((c) => c.id === 'polish'), 'no polish left to sell');
 }));
 
 test('no stall on a Dungeon Run floor', () => gameCase((g) => {

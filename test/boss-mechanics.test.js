@@ -75,6 +75,17 @@ test("Hrimgar's stamp blasts where the hero stood and leaves ice he slides on", 
   assert.ok(p.onIce || p.slide, 'on the ice');
 }));
 
+test("a boss's quicksand or ice does not outlast a crypt's visit, unseen by its door", () => fight('desert', 'pharaoh', (g, p, e) => {
+  p.devGod = true;
+  cast(g, e);
+  wait(g, MECH.sands.wind + 0.05);
+  assert.equal(g.bossPatches.length, MECH.sands.n);
+  assert.ok(bossPatchAt(g, p.x, p.y), 'a patch under him');
+  g.clearTransient(); // as a crypt's door clears the world's passing things, either way
+  assert.equal(g.bossPatches.length, 0);
+  assert.equal(bossPatchAt(g, p.x, p.y), null, 'no ground of it left');
+}));
+
 test("Sylvaine's briars hurt the hero passing through; a loop of the Fae Thread round her dazes her", () => fight('meadow', 'thornqueen', (g, p, e) => {
   const lines = cast(g, e);
   assert.equal(lines.length, MECH.briars.n);

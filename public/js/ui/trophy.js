@@ -3,12 +3,17 @@
 // 21 November 2026 review; data/boons.js), three boons the hero hasn't; a crypt's ALTAR (G8:
 // Game.altarCards), a boon, a weapon's rank and a bargain; and the night's MERCHANT (G6:
 // game/stall.js), wares for the night's gold, one he can't afford greyed. Its cards side by side, each with its
-// icon, its name and what it does, and TAKE NONE. What is taken is given by Game.takeCard.
+// icon, its name and what it does (stacked where the screen is too narrow for them), and TAKE NONE.
+// What is taken is given by Game.takeCard.
 import { sfx } from '../engine/audio.js';
 import { SPR } from '../engine/sprites.js';
 import { button, dim, drawRich, drawText, logo, panel, textWidth, wrapText } from './ui.js';
 
 const READY = 0.5; // s before a card can be taken: it opens mid-fight, as a level-up's do
+const CARD_LEAST = 70; // px: the widest ware's name (Healing Draught, 68) and a px each side
+// px between stacked cards: at 3 (and a line of text fitted from 31 px of card up) the merchant's
+// five stacked in a 1024x768 window keep a line of what each does under its name.
+const VGAP = 3;
 const RED = '#f6757a';
 const SUB = { TROPHY: 'Take one boon for the rest of the night, or none', ALTAR: 'The altar grants one thing, or none', MERCHANT: 'One thing for tonight\'s gold, or none' };
 
@@ -29,12 +34,21 @@ function drawPrice(ctx, price, x, y, poor, align) {
 }
 
 export class TrophyOverlay {
-  // entry: { title, cards } (Game.trophyQueue).
+  // entry: { title, cards } (Game.trophyQueue), a trophy's with the name and colour of the boss it
+  // came from (from, color).
   constructor(gs, entry) {
     this.gs = gs;
     this.g = gs.game;
     this.title = entry.title;
-    this.cards = entry.cards;
+    this.from = entry.from || null;
+    this.color = entry.color || RED;
+    // Made afresh now that its turn has come: a level-up or a chest before it may have changed what
+    // its cards would give (Game.freshCards; no die thrown).
+    this.cards = this.g.freshCards(entry);
+    // A boss's trophy rings as its screen opens (touched while other screens waited, its pickup rang
+    // then: pickups.js), unless nothing is left on it; the altar and the merchant rang as they were
+    // walked up to.
+    if (this.title === 'TROPHY' && this.cards.length) sfx('treasure');
     this.t = 0;
     this.lockTime = 0;
     this.noSpace = true; // Space is the ultimate: mashed, it must not take a card
@@ -65,13 +79,20 @@ export class TrophyOverlay {
     const s = Math.min(1, (W - 20) / L.width);
     ctx.drawImage(L, Math.round(W / 2 - (L.width * s) / 2), 8, Math.round(L.width * s), Math.round(L.height * s));
     const top = 14 + L.height * s;
-    // The merchant's: the gold there is to spend (game/stall.js).
-    const sub = this.title === 'MERCHANT' ? `${SUB.MERCHANT} · gold ${g.gold}` : SUB[this.title] || '';
-    drawText(ctx, sub, W / 2, top, { align: 'center', color: '#c0cbdc' });
+    // The merchant's: the gold there is to spend (game/stall.js). A trophy's names the boss it came
+    // from, in his colour, where the line fits.
+    const named = this.title === 'TROPHY' && this.from ? `{${this.from}}'s trophy: one boon for the rest of the night, or none` : null;
+    if (named && textWidth(named.replace(/[{}]/g, '')) <= W - 12) drawRich(ctx, named, W / 2, top, { align: 'center', color: '#c0cbdc', hi: this.color });
+    else {
+      const sub = this.title === 'MERCHANT' ? `${SUB.MERCHANT} · gold ${g.gold}` : SUB[this.title] || '';
+      drawText(ctx, sub, W / 2, top, { align: 'center', color: '#c0cbdc' });
+    }
     ui.begin(dt);
-    const n = this.cards.length, vertical = W < 300;
+    // Stacked where the cards side by side would be narrower than CARD_LEAST (the merchant's five in
+    // a narrow window), as on a phone held upright.
+    const n = this.cards.length, side = Math.min(132, Math.floor((W - 20 - (n - 1) * 6) / n)), vertical = W < 300 || side < CARD_LEAST;
     const y0 = top + 14, foot = 24;
-    const w = vertical ? W - 16 : Math.min(132, Math.floor((W - 20 - (n - 1) * 6) / n));
+    const w = vertical ? W - 16 : side;
     const cards = this.cards.map((c) => {
       const info = g.cardInfo(c);
       return { c, info, ...priced(c, info) };
@@ -82,12 +103,12 @@ export class TrophyOverlay {
     // and of the text the lines that fit.
     const lines = cards.map(({ desc }) => wrapText(desc, vertical ? w - 56 : w - 12));
     const pad = cards.some((k) => k.price != null) ? 12 : 0;
-    const h = vertical ? Math.min(64, Math.floor((H - y0 - foot) / n) - 4) : Math.min(140, H - y0 - foot, 66 + Math.min(6, Math.max(...lines.map((l) => l.length))) * 9 + pad);
-    const room = Math.max(0, vertical ? Math.min(3, Math.floor((h - 23) / 9)) : Math.min(6, Math.floor((h - 66 - pad) / 9)));
+    const h = vertical ? Math.min(64, Math.floor((H - y0 - foot) / n) - VGAP) : Math.min(140, H - y0 - foot, 66 + Math.min(6, Math.max(...lines.map((l) => l.length))) * 9 + pad);
+    const room = Math.max(0, vertical ? Math.min(3, Math.floor((h - 22) / 9)) : Math.min(6, Math.floor((h - 66 - pad) / 9)));
     const ready = this.t >= READY;
     for (let i = 0; i < n; i++) {
       const { c, info, price } = cards[i];
-      const x = vertical ? 8 : Math.round(W / 2 - (n * w + (n - 1) * 6) / 2) + i * (w + 6), y = vertical ? y0 + i * (h + 4) : y0;
+      const x = vertical ? 8 : Math.round(W / 2 - (n * w + (n - 1) * 6) / 2) + i * (w + 6), y = vertical ? y0 + i * (h + VGAP) : y0;
       const hit = ui.item('boon' + i, x, y, w, h);
       const f = ui.focused('boon' + i);
       panel(ctx, x, y, w, h, { fill: f ? '#2a1f2d' : '#15131f', trim: f ? [RED, '#733e39'] : ['#5d4a52', '#3e2731'], rivets: false });
@@ -118,7 +139,7 @@ export class TrophyOverlay {
         return this.take(c);
       }
     }
-    const by = vertical ? y0 + n * (h + 4) + 2 : y0 + h + 6;
+    const by = vertical ? y0 + n * (h + VGAP) + 2 : y0 + h + 6;
     if (button(ctx, ui, 'boon_none', Math.round(W / 2 - 45), Math.min(H - 18, by), 90, 14, 'TAKE NONE', { color: '#8b9bb4' }) && ready) {
       ui.end();
       return this.take(null);
