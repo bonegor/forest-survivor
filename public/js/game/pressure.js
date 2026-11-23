@@ -8,8 +8,9 @@
 //   from beside it, a bolt from the sky) comes through whole.
 // - Shaman: every `rally.every` s the horde about it (`rally.r`) runs `rally.haste` times as fast for
 //   `rally.dur` s and mends `rally.heal` of its health: the one to kill first.
-// - Gem Eater: runs for the soul gems lying within `eats.r` of it, eats them (growing), and gives
-//   back what it ate as one gem where it falls (no more: a horde drop is the owner's to change).
+// - Gem Eater: runs for the soul gems lying within `eats.r` of it, eats them (swelling, GLUTTON, the
+//   gem it holds shown over its head), and gives back what it ate as one gem where it falls (no
+//   more: a horde drop is the owner's to change).
 // The map kinds stand for none of them: every map's night has these four as they are.
 import { sfx } from '../engine/audio.js';
 import { Ring } from './effects.js';
@@ -113,6 +114,11 @@ export function shamanAI(e, dt) {
 // eating it on reaching it; else at the hero. It looks over every pickup each frame, so a gem as far
 // as the nearest one so far on either axis alone is passed over before its distance is taken (that
 // can't be nearer: the same gem is chosen, in the same order).
+// It swells as it eats (BW-7 of the 22 November 2026 pass), so the fat one in a pack is the one to
+// chase: its size (Enemy.resize: drawn, struck, its height) grows by the square root of the soul
+// gems' worth in it over `per`, at most `most` again (half again at 900), its touch (r) its own
+// still; each bite a gulp (a squash). What it ate shows over its head (enemies.js EATEN).
+export const GLUTTON = { per: 60, most: 0.5 };
 const TO = { x: 0, y: 0 };
 export function gemEaterAI(e, dt) {
   const g = e.g, E = e.def.eats, list = g.pickups, ex = e.x, ey = e.y;
@@ -131,6 +137,9 @@ export function gemEaterAI(e, dt) {
   if (best && bd < e.r + 4) {
     best.dead = true;
     e.ate += best.value;
+    e.data.size ??= e.scale; // its size as it came
+    e.resize(e.data.size * (1 + Math.min(GLUTTON.most, Math.sqrt(e.ate) / GLUTTON.per)));
+    e.squash = 1;
     // Its own gulp (audio.js), not the hero's gem ding, and only from one he can see.
     if (heard(g, e)) sfx('gulp', { pan: panOf(g, e) });
   }

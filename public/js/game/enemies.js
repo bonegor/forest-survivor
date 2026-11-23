@@ -153,7 +153,9 @@ export const FAN_GATHER = { demonlord: [9, 10, 11] };
 // consumed immediately, so body queries in the projectile hot path allocate nothing.
 const DRAW_SCALE = [1, 1];
 const FLASH_BOUNDS = [[1, 1], [1.12, 0.9]];
-const HOP_BOUNDS = [...FLASH_BOUNDS, [1.25, 0.8], [1.4, 0.72]].flatMap(([x, y]) => [[x, y], [x * 0.92, y * 1.12]]);
+// A squash (a hopper's landing, a Gem Eater's gulp) widens and flattens it, a flash or not.
+const SQUASH_BOUNDS = [...FLASH_BOUNDS, [1.25, 0.8], [1.4, 0.72]];
+const HOP_BOUNDS = SQUASH_BOUNDS.flatMap(([x, y]) => [[x, y], [x * 0.92, y * 1.12]]);
 function renderScale(e, stretchOnHit = true) {
   let sx = e.drawScale, sy = e.drawScale;
   if (stretchOnHit && e.flash > 0) { sx *= 1.12; sy *= 0.9; }
@@ -233,21 +235,8 @@ export class Enemy {
     this.elite = !!o.elite;
     this.boss = !!def.boss;
     this.prop = !!def.prop;
-    this.scale = o.scale ?? (def.scale || 1) * (this.elite ? 1.35 : 1);
-    // scale remains the established AI/effect scale. Art coordinates, including
-    // body/anchor/below, are source pixels and use their authored density.
-    this.drawScale = this.scale / (this.spr.hires || 1);
     this.r = def.r * (this.elite ? 1.3 : 1);
-    // A boss's width on the ground is its body's (spr.body), not the reach of its swings.
-    const ext = spriteExtent(this.spr), hover = def.fly ? HOVER.up + HOVER.bob : 0;
-    this.hr = Math.max(this.r, (this.spr.body ? this.spr.body[0] / 2 : ext.side) * this.drawScale + 1);
-    // Only hoppers squash. Bound the actual paired scales (a flash widens but
-    // shortens), so ordinary tall foes do not unnecessarily enter grid.big.
-    let reach = 0;
-    for (const [sx, sy] of def.ai === 'hopper' ? HOP_BOUNDS : FLASH_BOUNDS) {
-      reach = Math.max(reach, Math.hypot(ext.side * this.drawScale * sx, ext.up * this.drawScale * sy + hover));
-    }
-    this.reach = reach + 2;
+    this.resize(o.scale ?? (def.scale || 1) * (this.elite ? 1.35 : 1));
     this.maxHp = this.hp = Math.max(1, def.hp * (o.hpMul ?? 1));
     this.spd = hordePace(type, o) * (o.spdMul ?? 1);
     this.paced = isPaced(def, o) && !!PACE_OF[type]; // one of the horde, walking its class's speed (hordePace)
@@ -337,7 +326,6 @@ export class Enemy {
     }
     this.spawnMax = this.spawnT = o.instant ? 0 : def.rise ? 0.75 : 0.25;
     this.hitT.fill(0);
-    this.h = (this.spr.body ? this.spr.body[1] : this.spr.h) * this.drawScale;
     this.name = o.name || null;
     this.mod = o.mod || null;
     this.vampiric = this.mod && this.mod.id === 'vampiric';
@@ -383,6 +371,30 @@ export class Enemy {
     // A thief's chest, rolled as it comes (THIEF_LOOT), last so nothing else here draws other dice.
     this.chest = def.ai === 'flee' && chance(THIEF_LOOT.chest);
     return this;
+  }
+
+  // Its size: its scale and all that goes by it, the size it is drawn (drawScale), how far of it to
+  // each side of its feet (hr) and anywhere from them (reach) it can be struck, and its height (h);
+  // its touch (r) is its own. Set as it comes (init), and anew as a Gem Eater swells (pressure.js).
+  resize(scale) {
+    const def = this.def, spr = this.spr;
+    this.scale = scale;
+    // scale remains the established AI/effect scale. Art coordinates, including
+    // body/anchor/below, are source pixels and use their authored density.
+    this.drawScale = scale / (spr.hires || 1);
+    // A boss's width on the ground is its body's (spr.body), not the reach of its swings.
+    const ext = spriteExtent(spr), hover = def.fly ? HOVER.up + HOVER.bob : 0;
+    this.hr = Math.max(this.r, (spr.body ? spr.body[0] / 2 : ext.side) * this.drawScale + 1);
+    // Only hoppers and Gem Eaters squash. Bound the actual paired scales (a flash widens but
+    // shortens), so ordinary tall foes do not unnecessarily enter grid.big.
+    const bounds = def.ai === 'hopper' ? HOP_BOUNDS : def.ai === 'gemeater' ? SQUASH_BOUNDS : FLASH_BOUNDS;
+    let reach = 0;
+    for (let i = 0; i < bounds.length; i++) {
+      const sx = bounds[i][0], sy = bounds[i][1];
+      reach = Math.max(reach, Math.hypot(ext.side * this.drawScale * sx, ext.up * this.drawScale * sy + hover));
+    }
+    this.reach = reach + 2;
+    this.h = (spr.body ? spr.body[1] : spr.h) * this.drawScale;
   }
 
   update(dt) {
@@ -1200,6 +1212,8 @@ export class Enemy {
       if (this.brandT > 0) this.drawBrand(ctx, cam, X, markY, w);
       if (this.curseT > 0 || this.confuseT > 0) this.drawMarks(ctx, cam, X, markY, w);
     }
+    // Not a champion's: its health bar and name (hud.js drawNames) stand there and hid all but a speck of it.
+    if (this.ate > 0 && !this.elite) this.drawMeal(ctx, cam, fr, X, Y, w, h);
     if ((this.boss || this.lord) && this._flashA < 1) {
       // A sealed guardian's outline burns icy for as much as its ice is on it (FROST), in its own
       // colour for the rest.
@@ -1207,6 +1221,30 @@ export class Enemy {
       if (ice < 1) this.drawRim(ctx, fr, this.rimColor(), a * (1 - ice));
       if (ice > 0) this.drawRim(ctx, fr, FROST.rim, a * ice);
     }
+  }
+
+  // A Gem Eater's meal over its head (EATEN): the soul gem it will give back, unlit, EATEN.up px over
+  // its head or over the marks it bears (drawMarks' stack), bobbing a pixel, and glinting (its art's
+  // second frame) for EATEN.glint s in every EATEN.every on its own clock, no die thrown. fr, X, Y,
+  // w, h: the frame drawn and where, on the screen.
+  drawMeal(ctx, cam, fr, X, Y, w, h) {
+    const spr = SPR[eatenGem(this.ate)];
+    if (!spr) return;
+    const S = cam.S;
+    let foot = Y + (fr.box[1] * h) / fr.h - EATEN.up * S;
+    if (this.brandT > 0 || this.curseT > 0 || this.confuseT > 0) {
+      foot = Math.min(foot, Y - 2 * S);
+      const brand = this.brandT > 0 && SPR[WEAPON_SPRITES.brand];
+      if (brand) foot -= (brand.frames[0].h + 2) * S;
+      if (this.confuseT > 0) foot -= 6 * S;
+      if (this.curseT > 0) foot -= 7 * S;
+    }
+    const glint = (this.life + this.id * 0.37) % EATEN.every < EATEN.glint;
+    const img = spr.frames[glint ? spr.frames.length - 1 : 0].c;
+    const bob = Math.round(Math.sin(this.life * 3 + this.wob)) * EATEN.bob * S;
+    ctx.globalAlpha = this.alpha;
+    ctx.drawImage(img, Math.round(X + w / 2 - (img.width * S) / 2), Math.round(foot - img.height * S + bob), img.width * S, img.height * S);
+    ctx.globalAlpha = 1;
   }
 
   // Smite's brand: its sigil (WEAPON_SPRITES.brand) over the foe's head, unlit, bobbing a little,
@@ -1471,6 +1509,20 @@ export const WIND_LEAN = 2;
 // A frameless caster's gathering bolt (Enemy.drawEmissive): a glow `least` to `most` world px
 // across as the wind-up runs, `out` px before its middle the way it faces and `up` px over its feet.
 export const MOTE = { least: 8, most: 24, out: 3, up: 10 };
+// What a Gem Eater has eaten, over its head (BW-7 of the 22 November 2026 pass: the night's soul
+// gems walked about inside a few monsters that looked like every other of their kind, so the hunt
+// for the gem thief never registered). Shown as the very gem it gives back as it falls (one of all
+// it ate: Game.killEnemy), in that gem's own art and tier as pickups.js GEM_TIERS sorts a gem's
+// worth: [least worth, sprite], richest first. `up` px over its head, bobbing `bob` px, glinting
+// for `glint` s in every `every` (Enemy.drawMeal); never over a champion's, where its health bar and
+// name stand. It swells as it eats too, a champion as well (pressure.js GLUTTON).
+export const EATEN = { tiers: [[100, 'gem4'], [25, 'gem3'], [5, 'gem2'], [0, 'gem1']], up: 2, bob: 1, every: 1.4, glint: 0.18 };
+// The gem sprite for so much eaten (EATEN tiers).
+export function eatenGem(ate) {
+  const T = EATEN.tiers;
+  for (let i = 0; i < T.length; i++) if (ate >= T[i][0]) return T[i][1];
+  return T[T.length - 1][1];
+}
 // A blow's white flash (Enemy.draw): the frame white, each pixel at its own alpha, but its ink
 // (and a tuned sprite's rim) as dark as drawn, so foes struck together stay apart.
 function whiteInkBuf(b) {
