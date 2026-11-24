@@ -18,7 +18,7 @@
 // tools/play.mjs: PLAYWRIGHT (playwright-core) and CHROME_PATH (a Chrome). Not part of npm test.
 //   node tools/perf-browser.mjs [--scene=normal|cap|natural] [--url=http://localhost:3000/] [--seed=3]
 //     [--frames=N] [--at=SECONDS] [--fill=SECONDS] [--hero=knight] [--map=forest] [--weapons=a,b]
-//     [--overlays=0|1] [--take=50] [--mortal] [--trace] [--headed] [--shot=FILE.png] [--json=FILE]
+//     [--overlays=0|1] [--take=50] [--mortal] [--trace] [--profile[=N]] [--headed] [--shot=FILE.png] [--json=FILE]
 
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -74,6 +74,8 @@ const gpu = await page.evaluate(() => {
   const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
   return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl ? 'unknown' : 'no WebGL';
 });
+// The horde's renderer (engine/glbatch.js): the GPU's batch, or the 2D canvas and why (?gl=0 in --url to compare).
+const batch = await page.evaluate(async () => (await import('/js/engine/glbatch.js')).gpuWhy()).catch((e) => 'unknown: ' + e.message);
 await page.keyboard.press('Enter');
 await page.waitForTimeout(300);
 
@@ -193,6 +195,14 @@ await page.evaluate(async (c) => {
   };
 }, cfg);
 
+// --profile: the measured frames' JavaScript sampled (Chrome's CPU profiler), its heaviest functions by self time.
+let cdp = null;
+if (args.profile) {
+  cdp = await page.context().newCDPSession(page);
+  await cdp.send('Profiler.enable');
+  await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
+  await cdp.send('Profiler.start');
+}
 const tStart = Date.now();
 for (;;) {
   const done = await page.evaluate(() => window.__perf.done);
@@ -244,11 +254,28 @@ const res = await page.evaluate(() => {
     rafPlay: st(M.raf, play), rafUnder: st(M.raf, under), drawUnder: st(M.draw, under),
   };
 });
+let profile = null;
+if (cdp) {
+  const { profile: pr } = await cdp.send('Profiler.stop');
+  const self = new Map(), total = pr.samples.length;
+  const byId = new Map(pr.nodes.map((n) => [n.id, n]));
+  for (const id of pr.samples) {
+    const f = byId.get(id).callFrame, k = `${f.functionName || '(anon)'} ${f.url.replace(/^.*\/js\//, '')}:${f.lineNumber + 1}`;
+    self.set(k, (self.get(k) || 0) + 1);
+  }
+  profile = [...self].sort((a, b) => b[1] - a[1]).slice(0, Number(args.profile) > 1 ? Number(args.profile) : 25).map(([k, n]) => [k, +((100 * n) / total).toFixed(1)]);
+}
+// The GPU batch's own counts (engine/glbatch.js): pictures copied in, pages, room, what it couldn't draw.
+const batchStats = await page.evaluate(async () => {
+  const b = (await import('/js/engine/glbatch.js')).gpuBatch();
+  return b ? { uploads: b.uploads, pages: b.pages.length, cap: b.cap, unsupported: [...b.unsupported] } : null;
+});
 await browser.close();
 
 const diffName = { easy: 'Normal', medium: 'Veteran', hard: 'Elite' }[cfg.diff] + (cfg.nightmare ? ' Nightmare' : '');
 const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 console.log(`GPU: ${gpu}`);
+console.log(`horde renderer: ${batch.startsWith('on') ? 'GPU batch, ' + batch : '2D canvas, ' + batch}`);
 console.log(`scene ${scene} · ${diffName}${cfg.armory ? ', full Armory' : ''} · ${cfg.hero}${cfg.mortal ? '' : ' (can\'t die)'} · seed ${seed} · ${setup.view}`);
 console.log(`set at ${clock(setup.time)}: ${setup.monsters} monsters, level ${setup.level}, ${setup.weapons}`);
 console.log(`measured ${res.n} frames, to ${clock(res.time)} (${res.state}), ${res.kills} kills`);
@@ -269,6 +296,11 @@ if (trace) {
   for (const c of [...after].sort((a, b) => b[1] - a[1]).slice(0, 15)) console.log(`  ${JSON.stringify(c.slice(0, 3))}${c[3] !== '{}' ? ' ' + c[3] : ''}`);
   console.log(`GPU flushes over 30 ms (a frame waiting on the GPU): ${trace.flushes.length}`);
   for (const f of trace.flushes.slice(0, 20)) console.log(`  ${JSON.stringify(f)}`);
+}
+if (batchStats) console.log(`GPU batch: ${batchStats.uploads} pictures copied in, ${batchStats.pages} atlas pages, room for ${batchStats.cap} quads${batchStats.unsupported.length ? `; couldn't draw: ${batchStats.unsupported.join(', ')}` : ''}`);
+if (profile) {
+  console.log('heaviest JavaScript by self time (% of samples):');
+  for (const [k, v] of profile) console.log(`  ${String(v).padStart(5)}  ${k}`);
 }
 if (errors.length) console.log(`page errors:\n${errors.slice(0, 8).join('\n')}`);
 if (args.json) {
