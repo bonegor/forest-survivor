@@ -126,7 +126,9 @@ export const WEAPONS = {
     desc: 'Looses arrows straight ahead.',
     // WB-3 (22 November 2026): two arrows from the start and the damage of a signature; it was
     // the weakest signature by far (0.63 / 0.66 / 0.67 of the anchors). Still straight ahead.
-    base: { dmg: 56, cd: 0.7, amount: 2, speed: 1.3, pierce: 6, kb: 0.6 },
+    // Every 0.8 s since the balance round (23 November 2026; 0.7 before): with it the Ranger led
+    // all three bot settings (1.4-1.9 times the roster's median), and it still sits in the band.
+    base: { dmg: 56, cd: 0.8, amount: 2, speed: 1.3, pierce: 6, kb: 0.6 },
     levels: [
       { amount: 1, text: '{+1} arrow.' },
       { dmg: 14, text: 'Damage {+14}.' },
@@ -539,12 +541,16 @@ export const WEAPONS = {
     name: 'Raise Dead',
     icon: 'i_raise',
     kind: 'summon',
-    desc: 'Skeletons claw out of the earth to fight for you.',
+    desc: 'Skeletons claw out of the earth to fight for you, the foes at your feet first.',
     // HB-9 (22 November 2026): skeletons that hold the line early (22 damage at level 1, was 16;
     // two thirds of his Veteran nights ended at the second wave, Miasma clearing the horde alone).
     // Level 8 stays 28: Legion of the Damned must beat it on every stat and sits at the top of its
     // band already. So two damage cards of +3 and a last level of a skeleton alone, not three
-    // cards of a dull +2.
+    // cards of a dull +2. Since the second balance round (23 November 2026) the raised dead take a
+    // foe at his feet first, and a skeleton's swing strikes one more foe for half its blow
+    // (game/minions.js GUARD, SKELETON_CLEAVE): the horde was half the anchors' (band L1 2.08 to
+    // 2.43, L8 1.53 to 1.80, the horde 0.67 / 0.59 to 0.85 / 0.80), and on Elite with the full
+    // Armory piles of Bog Slimes reached him (0.63 of the roster's median over 24 seeds; 0.85).
     base: { dmg: 22, cd: 3.4, amount: 2, dur: 9, speed: 1, kb: 0.6 },
     levels: [
       { amount: 1, text: '{+1} skeleton per call.' },
@@ -561,18 +567,23 @@ export const WEAPONS = {
     name: 'Miasma',
     icon: 'i_miasma',
     kind: 'miasma',
-    desc: 'A poison cloud hangs about you, and seeps from your steps.',
+    desc: 'A poison cloud hangs about you, slowing foes in it, and seeps from your steps.',
     // dmg and tick: the cloud's; the trail's pools do three quarters of it, a little faster.
     // dur: how long the trail lingers; dot: poison a second, for a moment after each touch.
-    base: { dmg: 3, area: 1, tick: 0.55, kb: 0, dur: 2.5, dot: 1 },
+    // The balance round (23 November 2026): a cloud 35% wider and harder poison at every level (it
+    // was dmg 3, area 1, dot 1; level 8 dmg 9, dot 8), as the Necromancer fell to the opening bats
+    // and slimes on Elite at 0.54 of the roster's median, and only more damage moved him. Its second
+    // round: slow, foes in the cloud walk that much slower (effects.js Aura), as piles of Bog Slimes
+    // still reached him on Elite before the poison or his skeletons could kill them (0.63).
+    base: { dmg: 3.5, area: 1.35, tick: 0.55, kb: 0, dur: 2.5, dot: 1.5, slow: 0.3 },
     levels: [
       { area: 0.15, text: 'Cloud {+15%} wider.' },
-      { dmg: 3, text: 'Damage {+3}.' },
+      { dmg: 5, text: 'Damage {+5}.' },
       { dur: 1, text: 'Trail lingers {+1s} longer.' },
       { tick: -0.08, text: 'Poison ticks {faster}.' },
-      { dot: 4, text: 'Poison {+4} damage a second.' },
-      { area: 0.15, dmg: 3, text: 'Cloud {+15%} wider, damage {+3}.' },
-      { dot: 3, tick: -0.07, text: 'Poison {+3} a second, ticks faster.' },
+      { dot: 8, text: 'Poison {+8} damage a second.' },
+      { area: 0.15, dmg: 5, text: 'Cloud {+15%} wider, damage {+5}.' },
+      { dot: 7, tick: -0.07, text: 'Poison {+7} a second, ticks faster.' },
     ],
     evo: { into: 'pestilence', with: 'regen' },
   },
@@ -671,7 +682,9 @@ export const WEAPONS = {
     kind: 'sword',
     evolved: true,
     desc: 'Holy blade. Every swing hurls a wave of light.',
-    base: { dmg: 58, cd: 0.7, amount: 4, area: 1.55, kb: 1.8, wave: 1 },
+    // 52 a blow since the second balance round (23 November 2026; 58): with it the Knight won 19
+    // of 24 Veteran nights with half the Armory, the most of anyone (band 2.63 to 2.45).
+    base: { dmg: 52, cd: 0.7, amount: 4, area: 1.55, kb: 1.8, wave: 1 },
   },
   whirlwind: {
     name: 'Whirlwind',
@@ -806,8 +819,8 @@ export const WEAPONS = {
     icon: 'i_pestilence',
     kind: 'miasma',
     evolved: true,
-    desc: 'A great plague cloud; foes dying in it burst into poison of their own.',
-    base: { dmg: 24, area: 1.6, tick: 0.3, kb: 0, dur: 4, dot: 24, plague: 1 },
+    desc: 'A great plague cloud that slows foes in it; foes dying in it burst into poison of their own.',
+    base: { dmg: 24, area: 1.9, tick: 0.3, kb: 0, dur: 4, dot: 24, plague: 1, slow: 0.35 },
   },
   beacon: {
     name: 'Beacon',
@@ -855,7 +868,9 @@ export const WEAPONS = {
     kind: 'roots',
     evolved: true,
     desc: 'Three great roots burst up under the horde and hold it long.',
-    base: { dmg: 170, cd: 1.1, amount: 3, area: 1.6, hold: 2.2, speed: 1.3, kb: 0 },
+    // 155 a root since the second balance round (23 November 2026; 170, band 2.58 to 2.43): the
+    // Druid who evolved it on Elite with the full Armory won 8 of 14 nights (heroes.js druid).
+    base: { dmg: 155, cd: 1.1, amount: 3, area: 1.6, hold: 2.2, speed: 1.3, kb: 0 },
   },
   bloodstorm: {
     name: 'Bloodstorm',

@@ -5,7 +5,11 @@ import { recordHeroAttack } from '../../game/hero-animation.js';
 import { reachesFeet } from '../../game/hitbox.js';
 import { nearbyWeaponProp } from '../../game/weapon-targets.js';
 
-const REACH = 132, FALLBACK_DISTANCE = 48, EDGE = 3.5, TAIL = 0.11, MAX_HITS = 10, MIN_TRAVEL = 34;
+// EDGE: px either side of the crystal's path that it cuts (at area 1). 3.5 until the third balance
+// round (23 November 2026): a bat or a rat a step off the path got through, and on Elite with the
+// full Armory the Arcanist fell to the opening ring in 20 of 24 nights (0.55 of the roster's
+// median; 0.96 at 6).
+const REACH = 132, FALLBACK_DISTANCE = 48, EDGE = 6, TAIL = 0.11, MAX_HITS = 10, MIN_TRAVEL = 34;
 
 function visible(world, x, y, tx, ty) {
   return !world.solid(tx, ty) && world.lineOfSight(x, y, tx, ty);
@@ -123,6 +127,15 @@ export default {
     w.meridianDirection = -(w.meridianDirection || -1);
     recordHeroAttack(w, ang);
     g.effects.push(new MeridianSweep(w, ang, radius, w.meridianDirection));
+    // Its twin (outside a crypt): a second crystal swings the other way at the nearest foe on his
+    // other side, so a ring closing on him is cut from both sides.
+    if (!w.hand) {
+      const dx = Math.cos(ang), dy = Math.sin(ang);
+      const back = g.nearestEnemy(p.x, p.y, REACH, e =>
+        (e.x - p.x) * dx + (e.y - p.y) * dy < 0 && visible(g.world, p.x, p.y, e.x, e.y));
+      if (back) g.effects.push(new MeridianSweep(w, Math.atan2(back.y - p.y, back.x - p.x),
+        Math.hypot(back.x - p.x, back.y - p.y), -w.meridianDirection));
+    }
     sfx('shard', { pitch: 1.25, pan: Math.cos(ang) * 0.25 });
   },
 };

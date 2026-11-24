@@ -53,7 +53,7 @@ test('Shieldward Blade cuts only its limited front rank and senses incoming bolt
   assert.equal(p.heroAttack.weapon, w);
   assert.equal(w.cd, w.s.cd);
   assert.deepEqual(front.map(e => e.hp < e.maxHp), [true, true, false, false]);
-  assert.equal(rear.hp, rear.maxHp);
+  assert.ok(rear.hp < rear.maxHp, 'the backcut takes the nearest foe behind him');
   assert.equal(flank.hp, flank.maxHp);
   assert.ok(!first.dead && !second.dead, 'both shots are outside the shield when the stroke lands');
   first.update(0.1);

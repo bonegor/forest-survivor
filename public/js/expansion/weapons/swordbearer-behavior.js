@@ -6,7 +6,10 @@ import { reachesBody, reachesFeet } from '../../game/hitbox.js';
 import { recordHeroAttack } from '../../game/hero-animation.js';
 
 const MOMENTUM_DISTANCE = 34, MOMENTUM_TTL = 0.9, ALIGNED = 0.76;
-const REACH = 32, MAX_REACH = 76, MAX_WIDTH = 20, HEIGHT = 8, CUT_TIME = 0.2, MAX_HITS = 8;
+// MAX_WIDTH: the widest a lane gets, half its breadth (20 until the second balance round of 23
+// November 2026, when Roadbreaker's lane, capped there, let the slimelets of the Bog Slimes it
+// cut pile up at his sides).
+const REACH = 40, MAX_REACH = 76, MAX_WIDTH = 26, HEIGHT = 8, CUT_TIME = 0.2, MAX_HITS = 8;
 const STEEL = ['#4c4a65', '#8a8194', '#c3c8df', '#f1f5ff'];
 const GOLD = ['#70402f', '#b96f3a', '#f6ba68', '#fff1c8'];
 

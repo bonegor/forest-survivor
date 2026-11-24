@@ -80,12 +80,14 @@ COPPER_WEAPONS[HIGH_COPPER_ID] = {
 
 COPPER_WEAPONS[WHIP_ID] = {
   name: 'Whip', icon: 'i_merchantwhip', kind: 'merchant_whip', special: true,
-  desc: 'A long lash cracks foes and boxes. It seals one surviving foe for the next private copper disc. Rank 8 + Gauntlets of Might + a chest opens Phoenix Heart.',
+  desc: 'A long lash cracks foes and boxes, and a backlash the nearest foe on your other side. It seals one surviving foe for the next private copper disc. Rank 8 + Gauntlets of Might + a chest opens Phoenix Heart.',
   // WB-11 and HB-6 (22 November 2026): a signature's strength, rank 8 at 56 damage every 0.85 s;
   // it was 1.29 / 0.74 of the anchors and its evolution 0.62. The lash's width: merchant-whip.js.
-  base: { dmg: 18, cd: 1.25, area: 1, kb: 0.7 },
+  // Its backlash (23 November 2026) took level 1 to 2.65 and Lion's Lash to 3.06: 15 and 165 bring
+  // them back under the band's top, level 8 unchanged.
+  base: { dmg: 15, cd: 1.25, area: 1, kb: 0.7 },
   levels: [
-    { dmg: 10, text: 'Damage {+10}.' },
+    { dmg: 13, text: 'Damage {+13}.' },
     { cd: -0.2, text: 'Cracks {faster}.' },
     { area: 0.2, text: 'Reach {+20%}.' },
     { dmg: 12, text: 'Damage {+12}.' },
@@ -98,5 +100,5 @@ COPPER_WEAPONS[WHIP_ID] = {
 COPPER_WEAPONS[WHIP_EVOLUTION] = {
   name: "Lion's Lash", icon: 'i_lionslash', kind: 'merchant_whip', special: true, evolved: true,
   desc: 'A longer, copper-studded lash tears through foes and seals one survivor for a copper disc. Phoenix Heart can now be offered.',
-  base: { dmg: 175, cd: 0.7, area: 1.6, kb: 1.2 },
+  base: { dmg: 165, cd: 0.7, area: 1.6, kb: 1.2 },
 };

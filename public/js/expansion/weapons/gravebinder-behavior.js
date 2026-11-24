@@ -5,6 +5,9 @@ import { recordHeroAttack } from '../../game/hero-animation.js';
 import { nearbyWeaponProp } from '../../game/weapon-targets.js';
 
 const REACH = 152, SIPHON_RADIUS = 29, MAX_SIPHONS = 6, MAX_TITHE = 0.5, FLIGHT = 0.18;
+// A lesser foe this close is the crow's before any strong one farther off: the pack at her side
+// first, else she falls to rats while her crows chase a champion.
+const CLOSE = 36;
 const DARK = '#42284f', VIOLET = '#b55088', LILAC = '#e8b4d6';
 const strong = foe => foe.boss || foe.lord || foe.elite;
 const visible = (world, x, y, target) => !world.solid(target.x, target.y) && world.lineOfSight(x, y, target.x, target.y);
@@ -14,7 +17,8 @@ const available = foe => strikable(foe) && !foe.prop;
 function targetFor(w) {
   const { g } = w, { player: p, world } = g;
   const open = foe => visible(world, p.x, p.y, foe);
-  return g.nearestEnemy(p.x, p.y, REACH, foe => strong(foe) && open(foe)) ||
+  return g.nearestEnemy(p.x, p.y, CLOSE, open) ||
+    g.nearestEnemy(p.x, p.y, REACH, foe => strong(foe) && open(foe)) ||
     g.nearestEnemy(p.x, p.y, REACH, open) || nearbyWeaponProp(w);
 }
 
@@ -86,6 +90,14 @@ function levy(w, target) {
   return fed;
 }
 
+// One crow at target: the siphon round it at once, the crow's strike when it lands.
+function send(w, target) {
+  const fed = target.prop ? 0 : levy(w, target);
+  const flight = new CarrionFlight(w, target, w.s.dmg * (1 + Math.min(MAX_TITHE, w.s.tithe * fed)), fed);
+  w.g.effects.push(flight);
+  return flight;
+}
+
 export default {
   reach: REACH,
   previewTarget: targetFor,
@@ -96,10 +108,15 @@ export default {
     if (!strikable(target) || !visible(world, p.x, p.y, target)) return false;
     const angle = Math.atan2(target.y - p.y, target.x - p.x);
     recordHeroAttack(w, angle);
-    const fed = target.prop ? 0 : levy(w, target);
-    const damage = s.dmg * (1 + Math.min(MAX_TITHE, s.tithe * fed));
-    w.fx = new CarrionFlight(w, target, damage, fed);
-    g.effects.push(w.fx);
+    w.fx = send(w, target);
+    // A second crow (outside a crypt) at the nearest lesser foe on her other side, siphoning the
+    // pack there, so a ring closing on her is thinned from both sides.
+    if (!w.hand) {
+      const dx = Math.cos(angle), dy = Math.sin(angle);
+      const back = g.nearestEnemy(p.x, p.y, REACH, foe => available(foe) && !strong(foe) &&
+        (foe.x - p.x) * dx + (foe.y - p.y) * dy < 0 && visible(world, p.x, p.y, foe));
+      if (back) send(w, back);
+    }
     sfx('bones', { pitch: 1.35, pan: Math.cos(angle) * 0.24 });
   },
 };

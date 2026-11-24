@@ -104,9 +104,10 @@ test('a Gravebinder siphon, a Ratchet bolt and a carried splinter go on through 
 
 // Where each blade's blow lands outside a crypt: the side the hero faces first, else behind him.
 const BLADES = ['footman', 'praetorian', 'swordbearer', 'wraith', 'seraph', 'templar'];
-// The Linebreaker and the Marchsteel Greatsword also cut the nearest foe on his other side, but
-// never by hand in a crypt, where a blow goes the one way it is struck.
-const BACK_CUTS = ['footman', 'swordbearer'];
+// The Linebreaker, the Marchsteel Greatsword, and since 23 November 2026 the Aftercut and the
+// Shieldward Blade also cut the nearest foe on the other side, but never by hand in a crypt, where
+// a blow goes the one way it is struck.
+const BACK_CUTS = ['footman', 'swordbearer', 'wraith', 'praetorian'];
 
 for (const hero of BLADES) {
   test(`${hero}: with no foe before him the blade cuts the one behind, and he does not turn`, () => {

@@ -49,8 +49,9 @@ test('Meridian Pendulum records the release, damages a lord once, and reverses o
   assert.equal(p.heroAttack.weapon, w);
   assert.equal(p.heroAttack.at, g.clock);
   assert.equal(w.cd, w.s.cd);
-  const first = g.effects.at(-1);
+  const [first, twin] = g.effects.slice(-2);
   assert.ok(first.arc > 0);
+  assert.ok(twin.arc < 0, 'its twin swings the other way, at the foe on his other side');
   first.update(0.05);
   assert.equal(lord.hp, lord.maxHp, 'the weight travels across the arc');
   first.update(0.14);
@@ -62,8 +63,10 @@ test('Meridian Pendulum records the release, damages a lord once, and reverses o
   assert.equal(lord.hp, hp);
   assert.equal(w.dmgDealt, dealt);
   assert.equal(g.stats.damage, dealt);
+  twin.update(0.19);
+  assert.ok(behind.hp < behind.maxHp, 'the twin cuts the foe behind him');
   w.update(w.s.cd);
-  assert.ok(g.effects.at(-1).arc < 0, 'the following cast reverses the sweep');
+  assert.ok(g.effects.at(-2).arc < 0, 'the following cast reverses the sweep');
 }));
 
 test('the arc pays one charge per body and its evolution widens and hastens the sweep', () => combat((g, p, w) => {

@@ -109,6 +109,14 @@ export default {
     const ang = target && !target.dead ? Math.atan2(target.y - p.y, target.x - p.x) : (p.strikeAng ?? p.aim);
     recordHeroAttack(w, ang);
     g.effects.push(new RatchetBolt(w, ang));
+    // A second bolt (outside a crypt) at the nearest foe on his other side, so a crowd that
+    // surrounds him is pierced from both sides.
+    if (!w.hand) {
+      const dx = Math.cos(ang), dy = Math.sin(ang);
+      const back = g.nearestEnemy(p.x, p.y, REACH, e => (e.x - p.x) * dx + (e.y - p.y) * dy < 0 &&
+        !g.world.solid(e.x, e.y) && g.world.lineOfSight(p.x, p.y, e.x, e.y));
+      if (back) g.effects.push(new RatchetBolt(w, Math.atan2(back.y - p.y, back.x - p.x)));
+    }
     sfx('arrow', { pitch: 0.68, pan: Math.cos(ang) * 0.3 });
   },
 };

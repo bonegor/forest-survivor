@@ -47,10 +47,11 @@ export function privateCopperDamage(disc, foe) {
 }
 
 export class MerchantLash {
-  constructor(w, angle) {
+  constructor(w, angle, seals = true) {
     this.w = w;
     this.t = 0;
     this.hit = new Set();
+    this.sealed = !seals; // a backlash leaves the seal to the forward lash
     const p = w.g.player, reach = whipReach(w), dx = Math.cos(angle), dy = Math.sin(angle);
     this.dx = dx; this.dy = dy;
     // Keep the landed blow in world space; walking cannot drag it into new foes.
@@ -125,6 +126,14 @@ export const MERCHANT_WHIP = {
     const angle = w.hand ? p.strikeAng : Math.atan2(target.y - p.y, target.x - p.x);
     recordHeroAttack(w, angle);
     g.effects.push(new MerchantLash(w, angle));
+    // The backlash (outside a crypt): the nearest foe on his other side is cracked as well, so the
+    // first wave cannot close in on his flank while the lash is out front. He does not turn.
+    if (!w.hand) {
+      const dx = Math.cos(angle), dy = Math.sin(angle);
+      const back = g.nearestEnemy(p.x, p.y, whipReach(w), e => (e.x - p.x) * dx + (e.y - p.y) * dy < 0 &&
+        g.inView(e) && g.world.lineOfSight(p.x, p.y, e.x, e.y));
+      if (back) g.effects.push(new MerchantLash(w, Math.atan2(back.y - p.y, back.x - p.x), false));
+    }
     sfx('slash', { pitch: w.evolved ? 1.3 : 1.55 });
   },
 };

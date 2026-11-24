@@ -142,13 +142,27 @@ export default {
     recordHeroAttack(w, angle);
     sfx('slash', { pitch: charged ? 1.12 : 0.88, pan: dx * 0.22 });
     g.effects.push(new ShieldwardStroke(w, angle, guard, charged));
-    const damage = s.dmg * (charged ? 1 + s.reprisal : 1);
-    let left = Math.min(MAX_CUTS, s.amount + 1);
-    for (const { e } of targets(w, angle, true)) {
-      if (!e.prop && !left) continue;
-      const kb = e.boss || e.elite || e.lord ? 0 : s.kb;
-      g.hitEnemy(e, damage, { w, kb, kx: dx, ky: dy });
-      if (!e.prop && !e.dead) left--; // a foe the cut kills does not use up the budget
-    }
+    lane(w, angle, s.dmg * (charged ? 1 + s.reprisal : 1));
+    if (w.hand) return;
+    // The backcut (outside a crypt): the nearest foe on his other side takes a plain cut down its
+    // own lane, so the ring behind him is cut too. He does not turn (rule 4).
+    const back = g.nearestEnemy(p.x, p.y, cutReach(w) + 6, e =>
+      (e.x - p.x) * dx + (e.y - p.y) * dy < 0 && g.world.lineOfSight(p.x, p.y, e.x, e.y));
+    if (!back) return;
+    const backAngle = Math.atan2(back.y - p.y, back.x - p.x);
+    g.effects.push(new ShieldwardStroke(w, backAngle, null, false));
+    lane(w, backAngle, s.dmg);
   },
 };
+
+// Every foe in the lane along angle, nearest first, up to the budget of those it leaves standing.
+function lane(w, angle, damage) {
+  const { g, s } = w, dx = Math.cos(angle), dy = Math.sin(angle);
+  let left = Math.min(MAX_CUTS, s.amount + 1);
+  for (const { e } of targets(w, angle, true)) {
+    if (!e.prop && !left) continue;
+    const kb = e.boss || e.elite || e.lord ? 0 : s.kb;
+    g.hitEnemy(e, damage, { w, kb, kx: dx, ky: dy });
+    if (!e.prop && !e.dead) left--; // a foe the cut kills does not use up the budget
+  }
+}

@@ -73,8 +73,9 @@ test('a cast damages a solitary lord once and respects separate capped crowd bud
   assert.equal(lord.stunT, 0);
   assert.equal(lord.slowT, 0);
 
+  // Past the backcut's reach (the crowd round the shade is 56 px behind her), within the shade's.
   const oldCrowd = [-8, -4, 4, 8].map(y => foe(g, 24, y));
-  p.x += 57;
+  p.x += 80;
   const newCrowd = [-9, -5, 0, 5, 9].map(y => foe(g, 20, y));
   refresh(g);
   w.update(w.s.cd);
@@ -120,10 +121,14 @@ test('Echo of the Veil cuts one foe between casts along an unbroken thread', () 
     w.update(0);
     p.x += 82;
     p.face = 1;
-    const between = foe(g,-41), beside = foe(g,-42,20), end = foe(g,16);
+    // The backcut goes to the nearest foe behind her (the decoy below her); the foe on the thread
+    // stands near the shade's end, past the backcut's reach (its sweep, 0.91 pi since the third
+    // balance round, takes in the thread's middle).
+    const between = foe(g,-74), beside = foe(g,-42,20), end = foe(g,16), decoy = foe(g,-2,-30);
     refresh(g);
     w.update(w.s.cd + .01);
     assert.ok(end.hp < end.maxHp);
+    assert.ok(decoy.hp < decoy.maxHp);
     assert.equal(between.hp < between.maxHp,!blocked);
     assert.equal(beside.hp,beside.maxHp);
   });

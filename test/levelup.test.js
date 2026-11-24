@@ -398,7 +398,7 @@ test('after two level-up screens without his signature the next offers it, and a
 test('an upgrade card says its change in numbers, as this hero has it', () => {
   screen((g, gs, p) => {
     assert.equal(cardChange(g, levelCard('sword', 3)), 'Damage 42 → {44} (+5%)');
-    assert.equal(cardChange(g, relicCard('regen')), 'Health a second 0.3 → {0.9}', "the Knight's regeneration twice");
+    assert.equal(cardChange(g, relicCard('regen')), 'Health a second 0.3 → {0.8}', "the Knight's regeneration half again (0.75)");
     assert.equal(cardChange(g, relicCard('phoenix')), null, 'nothing to measure');
     assert.equal(cardChange(g, { type: 'weapon', id: 'axe', level: 1, isNew: true }), null, 'a NEW weapon');
     assert.equal(cardChange(g, g.filler('bless')), null, 'a filler');
@@ -410,7 +410,7 @@ test('an upgrade card says its change in numbers, as this hero has it', () => {
 // multiplies what the card gives.
 test("a card the hero's perk makes count for more says so, in his colour", () => {
   screen((g) => {
-    assert.deepEqual(cardSynergy(g, relicCard('regen')), { text: 'Synergy: Bulwark', color: g.player.hero.color }, "the Knight's regeneration doubled");
+    assert.deepEqual(cardSynergy(g, relicCard('regen')), { text: 'Synergy: Bulwark', color: g.player.hero.color }, "the Knight's regeneration half again");
     assert.equal(cardSynergy(g, relicCard('might')), null);
     assert.equal(cardSynergy(g, relicCard('fang')), null, 'no heal of his own multiplied');
     assert.equal(cardSynergy(g, g.filler('heal')), null);

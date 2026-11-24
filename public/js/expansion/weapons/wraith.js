@@ -4,10 +4,10 @@ export default {
   id,
   weapon: {
     name: 'Aftercut Blade', icon: 'i_wraith_aftercut', kind: id, directional: true,
-    desc: 'Cut the nearest foe, ahead first, and leave a shade behind. Your next cut also strikes from the shade’s position. Each foe takes only one hit per cast; foes it kills do not count against its limit.',
-    base: { dmg: 32, cd: 0.62, area: 1, amount: 1, dur: 1.6, kb: 0.9, echo: 0.56, arc: 1.82 },
+    desc: 'Cut the nearest foe, ahead first, and the nearest on your other side, and leave a shade behind. Your next cut also strikes from the shade’s position. Each foe takes only one hit per cast; foes it kills do not count against its limit.',
+    base: { dmg: 27, cd: 0.62, area: 1, amount: 1, dur: 1.6, kb: 0.9, echo: 0.56, arc: 2.3 },
     levels: [
-      { dmg: 13, text: 'Damage {+13}.' },
+      { dmg: 14, text: 'Damage {+14}.' },
       { area: 0.14, text: 'Cut reach {+14%}.' },
       { amount: 1, arc: 0.19, text: 'Both cuts sweep {wider} and can hit {1} more foe.' },
       { cd: -0.1, text: 'Cut {faster}.' },
@@ -20,6 +20,6 @@ export default {
   evolution: {
     name: 'Echo of the Veil', icon: 'i_wraith_echo_of_the_veil', kind: id, directional: true, evolved: true,
     desc: 'Move away from your shade to stretch a spectral thread. Your next cut also strikes one foe between you and the shade.',
-    base: { dmg: 162, cd: 0.42, area: 1.52, amount: 5, dur: 2.1, kb: 1.05, echo: 0.75, arc: 2.36 },
+    base: { dmg: 150, cd: 0.42, area: 1.52, amount: 5, dur: 2.1, kb: 1.05, echo: 0.75, arc: 2.85 },
   },
 };

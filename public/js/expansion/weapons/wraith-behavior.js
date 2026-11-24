@@ -6,8 +6,10 @@ import { SPR } from '../../engine/sprites.js';
 import { hexPack, tint } from '../../engine/pixels.js';
 import { reachesFeet } from '../../game/hitbox.js';
 
-// The cut's sweep is the weapon's arc (radians: 0.58 pi at level 1, wider with its levels).
-const REACH = 32, MAX_ECHO_GAP = 104;
+// The cut's sweep is the weapon's arc (radians: 0.73 pi at level 1, wider with its levels; 0.58 pi
+// until the third balance round, 23 November 2026, when the ring of bats and rats closed between
+// her cut and her backcut on Elite with the full Armory).
+const REACH = 40, MAX_ECHO_GAP = 104;
 const CUT_DURATION = 0.18, CUT_FRAMES = 6;
 const BLADE = ['#342046', '#704c92', '#a67cc6', '#e6d3f4', '#fff3ff'];
 const SHADE = ['#262240', '#4c3a73', '#7255a2', '#af8dcc', '#d9c3ed'];
@@ -121,7 +123,7 @@ function cut(w, { x, y, ang }, hit, echo, threadEnd) {
 }
 
 export default {
-  reach: 38,
+  reach: 46,
   previewTarget: targetAhead,
   fire(w) {
     const { g } = w, p = g.player;
@@ -132,6 +134,14 @@ export default {
     p.swing(ang);
     recordHeroAttack(w, ang);
     cut(w, anchor, hit, false);
+    // The backcut (outside a crypt): the nearest foe on her other side is cut as well, leaving no
+    // shade, so a ring closing on her is cut from both sides. She does not turn (rule 4).
+    if (!w.hand) {
+      const dx = Math.cos(ang), dy = Math.sin(ang);
+      const back = g.nearestEnemy(p.x, p.y, REACH * w.s.area + 6, e =>
+        (e.x - p.x) * dx + (e.y - p.y) * dy < 0 && openLine(g.world, p.x, p.y, e.x, e.y));
+      if (back) cut(w, { x: p.x, y: p.y, ang: Math.atan2(back.y - p.y, back.x - p.x) }, hit, false);
+    }
     if (prior) {
       const gap = Math.hypot(anchor.x - prior.x, anchor.y - prior.y);
       if (!prior.dead && prior.world === g.world && g.effects.includes(prior) && gap <= MAX_ECHO_GAP) {
