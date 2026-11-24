@@ -6,6 +6,12 @@ import { nearbyWeaponProp } from '../../game/weapon-targets.js';
 
 const REACH = 118, RADIUS = 24, INWARD_SPEED = 105;
 const MAX_SPOKES = 8, MAX_HITS = 12, MAX_CASTS = 6, FADE = 0.13;
+// Every TWIN.every-th cast (the first included) thorns close as well round the nearest foe on her
+// other side within TWIN.reach px: the third balance round (23 November 2026). With one
+// convergence a cast she fell to the opening ring of rats and bats on Elite with the full Armory
+// in 20 of 24 nights (0.59 of the roster's median); with a twin on every cast she led that setting
+// (2.08), every second cast at any range 1.67, every third 0.74, every second within 60 px 0.94.
+export const TWIN = { every: 2, reach: 60 };
 
 function visible(world, x, y, tx, ty) {
   return !world.solid(tx, ty) && world.lineOfSight(x, y, tx, ty);
@@ -126,5 +132,17 @@ export default {
     w.convergences = active;
     w.fx = cast;
     g.effects.push(cast);
+    // Its twin (outside a crypt, TWIN): thorns close as well round the nearest foe close on her other
+    // side, so a ring closing on her is thinned from both sides.
+    w.twinCount = ((w.twinCount || 0) + 1) % TWIN.every;
+    if (aimed && !w.hand && w.twinCount === 1 && active.length < MAX_CASTS) {
+      const back = g.nearestEnemy(p.x, p.y, TWIN.reach, e =>
+        (e.x - p.x) * dx + (e.y - p.y) * dy < 0 && visible(world, p.x, p.y, e.x, e.y));
+      if (back) {
+        const twin = new Convergence(w, back.x, back.y, Math.atan2(back.y - p.y, back.x - p.x));
+        active.push(twin);
+        g.effects.push(twin);
+      }
+    }
   },
 };
