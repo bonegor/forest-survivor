@@ -260,9 +260,8 @@ test('a save from before keeps everything: its records open what they imply, six
   assert.equal(P.openFor(p, 'mage').ult, false);
   const shut = P.progressList(p).filter((l) => !l.open && !LOCKS.find((x) => x.id === l.id)?.deep).map((l) => l.id);
   // The night won is 15:00 and opens the run-long ones; level 35 is short of the Fang's 38 and the
-  // Crown's 45, and its 6,000 slain (counted as Veteran's) of Thornmail's 8,000 (27 October 2026) and
-  // of the five relics further up the kill ladder (22 November 2026).
-  assert.deepEqual(shut, ['thorns', 'duration', 'luck', 'growth', 'phoenix', 'chain', 'thornmail', 'torc', 'rime', 'fang', 'ember', 'aura', 'bulwarkseal', ...P.HERO_ORDER.slice(2)], 'the Phoenix Heart for sale; 6,000 slain is short of Thornmail');
+  // Crown's 45, and its 6,000 slain (counted as Veteran's) of Thornmail's 8,000 (27 October 2026).
+  assert.deepEqual(shut, ['thorns', 'growth', 'phoenix', 'chain', 'thornmail', 'fang', 'ember', 'aura', ...P.HERO_ORDER.slice(2)], 'the Phoenix Heart for sale; 6,000 slain is short of Thornmail');
   // Read again, as the cookie gives it back: nothing more given.
   const again = P.sanitizeProfile(JSON.parse(JSON.stringify(P.packProfile(p))));
   assert.deepEqual(again, p);
@@ -303,35 +302,12 @@ test('progressList measures how far each lock is', () => {
   assert.equal(at('aura').progress, 0, 'no fall yet');
   assert.equal(at('lightning').progress, 0.25);
   assert.equal(at('wisps').progress, 1 / 3);
-  assert.equal(at('luck').progress, 250 / 40000, 'the kills, counted as on Veteran');
+  assert.equal(at('luck').progress, 0.2);
   assert.equal(at('phoenix').progress, 0);
   assert.deepEqual(Object.keys(at('frost')).sort(), ['id', 'need', 'open', 'progress', 'type']);
   // The gold picked up in a run, for Starfall, once a night is won (the second circle).
   const won = P.applyRun(p, { ...RUN, victory: true, time: 900, realTime: 900, gold: 300 }).profile;
   assert.equal(P.progressList(won).find((l) => l.id === 'starfall').progress, 300 / 1500);
-});
-
-// The kill ladder goes on past 25,000 with five relics (22 November 2026), so a lock opens every few
-// runs between the first ten and the first win, every run feeding the count, won or lost; before, they
-// were deeds past the first boss (7:00, 8:00, 500 and 800 gold, two bosses) that opened all together.
-test('five relics carry the kill ladder on, told mid-run like the rest', () => {
-  const FIVE = ['luck', 'duration', 'torc', 'rime', 'bulwarkseal'];
-  const five = FIVE.map((id) => LOCKS.find((l) => l.type === 'relic' && l.id === id));
-  assert.ok(five.every((l) => l.need === 'kills' && !l.deep));
-  assert.deepEqual(five.map((l) => l.at), [40000, 60000, 85000, 115000, 150000], 'each further than the one before');
-  assert.ok(five[0].at > Math.max(...LOCKS.filter((l) => l.need === 'kills' && !l.deep && !FIVE.includes(l.id)).map((l) => l.at)), 'after the first ladder');
-  const p = { ...P.defaultProfile(), effort: 39999 };
-  assert.ok(!P.openFor(p, 'knight').relics.includes('luck'), '39,999 is not enough');
-  const r = P.applyRun(p, { ...RUN, time: 50, realTime: 50, kills: 10 });
-  assert.deepEqual(r.reward.unlocked, [{ type: 'relic', id: 'luck', need: 'Slay 40,000 monsters, counted as on Veteran' }]);
-  assert.ok(P.openFor(r.profile, 'knight').relics.includes('luck'));
-  // A run is told them, to banner each the moment its kills reach it.
-  const told = P.runLocks(P.defaultProfile(), 'knight').filter((l) => l.type === 'relic' && FIVE.includes(l.id));
-  assert.deepEqual(told.map((l) => l.id).sort(), [...FIVE].sort());
-  assert.ok(told.every((l) => l.need === 'kills' && l.from === 0));
-  // A save that opened one before keeps it (its bit), however short of the kills it is.
-  const bit = 2 ** LOCKS.indexOf(five[4]);
-  assert.ok(P.openFor(P.sanitizeProfile({ ul: bit }), 'knight').relics.includes('bulwarkseal'));
 });
 
 test('a weapon left at home is never offered, and comes along again when asked', () => {

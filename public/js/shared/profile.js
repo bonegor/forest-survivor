@@ -64,8 +64,7 @@ export const HERO_ORDER = [...RECRUIT_ORDER, 'eanasir'];
 export const LADDER = HERO_ORDER.slice(0, 5);
 export const BASE_HEROES = ['knight'];
 export const HERO_UNLOCK_TIME = 5 * 60;
-// The Ranger comes at 3:00, before the first boss (4:30): the first recruit is the first hour's reward (22 November 2026).
-const recruitmentTime = new Map([['archer', 3 * 60], ...RECRUITS.map(h => [h.id, h.minutes * 60])]);
+const recruitmentTime = new Map(RECRUITS.map(h => [h.id, h.minutes * 60]));
 export const heroUnlockTime = (id) => recruitmentTime.get(id) ?? HERO_UNLOCK_TIME;
 // The Survival maps by id, in the order the save keeps their bits (mo, mw), and in the order they
 // open in: the first open from the start, each after it once a night is won on the one before it.

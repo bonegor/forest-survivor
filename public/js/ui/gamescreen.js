@@ -2024,8 +2024,10 @@ export const TALLY = { rows: 0.6, row: 0.16, weapon: 0.08, gap: 0.3, goldMin: 1.
 // The payout's show (CB-11 of the 22 November 2026 review), all within the tally's own time: a won
 // night's title slams in (slam s) with a fanfare, coins fall while its gold counts (one every
 // `every` s, at the fixed places RAIN_X) and the hero stands beside the panel; on any run the
-// total pops as it lands (pop s) and throws a ring of `coins` coins (ring s).
-export const PAYOUT = { slam: 0.25, pop: 0.12, ring: 0.5, coins: 12, every: 0.09 };
+// total pops as it lands (pop s) and throws a ring of `coins` coins (ring s). A new hero's card or
+// the spoils cover the panel only `reveal` s after the gold lands, or at the next press once the
+// ring is out: they had come as the ring ended, and the total was never read.
+export const PAYOUT = { slam: 0.25, pop: 0.12, ring: 0.5, coins: 12, every: 0.09, reveal: 1.6 };
 const RAIN_X = [0.03, 0.97, 0.09, 0.91, 0.14, 0.86, 0.06, 0.94, 0.3, 0.7, 0.11, 0.89, 0.5, 0.02];
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 
@@ -2304,6 +2306,7 @@ class ResultsOverlay {
     this.landed = false;
     this.landedAt = null;
     this.unlockReveal = undefined; // an unsaved run showed no cards: a save that goes through shows them
+    this.hurried = false; // a press since the gold landed: the cards and the spoils come once the ring is out
     this.shown = 0;
     this.goldAt = null;
     this.plan = null;
@@ -2354,8 +2357,8 @@ class ResultsOverlay {
   land() {
     if (this.landed) return;
     this.landed = true;
-    // A new hero, land or trial: its card (UnlockReveal) rings the unlock's bell, half a second on,
-    // not the notes or the chips as they show now.
+    // A new hero, land or trial: its card (UnlockReveal) rings the unlock's bell as it comes
+    // (PAYOUT.reveal), not the notes or the chips as they show now.
     if (unlockCards(this.reward?.unlocks).length && !this.reward.ranked?.personalBest) this.announced = true;
     if (this.reward && this.reward.total > 0) {
       sfx('thunk');
@@ -2448,9 +2451,9 @@ class ResultsOverlay {
       return null;
     }
     // A new hero, land or trial gets a card of its own (ui/recruit.js) once the gold has landed and
-    // its ring of coins is out, before the spoils (which wait for the ring too); its note line stays
-    // among the others; the card rings its own bell (land).
-    const settled = this.landed && (this.landedAt == null || this.t - this.landedAt >= PAYOUT.ring);
+    // stood PAYOUT.reveal s (once its ring of coins is out, after a press), before the spoils (which
+    // wait as long); its note line stays among the others; the card rings its own bell (land).
+    const settled = this.landed && (this.landedAt == null || this.t - this.landedAt >= (this.hurried ? PAYOUT.ring : PAYOUT.reveal));
     if (settled && this.unlockReveal === undefined) {
       const cards = this.reward?.unsaved ? [] : unlockCards(this.reward?.unlocks);
       this.unlockReveal = cards.length ? new UnlockReveal(app, cards) : null;
@@ -2483,7 +2486,7 @@ class ResultsOverlay {
       this.skip();
       input.mouse.clicked = false;
       ui.lock(Math.max(ui.lockT, 0.25)); // never cutting short the second the results open with
-    }
+    } else if (this.landed && ui.lockT <= 0 && (input.anyKey || input.mouse.clicked)) this.hurried = true;
     this.backdrop(ctx, W, H);
     if (res.victory) this.rain(ctx, W, H);
     // A Survival win on a map spent in the sun (its look's sun, 28 October 2026) saw no dawn: a victory, as the Dungeon's.
@@ -2741,14 +2744,16 @@ class ResultsOverlay {
     if (unsaved && this.reward.down && button(ctx, ui, 'resubmit', Math.round(W / 2 - 50), gy + 10, 100, 13, 'SAVE AGAIN')) this.submit();
     const by = Math.min(H - 20, y + ph + 6);
     const beforeSpoils = this.landed && !this.reveal && !!this.gs.runId && app.store.pendingReveal?.id === this.gs.runId;
+    // A new hero's card still to come (settled, above): a press brings it on, never leaves it unseen.
+    const beforeCards = this.landed && this.unlockReveal === undefined && !unsaved && unlockCards(this.reward?.unlocks).length > 0;
     // Return to this hero or spend the spoils. Before the tally lands, a press only reveals it.
     if (button(ctx, ui, 'camp', Math.round(W / 2 - 106), by, 100, 14, 'RETURN TO CAMP', { color: this.landed ? '#fee761' : '#8b9bb4', disabled: beforeSpoils })) {
-      if (this.landed) {
+      if (this.landed && !beforeCards) {
         app.choice.hero = res.hero;
         app.go('hero', { again: true });
-      } else this.skip();
+      } else if (!this.landed) this.skip();
     }
-    if (button(ctx, ui, 'upgrades', Math.round(W / 2 + 6), by, 100, 14, 'UPGRADES', { disabled: !this.landed || !this.reward || unsaved || beforeSpoils })) {
+    if (button(ctx, ui, 'upgrades', Math.round(W / 2 + 6), by, 100, 14, 'UPGRADES', { disabled: !this.landed || !this.reward || unsaved || beforeSpoils }) && !beforeCards) {
       // Onto the rank named above, bought or not yet; its BACK returns to this hero, PLAY in focus.
       app.choice.hero = res.hero;app.go('armory', { back: 'hero', focus: armoryRank?.id });
     }

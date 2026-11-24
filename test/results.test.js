@@ -277,7 +277,7 @@ test('a run that opens a hero and a land shows a card for each before RETURN TO 
   const o = gs.overlay;
   o.reward = { ...o.reward, unlocks: ['hero:archer', 'map:frozen', 'dungeon:archer'] };
   o.skip();
-  for (let f = 0; f < 90; f++) frame(gs); // the ring of coins out (PAYOUT.ring), then the card's lock (RECRUIT.lock)
+  for (let f = 0; f < 160; f++) frame(gs); // the total stood (PAYOUT.reveal), then the card's lock (RECRUIT.lock)
   const ids = () => gs.app.ui.items.map((i) => i.id);
   assert.ok(ids().includes('unlock_next') && !ids().includes('camp'), 'the card, not the results');
   assert.equal(o.unlockReveal.cards.length, 2);
@@ -293,7 +293,7 @@ test('a run that opens a hero and a land shows a card for each before RETURN TO 
   const gp = await playToResults(plain);
   gp.overlay.reward = { ...gp.overlay.reward, unlocks: ['dungeon:knight'] };
   gp.overlay.skip();
-  for (let f = 0; f < 60; f++) frame(gp);
+  for (let f = 0; f < 110; f++) frame(gp); // past PAYOUT.reveal
   assert.equal(gp.overlay.unlockReveal, null);
   assert.ok(gp.app.ui.items.some((i) => i.id === 'camp'));
   gp.leave();
@@ -311,7 +311,7 @@ test('a run with a new hero and crypt spoils: the ring of coins, then the card, 
   frame(gs);
   assert.ok(o.landedAt != null && !o.reveal && o.unlockReveal === undefined, 'the ring first: neither yet');
   assert.equal(o.announced, true, "the notes' and chips' unlock bell held: the card rings its own");
-  for (let f = 0; f < 90; f++) frame(gs); // the ring (PAYOUT.ring), then past the card's lock (RECRUIT.lock)
+  for (let f = 0; f < 160; f++) frame(gs); // the total stood (PAYOUT.reveal), then past the card's lock (RECRUIT.lock)
   assert.ok(o.unlockReveal && !o.unlockReveal.done, 'the card');
   assert.equal(o.reveal, undefined, 'the spoils wait for it');
   click(gs, 'unlock_next');
@@ -320,11 +320,40 @@ test('a run with a new hero and crypt spoils: the ring of coins, then the card, 
   gs.leave();
 });
 
+// The landed total, its stamps and its ring of coins stand PAYOUT.reveal s before a card covers
+// them (they had stood only the ring's half second, and a first win's total went unread); a press
+// once the ring is out brings the card on at once, and RETURN TO CAMP in the wait never leaves it unseen.
+test('the landed gold stands a moment before a new hero\'s card covers it; a press brings the card on', async () => {
+  const app = makeApp({ hero: 'knight', mode: 's15', diff: 'medium' });
+  const gs = await playToResults(app);
+  const o = gs.overlay;
+  o.reward = { ...o.reward, unlocks: ['hero:archer'] };
+  o.skip();
+  for (let f = 0; f < 80; f++) frame(gs); // the ring long out, the results' own lock too
+  assert.ok(o.t - o.landedAt > PAYOUT.ring && o.t - o.landedAt < PAYOUT.reveal);
+  assert.equal(o.unlockReveal, undefined, 'the total still up');
+  click(gs, 'camp');
+  assert.notEqual(app.went, 'hero', 'RETURN TO CAMP does not leave the card unseen');
+  frame(gs);
+  assert.ok(o.unlockReveal && !o.unlockReveal.done, 'the press brought the card on');
+  gs.leave();
+  // Left alone, the card comes at PAYOUT.reveal.
+  const still = makeApp({ hero: 'knight', mode: 's15', diff: 'medium' });
+  const gt = await playToResults(still);
+  gt.overlay.reward = { ...gt.overlay.reward, unlocks: ['hero:archer'] };
+  gt.overlay.skip();
+  for (let f = 0; f < 90; f++) frame(gt);
+  assert.equal(gt.overlay.unlockReveal, undefined);
+  for (let f = 0; f < 15; f++) frame(gt);
+  assert.ok(gt.overlay.unlockReveal, 'then the card, unasked');
+  gt.leave();
+});
+
 // CB-11: the gold's landing is a moment (the total pops, a ring of coins); a won night's title
 // slams in, coins fall while it counts and the hero stands beside the panel. All drawn within the
 // tally's own time; a run the store refused lands with none of it.
 test('the gold lands with a pop and a ring of coins; a win celebrates through its count; a refused run gets none', async () => {
-  assert.deepEqual(PAYOUT, { slam: 0.25, pop: 0.12, ring: 0.5, coins: 12, every: 0.09 });
+  assert.deepEqual(PAYOUT, { slam: 0.25, pop: 0.12, ring: 0.5, coins: 12, every: 0.09, reveal: 1.6 });
   const fall = makeApp({ hero: 'knight', mode: 's15', diff: 'medium' });
   let gs = await playToResults(fall);
   gs.overlay.skip();

@@ -127,11 +127,11 @@ test('applyRun pays gold, records wins and clamps impossible reports', () => {
   assert.equal(r.reward.collected, 600); // 400 * 1.5 on hard
   assert.equal(r.reward.bonus, 500); // 200 * 2.5
   assert.equal(r.reward.wage, 675); // 900 s * 0.5 * 1.5 (shared/progress.js wage)
-  // The unlock bounty (PROGRESS.bounty): fourteen weapons and relics at 25, the Knight's ultimate at
+  // The unlock bounty (PROGRESS.bounty): sixteen weapons and relics at 25, the Knight's ultimate at
   // 50 and the Ranger at 150, never times the rate.
-  assert.equal(P.bountyOf(r.reward), 550);
-  assert.equal(r.reward.total, 1775 + 550);
-  assert.equal(r.profile.gold, 1775 + 550);
+  assert.equal(P.bountyOf(r.reward), 600);
+  assert.equal(r.reward.total, 1775 + 600);
+  assert.equal(r.profile.gold, 1775 + 600);
   assert.equal(r.profile.wins.s15[2], 1);
   assert.equal(r.profile.best.s15, 900);
 
@@ -168,20 +168,21 @@ test('each thing a run opens pays its bounty once, on top of the gold, never tim
   }), B.weapon + B.relic + B.ult + B.hero + B.map + B.mode);
   assert.equal(P.unlockGold({}), 0);
   // On Normal (its rate 0.75): a minute on the clock opens Frost Nova; two the Knight's ultimate too;
-  // three the War Drum and the Ranger.
+  // three the War Drum; five two relics more (4:00 and 5:00) and the Ranger.
   const runAt = (time, o = {}) => P.applyRun(P.defaultProfile(), { mode: 's15', hero: 'knight', diff: 'easy', time, gold: 0, ...o });
   assert.equal(P.bountyOf(runAt(61).reward), B.weapon);
   assert.equal(P.bountyOf(runAt(125).reward), B.weapon + B.ult);
-  const r = runAt(185);
-  assert.equal(P.bountyOf(r.reward), B.weapon + B.relic + B.ult + B.hero);
-  assert.equal(r.reward.total, r.reward.collected + r.reward.wage + B.weapon + B.relic + B.ult + B.hero, 'not times the rate');
+  assert.equal(P.bountyOf(runAt(185).reward), B.weapon + B.relic + B.ult);
+  const r = runAt(305);
+  assert.equal(P.bountyOf(r.reward), B.weapon + 3 * B.relic + B.ult + B.hero);
+  assert.equal(r.reward.total, r.reward.collected + r.reward.wage + B.weapon + 3 * B.relic + B.ult + B.hero, 'not times the rate');
   assert.equal(r.profile.gold, r.reward.total);
   // The same night again opens nothing new: no bounty.
-  assert.equal(P.bountyOf(P.applyRun(r.profile, { mode: 's15', hero: 'knight', diff: 'easy', time: 185, gold: 0 }).reward), 0);
+  assert.equal(P.bountyOf(P.applyRun(r.profile, { mode: 's15', hero: 'knight', diff: 'easy', time: 305, gold: 0 }).reward), 0);
   // The Longsword evolved puts the Phoenix Heart up for sale: told, but it pays nothing.
-  const sale = runAt(200, { evolved: true, evos: ['excalibur'] });
+  const sale = runAt(305, { evolved: true, evos: ['excalibur'] });
   assert.ok(sale.reward.unlocked.some((u) => u.id === 'phoenix' && u.buy));
-  assert.equal(P.bountyOf(sale.reward), B.weapon + B.relic + B.ult + B.hero);
+  assert.equal(P.bountyOf(sale.reward), B.weapon + 3 * B.relic + B.ult + B.hero);
   // A night won on the desert opens the Frostfell: its bounty among the rest.
   const won = runAt(900, { map: 'desert', victory: true });
   assert.ok(won.reward.unlocks.includes('map:frozen'));
@@ -312,11 +313,8 @@ test('each ordinary hero recruits the next at the listed time, leaving Ea-nāṣ
     if (r.ok) p = r.profile;
     return r;
   };
-  // The Ranger comes at 3:00, before the first boss (22 November 2026); the rest keep their times.
-  assert.equal(P.heroUnlockTime('archer'), 180);
-  assert.equal(P.heroUnlockTime('mage'), P.HERO_UNLOCK_TIME);
-  assert.deepEqual(run('knight', P.heroUnlockTime('archer') - 1).reward.unlocks, [], '2:59 is not enough');
-  assert.deepEqual(P.nextGoal(p), { type: 'survive', hero: 'knight', unlocks: 'archer', minutes: 3 });
+  assert.deepEqual(run('knight', P.HERO_UNLOCK_TIME - 1).reward.unlocks, [], '4:59 is not enough');
+  assert.deepEqual(P.nextGoal(p), { type: 'survive', hero: 'knight', unlocks: 'archer', minutes: 5 });
   assert.equal(run('archer', 600).ok, false, 'a locked hero cannot play');
   for (const [i, h] of TIMED_HEROES.slice(0, -1).entries()) {
     const next = TIMED_HEROES[i + 1];
@@ -345,11 +343,7 @@ test('a save from before keeps its heroes, and a night won brings in the next he
   assert.deepEqual(p.heroes, ['knight', 'archer', 'mage']);
   assert.deepEqual(p.gear, { knight: { ring }, archer: { ring }, mage: { ring } }, 'every hero keeps a copy of the gear they shared');
   assert.notEqual(p.gear.knight.ring, p.gear.archer.ring, 'copies, not one item');
-  assert.deepEqual(P.sanitizeProfile({ heroes: ['knight'], ranked: { knight: 180 } }).heroes, ['knight', 'archer'], 'her three minutes in Ranked count too');
-  assert.deepEqual(P.sanitizeProfile({ heroes: ['knight', 'archer'], ranked: { archer: 299 } }).heroes, ['knight', 'archer'], "the Sorcerer's are still five");
-  // A Knight's longest run of 3:00 or more brings the Ranger in on load (her bar would show full).
-  assert.deepEqual(P.sanitizeProfile({ heroes: ['knight'], bt: { knight: 180 } }).heroes, ['knight', 'archer'], 'three minutes with the Knight');
-  assert.deepEqual(P.sanitizeProfile({ heroes: ['knight'], bt: { knight: 179 } }).heroes, ['knight'], 'a second short');
+  assert.deepEqual(P.sanitizeProfile({ heroes: ['knight'], ranked: { knight: 300 } }).heroes, ['knight', 'archer'], 'five minutes in Ranked count too');
   assert.deepEqual(P.sanitizeProfile({ heroes: ['knight', 'dragon'] }).heroes, ['knight']);
 });
 
@@ -368,7 +362,7 @@ test('the full ladder: nights survived, then the Dungeon hero by hero, then Rank
     if (r.ok) p = r.profile;
     return r;
   };
-  assert.deepEqual(P.nextGoal(p), { type: 'survive', hero: 'knight', unlocks: 'archer', minutes: 3 });
+  assert.deepEqual(P.nextGoal(p), { type: 'survive', hero: 'knight', unlocks: 'archer', minutes: 5 });
   assert.equal(P.canPlay(p, 'dungeon', 'knight'), false);
   assert.equal(P.canPlay(p, 'ranked', 'knight'), false);
   assert.equal(run({ mode: 'dungeon', diff: 'easy', hero: 'knight' }).ok, false, 'locked modes are refused');

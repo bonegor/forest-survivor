@@ -77,14 +77,7 @@ export const PROGRESS = {
   // the kills, counted alike on every difficulty (effort), at 1,000, 4,000, 8,000, 15,000 and
   // 25,000, so a run of some minutes opens one or two of them and the next runs the rest; the
   // levels from 10, so the first come with Normal's smaller horde too, to 45, which a long Veteran
-  // run leaves for a later one. The kill ladder goes on with five relics at 40,000, 60,000, 85,000,
-  // 115,000 and 150,000 (22 November 2026; before, Survive 7:00 and 8:00, 500 and 800 gold and two
-  // bosses in a run, deeds past the first boss that opened all together on one run): measured on
-  // six Knight bot campaigns from a fresh save (tools/campaign.mjs, Normal and Veteran), 16 to 34
-  // runs in a row opened nothing between run 10 and the first win; on the kill ladder the five
-  // open on runs 17,22,29,35,40 / 11,14,21,29,37 / 17,22,28,36,44 (Normal) and 20,26,31,39,41 /
-  // 22,32,38,39,41 / 25,31,37,39,41 (Veteran), at most 8 runs apart up to run 41. Every run feeds
-  // the count, won or lost, so its bar always moves. A milestone retuned higher stays open
+  // run leaves for a later one. Not yet measured in play. A milestone retuned higher stays open
   // for a save that passed it (its bit is kept: shared/profile.js sanitizeProfile).
   locks: [
     { type: 'weapon', id: 'frost', need: 'time', at: 60 },
@@ -98,8 +91,8 @@ export const PROGRESS = {
     { type: 'relic', id: 'cooldown', need: 'time', at: 4 * 60 },
     { type: 'relic', id: 'area', need: 'level', at: 15 },
     { type: 'relic', id: 'projspeed', need: 'kills', at: 4000 },
-    { type: 'relic', id: 'duration', need: 'kills', at: 60000 },
-    { type: 'relic', id: 'luck', need: 'kills', at: 40000 },
+    { type: 'relic', id: 'duration', need: 'time', at: 8 * 60 },
+    { type: 'relic', id: 'luck', need: 'gold', at: 500 },
     { type: 'relic', id: 'amount', need: 'bosses', at: 2 },
     { type: 'relic', id: 'growth', need: 'level', at: 45 },
     // The owner's (22 October 2026): bought, once the Knight has evolved his Longsword; then for all.
@@ -121,8 +114,8 @@ export const PROGRESS = {
     { type: 'weapon', id: 'chain', need: 'evolution', of: 'thunderstorm', what: 'Lightning Strike', at: 1 },
     { type: 'relic', id: 'ramhorn', need: 'time', at: 5 * 60 },
     { type: 'relic', id: 'thornmail', need: 'kills', at: 8000 },
-    { type: 'relic', id: 'torc', need: 'kills', at: 85000 },
-    { type: 'relic', id: 'rime', need: 'kills', at: 115000 },
+    { type: 'relic', id: 'torc', need: 'time', at: 7 * 60 },
+    { type: 'relic', id: 'rime', need: 'gold', at: 800 },
     { type: 'relic', id: 'cloak', need: 'level', at: 22 },
     { type: 'relic', id: 'hunter', need: 'bosses', at: 4 },
     { type: 'relic', id: 'fang', need: 'level', at: 38 },
@@ -131,7 +124,7 @@ export const PROGRESS = {
     { type: 'weapon', id: 'aura', need: 'deaths', at: 10 },
     { type: 'relic', id: 'wardrum', need: 'time', at: 3 * 60 },
     { type: 'relic', id: 'pilgrimcord', need: 'level', at: 12 },
-    { type: 'relic', id: 'bulwarkseal', need: 'kills', at: 150000 },
+    { type: 'relic', id: 'bulwarkseal', need: 'bosses', at: 2 },
   ],
   // Every evolution, in the order the save keeps them (profile.ek: bit i is evolutions[i]). The
   // owner's (27 October 2026): a weapon's relic is not told until a run before has made its
