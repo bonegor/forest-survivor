@@ -12,7 +12,10 @@ const CUT_REACH = 34, CUT_HEIGHT = 7, CUT_TIME = 0.16;
 const SHOCK_REACH = 36, SHOCK_MORE = 4, SHOCK_TIME = 0.23, SHOCK_DELAY = 0.11;
 // The shock's sector: SHOCK_ARC at shock 1, each 0.1 of the weapon's shock (its levels) adding
 // 0.175 rad and a tenth to its reach, at most MAX_SHOCK_ARC.
-const CUT_ARC = 0.9, SHOCK_ARC = 2.25, MAX_SHOCK_ARC = 2.9;
+// CUT_ARC: the steel's arc, as drawn and as it strikes (0.9 rad, the lead foe alone, until the
+// second balance round of 23 November 2026); SWEEP_SHARE: what the foes beside the lead take of a
+// blow.
+const CUT_ARC = 1.3, SHOCK_ARC = 2.25, MAX_SHOCK_ARC = 2.9, SWEEP_SHARE = 0.58;
 const STEEL = ['#575c74', '#8397a5', '#c0cbdc', '#e8f4ff'];
 const BRONZE = ['#683e34', '#b87848', '#f5bf72', '#fff1cb'];
 
@@ -166,8 +169,8 @@ export default {
   },
 };
 
-// One cut at ang: the steel's arc drawn, the boxes in it broken, and the lead foe struck, staggered
-// and its rank shocked.
+// One cut at ang: the steel's arc drawn, the boxes in it broken, the lead foe struck, staggered
+// and its rank shocked, and every other foe in the arc as drawn struck too.
 function cutInto(w, target, ang) {
   const { g, s } = w, p = g.player;
   let t = 0;
@@ -178,6 +181,39 @@ function cutInto(w, target, ang) {
   breakCutProps(w, ang);
   if (!target) return;
   g.effects.push(new RankShock(w, target, ang));
-  const dealt = g.hitEnemy(target, s.dmg, { w, kb: s.kb, kx: Math.cos(ang), ky: Math.sin(ang) });
+  const dx = Math.cos(ang), dy = Math.sin(ang);
+  const dealt = g.hitEnemy(target, s.dmg, { w, kb: s.kb, kx: dx, ky: dy });
   if (dealt && !target.boss && !target.lord && !target.elite) stunFoe(target, s.dur);
+  if (!w.hand) sweepArc(w, target, dx, dy);
+}
+
+// The rest of the arc (outside a crypt, where the cut is struck at one foe by hand): the foes
+// beside the lead that the drawn steel passes through, up to the weapon's amount of those left
+// standing (one it kills is free). Until the second balance round of 23 November 2026 the cut
+// struck its lead alone, and the ring of rats and bats closing round him took the Footman in three
+// of four Veteran nights he could not evolve it.
+// Gathered first (a kill may split a slime and ask the grid again), nearest first; one list kept.
+const swept = [];
+let sweepX = 0, sweepY = 0;
+const nearer = (a, b) => Math.hypot(a.x - sweepX, a.y - sweepY) - Math.hypot(b.x - sweepX, b.y - sweepY);
+function sweepArc(w, lead, dx, dy) {
+  const { g, s } = w, p = g.player, reach = CUT_REACH * s.area, cosHalf = Math.cos(CUT_ARC / 2);
+  swept.length = 0;
+  for (const e of g.grid.foes(p.x, p.y, reach)) {
+    if (e === lead || !enemy(e)) continue;
+    const x = e.x - p.x, y = e.y - p.y, gap = Math.hypot(x, y);
+    if (gap > reach + e.hr || x * dx + y * dy < gap * cosHalf) continue;
+    if (g.world.lineOfSight(p.x, p.y, e.x, e.y)) swept.push(e);
+  }
+  sweepX = p.x;
+  sweepY = p.y;
+  swept.sort(nearer);
+  let left = s.amount;
+  for (let i = 0; i < swept.length && left; i++) {
+    const e = swept[i];
+    if (e.dead) continue;
+    g.hitEnemy(e, s.dmg * SWEEP_SHARE, { w, kb: s.kb * 0.55, kx: dx, ky: dy });
+    if (!e.dead) left--;
+  }
+  swept.length = 0;
 }

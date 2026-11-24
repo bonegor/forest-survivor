@@ -46,10 +46,14 @@ test('Linebreaker drives the first hit through a bounded rank after its impact d
   assert.equal(lead.stunT, w.s.dur);
   assert.equal(w.cd, w.s.cd);
   assert.equal(p.heroAttack.weapon, w);
-  assert.ok(rank.every((e) => e.hp === e.maxHp));
+  // The cut's arc strikes the foes beside the lead, nearest first, up to its amount (one) of those
+  // left standing; the rest of the rank waits for the shock.
+  const sweptOnly = [true, false, false, false, false, false, false];
+  assert.deepEqual(rank.map((e) => e.hp < e.maxHp), sweptOnly);
+  assert.equal(rank[0].stunT, 0, 'only the lead staggers');
   const leadAfterCut = lead.hp;
   tickEffects(g, 0.08);
-  assert.ok(rank.every((e) => e.hp === e.maxHp));
+  assert.deepEqual(rank.map((e) => e.hp < e.maxHp), sweptOnly);
   tickEffects(g, 0.04);
   // Its amount and four more of the rank, nearest first, while they live on.
   assert.deepEqual(rank.map((e) => e.hp < e.maxHp), [true, true, true, true, true, false, false]);
