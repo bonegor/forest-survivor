@@ -36,7 +36,8 @@ import { Weapon, aimAt, SWORD_ARC, SWORD_R, swingAngle } from './weapons.js';
 import { faceAttack } from './facing.js';
 import { CopperRecall } from './weapons-copper.js';
 import { Enemy, makeEnemyPool, drawNightEdge, THIEF_LOOT, HOVER } from './enemies.js';
-import { maskHorde, maskBosses, keepHorde, putHorde } from './horde-over.js';
+import { maskHorde, maskBosses, keepHorde, putHorde, maskFromLayer } from './horde-over.js';
+import { gpuBatch, MASK_SHOW, MASK_CUT, MASK_SKIP } from '../engine/glbatch.js';
 import { Pickup } from './pickups.js';
 import { Particles, PC, P } from './particles.js';
 import { Numbers } from './numbers.js';
@@ -3876,7 +3877,8 @@ export class Game {
   // shine at its feet stay as they were, a cut for every foe of the horde being too dear. The hero,
   // drawn last over it all, cuts nothing; his own glow goes with him (drawHero).
   drawUnlit(ctx, c, list, tops, p) {
-    const l = screenLayer(0, c);
+    const gpu = gpuBatch();
+    const l = gpu ? gpu.begin(c.pxW, c.pxH) : screenLayer(0, c);
     unlitCells(c);
     const S = c.S;
     for (const pk of this.pickups) {
@@ -3906,7 +3908,7 @@ export class Game {
       e.drawEmissive(l, c);
       if (drawn) unlitMark(DRAWN[0], DRAWN[1] - 14 * S, DRAWN[2], DRAWN[3] + 14 * S, FIGURE);
     }
-    if (unlitAny) ctx.drawImage(layers[0], 0, 0, c.pxW, c.pxH);
+    if (unlitAny) ctx.drawImage(l.canvas, 0, 0, c.pxW, c.pxH);
   }
 
   // What a boss's or a lord's death blast throws (deathBlast) in one of the effects' passes
@@ -3968,11 +3970,15 @@ export class Game {
     this.drawDeathFx(ctx, c, 'drawGround');
     for (const pk of this.pickups) pk.draw(ctx, c);
 
-    // Shadows.
+    // Shadows. Where the GPU draws (engine/glbatch.js: the horde's passes in a few calls, not a
+    // drawImage each), on its batch, laid over the scene as one picture.
+    const gpu = gpuBatch();
+    const sctx = gpu ? gpu.begin(c.pxW, c.pxH) : ctx;
     for (const e of this.enemies) {
-      if (!e.dead && onScreen(c, e.x, e.y, 40) && this.inView(e)) e.drawShadow(ctx, c);
+      if (!e.dead && onScreen(c, e.x, e.y, 40) && this.inView(e)) e.drawShadow(sctx, c);
     }
-    for (const m of this.minions) if (onScreen(c, m.x, m.y, 40)) m.drawShadow(ctx, c);
+    for (const m of this.minions) if (onScreen(c, m.x, m.y, 40)) m.drawShadow(sctx, c);
+    if (gpu && gpu.count) ctx.drawImage(gpu.canvas, 0, 0);
     if (!p.dead) {
       const shd = shadowSprite(10);
       ctx.globalAlpha = 0.55;
@@ -4009,18 +4015,30 @@ export class Game {
     if (!p.dead) this.placePlayer(c);
     // Whether a foe, a minion or a boss stands in front of the hero (his ring goes over it).
     let covered = false, after = false;
+    // Where the GPU draws, all of them on its batch in this order, laid over the scene as one
+    // picture; each quad also told its part in the weapons' mask (horde-over.js): a monster or a
+    // raised dead shown, one still rising left out, a tree, a box, a shrine or a crypt cutting out
+    // what it hides. `shown`: whether a monster or a raised dead is among them.
+    const fig = gpu ? gpu.begin(c.pxW, c.pxH) : null, dc = fig || ctx;
+    let shown = false;
     for (const o of list) {
       if (o === p) {
         after = true;
         continue;
       }
-      if (o.shrine) this.drawShrine(ctx, c, o);
-      else if (o.crypt) this.drawCrypt(ctx, c, o);
+      if (fig) {
+        const role = o.minion ? (o.rise > 0 ? MASK_SKIP : MASK_SHOW) : o.def && !o.prop ? (o.spawnT > 0 && o.def.rise ? MASK_SKIP : MASK_SHOW) : MASK_CUT;
+        fig.mask = role;
+        if (role === MASK_SHOW) shown = true;
+      }
+      if (o.shrine) this.drawShrine(dc, c, o);
+      else if (o.crypt) this.drawCrypt(dc, c, o);
       else if (o.def || o.minion) {
-        o.draw(ctx, c);
+        o.draw(dc, c);
         if (after && !covered && !o.prop && standsOver(o, p)) covered = true;
-      } else this.world.drawProp(ctx, c, o, this.clock);
+      } else this.world.drawProp(dc, c, o, this.clock);
     }
+    if (fig && fig.count) ctx.drawImage(fig.canvas, 0, 0);
     // A Survival map's traps told over whatever stands on them (28 October 2026, REQS2: never hidden
     // under the horde's feet without a tell): the quicksand pools and ice sheets by the hero outlined
     // (Forest.drawTerrainTells), a gust's ring and snow (game/hazards/gusts.js). Neither in the Darkwood.
@@ -4028,7 +4046,8 @@ export class Game {
     if (this.hazards) this.hazards.drawOver(ctx, c);
     // The weapons' shots and blasts over the trees and boxes, under the monsters (horde-over.js).
     const armed = this.projectiles.length > 0 || this.effects.length > 0;
-    let horde = armed && maskHorde(c, list, p);
+    // The mask from the batch's own quads drawn again (GLBatch.replayMask), or the 2D way.
+    let horde = armed && (fig && fig.count && fig.replayMask() ? maskFromLayer(c, fig.canvas, shown) : maskHorde(c, list, p));
     if (horde) keepHorde(ctx, c);
     for (const pr of this.projectiles) pr.draw(ctx, c);
     for (const e of this.effects) if (e.draw && !e.deathLook) e.draw(ctx, c);
@@ -4036,7 +4055,11 @@ export class Game {
     // A boss's or a lord's death blast over the horde: no weapon's, the night's great moment
     // (deathBlast). Under the bosses still standing and the hero.
     this.drawDeathFx(ctx, c, 'draw');
-    this.particles.draw(ctx, c, false);
+    // The particles on the GPU's batch where it draws, laid over as one picture.
+    if (gpu) {
+      this.particles.draw(gpu.begin(c.pxW, c.pxH), c, false);
+      if (gpu.count) ctx.drawImage(gpu.canvas, 0, 0);
+    } else this.particles.draw(ctx, c, false);
     // Bosses and crypt lords over everything of the world but the hero (the trees, the horde, the
     // weapons' shots and blasts), each in a light of its own so the night can't hide it either:
     // only the hero, the HUD and its own telegraphs, on the ground, go over one. A slain one's body
@@ -4078,7 +4101,7 @@ export class Game {
       ctx.drawImage(vig, 0, 0, c.pxW, c.pxH);
     }
     // The horde lifted out of the dark and edged in light (enemies.js NIGHT_EDGE).
-    drawNightEdge(ctx, c, this);
+    drawNightEdge(ctx, c, this, gpu ? gpu.begin(c.pxW, c.pxH) : undefined);
 
     // Unlit / additive layers.
     this.drawUnlit(ctx, c, list, tops, p);
@@ -4100,7 +4123,11 @@ export class Game {
     for (const s of this.eshots) s.drawGlow(ctx, c);
     for (const e of this.enemies) if (!e.dead && (e.elite || e.boss) && onScreen(c, e.x, e.y, 60) && this.inView(e)) e.drawGlow(ctx, c);
     for (const m of this.minions) if (onScreen(c, m.x, m.y, 40)) m.drawGlow(ctx, c);
-    this.particles.draw(ctx, c, true);
+    // Their glow additive on the batch, laid over with 'lighter' (ctx's blend here).
+    if (gpu) {
+      this.particles.draw(gpu.begin(c.pxW, c.pxH, true), c, true);
+      if (gpu.count) ctx.drawImage(gpu.canvas, 0, 0);
+    } else this.particles.draw(ctx, c, true);
     ctx.globalCompositeOperation = 'source-over';
 
     if (this.world.daylight) this.drawSkies(ctx, c);

@@ -412,9 +412,13 @@ node tools/bots.mjs --bot=idle,circle,kite --runs=10                         # b
 node --expose-gc tools/perf.mjs --detail --sites=20                          # frame cost and garbage at minute 10 (update, drawing, HUD)
 node --expose-gc tools/perf.mjs --scene=cap                                  # the same at the horde cap (Elite Nightmare, 12:30) in about 80 s
 node tools/perf-browser.mjs --scene=normal --trace                           # real frames in Chrome: frame times, hitches, shader stalls (needs the server)
+node tools/perf-browser.mjs --scene=cap --profile "--url=http://localhost:3000/?gl=0"   # the same the 2D way, with the heaviest functions
+node tools/gl-compare.mjs --diff=hard --nightmare --at=600                   # one frame drawn by the GPU batch and the 2D canvas, pixel for pixel
 node tools/dps.mjs --only=bow,axe --workers=6                                # each weapon's damage a second and its band against the frozen anchors
 node tools/mapgen/endless.mjs --biome=desert --views-only                    # a map's land by night (frozen, meadow, hell; none: the Darkwood)
 ```
+
+**The horde on the GPU** (24 November 2026): Chrome's 2D canvas pays about 7 µs a `drawImage` whatever its size, and every monster took five a frame (its shadow, body, the weapons' mask, night layer and eyes), so 1,300 on the screen cost 55 ms a frame. `public/js/engine/glbatch.js` is a WebGL2 canvas that answers the few 2D calls those passes make, so the game's own draw code runs on it unchanged: each picture is copied once into an atlas on the GPU and each call only queues a quad; `Game.draw` lays the batch's canvas over the scene where each pass's layer went (the shadows, the y-sorted figures with the trees, shrines and crypts among them, the weapons' mask replayed from the same quads, the night layer, the unlit eyes and the particles, their glow additive). Cuts (destination-out) go out as a run's first draw, erasing and writing depth, and the rest after, depth-tested, so the picture is the 2D canvas's: `tools/gl-compare.mjs` finds at most 0.1% of the screen apart, on edge pixels of hit-stretched monsters. Where there is no WebGL2, a software GPU, `?gl=0` in the address, a lost context, and in Node (so `npm test` and the bots draw as before), the 2D canvas draws it all as it always did.
 
 In the browser console, `__fs.sim(seconds)` fast-forwards the current run with the autopilot bot, and `__fs.sim(60, { bot: 'kite' })` with any other strategy.
 

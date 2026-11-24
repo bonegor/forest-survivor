@@ -81,6 +81,17 @@ export function maskHorde(cam, list, p, m = maskContext(cam)) {
   return any;
 }
 
+// The mask as the GPU's batch drew it (engine/glbatch.js replayMask: the y-sorted figures' quads
+// again, each as its part in the mask said), copied in. `shown`: whether a monster is among them,
+// returned as maskHorde returns whether any shows.
+export function maskFromLayer(cam, layer, shown, m = maskContext(cam)) {
+  m.globalCompositeOperation = 'source-over';
+  m.globalAlpha = 1;
+  m.clearRect(0, 0, cam.pxW, cam.pxH);
+  m.drawImage(layer, 0, 0);
+  return shown;
+}
+
 // The bosses and crypt lords, drawn over everything of the world, added to the mask. Whether any
 // monster shows now.
 export function maskBosses(cam, tops, any, m = maskContext(cam)) {

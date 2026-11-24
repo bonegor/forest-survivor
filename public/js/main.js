@@ -4,6 +4,7 @@ import { initView, view, presentUI } from './engine/view.js';
 import { initInput, input } from './engine/input.js';
 import { buildSprites } from './engine/sprites.js';
 import { warmGpu } from './engine/warm.js';
+import { warmBatch } from './engine/glbatch.js';
 import { store, loadSettings, saveSettings, DEBUG } from './engine/storage.js';
 import { RELEASE } from './engine/build.js';
 import { validOaths } from './data/oaths.js';
@@ -156,6 +157,7 @@ async function boot() {
   initView(canvas);
   initInput(canvas);
   warmGpu(view); // first: the GPU builds its shaders while the torches are lit, not in the run (engine/warm.js)
+  warmBatch(view.pxW, view.pxH); // and the horde's batch, where the GPU draws it (engine/glbatch.js)
   buildSprites();
   try {
     await store.init();
