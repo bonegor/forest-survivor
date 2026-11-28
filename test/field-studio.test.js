@@ -71,7 +71,7 @@ test('studio and trial links open the right collection for heroes and crystals',
     assert.equal(route({}), crystals ? 'new' : 'refined');
     assert.equal(route({ look: 'original' }), crystals ? 'new' : 'refined');
     assert.equal(route({ set: 'refined' }), crystals ? 'new' : 'refined');
-    assert.equal(collectionOptions(options, 'refined').length, crystals ? 0 : 2);
+    assert.equal(collectionOptions(options, 'refined').length, crystals ? 0 : 3);
     for (const [index, option] of options.entries()) {
       const set = index >= 8 ? 'refined' : index < 4 ? 'first' : 'new';
       assert.equal(route({ look: option.id }), set);
@@ -83,9 +83,9 @@ test('studio and trial links open the right collection for heroes and crystals',
   }
 });
 
-test('each hero offers eight earlier designs and two refinements at game size and timing', () => {
+test('each hero offers all eleven proposals at game size and timing', () => {
   prepareSprites();
-  const ids = ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'refined', 'reforged'];
+  const ids = ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'refined', 'reforged', 'homm'];
   for (const hero of HERO_ORDER) {
     const looks = heroVariants(hero);
     assert.deepEqual(looks.map(look => look.id), ids, hero);
@@ -101,7 +101,8 @@ test('each hero offers eight earlier designs and two refinements at game size an
       assert.equal(proposal.attack, live.attack);
       assert.equal(posed.w, original.w);
       assert.equal(posed.h, original.h);
-      const tolerance = look.id === 'reforged' ? Math.max(2, Math.round(height * 0.12)) : 2;
+      const rigged = look.id === 'reforged' || look.id === 'homm';
+      const tolerance = rigged ? Math.max(2, Math.round(height * 0.12)) : 2;
       assert.ok(Math.abs(posed.box[3] - posed.box[1] - height) <= tolerance, hero + '/' + look.id + ' idle height');
       const fallen = proposal.fall, fallenSource = live.fall;
       const gear = fallen.frames[fallen.frameAt(5)].buf.d;
@@ -120,7 +121,7 @@ test('each hero offers eight earlier designs and two refinements at game size an
         assert.ok(!silhouettes.has(shape), hero + '/' + look.id + ' needs a distinct silhouette');
         silhouettes.add(shape);
         assert.ok(gear.some(color => color >>> 24), hero + '/' + look.id + ' retains fallen equipment');
-        if (look.id === 'reforged') {
+        if (rigged) {
           assert.equal(proposal.idle, live.idle);
           assert.equal(proposal.attackWalk, live.attackWalk);
           assert.equal(proposal.attackRelease, live.attackRelease);
@@ -133,18 +134,22 @@ test('each hero offers eight earlier designs and two refinements at game size an
   }
 });
 
-test('a new stationary strike retains foot contact or a hovering gap for its entire clip', () => {
-  prepareSprites();
-  for (const id of HERO_ORDER) {
-    const sprite = proposalSprite(id, 'reforged');
-    const poses = [...new Set([sprite.idle[0], ...sprite.attack])].map(index => sprite.frames[index].buf);
-    const floor = sprite.anchorY - 1;
-    const fixed = Array.from({ length: poses[0].w }, (_, x) => x)
-      .filter(x => poses.every(pose => pose.d[floor * pose.w + x] >>> 24));
-    if (sprite.floating) {
-      assert.equal(fixed.length, 0, id + ' hovers');
-    } else {
-      assert.ok(fixed.length >= 2, id + ' needs a planted foot throughout its standing strike');
-    }
+for (const look of ['reforged', 'homm']) {
+  test(look + ' retains foot contact or a hovering gap throughout each stationary strike', () => {
+    prepareSprites();
+    for (const id of HERO_ORDER) verifyStrike(id, look);
+  });
+}
+
+function verifyStrike(id, look) {
+  const sprite = proposalSprite(id, look);
+  const poses = [...new Set([sprite.idle[0], ...sprite.attack])].map(index => sprite.frames[index].buf);
+  const floor = sprite.anchorY - 1;
+  const fixed = Array.from({ length: poses[0].w }, (_, x) => x)
+    .filter(x => poses.every(pose => pose.d[floor * pose.w + x] >>> 24));
+  if (sprite.floating) {
+    assert.equal(fixed.length, 0, id + ' hovers');
+  } else {
+    assert.ok(fixed.length >= 2, id + ' needs a planted foot throughout its standing strike');
   }
-});
+}

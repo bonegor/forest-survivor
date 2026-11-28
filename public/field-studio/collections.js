@@ -3,14 +3,13 @@ export function collectionForLink(query, proposals, crystals) {
   if (!crystals && set === 'refined') return set;
   if (set === 'first' || set === 'new') return set;
   if (set === null) {
-    if (!crystals && ['refined', 'reforged'].includes(query.get('look'))) return 'refined';
     const index = proposals.findIndex(option => option.id === query.get('look'));
-    if (index !== -1) return index < 4 ? 'first' : 'new';
+    if (index >= 0) return index < 4 ? 'first' : index < 8 ? 'new' : 'refined';
   }
   return crystals ? 'new' : 'refined';
 }
 
 export function collectionOptions(proposals, set) {
-  if (set === 'refined') return proposals.filter(option => option.id === 'refined' || option.id === 'reforged');
+  if (set === 'refined') return proposals.slice(8);
   return set === 'first' ? proposals.slice(0, 4) : proposals.slice(4, 8);
 }

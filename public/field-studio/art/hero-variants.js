@@ -12,6 +12,7 @@ import { vanguardRefinements } from './refined-vanguard.js';
 import { companyRefinements } from './refined-company.js';
 import { refineFrame } from './refinement.js';
 import { reforgedHeroes } from './reforged/catalog.js';
+import { hommHeroes } from './homm/catalog.js';
 import { reforgedFrame, reforgedFallFrame, reforgedWispFrame, reforgedWispOrigin } from './reforged/rig.js';
 
 const refinements = { ...vanguardRefinements, ...companyRefinements };
@@ -102,6 +103,7 @@ export function heroVariants(id) {
     ...(newModels[id]||[]).map(({name},i)=>({id:'v'+(i+5),name})),
     { id: 'refined', name: refinements[id].name },
     ...(reforgedHeroes[id] ? [{ id: 'reforged', name: reforgedHeroes[id].name }] : []),
+    ...(hommHeroes[id] ? [{ id: 'homm', name: hommHeroes[id].name }] : []),
   ]);
   return listings.get(id);
 }
@@ -306,8 +308,14 @@ function refinedPose(id, frame, idle) {
   return refineFrame(refinements[id], frame, idle ?? source.gen()[source.idle[0]]);
 }
 
+function authoredDesign(id, look) {
+  if (look === 'homm') return hommHeroes[id];
+  if (look === 'reforged') return reforgedHeroes[id];
+}
+
 export function heroVariantFrame(id,variantId,rawFrame,frameIndex=0,idle) {
-  if (variantId === 'reforged') return reforgedFrame(id, reforgedHeroes[id], rawFrame, frameIndex);
+  const design = authoredDesign(id, variantId);
+  if (design) return reforgedFrame(id, design, rawFrame, frameIndex);
   if (variantId === 'refined') return refinedPose(id, rawFrame, idle);
   const model=newModels[id]?.[Number(variantId.slice(1))-5];
   if(model)return redrawFrame(id,model,modelPen(model),rawFrame,frameIndex);
@@ -318,7 +326,8 @@ export function heroVariantFrame(id,variantId,rawFrame,frameIndex=0,idle) {
 // Map the material already painted on each surviving pixel and keep its exact
 // coverage. The falling rig and the independently drawn soul remain untouched.
 export function heroVariantFallFrame(id,variantId,rawFrame,frameIndex=0,idle) {
-  if (variantId === 'reforged') return reforgedFallFrame(id, reforgedHeroes[id], rawFrame, frameIndex);
+  const design = authoredDesign(id, variantId);
+  if (design) return reforgedFallFrame(id, design, rawFrame, frameIndex);
   if (variantId === 'refined') return refinedPose(id, rawFrame, idle);
   const model=newModels[id]?.[Number(variantId.slice(1))-5];
   if(model)return redrawFall(id,model,modelPen(model),rawFrame,frameIndex);
@@ -336,12 +345,15 @@ export function heroVariantFallFrame(id,variantId,rawFrame,frameIndex=0,idle) {
 }
 
 export function heroVariantWispFrame(id, variantId, rawFrame, frameIndex) {
-  return variantId === 'reforged' ? reforgedWispFrame(id, reforgedHeroes[id], rawFrame, frameIndex) : rawFrame;
+  const design = authoredDesign(id, variantId);
+  return design ? reforgedWispFrame(id, design, rawFrame, frameIndex) : rawFrame;
 }
 
-export function reforgedSoulOrigin(id) {
-  return reforgedWispOrigin(id, reforgedHeroes[id]);
+export function proposalSoulOrigin(id, look = 'reforged') {
+  const design = authoredDesign(id, look);
+  return design ? reforgedWispOrigin(id, design) : undefined;
 }
+export { proposalSoulOrigin as reforgedSoulOrigin };
 
 export function heroVariant(id, variantId, source) {
   let idle;
@@ -361,9 +373,10 @@ export function heroVariant(id, variantId, source) {
         return source.fall.gen().map((frame, index) => heroVariantFallFrame(id, variantId, frame, index, idle));
       },
     };
-    if (variantId === 'reforged' && source.fall.wisp) {
+    const origin = source.fall.wisp && proposalSoulOrigin(id, variantId);
+    if (origin) {
       const wisp = source.fall.wisp;
-      definition.fall.wisp = { ...wisp, ...reforgedSoulOrigin(id), gen: () => wisp.gen().map((frame, index) =>
+      definition.fall.wisp = { ...wisp, ...origin, gen: () => wisp.gen().map((frame, index) =>
         heroVariantWispFrame(id, variantId, frame, index)) };
     }
   }

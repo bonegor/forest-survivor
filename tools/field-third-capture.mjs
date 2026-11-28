@@ -1,17 +1,22 @@
-// node tools/field-third-capture.mjs HERO [design|motion]
+// node tools/field-third-capture.mjs HERO [design|motion|baseline] [reforged|homm]
 // See tools/field-third-capture.md for sheet keys, clocks and native Canvas setup.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HEROES } from '../public/js/data/heroes.js';
 
-const [id, mode = 'both', extra] = process.argv.slice(2);
-if (id === '--help' || !Object.hasOwn(HEROES, id) || !['both', 'design', 'motion'].includes(mode) || extra) {
-  console.log('Usage: node tools/field-third-capture.mjs HERO [design|motion]\nHeroes: ' + Object.keys(HEROES).join(', '));
+const [id, ...args] = process.argv.slice(2);
+const modes = ['both', 'design', 'motion', 'baseline'];
+const mode = modes.includes(args[0]) ? args.shift() : 'both';
+const proposal = args.shift() || process.env.FIELD_PROPOSAL || 'reforged';
+const isHoMM = proposal === 'homm', baseline = mode === 'baseline';
+if (id === '--help' || !Object.hasOwn(HEROES, id) || args.length ||
+    !['reforged', 'homm'].includes(proposal) || (baseline && !isHoMM)) {
+  console.log('Usage: node tools/field-third-capture.mjs HERO [design|motion|both|baseline] [reforged|homm]\nHeroes: ' + Object.keys(HEROES).join(', '));
   process.exit(id === '--help' ? 0 : 2);
 }
 const require = createRequire(import.meta.url);
@@ -24,6 +29,22 @@ catch (error) {
 }
 const { createCanvas, GifEncoder } = require(canvasPackage);
 globalThis.document = { createElement: () => createCanvas(1, 1) };
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+let authored;
+if (isHoMM && !baseline) {
+  // Each pair may review an authored module before it joins the public roster.
+  const file = '../public/field-studio/art/homm/heroes/' + id + '.js';
+  const url = new URL(file, import.meta.url);
+  assert.ok(existsSync(url), 'No authored HoMM module for ' + id + '. Use baseline homm for its predecessors.');
+  const { default: model } = await import(url.href);
+  assert.ok(model?.name, 'No named HoMM design in ' + file);
+  const { hommHeroes } = await import('../public/field-studio/art/homm/catalog.js');
+  hommHeroes[id] = model;
+  const { heroVariants } = await import('../public/field-studio/art/hero-variants.js');
+  assert.ok(heroVariants(id).some(look => look.id === proposal && look.name === model.name),
+    'The field runtime must register the authored HoMM design before capture.');
+  authored = { name: model.name, module: file.slice(3), sha256: digest(readFileSync(url)) };
+}
 const { FieldScene, FIELD_W, FIELD_H } = await import('../public/field-studio/field-scene.js');
 const { prepareSprites, proposalSprite } = await import('../public/field-studio/runtime.js');
 const { SPR } = await import('../public/js/engine/sprites.js');
@@ -32,12 +53,21 @@ const { strikeClip } = await import('../public/js/game/hero-animation.js');
 const { faceAlong } = await import('../public/js/game/facing.js');
 const { input } = await import('../public/js/engine/input.js');
 
-const output = fileURLToPath(new URL('../output/field-third/' + id + '/', import.meta.url));
+const collection = isHoMM ? 'field-homm' : 'field-third';
+const collectionRoot = process.env.FIELD_CAPTURE_ROOT || fileURLToPath(new URL('../output/' + collection + '/', import.meta.url));
+const output = resolve(collectionRoot, id);
 mkdirSync(output, { recursive: true });
+const hashes = new Map();
 function save(name, bytes) {
   const dest = join(output, name), temp = dest + '.' + process.pid + '.tmp';
   writeFileSync(temp, bytes);
   renameSync(temp, dest);
+  hashes.set(name, digest(bytes));
+}
+function saveReport(name, log) {
+  const media = log.travel ? [...log.images, log.travel.recording] : log.images;
+  log.sha256 = Object.fromEntries(media.map(file => [file, hashes.get(file)]));
+  save(name + '.json', JSON.stringify(log, null, 2));
 }
 function surface(width, height) {
   const ctx = createCanvas(width, height).getContext('2d');
@@ -53,10 +83,13 @@ prepareSprites();
 Math.random = mulberry32(731);
 const scene = new FieldScene(id, 'forest', false), g = scene.game, p = g.player;
 const source = scene.original, key = p.hero.sprite;
-const looks = { original: source, reforged: proposalSprite(id, 'reforged', source) };
-if (mode !== 'motion') looks.refined = proposalSprite(id, 'refined', source);
-// Materialize at least the first proposed frame before writing any evidence.
-assert.ok(looks.reforged.frames[looks.reforged.idle[0]].buf);
+const predecessors = ['original', 'refined', 'reforged'];
+const order = baseline ? predecessors : isHoMM ? [...predecessors, proposal] : predecessors;
+const looks = Object.fromEntries((mode === 'motion' ? [proposal] : order).map(look =>
+  [look, proposalSprite(id, look, source)]));
+const candidate = looks[proposal];
+// Fail on a missing art definition even when motion frames are lazy.
+for (const sprite of Object.values(looks)) assert.ok(sprite.frames[sprite.idle[0]].buf);
 const world = [p.x, p.y], groundX = Math.round((p.x - g.cam.x) * g.cam.S), groundY = Math.round((p.y - g.cam.y) * g.cam.S);
 const round = x => Number(x.toFixed(5));
 const fieldWidth = Math.min(FIELD_W, Math.max(94, ...Object.values(looks).map(s => s.fall.frames[0].w)));
@@ -86,6 +119,7 @@ function rawGeometry(frame) {
   }
   const data = { size:[w,h], ink:count, box:count ? [x0,y0,x1+1,y1+1] : null,
     centre:count ? [round(cx/count),round(cy/count)] : null, bottomRuns:runs };
+  if (isHoMM) data.nativeSha256 = digest(Buffer.from(d.buffer, d.byteOffset, d.byteLength));
   measured.set(frame, data);
   return data;
 }
@@ -197,7 +231,7 @@ function boxAt(frame, rect, face, sourceRect) {
   return [clippedLeft-groundX, clippedTop-groundY, clippedRight-groundX, clippedBottom-groundY].map(round);
 }
 function report() {
-  return {hero:id,proposal:'reforged',map:'forest',seed:731,worldAnchor:world,screenAnchor:[groundX,groundY],
+  return {hero:id,proposal:baseline ? null : proposal,authored,map:'forest',seed:731,worldAnchor:world,screenAnchor:[groundX,groundY],
     viewport:[FIELD_W,FIELD_H],canvas:canvasPackage,images:[],frames:[],geometry:{}};
 }
 // Ink spanning the last world-pixel row before the ground. This deliberately
@@ -226,9 +260,11 @@ function addRecord(log, clip, phase, step, face, sample, sheet, slot, pose) {
 }
 
 function design() {
-  const log=report(), order=['original','refined','reforged'], rowH=138, colW=3*fieldCrop.w+12;
-  const ctx=surface(3*colW,30+5*rowH);
-  order.forEach((look,col)=>ctx.fillText(HEROES[id].title+' / '+look,col*colW+5,17));
+  const name = baseline ? 'baseline' : 'design';
+  const log=report(), rowH=138, colW=3*fieldCrop.w+12;
+  log.looks = order;
+  const ctx=surface(order.length*colW,30+5*rowH);
+  order.forEach((look,col)=>ctx.fillText(HEROES[id].title+' / '+(look==='homm'?'HoMM · '+authored.name:look),col*colW+5,17));
   const kinds=['idle','walk','attack','fall','remains'];
   for(const [row,kind] of kinds.entries()) for(const [col,look] of order.entries()) {
     const s=looks[look], phase=kind==='attack'?strikeClip(s).hit:kind==='walk'?Math.floor(s.walk.length/4):0;
@@ -246,21 +282,33 @@ function design() {
       const sc=face===1?2:1;
       drawTile(ctx,face===1?x:x+fieldCrop.w*2+3,y+15+(2-sc)*49,tCrop,sc,true);
       log.frames.push({look,clip:kind,phase,face,frameIndex:result.idx,seconds:result.time,
+        nativeSha256:isHoMM ? rawGeometry(result.frame).nativeSha256 : undefined,
         sceneInkBox:boxAt(result.frame,result.rect,face)});
     }
   }
-  save('design.png',ctx.canvas.toBuffer('image/png'));
+  if (isHoMM && !baseline) {
+    const signature = look => log.frames.filter(frame => frame.look === look && frame.face === 1)
+      .map(frame => frame.nativeSha256).join('-');
+    for (const prior of predecessors) {
+      assert.notEqual(signature(proposal), signature(prior),
+        'All five sampled HoMM drawings match ' + prior + '. Check the model and field registration.');
+    }
+  }
+  save(name+'.png',ctx.canvas.toBuffer('image/png'));
   const style = readFileSync(new URL('../reviews/media/2026-11-27-hero-style.png',import.meta.url));
   save('style-reference.png',style);
   log.styleReference = { sha256:createHash('sha256').update(style).digest('hex'), originals:['mage','knight'],
     purpose:'pixel finish and readability; retain each hero’s own original proportions' };
-  log.images.push('design.png','style-reference.png');save('design.json',JSON.stringify(log,null,2));
+  log.images.push(name+'.png','style-reference.png');saveReport(name,log);
 }
 
 // A continuously advancing run also shows the feet against travelling terrain.
 // The other plates pin the camera and player to make sub-pixel registration comparable.
 function travel(log) {
   const hz=60,fps=15,total=240,diag=Math.SQRT1_2,oldInput=input.bot;
+  // Lazy sprite construction or a preceding design capture can consume random
+  // draws. Give every HoMM take the same combat rolls and foliage effects.
+  if (isHoMM) Math.random = mulberry32(731);
   const film=new GifEncoder(FIELD_W,FIELD_H,{repeat:0,quality:20});
   const strip=surface(6*94,19+4*76);
   strip.fillText(HEROES[id].title+' / continuous Darkwood travel, ordered in time / distance in world pixels',4,13);
@@ -276,7 +324,7 @@ function travel(log) {
       if(tick%4 && tick%10)continue;
       g.draw(scene.ctx);
       const [sx,sy,w,h,frame,flip]=p._rect;
-      assert.ok(looks.reforged.frames.includes(frame));
+      assert.ok(candidate.frames.includes(frame));
       if(tick%4===0){
         const rgba=scene.ctx.getImageData(0,0,FIELD_W,FIELD_H).data;
         const delay=10*(Math.round((travelFrame+1)*100/fps)-Math.round(travelFrame*100/fps));
@@ -288,7 +336,7 @@ function travel(log) {
         const groundX=Math.round((p.x-g.cam.x)*g.cam.S),groundY=Math.round((p.y-g.cam.y)*g.cam.S);
         strip.fillText((tick/hz).toFixed(2)+'s · '+Math.round(distance)+'px',dx+2,dy+11);
         strip.drawImage(scene.canvas,groundX-46,groundY-48,92,60,dx,dy+14,92,60);
-        samples.push({tick,x:round(p.x),y:round(p.y),frame:looks.reforged.frames.indexOf(frame),face:flip?-1:1,screen:[sx,sy,w,h]});
+        samples.push({tick,x:round(p.x),y:round(p.y),frame:candidate.frames.indexOf(frame),face:flip?-1:1,screen:[sx,sy,w,h]});
       }
     }
     assert.ok(distance>20,'Expected actual player travel on Darkwood');
@@ -300,7 +348,7 @@ function travel(log) {
 }
 
 function motion(){
-  const s=looks.reforged,log=report();
+  const s=candidate,log=report();
   SPR[key]=s;
   log.rates=clockRates(s);log.spriteAnchorY=s.anchorY;
   log.fallAnchorY=s.fall.anchorY;log.soulAnchorY=s.fall.wisp?.anchorY;log.death=g.deathTiming;
@@ -319,7 +367,7 @@ function motion(){
       if(start){
         page=Math.floor(i/perPage)+1;sheet='motion-'+kind+'-'+String(page).padStart(2,'0')+'.png';
         const rows=Math.ceil(Math.min(poses.length*2-i,perPage)/cols);
-        ctx=surface(cols*cellW,19+rows*cellH);ctx.fillText(HEROES[id].title+' / '+kind+' / reforged    R L per pose    cyan ticks = fixed ground anchor',4,13);
+        ctx=surface(cols*cellW,19+rows*cellH);ctx.fillText(HEROES[id].title+' / '+kind+' / '+proposal+'    R L per pose    cyan ticks = fixed ground anchor',4,13);
       }
       const {phase,step=0,time=null}=pose;
       const result=inset?dying(s,kind,phase,time,face):living(s,pose.motion||kind,phase,step,face,pose.dy);
@@ -372,10 +420,10 @@ function motion(){
   captureClip('remains',remains);
   log.counts=Object.fromEntries(['idle','walk','attack','moving-attack','transitions','fall','wisp','remains'].map(kind=>[kind,log.frames.filter(f=>f.clip===kind).length]));
   travel(log);
-  save('motion.json',JSON.stringify(log,null,2));
+  saveReport('motion',log);
   console.log(id+' motion: '+log.frames.length+' facing/pose samples across '+log.images.length+' sheets');
 }
 try {
-  if(mode!=='motion'){design();console.log(id+' design: '+join(output,'design.png'));}
-  if(mode!=='design')motion();
+  if(mode!=='motion'){design();console.log(id+' '+(baseline?'baseline':'design')+' in '+output);}
+  if(mode==='both'||mode==='motion')motion();
 }finally{SPR[key]=source;}

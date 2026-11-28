@@ -1,22 +1,36 @@
-# Third hero proposal capture
+# Hero proposal capture
 
-From the repository root, run a capture for one authored hero. Omitting the last argument generates both packets in one disposable Game.
+From the repository root, run a capture for one authored hero. Omit the mode or use `both` to render its design and motion in one disposable Game.
 
 ```sh
 node tools/field-third-capture.mjs knight design
 node tools/field-third-capture.mjs knight motion
 ```
 
-The command uses the registered `reforged` proposal for that hero, the production sprite builder, a seeded Darkwood Game, its player and camera, and its departing-soul HUD renderer. It uses a local installation of `@napi-rs/canvas` or the bundled Codex native Canvas installation. Set `CANVAS_MODULE` to the absolute package path to select another installation. The module used is recorded in each manifest.
+The default proposal is `reforged`. The capture uses the production sprite builder, a seeded Darkwood Game, its player and camera, and its departing-soul HUD renderer. It uses a local installation of `@napi-rs/canvas` or the bundled Codex native Canvas installation. Set `CANVAS_MODULE` to the absolute package path to select another installation. Each manifest records the module used.
+
+## Capture the HoMM collection
+
+```sh
+node tools/field-third-capture.mjs knight baseline homm
+node tools/field-third-capture.mjs knight design homm
+node tools/field-third-capture.mjs knight motion homm
+```
+
+`baseline homm` works before the new art exists. It saves `baseline.png` under `output/field-homm/<hero>/`, showing the original, refined and reforged art. Its manifest lists those three looks and has a null proposal.
+
+An author's named default export belongs in `public/field-studio/art/homm/heroes/<hero>.js`. Design and motion capture bind that module in the disposable Game process, including before its public release. The design sheet adds the new HoMM drawing as the fourth column. The motion sheets and timed travel GIF use only that HoMM drawing. Both manifests record its name, module path and file fingerprint. A missing, empty or unregistered design produces an error. To produce both packets together use `node tools/field-third-capture.mjs knight homm`. The `FIELD_PROPOSAL` environment variable also selects the collection. An explicit argument takes precedence.
+
+The baseline and design manifests list their comparison plate and `style-reference.png`, the game's existing Eldrin and Knight finish reference. The HoMM manifests also give native pixel-buffer fingerprints for matching poses across packets. Design capture checks that the five sampled drawings are distinguishable from each previous look. Artists and reviewers can read their additional private visual references from `output/field-homm/hero-references.json`. Those images are kept outside the capture and game assets.
 
 ## Read the evidence
 
 Every design packet includes the original gameplay Eldrin and Plumed Knight at 1× and 3× on Darkwood. They illustrate the requested finish, lighting and readability. Each hero's own original supplies its proportions. Shadow retains his floating spectral shape and the Necromancer his gaunt build. [View the reference plate](../reviews/media/2026-11-27-hero-style.png).
 
-Files are written under `output/field-third/<hero>/`. Each completed manifest lists the PNGs for that invocation in `images`. Follow that list when the same hero has been captured more than once.
+The default collection is written under `output/field-third/<hero>/`. Set `FIELD_CAPTURE_ROOT` to capture into a separate directory for an independent check. A subdirectory named for the hero is created there. Each completed manifest lists its PNGs in `images`, its optional animation in `travel.recording`, and the SHA-256 digest of each in `sha256`. Copy the manifest and those named files together to preserve a particular review round.
 
-- `design.png` shows the original, refined and reforged drawings in three columns. Idle, walk, release, fall and final equipment each have a 2× right-facing and a 1× left-facing view. The hero's world position and the camera are identical throughout.
-- The `motion-*.png` sheets show the reforged proposal at native gameplay scale. Right and left samples are adjacent. Each cell gives its phase and native frame index. Moving attacks show the strike phase followed by the gait phase. The transition sheet isolates wraparound, incoming diagonal travel, release, recovery and the return to rest.
+- `design.png` shows the original, refined and reforged drawings, plus a fourth column for HoMM captures. Idle, walk, release, fall and final equipment each have a 2× right-facing and a 1× left-facing view. The hero's world position and the camera are identical throughout.
+- The `motion-*.png` sheets show the selected proposal at native gameplay scale. Right and left samples are adjacent. Each cell gives its phase and native frame index. Moving attacks show the strike phase followed by the gait phase. The transition sheet isolates wraparound, incoming diagonal travel, release, recovery and the return to rest.
 - Cyan side ticks mark the fixed ground row. The bottom tick marks the player's fixed horizontal anchor. In death and wisp sheets, a second rendering below the scene shows the native source frame on its own anchor. Thus the asset can still be inspected when the game is displaying the hit flash, masking a sinking soul or has finished presenting it. The final remains sheet samples the first observed hold and the last instant before the game's results transition when that frame is held long enough for both samples.
 - `motion.json` records phase times in seconds, real Game clocks, world and screen anchors, native index, facing, visible ink bounds relative to the ground anchor, and occupied spans in the last row above ground. Span endpoints and ink bounds use an exclusive upper edge. A staff tip, hem or weapon can appear in the ground row alongside boots. Each native geometry entry includes its unclipped source bounds, ink centroid, and bottom-row runs. A pose outside its production display window has a visibility label and no visible scene bounds.
 

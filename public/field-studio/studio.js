@@ -19,6 +19,7 @@ const terrains = Array.from($('#terrain').options, option => option.value);
 const crystalOptions = GEM_FAMILIES.filter(option => option.id !== 'original');
 const tierKeys = TIER_VALUES.map(value => 'crystal-' + value);
 const pickKeys = [...HERO_ORDER, ...tierKeys];
+const refinedVersions = { refined: 'First refinement', reforged: 'Previous redesign', homm: 'HoMM-inspired design' };
 const proposals = key => key === 'crystals' || tierKeys.includes(key) ? crystalOptions : heroVariants(key);
 const label = key => key === 'crystals' ? 'Pickup crystals' : HEROES[key]?.name || key.slice(8) + ' XP crystal';
 let picks = {};
@@ -130,6 +131,7 @@ function cardFor(option) {
   const el = canvas(FIELD_W, FIELD_H, label(currentKey()) + ' · ' + option.name);
   stage.append(el);
   card.dataset.look = option.id;
+  card.id = 'look-' + option.id;
   const footer = make('div', 'card-footer'), actions = make('div', 'actions');
   const tryLink = make('a', 'try', 'Playtest'), choose = make('button', 'choose', 'Pick');
   const params = syncQuery();
@@ -143,9 +145,14 @@ function cardFor(option) {
   }
   const title = make('div');
   if (selectedSets[section()] === 'refined' && option.id !== 'original') {
-    title.append(make('small', 'version', option.id === 'reforged' ? 'New design' : 'First refinement'));
+    title.append(make('small', 'version', refinedVersions[option.id]));
   }
   title.append(make('h2', '', option.name));
+  if (option.id === 'homm') {
+    const notes = make('a', 'review-notes', 'Artist and reviewer notes');
+    notes.href = 'https://github.com/bonegor/forest-survivor/blob/main/reviews/homm-hero-designs.md#hero-' + hero;
+    title.append(notes);
+  }
   footer.append(title, actions);
   card.append(stage);
   if (gems) card.append(swatches(option.id));
@@ -266,6 +273,9 @@ function loadScene() {
     draw();
     last = 0;
     $('#status').textContent = '';
+    const linked = new URLSearchParams(location.search).get('look');
+    const linkedCard = cards.find(({ option }) => option.id === linked)?.card;
+    if (linkedCard) linkedCard.scrollIntoView({ block: 'nearest' });
     start();
   } catch (error) { fail(error); }
 }
