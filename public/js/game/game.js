@@ -53,6 +53,8 @@ import { REACT, exposed, isHeavy, scalds, combusts, react } from './reactions.js
 import { shadowSprite, glow, splatSprite, vignette, groundRing } from './fxsprites.js';
 import { Minion } from './minions.js';
 import { Hints } from './hints.js';
+import { Loot } from './loot/loot.js';
+import { hitMul } from './loot/mods.js';
 
 const tmp = [];
 const CONTACT_SOUND_KINDS = new Set(['aura', 'miasma', 'lantern', 'starfall', 'copper_area', 'copper_orbit']);
@@ -346,6 +348,7 @@ export class Game {
     // The night's merchant (game/stall.js): when the next stall sets up, and the one standing.
     this.stallAt = STALL.first;
     this.stall = null;
+    this.loot = new Loot(this); // the run's pack, belt and stall visits (game/loot/loot.js); it rolls no die
     this.showMap = false;
     this.floor = 1;
     this.objective = '';
@@ -1138,7 +1141,7 @@ export class Game {
     if (s && (s.pk.dead || this.time > s.until)) {
       if (!s.pk.dead) {
         s.pk.dead = true;
-        this.banner('The merchant moves on', 'His stall is gone', '#8b9bb4', 1.8);
+        this.banner('Nanni moves on', 'His stall is gone', '#8b9bb4', 1.8);
       }
       this.stall = null;
     }
@@ -1154,7 +1157,7 @@ export class Game {
     if (this.stall) this.stall.pk.dead = true;
     const pk = this.addPickup('stall', x, y, 0, { pop: false, t: 0 });
     this.stall = pk ? { pk, until: this.time + STALL.stay } : null;
-    this.banner('A merchant sets up shop', "Tonight's gold, spent tonight", '#feae34', 2.4);
+    this.banner('Nanni sets up his stall', "Tonight's gold, spent tonight", '#feae34', 2.4);
   }
 
   // The stall walked up to (pickups.js): its wares, to choose one of as a trophy's are.
@@ -1385,11 +1388,13 @@ export class Game {
     }
     const p = this.player;
     let d = dmg, crit = false, shatter = false, scald = false;
+    const mods = o.w ? o.w.mods : null; // a crafted weapon's own (game/loot/mods.js)
     // A blow already reckoned in full (o.raw: a Hex curse's payoff, Enemy.update, a share of blows
     // that each had the hero's strength, his crits and the foe's brand and stone in them) is dealt as
     // it is: put through all that again it counted twice (27 October 2026).
     if (!o.raw) {
       d *= p.might;
+      if (mods) d *= hitMul(mods, e);
       if (p.buff('fury')) d *= 1.6;
       if (p.buff('wildcap')) d *= 2;
       // The ultimate's blows grow with nothing but its own strength: no 4% a level more, the
@@ -1406,7 +1411,7 @@ export class Game {
       // A tick of damage over time (Enemy.addDot) never crits.
       if (!o.noCrit) {
         // A held or slowed foe is Exposed (reactions.js): crit the more easily.
-        crit = Math.random() < p.crit + (o.crit || 0) + exposed(e);
+        crit = Math.random() < p.crit + (o.crit || 0) + exposed(e) + (mods ? mods.crit : 0);
         if (crit) d *= p.critMult + (o.critDmg || 0);
       }
       d *= rand(0.9, 1.1);
@@ -2668,7 +2673,9 @@ export class Game {
       case 'level':
         return p.level >= l.at;
       case 'gold':
-        return this.gold >= l.at;
+        // What the run has found, not what is left of it after Nanni's stall (Loot.goldFound): the
+        // same figure for a run that spends nothing.
+        return this.loot.goldFound() >= l.at;
       case 'bosses':
         return this.stats.bosses >= l.at;
       case 'kills':
@@ -2779,7 +2786,7 @@ export class Game {
     this.stats.gold += paid;
     this.result = {
       ...this.runReport(victory, died),
-      weapons: p.weapons.map((w) => ({ id: w.id, level: w.level, dmg: Math.round(w.dmgDealt), kills: w.kills, since: w.since })),
+      weapons: p.weapons.map((w) => ({ id: w.id, level: w.level, dmg: Math.round(w.dmgDealt), kills: w.kills, since: w.since, ...this.loot.resultOf(w) })),
       stats: { ...this.stats },
       crypts: this.cleared.size,
     };
@@ -2807,6 +2814,7 @@ export class Game {
       hero: p.id,
       time: Math.floor(this.mode === 's15' ? Math.min(this.time, this.duration) : this.time),
       gold: this.gold,
+      picked: this.loot.goldFound(), // gold found, for the milestones; the gold above is what is banked
       kills: this.kills,
       effort: this.killEffort,
       level: p.level,

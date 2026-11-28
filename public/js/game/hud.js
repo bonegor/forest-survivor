@@ -9,6 +9,7 @@ import { WEAPONS, MAX_WEAPON_LEVEL, MAX_WEAPONS, MAX_RELICS } from '../data/weap
 import { isCopper } from '../data/copper.js';
 import { FILLERS, PASSIVES } from '../data/passives.js';
 import { blessingTypes, drawLoadout, loadoutItems, loadoutLayout } from './loadout.js';
+import { drawPotions, potionBox, drawPotionButton, drawLootLabels } from './loot/potion-hud.js';
 import { view } from '../engine/view.js';
 import { ringSprite } from './fxsprites.js';
 import { FLASH_SOFT } from './game.js';
@@ -345,6 +346,9 @@ const MARK_ART = {
   // shaded magenta to the lower right (P), round a gold heart (Y lit, y); its inside goes to ink with
   // the outline, so the heart sits in a dark eye as the ring's own clear middle does.
   ring: ['.izii.', 'z....i', 'i.YY.P', 'i.Yy.P', 'i....P', '.iPPP.'],
+  // Nanni's stall (game/stall.js): a red and cream chequered awning on two posts, gold on the counter
+  // under it, so that it is no chest's box though its arrow is the chest's colour.
+  stall: ['rTrTrT', 'TrTrTr', '.b..b.', '.byYb.', 'bBBBBb', '.m..m.'],
 };
 const SHRINE_GEMS = { fury: 'r', haste: 'c', fortune: 'y', wisdom: 'j', protection: 'L' };
 // What the world's own marker is, told by its colour (Dungeon.marker): the stairs down, a crypt's
@@ -583,11 +587,13 @@ export class Hud {
     this.drawRingWarnings(ctx, W, H, t);
     this.drawUltDim(ctx, W, H);
     this.drawNames(ctx, W, H);
+    drawLootLabels(ctx, this, W, H); // the names over gear on the ground and over Nanni's stall (game/loot)
     this.drawLetterbox(ctx, W, H);
     this.drawXp(ctx, W, p, dt);
     drawLoadout(ctx, belt, t);
     this.drawTop(ctx, W, t, dt);
     this.drawOrbs(ctx, W, H, p, t, belt, dt);
+    drawPotions(ctx, this, W, H, t, belt, dt); // the potions over the health orb, once the run has had one
     this.layoutBanners(W, H); // the block the boss's bar keeps off
     this.drawBoss(ctx, W, dt, H);
     this.drawCryptStrike(ctx, W, H, belt);
@@ -1410,7 +1416,7 @@ export class Hud {
     if (g.boss && !g.boss.dead) this.pointer(ctx, W, H, t, g.boss.x, g.boss.y - 10, '#e43b44', m.boss);
     for (const s of g.shrines) if (!s.used) this.pointer(ctx, W, H, t, s.x, s.y - 10, SHRINE_COLORS[s.type], m.shrine[s.type]);
     for (const d of g.crypts) if (!d.sealed) this.pointer(ctx, W, H, t, d.x, d.y - 12, '#b55088', m.crypt);
-    for (const pk of g.pickups) if ((pk.kind === 'chest' || pk.kind === 'stall') && !pk.dead) this.pointer(ctx, W, H, t, pk.x, pk.y, '#feae34', m.chest); // and the merchant's stall (game/stall.js)
+    for (const pk of g.pickups) if ((pk.kind === 'chest' || pk.kind === 'stall') && !pk.dead) this.pointer(ctx, W, H, t, pk.x, pk.y, '#feae34', pk.kind === 'stall' ? m.stall : m.chest); // and the merchant's stall (game/stall.js), under its own icon
     for (const e of g.enemies) if (e.type === 'thief' && !e.dead) this.pointer(ctx, W, H, t, e.x, e.y, '#fee761', m.coin);
     if (g.world.marker) {
       const w = g.world.marker();
@@ -1459,6 +1465,9 @@ export class Hud {
     keep(view.safe.left, H - view.safe.bottom - ORB_S - 4, ORB_S + 4, ORB_S + 4);
     keep(W - view.safe.right - ORB_S - 4, H - view.safe.bottom - ORB_S - 4, ORB_S + 4, ORB_S + 4);
     if (p.revives > 0) keep(view.safe.left + ORB_S - 2, H - view.safe.bottom - ORB_S - 12, 12, 12);
+    // The potions over the health orb, once they show (game/loot/potion-hud.js).
+    const pb = potionBox(g, W, H, belt);
+    if (pb) keep(pb[0], pb[1], pb[2], pb[3]);
     if (p.ult || p.fury >= 100) {
       const tw = textWidth(this.ultLabel());
       keep(W - view.safe.right - 5 - tw, this.ultLabelY(W, H, belt) - 1, tw + 2, GLYPH_H + 2);
@@ -1667,6 +1676,7 @@ export class Hud {
       ctx.fillRect(cx + 19, H - 20, 32, 18);
       drawText(ctx, 'MAP', cx + 35, H - 15, { align: 'center', color: this.g.showMap ? '#2ce8f5' : '#c0cbdc' });
     }
+    drawPotionButton(ctx, this.g, W, H); // the flask, MAP's mirror left of pause, while a potion is held
   }
 }
 

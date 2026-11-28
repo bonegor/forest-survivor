@@ -664,6 +664,8 @@ export class Player {
       if ((this.strikeBuf > 0 || input.down('strike')) && g.strike()) this.strikeBuf = 0;
     }
 
+    if (g.state === 'play' && g.loot && input.pressed('potion')) g.loot.drink(); // a potion from the belt, never by itself
+
     // Ultimate.
     if (this.ult) {
       this.ult.t -= dt;

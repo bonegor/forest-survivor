@@ -835,6 +835,11 @@ export function sanitizeRun(raw, armoryGreed = TOP_GREED) {
   // kept so with Veteran's now two thirds of that (VETERAN_CROWD); a Nightmare three times that, and
   // a map that sends more its more (MAP_MORE).
   const kills = int(raw.kills, 0, 50 + time * 240 * (nightmare ? 3 : 1) * mapMore(map) * oathMore);
+  // The gold it holds at its end, which is what it banks, and the gold it found (Game.runReport's
+  // picked, 27 November 2026: the more of the two where some was spent at the night's stall), which
+  // the gold record and its milestones read (applyRun). Each within what a run of its length could
+  // pick up; a report without the second (an older client, the tools, the tests) found what it holds.
+  const cap = goldCap({ mode: raw.mode, time, realTime, found, map }, armoryGreed), gold = int(raw.gold, 0, cap);
   return {
     mode: raw.mode,
     map,
@@ -852,7 +857,8 @@ export function sanitizeRun(raw, armoryGreed = TOP_GREED) {
     died: !victory && raw.died === true,
     time,
     // Selling what the crypts gave pays too; applyRun adds what selling worn gear paid.
-    gold: int(raw.gold, 0, goldCap({ mode: raw.mode, time, realTime, found, map }, armoryGreed)),
+    gold,
+    picked: int(raw.picked, gold, cap),
     claim: int(raw.gold, 0, 1e9),
     kills,
     effort: countedKills(kills, time, diff, nightmare, map, raw.effort, raw.mode),
@@ -1124,7 +1130,8 @@ export function applyRun(profile, rawRun) {
   if (!run) return { ok: false, profile: p, error: 'Invalid run' };
   if (!canPlay(p, run.mode, run.hero)) return { ok: false, profile: p, error: 'That mode is locked for this hero' };
   const before = new Set(openings(p));
-  const ul0 = p.ul, uu0 = p.uu, pickedUp = run.gold;
+  // The gold found, for the record (best.gold, below): the gold held unless some was spent (sanitizeRun).
+  const ul0 = p.ul, uu0 = p.uu, pickedUp = run.picked;
   // The gear the hero wears at the end is theirs to keep, as long as no more of it is new than
   // the run found; whatever they wore coming in that is gone was sold, and its price may be in
   // the gold. Other heroes' gear is theirs alone.

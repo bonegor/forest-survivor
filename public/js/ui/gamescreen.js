@@ -30,6 +30,11 @@ import { MenuDialog } from './menu-dialog.js';
 import { makeRunId } from '../shared/spoils.js';
 import { SpoilsReveal, SpoilsSelection, drawRewardReel, reelProgress } from './reward-reels.js';
 import { TrophyOverlay } from './trophy.js';
+import { ShopOverlay } from './shop.js';
+import { BagPanel } from './bag.js';
+import { potionRegion } from '../game/loot/potion-hud.js';
+import { QUALITY } from '../data/loot.js';
+import { lootTitle } from '../game/loot/forge.js';
 import { demoChoice } from '../shared/demo.js';
 import { cardReaction } from '../data/reactions.js';
 import { heatOf } from '../data/oaths.js';
@@ -95,6 +100,7 @@ export class GameScreen {
       if (y >= H) return null;
       if (x > W / 2 - 14 && x < W / 2 + 14 && y > H - 22) return 'pause';
       if ((this.game.inCrypt || this.game.mode === 'dungeon') && x >= W / 2 + 19 && x < W / 2 + 51 && y >= H - 20) return 'map';
+      if (potionRegion(this.game, x, y, W, H)) return 'potion'; // the flask button, there only while a potion is held
       if (x > W - view.safe.right - 56 && x < W - view.safe.right && y > H - 56) return 'ult';
       return null;
     };
@@ -147,6 +153,7 @@ export class GameScreen {
       this.away ||= input.away;
       if (input.pressed('pause')) this.pause();
       else if (this.away) this.pause(true);
+      else if (input.pressed('bag') && this.pause(true)) this.overlay.openBag(true); // the inventory by its key (ui/bag.js): a quiet pause, and it is up at once
       if (input.pressed('map') && (g.mode === 'dungeon' || g.inCrypt)) {
         g.showMap = !g.showMap;
         if (g.inCrypt && g.showMap) g.inCrypt.mapHintSeen = true;
@@ -164,9 +171,15 @@ export class GameScreen {
         g.state = 'chest';
         this.open(new ChestOverlay(this, g.chestQueue.shift()));
       } else if (ready && g.trophyQueue.length) {
-        // A boss's trophy after the chests (G7): its boons, held still as a chest is.
-        g.state = 'chest';
-        this.open(new TrophyOverlay(this, g.trophyQueue.shift()));
+        // A boss's trophy after the chests (G7): its boons, held still as a chest is. A stall's entry
+        // opens Nanni's shop (ui/shop.js) in its place. The state is set only when an entry opens:
+        // with a stall's alone in the queue below ground the run goes on.
+        const i = g.trophyQueue.findIndex((e) => e.title !== 'MERCHANT' || !g.inCrypt); // a stall's entry waits for the surface
+        if (i >= 0) {
+          const entry = g.trophyQueue.splice(i, 1)[0];
+          g.state = 'chest';
+          this.open(entry.title === 'MERCHANT' ? new ShopOverlay(this, entry) : new TrophyOverlay(this, entry));
+        }
       }
       if (g.state === 'over') this.open(new ResultsOverlay(this));
     } else if (!app.devHold) {
@@ -1538,11 +1551,32 @@ export class PauseOverlay {
     this.options = null;
     this.musicMenu = null;
     this.confirm = false;
+    this.bag = null; // the inventory while it is up (ui/bag.js)
     gs.app.ui.focusId = 'resume';
+  }
+
+  // The inventory, drawn in this panel's place until it closes. direct: opened by its key straight
+  // from the fight (GameScreen.frame), so closing it resumes the run.
+  openBag(direct = false) {
+    this.bag = new BagPanel(this.gs, direct);
   }
 
   draw(ctx, W, H, dt) {
     const ui = this.gs.app.ui, g = this.g, app = this.gs.app;
+    if (this.bag) {
+      if (this.bag.draw(ctx, ui, W, H, dt)) {
+        const direct = this.bag.direct;
+        this.bag = null;
+        if (direct) {
+          g.state = g.playState;
+          return 'close';
+        }
+        // Back on BAG, or on RESUME while that button is not drawn yet (opened by I before the
+        // run had anything of the loot layer): the focus never points at a button that is not there.
+        ui.focus(g.loot.any ? 'pause_bag' : 'resume');
+      }
+      return null;
+    }
     if (this.powerDetails) {
       if (this.powerDetails.draw(ctx, ui, W, H, dt)) {
         this.powerDetails = null;
@@ -1623,7 +1657,7 @@ export class PauseOverlay {
       }
       return ry;
     };
-    const wy = column(x + 10, mid - 8, 'WEAPONS', p.weapons.map((w) => [w.def.icon, w.def.name, w.evolved ? 'MAX' : `LV ${w.level}/${MAX_WEAPON_LEVEL}`, w.evolved ? '#f77622' : '#c0cbdc', w.evolved ? null : g.evoState(w.id)]));
+    const wy = column(x + 10, mid - 8, 'WEAPONS', p.weapons.map((w) => [w.def.icon, w.loot ? lootTitle(w.loot, w.def) : w.def.name, w.evolved ? 'MAX' : `LV ${w.level}/${MAX_WEAPON_LEVEL}`, w.loot ? QUALITY[w.loot.q].color : w.evolved ? '#f77622' : '#c0cbdc', w.evolved ? null : g.evoState(w.id)]));
     const ry = column(mid + 8, x + pw - 10, 'POWERS', powers.slice(0, visiblePowers));
     ctx.fillStyle = '#3a4466';
     ctx.fillRect(mid, top, 1, Math.max(wy, ry) - top - 4);
@@ -1633,6 +1667,11 @@ export class PauseOverlay {
       ui.focus('detail_close');
       ui.lock(0.2);
     }
+    // BAG, the twin of DETAILS at the end of the WEAPONS column's header, or I: the inventory. The
+    // button is drawn only once the run has something of the loot layer to show (Loot.any), and no
+    // row moves for it; the key answers from the first moment, as it does in play (GameScreen.frame).
+    const bag = g.loot.any && button(ctx, ui, 'pause_bag', mid - 44, top - 4, 36, 12, 'BAG', { pointer: false });
+    if (bag || (input.pressed('bag') && ui.lockT <= 0)) this.openBag();
     // RESUME, MUSIC, OPTIONS and QUIT RUN one under another at the foot (the owner's, 23 October 2026:
     // menus that "respect left, right, up, down"), the way out last.
     const bw = 110, bx = Math.round(W / 2 - bw / 2), row = (k) => y + ph - 20 - (3 - k) * 18;
@@ -1873,6 +1912,11 @@ export function weaponLines(list, lines) {
   return { shown, more: lines > 1 ? list.length - shown.length : 0 };
 }
 
+// The results' row for the gold left at Nanni's stall (ResultsOverlay.tally), and the rows that
+// give way on a low screen, the last of them first (ResultsOverlay.draw): neither is ever a record.
+const SPENT_ROW = "Spent at Nanni's";
+const SPARE_ROWS = ['Damage dealt', SPENT_ROW];
+
 class ResultsOverlay {
   constructor(gs) {
     this.gs = gs;
@@ -1923,6 +1967,10 @@ class ResultsOverlay {
   // this run beat it (the review's C8a, 28 October 2026).
   tally() {
     const res = this.res, st = res.stats, b = this.before, ranked = res.mode === 'ranked';
+    // The gold the run found (Game.runReport's picked, 27 November 2026): more than the gold it
+    // holds, which is what it banks, where some was spent at Nanni's stall. The record keeps what was
+    // found (shared/profile.js applyRun), so the row and its NEW BEST read that figure too.
+    const found = Math.max(res.gold, res.picked ?? res.gold);
     const rows = [[ranked ? 'Survived' : 'Time', fmtTime(res.time), res.mode === 's15' && res.time > (b.s15 || 0)]];
     if (ranked) rows.push(['Rank', rankTitle(res.time), false]);
     // A won Dungeon Run counts as its fourth floor, as the save keeps it (applyRun best.dungeon) and
@@ -1934,9 +1982,13 @@ class ResultsOverlay {
       // No Best combo row since the kill streak left the screen (28 October 2026, game.js COMBO: "the
       // combo counter ... doesn't make sense"); the save still keeps the longest (best.combo).
       ['Bosses slain', String(st.bosses), st.bosses > (b.bosses || 0)],
-      ['Gold found', fmtNum(res.gold), res.gold > (b.gold || 0)],
-      ['Damage dealt', fmtNum(st.damage), false],
+      ['Gold found', fmtNum(found), found > (b.gold || 0)],
     );
+    // What a run that shopped left at the stall (Game.stats.spent: purchases and services, less
+    // what was sold back), so found, spent and the gold counted below add up. Before Damage dealt,
+    // which stays the last row and the first to give way (draw).
+    if (st.spent > 0) rows.push([SPENT_ROW, fmtNum(st.spent), false]);
+    rows.push(['Damage dealt', fmtNum(st.damage), false]);
     return rows;
   }
 
@@ -1952,7 +2004,7 @@ class ResultsOverlay {
     this.stamped = 0;
     this.stampAt = null;
     this.report ??= {
-      mode: res.mode, map: res.map, diff: res.diff, nightmare: res.nightmare, oaths: res.oaths, hero: res.hero, victory: res.victory, died: res.died, time: res.time, gold: res.gold, kills: res.kills, combo: res.combo, level: res.level, bosses: res.bosses, evolved: res.evolved, evos: res.evos, floor: res.floor,
+      mode: res.mode, map: res.map, diff: res.diff, nightmare: res.nightmare, oaths: res.oaths, hero: res.hero, victory: res.victory, died: res.died, time: res.time, gold: res.gold, picked: res.picked, kills: res.kills, combo: res.combo, level: res.level, bosses: res.bosses, evolved: res.evolved, evos: res.evos, floor: res.floor,
       gear: res.gear, realTime: res.realTime, found: res.found, copperWeapons: res.copperWeapons,
       effort: res.effort,
       spoils: res.spoils, sealedGear: res.sealedGear, selectSpoils: true, runId: this.gs.runId, runFrom: this.gs.runFrom, gearRev: this.gs.gearRev, gearStart: this.gs.gearStart,
@@ -2137,10 +2189,12 @@ class ResultsOverlay {
     // Where even that is more than the panel holds (a low screen: a full build's weapons down from
     // the top met the gold, the notes and the unlocked up from the foot, printed over them), Damage
     // dealt and the weapons give way in turn, the weapons that dealt least first, a line saying how
-    // many more; side by side, each only while its column is the longer.
+    // many more; side by side, each only while its column is the longer. A run that shopped has a
+    // row more (tally), and it goes as Damage dealt does, right after it (SPARE_ROWS, 27 November
+    // 2026): so on a screen too low for it the results are laid out as they were without it.
     while (tight + unH > cap) {
       const rowsH = this.rows.length * 10, wH = shownW * 15;
-      if (this.rows[this.rows.length - 1][0] === 'Damage dealt' && (!side || rowsH >= wH)) {
+      if (SPARE_ROWS.includes(this.rows[this.rows.length - 1][0]) && (!side || rowsH >= wH)) {
         this.rows.pop();
         this.ticked = Math.min(this.ticked, this.rows.length);
       } else if (shownW > 1 && (!side || wH >= rowsH)) shownW--;
@@ -2187,8 +2241,9 @@ class ResultsOverlay {
       if (this.t < wFrom + j * TALLY.weapon) return;
       const def = WEAPONS[w.id], star = w === mvp && w.dmg > 0;
       ctx.drawImage(SPR[def.icon].frames[0].c, wx, wy - 3);
-      const name = fitText(def.name, x + pw - 74 - wx - 18 - (star ? textWidth('MVP') + 4 : 0));
-      drawText(ctx, name, wx + 18, wy + 1, { color: def.evolved ? '#f77622' : '#c0cbdc' });
+      // A crafted weapon (Loot.resultOf): its mark and its craft's name, in its quality's colour.
+      const name = fitText(w.name ? QUALITY[w.q].mark + ' ' + w.name : def.name, x + pw - 74 - wx - 18 - (star ? textWidth('MVP') + 4 : 0));
+      drawText(ctx, name, wx + 18, wy + 1, { color: w.q ? QUALITY[w.q].color : def.evolved ? '#f77622' : '#c0cbdc' });
       if (star) drawText(ctx, 'MVP', wx + 18 + textWidth(name) + 4, wy + 1, { color: ['#ffffff', '#fee761', '#feae34'] });
       const secs = Math.max(1, res.time - (w.since || 0));
       drawText(ctx, `${fmtNum(w.dmg)}  ${fmtNum(w.dmg / secs)}/s`, x + pw - 8, wy + 1, { align: 'right', color: '#feae34' });
