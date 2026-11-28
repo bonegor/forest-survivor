@@ -2872,15 +2872,15 @@ export class Game {
     this.ultStop = Math.max(0, this.ultStop - rdt);
     for (const w of this.warnings) w.t += rdt;
     if (this.ultLaunch && this.ultLaunch.started && (this.ultLaunch.t += rdt) >= ULT_LAUNCH.dur) this.ultLaunch = null;
-    // Banners too: one that came before the cards has had its say when they close. A boss's name
-    // card holds them back (they wait, unseen, and go on after it), and a first-run hint waits
-    // under the cards as well (hintsHeld), to be seen in full. So does a lock reached (checkLocks;
-    // 28 October 2026) under a screen that hides the banners (Hud.drawBanners): told once, it is
-    // never told again, and a level-up's or a chest's screen can open a moment after it came.
+    // Banners too. A boss's name card holds them back (they wait, unseen, and go on after it), a
+    // first-run hint waits for whatever holds hints (hintsHeld), and every banner waits under a
+    // screen that hides them (Hud.drawBanners: a level-up, a chest, a find, the pause), to be seen
+    // in full after it. The owner, 28 November 2026, lost one that came just before a level-up:
+    // "text stays there if interrupted by menu ... should be certain time visible".
     const hidden = this.state === 'levelup' || this.state === 'chest' || this.state === 'item' || this.state === 'paused';
     for (let i = this.banners.length - 1; i >= 0; i--) {
       const b = this.banners[i];
-      if (!this.card && !(b.hint && this.hintsHeld) && !(b.lock && hidden)) b.t += rdt;
+      if (!this.card && !(b.hint && this.hintsHeld) && !hidden) b.t += rdt;
       if (b.t >= b.dur) this.banners.splice(i, 1);
     }
     if (this.slowT > 0) {
