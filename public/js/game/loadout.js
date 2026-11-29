@@ -5,8 +5,6 @@ import { FILLERS, PASSIVES } from '../data/passives.js';
 import { MAX_WEAPON_LEVEL } from '../data/weapons.js';
 import { isCopper } from '../data/copper.js';
 import { BOONS } from '../data/boons.js';
-import { QUALITY } from '../data/loot.js';
-import { craftQ } from './loot/forge.js';
 
 const CELL = 19, ROW = 20, BORDER = 4, HEADER = 11, GUTTER = 5;
 // A plate's top without its caption (loadoutLayout, on a short screen).
@@ -22,8 +20,6 @@ export function loadoutItems(g, held) {
   const weapon = (w, icon, rank, evolved) => ({
     icon, rank, evolved, ready: !held && !evolved && g.evoReady.includes(w),
     dormant: main && main !== w && !isCopper(w),
-    // A crafted weapon's quality (game/loot), a fusion's the better of its parts': no key without one.
-    ...(craftQ(w) && { q: craftQ(w) }),
   });
   if (held) {
     for (const h of held.weapons) weapons.push(weapon(h.w, h.icon, Math.min(MAX_WEAPON_LEVEL, h.level + h.rankBonus), h.evolved));
@@ -131,8 +127,6 @@ function cell(ctx, x, y, item, power, t) {
   }
   if (item.dormant) ctx.globalAlpha = .4;
   ctx.drawImage(SPR[item.icon].frames[0].c, x + 1, y + 1, 16, 16);
-  // A crafted weapon's quality, a stripe in its colour down the cell's left edge.
-  if (item.q) { ctx.fillStyle = QUALITY[item.q].color; ctx.fillRect(x + 1, y + 1, 1, 16); }
   const timed = item.seconds != null;
   const label = item.evolved ? 'E' : String(timed ? item.seconds : fmtNum(item.rank));
   const color = timed ? '#97dcde' : item.blessing ? '#d7b7ed' : item.evolved || item.rank === MAX_WEAPON_LEVEL ? '#ffd286' : '#f2e5c9';

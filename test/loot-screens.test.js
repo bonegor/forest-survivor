@@ -1,11 +1,13 @@
-// Nanni's shop and the inventory on the game screen (the loot layer of 27 November 2026; ui/shop.js,
-// ui/bag.js, ui/loot-ui.js), played as the browser plays them: frames of a GameScreen, keys pressed
-// for one frame, clicks where a button stands. The shop opens for a stall's entry in its turn after
-// the level-ups and the chests, and waits for the surface below ground; it opens on the BUY tab with
-// nothing chosen and holds its input a moment; Space, E and Q do nothing; LEAVE takes two presses on
-// every device; a first press on a row only chooses it and the second takes it; a bundle's reveal
-// and the sheet after it, where every act asks twice; the inventory by I in play and from the pause
-// menu, its sheets, DROP's two presses and a crypt's greyed actions. Neither screen rolls a die.
+// Nanni's shop and the inventory on the game screen (the loot layer of 27 November 2026, reworked on
+// 28 November 2026 around persistent gear; ui/shop.js, ui/bag.js, ui/loot-ui.js), played as the
+// browser plays them: frames of a GameScreen, keys pressed for one frame, clicks where a button
+// stands. The shop opens for a stall's entry in its turn after the level-ups and the chests, and
+// waits for the surface below ground; it opens on the BUY tab with nothing chosen and holds its
+// input a moment; Space, E and Q do nothing; LEAVE takes two presses on every device; a first
+// press on a row only chooses it and the second takes it; a purchase over a worn piece asks twice;
+// a gamble's reveal and the sheet after it, where every act but KEEP asks twice; the inventory by
+// I in play and from the pause menu, where BAG always is, a stash piece's and a find's sheets.
+// Neither screen rolls a die.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
@@ -16,13 +18,13 @@ import { BagPanel } from '../public/js/ui/bag.js';
 import { ItemSheet, itemPane } from '../public/js/ui/loot-ui.js';
 import { shopLayout } from '../public/js/ui/loot-layout.js';
 import { LOOT } from '../public/js/data/loot.js';
-import { rollLoot, setCraft, plainItem, sellPrice } from '../public/js/game/loot/forge.js';
 import { view } from '../public/js/engine/view.js';
 import { input } from '../public/js/engine/input.js';
 import { textCanvas } from '../public/js/engine/font.js';
 import { mulberry32, fmtNum } from '../public/js/engine/util.js';
-import { rollItem } from '../public/js/shared/items.js';
-import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
+import { rollItem, itemName, itemPrice, SLOTS } from '../public/js/shared/items.js';
+import { stallWare, gamblePrice } from '../public/js/shared/trade.js';
+import { defaultProfile, metaBonuses, MAX_STASH } from '../public/js/shared/profile.js';
 
 const ctx = document.createElement('canvas').getContext('2d');
 Object.assign(view, { ctx, uctx: ctx, W: 480, H: 270, S: 1, pxW: 480, pxH: 270 });
@@ -39,15 +41,16 @@ function release() {
 }
 
 // A seeded run on the game screen, as test/moments.test.js plays one: an unkillable Knight standing
-// still, no spawner, a few frames in. fn gets the game screen, the game and the UI kit.
-function run(fn, { W = 480, H = 270, seed = 3 } = {}) {
+// still, no spawner, a few frames in. fn gets the game screen, the game and the UI kit. profile:
+// the save the run starts from (its worn gear, its stash, its bank).
+function run(fn, { W = 480, H = 270, seed = 3, profile = defaultProfile() } = {}) {
   const random = Math.random, bot = input.bot;
   Math.random = mulberry32(seed);
   input.bot = { x: 0, y: 0 };
   Object.assign(view, { W, H });
   const app = {
     ui: new UI(), settings: { numbers: false }, devHold: false, choice: { hero: 'knight', mode: 's15', diff: 'medium' },
-    store: { profile: defaultProfile(), submitRun: async () => ({ collected: 0, bonus: 0, total: 0, multiplier: 1 }) },
+    store: { profile, submitRun: async () => ({ collected: 0, bonus: 0, total: 0, multiplier: 1 }) },
     go() {},
   };
   const gs = new GameScreen();
@@ -66,6 +69,15 @@ function run(fn, { W = 480, H = 270, seed = 3 } = {}) {
     release();
   }
 }
+// A save whose Knight wears these pieces and whose stash holds those.
+function save({ gear = {}, stash = [] } = {}) {
+  const p = defaultProfile();
+  p.gear.knight = gear;
+  p.stash = stash;
+  return p;
+}
+// A piece of gear for a slot, the same every time for a k.
+const piece = (k, slot) => rollItem(mulberry32(k), { slot, hero: 'knight' });
 
 const frame = (gs, n = 1) => {
   for (let i = 0; i < n; i++) {
@@ -113,17 +125,27 @@ function pastHold(gs) {
   for (let i = 0; i < 90 && o.t < LOOT.hold + 0.02; i++) frame(gs);
   assert.ok(o.t >= LOOT.hold, 'the hold is over');
 }
-// The first plain ware on the shelf: at the first stall, with a slot free, a new weapon at level 1.
-function plainWare(g) {
-  const v = g.loot.visit, i = v.wares.findIndex((w) => w.item.q === 0);
-  assert.ok(i > 0, 'a plain new weapon on the shelf');
-  return { i, ware: v.wares[i], key: g.loot.rows('buy')[i].key };
+// The stall's piece of gear in cell c: its row (the BUY tab's rows c), the ware and the row's key.
+function gearWare(g, c = 0) {
+  const ware = g.loot.visit.gear[c], row = g.loot.rows('buy')[c];
+  assert.equal(row.kind, 'ware', `row ${c} is a piece of gear`);
+  return { i: c, ware, key: row.key };
 }
 // The Down presses that walk the focus from the BUY tab to row i.
 function downTo(gs, ui, i) {
   for (let k = 0; k <= i; k++) key(gs, 'ArrowDown');
   assert.equal(ui.focusId, 'shop_row' + i);
 }
+// From the BUY tab to GAMBLE, and Down onto its first row.
+function toGamble(gs, o) {
+  key(gs, 'PageDown');
+  key(gs, 'PageDown');
+  assert.equal(o.tab, 2, 'GAMBLE');
+  key(gs, 'ArrowDown');
+  assert.equal(o.sel, 'k0', 'its first kind chosen');
+}
+// What he wears, slot by slot, as the very pieces.
+const wornNow = (g) => SLOTS.map((s) => g.gear[s] || null);
 // A 2D context that writes down every call, in order, and does nothing (test/hud.test.js).
 function recorder() {
   const calls = [];
@@ -228,7 +250,7 @@ test('in the first 0.6 s Enter, a click and a tap take nothing, choose nothing a
   run((gs, g, ui) => {
     g.gold = 5000;
     const o = openShop(gs, g), v = g.loot.visit;
-    const gold = g.gold, pack = g.loot.pack.length;
+    const gold = g.gold, stash = g.kit.stash.length, worn = wornNow(g);
     key(gs, 'ArrowDown');
     assert.equal(ui.focusId, 'shop_row0', 'the arrows still move the focus');
     for (let i = 0; i < 4; i++) key(gs, 'Enter');
@@ -244,8 +266,9 @@ test('in the first 0.6 s Enter, a click and a tap take nothing, choose nothing a
       assert.equal(o.sheet, null, `${when}: no sheet`);
       assert.equal(o.armed, null, `${when}: nothing asks`);
       assert.equal(g.gold, gold, `${when}: no gold moved`);
-      assert.equal(g.loot.pack.length, pack, `${when}: nothing packed`);
-      assert.ok(v.wares.every((w) => !w.sold), `${when}: nothing sold`);
+      assert.equal(g.kit.stash.length, stash, `${when}: nothing stashed`);
+      assert.deepEqual(wornNow(g), worn, `${when}: nothing worn`);
+      assert.ok(v.gear.every((w) => !w.sold), `${when}: nothing sold`);
     };
     nothing('in the hold');
     pastHold(gs);
@@ -262,7 +285,7 @@ test('Space, E and Q never buy, sell, gamble, switch the tab or leave, in the ho
   run((gs, g) => {
     g.gold = 5000;
     const o = openShop(gs, g), v = g.loot.visit;
-    const gold = g.gold, pack = g.loot.pack.length;
+    const gold = g.gold, stash = g.kit.stash.length, worn = wornNow(g);
     const mash = (n) => {
       for (let i = 0; i < n; i++) {
         for (const code of ['Space', 'KeyE', 'KeyQ']) input.justDown.add(code);
@@ -273,13 +296,9 @@ test('Space, E and Q never buy, sell, gamble, switch the tab or leave, in the ho
     assert.ok(o.t > LOOT.hold);
     assert.equal(o.tab, 0, 'no tab switched');
     key(gs, 'ArrowDown');
-    assert.equal(o.sel, g.loot.rows('buy')[0].key, 'a ware chosen');
+    assert.equal(o.sel, g.loot.rows('buy')[0].key, 'a piece chosen');
     mash(30);
-    key(gs, 'PageDown');
-    key(gs, 'PageDown');
-    assert.equal(o.tab, 2, 'GAMBLE');
-    key(gs, 'ArrowDown');
-    assert.equal(o.sel, 'bundle0', 'a bundle chosen');
+    toGamble(gs, o);
     mash(30);
     assert.equal(o.tab, 2);
     assert.equal(overlay(gs), 'ShopOverlay', 'still open');
@@ -287,8 +306,9 @@ test('Space, E and Q never buy, sell, gamble, switch the tab or leave, in the ho
     assert.equal(o.armed, null, 'LEAVE not even asked');
     assert.equal(o.sheet, null);
     assert.equal(g.gold, gold, 'no gold moved');
-    assert.equal(g.loot.pack.length, pack);
-    assert.ok(v.wares.every((w) => !w.sold) && v.bundles.every((b) => !b.sold));
+    assert.equal(g.kit.stash.length, stash, 'nothing stashed');
+    assert.deepEqual(wornNow(g), worn, 'nothing worn');
+    assert.ok(v.gear.every((w) => !w.sold) && v.gambled === 0, 'nothing bought, nothing thrown');
   }));
 
 test('after the hold one Enter and one back leave the shop open, poor or rich; a second back after 0.35 s leaves', () => {
@@ -384,10 +404,13 @@ test("the tab changes by a pad's shoulders, PageUp and PageDown, and Left and Ri
     on(2, 'Left on the tab row');
   }));
 
+// BUY holds five rows on a fresh Knight's first stall: three pieces of gear, the potion and the
+// Belt Pouch (game/loot/loot.js rows), so the walk below reads the count instead of the layout's six.
 test('the mouse moved over the tabs changes no tab, over the rows chooses nothing; Up from a row onto the tabs changes none', () =>
   run((gs, g, ui) => {
     g.gold = 5000;
-    const o = openShop(gs, g);
+    const o = openShop(gs, g), n = g.loot.rows('buy').length;
+    assert.equal(n, 5, 'three pieces, the potion and the pouch');
     pastHold(gs);
     const hover = (id) => {
       const it = itemOf(ui, id);
@@ -399,7 +422,7 @@ test('the mouse moved over the tabs changes no tab, over the rows chooses nothin
       assert.equal(ui.focusId, 'shop_tab' + i, 'the rim follows the mouse');
       assert.equal(o.tab, 0, 'the tab does not');
     }
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < n; i++) {
       hover('shop_row' + i);
       assert.equal(o.sel, null, `over row ${i}: nothing chosen`);
     }
@@ -410,44 +433,44 @@ test('the mouse moved over the tabs changes no tab, over the rows chooses nothin
     key(gs, 'ArrowDown');
     const chosen = g.loot.rows('buy')[0].key;
     assert.equal(o.sel, chosen, 'the keys choose');
-    for (let i = 1; i < 6; i++) {
+    for (let i = 1; i < n; i++) {
       hover('shop_row' + i);
       assert.equal(o.sel, chosen, `over row ${i}: the choice stays`);
     }
   }));
 
-test('Down onto a ware chooses it; Right goes to TO PACK with the ware still shown, Up comes back, and Enter there packs it', () => {
+test('Down onto a piece chooses it; Right goes to TO STASH with the piece still shown, Up comes back, and Enter there puts it in the stash, not on him', () => {
   for (const [W, H] of [[480, 270], [293, 633]]) {
     run((gs, g, ui) => {
       g.gold = 5000;
-      const o = openShop(gs, g), { i, ware, key: k } = plainWare(g);
-      assert.equal(g.loot.rows('buy')[i].secondary.id, 'pack', 'it has TO PACK');
+      const o = openShop(gs, g), { i, ware, key: k } = gearWare(g);
+      assert.equal(g.loot.rows('buy')[i].secondary.id, 'stash', 'it has TO STASH');
       pastHold(gs);
       downTo(gs, ui, i);
       assert.equal(o.sel, k, `${W}x${H}: Down onto it chooses it`);
       key(gs, 'ArrowRight');
-      assert.equal(ui.focusId, 'shop_secondary', `${W}x${H}: Right reaches TO PACK`);
-      assert.equal(o.sel, k, 'the pane still shows the ware');
+      assert.equal(ui.focusId, 'shop_secondary', `${W}x${H}: Right reaches TO STASH`);
+      assert.equal(o.sel, k, 'the pane still shows the piece');
       key(gs, 'ArrowUp');
       assert.equal(ui.focusId, 'shop_row' + i, `${W}x${H}: Up from the action bar, back on the row`);
       key(gs, 'ArrowRight');
       assert.equal(ui.focusId, 'shop_secondary');
-      const gold = g.gold, hand = g.player.weapons.length;
+      const gold = g.gold;
       key(gs, 'Enter');
       assert.ok(ware.sold, `${W}x${H}: bought`);
-      assert.ok(g.loot.pack.includes(ware.item), 'to the pack');
-      assert.equal(g.player.weapons.length, hand, 'not into the hand');
+      assert.ok(g.kit.stash.includes(ware.item), 'to the stash');
+      assert.notEqual(g.gear[ware.item.slot], ware.item, 'not worn');
       assert.equal(g.gold, gold - ware.price, 'for its price');
     }, { W, H });
   }
 });
 
-test('a first click or tap on a row only chooses it; the second buys it', () => {
+test('a first click or tap on a row only chooses it; the second buys it and he wears it', () => {
   for (const [W, H, device] of [[480, 270, 'mouse'], [293, 633, 'touch']]) {
     run((gs, g, ui) => {
       input.device = device;
       g.gold = 5000;
-      const o = openShop(gs, g), { i, ware, key: k } = plainWare(g);
+      const o = openShop(gs, g), { i, ware, key: k } = gearWare(g);
       pastHold(gs);
       const gold = g.gold;
       click(gs, ui, 'shop_row' + i);
@@ -457,15 +480,15 @@ test('a first click or tap on a row only chooses it; the second buys it', () => 
       click(gs, ui, 'shop_row' + i);
       assert.ok(ware.sold, `${device}: the second buys`);
       assert.equal(g.gold, gold - ware.price);
-      assert.ok(g.player.weapons.some((w) => w.baseId === ware.item.id), 'into the free slot');
+      assert.equal(g.gear[ware.item.slot], ware.item, 'and he wears it');
     }, { W, H });
   }
 });
 
-test('at 240 x 210 the second press on a ware opens its sheet, and gold moves only on the sheet', () =>
+test('at 240 x 210 the second press on a piece opens its sheet, and gold moves only on the sheet', () =>
   run((gs, g, ui) => {
     g.gold = 5000;
-    const o = openShop(gs, g), { i, ware, key: k } = plainWare(g);
+    const o = openShop(gs, g), { i, ware, key: k } = gearWare(g);
     pastHold(gs);
     downTo(gs, ui, i);
     assert.equal(o.sel, k);
@@ -477,21 +500,25 @@ test('at 240 x 210 the second press on a ware opens its sheet, and gold moves on
     frame(gs);
     assert.equal(ui.focusId, 'detail_close', 'the sheet opens on BACK');
     unlock(gs, ui);
-    click(gs, ui, 'detail_buy');
+    click(gs, ui, 'detail_wear');
     assert.equal(o.sheet, null, 'done, the sheet is gone');
     assert.ok(ware.sold);
     assert.equal(g.gold, gold - ware.price, 'paid on the sheet');
+    assert.equal(g.gear[ware.item.slot], ware.item, 'worn');
   }, { W: 240, H: 210 }));
 
-test('a purchase that would replace the craft in hand takes two presses', () =>
+// The stall's first piece for a Knight of a save that has run no night yet (shared/trade.js
+// stallWare: runFrom 0, stall 1, cell 0), and a piece of his own worn in its slot.
+const FIRST = stallWare(0, 1, 0, 'knight');
+const OVER = piece(8, FIRST.slot);
+
+test('a purchase over a worn piece takes two presses, and the piece it replaces goes to the stash', () =>
   run((gs, g, ui) => {
-    const sword = g.player.weapons[0];
-    setCraft(sword, rollLoot(mulberry32(8), { id: 'sword', lvl: 1, tier: 3, odds: 'gamble', minQ: 1 }));
-    const craft = sword.loot;
-    assert.ok(craft && craft.q >= 1, 'a crafted sword in hand');
+    const old = g.gear[FIRST.slot];
+    assert.deepEqual(old, OVER, 'his own piece worn there');
     g.gold = 50000;
-    const o = openShop(gs, g), ware = g.loot.visit.wares[0], row = g.loot.rows('buy')[0];
-    assert.equal(ware.item.id, 'sword', "the stall's signature ware");
+    const o = openShop(gs, g), ware = g.loot.visit.gear[0], row = g.loot.rows('buy')[0];
+    assert.deepEqual(ware.item, FIRST, "the stall's first piece");
     assert.equal(row.primary.short, 'REPLACE');
     assert.equal(row.primary.confirm, true, 'marked to ask');
     // Whether the pane shows it whole decides whether the row buys or opens its sheet (DETAILS).
@@ -504,7 +531,7 @@ test('a purchase that would replace the craft in hand takes two presses', () =>
     key(gs, 'Enter');
     assert.equal(g.gold, gold, 'the first press buys nothing');
     assert.ok(!ware.sold);
-    assert.equal(sword.loot, craft, 'and loses nothing');
+    assert.equal(g.gear[FIRST.slot], old, 'and takes nothing off');
     if (whole) {
       assert.equal(o.armed, 'shop_primary', 'it asks');
       unlock(gs, ui);
@@ -513,31 +540,29 @@ test('a purchase that would replace the craft in hand takes two presses', () =>
       assert.ok(o.sheet instanceof ItemSheet, 'its sheet, the pane being too short');
       frame(gs);
       unlock(gs, ui);
-      click(gs, ui, 'detail_buy');
-      assert.equal(o.sheet.armed, 'buy', 'there it asks');
+      click(gs, ui, 'detail_wear');
+      assert.equal(o.sheet.armed, 'wear', 'there it asks');
       assert.ok(!ware.sold);
       unlock(gs, ui);
-      click(gs, ui, 'detail_buy');
+      click(gs, ui, 'detail_wear');
     }
     assert.ok(ware.sold, 'the second press buys');
     assert.equal(g.gold, gold - ware.price);
-    assert.equal(sword.loot.affixes, ware.item.affixes, 'the craft replaced');
-  }));
+    assert.equal(g.gear[FIRST.slot], ware.item, 'the new piece worn');
+    assert.ok(g.kit.stash.includes(old), 'the old one in the stash, never sold');
+  }, { profile: save({ gear: { [FIRST.slot]: OVER } }) }));
 
-test("a bundle: paid at the press, its reveal skipped only after 0.3 s, then its sheet on BACK, the shop's own items gone", () =>
+test("a gamble: paid at the press, its piece in the stash, its reveal skipped only after 0.3 s, then its sheet on BACK, the shop's own items gone", () =>
   run((gs, g, ui) => {
     g.gold = 5000;
     const o = openShop(gs, g);
     pastHold(gs);
-    key(gs, 'PageDown');
-    key(gs, 'PageDown');
-    assert.equal(o.tab, 2, 'GAMBLE');
-    key(gs, 'ArrowDown');
-    assert.equal(o.sel, 'bundle0');
-    const b = g.loot.visit.bundles[0], gold = g.gold;
+    toGamble(gs, o);
+    const kind = g.loot.visit.kinds[0], gold = g.gold;
     key(gs, 'Enter');
-    assert.equal(g.gold, gold - b.price, 'paid at the press');
-    assert.ok(g.loot.pack.includes(b.item), 'its weapon already in the pack');
+    assert.equal(g.gold, gold - kind.price, 'paid at the press');
+    assert.ok(o.prize && g.kit.stash.includes(o.prize), 'its piece already in the stash');
+    assert.ok(o.prize.rarity >= 2, 'never plain');
     assert.ok(o.reveal, 'the reveal');
     key(gs, 'Enter');
     assert.ok(o.reveal && o.reveal.t < 0.3, 'a press in its first moments does nothing');
@@ -547,77 +572,96 @@ test("a bundle: paid at the press, its reveal skipped only after 0.3 s, then its
     key(gs, 'Enter');
     assert.equal(o.reveal, null, 'one after skips it');
     assert.ok(o.sheet instanceof ItemSheet, 'to the sheet');
-    assert.equal(o.sheet.sure, true, 'a sheet where every act asks twice');
+    assert.equal(o.sheet.sure, true, 'a sheet where every act but KEEP asks twice');
+    assert.deepEqual(o.sheet.ref, { stash: g.kit.stash.indexOf(o.prize) }, 'the piece as it lies in the stash');
     frame(gs);
     assert.equal(ui.focusId, 'detail_close', 'on BACK');
     assert.ok(ui.items.length && ui.items.every((it) => it.id.startsWith('detail_')), 'the shop registers nothing of its own under it');
-    assert.ok(g.loot.pack.includes(b.item));
+    assert.deepEqual(g.loot.sheet(o.sheet.ref, { shop: true, sure: true }).actions.map((a) => a.id), ['wearFrom', 'sell', 'keep']);
+    assert.ok(g.kit.stash.includes(o.prize));
   }));
 
-test("on the sheet after a reveal SELL asks first, and sells on the second press", () =>
+test('on the sheet after a reveal SELL asks first and sells on the second press, into the bank; KEEP closes it at one', () => {
   run((gs, g, ui) => {
     g.gold = 5000;
     const o = openShop(gs, g);
     pastHold(gs);
-    key(gs, 'PageDown');
-    key(gs, 'PageDown');
-    key(gs, 'ArrowDown');
-    const prize = g.loot.visit.bundles[0].item;
+    toGamble(gs, o);
     key(gs, 'Enter');
+    const prize = o.prize;
     for (let i = 0; i < 400 && !o.sheet; i++) frame(gs);
     assert.ok(o.sheet, 'the reveal played out to its sheet');
     unlock(gs, ui);
-    const acts = g.loot.sheet({ item: prize }, { shop: true }).actions;
-    assert.equal(acts.at(-1).id, 'sell', 'SELL last, over BACK');
+    const acts = g.loot.sheet(o.sheet.ref, { shop: true, sure: true }).actions;
+    assert.deepEqual(acts.map((a) => a.id), ['wearFrom', 'sell', 'keep'], 'WEAR, SELL, then KEEP over BACK');
+    key(gs, 'ArrowUp');
+    assert.equal(ui.focusId, 'detail_keep');
     key(gs, 'ArrowUp');
     assert.equal(ui.focusId, 'detail_sell');
-    const gold = g.gold;
+    const gold = g.gold, bank = g.kit.bank;
     key(gs, 'Enter');
     assert.equal(o.sheet.armed, 'sell', 'the first press only asks');
-    assert.ok(g.loot.pack.includes(prize), 'still in the pack');
-    assert.equal(g.gold, gold);
+    assert.ok(g.kit.stash.includes(prize), 'still in the stash');
+    assert.equal(g.kit.bank, bank);
     unlock(gs, ui);
     assert.ok(o.sheet.dialog.actions.find((a) => a.id === 'sell').label.startsWith('SURE? '), 'SURE? SELL');
     key(gs, 'Enter');
     assert.equal(o.sheet, null, 'done');
-    assert.ok(!g.loot.pack.includes(prize), 'sold');
-    assert.equal(g.gold, gold + sellPrice(prize));
-  }));
+    assert.ok(!g.kit.stash.includes(prize), 'sold');
+    assert.equal(g.kit.bank, bank + itemPrice(prize), 'into the bank');
+    assert.equal(g.gold, gold, "never tonight's gold");
+  });
+  run((gs, g, ui) => {
+    g.gold = 5000;
+    const o = openShop(gs, g);
+    pastHold(gs);
+    toGamble(gs, o);
+    key(gs, 'Enter');
+    const prize = o.prize, worn = wornNow(g);
+    for (let i = 0; i < 400 && !o.sheet; i++) frame(gs);
+    unlock(gs, ui);
+    key(gs, 'ArrowUp');
+    assert.equal(ui.focusId, 'detail_keep');
+    key(gs, 'Enter');
+    assert.equal(o.sheet, null, 'one press of KEEP closes it');
+    assert.ok(g.kit.stash.includes(prize), 'the piece kept in the stash');
+    assert.deepEqual(wornNow(g), worn, 'nothing worn');
+  });
+});
 
 test('a click left where GAMBLE was pressed only asks on the sheet that follows', () =>
   run((gs, g, ui) => {
     g.gold = 5000;
     const o = openShop(gs, g);
     pastHold(gs);
-    key(gs, 'PageDown');
-    key(gs, 'PageDown');
-    key(gs, 'ArrowDown');
+    toGamble(gs, o);
     frame(gs);
     const at = { ...itemOf(ui, 'shop_primary') };
-    const prize = g.loot.visit.bundles[0].item;
     click(gs, ui, 'shop_primary');
-    assert.ok(g.loot.pack.includes(prize), 'GAMBLE pressed');
+    const prize = o.prize;
+    assert.ok(prize && g.kit.stash.includes(prize), 'GAMBLE pressed');
     for (let i = 0; i < 400 && !o.sheet; i++) frame(gs);
     assert.ok(o.sheet);
     unlock(gs, ui);
-    const gold = g.gold, hand = [...g.player.weapons];
+    const gold = g.gold, bank = g.kit.bank, worn = wornNow(g);
     Object.assign(input.mouse, { x: at.x + at.w / 2, y: at.y + at.h / 2, clicked: true, moved: false });
     frame(gs);
-    assert.ok(g.loot.pack.includes(prize), 'the prize is still in the pack');
-    assert.equal(g.gold, gold, 'nothing sold');
-    assert.deepEqual(g.player.weapons, hand, 'nothing equipped');
+    assert.ok(g.kit.stash.includes(prize), 'the prize is still in the stash');
+    assert.deepEqual([g.gold, g.kit.bank], [gold, bank], 'nothing sold');
+    assert.deepEqual(wornNow(g), worn, 'nothing worn');
   }));
 
-test('Enter mashed every 0.1 s from GAMBLE to two seconds after the sheet leaves the prize in the pack and the hand as it was', () =>
+// Enter mashed through a gamble lands, after the sheet's BACK, on the GAMBLE row again, which may
+// throw again (three a visit): each throw is paid once and lands in the stash; none is ever worn or
+// sold by the mashing.
+test('Enter mashed every 0.1 s from GAMBLE to two seconds after the sheet leaves every prize in the stash and his gear as it was', () =>
   run((gs, g) => {
     g.gold = 5000;
-    const p = g.player, sword = p.weapons[0], craft = sword.loot, level = sword.level, hand = [...p.weapons];
+    const p = g.player, worn = wornNow(g), hand = [...p.weapons];
     const o = openShop(gs, g);
     pastHold(gs);
-    key(gs, 'PageDown');
-    key(gs, 'PageDown');
-    key(gs, 'ArrowDown');
-    const b = g.loot.visit.bundles[0], gold = g.gold;
+    toGamble(gs, o);
+    const v = g.loot.visit, gold = g.gold;
     let opened = null;
     for (let f = 0; f < 900; f++) {
       if (f % 6 === 0) input.justDown.add('Enter');
@@ -626,37 +670,40 @@ test('Enter mashed every 0.1 s from GAMBLE to two seconds after the sheet leaves
       if (opened !== null && f - opened >= 120) break;
     }
     assert.ok(opened !== null, 'the sheet came');
-    assert.ok(g.loot.pack.includes(b.item), 'the prize is in the pack');
-    assert.equal(g.gold, gold - b.price, 'paid once, nothing sold');
+    const thrown = g.kit.deals.filter((d) => d.length === 3);
+    assert.ok(thrown.length >= 1 && thrown.length === v.gambled && v.gambled <= 3, `${thrown.length} thrown`);
+    assert.equal(g.kit.stash.length, thrown.length, 'every prize in the stash');
+    assert.equal(g.gold, gold - thrown.reduce((n, d) => n + gamblePrice(d[2]), 0), 'each paid once, nothing sold');
+    assert.equal(g.stats.sold, undefined, 'nothing sold');
+    assert.deepEqual(wornNow(g), worn, 'nothing worn');
     assert.deepEqual(p.weapons, hand, 'the same weapons in hand');
-    assert.equal(sword.loot, craft, 'the craft in hand as it was');
-    assert.equal(sword.level, level);
     assert.equal(overlay(gs), 'ShopOverlay', 'and the shop still open');
   }));
 
-test('on SELL, Down from the tab row goes to the first weapon in hand; the back that closes its sheet does not ask to leave', () =>
+test('on SELL, Down from the tab row goes to the first WORN cell; the back that closes its sheet does not ask to leave', () =>
   run((gs, g, ui) => {
     const o = openShop(gs, g);
     pastHold(gs);
     key(gs, 'PageDown');
     assert.equal(o.tab, 1, 'SELL');
     key(gs, 'ArrowDown');
-    assert.equal(ui.focusId, 'shop_h0', 'the first weapon in hand');
-    assert.equal(o.sel, 'h0', 'chosen in the same frame');
+    assert.equal(ui.focusId, 'shop_whelm', 'the first worn slot, the helm');
+    assert.equal(o.sel, 'whelm', 'chosen in the same frame');
     key(gs, 'ArrowUp');
     assert.equal(ui.focusId, 'shop_tab1', 'Up goes back to the SELL tab');
     assert.equal(o.tab, 1);
     key(gs, 'ArrowDown');
     key(gs, 'Enter');
-    assert.ok(o.sheet instanceof ItemSheet, "the weapon's sheet");
+    assert.ok(o.sheet instanceof ItemSheet, "the helm's sheet");
+    assert.deepEqual(o.sheet.ref, { worn: 'helm' });
     unlock(gs, ui);
     press(gs, 'back');
     assert.equal(o.sheet, null, 'back closes the sheet');
     assert.equal(o.armed, null, 'and does not ask to leave');
     assert.equal(overlay(gs), 'ShopOverlay');
     frame(gs);
-    assert.equal(ui.focusId, 'shop_h0', 'the focus back on the cell it came from');
-  }));
+    assert.equal(ui.focusId, 'shop_whelm', 'the focus back on the cell it came from');
+  }, { profile: save({ gear: { helm: piece(12, 'helm') } }) }));
 
 test('I in play opens the inventory, still open ten frames on; I or back then closes it back to play', () =>
   run((gs, g, ui) => {
@@ -680,12 +727,13 @@ test('I in play opens the inventory, still open ten frames on; I or back then cl
     }
   }));
 
-test("BAG is in the pause menu only once the loot layer has shown itself; I opens the inventory there all the same", () =>
+test('BAG is in the pause menu from the first pause; I opens the inventory there all the same', () =>
   run((gs, g, ui) => {
-    assert.equal(g.loot.any, false);
     key(gs, 'KeyP');
     assert.equal(overlay(gs), 'PauseOverlay');
-    assert.ok(!ui.items.some((it) => it.id === 'pause_bag'), 'no BAG yet');
+    frame(gs);
+    const bag = itemOf(ui, 'pause_bag');
+    assert.deepEqual([bag.w, bag.h], [36, 12], 'BAG, the twin of DETAILS');
     frame(gs, 5);
     key(gs, 'KeyI');
     assert.equal(gs.overlay.bag, null, 'not while the pause menu has just opened');
@@ -697,11 +745,7 @@ test("BAG is in the pause menu only once the loot layer has shown itself; I open
     assert.equal(gs.overlay.bag, null, 'closed');
     assert.equal(overlay(gs), 'PauseOverlay', 'back to the pause menu');
     frame(gs);
-    assert.equal(ui.focusId, 'resume', 'on RESUME, BAG not being there');
-    g.loot.seen = true;
-    frame(gs);
-    const bag = itemOf(ui, 'pause_bag');
-    assert.deepEqual([bag.w, bag.h], [36, 12], 'BAG, the twin of DETAILS');
+    assert.equal(ui.focusId, 'pause_bag', 'on BAG');
     unlock(gs, ui);
     click(gs, ui, 'pause_bag');
     assert.ok(gs.overlay.bag instanceof BagPanel, 'BAG opens it');
@@ -715,17 +759,18 @@ test("BAG is in the pause menu only once the loot layer has shown itself; I open
     assert.equal(g.state, 'paused');
   }));
 
-test("in the inventory a first click chooses, the second opens the sheet; back closes the sheet and not the inventory; DROP asks twice", () =>
+test('in the inventory a first click chooses, the second opens a stash piece\'s sheet; back closes the sheet and not the inventory; WEAR puts it on', () => {
+  const helm = piece(14, 'helm');
   run((gs, g, ui) => {
-    const item = plainItem('axe', 1);
-    g.loot.pack.push(item);
+    assert.deepEqual(g.kit.stash, [helm], 'the stash as the run began');
+    const item = g.kit.stash[0];
     key(gs, 'KeyI');
     const bag = gs.overlay.bag;
     unlock(gs, ui);
-    click(gs, ui, 'bag_p0');
-    assert.equal(bag.sel, 'p0', 'chosen');
+    click(gs, ui, 'bag_s0');
+    assert.equal(bag.sel, 's0', 'chosen');
     assert.equal(bag.sheet, null, 'not opened');
-    click(gs, ui, 'bag_p0');
+    click(gs, ui, 'bag_s0');
     assert.ok(bag.sheet instanceof ItemSheet, 'opened');
     frame(gs);
     assert.equal(ui.focusId, 'detail_close');
@@ -734,31 +779,40 @@ test("in the inventory a first click chooses, the second opens the sheet; back c
     assert.equal(bag.sheet, null, 'back closes the sheet');
     assert.equal(gs.overlay?.bag, bag, 'and not the inventory');
     unlock(gs, ui);
-    click(gs, ui, 'bag_p0');
+    click(gs, ui, 'bag_s0');
     assert.ok(bag.sheet, 'the chosen cell opens again');
     frame(gs);
     unlock(gs, ui);
-    const acts = g.loot.sheet({ item }).actions;
-    assert.equal(acts.at(-1).id, 'drop', 'DROP last, over BACK');
+    const acts = g.loot.sheet({ stash: 0 }).actions;
+    assert.deepEqual(acts.map((a) => a.id), ['wearFrom'], 'WEAR alone: selling is the stall\'s');
     key(gs, 'ArrowUp');
-    assert.equal(ui.focusId, 'detail_drop');
+    assert.equal(ui.focusId, 'detail_wearFrom');
     key(gs, 'Enter');
-    assert.equal(bag.sheet.armed, 'drop', 'the first press only asks');
-    assert.ok(g.loot.pack.includes(item));
-    unlock(gs, ui);
-    key(gs, 'Enter');
-    assert.equal(bag.sheet, null);
-    assert.ok(!g.loot.pack.includes(item), 'dropped on the second');
-  }));
+    assert.equal(bag.sheet, null, 'done at one press');
+    assert.equal(g.gear.helm, item, 'worn at once');
+    assert.equal(g.kit.stash.length, 0, 'out of the stash');
+    assert.equal(gs.overlay?.bag, bag, 'the inventory still up');
+  }, { profile: save({ stash: [helm] }) });
+});
 
-test('a sealed find has no action, and in a crypt every action of the inventory is greyed', () =>
+test("a find's sheet bears its name and offers WEAR and TO STASH, TO STASH greyed with the stash full; below ground they stand", () =>
   run((gs, g, ui) => {
-    const p = g.player, item = plainItem('axe', 1);
-    g.loot.pack.push(item);
-    g.collectedGear.push(rollItem(mulberry32(4), { minute: 5 }));
-    const sealed = g.loot.cells().sealed[0];
-    assert.equal(g.loot.sheet(sealed.ref).title, 'Sealed find');
-    assert.deepEqual(g.loot.sheet(sealed.ref).actions, [], 'a sealed find: nothing to do');
+    const p = g.player, find = piece(4, 'gloves');
+    g.queueItem(find);
+    const cell = g.loot.cells().finds[0];
+    assert.deepEqual(cell.ref, { find: 0 });
+    let sheet = g.loot.sheet(cell.ref);
+    assert.equal(sheet.title, itemName(find));
+    assert.deepEqual(sheet.actions.map((a) => [a.id, a.disabled]), [['wearFrom', false], ['stashFind', false]]);
+    // The stash full: TO STASH greyed with its reason; WEAR into the empty slot needs no room.
+    const kept = [...g.kit.stash];
+    for (let i = 0; i < MAX_STASH; i++) g.kit.stash.push(piece(200 + i, 'helm'));
+    sheet = g.loot.sheet(cell.ref);
+    assert.deepEqual(sheet.actions.map((a) => [a.id, a.disabled, a.why]), [['wearFrom', false, null], ['stashFind', true, 'Your stash is full.']]);
+    g.kit.stash.length = 0;
+    g.kit.stash.push(...kept);
+    // Below ground the inventory opens, and its moves work there (LOOT.cryptGear).
+    assert.equal(LOOT.cryptGear, true);
     g.travel = (go) => go();
     g.enterCrypt({ key: '1,0', depth: 1, x: p.x, y: p.y });
     frame(gs);
@@ -766,14 +820,20 @@ test('a sealed find has no action, and in a crypt every action of the inventory 
     const bag = gs.overlay.bag;
     assert.ok(bag instanceof BagPanel, 'the inventory opens below ground');
     unlock(gs, ui);
-    click(gs, ui, 'bag_p0');
-    click(gs, ui, 'bag_p0');
+    click(gs, ui, 'bag_f0');
+    click(gs, ui, 'bag_f0');
     assert.ok(bag.sheet instanceof ItemSheet);
     frame(gs);
     const acts = bag.sheet.dialog.actions;
-    assert.ok(acts.length > 0, 'its actions are shown');
-    assert.ok(acts.every((a) => a.disabled), 'and every one greyed');
-    assert.deepEqual(g.loot.sheet({ w: p.weapons[0] }).actions, [], 'a weapon in hand has none anywhere but at the stall');
+    assert.deepEqual(acts.map((a) => a.id), ['wearFrom', 'stashFind'], 'its actions are shown');
+    assert.ok(acts.every((a) => !a.disabled), 'and none greyed');
+    // With the lever off, every move waits for the surface.
+    LOOT.cryptGear = false;
+    try {
+      assert.ok(g.loot.sheet(cell.ref).actions.every((a) => a.disabled && a.why === 'Not down here.'));
+    } finally {
+      LOOT.cryptGear = true;
+    }
   }));
 
 test('the shop and the inventory, drawn with nothing pressed, roll no die', () =>

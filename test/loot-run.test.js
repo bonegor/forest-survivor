@@ -1,11 +1,12 @@
-// The loot layer in whole runs (27 November 2026; SPEC section 10, loot-run). Rule A4 of its frame:
-// a bot never opens the shop, never drinks and never opens the inventory, so a seeded bot night
-// plays out bit for bit as it did before, whether a potion it walks over at full health is tucked
-// into its belt or not. And a night played by hand through the game screen: Nanni's first gift,
-// a purchase, a reforge, a bundle, a sale and a service, LEAVE in two presses; the level-up and
-// the chest that waited behind the shop then open in their order, and a second stall opens on its
-// own stock. What the run reports at its end keeps its gold, the results name only crafted weapons
-// by their craft, nothing is written to a cookie while the shop or the inventory is up, and a run
+// The loot layer in whole runs (27 November 2026, reworked on 28 November 2026 around persistent
+// gear; SPEC2 section 8.2, loot-run). Rule A4 of its frame: a bot never opens the shop, never drinks
+// and never opens the inventory, so a seeded bot night plays out bit for bit as it did before,
+// whether a potion it walks over at full health is tucked into its belt or not. And a night played
+// by hand through the game screen: Nanni's first gift, a potion, a piece bought and worn at once,
+// one to the stash, a gamble, a stash piece sold and a service, all paid from the bank first; LEAVE
+// in two presses; the level-up and the chest that waited behind the shop then open in their order,
+// and a second stall opens on its own stock. Nothing is written to a cookie while the shop or the
+// inventory is up; the run's report carries its trades, which the save settles whole; and a run
 // that ends with a visit open, or with the stall still queued, ends cleanly.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,10 +17,11 @@ import { view } from '../public/js/engine/view.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { Loot } from '../public/js/game/loot/loot.js';
-import { modsOf, lootName } from '../public/js/game/loot/forge.js';
 import { STALL } from '../public/js/game/stall.js';
 import { LOOT } from '../public/js/data/loot.js';
 import * as P from '../public/js/shared/profile.js';
+import { gearBonuses, itemPrice } from '../public/js/shared/items.js';
+import { packSpoils, unpackSpoils } from '../public/js/shared/spoils.js';
 
 const ctx = document.createElement('canvas').getContext('2d');
 
@@ -93,14 +95,14 @@ function cookieSpy() {
 }
 
 // A seeded run on the game screen, as the browser plays it: an unkillable Knight standing still,
-// no spawner (the pattern of test/moments.test.js).
-function run(fn, seed = 7) {
+// no spawner (the pattern of test/moments.test.js). profile: the save the run starts from.
+function run(fn, seed = 7, profile = P.defaultProfile()) {
   const random = Math.random, bot = input.bot;
   Math.random = mulberry32(seed);
   input.bot = { x: 0, y: 0 };
   const app = {
     ui: new UI(), settings: { numbers: false }, devHold: false, choice: { hero: 'knight', mode: 's15', diff: 'medium' },
-    store: { profile: P.defaultProfile(), submitRun: async () => ({ collected: 0, bonus: 0, total: 0, multiplier: 1 }) },
+    store: { profile, submitRun: async () => ({ collected: 0, bonus: 0, total: 0, multiplier: 1 }) },
     go() {},
   };
   const gs = new GameScreen();
@@ -132,16 +134,24 @@ const press = (gs, action) => {
   frame(gs);
 };
 
-test("a night at Nanni's stall played through the game screen, and its report", () => onScreen(() => {
-  const spy = cookieSpy();
+// The bank the night of the next test starts with: every price there is paid from it, so tonight's
+// gold stays as it was found.
+const BANK = 3000;
+
+test("a night at Nanni's stall played through the game screen, its report, and the save that settles it", () => onScreen(() => {
+  const spy = cookieSpy(), start = P.defaultProfile();
+  start.gold = BANK;
   try {
     run((gs, g, app) => {
-      const p = g.player, L = g.loot, sig = p.weapons[0];
+      const p = g.player, L = g.loot, kit = g.kit;
       frame(gs, 10);
       assert.equal(overlay(gs), null);
+      assert.deepEqual([kit.bank, kit.stash.length, g.runFrom], [BANK, 0, 0], 'the bank and the stash as the run began');
       g.gold = 1000;
       g.stats.gold = 1000; // found, as every pickup counts it
       let cookies = spy.names.length;
+      // At the stall's own time (SPEC2 8's rule), so that the save finds the stall reached.
+      g.time = STALL.first;
       g.takeStall();
       frame(gs);
       assert.equal(overlay(gs), 'ShopOverlay', 'the stall\'s entry opens the shop');
@@ -152,87 +162,85 @@ test("a night at Nanni's stall played through the game screen, and its report", 
       // Nanni's first gift: a potion on the belt for nothing.
       assert.equal(L.sampled, true);
       assert.equal(L.potions, 1);
-      let gold = g.gold, paid = 0, sold = 0;
-      const paidOut = (n) => {
-        paid += n;
-        gold -= n;
+      let paid = 0, sold = 0;
+      const deals = [];
+      // Every price comes out of the bank, which holds enough: tonight's gold does not move.
+      const pays = (price, act) => {
+        const bank = kit.bank;
+        const res = act();
+        assert.equal(res.ok, true);
+        assert.equal(kit.bank, bank - price, 'paid from the bank');
+        assert.equal(g.gold, 1000, "tonight's gold as it was");
+        paid += price;
+        return res;
       };
 
-      // A purchase: a second potion.
+      // A potion.
       const potion = L.rows('buy').find((r) => r.kind === 'potion');
       assert.ok(potion && !potion.disabled && potion.primary);
-      assert.equal(L.act(potion.ref, potion.primary.id).ok, true);
-      paidOut(potion.price);
-      assert.equal(g.gold, gold);
+      pays(potion.price, () => L.act(potion.ref, potion.primary.id));
       assert.equal(L.potions, 2);
       frame(gs, 3);
 
-      // A reforge: ware A, his signature with a craft, onto his own sword.
-      const ware = L.rows('buy').find((r) => r.kind === 'ware' && v.wares[r.i].item.id === sig.baseId);
-      assert.ok(ware, 'his signature on the shelf');
-      assert.equal(ware.primary.label, 'BUY · REFORGE');
-      assert.equal(ware.primary.confirm, false, 'nothing in hand to lose, and no dawn yet');
-      const item = v.wares[ware.i].item, level = sig.level;
-      assert.ok(item.q >= 1, 'never plain');
-      assert.equal(L.act(ware.ref, ware.primary.id).how, 'reforge');
-      paidOut(ware.price);
-      assert.equal(g.gold, gold);
-      assert.equal(p.weapons[0], sig, 'the same sword in hand');
-      assert.equal(sig.loot.q, item.q);
-      assert.deepEqual(sig.mods, modsOf(sig.loot));
-      assert.equal(sig.level, Math.max(level, item.lvl));
+      // A piece bought and worn: it works at once.
+      const wares = L.rows('buy').filter((r) => r.kind === 'ware');
+      assert.equal(wares.length, 3);
+      const wear = wares[0], worn = v.gear[wear.ref.ware].item;
+      assert.equal(wear.primary.id, 'wear');
+      assert.equal(wear.primary.short, 'WEAR', 'nothing worn there');
+      assert.equal(wear.primary.confirm, false);
+      pays(wear.price, () => L.act(wear.ref, wear.primary.id));
+      deals.push([1, wear.ref.ware]);
+      assert.equal(g.gear[worn.slot], worn, 'worn');
+      assert.deepEqual(p.gearB, gearBonuses(g.gear, p.id), 'its stats on him now');
+      assert.notDeepEqual(p.gearB, gearBonuses({}, p.id));
       frame(gs, 3);
 
-      // A plain weapon bought into a free slot.
-      const fresh = L.rows('buy').find((r) => r.kind === 'ware' && !r.sold && r.q === 0 && r.primary?.label === 'BUY · EQUIP');
-      assert.ok(fresh, 'a plain weapon for a free slot at the first stall');
-      const held = p.weapons.length;
-      assert.equal(L.act(fresh.ref, fresh.primary.id).how, 'slot');
-      paidOut(fresh.price);
-      const bought = p.weapons.at(-1);
-      assert.equal(p.weapons.length, held + 1);
-      assert.equal(bought.baseId, v.wares[fresh.i].item.id);
-      assert.equal(bought.loot ?? null, null, 'a plain weapon has no craft');
-      assert.equal(bought.paid, fresh.price);
+      // One to the stash.
+      const keep = wares[1], kept = v.gear[keep.ref.ware].item;
+      assert.equal(keep.secondary.id, 'stash');
+      pays(keep.price, () => L.act(keep.ref, keep.secondary.id));
+      deals.push([1, keep.ref.ware]);
+      assert.deepEqual(kit.stash, [kept]);
       frame(gs, 3);
 
-      // A bundle: paid, and its item in the pack.
+      // A gamble: paid, and its piece in the stash.
       const bundle = L.rows('gamble').find((r) => !r.disabled && r.primary);
-      assert.ok(bundle, 'a bundle he can buy');
-      const won = L.act(bundle.ref, bundle.primary.id);
-      assert.equal(won.ok, true);
-      paidOut(bundle.price);
-      assert.equal(g.gold, gold);
-      assert.ok(L.pack.includes(won.item) && won.item.q >= 1, 'never plain, in the pack');
+      assert.ok(bundle, 'a gamble he can pay');
+      const won = pays(bundle.price, () => L.act(bundle.ref, bundle.primary.id));
+      deals.push([1, 0, v.kinds[bundle.ref.kind].k]);
+      assert.ok(kit.stash.includes(won.item) && won.item.rarity >= 2, 'never plain, in the stash');
+      assert.equal(L.stats.gambles, 1);
       frame(gs, 3);
 
-      // A sale: the bundle's item, back to Nanni for less than it cost.
-      const offer = L.canSell({ item: won.item });
-      assert.equal(offer.ok, true);
-      assert.ok(offer.gold > 0 && offer.gold < bundle.price);
-      assert.equal(L.act({ item: won.item }, 'sell').ok, true);
-      gold += offer.gold;
+      // A sale: the gamble's piece, its price into the bank.
+      const ref = { stash: kit.stash.indexOf(won.item) }, offer = L.canSell(ref);
+      assert.deepEqual(offer, { ok: true, gold: itemPrice(won.item) });
+      const bank = kit.bank;
+      assert.equal(L.act(ref, 'sell').ok, true);
       sold += offer.gold;
-      assert.equal(g.gold, gold);
-      assert.ok(!L.pack.includes(won.item));
+      assert.equal(kit.bank, bank + offer.gold, 'into the bank');
+      assert.equal(g.gold, 1000, "never tonight's gold");
+      assert.deepEqual(kit.stash, [kept]);
       frame(gs, 3);
 
       // A service: Fortune Cards, one job a visit, taken through the game's own card.
       const reroll = L.rows('services').find((r) => r.id === 'reroll');
       assert.ok(reroll && !reroll.disabled && reroll.primary);
       const rerolls = p.rerolls;
-      assert.equal(L.act(reroll.ref, reroll.primary.id).ok, true);
-      paidOut(reroll.price);
+      pays(reroll.price, () => L.act(reroll.ref, reroll.primary.id));
       assert.equal(p.rerolls, rerolls + 1);
       assert.equal(L.rows('services').find((r) => r.id === 'reroll').tag, 'DONE');
       frame(gs, 3);
 
-      assert.equal(g.gold, gold, 'every price paid, every sale paid back');
       assert.equal(L.stats.spent, paid);
       assert.equal(L.stats.sold, sold);
-      assert.equal(g.stats.spent, paid - sold);
+      assert.equal(g.stats.spent, paid, 'what was paid, gross');
+      assert.equal(g.stats.sold, sold, 'and what Nanni paid');
+      assert.deepEqual([kit.bank, kit.drawn, kit.sold], [BANK - paid + sold, paid, sold]);
       assert.equal(g.stats.gold, 1000, 'nothing bought or sold is gold found');
       assert.equal(L.goldFound(), 1000);
+      assert.equal(g.purse(), 1000 + BANK - paid + sold);
 
       // A level and a chest come in while the shop is up: neither opens over it.
       g.pendingLevels = 1;
@@ -299,34 +307,42 @@ test("a night at Nanni's stall played through the game screen, and its report", 
       // (The run's end may save what it marks, the hints' rule, so no cookie is counted from here.)
       assert.doesNotThrow(() => g.finish(false));
       assert.equal(g.state, 'over');
-      const results = g.result.weapons;
-      assert.equal(results.length, p.weapons.length);
-      p.weapons.forEach((w, i) => {
-        const r = results[i];
-        assert.equal(r.id, w.id);
-        if (w.loot) {
-          assert.equal(r.q, w.loot.q, `${w.id}: its quality`);
-          assert.equal(r.name, lootName(w.loot, w.def), `${w.id}: its craft's name`);
-        } else {
-          assert.ok(!('q' in r) && !('name' in r), `${w.id}: a weapon as made has neither`);
-        }
-      });
-      assert.ok(results.some((r) => 'q' in r) && results.some((r) => !('q' in r)), 'one crafted, one as made');
+      assert.deepEqual(g.result.weapons.map((r) => r.id), p.weapons.map((w) => w.id));
       frame(gs);
       assert.equal(overlay(gs), null, 'the shop closed as the run ended');
       assert.equal(L.visit, null);
 
-      // The report the run ends with, as the save takes it: its gold the gold in hand, and the
-      // gold found beside it.
-      const report = g.runReport(), kept = P.sanitizeRun(report);
+      // The report the run ends with: its gold the gold in hand, the gold found beside it, and the
+      // night's trades: the deals in their order, the bank drawn, the stash at both ends.
+      const report = g.runReport(), safe = P.sanitizeRun(report);
       assert.equal(report.gold, g.gold);
       assert.equal(report.picked, L.goldFound());
-      assert.ok(kept, 'a report the save takes');
+      assert.ok(safe, 'a report the save takes');
       for (const key of ['mode', 'hero', 'diff', 'time', 'gold', 'picked', 'kills', 'level']) {
-        assert.equal(kept[key], report[key], `${key} kept as reported`);
+        assert.equal(safe[key], report[key], `${key} kept as reported`);
       }
-      assert.ok(kept.picked >= kept.gold);
-    });
+      assert.ok(safe.picked >= safe.gold);
+      assert.ok(report.time >= STALL.first, 'the stall reached on the report\'s clock');
+      const { trade } = report;
+      assert.ok(trade, 'the kit was used');
+      assert.equal(trade.v, 1);
+      assert.deepEqual(trade.deals, deals);
+      assert.equal(trade.drawn, paid);
+      assert.equal(trade.stash0, packSpoils([]));
+      assert.deepEqual(unpackSpoils(trade.stash).map((e) => e.item), [kept]);
+      assert.deepEqual(report.gear[worn.slot], worn);
+
+      // The save settles it as the results would send it: every deal kept, the worn piece his, the
+      // stash's piece in the stash, and the bank moved by what was paid and sold only.
+      const sent = { ...report, runId: gs.runId, runFrom: gs.runFrom, gearRev: gs.gearRev, gearStart: gs.gearStart, selectSpoils: true };
+      const r = P.applyRun(start, sent);
+      assert.ok(r.ok, r.error);
+      assert.ok(!r.reward.gearConflict, 'nothing moved under the run');
+      assert.deepEqual(r.profile.gear.knight[worn.slot], worn);
+      assert.deepEqual(r.profile.stash, [kept]);
+      assert.equal(r.profile.gold, BANK + r.reward.total - paid + sold);
+      assert.deepEqual(r.reward.t, [paid, sold, 3], 'the bank drawn, the sales, three deals');
+    }, 7, start);
   } finally {
     spy.restore();
   }
@@ -382,7 +398,6 @@ test('a fall with the stall still queued ends the run cleanly: the shop never op
     assert.equal(shop, false, 'no shop over the fall');
     assert.equal(g.loot.visits, 0);
     assert.equal(g.loot.visit, null);
-    for (const r of g.result.weapons) assert.ok(!('q' in r) && !('name' in r), `${r.id}: as made`);
     await new Promise((r) => setImmediate(r));
   } finally {
     app.screen?.leave();

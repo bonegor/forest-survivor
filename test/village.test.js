@@ -1,0 +1,658 @@
+// The village between runs (the loot layer's round 2, 28 November 2026): the hero chosen in the hero
+// menu walks a small walled town up to Nanni, Kessa and the stash chest, and out by the gate to the
+// trial screen. Pinned here as the player meets it: he walks on his own sheet and a standing hero
+// never turns; the walls, the buildings and the counters keep him out, and every place is reachable
+// from both spawns; Enter talks and Space, E and Q do nothing; the gate sets out by Enter or by
+// pushing on through it, never while a trade is saving; Esc goes back to the hero menu with the flag
+// the village was entered with; I opens and closes the stash; a panel closed by Esc, LEAVE or I
+// never also acts on the village, and under a panel the hero stands; the mouse's BACK and STASH
+// buttons and its walk to someone; the touch buttons and the prompt inside the screen's insets; no
+// hero stands twice; the hero is drawn last; nothing rolls a die; the menu's music plays on; every
+// panel fits every screen size. The store's calls are stubs that never answer: no trade is made.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import '../tools/headless.mjs';
+import { input } from '../public/js/engine/input.js';
+import { view } from '../public/js/engine/view.js';
+import { SPR } from '../public/js/engine/sprites.js';
+import { musicState, playMusic } from '../public/js/engine/audio.js';
+import { defaultProfile } from '../public/js/shared/profile.js';
+import { HERO_ORDER } from '../public/js/data/heroes.js';
+import { VILLAGE, VT } from '../public/js/game/village.js';
+import { VillageScreen } from '../public/js/ui/village.js';
+import { villageLayout } from '../public/js/ui/village-layout.js';
+import { UI } from '../public/js/ui/ui.js';
+
+const world = document.createElement('canvas').getContext('2d');
+const hud = document.createElement('canvas').getContext('2d');
+Object.assign(view, { ctx: world, uctx: hud, W: 480, H: 270, S: 1, pxW: 480, pxH: 270, safe: { left: 0, right: 0, bottom: 0 } });
+// The first visit's welcome is remembered in the settings, which are saved to the browser.
+const saved = new Map();
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+  getItem: (key) => saved.get(key) ?? null,
+  setItem: (key, value) => saved.set(key, value),
+  removeItem: (key) => saved.delete(key),
+} });
+
+const MX = VILLAGE.mx, MY = VILLAGE.my;
+const DT = 1 / 60;
+
+// The app as main.js hands it to a screen: a store whose trades never answer (a save still running),
+// and a go that writes down where the screen sent the player, and with what.
+function villageApp({ heroes = ['knight'], hero = heroes[0], gold = 0, settings = { villageSeen: true } } = {}) {
+  const profile = defaultProfile();
+  profile.heroes = [...heroes];
+  profile.gold = gold;
+  return {
+    ui: new UI(), audioUnlocked: true, settings, choice: { hero }, screenName: 'village', visits: [],
+    store: { profile, villageTrade: () => new Promise(() => {}), manageInventory: () => new Promise(() => {}) },
+    go(name, params = {}) {
+      this.screenName = name;
+      this.visits.push([name, params]);
+    },
+  };
+}
+
+function openVillage(o = {}, params = {}) {
+  const app = villageApp(o), s = new VillageScreen();
+  s.enter(app, params);
+  return { app, s };
+}
+
+// Frames of the village, each closed as main.js closes one.
+function step(s, n = 1) {
+  for (let i = 0; i < n; i++) {
+    try {
+      s.frame(DT);
+    } finally {
+      input.endFrame();
+    }
+  }
+}
+
+function press(s, code) {
+  input.justDown.add(code);
+  step(s);
+}
+
+const zone = (s, id) => s.village.zones.find((z) => z.id === id);
+
+// The hero set down on a zone's centre, the camera on him, and a frame for the screen to see where
+// he stands.
+function standIn(s, id) {
+  const z = zone(s, id), p = s.figure.player;
+  Object.assign(p, { x: z.x, y: z.y, vx: 0, vy: 0 });
+  s.syncCam(0, true);
+  step(s);
+  assert.equal(s.near?.id, id, `standing in ${id}'s zone`);
+}
+
+// Everything the tests change of the input and the view, put back.
+function restore() {
+  input.bot = null;
+  input.device = 'kb';
+  input.endFrame();
+  Object.assign(input.mouse, { x: -1, y: -1, down: false, clicked: false, moved: false });
+  Object.assign(view, { ctx: world, uctx: hud, W: 480, H: 270, pxW: 480, pxH: 270, safe: { left: 0, right: 0, bottom: 0 } });
+}
+
+const inCell = (v, p) => v.blocked(Math.floor(p.x / VT), Math.floor(p.y / VT));
+
+test('the village sets the touch stick and Space aside while it is up, and leaving gives them back', () => {
+  input.joystickEnabled = false;
+  input.touchRegions = null;
+  const { app, s } = openVillage();
+  try {
+    assert.equal(app.ui.noSpace, true, 'Space presses nothing here');
+    assert.equal(input.joystickEnabled, true, 'a finger steers');
+    assert.equal(typeof input.touchRegions, 'function', 'the touch buttons answer');
+    step(s);
+  } finally {
+    s.leave();
+    restore();
+  }
+  assert.equal(app.ui.noSpace, false);
+  assert.equal(input.joystickEnabled, false);
+  assert.equal(input.touchRegions, null);
+  assert.equal(input.stick.active, false);
+});
+
+test('the menu piece plays on in the village, a piece the music manifest ships', () => {
+  playMusic('results');
+  const { s } = openVillage();
+  try {
+    assert.equal(musicState().requestedPiece, VILLAGE.music);
+    const tracks = JSON.parse(readFileSync(new URL('../public/audio/music/tracks.json', import.meta.url), 'utf8'));
+    assert.ok(tracks[VILLAGE.music], `${VILLAGE.music} is in tracks.json`);
+  } finally {
+    s.leave();
+    restore();
+  }
+});
+
+test('a first visit ever says what the village is for, once, and remembers it in the settings', () => {
+  saved.clear();
+  const { app, s } = openVillage({ settings: {} });
+  try {
+    assert.ok(s.welcome > 0, 'the welcome shows');
+    assert.equal(app.settings.villageSeen, true);
+    assert.ok(saved.size > 0, 'the settings are saved');
+    s.leave();
+    s.enter(app, {});
+    assert.equal(s.welcome, 0, 'not on the next visit');
+  } finally {
+    s.leave();
+    restore();
+  }
+});
+
+test('a hero not recruited is sent to the hero menu to choose one', () => {
+  const app = villageApp({ heroes: ['knight'], hero: 'archer' });
+  new VillageScreen().enter(app, {});
+  assert.deepEqual(app.visits, [['hero', {}]]);
+});
+
+test('the hero stands before the lodge facing out, or just inside the gate facing in, in no zone', () => {
+  for (const atGate of [false, true]) {
+    const { s } = openVillage({}, { atGate });
+    try {
+      const p = s.figure.player, at = atGate ? { x: 510, y: 200, face: -1 } : { x: 72, y: 352, face: 1 };
+      assert.deepEqual([p.x, p.y, p.face], [at.x + MX, at.y + MY, at.face]);
+      step(s, 30);
+      assert.equal(s.near, null, 'nothing opens by itself');
+      assert.equal(s.panel, null);
+      assert.equal(p.face, at.face, 'standing, he never turns');
+    } finally {
+      s.leave();
+      restore();
+    }
+  }
+});
+
+test('he walks on his own walk sheet, turns only by a sideways press, and a standing hero never turns', () => {
+  const { s } = openVillage();
+  try {
+    const p = s.figure.player, spr = SPR[p.hero.sprite], x0 = p.x;
+    input.bot = { x: 1, y: 0 };
+    step(s, 30);
+    assert.ok(p.x > x0 + 10, 'he walks right');
+    assert.equal(p.walking, true);
+    assert.equal(p.face, 1);
+    assert.ok(spr.walk?.length, 'his sheet has a walk');
+    assert.ok(spr.walk.includes(spr.frames.indexOf(p._rect[4])), 'drawn in a frame of his walk');
+    input.bot = { x: -1, y: 0 };
+    step(s, 12);
+    assert.equal(p.face, -1, 'a press left turns him');
+    for (const [x, y] of [[0, -1], [0, 1], [0, 0]]) {
+      input.bot = { x, y };
+      step(s, 20);
+      assert.equal(p.face, -1, `still facing left after (${x}, ${y})`);
+    }
+    assert.equal(p.walking, false, 'he stands');
+  } finally {
+    s.leave();
+    restore();
+  }
+});
+
+test('the walls, the buildings, the counters and the edges keep him out', () => {
+  const { app, s } = openVillage();
+  const v = s.village;
+  try {
+    // Village.open looks at the four corners of the body's box, 10 px apart, so the well and the
+    // chest, one 8 px row deep (town y 200 to 208 and 336 to 344), are tried a little off their
+    // middle row, where a corner lands on them.
+    const shut = [[288, 56, 'the tavern'], [152, 116, "Nanni's counter"], [424, 122, "Kessa's table"], [288, 202, 'the well'], [72, 324, 'the lodge'],
+      [496, 324, 'the cottage'], [120, 338, 'the chest'], [200, 4, 'the north palisade'], [4, 300, 'the west palisade'], [300, 380, 'the south palisade'],
+      [572, 100, 'the east palisade'], [-40, 200, 'the wood'], [620, 200, 'the wood beyond the gate'], [288, -40, 'the wood'], [288, 430, 'the wood']];
+    for (const [x, y, what] of shut) assert.equal(v.open(x + MX, y + MY), false, `${what} is shut`);
+    for (const z of v.zones) assert.ok(v.open(z.x, z.y), `${z.id}'s zone is open ground`);
+    for (const atGate of [false, true]) {
+      const sp = v.spawn(atGate);
+      assert.ok(v.open(sp.x, sp.y), 'a spawn is open ground');
+    }
+    const p = s.figure.player;
+    for (const [x, y, n] of [[0, -1, 60], [-1, 0, 90], [0, 1, 60], [1, 0, 400], [0, -1, 400], [-1, 0, 400], [0, 1, 200]]) {
+      input.bot = { x, y };
+      for (let f = 0; f < n; f++) {
+        step(s);
+        assert.ok(!inCell(v, p), `never in a blocked cell (${p.x.toFixed(1)}, ${p.y.toFixed(1)})`);
+        assert.ok(p.x > MX && p.x < MX + VILLAGE.w && p.y > MY && p.y < MY + VILLAGE.h, 'never out of the town');
+      }
+    }
+    assert.equal(app.screenName, 'village', 'walking alone never leaves');
+  } finally {
+    s.leave();
+    restore();
+  }
+});
+
+// The cells a body of the hero's size can stand on, reached from (x, y) by whole cells; and the zones
+// whose circles hold one of them. The hero's body (radius 5) at a cell's centre covers that cell and
+// reaches a pixel into each of its four neighbours, its diagonal ones lying 5.7 px off, so he stands
+// there only where all five are open, and a step from one such cell to the next crosses no other.
+// (Village.open would let a single blocked cell through, for it looks only at the body's corners.)
+function zonesReached(v, x, y) {
+  const free = (cx, cy) => !v.blocked(cx, cy);
+  const ok = (cx, cy) => free(cx, cy) && free(cx - 1, cy) && free(cx + 1, cy) && free(cx, cy - 1) && free(cx, cy + 1);
+  const start = [Math.floor(x / VT), Math.floor(y / VT)];
+  assert.ok(ok(...start), 'the spawn cell is open');
+  const seen = new Set([start.join()]), queue = [start], zones = new Set();
+  for (let q = 0; q < queue.length; q++) {
+    const [cx, cy] = queue[q], z = v.zoneAt(cx * VT + VT / 2, cy * VT + VT / 2);
+    if (z) zones.add(z.id);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const n = [cx + dx, cy + dy];
+      if (!seen.has(n.join()) && ok(...n)) {
+        seen.add(n.join());
+        queue.push(n);
+      }
+    }
+  }
+  return zones;
+}
+
+test('every zone is reachable on foot from both spawns', () => {
+  const { s } = openVillage({ heroes: HERO_ORDER }); // the folk round the fire stand in the way too
+  try {
+    const v = s.village;
+    for (const atGate of [false, true]) {
+      const sp = v.spawn(atGate), reached = zonesReached(v, sp.x, sp.y);
+      for (const z of v.zones) assert.ok(reached.has(z.id), `${z.id} from the ${atGate ? 'gate' : 'lodge'}`);
+    }
+  } finally {
+    s.leave();
+    restore();
+  }
+});
+
+test('Enter in a zone opens its panel; Space, E and Q do nothing', () => {
+  for (const id of ['nanni', 'kessa', 'stash']) {
+    const { app, s } = openVillage();
+    try {
+      standIn(s, id);
+      for (const code of ['Space', 'KeyE', 'KeyQ']) {
+        press(s, code);
+        assert.equal(s.panel, null, `${code} at ${id}`);
+      }
+      press(s, 'Enter');
+      assert.equal(s.panel?.who, id, `Enter opens ${id}'s panel`);
+      assert.equal(input.joystickEnabled, false, 'a finger no longer steers');
+      assert.equal(input.touchRegions, null);
+      assert.equal(app.screenName, 'village');
+    } finally {
+      s.leave();
+      restore();
+    }
+  }
+});
+
+test('the gate sets out by Enter or by half a second of pushing through it, with the flag passed on', () => {
+  for (const again of [false, true]) {
+    const { app, s } = openVillage({}, { again });
+    try {
+      standIn(s, 'gate');
+      press(s, 'Enter');
+      assert.deepEqual(app.visits, [['mode', { again }]]);
+    } finally {
+      s.leave();
+      restore();
+    }
+  }
+  const { app, s } = openVillage({}, { again: true, atGate: true });
+  try {
+    standIn(s, 'gate');
+    input.bot = { x: 1, y: 0 };
+    step(s, 28);
+    assert.deepEqual(app.visits, [], 'not before half a second');
+    for (let f = 0; f < 4 && !app.visits.length; f++) step(s);
+    assert.deepEqual(app.visits, [['mode', { again: true }]], 'out after half a second');
+  } finally {
+    s.leave();
+    restore();
+  }
+});
+
+test('the gate never sets out while a trade is saving', () => {
+  const { app, s } = openVillage({ gold: 10000 });
+  try {
+    standIn(s, 'gate');
+    s.busy = true; // held by hand, as the developer panel holds it
+    press(s, 'Enter');
+    input.bot = { x: 1, y: 0 };
+    step(s, 60);
+    assert.deepEqual(app.visits, [], 'held');
+    input.bot = null;
+    s.busy = false;
+    // A purchase whose store call has not answered.
+    assert.deepEqual(s.model.act({ shelf: 0 }, 'stash'), { ok: false, pending: true });
+    assert.equal(s.busy, true, 'the village waits on it');
+    press(s, 'Enter');
+    input.bot = { x: 1, y: 0 };
+    step(s, 60);
+    assert.deepEqual(app.visits, [], 'still held');
+  } finally {
+    s.leave();
+    restore();
+  }
+});
+
+test('Esc goes back to the hero menu with the flag the village was entered with, never true of its own', () => {
+  for (const [params, again] of [[{ again: false }, false], [{}, false], [{ again: true, atGate: true }, true]]) {
+    const { app, s } = openVillage({}, params);
+    try {
+      press(s, 'Escape');
+      assert.deepEqual(app.visits, [['hero', { again }]]);
+    } finally {
+      s.leave();
+      restore();
+    }
+  }
+});
+
+test('I opens the stash anywhere and I again closes it, and the closing press opens nothing', () => {
+  const { app, s } = openVillage();
+  try {
+    press(s, 'KeyI');
+    assert.equal(s.panel?.who, 'stash');
+    step(s, 20);
+    press(s, 'KeyI');
+    assert.equal(s.panel, null, 'closed');
+    press(s, 'KeyI');
+    assert.equal(s.panel, null, 'a press on its heels is held');
+    step(s, 20);
+    press(s, 'KeyI');
+    assert.equal(s.panel?.who, 'stash', 'and opens again once the hold is over');
+    assert.equal(app.screenName, 'village');
+  } finally {
+    s.leave();
+    restore();
+  }
+});
+
+test('Esc closing a panel stays in the village, and a second Esc on its heels does too', () => {
+  const { app, s } = openVillage();
+  try {
+    standIn(s, 'nanni');
+    press(s, 'Enter');
+    assert.equal(s.panel?.who, 'nanni');
+    step(s, 20);
+    press(s, 'Escape');
+    assert.equal(s.panel, null, 'one press closes it');
+    assert.deepEqual(app.visits, []);
+    press(s, 'Escape');
+    assert.equal(app.screenName, 'village', 'the hold');
+    step(s, 20);
+    press(s, 'Escape');
+    assert.deepEqual(app.visits, [['hero', { again: false }]]);
+  } finally {
+    s.leave();
+    restore();
+  }
+});
+
+test("Enter on LEAVE inside Nanni's zone closes his panel and never reopens it", () => {
+  const { app, s } = openVillage();
+  try {
+    standIn(s, 'nanni');
+    press(s, 'Enter');
+    step(s, 20);
+    app.ui.focusId = 'vp_leave';
+    press(s, 'Enter');
+    assert.equal(s.panel, null, 'LEAVE closes it on one press');
+    press(s, 'Enter');
+    assert.equal(s.panel, null, 'an Enter on its heels is held');
+    step(s, 40);
+    assert.equal(s.panel, null, 'nothing opens by itself');
+    assert.equal(app.screenName, 'village');
+  } finally {
+    s.leave();
+    restore();
+  }
+});
+
+test('under a panel a held stick moves neither the hero nor his walk', () => {
+  const { s } = openVillage();
+  try {
+    standIn(s, 'kessa');
+    press(s, 'Enter');
+    const p = s.figure.player, at = [p.x, p.y, p.anim];
+    input.bot = { x: 1, y: 0 };
+    step(s, 30);
+    assert.deepEqual([p.x, p.y, p.anim], at);
+    assert.equal(p.walking, false);
+    assert.equal(s.panel?.who, 'kessa');
+  } finally {
+    s.leave();
+    restore();
+  }
+});
+
+test("a click on the mouse's BACK goes to the hero menu, and one on STASH opens the stash without walking", () => {
+  {
+    const { app, s } = openVillage();
+    try {
+      input.device = 'mouse';
+      Object.assign(input.mouse, { x: view.safe.left + 8, y: 8, clicked: true });
+      step(s);
+      assert.deepEqual(app.visits, [['hero', { again: false }]]);
+    } finally {
+      s.leave();
+      restore();
+    }
+  }
+  const { app, s } = openVillage();
+  try {
+    input.device = 'mouse';
+    const p = s.figure.player, at = [p.x, p.y];
+    Object.assign(input.mouse, { x: view.W - view.safe.right - 60, y: 30, clicked: true });
+    step(s);
+    assert.equal(s.panel?.who, 'stash');
+    assert.equal(s.walkTo, null, 'the click was no walk');
+    step(s, 10);
+    assert.deepEqual([p.x, p.y], at);
+    assert.deepEqual(app.visits, []);
+  } finally {
+    s.leave();
+    restore();
+  }
+});
+
+test('a click on Kessa walks the hero to her and opens her table on arrival, once', () => {
+  const { app, s } = openVillage({}, { atGate: true });
+  try {
+    input.device = 'mouse';
+    step(s);
+    const r = zone(s, 'kessa').prop?._rect;
+    assert.ok(r, 'Kessa is drawn from the gate');
+    Object.assign(input.mouse, { x: Math.round((r[0] + r[2] / 2) / view.S), y: Math.round((r[1] + r[3] / 2) / view.S), clicked: true });
+    step(s);
+    assert.equal(s.walkTo?.zone, 'kessa', 'he sets off');
+    for (let f = 0; f < 300 && !s.panel; f++) step(s);
+    assert.equal(s.panel?.who, 'kessa', 'her table opens as he arrives');
+    assert.equal(s.near?.id, 'kessa');
+    step(s, 20);
+    press(s, 'Escape');
+    assert.equal(s.panel, null);
+    step(s, 60);
+    assert.equal(s.panel, null, 'the arrival does not open it again');
+    assert.deepEqual(app.visits, []);
+  } finally {
+    s.leave();
+    restore();
+  }
+});
+
+test("the touch buttons stand inside the screen's insets, and TALK reads SET OUT at the gate", () => {
+  const safe = { left: 20, right: 20, bottom: 10 };
+  for (const [W, H] of [[240, 210], [427, 240]]) {
+    Object.assign(view, { W, H, pxW: W, pxH: H, safe });
+    const { s } = openVillage();
+    try {
+      input.device = 'touch';
+      const back = { action: 'back', rect: [safe.left + 4, 4, 36, 16], label: 'BACK' };
+      const bag = { action: 'bag', rect: [W - safe.right - 48, H - safe.bottom - 44, 44, 16], label: 'STASH' };
+      const talk = [W - safe.right - 48, H - safe.bottom - 24, 44, 20];
+      step(s);
+      assert.deepEqual(s.touchButtons(W, H, safe), [back, bag], `${W} x ${H}: no TALK out of a zone`);
+      standIn(s, 'nanni');
+      assert.deepEqual(s.touchButtons(W, H, safe), [back, bag, { action: 'select', rect: talk, label: 'TALK' }], `${W} x ${H} at Nanni's`);
+      for (const b of [back, bag, { action: 'select', rect: talk }]) assert.equal(input.touchRegions(b.rect[0] + 2, b.rect[1] + 2), b.action, `${b.action}: answers a touch`);
+      assert.equal(input.touchRegions(Math.round(W / 2), Math.round(H / 2)), null, 'the field steers');
+      standIn(s, 'gate');
+      assert.deepEqual(s.touchButtons(W, H, safe).at(-1), { action: 'select', rect: talk, label: 'SET OUT' });
+    } finally {
+      s.leave();
+      restore();
+    }
+  }
+});
+
+test("the prompt over whoever he stands by stays inside the screen's insets at 240 x 210", () => {
+  for (const safe of [{ left: 0, right: 0, bottom: 0 }, { left: 20, right: 20, bottom: 10 }]) {
+    for (const device of ['kb', 'mouse', 'touch']) {
+      Object.assign(view, { W: 240, H: 210, pxW: 240, pxH: 210, safe });
+      const { s } = openVillage();
+      try {
+        input.device = device;
+        for (const id of ['nanni', 'kessa', 'stash', 'gate']) {
+          standIn(s, id);
+          const r = s.promptRect;
+          assert.ok(r, `${id}: a prompt`);
+          assert.ok(r[0] >= safe.left + 2 && r[0] + r[2] <= 240 - safe.right - 2, `${id} (${device}): ${r} inside`);
+          assert.ok(r[1] >= 2, `${id}: below the top`);
+        }
+      } finally {
+        s.leave();
+        restore();
+      }
+    }
+  }
+});
+
+test('the folk round the fire are the other recruited heroes, never the one walking, at most VILLAGE.folk', () => {
+  const folk = (s) => s.village.npcs.filter((n) => n.id === 'folk').map((n) => n.hero);
+  const heroes = ['knight', 'archer', 'eanasir', 'mage'];
+  for (const [hero, others] of [['eanasir', ['knight', 'archer', 'mage']], ['knight', ['archer', 'eanasir', 'mage']]]) {
+    const { s } = openVillage({ heroes, hero });
+    try {
+      assert.deepEqual(folk(s), others, `${hero} walking`);
+    } finally {
+      s.leave();
+      restore();
+    }
+  }
+  const { s } = openVillage({ heroes: HERO_ORDER, hero: 'knight' });
+  try {
+    const f = folk(s);
+    assert.equal(f.length, VILLAGE.folk);
+    assert.ok(!f.includes('knight'));
+  } finally {
+    s.leave();
+    restore();
+  }
+});
+
+// A 2D context that writes down every drawImage, in order, and does all else as the headless one.
+function recorder() {
+  const base = document.createElement('canvas').getContext('2d'), draws = [];
+  const ctx = new Proxy(base, {
+    get: (t, k) => (k === 'drawImage' ? (...a) => void draws.push(a) : t[k]),
+    set: (t, k, v) => {
+      t[k] = v;
+      return true;
+    },
+  });
+  return { ctx, draws };
+}
+
+test('the hero is drawn after the ground and after every prop and person, last of the world', () => {
+  const { ctx, draws } = recorder();
+  view.ctx = ctx;
+  const { s } = openVillage();
+  try {
+    step(s, 2);
+    draws.length = 0;
+    step(s);
+    const p = s.figure.player, hero = draws.findIndex((a) => a[0] === p._rect[6]);
+    const ground = draws.findIndex((a) => a[0] === s.village.canvas);
+    assert.ok(ground >= 0, 'the ground is drawn');
+    assert.ok(hero > ground, 'the hero after it');
+    assert.ok(draws.length - 1 - hero <= 1, 'after him at most his own glow');
+    assert.ok(s.list.length > 0, 'props in view');
+    for (const o of s.list) {
+      const [x, y, w, h] = o._rect, i = draws.findIndex((a) => a.length === 5 && a[1] === x && a[2] === y && a[3] === w && a[4] === h);
+      assert.ok(i >= 0 && i < hero, `a prop at ${x}, ${y} before the hero`);
+    }
+  } finally {
+    s.leave();
+    restore();
+  }
+});
+
+test('nothing in the village rolls a die: walking, talking, a panel up and closed', () => {
+  const { s } = openVillage({ gold: 5000 });
+  const random = Math.random;
+  Math.random = () => {
+    throw new Error('the village rolled a die');
+  };
+  try {
+    input.bot = { x: 1, y: 0 };
+    step(s, 30);
+    input.bot = null;
+    for (const id of ['nanni', 'kessa', 'stash']) {
+      standIn(s, id);
+      press(s, 'Enter');
+      step(s, 20);
+      press(s, 'Escape');
+      step(s, 20);
+      assert.equal(s.panel, null, `${id}'s panel came and went`);
+    }
+  } finally {
+    Math.random = random;
+    s.leave();
+    restore();
+  }
+});
+
+test('every panel fits every screen, cells apart and on whole pixels, with keys and with a finger', () => {
+  // The smallest screen every panel must fit (228 x 172) and the sizes the run's shop is checked at.
+  for (const [W, H] of [[228, 172], [240, 210], [320, 240], [480, 270], [640, 360], [293, 633]]) {
+    for (const device of ['kb', 'touch']) {
+      for (const [who, tab] of [['nanni', 0], ['nanni', 1], ['kessa', 0], ['stash', 0]]) {
+        Object.assign(view, { W, H, pxW: W, pxH: H });
+        const { app, s } = openVillage({ gold: 5000 });
+        try {
+          input.device = device;
+          step(s);
+          s.open(who);
+          step(s, 2);
+          if (tab) s.panel.setTab(app.ui, tab);
+          step(s, 20);
+          const at = `${who} tab ${tab} at ${W} x ${H} (${device})`;
+          const rows = s.model.cells(who, s.panel.tabName);
+          const [px, py, pw, ph] = villageLayout(W, H, device === 'touch', view.safe, rows.map((r) => r.length)).panel;
+          assert.ok(px >= 0 && py >= 0 && px + pw <= W && py + ph <= H, `${at}: the panel on the screen`);
+          const items = app.ui.items;
+          assert.ok(items.some((it) => it.id === 'vp_leave'), `${at}: LEAVE`);
+          for (const it of items) {
+            assert.ok([it.x, it.y, it.w, it.h].every(Number.isInteger), `${at}: ${it.id} on whole pixels`);
+            assert.ok(it.x >= px && it.y >= py && it.x + it.w <= px + pw && it.y + it.h <= py + ph, `${at}: ${it.id} inside the panel`);
+          }
+          const keys = new Set(rows.flat().map((c) => 'vp_' + c.key)), cells = items.filter((it) => keys.has(it.id));
+          assert.equal(cells.length, keys.size, `${at}: every cell drawn`);
+          for (let i = 0; i < cells.length; i++) {
+            for (let j = i + 1; j < cells.length; j++) {
+              const a = cells[i], b = cells[j];
+              assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${at}: ${a.id} and ${b.id} apart`);
+            }
+          }
+        } finally {
+          s.leave();
+          restore();
+        }
+      }
+    }
+  }
+});

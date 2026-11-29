@@ -184,6 +184,35 @@ test('manual preview attacks are visual only and the loop rests before changing 
   assert.equal(showcaseAction(11.99).face,showcaseAction(12).face);
 });
 
+// Every run passes the hero menu, then the village (the loot layer's round 2, 28 November 2026):
+// PLAY chooses the hero shown and goes to the village, its again true only for the hero the menu
+// was entered back with, so the trial screen's BEGIN is focused for the same hero alone.
+test('PLAY chooses the hero shown and goes to the village, with again only for the hero back from his run', () => {
+  const previousMouse = { ...input.mouse };
+  try {
+    input.mouse.x = input.mouse.y = -1;
+    for (const [params, again] of [[{ again: true }, true], [{}, false]]) {
+      const profile = defaultProfile();
+      profile.heroes = ['knight', 'archer'];
+      const app = { ui: new UI(), store: { profile }, settings: {}, choice: { hero: 'archer' }, scene: { draw() {} }, visits: [], go(name, p) { this.visits.push([name, p]); } };
+      const screen = new HeroScreen();
+      screen.enter(app, params);
+      screen.draw(ctx, 640, 360, 0.3);
+      input.endFrame();
+      app.choice.hero = 'knight'; // whatever the choice says, PLAY takes the hero shown
+      app.ui.focusId = 'hero_continue';
+      input.justDown.add('Enter');
+      screen.draw(ctx, 640, 360, 0.3);
+      input.endFrame();
+      assert.deepEqual(app.visits, [['village', { again }]], JSON.stringify(params));
+      assert.equal(app.choice.hero, 'archer');
+    }
+  } finally {
+    input.endFrame();
+    Object.assign(input.mouse, previousMouse);
+  }
+});
+
 test('the roster shows each archer in her current look with an old Ranger hood preference', () => {
   const profile = defaultProfile();
   profile.heroes.push('archer', 'trailblazer');

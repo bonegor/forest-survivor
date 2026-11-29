@@ -1,16 +1,14 @@
 // The loot layer on the HUD (27 November 2026; game/loot/potion-hud.js): the belt's row over the
 // health orb from the run's first potion on, the key that drinks after it, the edge markers kept
 // off it, the touch flask left of pause while a potion is held, the names over gear on the ground
-// and over Nanni's stall, and a crafted weapon's quality on its WEAPONS cell. A run that never holds
-// a potion draws nothing new, and nothing of it rolls a die.
+// and over Nanni's stall. A run that never holds a potion draws nothing new, and nothing of it rolls
+// a die.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
-import { loadoutItems } from '../public/js/game/loadout.js';
 import { drawPotions, potionBox, drawPotionButton, potionRegion, drawLootLabels } from '../public/js/game/loot/potion-hud.js';
-import { rollLoot, setCraft } from '../public/js/game/loot/forge.js';
-import { LOOT, QUALITY } from '../public/js/data/loot.js';
+import { LOOT } from '../public/js/data/loot.js';
 import { GameScreen } from '../public/js/ui/gamescreen.js';
 import { UI } from '../public/js/ui/ui.js';
 import { textCanvas } from '../public/js/engine/font.js';
@@ -235,25 +233,6 @@ test("the names on the ground: none without gear or a stall in view, four pieces
     drawLootLabels(stall.ctx, g.hud, 480, 270);
     assert.ok(stall.calls.some((c) => c[0] === 'drawImage' && c[1] === textCanvas('Nanni', '#feae34')), 'Nanni over his stall');
     assert.equal(stall.calls.length, 5, 'his and four pieces of gear');
-  }));
-
-test("a crafted weapon's WEAPONS cell carries its quality and a stripe in its colour; a plain one's has no quality", () =>
-  game((g) => {
-    const sword = g.addWeapon('sword', 1), bow = g.addWeapon('bow', 1);
-    const item = rollLoot(mulberry32(5), { id: 'sword', lvl: 1, tier: 3, odds: 'gamble', minQ: 1 });
-    assert.ok(item.q >= 1, 'a craft');
-    setCraft(sword, item);
-    const [a, b] = loadoutItems(g).weapons;
-    assert.equal(a.q, item.q, 'the crafted one');
-    assert.ok(!Object.hasOwn(b, 'q'), 'the plain one: no q at all');
-    const { ctx, calls } = recorder();
-    g.hud.draw(ctx, 480, 270, 0);
-    const stripe = (icon) => calls.some((c, i) => c[0] === 'fillRect' && c[3] === 1 && c[4] === 16 &&
-      calls[i - 1]?.[0] === '=fillStyle' && Object.values(QUALITY).some((q, k) => k > 0 && q.color === calls[i - 1][1]) &&
-      calls[i - 2]?.[0] === 'drawImage' && calls[i - 2][1] === SPR[icon].frames[0].c && calls[i - 2][2] === c[1] && calls[i - 2][3] === c[2]);
-    assert.ok(stripe(sword.def.icon), 'the stripe on the crafted cell');
-    assert.ok(calls.some((c, i) => c[0] === 'fillRect' && c[3] === 1 && c[4] === 16 && calls[i - 1]?.[1] === QUALITY[item.q].color), "in its quality's colour");
-    assert.ok(!stripe(bow.def.icon), 'none on the plain one');
   }));
 
 test('none of the five draws or asks a die', () =>

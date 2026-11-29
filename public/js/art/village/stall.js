@@ -1,0 +1,63 @@
+// Nanni's market stall in the village, drawn at world density (1 art px = 1 world px) after the
+// stall icon (i_stall): two timber posts under a red-and-cream striped awning, a plank counter
+// draped with a blue cloth, a kettle helm, a riding boot and folded cloth laid on it, crates
+// behind, a buckler hung from the awning and a lantern hung from the front-right post.
+// Nanni stands behind the counter, his foot 12 px above the stall's and his cap 42 px above it, so
+// the stall is 48 x 50 rather than 48 x 36: the awning then ends just over his cap, the counter
+// hides him from the hips down, and the space between the posts is left clear for him.
+// The sprite builder adds the one-pixel outline; only the lantern's flame glows unlit.
+export const v_stall = {
+  emissive: 'yYf',
+  frames: [[
+    '...izzzziiiizzzziiiizzzziiiizzzziiiizzzziiiiz...',
+    '..rrTTTTrrrrTTTTrrrrTTTTrrrrTTTTrrrrTTTTrrrrTT..',
+    '.rrrTTTTrrrrTTTTrrrrTTTTrrrrTTTTrrrrTTTTrrrrTTT.',
+    'rrrrTTTTrrrrTTTTrrrrTTTTrrrrTTTTrrrrTTTTrrrrTTTT',
+    'rrrrzzzzrrrrzzzzrrrrzzzzrrrrzzzzrrrrzzzzrrrrzzzz',
+    'RRRRttttRRRRttttRRRRttttRRRRttttRRRRttttRRRRtttt',
+    'RRRRttttRRRRttttRRRRttttRRRRttttRRRRttttRRRRtttt',
+    '.RRm.tt..RR..tt..RR..tt..RR..tt..RR..tt..RR.Btt.',
+    '.Bbm.....N..................................Bbm.',
+    '.Bbm....NNN.................................Bbm.',
+    '.Bbm...NbBbN................................Bbm.',
+    '.Bbm..NbBtBbN...............................Bbm.',
+    '.Bbm..NBtgtbN...............................Bbm.',
+    '.Bbm..NbBtBbN...............................Bmm.',
+    '.Bmm...NbbbN.............................BBBBbm.',
+    '.Bbm....NNN...............................b.Bbm.',
+    '.Bbm.....................................NNNBbm.',
+    '.Bbmbbbbbbbbbb..........................NyYyNbm.',
+    '.Bbmbttttttttb..........................NYfYNbm.',
+    '.BbmbBdbBBbdBm..........................NyfyNbm.',
+    '.BbmbBBdbbdBBm..........................NyYyNbm.',
+    '.BbmbBBBddBBBm...........................NNNBbm.',
+    '.BbmbBBdbbdBBm......................dddd..N.Bmm.',
+    '.BmmbBdbBBgGBm......................tddO....Bbm.',
+    '.BbmmmmmmgGGgm......................bBbm....Bbm.',
+    '.BbmbbbbgGGggNb.....................bBmm....Bbm.',
+    '.BbmbtttgGgggNb.....................bBbm....Bbm.',
+    '.BbmbBdBNnnnnNm...........pPPPPp..bbBBbm....Bbm.',
+    '.BbmbBgGGGggggNn..........TTTTTt.bBBBbmm....Bbm.',
+    '.BbmbBBNNnnnnnn...........pPPPPp.hhhh.hh....Bbm.',
+    '.BbmbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbBbm.',
+    '.BbmttttttttttttttttttttttttttttttttttttttttBmm.',
+    '.BmmBBBBBbBBBBBBBBbBBBBBBBBbBBBBBBBBbBBBBBBBBbm.',
+    '.BbmttttttttttttttttttttttttttttttttttttttttBbm.',
+    '.BbmmmmmmmmmmmmUUUUUUUUUUUUUUUUUUUmmmmmmmmmmBbm.',
+    '.BbmmBBbBbmBBBBKuuunuuunuuunuuunuKmBBBBbmBBBBbm.',
+    '.BbmmBBBBbmBBBBKuuunuuunuuunuuunuKmBBbBbmBBBBbm.',
+    '.BbmmBBBBbmBBBBKuuunuuunuuunuuunuKmBBBBbmBBBBbm.',
+    '.BbmmBBBBbmBBbBKuuunuuunuuunuuunuKmBBBBbmBBBBbm.',
+    '.BbmmBBBBbmBBBBKuuunuuunuuunuuunuKmBBBBbmBBbBbm.',
+    '.BbmmBBBBbmBBBBKTTTTTTTTTTTTTTTTTKmBBBBbmBBBBmm.',
+    '.BmmmBBBBbmBBBBKuuunuuunuuunuuunuKmBBBBbmBBBBbm.',
+    '.BbmmBBbBbmBBBBKuuunuuunuuunuuunuKmBBBBbmBBBBbm.',
+    '.BbmmBBBBbmBBBBTmTBTBTmTBTBTmTBTBTmBBbBbmBBBBbm.',
+    '.BbmmBBBBbmBBBBbmBBBBbmBBbBbmBBBBbmBBBBbmBBBBbm.',
+    '.BbmmBBBBbmBBbBbmBBBBbmBBBBbmBBBBbmBBBBbmBBBBbm.',
+    '.BbmmBBBBbmBBBBbmBBBBbmBBBBbmBBBBbmBBBBbmBBbBbm.',
+    '.BbmmBBBBbmBBBBbmBBBBbmBBBBbmBBbBbmBBBBbmBBBBbm.',
+    '.BbmmBBBBbmBBBBbmBBbBbmBBBBbmBBBBbmBBBBbmBBBBbm.',
+    '.BbmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmBmm.',
+  ]],
+};

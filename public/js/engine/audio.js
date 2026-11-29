@@ -321,7 +321,7 @@ const LIMITS = {
   levelup: [0.15, 1], chest: [0.3, 1], bossslain: [1, 1], lordslain: [0.6, 1], revive: [1, 1], record: [1, 1], unlock: [1, 1],
   thaw: [0.5, 1], banish: [0.1, 1], find: [0.12, 2], treasure: [0.5, 1], chestland: [0.15, 2], coinland: [0.02, 6],
   stamp: [0.1, 2], // the results' gold formula, a beat (TALLY.beat) apart
-  // Nanni's stall, the pack and the belt (game/loot): one bell as the shop opens, one bundle
+  // Nanni's stall, the inventory and the belt (game/loot): one bell as the shop opens, one gamble
   // unwrapped and one potion drunk at a time; coins, climbs, hammer blows and clinks may overlap.
   shopbell: [1, 1], buy: [0.05, 3], sell: [0.05, 3], wrap: [0.2, 1], tierup: [0.05, 3], forge: [0.1, 2], gulp: [0.3, 1], tuck: [0.08, 2],
   // A combo's tiers: the game asks for one sting a frame at most and four a combo (Game.update),
@@ -534,8 +534,8 @@ const SFX = {
     tone(t, { type: 'triangle', f0: 659 * o.p, dur: 0.14, vol: 0.06 });
     noise(t, { filter: 'bandpass', f0: 1800 * o.p, q: 2, dur: 0.06, vol: 0.12 });
   },
-  // Nanni's stall, the pack and the belt (game/loot, ui/shop.js, ui/bag.js; 27 November 2026): eight
-  // sounds of their own, all synthesised, none a jackpot (a Unique's reveal rings 'legendary', and
+  // Nanni's stall, the inventory and the belt (game/loot, ui/shop.js, ui/bag.js; 27 November 2026): eight
+  // sounds of their own, all synthesised, none a jackpot (a Legendary's reveal rings 'legendary', and
   // that is what ducks the music).
   // The shop opening (ShopOverlay): a small brass handbell, two notes falling, and over each the
   // thin twelfth a handbell rings with.
@@ -551,13 +551,13 @@ const SFX = {
     tone(t + 0.05, { type: 'square', f0: 1319 * o.p, dur: 0.06, vol: 0.055 });
     tone(t + 0.11, { type: 'square', f0: 1760 * o.p, dur: 0.18, vol: 0.055 });
   },
-  // A weapon sold: three coins scooped off the counter, stepping down to the note a coin picked
+  // A piece of gear sold: three coins scooped off the counter, stepping down to the note a coin picked
   // up begins on. A purchase rises and a sale falls.
   sell: (t, o) => {
     arp(t, [1568, 1319].map((f) => f * o.p), 0.05, { type: 'square', dur: 0.06, vol: 0.055 });
     tone(t + 0.1, { type: 'square', f0: 988 * o.p, dur: 0.16, vol: 0.055 });
   },
-  // A bundle bought and shaken before it opens (the gamble's reveal, ui/loot-ui.js): its cloth
+  // A gamble bought and shaken before it opens (the gamble's reveal, ui/loot-ui.js): its cloth
   // rustling in two pairs, a pair a shake, then the cord pulled tight with a short rising creak.
   // It is over before the reveal's first climb, 0.45 s on.
   wrap: (t) => {
@@ -566,14 +566,14 @@ const SFX = {
     }
     tone(t + 0.34, { type: 'triangle', f0: 330, f1: 560, dur: 0.08, vol: 0.04 });
   },
-  // The reveal's frame climbing a quality: one ping sliding up a fifth and ringing where it lands.
+  // The reveal's frame climbing a rarity: one ping sliding up a fifth and ringing where it lands.
   // Its pitch is the caller's step, so each climb sounds higher than the last.
   tierup: (t, o) => {
     tone(t, { type: 'triangle', f0: 880 * o.p, f1: 1320 * o.p, dur: 0.12, vol: 0.09, curve: 'lin' });
     tone(t + 0.11, { type: 'triangle', f0: 1320 * o.p, dur: 0.28, vol: 0.07, attack: 0.008 });
     tone(t + 0.11, { type: 'sine', f0: 2640 * o.p, dur: 0.2, vol: 0.02, attack: 0.004 });
   },
-  // A craft set on a weapon (Loot.equip): the hammer's blow, a low thud and the crack of its face
+  // A piece of gear put on: the hammer's blow, a low thud and the crack of its face
   // on the iron, and the anvil ringing out over them as a struck bar does.
   forge: (t) => {
     tone(t, { type: 'sine', f0: 150, f1: 60, dur: 0.16, vol: 0.24 });

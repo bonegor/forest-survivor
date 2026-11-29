@@ -15,7 +15,7 @@ import { mulberry32 } from '../public/js/engine/util.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
 import { LOOT } from '../public/js/data/loot.js';
 import { say } from '../public/js/data/nanni.js';
-import { pouchPrice } from '../public/js/game/loot/forge.js';
+import { round5, potionPrice, pouchPrice } from '../public/js/game/loot/prices.js';
 
 // A Knight's night with no horde of its own, who cannot die (the pattern of test/stall.test.js).
 // o: more of the Game's options (another hero, oaths, numbers on).
@@ -308,6 +308,23 @@ test('C, H and a pad\'s right-stick press are the potion; I is the inventory; no
   } finally {
     input.endFrame();
   }
+});
+
+// The belt's two prices at the stall (game/loot/prices.js, moved there from round 1's forge with
+// their asserts, SPEC2 6.1): the visit's multiplier times the shop's scale and the ware's own
+// figure, to a whole five, at the multipliers of a first stall, a middle one and a late one.
+test('a potion and the pouch cost their formulas at m 1, 1.35 and 3.03, each a whole five', () => {
+  const r5 = (x) => Math.round(x / 5) * 5;
+  for (const m of [1, 1.35, 3.03]) {
+    assert.equal(potionPrice(m), r5(m * LOOT.scale * LOOT.potion.price), `potion at m ${m}`);
+    assert.equal(pouchPrice(m), r5(m * LOOT.scale * LOOT.pouch), `pouch at m ${m}`);
+    assert.equal(potionPrice(m) % 5, 0);
+    assert.equal(pouchPrice(m) % 5, 0);
+  }
+  for (const x of [0, 2.4, 2.5, 7.49, 153.3, 1075.65]) assert.equal(round5(x) % 5, 0, `round5(${x})`);
+  // The worked figures, with LOOT as it ships.
+  assert.equal(potionPrice(1.35), 40);
+  assert.equal(pouchPrice(1.35), 160);
 });
 
 test('the Belt Pouch gives the belt its third place, once a run', () => gameCase((g, p, L) => {

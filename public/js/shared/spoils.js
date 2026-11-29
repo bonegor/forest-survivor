@@ -54,12 +54,16 @@ export function unpackSpoils(raw, limit = MAX_SPOILS) {
 
 // Collected objects are kept in the run in acquisition order. Replacements are sold by
 // the normal gear flow, so only the exact object still in its slot remains equipped.
-export function runSpoils(items, gear, sealed = false) {
+// A sealed run's find stays sealed (a claim at the results) unless the player decided it in the
+// run: then it reports its fate, 'worn', 'stashed' or 'sold', by its index in `items` (game/loot/
+// kit.js fates), and the run's trades settle it (shared/profile.js settleTrades). A fate that is no
+// state of STATES leaves the find sealed, as one undecided.
+export function runSpoils(items, gear, sealed = false, fates = null) {
   const entries = [];
-  for (const raw of items) {
-    const item = sanitizeItem(raw);
-    if (item) entries.push({ item, state: sealed ? 'sealed' : gear[item.slot] === raw ? 'worn' : 'sold' });
-  }
+  items.forEach((raw, i) => {
+    const item = sanitizeItem(raw), fate = fates?.[i];
+    if (item) entries.push({ item, state: sealed ? (STATES.includes(fate) ? fate : 'sealed') : gear[item.slot] === raw ? 'worn' : 'sold' });
+  });
   return packSpoils(entries);
 }
 

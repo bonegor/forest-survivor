@@ -508,6 +508,37 @@ export const store = {
     });
   },
 
+  // A purchase or a gamble in the village (shared/profile.js villageTrade), saved at once: the
+  // server's rule, or the same rule here for the static build. Answers the item bought or won for
+  // the reveal; no answer, or a write the browser did not keep, is no trade.
+  async villageTrade(decision) {
+    return withProfileLock(async () => {
+      this.reload();
+      if (this.mode === 'server') {
+        try {
+          const data = await api('village', decision);
+          if (!data.profile) return { ok: false, error: 'Trade response interrupted. Try again.' };
+          this.profile = P.sanitizeProfile(data.profile);
+          return { ok: true, item: data.item };
+        } catch (error) {
+          if (error.data?.profile) this.profile = P.sanitizeProfile(error.data.profile);
+          return { ok: false, error: serverDown(error) ? 'Could not save. Try again.' : error.message };
+        }
+      }
+      const r = P.villageTrade(this.profile, decision);
+      if (!r.ok) return { ok: false, error: r.error };
+      const previous = this.profile, wasKept = this.kept;
+      this.profile = r.profile;
+      this.saveLocal();
+      if (wasKept && !this.kept) {
+        this.profile = previous;
+        this.kept = wasKept;
+        return { ok: false, error: 'Could not save. Try again.' };
+      }
+      return { ok: true, item: r.item };
+    });
+  },
+
   async buy(id) {
     return withProfileLock(async () => {
       if (this.mode === 'server') {

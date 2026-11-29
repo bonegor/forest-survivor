@@ -1,7 +1,8 @@
 // Gear: what the bosses of the crypts drop. Eight slots, one item each; new loot
 // is ordinary, enchanted blue or legendary gold. Legacy rarities still load.
-// Each hero keeps what they wear from run to run, so these rules are
-// shared by the browser and the Node server, which checks every item it saves.
+// Each hero keeps what they wear from run to run, and gear is also bought, sold and gambled in
+// the village and at Nanni's stall (shared/trade.js), so these rules are shared by the browser
+// and the Node server, which checks every item it saves.
 // Every function here is pure and treats its input as untrusted.
 
 import { WEAPONS } from '../data/weapons.js';
@@ -176,6 +177,10 @@ function rawRarityOdds(minute, depth = 1) {
   return w.map((v) => v / sum);
 }
 
+// The chance a roll that is never Common (`minRarity: 2`, a gamble) comes out legendary: the
+// legendary draw is not moved by that clamp, so it is the raw legendary odds.
+export const legendaryChance = (minute, depth = 1) => rawRarityOdds(minute, depth)[LEGENDARY];
+
 export function rarityOdds(minute, depth = 1) {
   const odds = rawRarityOdds(minute, depth);
   // Jewelry can only be enchanted or legendary. Include that in the advertised
@@ -187,11 +192,15 @@ export function rarityOdds(minute, depth = 1) {
 }
 
 // A new item. `rng` is a mulberry32-style generator: rng() in [0, 1) with rng.int(lo, hi).
-export function rollItem(rng, { minute = 0, depth = 1, slot = null, hero = null } = {}) {
+// `minRarity` and `maxRarity` (0, 2 or 4) clamp the drawn rarity without changing any draw, so
+// with their defaults every roll stays exactly what it was before trading existed.
+export function rollItem(rng, { minute = 0, depth = 1, slot = null, hero = null, minRarity = 0, maxRarity = LEGENDARY } = {}) {
   const odds = rawRarityOdds(minute, depth);
   let r = rng(), rarity = 0;
   while (rarity < LEGENDARY && r >= odds[rarity]) r -= odds[rarity++];
   slot = SLOTS.includes(slot) ? slot : SLOTS[rng.int(0, SLOTS.length - 1)];
+  if (rarity < minRarity) rarity = minRarity;   // a gamble is never plain (the jewelry rule, generalised)
+  if (rarity > maxRarity) rarity = maxRarity;   // a shelf sells no legendaries
   if ((slot === 'ring' || slot === 'amulet') && rarity === 0) rarity = 2;
   const pool = POOLS[slot].slice();
   const stats = {};

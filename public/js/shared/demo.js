@@ -24,7 +24,7 @@ export function demoChoice(choice = {}) {
 
 export const DEMO_DETAILS = Object.freeze([
   'Play the Knight, Ranger and Sorcerer in the Sunscorch. Replay as often as you like.',
-  'Explore optional crypts, fight their lords by hand, and keep the equipment you find. Spend earned gold on permanent upgrades.',
+  'Explore optional crypts, fight their lords by hand, and keep the gear you find in one stash your heroes share. Trade it in the village, and spend earned gold on permanent upgrades.',
   'Evolve a weapon by learning all its ranks, carrying its matching relic, and opening a chest. Each demo hero can find their matching relic from the start.',
   'The full game adds more heroes, four more Survival lands, a three-floor Dungeon Run and endless personal challenges. It is still in development.',
 ]);

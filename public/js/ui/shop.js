@@ -1,8 +1,11 @@
-// Nanni's shop (the loot layer of 27 November 2026): the screen GameScreen.frame opens for a
-// stall's trophyQueue entry, the run standing still under it as under a chest's (state 'chest').
-// Four tabs: BUY, his wares, potions and the Belt Pouch; SELL, the hero's hands and pack as cells;
-// GAMBLE, wrapped bundles whose weapon is told and whose quality is not; SERVICES, the stall's four
-// old wares. A pane beside or under the list shows the thing chosen, and LEAVE ends the one visit.
+// Nanni's shop (the loot layer of 27 November 2026; persistent gear and one purse since 28
+// November): the screen GameScreen.frame opens for a stall's trophyQueue entry, the run standing
+// still under it as under a chest's (state 'chest'). Four tabs: BUY, three pieces of gear for this
+// hero, potions and the Belt Pouch; SELL, what he wears, the stash every hero shares and the
+// night's undecided finds, as cells; GAMBLE, wrapped pieces whose slot is told and whose rarity is
+// not; SERVICES, the stall's four old wares. A pane beside or under the list shows the thing
+// chosen, and LEAVE ends the one visit. Everything is paid from the purse (tonight's gold and the
+// bank, Game.purse), and nothing is saved until the run ends (game/loot/kit.js).
 // (ui/trophy.js keeps the old one-card MERCHANT screen for the pages that still open it.)
 //
 // It holds no rule. What a tab lists, what the pane says, what a press would do and why it can't
@@ -13,16 +16,17 @@
 // - a first press on a row or cell only chooses it (the pane shows it), the second acts;
 // - gold moves from a row only where the pane showed every line that matters whole; a row it could
 //   not (every row of the small layout) opens its sheet instead;
-// - LEAVE takes two presses, as does whatever a model marks `confirm`, and every act on the sheet
-//   that follows a bundle's reveal (a click left where GAMBLE was pressed lands on its buttons);
+// - LEAVE takes two presses, as does whatever a model marks `confirm`, and every act but KEEP on
+//   the sheet that follows a gamble's reveal (a click left where GAMBLE was pressed lands on its
+//   buttons);
 // - Space, E and Q, the ultimate's keys, do nothing: it reads select and back, never confirm.
 
 import { input, padKey } from '../engine/input.js';
 import { sfx } from '../engine/audio.js';
 import { view } from '../engine/view.js';
-import { WEAPONS } from '../data/weapons.js';
-import { LOOT, QUALITY } from '../data/loot.js';
+import { LOOT } from '../data/loot.js';
 import { say } from '../data/nanni.js';
+import { RARITIES } from '../shared/items.js';
 import { panel, button, dim, drawText, wrapText, textWidth } from './ui.js';
 import { shopLayout } from './loot-layout.js';
 import { fitText, priceTag, drawRow, itemCell, itemPane, nanniHead, Reveal, ItemSheet } from './loot-ui.js';
@@ -45,8 +49,13 @@ const HINT = {
 const hint = () => HINT[input.device] || `The stick chooses a thing. ${padKey('A')} trades.`;
 
 // A button armed by its first press: SURE? before its label, or SURE? alone where the two do not
-// fit a face w wide (TO PACK's, 80 px in the wide layout: "SURE? TO PACK" would be cut short).
+// fit a face w wide (TO STASH's, 80 px in the wide layout: "SURE? TO STASH" would be cut short).
 const sure = (label, w) => (textWidth('SURE? ' + label) <= w ? 'SURE? ' + label : 'SURE?');
+
+// What a row's action reads on the action bar. A piece of gear's primary says it is a purchase and
+// where it goes (BUY · WEAR, BUY · REPLACE); every other action reads its own short word (TO
+// STASH, GAMBLE, BUY).
+const barLabel = (row, a) => (row.kind === 'ware' && a === row.primary ? 'BUY · ' + a.short : a.short || a.id.toUpperCase());
 
 // The pane's ground: a dark well in a thin rim, as the inventory's is (ui/bag.js), there whether
 // or not a thing is chosen.
@@ -70,7 +79,7 @@ export class ShopOverlay {
     this.gs = gs;
     this.g = gs.game;
     // The stock is rolled here, as the shop opens and never before (Loot.openShop), from the
-    // visit's own stream.
+    // shared trade roller's own stream (shared/trade.js), which the server rolls again.
     this.visit = this.g.loot.openShop();
     this.t = 0;
     this.lockTime = 0; // none of the kit's lock: the hold (draw) drops presses and still lets the focus move
@@ -78,12 +87,12 @@ export class ShopOverlay {
     this.tab = 0; // 0 BUY, 1 SELL, 2 GAMBLE, 3 SERVICES
     this.sel = null; // the chosen row's or cell's key, or none: what the pane and the action bar show
     this.sheet = null; // an item's ItemSheet while it is up
-    this.reveal = null; // a bundle's Reveal while it plays
+    this.reveal = null; // a gamble's Reveal while it plays
     this.armed = null; // the button that reads SURE? or LEAVE? after its first press, or none
     this.armFocus = null; // where the focus and the choice stood as it was armed: either moving disarms it
     this.armSel = null;
     this.from = null; // the row or cell a sheet or a reveal came from: the focus goes back to it
-    this.prize = null; // the item in the bundle being revealed
+    this.prize = null; // the piece of the gamble being revealed, in the stash already
     this.heard = null; // Nanni's word as speak last timed it, and the time it gave it
     this.heardAt = null;
     sfx('shopbell');
@@ -113,7 +122,7 @@ export class ShopOverlay {
     // held (it takes the focus, a press on it is dropped and never kept), nothing is chosen and
     // the keys the shop reads itself are dropped. The arrows still move the focus.
     const held = this.t < LOOT.hold || !!this.reveal;
-    const lay = shopLayout(W, H, input.device === 'touch', view.safe, g.hud.loadout(W, H));
+    const lay = shopLayout(W, H, input.device === 'touch', view.safe, g.hud.loadout(W, H), g.kit.finds().length);
     const [px, py, pw, ph] = lay.panel;
     // The press that may skip a reveal (Enter, a pad's A, a click, a tap; never Space), noted
     // before the kit drops it on a held item.
@@ -157,20 +166,18 @@ export class ShopOverlay {
     const chosen = () => things.find((th) => th.m.key === this.sel) || null;
     let cur = chosen();
     if (!cur) this.sel = null;
-    if (this.tab === SELL) {
-      drawText(ctx, 'IN HAND', lay.hand[0][0], lay.hand[0][1] - 10, { color: CAPTION });
-      drawText(ctx, 'PACK', lay.pack[0][0], lay.pack[0][1] - 10, { color: CAPTION });
-    }
+    if (this.tab === SELL) this.captions(ctx, lay);
     // The pane before the rows: whether it showed the chosen row whole decides what a press on
     // that row does this frame. A reveal plays in its place.
     let whole = !this.reveal && this.showPane(ctx, loot, lay.pane, cur);
+    const purse = g.purse();
     for (const th of things) {
       const selected = th.m.key === this.sel;
       const r = th.cell
         ? itemCell(ctx, ui, th.id, th.rect, th.m, { selected, held })
-        : drawRow(ctx, ui, th.id, th.rect, th.m, { selected, held, armed: selected && this.armed === 'shop_primary' });
+        : drawRow(ctx, ui, th.id, th.rect, th.m, { selected, held, armed: selected && this.armed === 'shop_primary', purse });
       // A row in focus keeps Left and Right: by the kit's geometry either would land on a tab.
-      // Right reaches TO PACK (below). SELL's cells keep nothing, the arrows walk their grid; but
+      // Right reaches TO STASH (below). SELL's cells keep nothing, the arrows walk their grid; but
       // the last cell of a row keeps Right, for nothing lies that way but a tab either.
       if (ui.focused(th.id)) {
         if (!th.cell) ui.take('left', 'right');
@@ -186,7 +193,7 @@ export class ShopOverlay {
       whole = this.showPane(ctx, loot, lay.pane, cur);
     }
 
-    // The action bar. PRIMARY is the press on the chosen row, as a button; SECONDARY is TO PACK.
+    // The action bar. PRIMARY is the press on the chosen row, as a button; SECONDARY is TO STASH.
     // Both are drawn only for a chosen row and only where the layout has them (not the small one).
     // A row the pane could not show whole is not bought from here: PRIMARY reads DETAILS and
     // opens its sheet, and there is no SECONDARY.
@@ -196,15 +203,15 @@ export class ShopOverlay {
     const second = direct && row && row.secondary ? lay.secondary : null;
     if (keys && second && input.pressed('right') && things.some((th) => !th.cell && ui.focused(th.id))) ui.focusId = 'shop_secondary';
     if (first) {
-      const [x, y, w, h] = first;
-      const label = !direct ? 'DETAILS' : this.armed === 'shop_primary' ? sure(row.primary.label, w - 12) : row.primary.label;
-      const o = { held, disabled: direct && row.disabled, color: '#fee761', pointer: false };
+      const [x, y, w, h] = first, a = row.primary;
+      const label = !direct ? 'DETAILS' : this.armed === 'shop_primary' ? sure(barLabel(row, a), w - 12) : barLabel(row, a);
+      const o = { held, disabled: direct && (a.disabled ?? row.disabled), color: '#fee761', pointer: false };
       if (button(ctx, ui, 'shop_primary', x, y, w, h, fitText(label, w - 12), o)) act = { th: cur };
     }
     if (second) {
-      const [x, y, w, h] = second;
-      const label = this.armed === 'shop_secondary' ? sure(row.secondary.label, w - 12) : row.secondary.label;
-      const o = { held, disabled: row.disabled, pointer: false };
+      const [x, y, w, h] = second, a = row.secondary;
+      const label = this.armed === 'shop_secondary' ? sure(barLabel(row, a), w - 12) : barLabel(row, a);
+      const o = { held, disabled: a.disabled ?? row.disabled, pointer: false };
       if (button(ctx, ui, 'shop_secondary', x, y, w, h, fitText(label, w - 12), o)) act = { th: cur, second: true };
     }
     // PRIMARY and SECONDARY keep Up and Left: either goes back to the chosen row.
@@ -236,11 +243,10 @@ export class ShopOverlay {
     // rim and no more). It stays while the focus is on a button or a tab, and in a frame that
     // also pressed something: that press is for the thing as it was chosen.
     const was = ui.focusId;
-    // Down from the tab row on SELL is the shop's own: onto the first weapon in hand, moved here
-    // as the kit moves a focus (at the frame's end, with its tick, never under a lock), so the
-    // choice follows it below. Left to the kit's geometry it lands past the hands: SELL's cells
-    // are two short rows at the panel's left, a hero's three slots end left of the SELL tab, and
-    // the nearest cell under that tab is the fourth of the PACK.
+    // Down from the tab row on SELL is the shop's own: onto the first WORN cell, moved here as the
+    // kit moves a focus (at the frame's end, with its tick, never under a lock), so the choice
+    // follows it below. Left to the kit's geometry it lands wherever a cell stands nearest under
+    // the tab in focus, which is not where the rows begin.
     if (this.tab === SELL && things.length && TABS.some((name, i) => ui.focused('shop_tab' + i))) {
       ui.take('down');
       if (ui.lockT <= 0 && input.pressed('down')) {
@@ -266,28 +272,43 @@ export class ShopOverlay {
   }
 
   // What the current tab holds, each thing with the ui item it is and its place: Loot's rows down
-  // the list (BUY, GAMBLE, SERVICES), or for SELL its cells, the weapons in his slots (gear's
-  // extras are the inventory's to show) over the pack.
+  // the list (BUY, GAMBLE, SERVICES), or for SELL its cells: his eight slots, the stash's twelve
+  // (two rows of six) and the undecided finds that fit, each under the id 'shop_' + its key.
   things(loot, lay) {
     if (this.tab !== SELL) {
       const rows = loot.rows(LISTS[this.tab]).slice(0, lay.rows.length);
       return rows.map((m, i) => ({ id: 'shop_row' + i, rect: lay.rows[i], m, cell: false }));
     }
-    const cells = loot.cells();
-    const hand = cells.hand.filter((c) => !c.extra).slice(0, lay.hand.length), pack = cells.pack.slice(0, lay.pack.length);
+    const cells = loot.cells(), out = [];
     // end: the last cell of its row (draw: it keeps Right).
-    return [
-      ...hand.map((m, i) => ({ id: 'shop_h' + i, rect: lay.hand[i], m, cell: true, end: i === hand.length - 1 })),
-      ...pack.map((m, i) => ({ id: 'shop_p' + i, rect: lay.pack[i], m, cell: true, end: i === pack.length - 1 })),
-    ];
+    const put = (list, rects, ends) => rects.forEach((rect, i) => {
+      const m = list[i];
+      if (m) out.push({ id: 'shop_' + m.key, rect, m, cell: true, end: ends.includes(i) });
+    });
+    put(cells.worn, lay.worn, [lay.worn.length - 1]);
+    put(cells.stash, lay.stash, [5, lay.stash.length - 1]);
+    put(cells.finds, lay.finds, [lay.finds.length - 1]);
+    return out;
+  }
+
+  // SELL's captions: WORN, STASH (over both its rows) and FINDS, above their rows or in the room
+  // left of them as the layout has it (lay.captions); with no find yet the FINDS row says so, and
+  // the finds that do not fit are counted (+N) after the last one shown.
+  captions(ctx, lay) {
+    const mid = (lay.cs - 7) >> 1, above = lay.captions === 'above';
+    const caption = (text, [x, y]) => drawText(ctx, text, above ? x : x - 38, above ? y - 10 : y + mid, { color: CAPTION });
+    caption('WORN', lay.worn[0]);
+    caption('STASH', lay.stash[0]);
+    caption('FINDS', lay.findsAt);
+    if (!lay.finds.length) drawText(ctx, 'None yet', lay.findsAt[0], lay.findsAt[1] + mid, { color: FAINT });
+    const last = lay.finds[lay.finds.length - 1];
+    if (last && lay.more > 0) drawText(ctx, '+' + lay.more, last[0] + lay.cs + 3, last[1] + mid, { color: CAPTION });
   }
 
   // The pane: the chosen thing from its own model, in its well. True when every line that must be
   // read before gold moves was drawn uncut (itemPane): only then is a row bought straight from the
   // list. Two things take the pane's last line, the item's own lines standing over it:
-  // - on SELL, what Nanni pays for a pack item (its cell's price, there while he would buy it): its
-  //   pane tells what equipping it would do, which its sheet's REPLACE needs, so the price has no
-  //   line there (a weapon in hand's pane says "Nanni pays ..." itself);
+  // - on SELL, what Nanni pays for the piece (its cell's price);
   // - with gold milestones reading gold in hand (LOOT.grossGold off), the milestone a purchase
   //   would cost (Loot.goldWarning; never with it on).
   showPane(ctx, loot, rect, cur) {
@@ -296,7 +317,7 @@ export class ShopOverlay {
       note(ctx, rect, cur ? 'Empty.' : hint());
       return false;
     }
-    const pays = cur.cell && cur.m.kind === 'pack' ? cur.m.price : null;
+    const pays = cur.cell ? cur.m.price : null;
     const mark = cur.cell || cur.m.disabled ? null : loot.goldWarning(cur.m.price);
     if (pays == null && !mark) return itemPane(ctx, rect, cur.m.pane);
     const [x, y, w, h] = rect, foot = y + h - 10;
@@ -374,7 +395,7 @@ export class ShopOverlay {
   // lines the pane could not show whole, open the item's sheet, where its actions are; a row
   // shown whole acts at once.
   activate(ui, th, direct) {
-    if (th.cell ? !th.m.ref : th.m.sold) return; // an empty cell, a ware already sold: nothing to open
+    if (th.cell ? th.m.empty || !th.m.ref : th.m.sold) return; // an empty cell, a ware already sold: nothing to open
     if (th.cell || !direct) {
       this.armed = null;
       this.from = th.id;
@@ -382,14 +403,12 @@ export class ShopOverlay {
     } else this.take(ui, th, th.m.primary, 'shop_primary');
   }
 
-  // One of a row's two actions, through Loot's one door. One that asks to be confirmed is armed by
-  // its first press and done by the second. TO PACK carries no `confirm` of its own in the row's
-  // model: it asks where the pane carries the Dawn line, the last stall, whose every ware takes two
-  // (Loot.sheet marks it so there). A row he cannot take is not armed: Loot refuses it at once, and
-  // the reason is Nanni's word.
+  // One of a row's two actions, through Loot's one door. One that asks to be confirmed (a piece
+  // bought over a worn one: REPLACE) is armed by its first press and done by the second. A row he
+  // cannot take is not armed: Loot refuses it at once, and the reason is Nanni's word.
   take(ui, th, action, id) {
     if (!action) return;
-    if (!th.m.disabled && (action.confirm ?? !!th.m.pane.late) && !this.armedOn(ui, id)) {
+    if (!th.m.disabled && action.confirm && !this.armedOn(ui, id)) {
       this.arm(ui, id);
       return;
     }
@@ -399,7 +418,7 @@ export class ShopOverlay {
   }
 
   // What Loot answered to an action, made here or on a sheet: Nanni's word on it (a refusal's
-  // reason is his word too), a moment's lock after a purchase, and a bundle's reveal. True when
+  // reason is his word too), a moment's lock after a purchase, and a gamble's reveal. True when
   // the action was done.
   answer(ui, did, r) {
     this.tell(r.said || r.why);
@@ -409,23 +428,24 @@ export class ShopOverlay {
     return true;
   }
 
-  // A bundle is bought: it is paid for and in the pack already, and the reveal tells what it held
-  // (ui/loot-ui.js Reveal), drawn where the layout says. Nanni gives nothing away meanwhile.
+  // A gamble is bought: it is paid for and in the stash already, and the reveal tells what it
+  // held (ui/loot-ui.js Reveal), drawn where the layout says. Nanni gives nothing away meanwhile.
   unwrap(item) {
     this.prize = item;
-    this.reveal = new Reveal(item, WEAPONS[item.id], this.g.settings.softFlash === true);
+    this.reveal = new Reveal(item, this.g.settings.softFlash === true);
     this.tell(say('bundle'));
   }
 
-  // The reveal has played out: Nanni's word on what it was, and the item's own sheet, its focus on
-  // BACK under the hold's lock, so a key mashed through the reveal lands on nothing and then on
-  // BACK, which keeps the item in the pack. A click or a tap left where GAMBLE was pressed goes to
-  // whatever button of the sheet stands there instead (SELL, EQUIP), so on this sheet every act
-  // asks twice (`sure`): that press only arms it.
+  // The reveal has played out: Nanni's word on what it was, and the piece's own sheet as it lies in
+  // the stash (WEAR, SELL, KEEP), its focus on BACK under the hold's lock, so a key mashed through
+  // the reveal lands on nothing and then on BACK, which keeps the piece in the stash. A click or a
+  // tap left where GAMBLE was pressed goes to whatever button of the sheet stands there instead
+  // (WEAR, SELL), so on this sheet every act but KEEP asks twice (`sure`): that press only arms it.
   unwrapped(ui) {
     this.reveal = null;
-    this.tell(say(QUALITY[this.prize.q || 0].id));
-    this.sheet = new ItemSheet(ui, this.g.loot, { item: this.prize }, { shop: true, lock: LOOT.hold, sure: true });
+    this.tell(say(RARITIES[this.prize.rarity].id));
+    const ref = { stash: this.g.kit.stash.indexOf(this.prize) };
+    this.sheet = new ItemSheet(ui, this.g.loot, ref, { shop: true, lock: LOOT.hold, sure: true });
   }
 
   // A sheet answered: BACK, or what an action came to. A refused action leaves it up, where
@@ -434,7 +454,7 @@ export class ShopOverlay {
   sheetDone(ui, r) {
     if (r !== 'close') {
       if (!this.answer(ui, r.did, r)) return;
-      if (this.tab === SELL) this.sel = null; // what the cell held is sold, dropped or in hand now
+      if (this.tab === SELL) this.sel = null; // what the cell held is sold, worn or in the stash now
     }
     this.sheet = null;
     ui.focus(this.from);

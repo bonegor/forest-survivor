@@ -366,6 +366,13 @@ export function createServer({ secret = loadSecret(ROOT), publicDir = PUBLIC, de
         if (!r.ok) return sendJson(res, 400, { error: r.error, profile: r.profile });
         return sendJson(res, 200, { profile: r.profile }, [profileCookie(req, r.profile)]);
       }
+      // A purchase from Nanni's shelf or one of Kessa's gambles in the village (shared/profile.js
+      // villageTrade): the goods are rolled here, and the item is sent back for the reveal.
+      case 'village': {
+        const r = P.villageTrade(profile, body);
+        if (!r.ok) return sendJson(res, 400, { error: r.error, profile: r.profile });
+        return sendJson(res, 200, { profile: r.profile, item: r.item }, [profileCookie(req, r.profile)]);
+      }
       case 'buy': {
         const r = P.buyUpgrade(profile, body.id);
         if (!r.ok) return sendJson(res, 400, { error: r.error, profile: r.profile });

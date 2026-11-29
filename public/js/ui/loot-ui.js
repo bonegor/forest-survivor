@@ -1,10 +1,12 @@
-// What the loot layer's two screens are made of (27 November 2026): Nanni's shop (ui/shop.js) and
-// the inventory (ui/bag.js). A list's row and a grid's cell, the pane that tells of the thing
-// chosen, Nanni's header, the reveal of a wrapped bundle, and the item's sheet, the one dialog
-// every act on an item is made from. It draws what Loot's models say (game/loot/loot.js: a Row, a
-// Cell, a Pane, a Sheet) and holds no rule of its own; where a thing stands is ui/loot-layout.js.
+// What the loot layer's screens are made of (27 November 2026; gear and the shared stash since 28
+// November): Nanni's shop (ui/shop.js), the inventory (ui/bag.js) and the village's panels
+// (ui/village-shop.js). A list's row and a grid's cell, the pane that tells of the thing chosen,
+// the speaker's header, the reveal of a gamble, and the item's sheet, the one dialog every act on
+// a piece of gear is made from. It draws what the models say (game/loot/loot.js in a run,
+// ui/village-trade.js between runs: a Row, a Cell, a Pane, a Sheet) and holds no rule of its own;
+// where a thing stands is ui/loot-layout.js.
 //
-// Three habits of the two screens live here, because both open in the middle of a fight:
+// Three habits of the screens live here, because the run's two open in the middle of a fight:
 // - select, then act (press): a first press on a row or cell only shows it, the second takes it;
 // - whole, or the sheet (itemPane): it answers whether every line that matters was drawn uncut,
 //   and a screen moves gold straight from a row only then;
@@ -14,11 +16,11 @@
 import { sfx } from '../engine/audio.js';
 import { SPR } from '../engine/sprites.js';
 import { drawText, drawRich, wrapText, textWidth } from '../engine/font.js';
-import { LOOT, QUALITY } from '../data/loot.js';
-import { lootTitle, lootSub, lootLines, qualityOf } from '../game/loot/forge.js';
+import { RARITIES, LEGENDARY, SLOT_NAMES, POWERS, itemName, itemLines, itemIcon } from '../shared/items.js';
+import { MAX_STASH } from '../shared/profile.js';
 import { MenuDialog } from './menu-dialog.js';
 
-const DIM = '#8b9bb4', GOLD = '#fee761', AMBER = '#feae34', RED = '#e43b44', WHITE = '#ffffff';
+const DIM = '#8b9bb4', GOLD = '#fee761', AMBER = '#feae34', RED = '#e43b44', WHITE = '#ffffff', TEXT = '#c0cbdc';
 const WELL = '#15131f', INK = '#0d0b14', CHOSEN = '#2a1f2d';
 const VEIL = 'rgba(8,6,16,0.45)';
 const LINE = 10; // a line of text and the room under it
@@ -90,21 +92,22 @@ function rowIcon(ctx, img, x, y, h) {
   else ctx.drawImage(img, dx, y + ((h - img.height) >> 1));
 }
 
-// A row of BUY, GAMBLE or SERVICES, from Loot's Row: its icon (a bundle's weapon with the wrapping
-// drawn over half of it), the mark and the name in the quality's ink, cut to fit; a dim tag; the
-// price at the right. Once sold the row reads SOLD (a service: DONE) where its price and tag
-// were. o: { selected: it is the chosen row; held: the screen holds its input; armed: its purchase
-// was pressed once and asks again, so its tag reads SURE? }.
+// A row of BUY, GAMBLE or SERVICES, from the model's Row: its icon (a gamble's slot with the
+// wrapping drawn over half of it), the name in its ink, cut to fit; the row's dim line where the
+// name leaves room for it; the price at the right. Once sold the row reads SOLD (a service: DONE)
+// where its price and line were. o: { selected: it is the chosen row; held: the screen holds its
+// input; armed: its purchase was pressed once and asks again, so its line reads SURE?; purse: the
+// gold there is to pay with, which reddens a price above it }.
 // Returns null, 'select' or 'act' (press). A row he cannot take is veiled, not refused here: it
-// is still chosen and pressed, for its reason is in the pane and on its sheet, and Loot.act is
-// what refuses. The veil of the hold is the screen's own, over the whole panel.
+// is still chosen and pressed, for its reason is in the pane and on its sheet, and the model's
+// act is what refuses. The veil of the hold is the screen's own, over the whole panel.
 export function drawRow(ctx, ui, id, rect, row, o = {}) {
   const [x, y, w, h] = rect;
   const got = press(ui, id, x, y, w, h, !!o.held || !o.selected);
   if (o.selected) {
     ctx.fillStyle = CHOSEN;
     ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = QUALITY[row.q || 0].color;
+    ctx.fillStyle = row.color || RARITIES[row.q || 0].color;
     ctx.fillRect(x, y, 2, h);
   }
   const ty = y + Math.floor((h - 8) / 2);
@@ -119,10 +122,15 @@ export function drawRow(ctx, ui, id, rect, row, o = {}) {
   }
   let right = x + w - 4;
   if (row.sold) right -= drawText(ctx, row.kind === 'service' ? 'DONE' : 'SOLD', right, ty, { align: 'right', color: DIM }) + 6;
-  else if (row.price != null) right -= priceTag(ctx, row.price, right, ty, row.poor, 'right') + 6;
-  const tag = o.armed ? 'SURE?' : row.sold ? '' : row.tag;
-  if (tag) right -= drawText(ctx, tag, right, ty, { align: 'right', color: o.armed ? AMBER : DIM }) + 6;
-  drawText(ctx, fitText(row.pane.title, right - tx), tx, ty, { color: row.pane.color });
+  else if (row.price != null) right -= priceTag(ctx, row.price, right, ty, o.purse != null && row.price > o.purse, 'right') + 6;
+  const title = row.title || row.pane.title;
+  if (o.armed) right -= drawText(ctx, 'SURE?', right, ty, { align: 'right', color: AMBER }) + 6;
+  else if (row.line && !row.sold) {
+    // The name comes first: the line takes only what the whole name leaves, and none below 24 px.
+    const room = right - tx - textWidth(title) - 6;
+    if (room >= 24) right -= drawText(ctx, fitText(row.line, room), right, ty, { align: 'right', color: DIM }) + 6;
+  }
+  drawText(ctx, fitText(title, right - tx), tx, ty, { color: row.pane.color || TEXT });
   if (row.disabled || row.sold) {
     ctx.fillStyle = VEIL;
     ctx.fillRect(x, y, w, h);
@@ -131,64 +139,71 @@ export function drawRow(ctx, ui, id, rect, row, o = {}) {
   return got;
 }
 
-// A lock for a cell's corner, 5 px a side on a dark ground: a weapon that is bound.
-const LOCK = ['.###.', '.#.#.', '#####', '##.##', '#####'];
-function cornerLock(ctx, x, y) {
-  ctx.fillStyle = INK;
-  ctx.fillRect(x - 1, y - 1, 7, 7);
-  LOCK.forEach((row, r) => {
-    ctx.fillStyle = r < 2 ? DIM : '#c0cbdc';
-    for (let c = 0; c < 5; c++) if (row[c] === '#') ctx.fillRect(x + c, y + r, 1, 1);
-  });
-}
-
-// A cell of SELL or of the inventory, from Loot's Cell: a dark well in a rim of the quality's
-// colour (a sealed find's rarity), the icon, the level at the bottom right (E once evolved), a lock
-// in the top corner when the weapon is bound, a G where his gear grants it (the row's own caption
-// says GEAR where it has one: four letters do not fit a cell beside the lock). An empty slot, cell
-// or belt place is a dim rim, the belt's round the ghost of a potion, as the HUD draws an empty
-// place of it; it is chosen and pressed as any other, and the screen opens no sheet for it.
+// A cell of SELL, of the inventory or of a village panel, from the model's Cell: a dark well in a
+// rim of the rarity's colour, the icon (a gamble's slot under its wrapping, as a gamble's row
+// covers it), a dot in the top corner while the piece is unidentified, and its price along the
+// foot where it carries one (a shelf's, or what Nanni pays at the shop), or SOLD once sold (the
+// price struck through where a cell is too narrow for the word). An empty slot, cell or belt place
+// is a dim rim, the belt's round the ghost of a potion, as the HUD draws an empty place of it; it
+// is chosen and pressed as any other, and the screen opens no sheet for it.
 // o: { selected, held }, as a row's. Returns null, 'select' or 'act' (press).
 export function itemCell(ctx, ui, id, rect, cell, o = {}) {
   const [x, y, w, h] = rect;
   const got = press(ui, id, x, y, w, h, !!o.held || !o.selected);
-  ctx.fillStyle = cell.empty ? '#3a4466' : cell.color || QUALITY[cell.q || 0].color;
+  ctx.fillStyle = cell.empty ? '#3a4466' : cell.color || RARITIES[cell.q || 0].color;
   ctx.fillRect(x, y, w, h);
   ctx.fillStyle = o.selected ? '#45283c' : WELL;
   ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
   const icon = iconOf(cell.empty && cell.kind === 'potion' ? 'potion' : cell.icon);
   if (icon) {
-    if (cell.empty) ctx.globalAlpha = 0.25;
+    if (cell.empty || cell.cover) ctx.globalAlpha = cell.empty ? 0.25 : 0.7;
     ctx.drawImage(icon, x + ((w - icon.width) >> 1), y + ((h - icon.height) >> 1));
     ctx.globalAlpha = 1;
   }
   if (!cell.empty) {
-    if (cell.evolved) drawText(ctx, 'E', x + w - 2, y + h - 9, { align: 'right', color: '#f77622' });
-    else if (cell.lvl) drawText(ctx, String(cell.lvl), x + w - 2, y + h - 9, { align: 'right' });
-    if (cell.bound) cornerLock(ctx, x + w - 7, y + 2);
-    if (cell.extra) drawText(ctx, 'G', x + 2, y + 2, { color: '#cdb3ee' });
+    // The wrapping's top rows are clear, so the slot's icon shows over the cloth.
+    const wrap = cell.cover ? iconOf('i_bundle') : null;
+    if (wrap) ctx.drawImage(wrap, x + ((w - wrap.width) >> 1), y + h - wrap.height);
+    if (cell.unidentified) {
+      ctx.fillStyle = INK;
+      ctx.fillRect(x + 2, y + 2, 4, 4);
+      ctx.fillStyle = '#cdb3ee';
+      ctx.fillRect(x + 3, y + 3, 2, 2);
+    }
+    if (cell.sold) {
+      ctx.fillStyle = VEIL;
+      ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
+    }
+    if (cell.price != null) {
+      const s = String(cell.price), py = y + h - 9;
+      if (cell.sold && textWidth('SOLD') + 2 <= w) drawText(ctx, 'SOLD', x + (w >> 1), py, { align: 'center', color: DIM });
+      else {
+        drawText(ctx, s, x + (w >> 1), py, { align: 'center', color: cell.sold ? DIM : GOLD });
+        if (cell.sold) {
+          const sw = textWidth(s);
+          ctx.fillStyle = RED;
+          ctx.fillRect(x + ((w - sw) >> 1), py + 3, sw, 1);
+        }
+      }
+    }
   }
   if (ui.focused(id)) frame(ctx, x - 1, y - 1, w + 2, h + 2, focusRim(ui));
   return got;
 }
 
-// An affix's line with its tier after it, the tier in {marks} for a pane to dim.
-const tiered = (l) => (l.tier ? `${l.text}  {${l.tier}}` : l.text);
 // One entry of a pane as the rows it takes at a width: { text, color, hi (what {marks} are in) }.
 const wrapRows = (text, color, tw, hi = GOLD) => wrapText(text, tw).map((t) => ({ text: t, color, hi }));
-// A craft's rows: a Unique's power, then the affix lines.
-function craftRows(power, lines, tw) {
-  const rows = power ? wrapRows(power.text, power.color, tw) : [];
-  for (const l of lines) rows.push(...wrapRows(tiered(l), l.color, tw, DIM));
-  return rows;
-}
+// A pane's line as text and ink: a model may give a line as its text alone (shared/items.js
+// itemLines), drawn in the plain ink, or as { text, color }. A power likewise, in the legendary ink.
+const lineOf = (l, color) => (typeof l === 'string' ? { text: l, color } : { text: l.text, color: l.color || color });
+const POWER_INK = RARITIES[LEGENDARY].color;
 
-// The pane: the chosen thing, from Loot's Pane, as text in a rect whose ground is the caller's (a
-// well, or nothing). In this order: the mark and the name (two lines at most), the sub-line, what
-// will happen, the Dawn line of the night's last stall, why it cannot be taken, a Unique's power,
-// the affix lines with their tiers dim after them, then IN HAND and the craft now on that weapon,
-// to compare. The rect holds a line for every 10 px of its height. Where that is too few the
-// compare gives way first, whole, then the sub-line, line by line; all the rest must be seen.
+// The pane: the chosen thing, from the model's Pane ({ title, color, sub, lines, why, power, worn
+// }), as text in a rect whose ground is the caller's (a well, or nothing). In this order: the name
+// (two lines at most), the sub-line, why it cannot be taken, a legendary's power, the item's
+// lines, then the piece worn in that slot, dimmed, to compare. The rect holds a line for every 10
+// px of its height. Where that is too few the compare gives way first, whole, then the sub-line,
+// line by line; all the rest must be seen.
 // Returns whether every one of those must-see lines was drawn uncut ("whole, or the sheet": only
 // then is gold moved straight from a row; otherwise the row's sheet is opened, where the dialog
 // scrolls). The lines stand 10 apart, or 9 in a rect with no height to spare, so that the first
@@ -198,17 +213,22 @@ export function itemPane(ctx, rect, pane) {
   if (!pane) return true;
   if (room < 1) return false;
   let whole = true;
-  const name = wrapRows(pane.title, pane.color, tw);
+  const name = wrapRows(pane.title, pane.color || TEXT, tw);
   if (name.length > 2) {
     whole = false;
     name[1].text = fitRich(name.slice(1).map((r) => r.text).join(' '), tw);
     name.length = 2;
   }
   const rest = [];
-  if (pane.will) rest.push(...wrapRows(pane.will.text, pane.will.color, tw));
-  if (pane.late) rest.push(...wrapRows(pane.late, AMBER, tw));
   if (pane.why) rest.push(...wrapRows(pane.why, RED, tw));
-  rest.push(...craftRows(pane.power, pane.lines, tw));
+  if (pane.power) {
+    const p = lineOf(pane.power, POWER_INK);
+    rest.push(...wrapRows(p.text, p.color, tw));
+  }
+  for (const l of pane.lines || []) {
+    const t = lineOf(l, TEXT);
+    rest.push(...wrapRows(t.text, t.color, tw, DIM));
+  }
   // What the must-see lines leave: the sub-line's first, then the compare's if it fits whole.
   const spare = Math.max(0, room - name.length - rest.length);
   let sub = pane.sub ? wrapRows(pane.sub, DIM, tw) : [];
@@ -216,16 +236,9 @@ export function itemPane(ctx, rect, pane) {
     sub = sub.slice(0, spare);
     if (sub.length) sub[sub.length - 1].text = fitRich(sub[sub.length - 1].text + '…', tw);
   }
-  let hand = [];
-  if (pane.hand) {
-    hand = [
-      { text: 'IN HAND', color: DIM, hi: GOLD },
-      { text: fitRich(pane.hand.title, tw), color: pane.hand.color, hi: GOLD },
-      ...craftRows(pane.hand.power, pane.hand.lines, tw),
-    ];
-    if (hand.length > spare - sub.length) hand = [];
-  }
-  const rows = [...name, ...sub, ...rest, ...hand];
+  let worn = pane.worn ? wrapRows(pane.worn, DIM, tw) : [];
+  if (worn.length > spare - sub.length) worn = [];
+  const rows = [...name, ...sub, ...rest, ...worn];
   if (rows.length > room) {
     whole = false;
     rows.length = room;
@@ -238,44 +251,45 @@ export function itemPane(ctx, rect, pane) {
 }
 
 // The same Pane as the lines of a sheet, in the pane's order: the dialog wraps them and scrolls
-// what does not fit, so nothing gives way here. The consequence and the power stand before the
-// affixes, so they show without scrolling on the smallest screen.
+// what does not fit, so nothing gives way here. Why and the power stand before the item's lines,
+// so they show without scrolling on the smallest screen.
 export function paneLines(pane) {
-  const line = (l) => ({ text: l.tier ? `${l.text}  ${l.tier}` : l.text, color: l.color });
-  const out = [{ text: pane.title, color: pane.color }];
+  const out = [{ text: pane.title, color: pane.color || TEXT }];
   if (pane.sub) out.push({ text: pane.sub, color: DIM });
-  if (pane.will) out.push({ text: pane.will.text, color: pane.will.color });
-  if (pane.late) out.push({ text: pane.late, color: AMBER });
   if (pane.why) out.push({ text: pane.why, color: RED });
-  if (pane.power) out.push({ text: pane.power.text, color: pane.power.color });
-  out.push(...pane.lines.map(line));
-  if (pane.hand) {
-    out.push({ text: 'In hand: ' + pane.hand.title, color: pane.hand.color });
-    if (pane.hand.power) out.push({ text: pane.hand.power.text, color: pane.hand.power.color });
-    out.push(...pane.hand.lines.map(line));
-  }
+  if (pane.power) out.push(lineOf(pane.power, POWER_INK));
+  out.push(...(pane.lines || []).map((l) => lineOf(l, TEXT)));
+  if (pane.worn) out.push({ text: pane.worn, color: DIM });
   return out;
 }
 
 // The gold the header shows: after a purchase or a sale it runs to the purse over a few frames, a
-// sixth of what is left each time it is drawn, and does not jump. Kept by the visit, so it dies
-// with it; nothing reads it but the header.
+// sixth of what is left each time it is drawn, and does not jump. Kept by the visit (or whatever
+// object a village panel hands in for its own), so it dies with it; nothing reads it but the
+// header. With no such object the purse is shown as it is.
 const counted = new WeakMap();
 function goldShown(visit, gold) {
+  if (!visit || typeof visit !== 'object') return gold;
   const was = counted.get(visit);
   const now = was === undefined ? gold : was + Math.sign(gold - was) * Math.ceil(Math.abs(gold - was) / 6);
   counted.set(visit, now);
   return now;
 }
 
-// The shop's header in the layout's head (lay: ui/loot-layout.js shopLayout): Nanni's face at
-// twice its size where the layout has one, his name, the gold with its coin at the right, how full
-// the pack and the belt are, and what he says: his word on the last action while the shop keeps it
-// (visit.said, which the shop clears), else his greeting (visit.line). With the face there are
-// three lines: his words take two when the counts fit beside the gold, one when they must stand
-// under them. Without it one line: the small layout's has no room for his words.
-export function nanniHead(ctx, lay, visit, g) {
-  const [hx, hy, hw, hh] = lay.head, [px, py, pw] = lay.panel, loot = g.loot;
+// The shop's header in the layout's head (lay: ui/loot-layout.js shopLayout, or a village panel's
+// layout of the same shape): the speaker's face at twice its size where the layout has one, the
+// name, the purse with its coin at the right, how full the stash (and in a run the belt) is, and
+// what is said: in a run Nanni's word on the last action while the shop keeps it (visit.said,
+// which the shop clears), else his greeting (visit.line). With the face there are three lines:
+// the words take two when the counts fit beside the purse, one when they must stand under them.
+// Without it one line: the small layout's has no room for words.
+// g: the Game in a run (the purse is Game.purse: tonight's gold and the bank; the stash and belt
+// are the run's), or null in the village. o, for the village's panels: { face (a sprite's name,
+// 'i_nanni' unless given), name ('NANNI' unless given), line (the words, in place of the
+// visit's), purse, stash (the stash's pieces, or their count) }; each given one is used in place
+// of the run's.
+export function nanniHead(ctx, lay, visit, g, o = {}) {
+  const [hx, hy, hw, hh] = lay.head, [px, py, pw] = lay.panel;
   // One line: centred in the header, but never less than 3 px under its top. The small layout's
   // header starts 2 px under the panel's, and a line 4 px down has its outline on the panel's row
   // 3, where the frame's corner brackets run inward to column 12: it cut a row out of each.
@@ -285,19 +299,21 @@ export function nanniHead(ctx, lay, visit, g) {
   const snug = y1 - py < 6, right = snug ? Math.min(hx + hw, px + pw - 8) : hx + hw;
   let tx = snug ? Math.max(hx, px + 8) : hx;
   if (lay.face) {
-    const [fx, fy, fw, fh] = lay.face, face = iconOf('i_nanni');
+    const [fx, fy, fw, fh] = lay.face, face = iconOf(o.face || 'i_nanni');
     if (face) ctx.drawImage(face, fx, fy, fw, fh);
     tx = fx + fw + 4;
   }
-  const said = visit.said || visit.line || '', words = { color: '#ead4aa', hi: GOLD };
-  const counts = `PACK ${loot.pack.length}/${LOOT.pack} · BELT ${loot.potions}/${loot.potionCap}`;
-  const nw = drawText(ctx, 'NANNI', tx, y1, { color: AMBER });
-  const shown = goldShown(visit, g.gold);
+  const said = o.line ?? (visit?.said || visit?.line || ''), words = { color: '#ead4aa', hi: GOLD };
+  const held = o.stash ?? g.kit.stash, stash = Array.isArray(held) ? held.length : held;
+  const counts = `STASH ${stash}/${MAX_STASH}` + (g ? ` · BELT ${g.loot.potions}/${g.loot.potionCap}` : '');
+  const purse = o.purse ?? g.purse();
+  const nw = drawText(ctx, o.name || 'NANNI', tx, y1, { color: AMBER });
+  const shown = goldShown(visit, purse);
   priceTag(ctx, shown, right, y1, false, 'right');
-  // The counts stand left of the gold's place, and that place is as wide as the figure's digits
+  // The counts stand left of the purse's place, and that place is as wide as the figure's digits
   // at their widest, not as the figure drawn: a 1 is two pixels narrower than any other digit, so
-  // the counts would step sideways and back while the gold runs to the purse.
-  const gw = 10 + textWidth('0'.repeat(String(Math.max(shown, g.gold)).length));
+  // the counts would step sideways and back while the purse runs to its sum.
+  const gw = 10 + textWidth('0'.repeat(String(Math.max(shown, purse)).length));
   const cw = textWidth(counts), cx = right - gw - 8 - cw, beside = cx >= tx + nw + 8;
   if (beside) drawText(ctx, counts, cx, y1, { color: DIM });
   if (lines && beside) {
@@ -312,39 +328,43 @@ export function nanniHead(ctx, lay, visit, g) {
   }
 }
 
-// A wrapped bundle's reveal. It is paid for and in the pack already, its result rolled when the
-// shop opened: this only tells it, on fixed times and with no dice. The bundle shakes twice in a
-// grey frame; the frame climbs a quality every `step` seconds, blue, then yellow, then gold, as
-// far as the item's goes; then the bundle is the weapon, its name types in its ink `type` letters
-// a second, each affix line stamps in `stamp` apart, a Unique's power last, and `rest` after the
-// last line it is done. A press after `skip` seconds goes straight to the end; `flash`: how long a
-// step's frame and a stamped line stand white (not at all under FLASHES: SOFT).
+// A gamble's reveal. The piece is paid for and in the stash already, rolled as it was bought: this
+// only tells it, on fixed times and with no dice. The wrapping shakes twice in a grey frame; the
+// frame climbs a rarity every `step` seconds, Common, then Enchanted, then Legendary, as far as
+// the piece's goes; then the wrapping is the piece, its name types in its ink `type` letters a
+// second, each of its lines stamps in `stamp` apart, and `rest` after the last line it is done. A
+// press after `skip` seconds goes straight to the end; `flash`: how long a step's frame and a
+// stamped line stand white (not at all under FLASHES: SOFT).
 const REVEAL = { step: 0.45, skip: 0.3, type: 40, stamp: 0.18, rest: 0.25, flash: 0.12 };
 const WRAPPED = '#5a6988';
+const CLIMB = [0, 2, LEGENDARY]; // the rarities the frame climbs through, in turn
 
 export class Reveal {
-  // item: the bundle's result (an Item, never plain); def: its weapon's def; soft: settings.softFlash.
-  constructor(item, def, soft) {
+  // item: the gamble's piece (shared/items.js, identified); soft: settings.softFlash.
+  constructor(item, soft) {
     this.item = item;
-    this.def = def;
     this.soft = !!soft;
     this.t = 0;
     this.asked = false; // skip was asked for since the last frame
-    const q = Math.max(1, Math.min(3, item.q || 1));
+    // The steps the frame climbs: one for a Common, two for an Enchanted, three for a Legendary.
+    const q = Math.max(1, CLIMB.filter((r) => r <= item.rarity).length);
     this.q = q;
-    this.ink = qualityOf(item).ink;
-    this.title = lootTitle(item, def);
-    this.sub = lootSub(item, def);
-    this.lines = lootLines(item);
-    // When the quality is told: a Magic stops at the second step, a Rare and a Unique at the third.
+    this.ink = RARITIES[item.rarity].color;
+    this.title = itemName(item);
+    this.sub = `${RARITIES[item.rarity].name} ${SLOT_NAMES[item.slot]}`;
+    this.wrapped = 'Wrapped ' + SLOT_NAMES[item.slot];
+    // Its lines, a legendary's power in that ink and the rest in the plain one.
+    const power = item.power ? POWERS[item.power]?.text : null;
+    this.lines = itemLines(item).map((text) => ({ text, color: text === power ? POWER_INK : TEXT }));
+    // When the rarity is told: a Common stops at the second step, the others at the third.
     this.told = REVEAL.step * (q === 1 ? 2 : 3);
     this.typed = this.told + this.title.length / REVEAL.type;
     this.end = this.typed + this.lines.length * REVEAL.stamp + REVEAL.rest;
-    // The sounds, each at its time: [at, name, options]. `last` is the one that tells the quality.
+    // The sounds, each at its time: [at, name, options]. `last` is the one that tells the rarity.
     this.cues = [[0, 'wrap', {}], [REVEAL.step, 'tierup', { pitch: 1 }]];
     if (q > 1) this.cues.push([REVEAL.step * 2, 'tierup', { pitch: 1.26 }]);
     this.last = this.cues.length;
-    this.cues.push(q === 1 ? [this.told, 'gear', { size: 2 }] : [this.told, q === 2 ? 'treasure' : 'legendary', {}]);
+    this.cues.push(item.rarity === LEGENDARY ? [this.told, 'legendary', {}] : [this.told, 'gear', { size: item.rarity }]);
     this.lines.forEach((l, i) => this.cues.push([this.stampAt(i), 'stamp', { pitch: 1 + 0.12 * i }]));
     this.cue = 0; // how many of them have sounded
   }
@@ -354,7 +374,7 @@ export class Reveal {
   }
 
   // Enter, a click or a tap (the screen reads them, before its held rows drop the press): straight
-  // to the end, with the sound that tells the quality if it has not sounded. Settled by the next
+  // to the end, with the sound that tells the rarity if it has not sounded. Settled by the next
   // draw, on the clock as that frame leaves it: asked in the reveal's first `skip` seconds it does
   // nothing, and it is not kept.
   skip() {
@@ -363,7 +383,7 @@ export class Reveal {
 
   // Draws it in rect (the layout's `reveal`: over the pane, or over the rows and the strip of the
   // small layout) and moves it on by dt. 'run' while it plays, 'done' once it has played out or
-  // was skipped: the item's sheet is the screen's to open then.
+  // was skipped: the piece's sheet is the screen's to open then.
   draw(ctx, rect, dt) {
     this.t = Math.min(this.end, this.t + dt);
     if (this.asked && this.t >= REVEAL.skip && this.t < this.end) {
@@ -383,18 +403,18 @@ export class Reveal {
     ctx.clip();
     ctx.fillStyle = WELL;
     ctx.fillRect(x, y, w, h);
-    // The frame: grey while wrapped, then a quality's colour a step, white for a moment as it turns.
+    // The frame: grey while wrapped, then a rarity's colour a step, white for a moment as it turns.
     const step = Math.min(this.q, Math.floor(t / REVEAL.step));
     const turned = !soft && step > 0 && t - step * REVEAL.step < REVEAL.flash;
-    frame(ctx, x, y, w, h, turned ? WHITE : step ? QUALITY[step].color : WRAPPED, turned ? 3 : 2);
-    // The bundle at twice its size, shaking twice before the first step; the weapon once it is told.
+    frame(ctx, x, y, w, h, turned ? WHITE : step ? RARITIES[CLIMB[step - 1]].color : WRAPPED, turned ? 3 : 2);
+    // The wrapping at twice its size, shaking twice before the first step; the piece once told.
     const told = t >= this.told, ix = x + 6, iy = y + 5;
     const shake = t < REVEAL.step && t % 0.24 < 0.16 ? Math.round(2 * Math.sin(t * 40)) : 0;
-    const icon = iconOf(told ? this.def.icon : 'i_bundle');
+    const icon = iconOf(told ? itemIcon(this.item) : 'i_bundle');
     if (icon) ctx.drawImage(icon, ix + shake, iy, icon.width * 2, icon.height * 2);
     // Beside it: what is known of it, then the name as it types, and its sub-line once it has.
     const nx = ix + 38, nw = x + w - 6 - nx;
-    if (!told) drawText(ctx, fitText('Unknown ' + this.def.name, nw), nx, iy + 11, { color: DIM });
+    if (!told) drawText(ctx, fitText(this.wrapped, nw), nx, iy + 11, { color: DIM });
     else {
       const rows = wrapText(this.title, nw).slice(0, 3);
       let left = Math.floor((t - this.told) * REVEAL.type);
@@ -408,7 +428,7 @@ export class Reveal {
     // Under them the lines, each from its stamp on.
     let ly = iy + 36;
     this.lines.forEach((l, i) => {
-      const rows = wrapText(tiered(l), w - 12), at = this.stampAt(i);
+      const rows = wrapText(l.text, w - 12), at = this.stampAt(i);
       if (t >= at) {
         const hot = !soft && t - at < REVEAL.flash, ink = { color: hot ? WHITE : l.color, hi: hot ? WHITE : DIM };
         rows.forEach((row, k) => drawRich(ctx, row, x + 6, ly + k * LINE, ink));
@@ -420,89 +440,66 @@ export class Reveal {
   }
 }
 
-// An item's sheet: the one dialog for every act on an item, in the shop and in the inventory, at
-// every size. A MenuDialog (it wraps and scrolls long text) made anew from Loot.sheet on every
-// draw, so a price he can no longer pay greys at once: the plate reads the kind's word, the lines
-// are the item's pane, the buttons its actions and then the dialog's own BACK.
+// An item's sheet: the one dialog for every act on a piece, in the shop, the inventory and the
+// village, at every size. A MenuDialog (it wraps and scrolls long text) made anew from the model's
+// sheet on every draw, so a price he can no longer pay greys at once: the plate reads the sheet's
+// title, the lines are its pane, the buttons its actions and then the dialog's own BACK. The model
+// is a run's Loot or the village's VillageTrade: both answer sheet(ref, { shop, sure }) and
+// act(ref, id).
 // - It opens with the focus on BACK under a lock, so no action is under a stale focus or a mashed
 //   key. MenuDialog reads `back` without asking that lock: a 'close' it gives while the lock runs
 //   is dropped here.
 // - An action marked `confirm` reads SURE? after its first press and acts on the second, a
 //   moment's lock between; it is disarmed as soon as the focus leaves it.
-// - An action with `choices` (SWAP FOR...) opens a second dialog, a button for each weapon in hand
-//   that may go to the pack; its BACK returns to the sheet.
-// - Opened `sure` (the sheet of a bundle's prize, straight after its reveal), every act asks
-//   twice, marked or not (SWAP FOR... still only opens its list: each weapon picked there is the
-//   act). The focus on BACK guards a key and a pad's A, not a pointer: a click or a tap goes to
-//   the button under it, and the sheet's EQUIP and SELL stand where GAMBLE was pressed a moment
-//   ago. So there a press left in place only arms a button, and never sells, drops or equips
-//   what was just won.
+// - Opened `sure` (the sheet of a gamble's prize, straight after its reveal), every act asks
+//   twice, marked or not, but KEEP, which moves nothing and only closes the sheet. The focus on
+//   BACK guards a key and a pad's A, not a pointer: a click or a tap goes to the button under it,
+//   and the sheet's WEAR and SELL stand where GAMBLE was pressed a moment ago. So there a press
+//   left in place only arms a button, and never sells or wears what was just won.
 // The screen under it draws the sheet instead of itself (MenuDialog runs the frame's ui.begin and
 // ui.end), drops it on 'close' or once an action is done, and puts the focus back where it was.
 export class ItemSheet {
-  // ref: a Row's or a Cell's. o: { shop: asked from the shop (SELL n), not the inventory (DROP);
-  // lock: seconds, 0.35 unless given (LOOT.hold after a reveal); sure: every act asks twice (after
-  // a reveal) }.
+  // ref: a Row's or a Cell's. o: { shop: asked from the shop (SELL is offered), not the
+  // inventory; lock: seconds, 0.35 unless given (LOOT.hold after a reveal); sure: every act but
+  // KEEP asks twice (after a reveal), and the model offers that sheet's WEAR, SELL and KEEP }.
   constructor(ui, loot, ref, o = {}) {
     this.loot = loot;
     this.ref = ref;
     this.shop = !!o.shop;
     this.sure = !!o.sure;
     this.dialog = new MenuDialog('', [], [], { tight: true });
-    this.swap = null; // the SWAP dialog while it is up
     this.armed = null; // the action that reads SURE? after its first press
     ui.focus('detail_close');
     ui.lock(o.lock ?? 0.35);
   }
 
   // null while it is up; 'close' on BACK; or what an action came to, { did (the action's id), ok,
-  // said, why, item } from Loot.act (item: a bundle's result, for its reveal).
+  // said, why, item, pending } from the model's act (item: a gamble's piece, for its reveal;
+  // pending: the village's act has gone to the store and answers later).
   draw(ctx, ui, W, H, dt) {
-    const sheet = this.loot.sheet(this.ref, { shop: this.shop });
+    const sheet = this.loot.sheet(this.ref, { shop: this.shop, sure: this.sure });
     // The kit's lock as this frame will have it (UI.begin takes dt off it).
     const locked = ui.lockT - dt > 0;
-    const swap = this.swap ? sheet.actions.find((a) => a.choices?.length) : null;
-    if (!swap) this.swap = null; // nothing in hand to swap for any more: the sheet itself
-    const dialog = swap ? this.swap : this.dialog;
-    // The buttons: the sheet's actions, or under SWAP FOR... one for each weapon that may go.
-    const entries = !swap ? sheet.actions
-      : swap.choices.map((c, i) => ({ id: 'pick' + i, label: c.label, confirm: swap.confirm, disabled: false }));
-    dialog.title = swap ? 'Swap for' : sheet.title;
-    dialog.lines = swap
-      ? [{ text: sheet.pane.title, color: sheet.pane.color }, 'The weapon you choose goes to your pack.']
-      : paneLines(sheet.pane);
-    dialog.actions = entries.map((a) => {
+    const dialog = this.dialog;
+    dialog.title = sheet.title;
+    dialog.lines = paneLines(sheet.pane);
+    dialog.actions = sheet.actions.map((a) => {
       const sure = this.armed === a.id;
       return { id: a.id, label: sure ? 'SURE? ' + a.label : a.label, disabled: a.disabled, color: sure ? AMBER : undefined };
     });
     const hit = dialog.draw(ctx, ui, W, H, dt);
     if (this.armed && ui.focusId !== 'detail_' + this.armed) this.armed = null;
     if (!hit) return null;
-    if (hit === 'close') {
-      if (locked) return null;
-      if (!swap) return 'close';
-      this.swap = null;
-      this.armed = null;
-      ui.focus('detail_' + swap.id);
-      ui.lock(0.2);
-      return null;
-    }
-    const i = entries.findIndex((a) => a.id === hit), a = entries[i];
-    // SWAP FOR... is no act: it only opens the list of weapons, and every pick in that list is one.
-    const opens = !swap && a.choices?.length > 0;
-    if ((a.confirm || (this.sure && !opens)) && this.armed !== a.id) {
+    if (hit === 'close') return locked ? null : 'close';
+    const a = sheet.actions.find((x) => x.id === hit);
+    if (!a) return null;
+    if ((a.confirm || (this.sure && a.id !== 'keep')) && this.armed !== a.id) {
       this.armed = a.id;
       ui.lock(0.35);
       return null;
     }
     this.armed = null;
-    if (opens) {
-      this.swap = new MenuDialog('Swap for', [], [], { tight: true });
-      ui.focus('detail_close');
-      ui.lock(0.35);
-      return null;
-    }
-    const r = swap ? this.loot.act(this.ref, swap.id, swap.choices[i].arg) : this.loot.act(this.ref, a.id);
-    return { did: swap ? swap.id : a.id, ok: r.ok, said: r.said, why: r.why, item: r.item };
+    const r = this.loot.act(this.ref, a.id);
+    return { did: a.id, ok: r.ok, said: r.said, why: r.why, item: r.item, pending: !!r.pending };
   }
 }

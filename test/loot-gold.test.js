@@ -15,11 +15,14 @@ import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import * as P from '../public/js/shared/profile.js';
 import { LOOT } from '../public/js/data/loot.js';
+import { STALL } from '../public/js/game/stall.js';
+import { stallShelf } from '../public/js/shared/trade.js';
 
 const ctx = document.createElement('canvas').getContext('2d');
 Object.assign(view, { ctx, uctx: ctx, W: 480, H: 270, S: 1, pxW: 480, pxH: 270 });
 
 const SPENT = "Spent at Nanni's";
+const SOLD = 'Sold to Nanni';
 // Two of the Codex's gold milestones (shared/progress.js), as the game screen hands a run its locks.
 const CLOVER = { type: 'relic', id: 'luck', need: 'gold', at: 500, from: 0, after: 0, name: 'Lucky Clover' };
 const RIME = { type: 'relic', id: 'rime', need: 'gold', at: 800, from: 0, after: 0, name: 'Rimeheart' };
@@ -297,5 +300,56 @@ test("on a low screen Spent at Nanni's gives way after Damage dealt, and the res
   assert.ok(has('Gold found') && has('Bosses slain') && has('Kills'), 'the rest stay');
   assert.equal(o.rows.length, 5);
   assert.equal(o.ticked, o.rows.length);
+  gs.leave();
+});
+
+// ------------------------------------------------------------- the bank --
+
+// The first run count whose first stall shelves an Enchanted piece for the Knight (shared/trade.js:
+// its stock is rolled from the save's run count), so that a save of that count can buy one for 480.
+const RICH_RUNS = Array.from({ length: 50 }, (_, r) => r).find((r) => stallShelf(r, 1, 'knight').some((it) => it.rarity === 2));
+
+test("a piece bought at the stall from the bank is drawn from it, moves neither the gold held nor the gold found, and the save takes it from the bank alone", async () => {
+  assert.ok(Number.isInteger(RICH_RUNS), 'an Enchanted piece on some first stall');
+  const app = makeApp({ hero: 'knight', mode: 's15', diff: 'medium' });
+  app.store.profile.gold = 500;
+  app.store.profile.runs = RICH_RUNS;
+  let bought = null;
+  const gs = await playToResults(app, {
+    gold: 120,
+    prepare: (g) => {
+      assert.deepEqual([g.kit.bank, g.runFrom], [500, RICH_RUNS], 'the bank and the run count as the run began');
+      g.stats.gold = 120; // found, as every pickup counts it
+      // At the stall's own time (SPEC2 8's rule), so that the save finds the stall reached.
+      g.time = STALL.first;
+      const v = g.loot.openShop(), c = v.gear.findIndex((w) => w.item.rarity === 2);
+      assert.equal(v.gear[c].price, 480, 'an Enchanted piece at four times its sale');
+      assert.equal(g.loot.act({ ware: c }, 'stash').ok, true);
+      bought = v.gear[c].item;
+      g.loot.closeShop();
+      assert.deepEqual([g.gold, g.stats.gold, g.kit.bank, g.kit.drawn], [120, 120, 20, 480], 'the bank first, all of it from there');
+    },
+  });
+  const o = gs.overlay, res = o.res, labels = o.rows.map(([k]) => k);
+  assert.ok(res.time >= STALL.first);
+  assert.deepEqual([res.gold, res.picked], [120, 120], 'the gold held and the gold found as they were');
+  assert.equal(res.trade.drawn, 480);
+  assert.deepEqual(res.trade.deals.map((d) => d.length), [2], 'one shelf purchase');
+  assert.equal(app.sent.length, 1);
+  assert.equal(app.sent[0].trade.drawn, 480, 'the report the store was sent carries it');
+  assert.deepEqual([app.sent[0].gold, app.sent[0].picked], [120, 120]);
+  // Settled: the deal kept, the piece in the stash, the bank lowered by its price only.
+  assert.ok(!o.reward.unsaved && !o.reward.gearConflict, 'kept whole');
+  assert.deepEqual(app.store.profile.stash, [bought]);
+  assert.equal(o.reward.gold, 120);
+  assert.equal(o.reward.collected, Math.round(120 * o.reward.multiplier), 'the night paid for the gold held');
+  assert.equal(app.store.profile.gold, 500 - 480 + o.reward.total, 'the 480 against the reward, never through a multiplier');
+  assert.deepEqual(o.reward.t, [480, 0, 1]);
+  // The results: what was spent, and no sale where nothing was sold.
+  assert.ok(labels.includes(SPENT) && !labels.includes(SOLD), 'Spent, and no Sold');
+  assert.deepEqual(o.rows.find(([k]) => k === SPENT), [SPENT, '480', false]);
+  const sold = o.tally.call({ res: { ...res, stats: { ...res.stats, sold: 120 } }, before: {} });
+  assert.deepEqual(sold.find(([k]) => k === SOLD), [SOLD, '120', false], 'a sale has its row, never a record');
+  assert.deepEqual(sold.map(([k]) => k).slice(-3), [SPENT, SOLD, 'Damage dealt'], 'after the spending, before Damage dealt');
   gs.leave();
 });

@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as P from '../public/js/shared/profile.js';
 import * as I from '../public/js/shared/items.js';
+import { packSpoils, unpackSpoils } from '../public/js/shared/spoils.js';
+import { stallVisits, STALL_SHELF, STALL_GAMBLES } from '../public/js/shared/trade.js';
 
 const LEGACY_SLOTS = ['helm', 'armor', 'gloves', 'boots', 'amulet', 'ring'];
 const TIMED_HEROES = P.HERO_ORDER.filter(id => id !== 'eanasir');
@@ -27,7 +29,7 @@ test('encode/decode round-trips and rejects junk', () => {
   assert.equal(P.decodeState('a'.repeat(P.MAX_STATE + 1)), null, 'longer than any cookie of ours');
 });
 
-test('every hero in six legendaries, and every record at its most, round-trips through static storage', () => {
+test('every hero in six legendaries, a full stash and every record at its most round-trips through static storage', () => {
   const p = P.defaultProfile();
   Object.assign(p, { gold: 1e9, runs: 1e7, kills: 1e12, effort: 1e12, deaths: 1e7, heroes: [...P.HERO_ORDER] });
   p.best = { s15: 960, dungeon: 4, kills: 1e7, level: 999, time: 14400, gold: 1e9, bosses: 9999, combo: 1e7 };
@@ -52,8 +54,14 @@ test('every hero in six legendaries, and every record at its most, round-trips t
     p.bt[h] = 14400; // his longest run (28 October 2026)
     p.gear[h] = Object.fromEntries(LEGACY_SLOTS.map((s) => [s, legend(s)]));
   }
+  // The stash every hero shares, full of legendaries, and Kessa's throw count at its most (the loot
+  // layer's round 2, 28 November 2026).
+  p.stash = Array.from({ length: P.MAX_STASH }, (_, i) => legend(LEGACY_SLOTS[i % LEGACY_SLOTS.length]));
+  p.gx = 999;
   const clean = P.sanitizeProfile(p);
   assert.deepEqual([clean.mo, clean.mw, clean.deaths, clean.home.length], [2 ** P.PROGRESS.maps.length - 1, p.mw, 1e7, 5], 'every map open and won, every fall, a full home: all kept');
+  assert.deepEqual(clean.stash, p.stash, 'a full stash kept');
+  assert.equal(clean.gx, 999);
   assert.equal(typeof P.packProfile(clean).heroes, 'number', 'the heroes kept as bits');
   assert.ok(typeof P.packProfile(clean).ranked === 'string' && typeof P.packProfile(clean).bt === 'string', "each hero's times kept as strings");
   // His marks stay an object, as every build before reads them: one of those (a tab left open, or the
@@ -97,7 +105,7 @@ test('gear packed the old way (an array an item) reads back, and the new way is 
 
 // Every crypt lord may drop gear now, up to four a crypt (items.js MAX_LORDS), so a run may report
 // four times the finds it could; the hero still wears six pieces at most, so the report stays small.
-test('the largest run report, six legendaries worn and every find the bound allows, is still small', () => {
+test('the largest run report, six legendaries worn, every find the bound allows and the most trades, is still small', () => {
   const legend = (slot) => {
     const stats = {};
     for (const id of I.POOLS[slot].slice(-4)) stats[id] = I.statRange(id, I.LEGENDARY)[1];
@@ -106,7 +114,26 @@ test('the largest run report, six legendaries worn and every find the bound allo
   const gear = Object.fromEntries(LEGACY_SLOTS.map((s) => [s, legend(s)]));
   // A night's report names its Survival map since 28 October 2026 (ui/gamescreen.js submit): one
   // of the longest of their ids.
-  const report = { mode: 's15', map: 'meadow', diff: 'hard', hero: 'necromancer', victory: true, time: 960, gold: 1e9, kills: 1e12, level: 999, floor: 3, gear, realTime: 7200, found: 1e9 };
+  // And the night's trades at Nanni's stall at their largest (game/loot/kit.js report): four hours of
+  // Ranked reach the most stalls, each with its three pieces and three throws, and the stash at both
+  // ends is full of the largest modern legendaries.
+  const visits = stallVisits('ranked', 14400), deals = [];
+  for (let n = 1; n <= visits; n++) {
+    for (let c = 0; c < STALL_SHELF; c++) deals.push([n, c]);
+    for (let j = 0; j < STALL_GAMBLES; j++) deals.push([n, j, 8]);
+  }
+  const modern = (slot) => {
+    const stats = {};
+    for (const id of I.POOLS[slot].slice(-4)) stats[id] = I.statRange(id, I.LEGENDARY)[1];
+    const baseRange = I.baseStatRange(slot, I.LEGENDARY);
+    return { slot, rarity: I.LEGENDARY, stats, base: baseRange ? { [slot === 'weapon' ? 'might' : 'armor']: baseRange[1] } : {}, identified: true,
+      ...(slot === 'weapon' && { weaponType: 'melee' }), power: 'undying', seed: 999999, grant: 'weapons' };
+  };
+  const fullStash = () => packSpoils(Array.from({ length: P.MAX_STASH }, (_, i) => ({ item: modern(I.SLOTS[i % I.SLOTS.length]), state: 'found' })));
+  const trade = { v: 1, stash0: fullStash(), stash: fullStash(), deals, drawn: 1e9 };
+  assert.equal(deals.length, 80 * 6, 'eighty stalls in four hours');
+  assert.equal(unpackSpoils(trade.stash, P.MAX_STASH).length, P.MAX_STASH, 'every piece of the stash is one the save takes');
+  const report = { mode: 's15', map: 'meadow', diff: 'hard', hero: 'necromancer', victory: true, time: 960, gold: 1e9, kills: 1e12, level: 999, floor: 3, gear, realTime: 7200, found: 1e9, trade };
   const run = P.sanitizeRun(report);
   assert.equal(run.map, 'meadow');
   assert.equal(run.found, I.MAX_LORDS * (7200 / 45 + 1), 'four finds for every crypt two hours could reach');

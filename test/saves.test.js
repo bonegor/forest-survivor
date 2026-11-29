@@ -43,6 +43,10 @@ const { view } = await mod('public/js/engine/view.js');
 const { input } = await mod('public/js/engine/input.js');
 const { mulberry32 } = await mod('public/js/engine/util.js');
 const P = await mod('public/js/shared/profile.js');
+const { STALL } = await mod('public/js/game/stall.js');
+const { rollItem, sameItem, itemPrice } = await mod('public/js/shared/items.js');
+const { packSpoils } = await mod('public/js/shared/spoils.js');
+const { stallWare, buyPrice } = await mod('public/js/shared/trade.js');
 
 const ctx = document.createElement('canvas').getContext('2d');
 Object.assign(view, { ctx, uctx: ctx, W: 480, H: 270, S: 1, pxW: 480, pxH: 270 });
@@ -85,7 +89,27 @@ async function hosting(kind, fn) {
 // written until the run ends.
 // The settings live as long as the page, from run to run, as the game's own (app.settings).
 const settings = { numbers: false };
-async function playRun(mode, seconds) {
+// What the player does with the shared stash and the bank mid-run (the loot layer's round 2): a
+// stash piece worn, the worn helm put away, and at Nanni's stall a piece bought to the stash and a
+// stash piece sold. The stall is driven through Loot between frames, as its screen asks it, since
+// playRun waves every overlay through. The shop opens on the first stall's clock, so the report's
+// time reaches a stall the save believes (shared/trade.js stallVisits).
+function tradeMidRun(g) {
+  const kit = g.kit, loot = g.loot;
+  assert.equal(kit.bank, store.profile.gold, 'the bank is the save\'s gold');
+  assert.equal(kit.stash.length, store.profile.stash.length, 'the stash is the save\'s');
+  assert.ok(loot.act({ stash: 0 }, 'wearFrom').ok, 'a stash piece worn');
+  assert.ok(loot.act({ worn: 'helm' }, 'put').ok, 'the helm put away');
+  g.time = STALL.first;
+  loot.openShop();
+  const ware = loot.visit.gear[0];
+  assert.ok(loot.act({ ware: 0 }, 'stash').ok, 'a piece bought to the stash');
+  const sold = kit.stash[0];
+  assert.ok(loot.act({ stash: 0 }, 'sell').ok, 'a stash piece sold');
+  loot.closeShop();
+  return { item: ware.item, price: ware.price, sold: itemPrice(sold) };
+}
+async function playRun(mode, seconds, trade = false) {
   const oldRandom = Math.random, oldBot = input.bot;
   const startWrites = written.length;
   Math.random = mulberry32(5);
@@ -93,7 +117,7 @@ async function playRun(mode, seconds) {
   const gs = new GameScreen();
   try {
     gs.enter({ ui: new UI(), settings, devHold: false, store, choice: { hero: 'knight', mode, diff: 'medium' } });
-    const g = gs.game, p = g.player;
+    const g = gs.game, p = g.player, held = JSON.stringify(store.profile);
     g.spawner.update = () => {};
     p.devGod = true;
     const dt = 1 / 30;
@@ -109,8 +133,11 @@ async function playRun(mode, seconds) {
       if (mode === 'dungeon' && g.floor === 1 && t > 2) g.enterFloor(2); // down the stairs
     }
     if (mode === 'dungeon') assert.equal(g.floor, 2);
+    const traded = trade ? tradeMidRun(g) : null;
     assert.ok(!written.slice(startWrites).some(name => RUN_COOKIES.includes(name) || name === 'fs_spoils'),
       'neither a checkpoint nor a results outbox is written during play');
+    assert.ok(!written.slice(startWrites).some((name) => name === 'fs_profile' || name === 'fs_lprofile'), 'nor the save');
+    assert.equal(JSON.stringify(store.profile), held, 'the save in hand untouched while the run lasts');
     p.devGod = false;
     p.invuln = 0;
     p.revivals = 0;
@@ -120,7 +147,7 @@ async function playRun(mode, seconds) {
     assert.equal(g.state, 'over', 'the hero fell, and the results are up');
     for (let i = 0; i < 200 && !results.reward; i++) await new Promise((r) => setTimeout(r, 5));
     assert.ok(results.reward, 'the run was reported');
-    return results.reward;
+    return { reward: results.reward, traded };
   } finally {
     gs.leave();
     input.bot = oldBot;
@@ -134,14 +161,26 @@ test('no run cookie is written while a run lasts, on the game server or on stati
     await hosting(kind, async () => {
       await store.init();
       assert.equal(store.mode, kind === 'server' ? 'server' : 'local');
-      // Every mode open (the Dungeon too), as the developer panel sets it.
-      await store.devSaveProfile(unlockEverything(P.defaultProfile()));
+      // Every mode open (the Dungeon too), as the developer panel sets it, with gold banked, a helm
+      // worn and two pieces in the stash every hero shares.
+      const [boots, ring, helm] = [['boots', 1], ['ring', 2], ['helm', 3]].map(([slot, k]) => rollItem(mulberry32(k), { slot, minute: 9, maxRarity: 2 }));
+      await store.devSaveProfile(unlockEverything({ ...P.defaultProfile(), gold: 500, stash: [boots, ring], gear: { knight: { helm } } }));
       written.length = 0;
       for (const mode of ['s15', 'dungeon']) {
-        const runs = store.profile.runs;
-        const reward = await playRun(mode, 3);
+        const runs = store.profile.runs, gold = store.profile.gold;
+        const { reward, traded } = await playRun(mode, 3, mode === 's15');
         assert.ok(!reward.unsaved, `${kind}, ${mode}: the run's end was saved`);
         assert.equal(store.profile.runs, runs + 1, `${kind}, ${mode}: and counted`);
+        if (!traded) continue;
+        // The night's trades settled as they were made: the boots on, the helm and the purchase in
+        // the stash, the ring sold, the bank paid.
+        assert.ok(!reward.gearConflict, `${kind}: no conflict`);
+        assert.ok(sameItem(store.profile.gear.knight.boots, boots), `${kind}: the boots worn`);
+        assert.equal(store.profile.gear.knight.helm, undefined, `${kind}: the helm taken off`);
+        assert.equal(store.profile.stash.length, 2);
+        assert.ok(sameItem(store.profile.stash[0], helm), `${kind}: the helm in the stash`);
+        assert.ok(sameItem(store.profile.stash[1], traded.item), `${kind}: the purchase in the stash`);
+        assert.equal(store.profile.gold, gold - traded.price + traded.sold + reward.total, `${kind}: the bank paid and paid into`);
       }
       for (const name of RUN_COOKIES) assert.ok(!written.includes(name), `${kind}: ${name} was never written`);
       // A finished report is kept in the outbox until its settlement is confirmed. This
@@ -202,4 +241,32 @@ test('a forged run report is held to what its mode allows', () => {
   const cap = Math.round(P.goldCap({ mode: 's15', time: 900, realTime: 7200, found: 4 * (7200 / 45 + 1) }, 1) * 1.5) + 500 + Math.round(900 * P.PROGRESS.wage * 1.5);
   assert.ok(r.reward.total <= cap, `paid ${r.reward.total}, at most ${cap}`);
   assert.equal(P.sanitizeRun({ ...forged, mode: 'dungeon' }).found, 3, 'the Dungeon has no crypts, but a piece from each of its three guardians (27 October 2026)');
+});
+
+// The static build settles a run with the same rule the server does (engine/storage.js settleRun
+// runs shared/profile.js applyRun), so a forged trade gains nothing there either: a purchase the
+// bank drawn does not pay and a piece from nowhere are dropped (test/trade-settle.test.js has the
+// arithmetic).
+test('a forged trade is settled without its unpaid purchase or its piece from nowhere on static hosting too', async () => {
+  await hosting('static', async () => {
+    await store.init();
+    assert.equal(store.mode, 'local');
+    await store.devSaveProfile({ ...P.defaultProfile(), gold: 1000 });
+    const runFrom = store.profile.runs;
+    const X0 = stallWare(runFrom, 1, 0, 'knight'), X1 = stallWare(runFrom, 1, 1, 'knight');
+    const minted = rollItem(mulberry32(77), { slot: 'helm', minute: 15 });
+    const report = {
+      mode: 's15', diff: 'medium', hero: 'knight', time: 600, realTime: 600, gold: 0, picked: 0, kills: 0, level: 1,
+      runId: 'f0'.repeat(12), runFrom, sealedGear: true, selectSpoils: true, gearRev: 0, gearStart: {}, gear: {}, spoils: '', found: 0,
+      trade: { v: 1, stash0: '', stash: packSpoils([X0, X1, minted].map((item) => ({ item, state: 'found' }))), deals: [[1, 0], [1, 1]], drawn: buyPrice(X0) },
+    };
+    const reward = await store.settleRun(report);
+    assert.ok(!reward.unsaved, reward.error);
+    assert.ok(reward.gearConflict, 'the dropped pieces are told');
+    assert.equal(store.profile.stash.length, 1);
+    assert.ok(sameItem(store.profile.stash[0], X0), 'only the purchase the bank paid for');
+    assert.equal(store.profile.gold, 1000 + reward.total - buyPrice(X0));
+    assert.deepEqual(reward.t, [buyPrice(X0), 0, 1]);
+    assert.ok(!jar.page.has('fs_spoils'), 'settled, the outbox cleared');
+  });
 });

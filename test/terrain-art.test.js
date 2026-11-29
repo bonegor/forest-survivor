@@ -2,10 +2,11 @@
 // sprites folded into art/terrain.js and art/flora-meadow.js, their stand-ins gone from art/fallbacks.js.
 // Every name the maps lay out or draw is a drawn sprite that builds clean (no unknown palette key, every
 // frame one size); the crypts' new doors are the crypt's size; no name is in two of the art's tables;
-// a sleeping or wilted bloom doesn't glow. Pure data: no canvas, no game.
+// a sleeping or wilted bloom doesn't glow; the village's sprites build clean at their sizes. Pure data:
+// no canvas, no game.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ART, DRAWN } from '../public/js/art/defs.js';
+import { ART, DRAWN, resolveFrames } from '../public/js/art/defs.js';
 import { ART_FALLBACKS } from '../public/js/art/fallbacks.js';
 import { TERRAIN_ART, TERRAIN_SOLIDS } from '../public/js/art/terrain.js';
 import { spriteBuffers } from '../public/js/engine/sprites.js';
@@ -35,6 +36,7 @@ import { FLORA_MEADOW } from '../public/js/art/flora-meadow.js';
 import { FLORA_HELL } from '../public/js/art/flora-hell.js';
 import { COPPER_ART } from '../public/js/art/eanasir.js';
 import { REFORGED_BOSS_ART } from '../public/js/art/bosses-reforged.js';
+import { VILLAGE_ART } from '../public/js/art/village.js';
 
 const BLOOMS = ['fae_bloom1', 'fae_bloom2', 'fae_bloom1_u', 'fae_bloom2_u'];
 const NEW = [...Object.keys(TERRAIN_ART), ...BLOOMS];
@@ -148,4 +150,35 @@ test('every name the Survival maps lay out is drawn, as laid and as their look d
   // Since the fault plates (29 October 2026, topology/plates.js) the walkways are stone, iron or bone,
   // never planks (a rock causeway has no posts), so the charred wood posts stand on none of them.
   assert.deepEqual([...posts].sort(), ['hell_post_bone', 'hell_post_iron', 'hell_post_stone'], "the Abyss's walkways stand on all three posts");
+});
+
+// The village's own sprites (the loot layer's round 2, 28 November 2026), one artist's file each,
+// spread into the props' table (art/props.js), so the no-two-tables test above covers them too.
+// Each: [width, height, frames] of its art as drawn, before the build's outline; the two who trade
+// idle through four frames, the palisade has a run and a post end, the rest are one picture. The
+// stall is 50 rows high, not 36: Nanni stands inside it, under its awning (art/village/stall.js).
+const VILLAGE_SIZES = {
+  v_nanni: [20, 30, 4], v_kessa: [20, 26, 4], i_kessa: [14, 14, 1], v_stall: [48, 50, 1], v_table: [24, 16, 1], v_tavern: [72, 60, 1],
+  v_lodge: [56, 48, 1], v_cottage: [56, 48, 1], v_well: [24, 24, 1], v_gate: [40, 48, 1], v_fence: [16, 14, 2],
+};
+
+test("the village's sprites are drawn from its table, build clean and come at their sizes", () => {
+  assert.deepEqual(Object.keys(VILLAGE_ART).sort(), Object.keys(VILLAGE_SIZES).sort(), 'the eleven');
+  for (const [n, [w, h, count]] of Object.entries(VILLAGE_SIZES)) {
+    const def = VILLAGE_ART[n];
+    assert.equal(DRAWN[n], def, `${n}: drawn as the village's`);
+    const rows = resolveFrames(def);
+    assert.equal(rows.length, count, `${n}: ${count} frames`);
+    for (const [i, f] of rows.entries()) {
+      assert.equal(f.length, h, `${n} frame ${i}: ${h} rows`);
+      for (const r of f) assert.equal(r.length, w, `${n} frame ${i}: every row ${w} wide`);
+    }
+    for (const [i, f] of spriteBuffers(ART[n]).frames.entries()) {
+      assert.equal(f.d.filter((c) => c === MAGENTA).length, 0, `${n} frame ${i}: no unknown palette key`);
+    }
+    if (def.idle) assert.ok(def.idle.every((k) => Number.isInteger(k) && k >= 0 && k < count), `${n}: its idle plays its own frames`);
+    // Never in a death burst, so a recolour takes none of the particle list's 256 colours.
+    if (def.palette) assert.equal(def.burst, false, `${n}: burst false`);
+  }
+  for (const n of ['v_nanni', 'v_kessa']) assert.ok(VILLAGE_ART[n].idle?.length > 1, `${n}: idles`);
 });

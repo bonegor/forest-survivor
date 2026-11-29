@@ -1,0 +1,500 @@
+// The village between runs (the loot layer's round 2, 28 November 2026): the screen where the hero
+// chosen in the hero menu walks a small town at dusk (game/village.js holds the town itself) up to
+// Nanni, who buys and sells gear, Kessa Knucklebones, who gambles it, and the stash chest every hero
+// shares, and out by the gate to the trial screen. The hero menu's PLAY leads here, and so does the
+// results' RETURN TO VILLAGE; Esc goes back to the hero menu, the gate on to the trial screen.
+//
+// The screen steers the hero, follows him with the camera, draws the town and him in it, floats a
+// prompt over whoever he stands by and opens their panel (ui/village-shop.js). Every trade there is
+// saved at once (ui/village-trade.js); nothing of the run's rules applies here, for no run is going.
+// The owner's rules that do: a standing hero never turns (game/facing.js), nothing but the walls
+// ever moves him, Space, E and Q do nothing, and every screen works with keys, a pad, a mouse and a
+// finger. Nothing here rolls a die: the town is fixed, its flicker runs by the screen's own clock.
+//
+// It has a frame(dt) (main.js calls it in place of draw) and draws the world on view.ctx and the UI
+// on view.uctx itself, as GameScreen does. It has no property named `game`: main.js and the
+// developer panel read screen.game as a running Game. The hero is a render-only stand-in (figure),
+// made as the hero screen's showcase makes one (ui/hero-showcase.js).
+
+import { input, padKey } from '../engine/input.js';
+import { sfx, playAfterJingle } from '../engine/audio.js';
+import { view } from '../engine/view.js';
+import { saveSettings } from '../engine/storage.js';
+import { clamp, damp } from '../engine/util.js';
+import { drawText, wrapText, textWidth, dim } from './ui.js';
+import { buttonFace, buttonShade } from './skin.js';
+import { goldTag, keysHint } from './screens.js';
+import { Game } from '../game/game.js';
+import { Player } from '../game/player.js';
+import { faceAlong } from '../game/facing.js';
+import { Lighting } from '../game/lighting.js';
+import { vignette, shadowSprite, ringSprite } from '../game/fxsprites.js';
+import { Village, VILLAGE, VT } from '../game/village.js';
+import { moveFor } from '../data/difficulty.js';
+import { metaBonuses, MAX_STASH } from '../shared/profile.js';
+import { demoHeroAllowed } from '../shared/demo.js';
+import { VillageTrade } from './village-trade.js';
+import { VillagePanel } from './village-shop.js';
+
+// The line a first visit ever shows, for WELCOME seconds.
+const WELCOME_TEXT = 'Welcome home. Nanni trades, Kessa gambles, and the chest keeps what every hero shares.';
+const WELCOME = 5;
+// After a panel closes, the village reads nothing for HOLD seconds: the press that closed it is no
+// press here (a second Esc to the hero menu, an Enter that reopens it, a click that walks).
+const HOLD = 0.25;
+// A walk by the mouse gives up once the hero has been held this long by something in his way.
+const STUCK = 0.25;
+// The foot line's words, the menus' way (ui/screens.js keysHint).
+const KEYS = 'ARROWS walk · ENTER talk · I stash · ESC hero menu';
+const padKeys = () => `STICK walk · ${padKey('A')} talk · ${padKey('B')} hero menu`;
+const WORDS = '#ead4aa', GOLD = '#fee761', DIM = '#8b9bb4';
+// The eight ways a walk by the mouse steps from cell to cell.
+const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+
+const within = (r, x, y) => !!r && x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3];
+
+// The way a mouse's walk takes, world px: from cell to cell of the town's grid where the hero's
+// body fits (Village.open), by a breadth-first search that cuts no corner, ending on the point
+// itself; round the well and the stalls rather than into them. Null when the point is not open
+// ground, or not reachable.
+function pathTo(v, x0, y0, x1, y1) {
+  const gw = v.W / VT, gh = v.H / VT;
+  const ok = (cx, cy) => cx >= 0 && cy >= 0 && cx < gw && cy < gh && v.open(cx * VT + VT / 2, cy * VT + VT / 2, 5);
+  const sx = Math.floor(x0 / VT), sy = Math.floor(y0 / VT), tx = Math.floor(x1 / VT), ty = Math.floor(y1 / VT);
+  if (!ok(tx, ty)) return null;
+  const start = sy * gw + sx, goal = ty * gw + tx, from = new Int32Array(gw * gh).fill(-1);
+  from[start] = start;
+  const queue = [start];
+  for (let q = 0; q < queue.length && from[goal] < 0; q++) {
+    const c = queue[q], cx = c % gw, cy = (c - cx) / gw;
+    for (const [dx, dy] of STEPS) {
+      const nx = cx + dx, ny = cy + dy;
+      if (!ok(nx, ny) || from[ny * gw + nx] >= 0) continue;
+      if (dx && dy && (!ok(cx + dx, cy) || !ok(cx, cy + dy))) continue;
+      from[ny * gw + nx] = c;
+      queue.push(ny * gw + nx);
+    }
+  }
+  if (from[goal] < 0) return null;
+  const path = [{ x: x1, y: y1 }];
+  for (let c = from[goal]; c !== start; c = from[c]) path.unshift({ x: (c % gw) * VT + VT / 2, y: Math.floor(c / gw) * VT + VT / 2 });
+  return path;
+}
+
+export class VillageScreen {
+  enter(app, params = {}) {
+    this.app = app;
+    const profile = app.store.profile, hero = app.choice.hero;
+    // Only a recruited hero walks here (in the demo, a demo hero): any other goes to choose one.
+    if (!profile.heroes.includes(hero) || !demoHeroAllowed(hero)) {
+      app.go('hero');
+      return;
+    }
+    this.hero = hero;
+    // The flag the village was entered with, passed on as it is to the trial screen and the hero
+    // menu (their focus on BEGIN and PLAY): never true of the village's own.
+    this.again = params.again === true;
+    this.atGate = params.atGate === true;
+    this.village = new Village({ heroes: profile.heroes.filter(demoHeroAllowed), hero, skins: app.settings.skins });
+    this.model = new VillageTrade(app, hero);
+    this.cam = { x: 0, y: 0, S: 1, W: 1, H: 1, pxW: 1, pxH: 1 };
+    this.bx = 0; // the camera's damped place, before Game.draw's rounding against the hero
+    this.by = 0;
+    this.lighting = new Lighting();
+    this.list = [];
+    this.panel = null;
+    this.held = false; // held by hand (a test, the developer panel): as if a trade were saving
+    this.hold = 0;
+    this.t = 0;
+    this.near = null; // the zone the hero's feet are in
+    this.push = 0; // s pushed on through the gate
+    this.walkTo = null; // a walk by the mouse: { zone, path, stuck }
+    this.arrived = null; // the zone such a walk reached this frame, opened by the controls
+    this.greets = {}; // how often each panel has opened this visit, for its greeting in turn
+    this.promptRect = null; // the prompt's box, UI px, for a click on it
+    this.regions = (x, y) => this.touchButtons().find((b) => within(b.rect, x, y))?.action || null;
+    this.makeFigure(this.village.spawn(this.atGate));
+    this.syncCam(0, true);
+    // The first visit ever says what the village is for, once (a client setting, as hints are).
+    this.welcome = 0;
+    if (!app.settings.villageSeen) {
+      this.welcome = WELCOME;
+      app.settings.villageSeen = true;
+      saveSettings(app.settings);
+    }
+    app.ui.noSpace = true;
+    app.ui.lock(0.2);
+    this.touchFor(false);
+    // The player's menu piece, carried on from the hero menu without a restart (after the results'
+    // jingle, once it has played).
+    playAfterJingle(VILLAGE.music);
+  }
+
+  leave() {
+    input.joystickEnabled = false;
+    input.touchRegions = null;
+    input.stick.active = false;
+    this.app.ui.noSpace = false;
+  }
+
+  // Whether the village waits on a trade being saved (or is held by hand): nothing leaves it then.
+  get busy() {
+    return this.held || !!this.model?.busy;
+  }
+
+  set busy(v) {
+    this.held = !!v;
+  }
+
+  // The hero as a render-only Game holding a real Player (ui/hero-showcase.js's recipe): his own
+  // walk and idle sheets in his chosen look, his worn gear's stats for his pace. No world, no dice:
+  // only steered here and drawn by Game.drawPlayer. Made again, where he stood, when his gear changes.
+  makeFigure(at) {
+    const app = this.app, profile = app.store.profile;
+    this.gearRaw = profile.gear[this.hero];
+    const g = Object.create(Game.prototype);
+    Object.assign(g, { settings: app.settings, gear: this.gearRaw || {}, skulls: 0, time: 0, cryptTime: 0, clock: 0, move: moveFor('s15', app.settings.diff), inCrypt: null, cam: this.cam });
+    g.player = new Player(g, this.hero, metaBonuses(profile));
+    Object.assign(g.player, { x: at.x, y: at.y, face: at.face });
+    this.figure = g;
+  }
+
+  refit() {
+    if (this.app.store.profile.gear[this.hero] === this.gearRaw) return;
+    const p = this.figure.player;
+    this.makeFigure({ x: p.x, y: p.y, face: p.face });
+  }
+
+  // What a touch does: with no panel up, a finger steers and the touch buttons are buttons; with
+  // one up, a touch is only a tap on it, and fingers already down let go as it opens.
+  touchFor(up) {
+    if (up && input.joystickEnabled) input.releaseTouches();
+    input.joystickEnabled = !up;
+    input.touchRegions = up ? null : this.regions;
+  }
+
+  // The touch buttons, inside the screen's insets as the run's are: BACK top left, STASH and, in a
+  // zone, TALK (SET OUT at the gate) at the bottom right, over the thumb.
+  touchButtons(W = view.W, H = view.H, safe = view.safe) {
+    const out = [
+      { action: 'back', rect: [safe.left + 4, 4, 36, 16], label: 'BACK' },
+      { action: 'bag', rect: [W - safe.right - 48, H - safe.bottom - 44, 44, 16], label: 'STASH' },
+    ];
+    if (this.near) out.push({ action: 'select', rect: [W - safe.right - 48, H - safe.bottom - 24, 44, 20], label: this.near.verb || 'TALK' });
+    return out;
+  }
+
+  frame(dt) {
+    const app = this.app, ui = app.ui, W = view.W, H = view.H, ctx = view.uctx;
+    this.t += dt;
+    this.welcome = Math.max(0, this.welcome - dt);
+    this.refit();
+    // A panel up as the frame starts has this frame's input to itself, even if it closes in it.
+    const up = !!this.panel;
+    this.hold = Math.max(0, this.hold - dt);
+    const still = up || this.busy || this.hold > 0;
+    this.touchFor(up);
+    ctx.clearRect(0, 0, W, H);
+    let pressed = null;
+    if (!up) {
+      // The kit's clock and lock run on with no widget of the village's registered: BACK and STASH
+      // are the mouse's alone (mouseButtons), so Enter or a pad's A never presses them.
+      ui.begin(dt);
+      ui.end();
+      pressed = this.mouseButtons(ctx, W, !still);
+    }
+    const a = this.steer(dt, still);
+    this.near = this.village.zoneAt(this.figure.player.x, this.figure.player.y);
+    this.syncCam(dt);
+    this.drawWorld(view.ctx);
+    if (!up) this.drawHud(ctx, W, H);
+    if (!still && this.controls(a, pressed, dt)) return;
+    if (up) {
+      dim(ctx, W, H, 0.55);
+      if (this.panel.draw(ctx, W, H, dt)) {
+        this.panel = null;
+        this.hold = HOLD;
+        ui.lock(0.2);
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ steering --
+
+  // The hero's step this frame, Player.update's plain branch without its ground (player.js): the
+  // stick or the keys, or a walk by the mouse, damped to his pace, turned only by a sideways move
+  // (a standing hero never turns), pushed out of the walls and nothing else. Under a panel, the
+  // hold or a save he stands, idling. Returns the stick's or the keys' axis, for the gate's push.
+  steer(dt, still) {
+    const p = this.figure.player, v = this.village;
+    if (still || input.away) {
+      p.vx = p.vy = 0;
+      p.moving = false;
+      this.push = 0;
+      this.walkTo = null;
+      this.arrived = null;
+      p.advanceAnimation(dt, 0);
+      return null;
+    }
+    const a = input.axis(), pressed = Math.abs(a.x) + Math.abs(a.y) > 0.1;
+    if (pressed || input.stick.active) this.walkTo = null; // any key or stick takes the walk over
+    let ax = a.x, ay = a.y, moving = pressed;
+    const auto = !pressed && this.walkTo ? this.walkStep(p) : null;
+    if (auto) {
+      ax = auto.x;
+      ay = auto.y;
+      moving = true;
+    }
+    const pace = p.moveSpeed;
+    p.vx = damp(p.vx, ax * pace, 16, dt);
+    p.vy = damp(p.vy, ay * pace, 16, dt);
+    p.moving = moving;
+    if (moving) p.face = faceAlong(p.face, ax, ay);
+    const x0 = p.x, y0 = p.y;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    v.collide(p);
+    const moved = Math.hypot(p.x - x0, p.y - y0);
+    p.advanceAnimation(dt, Math.min(moved, Math.hypot(p.vx, p.vy) * dt));
+    if (auto && this.walkTo) {
+      this.walkTo.stuck = moved < pace * dt * 0.1 ? this.walkTo.stuck + dt : 0;
+      if (this.walkTo.stuck >= STUCK) this.walkTo = null;
+    }
+    return a;
+  }
+
+  // The way a mouse's walk goes now, as a unit axis, or null once it is over: arrived in its zone
+  // (kept in `arrived` for the controls to open), or at its point.
+  walkStep(p) {
+    const w = this.walkTo;
+    if (w.zone) {
+      const z = this.village.zoneAt(p.x, p.y);
+      if (z && z.id === w.zone) {
+        this.walkTo = null;
+        this.arrived = z;
+        return null;
+      }
+    }
+    while (w.path.length && Math.hypot(w.path[0].x - p.x, w.path[0].y - p.y) < 2) w.path.shift();
+    if (!w.path.length) {
+      this.walkTo = null;
+      return null;
+    }
+    const dx = w.path[0].x - p.x, dy = w.path[0].y - p.y, l = Math.hypot(dx, dy);
+    return { x: dx / l, y: dy / l };
+  }
+
+  // A walk by the mouse to a world point, or into a zone (to its centre, opened on arrival).
+  walk(x, y, zone = null) {
+    const p = this.figure.player;
+    const path = pathTo(this.village, p.x, p.y, x, y) || [{ x, y }];
+    this.walkTo = { zone, path, stuck: 0 };
+  }
+
+  // ------------------------------------------------------------------ input --
+
+  // What the player asked for this frame, with no panel up, no hold and no save running: back to
+  // the hero menu, the stash, a talk or the gate, the gate's push, a click on someone or on the
+  // ground. True when the screen was left (nothing more is drawn by this one).
+  controls(a, pressed, dt) {
+    const v = this.village;
+    // A walk's arrival counts on this frame only: taken before any early return, so a press that
+    // wins the frame cannot leave it standing to open the zone, unasked, once that panel closes.
+    const arrived = this.arrived;
+    this.arrived = null;
+    if (pressed === 'back' || input.pressed('back')) return this.back();
+    if (pressed === 'stash' || input.pressed('bag')) return this.open('stash');
+    if (this.near && input.pressed('select')) return this.activate(this.near);
+    if (arrived && this.near === arrived) return this.activate(arrived);
+    // Pushing on east through the gate for VILLAGE.push seconds sets out, as a crypt's door opens.
+    if (this.near?.id === 'gate' && a && a.x > 0.5) {
+      this.push += dt;
+      if (this.push >= VILLAGE.push) return this.setOut();
+    } else this.push = 0;
+    if (input.mouse.clicked && input.device === 'mouse') {
+      const mx = input.mouse.x, my = input.mouse.y;
+      input.mouse.clicked = false;
+      if (this.near && within(this.promptRect, mx, my)) return this.activate(this.near);
+      const hit = v.zones.find((z) => z.prop?._rect && within(z.prop._rect, mx * view.S, my * view.S));
+      if (hit) {
+        if (this.near === hit) return this.activate(hit);
+        this.walk(hit.x, hit.y, hit.id);
+      } else {
+        const c = this.cam;
+        this.walk(c.x + (mx * view.S) / c.S, c.y + (my * view.S) / c.S);
+      }
+    }
+    return false;
+  }
+
+  // Into a zone: the gate sets out; anyone else's panel opens.
+  activate(z) {
+    if (z.id === 'gate') return this.setOut();
+    return this.open(z.id);
+  }
+
+  // A panel up: the hero stands, a finger lets go, and the panel has the input from the next frame.
+  open(who) {
+    const p = this.figure.player, n = this.greets[who] || 0;
+    this.greets[who] = n + 1;
+    p.vx = p.vy = 0;
+    this.walkTo = null;
+    this.arrived = null;
+    this.push = 0;
+    this.panel = new VillagePanel(this.app, this.model, who, { greet: n });
+    this.touchFor(true);
+    return false;
+  }
+
+  // Out by the gate to the trial screen, once nothing is saving.
+  setOut() {
+    if (this.busy || this.hold > 0) return false;
+    sfx('select');
+    this.app.go('mode', { again: this.again });
+    return true;
+  }
+
+  // Back to the hero menu, to choose another hero.
+  back() {
+    sfx('back');
+    this.app.go('hero', { again: this.again });
+    return true;
+  }
+
+  // ------------------------------------------------------------------ drawing --
+
+  // The camera as the run's (Game.syncCam): zoomed from the UI's scale, never under a screen pixel a
+  // world pixel; following the hero a little above his feet, damped, kept on the bake (centred where
+  // the bake is narrower than the view); then put on whole pixels from the hero's rounded place
+  // (Game.draw), so he does not twitch against the ground as he walks.
+  syncCam(dt, snap = false) {
+    const c = this.cam, p = this.figure.player, v = this.village;
+    c.S = Math.max(1, view.S * view.zoom);
+    c.W = (view.W * view.S) / c.S;
+    c.H = (view.H * view.S) / c.S;
+    c.pxW = view.pxW;
+    c.pxH = view.pxH;
+    const fit = (t, size, span) => (size <= span ? (size - span) / 2 : clamp(t, 0, size - span));
+    const tx = fit(p.x - c.W / 2, v.W, c.W), ty = fit(p.y - 8 - c.H / 2, v.H, c.H);
+    this.bx = snap ? tx : damp(this.bx, tx, 9, dt);
+    this.by = snap ? ty : damp(this.by, ty, 9, dt);
+    const S = c.S;
+    c.x = (Math.round(p.x * S) - Math.round((p.x - this.bx) * S)) / S;
+    c.y = (Math.round(p.y * S) - Math.round((p.y - this.by) * S)) / S;
+  }
+
+  // The town: the ground; the shadows; the props and the people sorted by their feet; the night's
+  // light (the town's lamps and fires, the hero's own) and the vignette; what glows unlit; the hero
+  // last, over everything, as the run draws him.
+  drawWorld(ctx) {
+    const c = this.cam, S = c.S, v = this.village, p = this.figure.player, t = this.t;
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#0d0b14';
+    ctx.fillRect(0, 0, c.pxW, c.pxH);
+    v.drawGround(ctx, c);
+    const shd = shadowSprite(10), sw = shd.width * S, sh = shd.height * S;
+    ctx.globalAlpha = 0.55;
+    ctx.drawImage(shd, Math.round((p.x - c.x) * S) - Math.round(sw / 2), Math.round((p.y - c.y) * S) - Math.round(sh / 2), sw, sh);
+    ctx.globalAlpha = 1;
+    v.drawShadows(ctx, c);
+    const list = this.list;
+    list.length = 0;
+    v.collectProps(list, c);
+    list.sort((a, b) => a.y - b.y);
+    for (const o of list) v.drawProp(ctx, c, o, t, p);
+    v.addLights(this.lighting, t, this.panel?.who || null);
+    this.lighting.add(p.x, p.y - 6, 90, 'warm', 1);
+    this.lighting.render(ctx, c, VILLAGE.ambient);
+    ctx.drawImage(vignette(256, 144, '8,6,16', 0.7), 0, 0, c.pxW, c.pxH);
+    v.drawGroundEmissive(ctx, c);
+    for (const o of list) v.drawPropEmissive(ctx, c, o, t);
+    this.figure.cam = c;
+    this.figure.drawPlayer(ctx, c);
+    this.figure.drawPlayerEmissive(ctx);
+  }
+
+  // BACK and STASH for the keyboard's and the mouse's player: drawn as the menus' buttons, pressed by
+  // a click alone. live: they answer (no hold, no save). Returns 'back', 'stash' or null.
+  mouseButtons(ctx, W, live) {
+    const dev = input.device;
+    if (dev !== 'kb' && dev !== 'mouse') return null;
+    const safe = view.safe, n = this.app.store.profile.stash.length;
+    const list = [['back', [safe.left + 4, 4, 36, 14], 'BACK'], ['stash', [W - safe.right - 68, 24, 64, 14], `STASH ${n}/${MAX_STASH}`]];
+    const m = input.mouse;
+    let hit = null;
+    for (const [id, r, label] of list) {
+      const over = dev === 'mouse' && within(r, m.x, m.y), state = over && live ? 'focus' : 'idle';
+      buttonFace(ctx, r[0], r[1], r[2], r[3], state);
+      drawText(ctx, label, r[0] + r[2] / 2, r[1] + Math.floor((r[3] - 8) / 2), { align: 'center', color: over && live ? GOLD : WORDS, outline: null, shadow: buttonShade(state) });
+      if (live && m.clicked && within(r, m.x, m.y)) hit = id;
+    }
+    if (hit) m.clicked = false;
+    return hit;
+  }
+
+  // The UI over the town: the prompt over whoever the hero stands by, the purse and the stash's
+  // count, the first visit's welcome, the keys at the foot, and on a touch screen the stick and the
+  // touch buttons.
+  drawHud(ctx, W, H) {
+    const app = this.app, safe = view.safe, dev = input.device;
+    this.promptRect = this.near ? this.drawPrompt(ctx, W, this.near) : null;
+    goldTag(ctx, app, W - safe.right - 4, 6);
+    if (dev === 'pad' || dev === 'touch') {
+      drawText(ctx, `STASH ${app.store.profile.stash.length}/${MAX_STASH}`, W - safe.right - 4, 27, { align: 'right', color: DIM });
+    }
+    if (this.welcome > 0) {
+      const lines = wrapText(WELCOME_TEXT, Math.min(W - 32, 320)).slice(0, 3);
+      const w = Math.max(...lines.map((l) => textWidth(l))) + 12, h = lines.length * 10 + 6, x = Math.round((W - w) / 2), y = 44;
+      ctx.globalAlpha = 0.7;
+      ctx.fillStyle = '#0d0b14';
+      ctx.fillRect(x, y, w, h);
+      ctx.globalAlpha = 1;
+      lines.forEach((l, i) => drawText(ctx, l, Math.round(W / 2), y + 4 + i * 10, { align: 'center', color: WORDS }));
+    }
+    if (dev === 'pad') keysHint(ctx, W, H, padKeys());
+    else if (dev !== 'touch') keysHint(ctx, W, H, KEYS);
+    else this.drawTouch(ctx, W, H);
+  }
+
+  // The prompt over whoever stands in the zone (their drawn box, or the zone's centre): its words
+  // and the key that answers on this device, on a dark plate kept inside the screen's insets.
+  // Returns its box, UI px.
+  drawPrompt(ctx, W, z) {
+    const c = this.cam, safe = view.safe, dev = input.device;
+    const key = dev === 'touch' ? z.verb || 'TALK' : dev === 'pad' ? padKey('A') : dev === 'mouse' ? 'CLICK' : 'ENTER';
+    const lw = textWidth(z.label), w = lw + 6 + textWidth(key) + 8, h = 12;
+    const r = z.prop?._rect;
+    const cx = r ? (r[0] + r[2] / 2) / view.S : ((z.x - c.x) * c.S) / view.S;
+    const top = r ? r[1] / view.S : ((z.y - 30 - c.y) * c.S) / view.S;
+    const x = Math.round(clamp(cx - w / 2, safe.left + 2, W - safe.right - 2 - w)), y = Math.round(Math.max(2, top - h - 2));
+    ctx.globalAlpha = 0.8;
+    ctx.fillStyle = '#0d0b14';
+    ctx.fillRect(x, y, w, h);
+    ctx.globalAlpha = 1;
+    drawText(ctx, z.label, x + 4, y + 2, { color: WORDS });
+    drawText(ctx, key, x + 4 + lw + 6, y + 2, { color: GOLD });
+    return [x, y, w, h];
+  }
+
+  // The stick's ring while a finger steers (game/hud.js drawTouch's first part) and the touch
+  // buttons (touchButtons), as plates the thumb can find.
+  drawTouch(ctx, W, H) {
+    const s = input.stick;
+    if (s.active) {
+      const base = ringSprite(22, '#c0cbdc', 1, ['#c0cbdc', 128]), knob = ringSprite(9, '#c0cbdc', 99);
+      const dx = s.x - s.ox, dy = s.y - s.oy, l = Math.hypot(dx, dy), k = Math.min(1, 22 / (l || 1));
+      ctx.globalAlpha = 0.6;
+      ctx.drawImage(base, Math.round(s.ox - base.width / 2), Math.round(s.oy - base.height / 2));
+      ctx.globalAlpha = 0.7;
+      ctx.drawImage(knob, Math.round(s.ox + dx * k - knob.width / 2), Math.round(s.oy + dy * k - knob.height / 2));
+      ctx.globalAlpha = 1;
+    }
+    for (const b of this.touchButtons(W, H)) {
+      const [x, y, w, h] = b.rect;
+      buttonFace(ctx, x, y, w, h, b.action === 'select' ? 'on' : 'idle');
+      drawText(ctx, b.label, x + w / 2, y + Math.floor((h - 8) / 2), { align: 'center', color: b.action === 'select' ? GOLD : WORDS, outline: null, shadow: buttonShade('idle') });
+    }
+  }
+}

@@ -54,7 +54,7 @@ import { shadowSprite, glow, splatSprite, vignette, groundRing } from './fxsprit
 import { Minion } from './minions.js';
 import { Hints } from './hints.js';
 import { Loot } from './loot/loot.js';
-import { hitMul } from './loot/mods.js';
+import { Kit } from './loot/kit.js';
 
 const tmp = [];
 const CONTACT_SOUND_KINDS = new Set(['aura', 'miasma', 'lantern', 'starfall', 'copper_area', 'copper_orbit']);
@@ -348,7 +348,7 @@ export class Game {
     // The night's merchant (game/stall.js): when the next stall sets up, and the one standing.
     this.stallAt = STALL.first;
     this.stall = null;
-    this.loot = new Loot(this); // the run's pack, belt and stall visits (game/loot/loot.js); it rolls no die
+    this.loot = new Loot(this); // the run's belt and stall visits (game/loot/loot.js); it rolls no die
     this.showMap = false;
     this.floor = 1;
     this.objective = '';
@@ -367,6 +367,10 @@ export class Game {
     this.sealedGear = o.sealedGear === true;
     this.collectedGear = [];
     this.itemsFound = 0; // pieces of gear dropped this run; the server keeps no more new ones than this
+    // The save's run count as the run began (the seed of the stall's stock, shared/trade.js), and
+    // the run's copy of the shared stash and of the banked gold with every move made with them.
+    this.runFrom = Number.isSafeInteger(o.runFrom) ? o.runFrom : 0;
+    this.kit = new Kit(this, { stash: o.stash, bank: o.bank }); // the run's stash, bank and gear moves (game/loot/kit.js); no die
     this.gearThenWin = false; // the Dungeon's last guardian is down; finish after its reward beat
     this.crypts = [];
     this.cleared = new Set();
@@ -1157,7 +1161,7 @@ export class Game {
     if (this.stall) this.stall.pk.dead = true;
     const pk = this.addPickup('stall', x, y, 0, { pop: false, t: 0 });
     this.stall = pk ? { pk, until: this.time + STALL.stay } : null;
-    this.banner('Nanni sets up his stall', "Tonight's gold, spent tonight", '#feae34', 2.4);
+    this.banner('Nanni sets up his stall', 'Gold banked or found, all of it spends', '#feae34', 2.4);
   }
 
   // The stall walked up to (pickups.js): its wares, to choose one of as a trophy's are.
@@ -1207,7 +1211,7 @@ export class Game {
   cardInfo(c) {
     const p = this.player;
     if (c.kind === 'buy') {
-      const W = WARES[c.id], cost = ` {${c.price}} gold.`, disabled = this.gold < c.price;
+      const W = WARES[c.id], cost = ` {${c.price}} gold.`, disabled = this.purse() < c.price;
       if (c.id === 'whet') {
         const def = WEAPONS[c.target], w = p.weapons.find((x) => x.id === c.target);
         const desc = c.over ? `{${def.name}} takes an Overcharge.` : `{${def.name}} rises to level {${(w?.level || 1) + 1}}.`;
@@ -1238,8 +1242,7 @@ export class Game {
   takeCard(c) {
     const p = this.player;
     if (c.kind === 'buy') {
-      if (this.gold < c.price) return null;
-      this.gold -= c.price;
+      if (!this.kit.pay(c.price)) return null;
       if (c.id === 'heal') p.heal(p.maxHp * 0.5);
       else if (c.id === 'whet') this.applyChoice(c.over ? { type: 'over', id: c.target } : { type: 'weapon', id: c.target }, true);
       else if (c.id === 'polish') this.applyChoice({ type: 'passive', id: c.target }, true);
@@ -1388,13 +1391,11 @@ export class Game {
     }
     const p = this.player;
     let d = dmg, crit = false, shatter = false, scald = false;
-    const mods = o.w ? o.w.mods : null; // a crafted weapon's own (game/loot/mods.js)
     // A blow already reckoned in full (o.raw: a Hex curse's payoff, Enemy.update, a share of blows
     // that each had the hero's strength, his crits and the foe's brand and stone in them) is dealt as
     // it is: put through all that again it counted twice (27 October 2026).
     if (!o.raw) {
       d *= p.might;
-      if (mods) d *= hitMul(mods, e);
       if (p.buff('fury')) d *= 1.6;
       if (p.buff('wildcap')) d *= 2;
       // The ultimate's blows grow with nothing but its own strength: no 4% a level more, the
@@ -1411,7 +1412,7 @@ export class Game {
       // A tick of damage over time (Enemy.addDot) never crits.
       if (!o.noCrit) {
         // A held or slowed foe is Exposed (reactions.js): crit the more easily.
-        crit = Math.random() < p.crit + (o.crit || 0) + exposed(e) + (mods ? mods.crit : 0);
+        crit = Math.random() < p.crit + (o.crit || 0) + exposed(e);
         if (crit) d *= p.critMult + (o.critDmg || 0);
       }
       d *= rand(0.9, 1.1);
@@ -2165,7 +2166,7 @@ export class Game {
     if (!this.sealedGear) this.itemQueue.push(it);
     this.collectedGear.push(it);
     const base = itemLines(it).find(line => line.startsWith('+') || line.startsWith('-'));
-    this.banner(`${itemName(it)} collected`, `${base ? base + ' · ' : ''}${this.collectedGear.length} found · Manage after the match`, RARITIES[it.rarity].color, 3.2);
+    this.banner(`${itemName(it)} collected`, `${base ? base + ' · ' : ''}${this.collectedGear.length} found · Wear or stash it from the inventory`, RARITIES[it.rarity].color, 3.2);
   }
 
   // Gear from the pickup screen: wear it (selling what it replaces), or sell it, or sell what is worn.
@@ -2194,6 +2195,11 @@ export class Game {
     this.gold += v;
     this.stats.gold += v;
     sfx('coin');
+  }
+
+  // Everything the stall can spend: tonight's gold and the bank (game/loot/kit.js).
+  purse() {
+    return this.gold + this.kit.bank;
   }
 
   // A thief gone at its time's end (Enemy.update). What got away is told in its own numbers (the
@@ -2786,7 +2792,7 @@ export class Game {
     this.stats.gold += paid;
     this.result = {
       ...this.runReport(victory, died),
-      weapons: p.weapons.map((w) => ({ id: w.id, level: w.level, dmg: Math.round(w.dmgDealt), kills: w.kills, since: w.since, ...this.loot.resultOf(w) })),
+      weapons: p.weapons.map((w) => ({ id: w.id, level: w.level, dmg: Math.round(w.dmgDealt), kills: w.kills, since: w.since })),
       stats: { ...this.stats },
       crypts: this.cleared.size,
     };
@@ -2800,7 +2806,7 @@ export class Game {
       for (const key of ['weapons', 'stats', 'crypts']) delete report[key];
       return report;
     }
-    const p = this.player;
+    const p = this.player, trade = this.kit.report();
     return {
       victory,
       died, // for the Consecration's milestone (shared/progress.js deaths)
@@ -2825,10 +2831,11 @@ export class Game {
       copperWeapons: p.weapons.filter(isCursedCopper).map(w => w.id),
       floor: this.floor,
       gear: this.gear,
-      spoils: runSpoils(this.collectedGear, this.gear, this.sealedGear),
+      spoils: runSpoils(this.collectedGear, this.gear, this.sealedGear, trade ? this.kit.fates() : null),
       ...(this.sealedGear && { sealedGear: true }),
       realTime: Math.floor(this.clock),
       found: this.itemsFound,
+      ...(trade && { trade }), // the stash, the stall's deals and the bank drawn, settled by shared/profile.js
     };
   }
 

@@ -17,7 +17,6 @@ import { recordHeroAttack } from './hero-animation.js';
 import { EXPANSION_BEHAVIORS } from '../expansion/weapon-behaviors.js';
 import { COPPER_BEHAVIORS } from './weapons-copper.js';
 import { nearbyWeaponProp } from './weapon-targets.js';
-import { applyMods } from './loot/mods.js';
 
 // What a weapon's stats are where its data says nothing (data/weapons.js statsAt).
 const STAT_DEFAULTS = { dmg: 0, cd: 1, amount: 1, area: 1, speed: 1, dur: 1, pierce: 0, kb: 1, tick: 0.5, chains: 0, slow: 0, freeze: 0 };
@@ -130,7 +129,6 @@ export class Weapon {
       if (this.s.dot) this.s.dot *= k;
       this.s.area *= 1 + Math.min(OVERCHARGE.areaMost, OVERCHARGE.area * this.over);
     }
-    if (this.mods) applyMods(this.s, this.mods); // a craft bought or won at Nanni's (game/loot): none on a weapon as made
     // A part of a fusion strikes the harder (FUSION.dmg); a fusion's ranks are its parts'.
     if (this.owner && this.s.dmg) this.s.dmg *= FUSION.dmg;
     if (this.parts) {

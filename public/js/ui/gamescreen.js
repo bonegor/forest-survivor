@@ -28,13 +28,12 @@ import { saveSettings, seenBox } from '../engine/storage.js';
 import { MusicMenu } from './music-menu.js';
 import { MenuDialog } from './menu-dialog.js';
 import { makeRunId } from '../shared/spoils.js';
+import { tradeOf } from '../shared/trade.js';
 import { SpoilsReveal, SpoilsSelection, drawRewardReel, reelProgress } from './reward-reels.js';
 import { TrophyOverlay } from './trophy.js';
 import { ShopOverlay } from './shop.js';
 import { BagPanel } from './bag.js';
 import { potionRegion } from '../game/loot/potion-hud.js';
-import { QUALITY } from '../data/loot.js';
-import { lootTitle } from '../game/loot/forge.js';
 import { demoChoice } from '../shared/demo.js';
 import { cardReaction } from '../data/reactions.js';
 import { heatOf } from '../data/oaths.js';
@@ -77,6 +76,11 @@ export class GameScreen {
       open: openFor(app.store.profile, hero), // the weapons, relics and ultimate opened so far
       gear: this.gearStart, // this hero's own
       sealedGear: true,
+      // The shared stash and the bank as the run begins: the run's kit (game/loot/kit.js) works on
+      // copies of them, and the report settles them when the run ends (shared/profile.js applyRun).
+      stash: app.store.profile.stash,
+      bank: app.store.profile.gold,
+      runFrom: this.runFrom, // the save's run count, which seeds the stalls' stock (shared/trade.js)
       unlocks: unlocksNext(app.store.profile, hero),
       settings: app.settings,
       hints: true,
@@ -137,7 +141,7 @@ export class GameScreen {
 
   // What a touch does. In play a finger steers, a second one strikes, and the pause button and the
   // fury orb are buttons; with an overlay up a touch is only a tap on it: no stick, no strike, and
-  // no pause or ultimate under its buttons (REROLL, COLLECT, RETURN TO CAMP). Fingers already down as
+  // no pause or ultimate under its buttons (REROLL, COLLECT, RETURN TO VILLAGE). Fingers already down as
   // it opens let go, so a steering finger's lift is no click on it.
   touchFor(overlay) {
     if (overlay && input.joystickEnabled) input.releaseTouches();
@@ -161,7 +165,7 @@ export class GameScreen {
       if (input.pressed('fps')) app.settings.fps = !app.settings.fps;
       if (!app.devHold) g.update(dt); // the developer panel can freeze the action
       // Nothing opens during a big beat. Afterwards, level-ups come before chests.
-      // Equipment remains sealed until Results.
+      // A find waits in the inventory; nothing opens by itself.
       const ready = g.state === g.playState && !g.momentRunning;
       if (ready && g.pendingLevels > 0) g.resolveAutoLevels();
       if (ready && g.pendingLevels > 0) {
@@ -1571,9 +1575,8 @@ export class PauseOverlay {
           g.state = g.playState;
           return 'close';
         }
-        // Back on BAG, or on RESUME while that button is not drawn yet (opened by I before the
-        // run had anything of the loot layer): the focus never points at a button that is not there.
-        ui.focus(g.loot.any ? 'pause_bag' : 'resume');
+        // Back on BAG, which the pause menu always has.
+        ui.focus('pause_bag');
       }
       return null;
     }
@@ -1657,7 +1660,7 @@ export class PauseOverlay {
       }
       return ry;
     };
-    const wy = column(x + 10, mid - 8, 'WEAPONS', p.weapons.map((w) => [w.def.icon, w.loot ? lootTitle(w.loot, w.def) : w.def.name, w.evolved ? 'MAX' : `LV ${w.level}/${MAX_WEAPON_LEVEL}`, w.loot ? QUALITY[w.loot.q].color : w.evolved ? '#f77622' : '#c0cbdc', w.evolved ? null : g.evoState(w.id)]));
+    const wy = column(x + 10, mid - 8, 'WEAPONS', p.weapons.map((w) => [w.def.icon, w.def.name, w.evolved ? 'MAX' : `LV ${w.level}/${MAX_WEAPON_LEVEL}`, w.evolved ? '#f77622' : '#c0cbdc', w.evolved ? null : g.evoState(w.id)]));
     const ry = column(mid + 8, x + pw - 10, 'POWERS', powers.slice(0, visiblePowers));
     ctx.fillStyle = '#3a4466';
     ctx.fillRect(mid, top, 1, Math.max(wy, ry) - top - 4);
@@ -1667,10 +1670,10 @@ export class PauseOverlay {
       ui.focus('detail_close');
       ui.lock(0.2);
     }
-    // BAG, the twin of DETAILS at the end of the WEAPONS column's header, or I: the inventory. The
-    // button is drawn only once the run has something of the loot layer to show (Loot.any), and no
-    // row moves for it; the key answers from the first moment, as it does in play (GameScreen.frame).
-    const bag = g.loot.any && button(ctx, ui, 'pause_bag', mid - 44, top - 4, 36, 12, 'BAG', { pointer: false });
+    // BAG, the twin of DETAILS at the end of the WEAPONS column's header, or I: the inventory, there
+    // from the first pause, for the stash every hero shares is always open. No row moves for it; the
+    // key answers from the first moment, as it does in play (GameScreen.frame).
+    const bag = button(ctx, ui, 'pause_bag', mid - 44, top - 4, 36, 12, 'BAG', { pointer: false });
     if (bag || (input.pressed('bag') && ui.lockT <= 0)) this.openBag();
     // RESUME, MUSIC, OPTIONS and QUIT RUN one under another at the foot (the owner's, 23 October 2026:
     // menus that "respect left, right, up, down"), the way out last.
@@ -1735,7 +1738,7 @@ export class PauseOverlay {
 // stamped in `beat` apart (goldSteps), all within goldMin to goldMax seconds (the more, the longer),
 // landing with a thunk. The UNLOCKED chips then come in one every `row`, a page of them held
 // `page` seconds where there are more than fit (chipView). Any key, click or tap shows it all at
-// once; only then does RETURN TO CAMP take a press.
+// once; only then does RETURN TO VILLAGE take a press.
 export const TALLY = { rows: 0.6, row: 0.16, weapon: 0.08, gap: 0.3, goldMin: 1.5, goldMax: 2.5, beat: 0.35, countMin: 0.6, page: 2.4 };
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 
@@ -1912,10 +1915,15 @@ export function weaponLines(list, lines) {
   return { shown, more: lines > 1 ? list.length - shown.length : 0 };
 }
 
-// The results' row for the gold left at Nanni's stall (ResultsOverlay.tally), and the rows that
-// give way on a low screen, the last of them first (ResultsOverlay.draw): neither is ever a record.
+// The results' rows for the gold left at Nanni's stall and the gold he paid for gear
+// (ResultsOverlay.tally), and the rows that give way on a low screen, the last of them first
+// (ResultsOverlay.draw): none is ever a record.
 const SPENT_ROW = "Spent at Nanni's";
-const SPARE_ROWS = ['Damage dealt', SPENT_ROW];
+const SOLD_ROW = 'Sold to Nanni';
+const SPARE_ROWS = ['Damage dealt', SOLD_ROW, SPENT_ROW];
+// The results' note on what the night's trades did to the bank (shared/trade.js tradeOf of the
+// receipt): what the purchases took from it and what the sales paid into it.
+const tradeLine = (t) => 'Nanni: ' + [t.drawn && `-${fmtNum(t.drawn)} from the bank`, t.sold && `+${fmtNum(t.sold)} for gear`].filter(Boolean).join(' · ');
 
 class ResultsOverlay {
   constructor(gs) {
@@ -1925,7 +1933,7 @@ class ResultsOverlay {
     this.reward = null;
     this.shown = 0;
     this.lockTime = 1;
-    this.noSpace = true; // as with level-ups: Space mashed for the ultimate through a fall mustn't leave for camp
+    this.noSpace = true; // as with level-ups: Space mashed for the ultimate through a fall mustn't leave for the village
     const res = this.g.result || (this.g.finish(false), this.g.result);
     this.res = res;
     // A Daily Night: the first that day is the day's (data/daily.js), kept with the settings.
@@ -1953,11 +1961,11 @@ class ResultsOverlay {
     this.stampAt = null;
     this.chipsAt = null; // when the UNLOCKED chips began to come in (this.t), and how many were heard
     this.chipsHeard = 0;
-    this.landed = false; // the count is done (or skipped): RETURN TO CAMP takes a press
+    this.landed = false; // the count is done (or skipped): RETURN TO VILLAGE takes a press
     // The level-ups' FIRST FINDs of this run, kept now it is over (by a fall, Quit Run or a win).
     if (gs.offeredNew?.length) seenBox.add('offered', gs.offeredNew);
     this.submit();
-    // The echo-guitar piece continues throughout a win or loss's results. Returning to camp
+    // The echo-guitar piece continues throughout a win or loss's results. Returning to the village
     // selects the menu music; quitting a living run also returns to that piece.
     playMusic(res.victory || this.g.player.dead ? 'results' : 'title');
     gs.app.ui.focusId = 'camp';
@@ -1984,10 +1992,12 @@ class ResultsOverlay {
       ['Bosses slain', String(st.bosses), st.bosses > (b.bosses || 0)],
       ['Gold found', fmtNum(found), found > (b.gold || 0)],
     );
-    // What a run that shopped left at the stall (Game.stats.spent: purchases and services, less
-    // what was sold back), so found, spent and the gold counted below add up. Before Damage dealt,
-    // which stays the last row and the first to give way (draw).
+    // What a run that shopped paid at the stall (Game.stats.spent: purchases, gambles, potions and
+    // services, from tonight's gold or the bank), then what Nanni paid for gear (Game.stats.sold,
+    // into the bank). Before Damage dealt, which stays the last row and the first to give way
+    // (draw); the sales give way next, then the spending.
     if (st.spent > 0) rows.push([SPENT_ROW, fmtNum(st.spent), false]);
+    if (st.sold > 0) rows.push([SOLD_ROW, fmtNum(st.sold), false]);
     rows.push(['Damage dealt', fmtNum(st.damage), false]);
     return rows;
   }
@@ -2008,6 +2018,8 @@ class ResultsOverlay {
       gear: res.gear, realTime: res.realTime, found: res.found, copperWeapons: res.copperWeapons,
       effort: res.effort,
       spoils: res.spoils, sealedGear: res.sealedGear, selectSpoils: true, runId: this.gs.runId, runFrom: this.gs.runFrom, gearRev: this.gs.gearRev, gearStart: this.gs.gearStart,
+      // The night's gear trades and bank draws (game/loot/kit.js report), only where the kit was used.
+      ...(res.trade && { trade: res.trade }),
     };
     if (claimIndices !== undefined) this.report.claimIndices = claimIndices;
     this.gs.app.store.submitRun(this.report).then((r) => {
@@ -2145,6 +2157,8 @@ class ResultsOverlay {
       for (const k of this.reward.unlocks || []) notes.push([unlockText(k), '#fee761']);
       if (this.reward.gearConflict) notes.push(['Gear moved during the run. Current slots kept.', '#c28569']);
       if (this.reward.spoilsGold) notes.push([`Excess gear sold · +${fmtNum(this.reward.spoilsGold)} gold`, '#feae34']);
+      const t = tradeOf(this.reward);
+      if (t && (t.drawn || t.sold)) notes.push([tradeLine(t), '#feae34']);
       // The first night won reveals the second circle (the review's C5, 28 October 2026): told here,
       // its weapons marked NEW in the Codex (ui/ladder.js isNewEntry).
       const circle = this.firstNight && !this.reward.unsaved;
@@ -2241,9 +2255,8 @@ class ResultsOverlay {
       if (this.t < wFrom + j * TALLY.weapon) return;
       const def = WEAPONS[w.id], star = w === mvp && w.dmg > 0;
       ctx.drawImage(SPR[def.icon].frames[0].c, wx, wy - 3);
-      // A crafted weapon (Loot.resultOf): its mark and its craft's name, in its quality's colour.
-      const name = fitText(w.name ? QUALITY[w.q].mark + ' ' + w.name : def.name, x + pw - 74 - wx - 18 - (star ? textWidth('MVP') + 4 : 0));
-      drawText(ctx, name, wx + 18, wy + 1, { color: w.q ? QUALITY[w.q].color : def.evolved ? '#f77622' : '#c0cbdc' });
+      const name = fitText(def.name, x + pw - 74 - wx - 18 - (star ? textWidth('MVP') + 4 : 0));
+      drawText(ctx, name, wx + 18, wy + 1, { color: def.evolved ? '#f77622' : '#c0cbdc' });
       if (star) drawText(ctx, 'MVP', wx + 18 + textWidth(name) + 4, wy + 1, { color: ['#ffffff', '#fee761', '#feae34'] });
       const secs = Math.max(1, res.time - (w.since || 0));
       drawText(ctx, `${fmtNum(w.dmg)}  ${fmtNum(w.dmg / secs)}/s`, x + pw - 8, wy + 1, { align: 'right', color: '#feae34' });
@@ -2348,10 +2361,10 @@ class ResultsOverlay {
     const by = Math.min(H - 20, y + ph + 6);
     const beforeSpoils = this.landed && !this.reveal && !!this.gs.runId && app.store.pendingReveal?.id === this.gs.runId;
     // Return to this hero or spend the spoils. Before the tally lands, a press only reveals it.
-    if (button(ctx, ui, 'camp', Math.round(W / 2 - 106), by, 100, 14, 'RETURN TO CAMP', { color: this.landed ? '#fee761' : '#8b9bb4', disabled: beforeSpoils })) {
+    if (button(ctx, ui, 'camp', Math.round(W / 2 - 106), by, 100, 14, 'RETURN TO VILLAGE', { color: this.landed ? '#fee761' : '#8b9bb4', disabled: beforeSpoils })) {
       if (this.landed) {
         app.choice.hero = res.hero;
-        app.go('hero', { again: true });
+        app.go('village', { again: true, atGate: true }); // home through the gate, the run's hero
       } else this.skip();
     }
     if (button(ctx, ui, 'upgrades', Math.round(W / 2 + 6), by, 100, 14, 'UPGRADES', { disabled: !this.landed || !this.reward || unsaved || beforeSpoils })) {

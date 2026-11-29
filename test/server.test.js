@@ -328,10 +328,11 @@ test('npm run dev opens developer mode without a key', async () => {
 
 // The expanded roster with distinct gear rolls and rank affixes must fit an encrypted
 // compressed cookie and read back whole.
-test('a maximal save of all heroes, eight equipment slots and a full inventory fits the sealed cookie', async () => {
+test('a maximal save of all heroes, eight equipment slots and a full inventory fits the sealed cookie', async (t) => {
   const P = await import('../public/js/shared/profile.js');
   const I = await import('../public/js/shared/items.js');
   const { MAX_CLAIMS, packSpoils } = await import('../public/js/shared/spoils.js');
+  const { MAX_HEAT, oathGold } = await import('../public/js/data/oaths.js');
   assert.equal(P.HERO_ORDER.length, 23);
   assert.equal(P.HERO_ORDER.at(-1), 'eanasir');
   const p = P.defaultProfile();
@@ -374,6 +375,15 @@ test('a maximal save of all heroes, eight equipment slots and a full inventory f
     p.gearRev[h] = 1 + next(1e5);
   }
   p.stash = Array.from({ length: P.MAX_STASH }, (_, i) => legend(I.SLOTS[i % I.SLOTS.length]));
+  // Kessa's throw count at its most, and the receipt every save carries after its first modern run
+  // (applyRun writes one for each) with every field at its largest: the gold to 1e9, the largest
+  // gold rate (Elite Nightmare at full heat), the trade line of Nanni's stall (shared/trade.js tradeOf).
+  p.gx = 999;
+  const reward = {
+    gold: 1e9, collected: 1e9, wage: 1e9, bonus: 1e9, total: 1e9, multiplier: 2.25 * oathGold(MAX_HEAT), gearConflict: true,
+    heat: MAX_HEAT, heatBest: true, spoilsGold: 1e9, t: [1e9, 1e9, 999],
+  };
+  p.lastRun = { id: 'a0b1c2d3e4f5a0b1c2d3e4f5', from: p.runs - 1, hero: 'knight', pending: false, reward, spoils: '' };
   await withServer(async (base) => {
     const c = client(base);
     const res = await c.post('/api/dev/profile', { profile: p });
@@ -381,21 +391,26 @@ test('a maximal save of all heroes, eight equipment slots and a full inventory f
     const line = res.headers.getSetCookie().find((s) => s.startsWith('fs_profile='));
     assert.match(c.jar.fs_profile, /^e2\./);
     const pair = line.split(';')[0];
+    t.diagnostic(`cookie ${pair.length} of 4096, settled receipt`);
     assert.ok(pair.length <= 4096 - 256, `${pair.length} bytes, with room to spare under 4 096`);
     const back = await (await c.get('/api/state')).json();
     assert.deepEqual(back.profile, P.sanitizeProfile(p), 'every hero, every piece, read back');
+    assert.equal(back.profile.gx, 999);
+    assert.deepEqual(back.profile.lastRun.reward.t, [1e9, 1e9, 999], 'the receipt\'s trade line too');
 
     const entries = (n, state) => Array.from({ length: n }, (_, i) => ({ item: legend(I.SLOTS[i % I.SLOTS.length]), state }));
     const claims = packSpoils(entries(MAX_CLAIMS, 'sealed'));
     p.lastRun = {
-      id: 'a0b1c2d3e4f5a0b1c2d3e4f5', from: p.runs - 1, hero: 'knight', pending: true, reward: {},
+      id: 'a0b1c2d3e4f5a0b1c2d3e4f5', from: p.runs - 1, hero: 'knight', pending: true, reward,
       claims, claimIndices: Array.from({ length: MAX_CLAIMS }, (_, i) => 301 + i - MAX_CLAIMS), spoils: packSpoils(entries(300, 'sold')),
     };
     const overflowing = await c.post('/api/dev/profile', { profile: p });
     assert.equal(overflowing.status, 200);
+    t.diagnostic(`cookie ${overflowing.headers.getSetCookie()[0].split(';')[0].length} of 4096, pending receipt`);
     assert.ok(overflowing.headers.getSetCookie()[0].length <= 4096);
     const saved = (await (await c.get('/api/state')).json()).profile;
     assert.deepEqual(saved.gear, back.profile.gear);
+    assert.deepEqual(saved.lastRun.reward.t, [1e9, 1e9, 999]);
     assert.equal(saved.lastRun.pending, true);
     assert.equal(saved.lastRun.claims, claims, 'all unresolved items remain in the encrypted cookie');
     assert.deepEqual(saved.lastRun.claimIndices, p.lastRun.claimIndices);

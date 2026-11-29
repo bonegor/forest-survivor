@@ -102,8 +102,10 @@ export class HeroScreen {
     // Returning to camp switches from the results' echo guitar to the menu piece.
     playAfterJingle('title');
     app.ui.lock(0.2);
-    // Back from a run (the results' RETURN TO CAMP): the hero is as he was, so the focus starts on
-    // PLAY, and the trial screen's on BEGIN. The way stays the owner's: every run starts here (db3987d).
+    // Back from a run (the results' RETURN TO VILLAGE, by way of the village's Esc): the hero is as
+    // he was, so the focus starts on PLAY, and the trial screen's on BEGIN. The way stays the
+    // owner's: every run passes the hero menu (db3987d), then the village (ui/village.js), whose
+    // gate leads on to the trial screen.
     this.again = params.again && app.store.profile.heroes.includes(this.lastHero) ? this.lastHero : null;
     app.ui.focusId = this.again ? 'hero_continue' : 'h_' + this.lastHero;
   }
@@ -152,7 +154,7 @@ export class HeroScreen {
     if (button(ctx, ui, 'equipment', L.x + 50, H - 21, 48, 15, 'GEAR', { disabled: locked })) this.equipment(id);
     if (button(ctx, ui, 'journey', L.x + 104, H - 21, 64, 15, 'JOURNEY')) this.journey();
     if (button(ctx, ui, 'hero_continue', L.play.x, L.play.y, L.play.w, L.play.h, locked ? 'HERO LOCKED' : `PLAY ${h.title.toUpperCase()}`, { disabled: locked, color: '#fee761' })) {
-      app.choice.hero = id;app.go('mode', { again: this.again === id }); // BEGIN first only for the same hero
+      app.choice.hero = id;app.go('village', { again: this.again === id }); // BEGIN first only for the same hero, passed on by the village's gate
     }
     ui.end();
     if (input.pressed('back') && ui.lockT <= 0) app.go('title');
