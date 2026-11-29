@@ -11,6 +11,7 @@ import { mulberry32 } from '../public/js/engine/util.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
 import { REACT, EXPOSED, HEAVY, reactionOf, cardReaction, reactionLine } from '../public/js/data/reactions.js';
 import { exposed } from '../public/js/game/reactions.js';
+import { Pool } from '../public/js/game/effects.js';
 
 // A seeded game with no horde of its own; once it stands, every die at its middle: no crit (the
 // Knight's 5%, and a held foe's 25% more, under 0.5) and every blow at its own strength
@@ -118,9 +119,28 @@ test('the cards and the Codex tell what reacts with what', () => {
   assert.equal(reactionOf('sword', 'frost'), 'shatter', 'either way round');
   assert.equal(reactionOf('flask', 'rime'), 'scald');
   assert.equal(reactionOf('ember', 'miasma'), 'combust');
+  // Ember Heart's burn is no fire blow: it never Scalds, so nothing promises it (J3-07).
+  assert.equal(reactionOf('ember', 'frost'), null);
+  assert.equal(reactionOf('rime', 'ember'), null);
+  assert.doesNotMatch(reactionLine('ember'), /Scalds the frozen/);
+  assert.match(reactionLine('ember'), /Combust/);
+  assert.match(reactionLine('fireball'), /Scalds the frozen/);
   assert.equal(reactionOf('sword', 'axe'), null);
   assert.equal(cardReaction('frost', [{ id: 'sword', name: 'Longsword' }]).text, 'Shatter: Longsword');
   assert.equal(cardReaction('glaive', [{ id: 'sword', name: 'Longsword' }]), null);
   assert.match(reactionLine('frost'), /Shatter/);
   assert.equal(reactionLine('glaive'), '');
 });
+
+// Hellfire's blue pools are fire under frost-blue numbers: typed by their colour they never Scalded
+// (the 29 November 2026 review, L3-03).
+test("Hellfire's pool scalds a frozen foe: its blows are fire", () => gameCase((g) => {
+  const w = g.addWeapon('fireball');
+  const a = foe(g, 60);
+  a.freezeT = 3;
+  rebuild(g);
+  const pool = new Pool(g, w, a.x, a.y, 30, 3, 50, 0.5, 'hell');
+  pool.update(1 / 60);
+  assert.ok(a.hp < a.maxHp, 'the pool struck it');
+  assert.equal(a.freezeT, 0, 'and scalded it free of the ice');
+}));

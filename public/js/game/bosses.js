@@ -71,7 +71,7 @@ function blast(g, x, y, r, dmg, style, by, boss = null) {
   const p = g.player;
   // As a boss's touch grows with the night (Enemy.update): 0.6 of the night's own growth (Game.dmgScale), so a
   // warned slam late in the night never hurts less than a stray bolt (27 October 2026).
-  if (Math.hypot(p.x - x, p.y - y) < r + p.r) p.hurt(bossDamage(g, dmg), null, by, boss);
+  if (Math.hypot(p.x - x, p.y - y) < r + p.r) p.hurt(bossDamage(g, dmg), null, by, boss, 'warned');
   g.shake(0.45);
   sfx('slam');
 }
@@ -147,7 +147,7 @@ function warnBoneKingSweep(e) {
       cast(e, recovery, 'sweep');
       fan(g, e, 5, 0.22, 'bone', 115, 12, { aim });
       if (sweepHitsPlayer(points, p)) {
-        p.hurt(bossDamage(g, BONE_KING_SWEEP_DAMAGE), null, `${foeName(e)}'s sword sweep`, bossOf(e));
+        p.hurt(bossDamage(g, BONE_KING_SWEEP_DAMAGE), null, `${foeName(e)}'s sword sweep`, bossOf(e), 'warned');
       }
     },
   }));
@@ -157,18 +157,27 @@ function warnBoneKingSweep(e) {
 // boss-mechanics.js), the kit standing still while Sylvaine is dazed by a loop of the Fae Thread.
 // One function a boss kind, made once.
 const AI_OF = new Map();
+// On a Dungeon Run floor (throughWalls) a guardian standing in the rock only walks: no kit starts a
+// cast there, as the horde's casters hold fire in it (Enemy.update), for the hero's shots break on the
+// wall while the nova, slam and meteors landed through it (the 29 November 2026 review, J6-04). A
+// cast begun in the open plays out; rule 4 holds, he still walks through walls.
 export function bossAI(def, type) {
   const kit = BOSS_AI[def.kit ?? type];
-  if (!def.mech || !kit) return kit;
+  if (!kit) return kit;
   let ai = AI_OF.get(type);
   if (!ai) {
     ai = (e, dt) => {
-      if (e.data.dazedT > 0) {
+      if (def.mech && e.data.dazedT > 0) {
         e.data.dazedT -= dt;
         return [0, 0, 0];
       }
+      const g = e.g;
+      if (g.world.throughWalls && e.state !== 'cast' && g.world.solid(e.x, e.y)) {
+        const d = g.world.steer(e, g.player);
+        return [d[0], d[1], 1];
+      }
       const r = kit(e, dt);
-      runMech(e, dt);
+      if (def.mech) runMech(e, dt);
       return r;
     };
     AI_OF.set(type, ai);

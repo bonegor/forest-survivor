@@ -107,6 +107,9 @@ function keepOff(g, W, H) {
   if (p.ult || p.fury >= 100) out["the ultimate's name"] = textBox(p.hero.ultName.toUpperCase(), W - 4, g.hud.ultLabelY(W, H, belt), 'right');
   const hint = g.hud.mapHint();
   if (hint) out['the map reminder'] = [(W - textWidth(hint) - 12) / 2, Math.min(H - 39, belt.y - 15), textWidth(hint) + 12, 13];
+  // A Dungeon Run floor's seal line under the clock (Hud.drawSeal: the 29 November 2026 review, J6-01).
+  const seal = g.hud.sealLine();
+  if (seal) out['the seal line'] = textBox(seal, W / 2, 20, 'center');
   return out;
 }
 
@@ -141,6 +144,8 @@ test('dungeon warning marker placement keeps clear of the orbs', () =>
     const W = 480, H = 270;
     g.spawnBoss('butcher', p.x + 900, p.y + 40);
     g.objective = 'Break the seal: slay foes, strike it (42%)';
+    g.world.sealShown = { pct: 42, thaw: 0.2, kills: true, strike: true };
+    assert.ok(g.hud.sealLine(), 'the seal line is up');
     p.ult = { t: 1 };
     g.pickups.length = 0;
     chestsAround(g, W, H);

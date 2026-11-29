@@ -1,0 +1,184 @@
+// Telling the player, from the 29 November 2026 review: a crypt far off is told when its arrow first
+// shows (L6-01); each map hazard the first time it bites (L6-04); each pressure kind the first time it
+// acts on the screen (L5-09); a Dungeon Run floor's seal, told once and shown on a line under the clock
+// (J6-01, L2-13); the relic slots in the pause screen and a card that takes the last slot (J4-02).
+// Each new hint has its own id and its own words, none the crypt's.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import '../tools/headless.mjs';
+import { Game } from '../public/js/game/game.js';
+import { Hints, HINT_IDS, FAR_CRYPT } from '../public/js/game/hints.js';
+import { PauseOverlay, lastSlot } from '../public/js/ui/gamescreen.js';
+import { UI } from '../public/js/ui/ui.js';
+import { textCanvas } from '../public/js/engine/font.js';
+import { input } from '../public/js/engine/input.js';
+import { view } from '../public/js/engine/view.js';
+import { mulberry32 } from '../public/js/engine/util.js';
+import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
+
+Object.assign(view, { W: 480, H: 270, S: 1 });
+
+function game(fn, o = {}) {
+  const oldRandom = Math.random, oldBot = input.bot;
+  Math.random = mulberry32(5);
+  try {
+    input.bot = { x: 0, y: 0 };
+    const g = new Game({ hero: 'knight', mode: 's15', meta: metaBonuses(defaultProfile()), settings: { numbers: false, hints: {} }, hints: true, ...o });
+    g.player.devGod = true;
+    g.player.weapons.length = 0;
+    g.spawner.update = () => {};
+    g.update(1 / 60);
+    g.snapCam(); // the camera on him, for what is on the screen
+    g.warnings.length = 0;
+    g.banners.length = 0;
+    return fn(g, g.player);
+  } finally {
+    input.bot = oldBot;
+    Math.random = oldRandom;
+  }
+}
+// The hints' banners up now, by title.
+const told = (g) => g.banners.filter((b) => b.hint).map((b) => b.title);
+// A fresh look: the banners gone, the opening's line said.
+function fresh(g) {
+  g.banners.length = 0;
+  g.hints.out.clear();
+  g.hints.mark('move');
+}
+
+test('a crypt far off is told once its arrow shows, with the walk; one near is not', () => {
+  game((g, p) => {
+    g.time = 20;
+    fresh(g);
+    const d = Math.min(...g.crypts.filter((c) => !c.sealed).map((c) => Math.hypot(c.x - p.x, c.y - p.y)));
+    assert.ok(d > FAR_CRYPT, `the Sunscorch's nearest crypt is far (${Math.round(d)} px)`);
+    g.hints.update();
+    const b = g.banners.find((x) => x.title === 'A crypt, far off');
+    assert.ok(b, 'told');
+    assert.match(b.sub, /about \d+ s on foot/);
+    b.t = b.dur;
+    g.hints.update();
+    assert.equal(g.settings.hints.farCrypt, 1, 'its own id');
+    assert.ok(!g.settings.hints.crypt, "the door's own hint is still to come");
+  }, { map: 'desert' });
+  game((g) => {
+    g.time = 20;
+    fresh(g);
+    g.hints.update();
+    assert.ok(!told(g).includes('A crypt, far off'), 'the Darkwood has a crypt by the start');
+  });
+});
+
+test('each map hazard is told the first time it bites', () =>
+  game((g, p) => {
+    g.time = 20;
+    const check = (title, set, unset) => {
+      fresh(g);
+      set();
+      g.hints.update();
+      assert.ok(told(g).includes(title), title);
+      unset();
+    };
+    check('Quicksand', () => (p.wade = 0.6), () => (p.wade = 0));
+    g.hints.mark('quicksand');
+    check('Slick ice', () => (p.slide = { x: 1, y: 0 }), () => (p.slide = null));
+    g.hints.mark('ice');
+    check('A gust gathers', () => (g.hazards = { hazeR: null, list: [{ list: [{ x: p.x + 60, y: p.y, blown: false }] }] }), () => (g.hazards = null));
+    g.hints.mark('gust');
+    check('A duststorm', () => (g.hazards = { hazeR: 120, list: [] }), () => (g.hazards = null));
+    // A gust far off is not one he has met.
+    const h = new Hints(g, { hints: {} }, () => {});
+    g.hazards = { hazeR: null, list: [{ list: [{ x: p.x + 400, y: p.y, blown: false }] }] };
+    h.hazardsMet();
+    g.hazards = null;
+    assert.ok(!h.seen.includes('gust'));
+  }));
+
+test('each pressure kind is told the first time it acts on the screen', () =>
+  game((g, p) => {
+    g.time = 20;
+    fresh(g);
+    g.hints.met('bloater', p.x + 5000, p.y);
+    g.hints.update();
+    assert.ok(!told(g).includes('A Bloater'), 'not where he cannot see it');
+    g.hints.met('bloater', p.x + 20, p.y);
+    g.hints.update();
+    assert.ok(told(g).includes('A Bloater'));
+    g.hints.mark('bloater');
+    fresh(g);
+    g.hints.met('shieldbearer', p.x, p.y);
+    g.hints.update();
+    assert.ok(told(g).includes('A Shieldbearer'));
+    g.hints.mark('shieldbearer');
+    // A Shaman with the horde about it rallied; a Gem Eater that has eaten.
+    fresh(g);
+    g.hints.scanAt = 0;
+    g.enemies.length = 0;
+    g.enemies.push({ x: p.x + 20, y: p.y, def: { rally: {} }, hasteT: 0 }, { x: p.x + 30, y: p.y, def: {}, hasteT: 2 });
+    g.hints.update();
+    assert.ok(told(g).includes('A Shaman'));
+    g.hints.mark('shaman');
+    fresh(g);
+    g.enemies.length = 0;
+    g.enemies.push({ x: p.x - 20, y: p.y, def: { eats: {} }, ate: 3 });
+    g.hints.scanAt = 0;
+    g.hints.update();
+    assert.ok(told(g).includes('A Gem Eater'));
+    g.enemies.length = 0;
+  }));
+
+test('every new hint has words of its own, not the crypt door’s', () =>
+  game((g) => {
+    for (const id of HINT_IDS.slice(HINT_IDS.indexOf('farCrypt'))) {
+      g.banners.length = 0;
+      g.hints.out.clear();
+      g.hints.say(id);
+      const b = g.banners[0];
+      assert.ok(b && b.title !== 'A crypt' && b.sub, id);
+    }
+  }));
+
+test('a Dungeon Run floor tells its seal once, and the HUD shows how far it is broken', () =>
+  game((g, p) => {
+    const w = g.world;
+    assert.ok(w.sealed && w.guardian, 'the guardian sealed');
+    g.update(1 / 60);
+    assert.ok(w.sealShown && Number.isFinite(w.sealShown.pct), 'the floor keeps what the line shows');
+    assert.match(g.hud.sealLine(), /^SEAL \d+% · THAW 0% · SLAY FOES, STRIKE ITS ICE$/);
+    w.sealShown = { pct: 62, thaw: 0.4, kills: false, strike: true };
+    assert.equal(g.hud.sealLine(), 'SEAL 62% · THAW 40% · STRIKE ITS ICE');
+    const low = g.hud.topLines();
+    w.sealShown = { pct: 62, thaw: 1, kills: true, strike: false };
+    assert.equal(g.hud.sealLine(), 'SEAL 62% · THAW 100% · SLAY FOES');
+    w.sealed = false;
+    assert.equal(g.hud.sealLine(), null, 'broken: no line');
+    assert.ok(g.hud.topLines() < low, 'the lines at the top end higher without it');
+    w.sealed = true;
+    g.floorTime = 10;
+    fresh(g);
+    g.hints.update();
+    assert.ok(told(g).includes('The guardian is sealed'));
+  }, { mode: 'dungeon' }));
+
+test('the pause screen heads the relics with their slots, powers under them; a card tells the last slot', () =>
+  game((g, p) => {
+    g.maxRelics = 3;
+    p.passives.set('might', 1);
+    g.applyChoice({ type: 'bless' }, true);
+    const calls = [];
+    const ctx = new Proxy({}, { get: (t, k) => (...a) => calls.push([k, ...a]), set: () => true });
+    const pause = new PauseOverlay({ game: g, app: { ui: new UI(), settings: {} } });
+    try {
+      pause.draw(ctx, 480, 270, 0.1);
+    } finally {
+      input.endFrame();
+    }
+    for (const line of ['RELICS 1/3', 'POWERS']) assert.ok(calls.some((c) => c[0] === 'drawImage' && c[1] === textCanvas(line, '#8b9bb4')), line);
+    // A new relic into the last free slot, a new weapon into the last free weapon slot.
+    assert.equal(lastSlot(g, { type: 'passive', id: 'armor', isNew: true }), null, 'two free: not the last');
+    p.passives.set('armor', 1);
+    assert.equal(lastSlot(g, { type: 'passive', id: 'cooldown', isNew: true }), 'relic');
+    assert.equal(lastSlot(g, { type: 'passive', id: 'armor', isNew: false, level: 2 }), null, 'a rank up takes no slot');
+    g.maxWeapons = p.weapons.length + 1;
+    assert.equal(lastSlot(g, { type: 'weapon', id: 'axe', isNew: true }), 'weapon');
+  }));

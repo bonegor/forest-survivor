@@ -105,6 +105,22 @@ test('all-weapon gear boosts both Necromancer signatures temporarily while prese
   assert.equal(p.gearWeapons.length, 0, 'an evolved weapon already owns its base family');
 });
 
+// The 29 November 2026 review (J3-04, J3-05): a relic a legendary names counts as the evolution's
+// partner (it is off the cards while worn, so the Knight could never make Excalibur), and a weapon
+// card under a +1 rank grant tells the rank it brings into play.
+test("a worn relic grant is the evolution's partner, and a +1 rank card tells the rank it brings", async () => {
+  const { cardChange } = await import('../public/js/ui/gamescreen.js');
+  const gear = { boots: item('boots', 3, 'passive:might'), helm: item('helm', 4, 'weapons') };
+  const g = new Game({ hero: 'knight', mode: 's15', meta: metaBonuses(defaultProfile()), gear, headless: true });
+  const p = g.player, sword = p.weapons[0];
+  assert.ok(!p.passives.has('might') && p.hasRelic('might'), 'worn, not learned');
+  sword.level = MAX_WEAPON_LEVEL - 1;
+  p.recompute();
+  assert.match(cardChange(g, { type: 'weapon', id: 'sword', level: MAX_WEAPON_LEVEL }), /Learned rank 8/, 'the eighth learned rank changes no number');
+  sword.levelUp();
+  assert.deepEqual(g.evolvable(), [sword], 'Excalibur with the Gauntlets of Might worn');
+});
+
 test('specific grants live outside the learned slots, apply once, and remove their spawned combat effects', () => {
   const gear = { ring: item('ring', 2, 'weapon:raise'), boots: item('boots', 3, 'passive:might'),
     helm: item('helm', 4, 'passives'), armor: item('armor', 3, 'passive:might') };

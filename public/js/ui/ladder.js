@@ -27,8 +27,11 @@ export function goalText(goal) {
     case 'demo':
       return goal.complete ? 'Demo mastered! Try new builds and hunt rare crypt gear.' : 'Survive the Sunscorch with each of the three demo heroes';
     case 'survive':
-      return `Survive ${goal.minutes} minutes with ${title(goal.hero)} to unlock ${title(goal.unlocks)}`;
+      return goal.hero
+        ? `Survive ${goal.minutes} minutes with ${title(goal.hero)} to unlock ${title(goal.unlocks)}`
+        : `Survive ${goal.minutes} minutes in one run with any hero to unlock ${title(goal.unlocks)}`;
     case 'survivalHard':
+      if (!goal.hero) return goal.unlocks === 'dungeon' ? 'Win a night with any hero to open the Dungeon' : `Win a night with any hero to unlock ${title(goal.unlocks)}`;
       return goal.unlocks === 'dungeon'
         ? `Survive 15 minutes with ${title(goal.hero)} to open the Dungeon`
         : `Survive 15 minutes with ${title(goal.hero)} to unlock ${title(goal.unlocks)}`;
@@ -49,7 +52,7 @@ export function goalText(goal) {
 export function lockReason(p, mode, hero, map) {
   if (DEMO && (!demoModeAllowed(mode) || (map && !demoMapAllowed(map)))) return 'Available in the full game';
   if (mode === 'dungeon') {
-    if (!modeUnlocked(p, 'dungeon')) return 'Survive the night with the Necromancer';
+    if (!modeUnlocked(p, 'dungeon')) return 'Win a night with any hero';
     return `Beat the Dungeon with ${title(prevHero(hero))}`;
   }
   if (mode === 'ranked') return 'Beat the Dungeon with the Necromancer';

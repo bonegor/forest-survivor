@@ -49,7 +49,9 @@ export const input = {
   justDown: new Set(),
   virtual: new Set(), // actions triggered by touch buttons this frame
   mouse: { x: -1, y: -1, down: false, clicked: false, rclicked: false, moved: false, wheel: 0 },
-  stick: { active: false, id: -1, ox: 0, oy: 0, x: 0, y: 0, vx: 0, vy: 0 },
+  // lost: the steering finger let go as an overlay opened (releaseTouches), taken back as the stick
+  // when it moves again in play, while it is still down (the 29 November 2026 review, L8-01).
+  stick: { active: false, id: -1, lost: -1, ox: 0, oy: 0, x: 0, y: 0, vx: 0, vy: 0 },
   joystickEnabled: false,
   touchRegions: null, // (x, y) => action | null, set by the active screen
   device: 'kb',
@@ -61,8 +63,11 @@ export const input = {
 
   // Lets go of every finger on the screen, for a screen that changes what a touch does (the game
   // screen as an overlay opens): the stick stops, and a finger already down neither steers nor
-  // clicks when it lifts.
+  // clicks when it lifts. The steering finger is remembered (stick.lost): when the overlay goes and
+  // that finger moves or another lands, it steers again, so a thumb held through a level-up is not
+  // dead until lifted. No other finger is adopted: a thumb sliding off a button must not walk the hero.
   releaseTouches() {
+    if (this.stick.active) this.stick.lost = this.stick.id;
     this.stick.active = false;
     if (taps.size) this.mouse.down = false;
     taps.clear();
@@ -73,6 +78,9 @@ export const input = {
     if (!b) return false;
     for (const k of b.keys) if (this.held.has(k)) return true;
     for (const i of b.pad) if (this.pad.buttons[i]) return true;
+    // A second finger held down in play strikes for as long as it stays down, as a held X or
+    // Shift does (L8-05): no fresh tap for every blow.
+    if (action === 'strike' && this.joystickEnabled && taps.size > 0) return true;
     return false;
   },
 
@@ -129,6 +137,10 @@ export const input = {
     let gp = null;
     for (const p of pads) if (p && p.connected) { gp = p; break; }
     const pad = this.pad;
+    // The pad in hand went (asleep, flat, its cable out): the run pauses as for a lost focus, for
+    // the hero stood still while the horde hit (L8-12).
+    if (!gp && pad.index >= 0 && this.device === 'pad') this.away = true;
+    pad.index = gp ? gp.index : -1;
     pad.prev = pad.buttons;
     pad.nav = null;
     if (gp) {
@@ -201,12 +213,29 @@ export function initInput(canvas) {
   const away = () => {
     input.held.clear();
     input.releaseTouches();
+    input.stick.lost = -1; // a thumb on the stick as the app switched is not taken back
     input.mouse.down = false;
     input.away = true;
   };
   window.addEventListener('blur', away);
   globalThis.document?.addEventListener?.('visibilitychange', () => {
     if (globalThis.document.hidden) away();
+  });
+  // Leaving fullscreen: the browser keeps the Esc that does it, so the game never heard its pause
+  // key and the fight went on in a smaller window (L8-02). A portal's own fullscreen button (itch.io)
+  // tells the frame nothing but its size: a large shrink on a screen with no touch pauses too.
+  let full = !!globalThis.document?.fullscreenElement;
+  globalThis.document?.addEventListener?.('fullscreenchange', () => {
+    const now = !!globalThis.document.fullscreenElement;
+    if (full && !now) away();
+    full = now;
+  });
+  const area = () => (window.innerWidth || 0) * (window.innerHeight || 0);
+  let lastArea = area();
+  window.addEventListener('resize', () => {
+    const a = area();
+    if (input.device !== 'touch' && lastArea > 0 && a < lastArea * 0.6) away();
+    lastArea = a;
   });
 
   canvas.addEventListener('mousemove', (e) => {
@@ -242,6 +271,16 @@ export function initInput(canvas) {
     e.preventDefault();
     input.device = 'touch';
     input.anyKey = true;
+    // The steering finger held through an overlay steers again before a new finger can take the
+    // stick: the new one strikes instead.
+    if (input.joystickEnabled && !input.stick.active && input.stick.lost >= 0) {
+      const fresh = new Set([...e.changedTouches].map((t) => t.identifier));
+      for (const t of e.touches || []) {
+        if (t.identifier !== input.stick.lost || fresh.has(t.identifier)) continue;
+        const p = toUI(t.clientX, t.clientY);
+        Object.assign(input.stick, { active: true, id: t.identifier, lost: -1, ox: p.x, oy: p.y, x: p.x, y: p.y });
+      }
+    }
     for (const t of e.changedTouches) {
       const p = toUI(t.clientX, t.clientY);
       const action = input.touchRegions ? input.touchRegions(p.x, p.y) : null;
@@ -261,7 +300,9 @@ export function initInput(canvas) {
     e.preventDefault();
     for (const t of e.changedTouches) {
       const p = toUI(t.clientX, t.clientY);
-      if (input.stick.active && t.identifier === input.stick.id) {
+      if (input.joystickEnabled && !input.stick.active && t.identifier === input.stick.lost) {
+        Object.assign(input.stick, { active: true, id: t.identifier, lost: -1, ox: p.x, oy: p.y, x: p.x, y: p.y });
+      } else if (input.stick.active && t.identifier === input.stick.id) {
         input.stick.x = p.x;
         input.stick.y = p.y;
         // Drag the anchor along so the stick never feels "stuck".
@@ -280,6 +321,7 @@ export function initInput(canvas) {
     e.preventDefault();
     for (const t of e.changedTouches) {
       if (input.stick.active && t.identifier === input.stick.id) input.stick.active = false;
+      if (t.identifier === input.stick.lost) input.stick.lost = -1;
       const tap = taps.get(t.identifier);
       if (tap) {
         taps.delete(t.identifier);

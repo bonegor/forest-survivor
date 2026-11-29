@@ -628,6 +628,43 @@ export const store = {
     return this.profile;
   },
 
+  // Save files (Options, SAVE TO FILE and LOAD FROM FILE; L7-01 of the 29 November 2026 review):
+  // the whole save lived in this browser's storage alone, with no way to back it up or move it.
+  // Local mode only. The save as this browser keeps it (as saveLocal writes it), for a download;
+  // null where the server keeps it.
+  exportSave() {
+    if (this.mode !== 'local') return null;
+    this.reload();
+    return P.encodeState(P.packProfile(this.profile));
+  },
+
+  // A file's text as a save, read as the browser's own is at init (decodeState, then
+  // sanitizeProfile): the profile it holds, or null for anything that isn't one (a save keeps its
+  // gold and its heroes).
+  readSaveFile(text) {
+    const raw = typeof text === 'string' ? text.trim() : '';
+    const data = raw ? P.decodeState(raw) : null;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+    if (!Number.isFinite(data.gold) || !(Number.isFinite(data.heroes) || Array.isArray(data.heroes))) return null;
+    return P.sanitizeProfile(data);
+  },
+
+  // A save read from a file (readSaveFile) in place of this browser's: the NEW marks and a run
+  // waiting to be saved go with the old one, as at reset. True when the browser kept it (saveLocal).
+  async importSave(profile) {
+    if (this.mode !== 'local' || !profile) return false;
+    return withProfileLock(async () => {
+      seenBox.clear();
+      this.runOutbox = null;
+      saveBox.write(RUN_OUTBOX, null);
+      this.profile = P.sanitizeProfile(profile);
+      if (DEBUG) unlockEverything(this.profile);
+      this.unreadable = null;
+      this.saveLocal();
+      return this.kept;
+    });
+  },
+
   async reset() {
     seenBox.clear(); // a fresh start's NEW marks start afresh (the title fills them again)
     this.runOutbox = null;

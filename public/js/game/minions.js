@@ -65,7 +65,9 @@ export class Minion {
     this.dmg = o.dmg;
     this.kb = this.knight ? 1 : 0.7;
     this.life = this.maxLife = o.dur;
-    this.speed = this.look.speed * (o.speed || 1);
+    // At the game's speed above 1 (the tier's g.move), as the hero and the horde are: on Elite his
+    // skeletons walked at 60% of his pace (the 29 November 2026 review, L4-02). Normal as before.
+    this.speed = this.look.speed * (o.speed || 1) * Math.max(1, g.move || 1);
     this.r = this.look.r;
     this.burst = !!o.burst;
     this.ult = !!o.ult;
@@ -182,6 +184,9 @@ export class Minion {
     const rock = g.world.throughWalls ? g.world : null;
     for (const e of g.grid.query(cx, cy, r, near)) {
       if (e.dead || e.prop || (e.x - cx) ** 2 + (e.y - cy) ** 2 > r * r || (e.x - p.x) ** 2 + (e.y - p.y) ** 2 >= leash * leash) continue;
+      // In a crypt never a sleeper, nor a foe behind a wall: they stood pressed to it, or woke the
+      // next room (the 29 November 2026 review, J2-07). Dungeon floors keep IN_ROCK below.
+      if (g.inCrypt && (e.dormant || e.sleeping || !g.inView(e))) continue;
       const s = Math.hypot(e.x - this.x, e.y - this.y) + claims(e) * SHARE - (e === this.target ? STICK : 0) + (rock && !rock.free(e.x, e.y) ? IN_ROCK : 0);
       if (s < bs) {
         bs = s;

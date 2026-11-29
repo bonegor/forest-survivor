@@ -58,7 +58,7 @@ export const HEROES = {
     perk: 'Eagle Eye: +20% damage & attack speed, +12% crit',
     ult: 'arrowstorm',
     ultName: 'Arrow Storm',
-    ultDesc: 'Arrows rain on every foe in sight for 3 seconds.',
+    ultDesc: 'Arrows rain on the horde for 3 seconds.',
   },
   mage: {
     id: 'mage',
@@ -135,7 +135,7 @@ export const HEROES = {
     perk: 'Devotion: all healing x1.5, kills heal a little',
     ult: 'sanctum',
     ultName: 'Sanctum',
-    ultDesc: 'A dome of light for 5s: foes in it are stunned and burn; she heals.',
+    ultDesc: 'A dome of light for 5s: foes in it are stunned and burn; the hero heals.',
   },
   druid: {
     id: 'druid',

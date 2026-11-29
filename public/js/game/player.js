@@ -162,6 +162,7 @@ export class Player {
     this.recentKills = 0; // the horde's kills, each fading over FURY.window seconds (killShare)
     this.ult = null; // active ultimate state
     this.invuln = 0;
+    this.graceT = 0; // how much of invuln is only the grace after a wound (hurt)
     this.flash = 0;
     this.buffs = new Map(); // id -> { t, max }
     this.revivals = meta.revival || 0;
@@ -196,6 +197,13 @@ export class Player {
     this.recompute();
     this.revivals += this.gearB.revival;
     this.hp = this.maxHp;
+  }
+
+  // Whether he holds a relic: learned, or granted by worn gear (gearRanks), which counts as an
+  // evolution's partner too: a legendary naming it took it off the cards, and with it every evolution
+  // it pairs (the 29 November 2026 review, J3-05).
+  hasRelic(id) {
+    return this.passives.has(id) || this.gearRanks.passives.has(id);
   }
 
   passiveSum(key, passives = this.passives) {
@@ -645,6 +653,7 @@ export class Player {
     }
     this.recentKills *= Math.exp(-dt / FURY.window);
     this.invuln = Math.max(0, this.invuln - dt);
+    this.graceT = Math.max(0, (this.graceT || 0) - dt);
     this.swingT = Math.max(0, (this.swingT || 0) - dt);
     this.flash = Math.max(0, this.flash - dt);
 
@@ -677,7 +686,13 @@ export class Player {
   }
 
   get untouchable() {
-    return this.invuln > 0 || this.buff('ward') || !!this.leap || (this.ult && this.ult.type === 'shadowdance') || this.g.state !== 'play';
+    return this.invuln > 0 || this.shielded;
+  }
+
+  // What keeps every blow off him but the grace after a wound: a ward, a leap, the Shadow Dance, a
+  // run not in play.
+  get shielded() {
+    return this.buff('ward') || !!this.leap || (this.ult && this.ult.type === 'shadowdance') || this.g.state !== 'play';
   }
 
   // A blow of amount from src (a foe, by contact) or by (who struck it from afar, as the results
@@ -686,7 +701,13 @@ export class Player {
   // through a Whirlwind, so only those hits skip its damage reduction.
   hurt(amount, src, by = null, boss = null, kind = null) {
     const g = this.g;
-    if (this.dead || this.untouchable || this.devGod || g.state === 'faint') return 0;
+    // kind 'warned': a boss's blow shown before it lands (a slam's, a sweep's, a stamp's circle, his
+    // hedge or fault). It lands through the grace a bite or a stray shot opened (graceT), for a red
+    // circle that did nothing because a bat bit him first read as a broken promise (the owner's, 29
+    // November 2026, on the review's L1-01: "what is the more high quality approach"). Any other
+    // grace still holds it off: a dodge's, a revival's, a launch's, another warned blow's.
+    const graced = kind === 'warned' && this.invuln <= (this.graceT || 0);
+    if (this.dead || (graced ? this.shielded : this.untouchable) || this.devGod || g.state === 'faint') return 0;
     // Shadow Cloak: a dodged blow costs nothing, and a breath of grace stops the next roll at once.
     if (this.dodge > 0 && Math.random() < this.dodge) {
       this.invuln = 0.3;
@@ -707,6 +728,7 @@ export class Player {
     // A moment's grace before the next blow can land: 0.22 s (the owner's, 23 October 2026; 0.6 s
     // before, when a crowd round him hurt no more than one foe did).
     this.invuln = 0.22;
+    this.graceT = kind === 'warned' ? 0 : 0.22; // the grace a warned blow passes (above), only after another
     this.flash = 0.12;
     this.addFury((FURY.hurt * dmg) / this.maxHp);
     g.stats.damageTaken += dmg;
@@ -728,7 +750,10 @@ export class Player {
     g.shake(0.35);
     g.hurtFlash = 0.35;
     sfx('hurt');
-    g.particles.burst(this.x, this.y - 8, 6, 10, [PC.r, PC.R, PC.x], 60, 0.5, 1, P.GROUND | P.FADE, { grav: 200, vz: 60 });
+    // Thrown from the side the blow came from, so a bite from behind him shows its side (L1-11): the
+    // same burst and the same dice, from a shifted origin.
+    const fromX = src ? clamp((src.x - this.x) / 2, -6, 6) : 0, fromY = src ? clamp((src.y - this.y) / 2, -5, 5) : 0;
+    g.particles.burst(this.x + fromX, this.y - 8 + fromY, 6, 10, [PC.r, PC.R, PC.x], 60, 0.5, 1, P.GROUND | P.FADE, { grav: 200, vz: 60 });
     // Shove nearby enemies back so a crowd can't stun-lock you.
     g.pushback(this.x, this.y, 30, 120);
     if (src && src.vampiric) src.hp = Math.min(src.maxHp, src.hp + dmg * 3);

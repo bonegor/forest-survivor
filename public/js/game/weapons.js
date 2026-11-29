@@ -517,9 +517,15 @@ export const KINDS = {
     reach: 190,
     fire(w) {
       const g = w.g;
-      const picks = g.enemiesOnScreen();
+      // In a crypt only foes awake and in sight, so no meteor falls through a wall or wakes a room;
+      // struck by hand, every second one at the foe struck at (the 29 November 2026 review, J2-01).
+      // The dice are drawn as ever, so a night replays the same.
+      let picks = g.enemiesOnScreen();
+      if (g.inCrypt) picks = picks.filter((e) => !e.dormant && !e.sleeping && g.inView(e));
+      const aimed = w.hand && w.handTarget && !w.handTarget.dead ? w.handTarget : null;
       for (let i = 0; i < w.s.amount; i++) {
-        const t = picks.length ? pick(picks) : null;
+        let t = picks.length ? pick(picks) : null;
+        if (aimed && i % 2 === 0) t = aimed;
         const p = g.player;
         const tx = t ? t.x + rand(-8, 8) : p.x + rand(-120, 120);
         const ty = t ? t.y + rand(-8, 8) : p.y + rand(-80, 80);
@@ -688,21 +694,26 @@ export const KINDS = {
     reach: 260,
     fire(w) {
       const g = w.g, p = g.player;
+      w.fanned = false; // a ring, unless a hand strike turns it into a fan (aim)
       if (w.s.radial) w.baseAng = (w.baseAng || 0) + 0.38;
       else w.baseAng = aimAt(p, g.nearestEnemy(p.x, p.y, w.reach));
       w.burst(w.s.amount, w.s.radial ? 0.02 : 0.045);
     },
-    // A fan of blades struck by hand flies at the foe struck at; a ring flies all round anyway.
+    // Struck by hand the blades fly as a fan at the foe struck at; Shadowstrike's ring too, which flew
+    // all round and gave a kiting crypt lord a quarter of the fan's damage (the 29 November 2026
+    // review, L3-09). By itself in the night the ring is as ever.
     aim(w, t) {
       const p = w.g.player;
-      if (t && !w.s.radial) w.baseAng = aimAt(p, t);
+      if (!t) return;
+      w.baseAng = aimAt(p, t);
+      if (w.s.radial) w.fanned = true;
     },
     shoot(w, i) {
       const g = w.g, p = g.player;
-      const n = w.s.amount;
-      const ang = w.s.radial ? w.baseAng + (i / n) * TAU : w.baseAng + fan(i, 0.05);
-      if (i === 0) recordHeroAttack(w, w.s.radial ? p.aim : ang);
-      const off = w.s.radial ? 0 : (i - (n - 1) / 2) * 3;
+      const n = w.s.amount, radial = w.s.radial && !w.fanned;
+      const ang = radial ? w.baseAng + (i / n) * TAU : w.baseAng + fan(i, 0.05);
+      if (i === 0) recordHeroAttack(w, radial ? p.aim : ang);
+      const off = radial ? 0 : (i - (n - 1) / 2) * 3;
       shadowBlade(g, w, p.x - Math.sin(ang) * off, p.y - 1 + Math.cos(ang) * off, ang, w.s.dmg, 0.75);
       if (i % 2 === 0) weaponSfx(w, 'dagger', { pitch: rand(0.9, 1.2) });
     },

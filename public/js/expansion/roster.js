@@ -11,7 +11,8 @@ export const LEGACY_DESIGNS = {
   witchhunter: 'heroes7-crossbowman',
 };
 
-// Each recruit's threshold belongs to the preceding hero's run. Append recruits to preserve
+// Each recruit's threshold is one run of that long with any hero (29 November 2026; the preceding
+// hero's run until then), one recruit a run, in this order. Append recruits to preserve
 // that route. shared/profile.js keeps their permanent save slots separately.
 export const RECRUITS = [
   { id: 'footman', design: 'heroes5-footman', minutes: 5, name: 'Garran', title: 'Footman',
@@ -19,7 +20,7 @@ export const RECRUITS = [
   { id: 'marksman', design: 'heroes5-marksman', minutes: 4, name: 'Isolde', title: 'Marksman',
     color: '#c28569', stats: { maxHp: 76, projSpeed: 1.1 }, perk: 'True Aim: +10% projectile speed', ultimate: 'archer' },
   { id: 'templar', design: 'heroes5-paladin', minutes: 5, name: 'Edric', title: 'Templar',
-    color: '#fee761', stats: { maxHp: 84, healMul: 1.2 }, perk: 'Oathkeeper: healing ×1.2', ultimate: 'paladin' },
+    color: '#fee761', stats: { maxHp: 84, healMul: 1.2 }, perk: 'Oathkeeper: potions, kill-heals and Sanctum ×1.2', ultimate: 'paladin' },
   { id: 'trailblazer', design: 'heroes5-hunter', minutes: 5, name: 'Sylva', short: 'Trail', title: 'Trailblazer',
     color: '#63c74d', stats: { maxHp: 74, speed: 1.12 }, perk: 'Wayfarer: +12% movement speed', ultimate: 'archer' },
   { id: 'thornkeeper', design: 'heroes5-druid', minutes: 6, name: 'Rowan', short: 'Thorn', title: 'Thornkeeper',
@@ -27,7 +28,7 @@ export const RECRUITS = [
   { id: 'wraith', design: 'heroes5-assassin', minutes: 6, name: 'Vesper', title: 'Wraith', floating: true,
     color: '#8f5bb0', stats: { maxHp: 62, speed: 1.1, crit: 0.06 }, perk: 'Phantom Edge: +10% speed and +6% crit', ultimate: 'rogue' },
   { id: 'gravebinder', design: 'heroes5-lich', minutes: 7, name: 'Nerezza', short: 'Binder', title: 'Gravebinder',
-    color: '#7ac89d', stats: { maxHp: 76, summonDur: 1.15 }, perk: 'Gravecraft: summons last 15% longer', ultimate: 'necromancer' },
+    color: '#7ac89d', stats: { maxHp: 76, summonDur: 1.15 }, perk: 'Gravecraft: the Army of the Dead stands 15% longer', ultimate: 'necromancer' },
   { id: 'arcanist', design: 'heroes5-mage', minutes: 7, name: 'Solas', short: 'Arcane', title: 'Arcanist',
     color: '#b55088', stats: { maxHp: 80, cooldown: 0.92 }, perk: 'Quick Study: cooldowns −8%', ultimate: 'mage' },
   { id: 'praetorian', design: 'heroes6-praetorian', minutes: 8, name: 'Cassian', short: 'Praetor', title: 'Praetorian',

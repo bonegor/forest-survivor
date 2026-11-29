@@ -345,6 +345,7 @@ export class Dungeon {
     this.sealTime = [4, 4.5, 5][floor - 1] * 60; // and enough time to grow stronger
     this.sealStart = g.kills;
     this.sealThaw = 0; // and the blows struck on it while sealed (THAW, strikeSeal)
+    this.sealShown = null; // what the HUD's seal line says (update, Hud.sealLine)
     this.sealed = !crypt;
     this.exit = null;
     this.way = null; // a crypt's lit way out, once its last lord has fallen: { path: [{ x, y, d }], at, t }
@@ -1132,6 +1133,13 @@ export class Dungeon {
       // its thaw does (THAW). With both whole the seal is broken already, whatever the time.
       const ask = k < 1 ? (h < THAW.most ? 'slay foes, strike it' : 'slay foes') : 'strike it';
       g.objective = `Break the seal: ${ask} (${pct}%)`;
+      // The same, for the HUD's seal line (Hud.sealLine; the 29 November 2026 review, J6-01, L2-13):
+      // how far broken, the thaw's share of all it can give, and what is left to do.
+      const shown = (this.sealShown ??= {});
+      shown.pct = Math.min(99, pct);
+      shown.thaw = Math.min(1, h / THAW.most);
+      shown.kills = k < 1;
+      shown.strike = h < THAW.most;
       if (pct >= 100 || g.floorTime > 7 * 60) {
         this.sealed = false;
         gd.sealed = false;

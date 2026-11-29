@@ -283,6 +283,8 @@ test("the results' NEXT line is the distance to the next hero, where it is this 
   assert.equal(heroGoalBar(goal, { hero: 'archer', time: 271 }), null, 'another hero');
   assert.equal(heroGoalBar(goal, { hero: 'knight', time: 300 }), null, 'made it');
   assert.equal(heroGoalBar({ type: 'dungeon', hero: 'knight', unlocks: 'archer' }, { hero: 'knight', time: 271 }), null, 'another goal');
+  // Since 29 November 2026 a run with any hero brings the next in (nextGoal's hero: null): every hero's run has the bar.
+  assert.equal(heroGoalBar({ ...goal, hero: null, unlocks: 'mage' }, { hero: 'archer', time: 271 }).text, '04:31 of 05:00 with the Ranger · 29 s from the Sorcerer');
   // Its words in the longest form that fits the room (28 October 2026): the hero played goes first,
   // then the times; the hero the goal opens stays.
   const run = { hero: 'knight', time: 271 };

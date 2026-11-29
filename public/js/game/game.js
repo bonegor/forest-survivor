@@ -769,10 +769,10 @@ export class Game {
     const evo = WEAPONS[id]?.evo, p = this.player;
     if (!evo) return null;
     const any = [...p.passives.keys()].find((r) => PASSIVES[r].evolvesAny);
-    if (any && !evo.onlyPartner && !p.passives.has(evo.with)) return { relic: any, state: 'owned' };
+    if (any && !evo.onlyPartner && !p.hasRelic(evo.with)) return { relic: any, state: 'owned' };
     if (!this.evoKnown(id)) return { state: 'unknown' };
     const r = evo.with;
-    const state = p.passives.has(r) ? 'owned' : !this.relicOpen(r) ? 'locked' : this.banished.has('passive:' + r) ? 'banished' : p.passives.size >= this.maxRelics ? 'full' : 'open';
+    const state = p.hasRelic(r) ? 'owned' : !this.relicOpen(r) ? 'locked' : this.banished.has('passive:' + r) ? 'banished' : p.passives.size >= this.maxRelics ? 'full' : 'open';
     return { relic: r, state };
   }
 
@@ -781,6 +781,8 @@ export class Game {
   // until `again` levels after.
   relicOffered(id) {
     const r = PASSIVES[id], p = this.player;
+    // A relic of fury alone (War Drum) while the ultimate is locked does nothing at all (J3-08).
+    if (p.ultLocked && Object.keys(r.stat).every((k) => k === 'battleFury')) return false;
     if (!r.afterSignature) return true;
     const ready = p.id === 'eanasir' ? this.merchantWhipEvolved() : this.signatureEvolved() || p.weapons.some(isCursedCopper);
     return ready && (this.phoenixLostAt == null || p.level - this.phoenixLostAt >= (r.again || 0));
@@ -928,7 +930,9 @@ export class Game {
   // extras), the one that has dealt the most this run; null while none is at its top.
   overTarget() {
     let best = null;
-    for (const w of this.player.weapons) if (w.maxed && !w.fromGear && (!best || w.dmgDealt > best.dmgDealt)) best = w;
+    // Only a weapon an Overcharge strengthens (its damage or damage over time): the Hex and Doom have
+    // neither, led the damage table on their curse's payoff, and took every Overcharge (J2-11).
+    for (const w of this.player.weapons) if (w.maxed && !w.fromGear && (w.s.dmg > 0 || w.s.dot > 0) && (!best || w.dmgDealt > best.dmgDealt)) best = w;
     return best;
   }
 
@@ -1042,10 +1046,11 @@ export class Game {
   // already at the top (the Phoenix Heart with any). The next chest then evolves it (evolvable).
   completesEvolution(c) {
     const p = this.player;
+    if (p.noEvolve) return null; // under the Hollow Crown nothing evolves, so no card says it will (J3-08)
     const anyRelic = [...p.passives.keys()].some((id) => PASSIVES[id].evolvesAny);
     if (c.type === 'weapon' && !c.isNew && c.level >= MAX_WEAPON_LEVEL) {
       const w = p.weapons.find((x) => x.id === c.id);
-      if (w && !w.evolved && w.def.evo && ((anyRelic && !w.def.evo.onlyPartner) || p.passives.has(w.def.evo.with))) return w.def.evo.random ? RANDOM_EVOLUTION : w.def.evo.into;
+      if (w && !w.evolved && w.def.evo && ((anyRelic && !w.def.evo.onlyPartner) || p.hasRelic(w.def.evo.with))) return w.def.evo.random ? RANDOM_EVOLUTION : w.def.evo.into;
     }
     if (c.type === 'passive' && c.isNew) {
       for (const w of p.weapons) {
@@ -1063,7 +1068,7 @@ export class Game {
     if (p.noEvolve) return []; // the Hollow Crown (data/boons.js)
     const any = [...p.passives.keys()].some((id) => PASSIVES[id].evolvesAny);
     return p.weapons.filter((w) => !w.evolved && w.level >= MAX_WEAPON_LEVEL && w.def.evo &&
-      (w.def.evo.onlyPartner ? p.passives.has(w.def.evo.with) : any || p.passives.has(w.def.evo.with)));
+      (w.def.evo.onlyPartner ? p.hasRelic(w.def.evo.with) : any || p.hasRelic(w.def.evo.with)));
   }
 
   // What a chest holds, given at once: an evolution if one is ready, then draws from the
@@ -1174,7 +1179,8 @@ export class Game {
     let relic = null;
     for (const [id, rank] of p.passives) if (rank < PASSIVES[id].max && (!relic || rank < p.passives.get(relic))) relic = id;
     if (relic) out.push({ kind: 'buy', id: 'polish', price: price('polish', ph), target: relic });
-    out.push({ kind: 'buy', id: 'reroll', price: price('reroll', ph) });
+    // Fortune Cards only while a level-up can be rerolled: with only fillers left it has no REROLL (L3-07).
+    if (!this.fillersOnly()) out.push({ kind: 'buy', id: 'reroll', price: price('reroll', ph) });
     return out;
   }
 
@@ -1412,7 +1418,12 @@ export class Game {
       d *= rand(0.9, 1.1);
       if (e.mod && e.mod.id === 'stone') d *= 0.65;
       // A Shieldbearer's shield (game/pressure.js): a blow from the hero's side of it, the less.
-      if (e.def.shield) d *= shieldTakes(e, o, p);
+      // Its first block seen is told (hints.js: the 29 November 2026 review, L5-09).
+      if (e.def.shield) {
+        const kept = shieldTakes(e, o, p);
+        d *= kept;
+        if (kept < 1 && this.hints) this.hints.met('shieldbearer', e.x, e.y);
+      }
       // Shatter (reactions.js): Frozen Heart's shards and, since 21 November 2026, every heavy
       // blow strike a frozen foe half again as hard, and a heavy one marks it to burst if it dies so.
       if (e.freezeT > 0 && (o.shatter || (!o.noReact && isHeavy(o.w)))) {
@@ -1461,7 +1472,7 @@ export class Game {
       e.freezeT = Math.max(e.freezeT, 1.6);
       e.shatterOnDeath = o.shatter;
     }
-    if (this.numbers.enabled && !o.noNum) this.numbers.add(e.x, e.y - e.h * 0.85, d, crit ? 'crit' : o.type || 'normal', e);
+    if (this.numbers.enabled && !o.noNum) this.numbers.add(e.x, e.y - e.h * 0.85, d, crit ? 'crit' : o.numType || o.type || 'normal', e);
     // Dealt: the health it took, not the overkill.
     const took = Math.min(d, Math.max(0, e.hp + d));
     if (e.curseT > 0) e.curseRec += took; // Hex Hourglass's curse (Enemy.curse)
@@ -1499,7 +1510,7 @@ export class Game {
     }
     const p = this.player;
     this.kills++;
-    this.killEffort += killCredit(this.phase, this.diffId, this.nightmare, this.mode);
+    this.killEffort += killCredit(this.phase, this.diffId, this.nightmare, this.mode, this.time);
     if (this.ultRun && ultBlow(o)) this.ultRun.kills++;
     this.combo++;
     this.comboT = COMBO.hold;
@@ -1507,7 +1518,7 @@ export class Game {
     p.furyKill(e);
     // Kills that heal: the Paladin's Devotion (a little, KILL_HEAL), Red Frenzy's (FRENZY.heal each).
     if (p.hero.stats.killHeal) p.leech(p.hero.stats.killHeal);
-    if (p.boonLeech) p.leech(p.boonLeech); // the Blood Pact (data/boons.js)
+    if (p.boonLeech) p.leech(p.maxHp * p.boonLeech); // the Blood Pact (data/boons.js): a share of health a kill
     if (p.ult && p.ult.type === 'frenzy') p.heal(p.maxHp * FRENZY.heal, true);
     if (o.w) {
       o.w.kills++;
@@ -1561,7 +1572,10 @@ export class Game {
       explode(this, e.x, e.y, 22, 16 * (1 + this.phase * 0.05), null, 'frost', { kb: 1 });
     }
     // The pressure kinds (game/pressure.js): a Bloater's gas where it burst; what a Gem Eater ate.
-    if (e.def.burst) this.effects.push(new Gas(this, e.x, e.y));
+    if (e.def.burst) {
+      this.effects.push(new Gas(this, e.x, e.y));
+      if (this.hints) this.hints.met('bloater', e.x, e.y); // its first gas seen is told (L5-09)
+    }
     if (e.ate > 0) this.dropGem(e.x, e.y, e.ate);
   }
 
@@ -1996,7 +2010,8 @@ export class Game {
         w.fx = null;
         w.cd = Math.min(w.cd, 0.35);
       }
-      const keys = input.device === 'touch' ? 'Tap a second finger' : `Press or hold ${input.device === 'pad' ? padKey('RB') : 'X or Shift'}`;
+      // A second finger held keeps striking, as a held key does (input.js; the 29 November 2026 review, L8-05).
+      const keys = input.device === 'touch' ? 'Hold a second finger' : `Press or hold ${input.device === 'pad' ? padKey('RB') : 'X or Shift'}`;
       const copper = p.weapons.some(isCopper);
       this.banner(copper ? 'Copper follows you below' : `Your ${main ? main.def.name : 'weapon'} alone`, copper ? 'Copper discs attack automatically. Other weapons wait outside.' : `${keys} to ${STRIKE_VERB[main?.def.kind] || 'strike'}`, '#feae34', 4);
       playMusic('crypt');
@@ -2497,7 +2512,8 @@ export class Game {
     const p = this.player;
     this.ultLaunch = { type, t: 0, started: false };
     this.ultStop = ULT_LAUNCH.stop;
-    p.invuln = Math.max(p.invuln, ULT_LAUNCH.stop + 0.1);
+    // Through the whole cut-in, whose band hides his legs and the ground about them (L1-09).
+    p.invuln = Math.max(p.invuln, ULT_LAUNCH.dur);
     sfx('ult');
     prewarmUlt(this, type); // its baked art made ready under the stop (effects.js)
   }
@@ -2644,7 +2660,9 @@ export class Game {
   // one line and the record's sting, once each; never in the first minute.
   checkRecords() {
     if (this.time < RECORD_GRACE) return;
-    const now = { kills: this.kills, level: this.player.level, time: this.mode === 's15' ? this.time : 0 };
+    // The night's time no further than its end: the saved best stops at 15:00, and a clock just past
+    // it rang a false record at every dawn after the first win (L9-06).
+    const now = { kills: this.kills, level: this.player.level, time: this.mode === 's15' ? Math.min(this.time, this.duration) : 0 };
     for (const k of Object.keys(RECORDS)) {
       const rec = this.records[k] || 0;
       if (rec <= 0 || now[k] <= rec || this.recordsBroken.has(k)) continue;
@@ -3180,6 +3198,17 @@ export class Game {
         e.y = pt.y;
         e.lockT = 0;
       }
+    }
+    // Ranked's lords come one at a time, the next once the last has fallen: one left far behind (the
+    // Butcher, out-walked) stopped every later lord for the rest of the run (the 29 November 2026
+    // review, L9-01, L6-X2). He is put back on his own bearing just off the screen, with no dice, and
+    // does not charge the moment he is back.
+    const b = this.boss;
+    if (this.mode === 'ranked' && b && !b.dead && w.tooFar(b, this.cam)) {
+      const p = this.player, a = Math.atan2(b.y - p.y, b.x - p.x), R = Math.hypot(this.cam.W, this.cam.H) / 2 + 30;
+      b.x = p.x + Math.cos(a) * R;
+      b.y = p.y + Math.sin(a) * R;
+      b.cdT = Math.max(b.cdT || 0, 1.5);
     }
     // The forest never ends: what the hero walked away from fades, or the list would only grow.
     // Gems, chests and gear stay (gems are folded together once there are many: dropGem).

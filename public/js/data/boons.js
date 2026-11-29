@@ -6,12 +6,12 @@
 // flag (Player.hurt, Game.hitEnemy, the pickups, Game.evolvable, the shrines, Game.killEnemy).
 export const BOONS = {
   glassheart: { name: 'Glass Heart', icon: 'i_glassheart', desc: 'Damage {+40%}, max health {-30%}.' },
-  hollowcrown: { name: 'Hollow Crown', icon: 'i_hollowcrown', desc: 'Every weapon fires {+1} projectile, but none can evolve.' },
+  hollowcrown: { name: 'Hollow Crown', icon: 'i_hollowcrown', desc: 'Weapons fire {+1} projectile, but none can evolve. Not Consecration, Miasma, Gale Horn, Grave Hollow or Banshee Bell.' },
   wolfsoath: { name: "Wolf's Oath", icon: 'i_wolfsoath', desc: 'Move speed {+25%}, but armor counts {half}.' },
   bloodpact: { name: 'Blood Pact', icon: 'i_bloodpact', desc: 'Every kill heals {0.2%}, but potions and elixirs heal {nothing}.' },
   moonedge: { name: 'Moonlit Edge', icon: 'i_moonedge', desc: 'Crits strike {x3}, but come {half} as often.' },
   misersring: { name: "Miser's Ring", icon: 'i_misersring', desc: 'Gold fills the fury orb ({1%} a coin), but fury orbs give {nothing}.' },
-  truthlantern: { name: 'Lantern of Truth', icon: 'i_truthlantern', desc: 'Shrines bless {twice} as long, but potions heal {half}.' },
+  truthlantern: { name: 'Lantern of Truth', icon: 'i_truthlantern', desc: 'Shrines bless {twice} as long, but potions and elixirs heal {half}.' },
   embercrown: { name: 'Ember Crown', icon: 'i_embercrown', desc: 'Hits {+20%} to set foes burning, but you take {10%} more damage.' },
   frostbound: { name: 'Frost-Bound Sigil', icon: 'i_frostbound', desc: 'Hits {10%} to freeze a foe, but you move {10%} slower.' },
 };

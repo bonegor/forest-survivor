@@ -243,14 +243,16 @@ export class Forest {
   // crypts, two minutes' walk apart, come into play from farther (topo.cryptRange).
   syncShrines() {
     const g = this.g, p = g.player, have = new Set(), T = this.topo;
+    // A topology with its shrines closer together brings fewer into play (topo.shrineRange).
+    const sNear = T?.shrineRange?.near ?? SHRINE_NEAR, sFar = T?.shrineRange?.far ?? SHRINE_FAR;
     for (let i = g.shrines.length - 1; i >= 0; i--) {
       const s = g.shrines[i];
       if (!s.key) continue;
       if (s.used) this.usedShrines.add(s.key);
-      if (Math.hypot(s.x - p.x, s.y - p.y) > SHRINE_FAR) g.shrines.splice(i, 1);
+      if (Math.hypot(s.x - p.x, s.y - p.y) > sFar) g.shrines.splice(i, 1);
       else have.add(s.key);
     }
-    for (const s of T ? T.shrinesNear(p.x, p.y, SHRINE_NEAR) : shrinesNear(p.x, p.y, SHRINE_NEAR)) {
+    for (const s of T ? T.shrinesNear(p.x, p.y, sNear) : shrinesNear(p.x, p.y, SHRINE_NEAR)) {
       if (have.has(s.key)) continue;
       g.shrines.push({ x: s.x, y: s.y, type: s.type, used: this.usedShrines.has(s.key), t: hash2(Math.round(s.x), Math.round(s.y), 7) * 6, spr: SPR.shrine, shrine: true, key: s.key });
     }

@@ -265,6 +265,9 @@ export function stepper(ctx, ui, id, x, y, w, label, value, o = {}) {
   if (input.pressed('left')) return -1;
   if (input.pressed('right')) return 1;
   if (hit) {
+    // Enter, Space or a pad's A steps up; only a click or a tap goes by its side of the row (L8-08
+    // of the 29 November 2026 review: confirm on a volume row followed the mouse's last place).
+    if (input.pressed('confirm') || input.pressed('select')) return 1;
     const m = input.mouse;
     return m.x < x + w / 2 ? -1 : 1;
   }

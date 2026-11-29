@@ -11,7 +11,7 @@ export const OATHS = [
   { id: 'horde', name: 'Oath of the Horde', heat: 1, desc: 'A quarter more monsters.' },
   { id: 'hunted', name: 'Oath of the Hunted', heat: 1, desc: 'Champions come twice as often.' },
   { id: 'restless', name: 'Oath of the Restless', heat: 1, desc: 'The dead that rise from the ground rise once more, for nothing.' },
-  { id: 'kings', name: 'Oath of Kings', heat: 2, desc: 'Bosses fight their fiercest from the first blow.' },
+  { id: 'kings', name: 'Oath of Kings', heat: 2, desc: 'Bosses fight in their second phase from the first blow.' },
   { id: 'famine', name: 'Oath of Famine', heat: 1, desc: 'No potions or elixirs in what you break.' },
   { id: 'silence', name: 'Oath of Silence', heat: 2, desc: 'No ultimate and no fury.' },
   { id: 'dark', name: 'Oath of the Dark', heat: 1, desc: 'The light 30% dimmer, outside the crypts.' },

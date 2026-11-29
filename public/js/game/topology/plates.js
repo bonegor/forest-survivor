@@ -143,6 +143,10 @@ export class Plates {
     this.blocked = SURFACE.GAP;
     this.patchKind = 0;
     this.cryptRange = { near: 2400, far: 2800 };
+    // Shrines lie on a 1,150 px grid here, 3.4 times as thick as the Darkwood's: within the usual
+    // 2,400 px some eighteen edge arrows ringed the screen (the 29 November 2026 review, L6-06).
+    // 1,400 px keeps about four in play, the Darkwood's number.
+    this.shrineRange = { near: 1400, far: 1800 };
     const { H, rngOf, s } = dice(mapSeed);
     this.H = H;
     this.rngOf = rngOf;

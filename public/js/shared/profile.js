@@ -190,7 +190,12 @@ export function goldCap(run, armory = TOP_GREED) {
   const rate = MAX_GOLD_PER_SEC * (1 + phaseAt(run.mode, run.time) / 10) * armory * RUN_GREED * RUN_LUCK * mapMore(run.map);
   return Math.floor(100 + run.realTime * rate + run.found * RARITIES[LEGENDARY].price);
 }
-const MIN_WIN_TIME = { s15: 15 * 60 - 5, dungeon: 4 * 60 };
+// A Dungeon win takes three floors and their guardians; 4:00 refused fast real clears as losses
+// while the results said VICTORY (the 29 November 2026 review, L9-03), so 1:30.
+const MIN_WIN_TIME = { s15: 15 * 60 - 5, dungeon: 90 };
+// What a won Dungeon Run was credited on the clock in saves from before version 4 (fromBefore),
+// kept at the old 4:00 so those saves keep their lock credit.
+const OLD_DUNGEON_WIN_TIME = 4 * 60;
 // An evolution reported from a run shorter than this isn't believed (sanitizeRun): it takes eight
 // levels and a relic. Game.lockReached waits for it likewise (runLocks after).
 const EVO_AFTER = 120;
@@ -440,11 +445,10 @@ function earnedBits(p) {
 }
 
 // Whether a hero's records show a run with him of PROGRESS.ultTime: his longest run that long (bt),
-// a Ranked best that long, a win with him (no win is that short), or a recruit earned by playing him.
+// a Ranked best that long, or a win with him (no win is that short). (A recruit after him no longer
+// tells it: since 29 November 2026 any hero's run brings one in. Saves keep the bits it gave: uu.)
 function ultEarned(p, h) {
-  if ((p.bt[h] || 0) >= PROGRESS.ultTime || (p.ranked[h] || 0) >= PROGRESS.ultTime || (p.feats[h] || 0) !== 0) return true;
-  const i = RECRUIT_ORDER.indexOf(h), next = i >= 0 ? RECRUIT_ORDER[i + 1] : null;
-  return !!next && !BASE_HEROES.includes(next) && p.heroes.includes(next) && heroUnlockTime(next) >= PROGRESS.ultTime;
+  return (p.bt[h] || 0) >= PROGRESS.ultTime || (p.ranked[h] || 0) >= PROGRESS.ultTime || (p.feats[h] || 0) !== 0;
 }
 
 // A save from before progression (version 3 and older) keeps all it had: every milestone its
@@ -456,7 +460,7 @@ function ultEarned(p, h) {
 // Refund All takes them back as gold like the rest (refundUpgrades).
 function fromBefore(p) {
   const wins = sum(p.wins.s15) + sum(p.wins.dungeon);
-  p.best.time = Math.max(p.best.time, p.best.s15, ...Object.values(p.ranked), sum(p.wins.dungeon) ? MIN_WIN_TIME.dungeon : 0, sum(p.wins.s15) ? MIN_WIN_TIME.s15 : 0);
+  p.best.time = Math.max(p.best.time, p.best.s15, ...Object.values(p.ranked), sum(p.wins.dungeon) ? OLD_DUNGEON_WIN_TIME : 0, sum(p.wins.s15) ? MIN_WIN_TIME.s15 : 0);
   if (wins) LOCKS.forEach((l, i) => {
     if (l.need === 'gold' || l.need === 'bosses' || l.need === 'evolve') p.ul = withBit(p.ul, i);
   });
@@ -525,7 +529,9 @@ export function progressList(profile) {
   LOCKS.forEach((l, i) => {
     if (l.retired) return;
     const reached = lockOpen(p, i), open = lockUsable(p, i), forSale = reached && !open;
-    const e = { type: l.type, id: l.id, open, need: forSale ? 'For sale in the Armory' : needText(l), progress: reached ? 1 : Math.min(1, measure(p, l, m) / l.at) };
+    // A goal the demo can't reach (a Dungeon win: Grave Hollow) says where it is reached (L7-05).
+    const need = forSale ? 'For sale in the Armory' : DEMO && l.need === 'dungeon' ? 'Available in the full game' : needText(l);
+    const e = { type: l.type, id: l.id, open, need, progress: reached ? 1 : Math.min(1, measure(p, l, m) / l.at) };
     if (forSale) e.forSale = true;
     if (l.deep) e.deep = true; // of the second circle: once revealed, the Codex marks it NEW (ui/ladder.js isNewEntry)
     if (hiddenLock(l, m)) Object.assign(e, { hidden: true, need: 'Win a night to learn more' });
@@ -652,7 +658,9 @@ const prevHero = (id) => HERO_ORDER[HERO_ORDER.indexOf(id) - 1] || null;
 export function modeUnlocked(p, mode) {
   if (!demoModeAllowed(mode)) return false;
   if (mode === 's15') return true;
-  if (mode === 'dungeon') return hasFeat(p, 'necromancer', FEAT.survivalHard);
+  // A night won with any hero opens the Dungeon (the owner's, 29 November 2026, on the review's L7-10;
+  // until then only the Necromancer's did). Its ladder of five and Ranked's gate stay.
+  if (mode === 'dungeon') return HERO_ORDER.some((h) => hasFeat(p, h, FEAT.survivalHard));
   if (mode === 'ranked') return hasFeat(p, 'necromancer', FEAT.dungeon);
   return false;
 }
@@ -680,10 +688,11 @@ export const wonElite = (p) => (p.wins.s15[DIFFICULTIES.indexOf('hard')] || 0) >
 export function nextGoal(p) {
   if (DEMO) return { type: 'demo', complete: DEMO_HEROES.every(h => hasFeat(p, h, FEAT.survivalHard)) };
   const next = nextHeroUnlock(p);
-  const survive = next && { type: 'survive', hero: prevHero(next), unlocks: next, minutes: heroUnlockTime(next) / 60 };
+  // hero: null, for a run with any hero brings the next in (applyRun).
+  const survive = next && { type: 'survive', hero: null, unlocks: next, minutes: heroUnlockTime(next) / 60 };
   // The ladder's five come first; the extras after them wait until the Dungeon and Ranked are open.
   if (next && LADDER.includes(next)) return survive;
-  if (!modeUnlocked(p, 'dungeon')) return { type: 'survivalHard', hero: 'necromancer', unlocks: 'dungeon' };
+  if (!modeUnlocked(p, 'dungeon')) return { type: 'survivalHard', hero: null, unlocks: 'dungeon' };
   // Each clear of the ladder's five brings the next in; the Necromancer's opens Ranked.
   for (let i = 0; i < LADDER.length; i++) {
     const h = LADDER[i];
@@ -894,7 +903,7 @@ export function runReward(run) {
 // population ratio and the run's time, as live milestone banners are (Game.lockReached).
 export function countedKills(kills, time, diff, nightmare, map, effort, mode = 's15') {
   const most = kills * PROGRESS.effort[diff] * (nightmare ? PROGRESS.nightmareEffort : 1);
-  const credit = Number.isFinite(effort) ? Math.max(0, effort) : kills * killCredit(phaseAt(mode, time), diff, nightmare, mode);
+  const credit = Number.isFinite(effort) ? Math.max(0, effort) : kills * killCredit(phaseAt(mode, time), diff, nightmare, mode, time);
   return Math.min(Math.round(Math.min(credit, most)), 50 + time * 240 * mapMore(map));
 }
 const effortFor = (run) => run.effort;
@@ -1132,8 +1141,10 @@ export function applyRun(profile, rawRun) {
   const sealedSpoils = sealed && partitionRunSpoils(rawRun.spoils, run.found, rawRun.claimIndices, rawRun.selectSpoils === true);
   if (sealed && !sealedSpoils) return { ok: false, profile: p, error: 'Choose which collected items to keep first' };
   const { gearConflict, soldOnConflict } = sealed ? {} : settleRunGear(p, run, rawRun);
-  // Five minutes on the clock bring in the next hero.
-  const next = unlocksNext(p, run.hero);
+  // Five minutes on the clock (each recruit's own bar) bring in the next hero, a run with any hero
+  // (the owner's, 29 November 2026, on the review's L4-01 / L7-03: "hero times unlock the next one";
+  // until then only a run with the hero just before him counted). One recruit a run.
+  const next = nextHeroUnlock(p);
   if (next && run.time >= heroUnlockTime(next)) p.heroes.push(next);
   if (run.copperVictory && demoHeroAllowed('eanasir') && !p.heroes.includes('eanasir')) p.heroes.push('eanasir');
   const reward = runReward(run);

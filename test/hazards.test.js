@@ -240,6 +240,9 @@ test("the Sunscorch's duststorm: clear sight 120 px round him while it is thick,
     const H = g.hazards;
     g.weather.now.murk = 1;
     assert.equal(H.hazeR, 120, 'at its height');
+    g.settings.weather = false;
+    assert.equal(H.hazeR, 120, 'and with Options > WEATHER off: a display option keeps the hazard (L6-X4)');
+    delete g.settings.weather;
     g.weather.now.murk = 0.3;
     assert.equal(H.hazeR, null, 'thin');
     g.weather.now.murk = 0;

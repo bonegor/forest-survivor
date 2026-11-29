@@ -252,7 +252,7 @@ test('each ordinary hero recruits the next at the listed time, leaving Ea-nāṣ
     return r;
   };
   assert.deepEqual(run('knight', P.HERO_UNLOCK_TIME - 1).reward.unlocks, [], '4:59 is not enough');
-  assert.deepEqual(P.nextGoal(p), { type: 'survive', hero: 'knight', unlocks: 'archer', minutes: 5 });
+  assert.deepEqual(P.nextGoal(p), { type: 'survive', hero: null, unlocks: 'archer', minutes: 5 }, 'a run with any hero');
   assert.equal(run('archer', 600).ok, false, 'a locked hero cannot play');
   for (const [i, h] of TIMED_HEROES.slice(0, -1).entries()) {
     const next = TIMED_HEROES[i + 1];
@@ -273,6 +273,23 @@ test('each ordinary hero recruits the next at the listed time, leaving Ea-nāṣ
   assert.equal(run('eanasir', 900).ok, false, 'time alone never recruits the merchant');
 });
 
+// The owner's, 29 November 2026 (the review's L4-01 / L7-03): "hero times unlock the next one", a run
+// with any hero, one recruit a run, in the same order.
+test("a run with any hero recruits the next in the line, one a run, and the Knight's alone can bring them all", () => {
+  let p = P.defaultProfile();
+  const run = (hero, time) => {
+    const r = P.applyRun(p, { mode: 's15', hero, time, gold: 0, kills: 10, level: 5 });
+    if (r.ok) p = r.profile;
+    return r;
+  };
+  assert.deepEqual(run('knight', 300).reward.unlocks, ['hero:archer']);
+  assert.deepEqual(run('knight', 900).reward.unlocks, ['hero:mage'], 'the Knight again: the Sorcerer, not two at once');
+  assert.deepEqual(run('archer', 300).reward.unlocks, ['hero:rogue'], 'or the Ranger');
+  for (let i = 0; i < 40 && P.nextHeroUnlock(p); i++) run('knight', 900);
+  assert.equal(P.nextHeroUnlock(p), null, 'every recruit with the Knight alone');
+  assert.ok(!p.heroes.includes('eanasir'), 'but never the merchant');
+});
+
 test('a save from before keeps its heroes, and a night won brings in the next hero', () => {
   const ring = { slot: 'ring', rarity: 3, stats: { crit: 4, luck: 10, greed: 15 }, power: null, seed: 9 };
   // Version 2: the Knight bought the Ranger; the Ranger won a night but the Sorcerer was never bought.
@@ -287,10 +304,10 @@ test('a save from before keeps its heroes, and a night won brings in the next he
 
 test('the extras wait their turn in the next goal: the ladder, the Dungeon and Ranked come first', () => {
   const p = P.sanitizeProfile({ heroes: [...P.LADDER] });
-  assert.deepEqual(P.nextGoal(p), { type: 'survivalHard', hero: 'necromancer', unlocks: 'dungeon' }, 'the Paladin is not the next goal');
+  assert.deepEqual(P.nextGoal(p), { type: 'survivalHard', hero: null, unlocks: 'dungeon' }, 'the Paladin is not the next goal');
   for (const h of P.LADDER) p.feats[h] = P.FEAT.survivalHard | P.FEAT.dungeon;
   // (A night won with the Necromancer has brought the Paladin in already.)
-  assert.deepEqual(P.nextGoal(P.sanitizeProfile(p)), { type: 'survive', hero: 'paladin', unlocks: 'druid', minutes: 5 }, 'then the extras, one by one');
+  assert.deepEqual(P.nextGoal(P.sanitizeProfile(p)), { type: 'survive', hero: null, unlocks: 'druid', minutes: 5 }, 'then the extras, one by one');
 });
 
 test('the full ladder: nights survived, then the Dungeon hero by hero, then Ranked', () => {
@@ -300,17 +317,18 @@ test('the full ladder: nights survived, then the Dungeon hero by hero, then Rank
     if (r.ok) p = r.profile;
     return r;
   };
-  assert.deepEqual(P.nextGoal(p), { type: 'survive', hero: 'knight', unlocks: 'archer', minutes: 5 });
+  assert.deepEqual(P.nextGoal(p), { type: 'survive', hero: null, unlocks: 'archer', minutes: 5 });
   assert.equal(P.canPlay(p, 'dungeon', 'knight'), false);
   assert.equal(P.canPlay(p, 'ranked', 'knight'), false);
   assert.equal(run({ mode: 'dungeon', diff: 'easy', hero: 'knight' }).ok, false, 'locked modes are refused');
 
   // Survival ladder: a night won is more than five minutes, so it brings in the next hero too; the
-  // Necromancer's opens the Dungeon as well. The four after him are extras: nothing waits on them.
+  // first night won, with any hero, opens the Dungeon as well (29 November 2026; the Necromancer's
+  // alone before). The heroes after the five are extras: nothing waits on them.
   for (const [i, h] of TIMED_HEROES.entries()) {
     const next = TIMED_HEROES[i + 1];
     const r = run({ mode: 's15', hero: h });
-    const want = [...(next ? ['hero:' + next] : []), ...(h === 'necromancer' ? ['mode:dungeon'] : [])];
+    const want = [...(next ? ['hero:' + next] : []), ...(i === 0 ? ['mode:dungeon'] : [])];
     assert.deepEqual(r.reward.unlocks, want, h);
   }
   assert.deepEqual(P.LADDER, ['knight', 'archer', 'mage', 'rogue', 'necromancer']);

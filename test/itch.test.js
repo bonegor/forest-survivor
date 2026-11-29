@@ -273,3 +273,43 @@ test('two tabs share one save: each change starts from what the other left; no a
     delete globalThis.localStorage;
   }
 });
+
+// L7-01 of the 29 November 2026 review: a save that lives in the browser alone goes to a file and
+// back (Options, SAVE FILE), read as the browser's own is; an import clears the run waiting to be
+// saved and the NEW marks, as an erase does. Never where the server keeps the save.
+test('a local save goes to a file and back; loading one clears the waiting run and the NEW marks', async () => {
+  jar.clear();
+  const ls = (globalThis.localStorage = fakeStorage());
+  const { store, seenBox } = await import('../public/js/engine/storage.js');
+  const P = await import('../public/js/shared/profile.js');
+  try {
+    store.mode = 'local';
+    store.kept = true;
+    store.profile = P.sanitizeProfile({ ...P.defaultProfile(), gold: 4321, runs: 7 });
+    store.saveLocal();
+    const text = store.exportSave();
+    const read = store.readSaveFile(`${text}\n`);
+    assert.equal(read.gold, 4321);
+    assert.equal(read.runs, 7);
+    for (const bad of ['', 'not a save!', P.encodeState({ gold: 'lots', heroes: 1 }), P.encodeState([1, 2]), P.encodeState({ runId: 'x' })]) {
+      assert.equal(store.readSaveFile(bad), null, `not a save: ${bad}`);
+    }
+    store.profile = P.defaultProfile();
+    store.saveLocal();
+    ls.m.set('fs_spoils', 'waiting');
+    store.runOutbox = { runId: 'waiting' };
+    seenBox.write({ codex: new Set(['w:axe']), offered: new Set() });
+    assert.equal(await store.importSave(read), true, 'kept');
+    assert.equal(store.profile.gold, 4321);
+    assert.equal(P.sanitizeProfile(P.decodeState(ls.m.get('fs_lprofile'))).gold, 4321, 'the browser holds it');
+    assert.equal(ls.m.has('fs_spoils'), false, 'the run outbox cleared');
+    assert.equal(store.runOutbox, null);
+    assert.equal(seenBox.read(), null, 'the seen list cleared');
+    store.mode = 'server';
+    assert.equal(store.exportSave(), null, 'no file where the server keeps the save');
+    assert.equal(await store.importSave(read), false);
+  } finally {
+    store.mode = 'local';
+    delete globalThis.localStorage;
+  }
+});

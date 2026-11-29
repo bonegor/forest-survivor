@@ -229,8 +229,12 @@ export class Spawner {
   }
 
   // Used by the live spawner and the pressure calculator, including floors that start late.
+  // Before Nightmare's part of the rate: owed at its x3 (and x6 once doubled), a Nightmare night opened
+  // with 552 rats in a second and a half (the 29 November 2026 review, L2-10). The tripled stream
+  // takes over at once.
   initialOwed(phase) {
-    return this.rate(phase) * (this.g.diff.headStart ?? (phase < 1 ? HORDE_RATE.head : HORDE_RATE.headLate));
+    const g = this.g, nightmare = g.nightmare ? NIGHTMARE.more * nightmareLateFactor(g) : 1;
+    return this.rate(phase) * (g.diff.headStart ?? (phase < 1 ? HORDE_RATE.head : HORDE_RATE.headLate)) / nightmare;
   }
 
   update(dt) {
@@ -265,7 +269,10 @@ export class Spawner {
       const full = g.enemies.length - g.propCount >= HORDE_CAP.most - R.room;
       if (full && this.shown() >= R.thin) this.owed = Math.min(this.owed, 0);
       const st = this.owed >= 1 ? { ...this.stats(phase), steady: true, room: full, xpMul: (g.diff.xp ?? 1) * g.map.foe.xp } : null;
-      for (let i = 0; i < R.perFrame && this.owed >= 1; i++) {
+      // perFrame a 60th of a second, so the frame rate doesn't set the stream (L2-12): 6 at 60 Hz as
+      // ever, 14 at 144 Hz, 12 at the game's slowest step (1/30 s).
+      const most = Math.max(1, Math.round(R.perFrame * Math.min(dt, 1 / 30) * 60));
+      for (let i = 0; i < most && this.owed >= 1; i++) {
         const type = this.pickType(phase);
         const pt = g.world.spawnPoint(g);
         if (!pt) break;

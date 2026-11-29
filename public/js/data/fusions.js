@@ -19,13 +19,15 @@ const fusion = (name, icon, of, desc) => ({
   base: { dmg: 0, cd: 1, area: 1 },
 });
 
+// Each told as it plays (J2-06 of the 29 November 2026 review): Maelstrom's gale carries no mark and
+// its pit slows only on its cave-in; Hallowed Aegis's blades turn inside Sanctuary's slowing ground.
 export const FUSION_WEAPONS = {
-  steamvent: fusion('Steamvent', 'i_steamvent', ['frozenheart', 'hellfire'], 'Frozen Heart and Hellfire as one: the frost burns, the fire freezes, and the frozen scald.'),
+  steamvent: fusion('Steamvent', 'i_steamvent', ['frozenheart', 'hellfire'], 'Frozen Heart and Hellfire as one: the frost burns, the fire freezes one time in five, and the frozen scald.'),
   stormglaive: fusion('Stormglaive', 'i_stormglaive', ['thunderstorm', 'lodestar'], 'Thunderstorm and Lodestar as one: the circling glaive stuns what it cuts.'),
   briarroad: fusion('Briar Road', 'i_briarroad', ['razorfield', 'briarheart'], 'Razor Field and Briarheart as one: the spikes root, the thorns cut deep.'),
-  maelstrom: fusion('Maelstrom', 'i_maelstrom', ['tempest', 'abyss'], 'Tempest and Abyss as one: the pit slows what it drags, the gale hurls it in.'),
+  maelstrom: fusion('Maelstrom', 'i_maelstrom', ['tempest', 'abyss'], 'Tempest and Abyss as one: the gale still blows foes away, and the pit slows what it held as it caves in.'),
   stampede: fusion('Stampede', 'i_stampede', ['knell', 'kraken'], 'Death Knell and Kraken Chains as one: the chains frighten, the fleeing bleed.'),
-  hallowedaegis: fusion('Hallowed Aegis', 'i_hallowedaegis', ['aegis', 'sanctuary'], 'Aegis and Sanctuary as one: the blades slow the wicked they cut.'),
+  hallowedaegis: fusion('Hallowed Aegis', 'i_hallowedaegis', ['aegis', 'sanctuary'], 'Aegis and Sanctuary as one: the blades turn within the holy ground, slowing what they cut a little more.'),
 };
 export const FUSION_IDS = Object.keys(FUSION_WEAPONS);
 

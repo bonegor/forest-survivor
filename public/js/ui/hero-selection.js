@@ -23,6 +23,8 @@ import { DEMO_HEROES, DEMO_DETAILS } from '../shared/demo.js';
 const SHOWN_HEROES = DEMO ? DEMO_HEROES : HERO_ORDER;
 
 const ROW_H = 34, ROW_STEP = 36, ROSTER_HEADER = 19;
+// The save's longest run on the clock with any hero (profile bt), what the next recruit's bar measures.
+const longestAny = (p) => Math.max(0, ...Object.values(p.bt || {}));
 
 export function heroSelectionLayout(W, H, count = SHOWN_HEROES.length) {
   const width = Math.min(620, W - (W < 400 ? 12 : 24)), x = Math.round((W - width) / 2);
@@ -277,8 +279,8 @@ export class HeroScreen {
     drawText(ctx, fit(label, room), tx, y + (showSub ? 6 : 12), { color: selected ? '#fee761' : '#ead4aa' });
     if (showSub) drawText(ctx, sub, tx, y + 18, { color: locked ? '#e4a672' : '#8b9bb4' });
     if (locked && !h.unlock) {
-      const previous = HERO_ORDER[HERO_ORDER.indexOf(id) - 1];
-      const progress = clamp((this.app.store.profile.bt?.[previous] || 0) / heroUnlockTime(id), 0, 1);
+      // The longest run with any hero, for any hero's run brings the next in (29 November 2026).
+      const progress = clamp(longestAny(this.app.store.profile) / heroUnlockTime(id), 0, 1);
       ctx.fillStyle = '#3d3540';ctx.fillRect(tx, y + 29, room, 2);
       ctx.fillStyle = '#feae34';ctx.fillRect(tx, y + 29, Math.round(room * progress), 2);
     }
@@ -308,12 +310,12 @@ export class HeroScreen {
     const targeting = wrapText(`Field targeting · ${FIELD_TARGETING[h.id]}`, inner);
     const weaponDesc = wrapText(h.startDesc || WEAPONS[h.weapon].desc, inner);
     const ownedUltimate = openFor(profile, h.id).ult;
-    const next = nextHeroUnlock(profile), prev = HERO_ORDER[HERO_ORDER.indexOf(h.id) - 1];
+    const next = nextHeroUnlock(profile);
     // Each hero's longest run on the clock, any mode (profile bt, the review's C4, 28 October 2026):
-    // the next hero's note tells the one before him's, a hero of the save his own under the note.
+    // the next hero's note tells the save's longest run with any hero (any hero's run recruits him), a hero of the save his own under the note.
     const longest = (hid) => profile.bt?.[hid] || 0;
-    const prevRun = locked && h.id === next && longest(prev) ? ` Longest run with the ${HEROES[prev].title}: ${fmtTime(longest(prev))}.` : '';
-    const note = locked ? h.unlock || `Survive ${heroUnlockTime(h.id) / 60} minutes with the ${HEROES[prev].title} to recruit this hero.${prevRun}` : !ownedUltimate ? `Survive ${fmtTime(PROGRESS.ultTime)} with this hero to use ${h.ultName} next run.` : goalText(nextGoal(profile));
+    const prevRun = locked && h.id === next && longestAny(profile) ? ` Your longest run: ${fmtTime(longestAny(profile))}.` : '';
+    const note = locked ? h.unlock || `Survive ${heroUnlockTime(h.id) / 60} minutes in one run, with any hero, to recruit this hero.${prevRun}` : !ownedUltimate ? `Survive ${fmtTime(PROGRESS.ultTime)} with this hero to use ${h.ultName} next run.` : goalText(nextGoal(profile));
     const notes = wrapText(note, inner);
     const runs = !locked && longest(h.id) ? wrapText(`Longest run with this hero: ${fmtTime(longest(h.id))}`, inner) : [];
     const statsY = locked ? notes.length * 9 + 20 : 0;
@@ -385,7 +387,7 @@ export class HeroScreen {
     const unlocked = transferUnlocked(profile);
     lines.splice(1, 0, unlocked
       ? 'Quartermaster earned. Transfer equipped gear to a recruit with a free slot for ten times its sale value.'
-      : `Transfer locked. ${TRANSFER_ACHIEVEMENT}.`);
+      : `Transfer locked. ${DEMO ? 'Available in the full game' : TRANSFER_ACHIEVEMENT}.`); // no Dungeon in the demo (L7-05)
     lines.splice(1, 0, `${profile.gold} gold · Next identification: ${identificationCost(profile)} gold`, IDENTIFICATION_RULE, `Inventory: ${profile.stash.length}/${MAX_STASH}. Replaced equipment is stored here.`);
     const actions = [
       { id: 'inventory', label: 'INVENTORY / STASH' },
@@ -543,7 +545,7 @@ export class HeroScreen {
       `${p.heroes.length} of ${HERO_ORDER.length} heroes recruited. Survive the time listed on each recruit's card.`,
       // The Survival maps in the order they open (data/maps.js; 28 October 2026).
       `Win a night in Survival to open the next land: ${MAP_LADDER.map((m) => m.name.replace(/^The /, 'the ')).join(', ').replace(/, (?=[^,]*$)/, ', then ')}.`,
-      'Survive the night with the Necromancer to open the Dungeon for the Knight.',
+      'Win a night with any hero to open the Dungeon for the Knight.',
       'Clear the Dungeon with Knight, Ranger, Sorcerer, Shadow, then Necromancer to open Ranked. The other heroes may enter once the Dungeon opens.',
       'Ranked: endless runs, personal bests and rank titles.',
       'Weapons and relics unlock through milestones in the Codex. Permanent upgrades are bought in the Armory.',

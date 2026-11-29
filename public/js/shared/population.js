@@ -34,9 +34,16 @@ export function steadyRate(phase, diff, mode = 's15') {
 export const KILL_CREDIT = Object.fromEntries(Object.entries(POPULATION).map(([id, d]) =>
   [id, POPULATION.medium.spawn / (d.spawn * d.steadyMore)]));
 
-export function killCredit(phase, diff, nightmare = false, mode = 's15') {
+// Nightmare's stream doubles again this far into the run (data/difficulty.js NIGHTMARE.doubleAt, the
+// spawner's nightmareLateFactor): x3 before it, x6 after. A kill's credit divides by the same, or a
+// Nightmare night counted about twice its kills toward the ladder (the 29 November 2026 review, L2-X1).
+export const NIGHTMARE_DOUBLE_AT = 60;
+export const nightmareMore = (time) => NIGHTMARE_MORE * (time >= NIGHTMARE_DOUBLE_AT ? 2 : 1);
+
+// time: the run's clock in seconds, for Nightmare's doubling; left out, the doubled stream is assumed.
+export function killCredit(phase, diff, nightmare = false, mode = 's15', time = Infinity) {
   const weight = diff === 'easy'
     ? steadyRate(phase, POPULATION.medium, mode) / steadyRate(phase, POPULATION.easy, mode)
     : KILL_CREDIT[diff];
-  return weight / (nightmare ? NIGHTMARE_MORE : 1);
+  return weight / (nightmare ? nightmareMore(time) : 1);
 }

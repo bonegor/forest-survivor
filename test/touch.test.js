@@ -190,6 +190,41 @@ test('fingers down as a screen opens let go: no steering on, and their lift is n
   });
 });
 
+test('a steering thumb held through a level-up steers again once play is back, and no other finger is taken (L8-01)', () => {
+  run((gs, g, p) => {
+    touch('touchstart', 1, 240, 150);
+    touch('touchmove', 1, 250, 150);
+    openLevelUp(gs, p);
+    assert.ok(!input.stick.active, 'the stick let go under the screen');
+    // Another finger takes a card; the thumb stays down.
+    const [x, y] = centre(gs, 'c0');
+    touch('touchstart', 2, x, y);
+    touch('touchend', 2, x, y);
+    frame(gs);
+    assert.ok(gs.overlay === null && g.state === 'play');
+    touch('touchmove', 9, 300, 150); // a finger the game never saw down is not adopted
+    assert.ok(!input.stick.active);
+    touch('touchmove', 1, 230, 150);
+    assert.ok(input.stick.active && input.stick.id === 1, 'the held thumb is the stick again');
+    touch('touchmove', 1, 200, 150);
+    assert.ok(input.axis().x < -0.9, 'and steers');
+    touch('touchend', 1, 200, 150);
+    assert.equal(input.stick.lost, -1);
+  });
+});
+
+test('a second finger held in play strikes for as long as it stays down (L8-05)', () => {
+  run(() => {
+    touch('touchstart', 1, 200, 150);
+    touch('touchstart', 2, 100, 100);
+    input.endFrame();
+    assert.ok(!input.pressed('strike') && input.down('strike'), 'held, it keeps striking');
+    touch('touchend', 2, 100, 100);
+    assert.ok(!input.down('strike'), 'lifted, it stops');
+    touch('touchend', 1, 200, 150);
+  });
+});
+
 test('a run left behind (focus lost, tab hidden) pauses under the PAUSED panel', () => {
   run((gs, g) => {
     input.away = true;

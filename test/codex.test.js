@@ -6,14 +6,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
-import { CodexScreen, codexLayout, codexTab, CODEX_TILE, menuEntries } from '../public/js/ui/screens.js';
+import { CodexScreen, codexLayout, codexTab, codexDetail, CODEX_TILE, menuEntries } from '../public/js/ui/screens.js';
+import { evolutionName, evolutionSummary, relicEvolutions } from '../public/js/ui/menu-copy.js';
+import { PROGRESS } from '../public/js/shared/progress.js';
+import { PASSIVES } from '../public/js/data/passives.js';
 import { chipRows, chipPages, chipView, TALLY } from '../public/js/ui/gamescreen.js';
 import { codexEntries, codexRecord, nearestLocks } from '../public/js/ui/ladder.js';
 import { UI } from '../public/js/ui/ui.js';
 import { buildSprites, SPR } from '../public/js/engine/sprites.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
-import { MAX_WEAPONS, MAX_RELICS } from '../public/js/data/weapons.js';
+import { MAX_WEAPONS, MAX_RELICS, WEAPONS } from '../public/js/data/weapons.js';
 import { defaultProfile, metaBonuses, openFor, openEverything, HERO_ORDER } from '../public/js/shared/profile.js';
 
 if (!SPR.i_might) buildSprites();
@@ -30,7 +33,7 @@ const everything = () => {
 test('the Codex: every tab\'s tiles on the screen at every size, scrolling where they run over', () => {
   const prof = everything();
   for (const [W, H] of SIZES) {
-    for (const type of ['weapon', 'relic', 'ult']) {
+    for (const type of ['weapon', 'relic', 'ult', 'evo']) {
       const n = codexTab(prof, type).length, L = codexLayout(W, H, n);
       assert.ok(L.x0 >= 4 && L.x0 + L.cols * L.cw + (L.cols - 1) * CODEX_TILE.gap <= W - 4, `${W}x${H} ${type}: within the sides`);
       assert.ok(L.y0 + L.ch <= H - CODEX_TILE.foot, `${W}x${H} ${type}: above the foot`);
@@ -54,7 +57,7 @@ test("the Codex's tabs hold every category; a tile of another tab in focus shows
       assert.equal(s.tab, 'weapon');
       assert.equal(codexTab(prof, 'weapon').at(-1).id, 'exclusions', 'the exclusion slots after the weapons');
       assert.ok(app.ui.items.some(i => i.id === 'cx_feature_exclusions'));
-      assert.ok(['ct_weapon', 'ct_relic', 'ct_ult'].every(id => app.ui.items.some(i => i.id === id)), 'the three tabs');
+      assert.ok(['ct_weapon', 'ct_relic', 'ct_ult', 'ct_evo'].every(id => app.ui.items.some(i => i.id === id)), 'the four tabs');
       assert.ok(!app.ui.items.some(i => i.id.startsWith('cx_relic_')), 'one tab at a time');
       assert.ok(app.ui.items.some(i => i.id === 'back'));
       for (const it of app.ui.items) {
@@ -188,4 +191,40 @@ test('the Codex scrolls: the wheel a row, the keys bring the focused tile into v
   assert.equal(s.scroll, 0, 'dragged back to the top');
   assert.equal(input.mouse.clicked, false, 'the drag is no click');
   input.mouse.x = input.mouse.y = -1;
+});
+
+// J4-03 of the 29 November 2026 review: the EVOLUTIONS tab, one tile for each evolution the save
+// keeps, '???' until a run has made it and its relic never named before (the owner's, 27 October
+// 2026); its recipe once made, and the relic's panel tells what it is known to evolve.
+test("the Codex's EVOLUTIONS: every evolution, unnamed and its relic untold until a run has made it", () => {
+  const fresh = defaultProfile(), evos = codexTab(fresh, 'evo');
+  const text = (l) => (typeof l === 'string' ? l : l.text);
+  const relics = Object.values(PASSIVES).map((r) => r.name).filter(Boolean);
+  assert.equal(evos.length, PROGRESS.evolutions.length, 'one tile for each evolution the save keeps');
+  assert.equal(new Set(evos.map((e) => e.id)).size, evos.length);
+  for (const e of evos) {
+    const words = [evolutionName(e), evolutionSummary(e), ...codexDetail(e, fresh).map(text)].join(' ');
+    assert.equal(e.open, false);
+    assert.equal(evolutionName(e), '???');
+    for (const r of relics) assert.ok(!words.includes(r), `${e.id}: ${r} named before it is made`);
+    if (e.hideFrom) assert.ok(!words.includes(WEAPONS[e.from].name), `${e.id}: a hidden weapon's name told`);
+  }
+  assert.ok(evos.some((e) => e.hideFrom), "a second-circle weapon's evolutions keep it unnamed");
+  const known = { ...defaultProfile(), ek: 2 ** PROGRESS.evolutions.indexOf('whirlwind') };
+  const axe = codexTab(known, 'evo').find((e) => e.id === 'whirlwind');
+  assert.equal(axe.open, true);
+  assert.equal(evolutionName(axe), 'Whirlwind');
+  assert.equal(evolutionSummary(axe), "Throwing Axe + Giant's Belt");
+  assert.ok(codexDetail(axe, known).map(text).some((t) => t.includes("Throwing Axe rank 8 + Giant's Belt + chest → Whirlwind")));
+  assert.equal(codexTab(known, 'evo').filter((e) => e.open).length, 1, 'only the one made is told');
+  assert.match(relicEvolutions('area', known), /Throwing Axe → Whirlwind/);
+  assert.equal(relicEvolutions('area', fresh), '', 'nothing told of a relic before it has evolved anything');
+  // The tab: a tile of it in focus shows it, its count beside its name.
+  const app = { ui: new UI(), scene: { draw() {} }, store: { profile: known }, go() {} };
+  const s = new CodexScreen();
+  s.enter(app);
+  app.ui.focusId = 'cx_evo_whirlwind';
+  for (let i = 0; i < 3; i++) s.draw(ctx, 480, 270, 1 / 60);
+  assert.equal(s.tab, 'evo');
+  assert.ok(app.ui.items.some((i) => i.id === 'cx_evo_whirlwind'));
 });

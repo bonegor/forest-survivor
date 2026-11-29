@@ -71,7 +71,7 @@ const CAST = {
         if (!still(e, id)) return;
         g.effects.push(new Explosion(g, x, y, m.R, 'frost'));
         g.effects.push(new Ring(g, x, y, 4, m.R * 1.1, 0.4, '#c8f4ec'));
-        if (Math.hypot(p.x - x, p.y - y) < m.R + p.r) p.hurt(bossDamage(g, m.dmg), null, by, boss);
+        if (Math.hypot(p.x - x, p.y - y) < m.R + p.r) p.hurt(bossDamage(g, m.dmg), null, by, boss, 'warned');
         addPatch(g, 'ice', x, y, m.R, m.last);
         g.shake(0.4);
         sfx('slam');
@@ -186,10 +186,9 @@ class Hedge {
     this.hitT -= dt;
     const l = onLine(p.x, p.y, this.x, this.y, this.a, m.len);
     if (l.on && l.off < m.w / 2 + p.r) {
-      if (this.hitT <= 0) {
-        this.hitT = m.rest;
-        p.hurt(bossDamage(g, m.dmg), null, this.by, this.boss);
-      }
+      // Its clock rests only on a blow that landed: one refused (a dodge, a ward) is tried again
+      // the next frame, not lost for the whole rest (L1-X1).
+      if (this.hitT <= 0 && p.hurt(bossDamage(g, m.dmg), null, this.by, this.boss, 'warned') > 0) this.hitT = m.rest;
       if (g.world.court?.thread?.n) g.world.court.snap(true);
     }
     return this.t < m.last;
@@ -226,10 +225,8 @@ class Fault {
     this.t += dt;
     this.hitT -= dt;
     const l = onLine(p.x, p.y, this.x, this.y, this.a, m.len);
-    if (l.on && l.off < m.w / 2 && this.hitT <= 0) {
-      this.hitT = m.tick;
-      p.hurt(bossDamage(g, m.dmg), null, this.by, this.boss);
-    }
+    // As the hedge's: the clock rests only on a blow that landed (L1-X1).
+    if (l.on && l.off < m.w / 2 && this.hitT <= 0 && p.hurt(bossDamage(g, m.dmg), null, this.by, this.boss, 'warned') > 0) this.hitT = m.tick;
     // Its glow along it.
     for (let i = 0; i <= 4; i++) {
       const u = (i / 4) * m.len;

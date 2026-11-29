@@ -18,7 +18,7 @@ import { HEROES } from '../data/heroes.js';
 import { MODES, NIGHTMARE } from '../data/difficulty.js';
 import { MAPS } from '../data/maps.js';
 import { BIOMES } from '../game/biomes.js';
-import { metaBonuses, openFor, rankTitle, unlocksNext, nextGoal, UPGRADES, upgradeCost, upgradeOpen, PROGRESS, needText, runLocks } from '../shared/profile.js';
+import { metaBonuses, openFor, rankTitle, nextHeroUnlock, nextGoal, UPGRADES, upgradeCost, upgradeOpen, PROGRESS, needText, runLocks } from '../shared/profile.js';
 import { rankGrantName, itemIdentified, canEquipItem } from '../shared/items.js';
 import { unlockText, goalText, nearestLocks, codexName, codexRecord, codexIcon } from './ladder.js';
 import { panel, button, dim, drawText, drawRich, wrapText, textWidth, textCanvas, logo } from './ui.js';
@@ -72,7 +72,7 @@ export class GameScreen {
       open: openFor(app.store.profile, hero), // the weapons, relics and ultimate opened so far
       gear: this.gearStart, // this hero's own
       sealedGear: true,
-      unlocks: unlocksNext(app.store.profile, hero),
+      unlocks: nextHeroUnlock(app.store.profile), // a run with any hero brings the next in (applyRun)
       settings: app.settings,
       hints: true,
       saveSettings: () => saveSettings(app.settings),
@@ -106,6 +106,7 @@ export class GameScreen {
     input.joystickEnabled = false;
     input.touchRegions = null;
     input.stick.active = false;
+    input.stick.lost = -1;
     this.app.ui.noSpace = false;
   }
 
@@ -152,6 +153,10 @@ export class GameScreen {
         if (g.inCrypt && g.showMap) g.inCrypt.mapHintSeen = true;
       }
       if (input.pressed('fps')) app.settings.fps = !app.settings.fps;
+      // A fall can be cut short once it has played a second: Enter, a pad's A or a click go to the
+      // results (the 29 November 2026 review, J4-08). Never Space, the ultimate's key. Unpressed it
+      // plays in full, as ever.
+      if (g.state === 'dying' && g.deathT >= 1 && (input.pressed('select') || input.mouse.clicked)) g.finish(false);
       if (!app.devHold) g.update(dt); // the developer panel can freeze the action
       // Nothing opens during a big beat. Afterwards, level-ups come before chests.
       // Equipment remains sealed until Results.
@@ -309,16 +314,28 @@ const RELIC_LINE = {
 // The owner's (27 October 2026): one before → after line on an upgrade card, as this hero has
 // it ("Damage 46 → 48 (+4%)", "Health a second 0.3 → 0.9"); null for a NEW weapon, a filler, or a
 // relic with nothing to measure (the Phoenix Heart, Rimeheart).
+// The ranks a weapon card takes its weapon from and to as it fights: a worn grant of +1 rank (gear)
+// fights each one rank above its learned level, up to 8, so the card's words and numbers are those of
+// the rank it brings into play, not of the learned level (the 29 November 2026 review, J3-04).
+function cardRanks(g, c) {
+  const weapon = g.player.weapons?.find(w => w.id === c.id);
+  return { from: weapon?.effectiveRank(c.level - 1) ?? c.level - 1, to: weapon?.effectiveRank(c.level) ?? c.level };
+}
+
 export function cardChange(g, c) {
   const p = g.player;
   if (c.type === 'weapon') {
-    const def = WEAPONS[c.id], lv = !c.isNew && def.levels?.[c.level - 2];
+    const def = WEAPONS[c.id];
+    if (c.isNew) return null;
+    const { from, to } = cardRanks(g, c);
+    // Learned rank 8 under a grant changes no number: what it brings is the evolution.
+    if (to === from) return c.level >= MAX_WEAPON_LEVEL ? `Learned rank ${MAX_WEAPON_LEVEL}: evolves with its relic` : null;
+    const lv = def.levels?.[to - 2];
     const row = lv && WEAPON_LINE.find(([k]) => k in lv);
     if (!row) return null;
     const [k, label, as, fmt] = row;
-    const weapon = p.weapons?.find(w => w.id === c.id);
-    const a = as(heroStats(def, weapon?.effectiveRank(c.level - 1) ?? c.level - 1, p)[k], p);
-    const b = as(heroStats(def, weapon?.effectiveRank(c.level) ?? c.level, p)[k], p);
+    const a = as(heroStats(def, from, p)[k], p);
+    const b = as(heroStats(def, to, p)[k], p);
     return `${label} ${fmt(a)} → {${fmt(b)}}${k === 'dmg' && a > 0 ? ` (+${Math.round((b / a - 1) * 100)}%)` : ''}`;
   }
   if (c.type === 'passive') {
@@ -360,20 +377,33 @@ export function cardReactionLine(g, c) {
 // brings) and colour; what it evolves with (evoHint); its change in numbers (cardChange); its
 // synergy with the hero's perk (cardSynergy) or a reaction with what he holds (cardReactionLine);
 // and how many levels it has, for its pips (max: 0 for a filler).
-function choiceInfo(g, c) {
+// Whether a card would take the build's last free slot: 'weapon' or 'relic' for a new weapon or relic
+// that fills the last of Game.maxWeapons or Game.maxRelics, else null. The 29 November 2026 review
+// (J4-02): a new save's three relic slots went on whatever was new, its first evolution's partner
+// left no room, and nothing in a run warned of it.
+export function lastSlot(g, c) {
+  if (!c.isNew) return null;
   const p = g.player;
+  if (c.type === 'weapon') return p.weapons.length === g.maxWeapons - 1 ? 'weapon' : null;
+  if (c.type === 'passive') return p.passives.size === g.maxRelics - 1 ? 'relic' : null;
+  return null;
+}
+
+function choiceInfo(g, c) {
+  const p = g.player, last = lastSlot(g, c);
   if (c.type === 'weapon') {
     const def = WEAPONS[c.id];
-    const desc = c.isNew ? def.desc : def.levels[c.level - 2]?.text || def.desc;
+    const { from, to } = cardRanks(g, c);
+    const desc = c.isNew ? def.desc : to === from ? `Your gear already fights it at rank ${c.level}. Learning this rank lets it evolve.` : def.levels[to - 2]?.text || def.desc;
     const hint = def.evo ? evoHint(g, c.id) : null;
-    return { name: def.name, icon: def.icon, desc, isNew: !!c.isNew, tag: c.isNew ? 'NEW WEAPON' : `LV ${c.level}`, color: c.isNew ? '#0099db' : '#c0cbdc', hint, change: cardChange(g, c), synergy: cardReactionLine(g, c), max: MAX_WEAPON_LEVEL };
+    return { name: def.name, icon: def.icon, desc, isNew: !!c.isNew, tag: last ? 'LAST WEAPON SLOT' : c.isNew ? 'NEW WEAPON' : `LV ${c.level}`, short: last ? 'LAST SLOT' : null, last: !!last, color: c.isNew ? '#0099db' : '#c0cbdc', hint, change: cardChange(g, c), synergy: cardReactionLine(g, c), max: MAX_WEAPON_LEVEL };
   }
   if (c.type === 'passive') {
     const def = PASSIVES[c.id];
     let hint = null;
     // The weapon it evolves, only once that evolution is known (Game.evoKnown).
     for (const w of p.weapons) if (!w.evolved && w.def.evo && w.def.evo.with === c.id && g.evoKnown(w.id)) hint = { name: w.def.name, icon: w.def.icon, owned: true, word: 'evolves', line2: 'Evolves it', color: '#feae34' };
-    return { name: def.name, icon: def.icon, desc: def.desc, isNew: !!c.isNew, tag: c.isNew ? 'NEW RELIC' : `LV ${c.level}`, color: c.isNew ? '#63c74d' : '#9ee562', hint, change: cardChange(g, c), synergy: cardSynergy(g, c) || cardReactionLine(g, c), max: def.max };
+    return { name: def.name, icon: def.icon, desc: def.desc, isNew: !!c.isNew, tag: last ? 'LAST RELIC SLOT' : c.isNew ? 'NEW RELIC' : `LV ${c.level}`, short: last ? 'LAST SLOT' : null, last: !!last, color: c.isNew ? '#63c74d' : '#9ee562', hint, change: cardChange(g, c), synergy: cardSynergy(g, c) || cardReactionLine(g, c), max: def.max };
   }
   const { name, icon } = FILLERS[c.type], B = BLESSING;
   // An Overcharge (G9): its weapon's icon and what it will have in all, rank by rank.
@@ -846,8 +876,10 @@ export class LevelUpOverlay {
       const blink = Math.floor(this.t * 4) % 2;
       // FIRST FIND in green over NEW's gold (firstFind); its short form where the card is narrow. Its
       // white blink held steady green with FLASHES: SOFT (28 October 2026), as the combo's word is.
-      const first = this.first?.[i], full = first ? 'FIRST FIND' : info.tag, short = first ? 'FIRST!' : info.isNew ? 'NEW!' : info.tag;
-      const tagColor = first ? (blink && this.g.settings.softFlash !== true ? '#ffffff' : '#9ee562') : info.isNew ? (blink ? '#fee761' : '#feae34') : '#8b9bb4';
+      // A card that takes the last free slot says so in orange in NEW's place (lastSlot, J4-02), its
+      // short form LAST SLOT; a FIRST FIND keeps its own word.
+      const first = this.first?.[i], full = first ? 'FIRST FIND' : info.tag, short = first ? 'FIRST!' : info.short || (info.isNew ? 'NEW!' : info.tag);
+      const tagColor = first ? (blink && this.g.settings.softFlash !== true ? '#ffffff' : '#9ee562') : info.last ? (blink ? '#f77622' : '#feae34') : info.isNew ? (blink ? '#fee761' : '#feae34') : '#8b9bb4';
       if (vertical) {
         // The icon at the left over its pips; name and tag on top, the text under them. A short
         // card (a low screen's) has the icon at its own size, centred with its pips in the card,
@@ -1531,6 +1563,10 @@ function fitText(s, w) {
 
 // ------------------------------------------------------------------ pause --
 
+// The pause column's rows that are words, not powers: the POWERS heading under the relics, and the
+// relics' empty line when only powers follow (PauseOverlay.draw).
+const POWERS_ROW = { text: 'POWERS', color: '#8b9bb4' }, NONE_ROW = { text: 'None yet', color: '#5a6988' };
+
 export class PauseOverlay {
   constructor(gs) {
     this.gs = gs;
@@ -1584,11 +1620,19 @@ export class PauseOverlay {
     // It stands clear of the HUD's WEAPONS and POWERS plates at the foot, the powers it lists cut
     // to the room above them (DETAILS has them all); where the weapons alone don't fit there (a
     // full build on a low screen), it covers the plates whole, the same build, rather than half.
+    // The right column heads its relics with the slots they fill, "RELICS 2/3", and lists the
+    // blessings, boons and buffs under POWERS below them (the 29 November 2026 review, J4-02: nothing
+    // in a run showed the slots). A relic gear gives (loadoutItems, after the chosen) takes none.
+    const gearRelics = [...p.gearRanks.passives].filter((id) => !p.passives.has(id)).length;
+    const relicRows = powers.slice(0, p.passives.size + gearRelics), otherRows = powers.slice(relicRows.length);
+    const rightRows = otherRows.length ? [...(relicRows.length ? relicRows : [NONE_ROW]), POWERS_ROW, ...otherRows] : relicRows;
     const belt = g.hud.loadout(W, H), above = belt.y - 6 - 14;
     const rowsIn = (room) => Math.floor((room - 122 - (auto ? 18 : 0)) / 15);
     const clear = Math.max(1, p.weapons.length) <= rowsIn(above);
     const visiblePowers = Math.max(1, Math.min(6, rowsIn(clear ? above : H - 22)));
-    const listed = Math.max(1, p.weapons.length, Math.min(visiblePowers, powers.length));
+    const shownRows = rightRows.slice(0, visiblePowers);
+    if (shownRows[shownRows.length - 1] === POWERS_ROW) shownRows.pop(); // a heading with nothing under it
+    const listed = Math.max(1, p.weapons.length, shownRows.length);
     const pw = Math.min(W - 16, 320), ph = Math.min(H - 20, 26 + 12 + listed * 15 + 8 + 76 + (auto ? 18 : 0));
     const centred = Math.round(H / 2 - ph / 2) + 4;
     const x = Math.round(W / 2 - pw / 2), y = Math.max(14, clear ? Math.min(centred, belt.y - 6 - ph) : belt.y + belt.h - ph);
@@ -1607,7 +1651,14 @@ export class PauseOverlay {
       drawText(ctx, title, cx, top, { color: '#8b9bb4' });
       let ry = top + 12;
       if (!rows.length) drawText(ctx, 'None yet', cx, ry + 1, { color: '#5a6988' });
-      for (const [icon, name, tag, color, mark] of rows) {
+      for (const row of rows) {
+        // A heading part way down (POWERS_ROW), or a heading's empty line (NONE_ROW).
+        if (!Array.isArray(row)) {
+          drawText(ctx, row.text, cx, ry + 1, { color: row.color });
+          ry += 15;
+          continue;
+        }
+        const [icon, name, tag, color, mark] = row;
         const mx = right - textWidth(tag) - 20;
         ctx.drawImage(SPR[icon].frames[0].c, cx, ry - 3);
         drawText(ctx, fitText(name, (mark ? mx - 4 : right - textWidth(tag) - 4) - (cx + 18)), cx + 18, ry + 1, { color });
@@ -1624,7 +1675,9 @@ export class PauseOverlay {
       return ry;
     };
     const wy = column(x + 10, mid - 8, 'WEAPONS', p.weapons.map((w) => [w.def.icon, w.def.name, w.evolved ? 'MAX' : `LV ${w.level}/${MAX_WEAPON_LEVEL}`, w.evolved ? '#f77622' : '#c0cbdc', w.evolved ? null : g.evoState(w.id)]));
-    const ry = column(mid + 8, x + pw - 10, 'POWERS', powers.slice(0, visiblePowers));
+    // Its heading clear of DETAILS: on the narrowest screens the count alone.
+    const slots = `${p.passives.size}/${g.maxRelics}`, relicsTitle = mid + 8 + textWidth(`RELICS ${slots}`) <= x + pw - 65 || !powers.length ? `RELICS ${slots}` : slots;
+    const ry = column(mid + 8, x + pw - 10, relicsTitle, shownRows);
     ctx.fillStyle = '#3a4466';
     ctx.fillRect(mid, top, 1, Math.max(wy, ry) - top - 4);
     ui.begin(dt);
@@ -1726,7 +1779,7 @@ export function armoryLine(p, next = cheapestArmoryRank(p)) {
 // the hero the goal opens stays.
 //   { k: this run's share of the goal, need: its seconds, text }
 export function heroGoalBar(goal, res, w = Infinity) {
-  if (goal?.type !== 'survive' || goal.hero !== res.hero) return null;
+  if (goal?.type !== 'survive' || (goal.hero && goal.hero !== res.hero)) return null; // hero null: any hero's run
   const need = goal.minutes * 60, left = need - res.time;
   if (left <= 0) return null;
   const gap = `${left < 60 ? `${left} s` : fmtTime(left)} from the ${HEROES[goal.unlocks].title}`, times = `${fmtTime(res.time)} of ${fmtTime(need)}`;

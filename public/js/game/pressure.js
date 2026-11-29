@@ -33,10 +33,9 @@ export class Gas {
     this.t += dt;
     this.hitT -= dt;
     const r = GAS.r * Math.min(1, this.t / GAS.grow);
-    if (this.hitT <= 0 && Math.hypot(p.x - this.x, (p.y - this.y) / 0.8) < r + p.r) {
-      this.hitT = GAS.tick;
-      p.hurt(GAS.dmg * g.dmgScale, null, "a Bloater's gas");
-    }
+    // Its clock rests only on a breath that landed: one refused by his grace or a dodge is tried
+    // again the next frame, not lost for the whole tick (the 29 November 2026 review, L1-X1).
+    if (this.hitT <= 0 && Math.hypot(p.x - this.x, (p.y - this.y) / 0.8) < r + p.r && p.hurt(GAS.dmg * g.dmgScale, null, "a Bloater's gas") > 0) this.hitT = GAS.tick;
     if (Math.random() < 6 * dt) g.particles.emit(this.x + rand(-r, r), this.y + rand(-r, r) * 0.8, 2, 0, -6, 0, 1, 1, PC.l, P.GLOW | P.FADE, 0);
     return this.t < GAS.dur;
   }
@@ -66,13 +65,18 @@ export function shieldTakes(e, o, p) {
 // A Shaman: it walks at the hero as any walker, and every rally.every s rallies the horde about it.
 export function shamanAI(e, dt) {
   const g = e.g, R = e.def.rally;
-  e.data.rallyT = (e.data.rallyT ?? rand(0.5, R.every)) - dt;
+  e.data.rallyT ??= rand(0.5, R.every); // its first roll where it always was, for the seeded dice
+  // Frozen or stunned it neither rallies nor counts down: a rally burst out of an ice block (the 29
+  // November 2026 review, L5-12), as a frozen caster's spell no longer does (B6).
+  if (e.freezeT > 0 || e.stunT > 0) return [0, 0, 0];
+  e.data.rallyT -= dt;
   if (e.data.rallyT <= 0) {
     e.data.rallyT = R.every;
     const near = g.grid.foes(e.x, e.y, R.r);
     for (let i = 0; i < near.length; i++) {
       const f = near[i];
-      if (f.dead || f.prop || f.boss || f.lord || f.elite || f.sealed || Math.hypot(f.x - e.x, f.y - e.y) > R.r) continue;
+      // Never another Shaman (itself neither): they hasted and healed one another (L5-07).
+      if (f.dead || f.prop || f.boss || f.lord || f.elite || f.sealed || f.def.rally || Math.hypot(f.x - e.x, f.y - e.y) > R.r) continue;
       f.hasteT = Math.max(f.hasteT, R.dur);
       f.hasteK = R.haste;
       f.hp = Math.min(f.maxHp, f.hp + f.maxHp * R.heal);
@@ -91,6 +95,7 @@ export function shamanAI(e, dt) {
 const TO = { x: 0, y: 0 };
 export function gemEaterAI(e, dt) {
   const g = e.g, E = e.def.eats;
+  if (e.freezeT > 0 || e.stunT > 0) return [0, 0, 0]; // frozen, it ate a gem beside it (L5-12)
   let best = null, bd = E.r;
   for (const pk of g.pickups) {
     if (pk.dead || pk.kind !== 'gem' || pk.pulled) continue;

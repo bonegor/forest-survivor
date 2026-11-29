@@ -115,10 +115,12 @@ export const NORMAL = {
   horde: POPULATION.easy.horde,
   steadyMore: POPULATION.easy.steadyMore,
   headStart: POPULATION.easy.headStart, // seconds of steady spawns sent at once; also zero on a new dungeon floor
-  pace: VETERAN.pace * 0.7,
+  // The owner's (29 November 2026): Normal's walk may rise, as the review's J4-01 asked: at 0.56 a hero
+  // took about 10 s to cross the screen. 15% slower than Veteran (0.68), not 30%.
+  pace: VETERAN.pace * 0.85,
   foePace: VETERAN.foePace * 0.9,
   xp: NORMAL_XP, // its horde's experience (above)
-  desc: `A steady stream with smaller swarms; everyone moves 30% slower, the monsters slower still. Gold x${DIFF_GOLD.easy}.`,
+  desc: `A steady stream with smaller swarms; everyone moves 15% slower, the monsters slower still. Gold x${DIFF_GOLD.easy}.`,
 };
 
 // By id, as a run report and the profile's wins keep it.

@@ -352,9 +352,9 @@ test('Normal keeps small timed hordes and slower movement, with a sustained stea
   assert.ok(Math.abs(NORMAL.horde / VETERAN.horde - 0.125) < 1e-12, 'an eighth of the swarms, rings and packs');
   assert.ok(Math.abs(NORMAL.foePace / VETERAN.foePace - 0.9) < 1e-12, 'the monsters 10% slower again');
   for (const k of ['hp', 'dmg', 'hurt', 'few', 'health', 'late', 'speed']) assert.equal(NORMAL[k], VETERAN[k], k);
-  assert.ok(Math.abs(moveFor('s15', 'easy') - moveFor('s15', 'medium') * 0.7) < 1e-12);
+  assert.ok(Math.abs(moveFor('s15', 'easy') - moveFor('s15', 'medium') * 0.85) < 1e-12, 'since 29 November 2026, 15% slower');
   const n = game({ diff: 'easy' }), v = game({ diff: 'medium' });
-  assert.ok(Math.abs(n.player.moveSpeed / v.player.moveSpeed - 0.7) < 1e-9, 'the same hero 30% slower');
+  assert.ok(Math.abs(n.player.moveSpeed / v.player.moveSpeed - 0.85) < 1e-9, 'the same hero 15% slower');
   assert.equal(n.pace, 1, 'the clock in real time');
   assert.equal(moveFor('ranked', 'easy'), GAME_SPEED, 'Ranked is always Elite');
   assert.deepEqual([NORMAL.name, VETERAN.name, ELITE.name], ['Normal', 'Veteran', 'Elite']);

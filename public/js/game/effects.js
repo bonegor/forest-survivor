@@ -503,7 +503,9 @@ function blitMist(ctx, cam, a) {
 // (alpha) and haze (glowK) are fainter under them.
 const POOL_LOOK = {
   fire: { disc: ['#be4a2f', '#733e39', '#3e2731'], parts: [PC.y, PC.o, PC.O, PC.Y], glow: '#f77622', light: 'fire', num: 'fire', flames: 'fx_flame', alpha: 0.6, glowK: 0.6 },
-  hell: { disc: ['#0099db', '#124e89', '#262b44'], parts: [PC.c, PC.w, PC.U], glow: '#2ce8f5', light: 'cyan', num: 'frost', flames: 'fx_flame_hell', alpha: 0.4, glowK: 0.35 },
+  // Hellfire's blue flames are fire (type) under frost-blue numbers (num): typed by its number colour,
+  // it never Scalded nor Combusted (the 29 November 2026 review, L3-03).
+  hell: { disc: ['#0099db', '#124e89', '#262b44'], parts: [PC.c, PC.w, PC.U], glow: '#2ce8f5', light: 'cyan', num: 'frost', type: 'fire', flames: 'fx_flame_hell', alpha: 0.4, glowK: 0.35 },
   holy: { disc: ['#feae34', '#be4a2f', '#3e2731'], parts: [PC.Y, PC.w, PC.y], glow: '#feae34', light: 'holy', num: 'holy' },
   // Miasma's: a mist (drawn as one with its cloud, layMist), a mote rising now and then.
   poison: { mist: true, parts: [PC.l, PC.L, PC.e], glow: '#63c74d', light: 'green', num: 'poison', dot: 'poison' },
@@ -580,7 +582,7 @@ export class Pool {
         const d = Math.hypot(e.x - this.x, e.y - this.y);
         if (d > R + e.hr) continue;
         e.hitT[this.src] = g.clock + this.tick * 0.9;
-        g.hitEnemy(e, this.dmg, { w: this.w, type: this.look.num, kb: this.kb, kx: 0, ky: 0, slow: this.slow, slowT: this.slowT, critDmg: this.critDmg });
+        g.hitEnemy(e, this.dmg, { w: this.w, type: this.look.type || this.look.num, numType: this.look.num, kb: this.kb, kx: 0, ky: 0, slow: this.slow, slowT: this.slowT, critDmg: this.critDmg });
         if (this.dot && this.look.dot) e.addDot(this.look.dot, this.dot, 1.5, this.w);
       }
     }

@@ -59,6 +59,17 @@ test("a boon bends the hero's numbers for its price", () => {
   assert.ok(p.boonLeech > 0);
 });
 
+test("the Blood Pact's kills heal the share of health its card says, within the second's allowance", () => {
+  const g = game(), p = g.player;
+  p.boons.add('bloodpact');
+  p.recompute();
+  p.hp = p.maxHp / 2;
+  p.leechLeft = p.maxHp; // room for every kill below
+  const before = p.hp;
+  for (let i = 0; i < 100; i++) g.killEnemy(g.spawnEnemy('skeleton', p.x + 300, p.y, { instant: true }));
+  assert.ok(Math.abs(p.hp - before - 100 * p.boonLeech * p.maxHp * p.healMul) < 1e-6, '100 kills heal 20% of health');
+});
+
 test('under the Hollow Crown nothing evolves; a fallen boss leaves a trophy that offers its boons', () => {
   const g = game(), p = g.player;
   const sword = p.weapons[0];

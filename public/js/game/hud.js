@@ -299,6 +299,8 @@ function ringBand(ctx, cx, cy, rx, ry, w) {
 
 // Where a line of text drawn at y ends, its outline and all.
 const lineBottom = (y) => y + GLYPH_H + 1;
+// The Dungeon seal's line, just under the clock's (Hud.drawSeal).
+const SEAL_Y = lineBottom(9) + 1;
 // Boss health belongs beside the foe, leaving the top edge to the clock.
 const BAR_W = (W) => Math.min(72, W - 24);
 const BAR_NAME = ['#fee761', '#feae34', '#be4a2f'];
@@ -587,6 +589,7 @@ export class Hud {
     this.drawXp(ctx, W, p, dt);
     drawLoadout(ctx, belt, t);
     this.drawTop(ctx, W, t, dt);
+    this.drawSeal(ctx, W);
     this.drawOrbs(ctx, W, H, p, t, belt, dt);
     this.layoutBanners(W, H); // the block the boss's bar keeps off
     this.drawBoss(ctx, W, dt, H);
@@ -968,9 +971,33 @@ export class Hud {
       ? belt.y - GLYPH_H - 3 : y;
   }
 
-  // The clock and level sit just below the experience bar; the weapon row is reserved separately.
+  // The clock and level sit just below the experience bar, and on a Dungeon Run floor whose guardian
+  // is sealed the seal's line under them (drawSeal); the weapon row is reserved separately.
   topLines() {
-    return lineBottom(9);
+    return lineBottom(this.sealUp() ? SEAL_Y : 9);
+  }
+
+  // Whether a Dungeon Run floor's seal holds, its guardian waiting (Dungeon.update keeps sealShown).
+  sealUp() {
+    const g = this.g, w = g.world;
+    return g.mode === 'dungeon' && !!w.sealed && !!w.sealShown && !!w.guardian && !w.guardian.dead;
+  }
+
+  // The seal's line (the 29 November 2026 review, J6-01, L2-13): it was told only to the bots
+  // (Game.objective). How far it is broken, how much of the guardian's ice the blows have thawed,
+  // and what is left to do: the floor's kills while they fall short, blows on the ice while the
+  // thaw does. The floor's time counts on by itself and needs no word.
+  sealLine() {
+    if (!this.sealUp()) return null;
+    const s = this.g.world.sealShown;
+    const ask = s.kills && s.strike ? 'SLAY FOES, STRIKE ITS ICE' : s.kills ? 'SLAY FOES' : s.strike ? 'STRIKE ITS ICE' : '';
+    return `SEAL ${s.pct}% · THAW ${Math.round(s.thaw * 100)}%${ask ? ' · ' + ask : ''}`;
+  }
+
+  drawSeal(ctx, W) {
+    const label = this.sealLine();
+    if (!label) return;
+    drawText(ctx, fitText(label, W - 8), Math.floor(W / 2), SEAL_Y, { align: 'center', color: ['#ffffff', '#2ce8f5', '#0099db'] });
   }
 
   // The boss's (or lord's) bar. When the one it showed falls, its bar stays on, empty, then flashes
@@ -1313,7 +1340,8 @@ export class Hud {
     const cam = g.cam, z = cam.S / view.S;
     const x = Math.round((p.x - cam.x) * z), y = Math.round((p.y - cam.y) * z);
     const copper = isCopper(weapon), ready = copper || weapon.cd <= 0;
-    const key = input.device === 'touch' ? '2ND FINGER' : input.device === 'pad' ? padKey('RB') : 'X / SHIFT';
+    // A second finger held keeps striking (input.js; the 29 November 2026 review, L8-05).
+    const key = input.device === 'touch' ? 'HOLD 2ND FINGER' : input.device === 'pad' ? padKey('RB') : 'X / SHIFT';
     const label = copper ? 'COPPER · AUTO' : `${key} · ${ready ? 'READY' : 'RECOVERING'}`;
     const color = ready ? '#fee761' : '#c0cbdc';
     if ((g.inCrypt.strikes || 0) < 10) {

@@ -568,7 +568,7 @@ export const WEAPONS = {
     name: 'Smite',
     icon: 'i_smite',
     kind: 'smite',
-    desc: 'A pillar of holy light strikes the mightiest foe near and brands all it burns.',
+    desc: 'A pillar of holy light strikes the mightiest foe near and brands all it burns: +15% damage from every blow for 3s.',
     base: { dmg: 26, cd: 1.35, amount: 1, area: 1, kb: 0.6, brand: 0.15 },
     levels: [
       { dmg: 8, text: 'Damage {+8}.' },
@@ -722,7 +722,7 @@ export const WEAPONS = {
     icon: 'i_thunderstorm',
     kind: 'lightning',
     evolved: true,
-    desc: 'A storm of strikes: the sky hammers many foes at once.',
+    desc: 'A storm of strikes: the sky hammers many foes at once, stunning them.',
     base: { dmg: 30, cd: 1.1, amount: 6, area: 1.9, kb: 0.8, stun: 1 },
   },
   stormlash: {
@@ -770,7 +770,7 @@ export const WEAPONS = {
     icon: 'i_razorfield',
     kind: 'caltrops',
     evolved: true,
-    desc: 'A wide field of razors bleeds the slowed horde; its crits cut deeper.',
+    desc: 'A wide field of razors cuts the slowed horde; its crits cut deeper.',
     base: { dmg: 24, cd: 1.5, amount: 4, area: 1.5, dur: 6, tick: 0.35, slow: 0.6, kb: 0, critDmg: 0.75 },
   },
   legion: {
@@ -786,7 +786,7 @@ export const WEAPONS = {
     icon: 'i_pestilence',
     kind: 'miasma',
     evolved: true,
-    desc: 'A great plague cloud; foes dying in it burst into poison of their own.',
+    desc: 'A great plague cloud; foes it kills burst into poison of their own.',
     base: { dmg: 24, area: 1.6, tick: 0.3, kb: 0, dur: 4, dot: 24, plague: 1 },
   },
   beacon: {
@@ -826,7 +826,7 @@ export const WEAPONS = {
     icon: 'i_judgement',
     kind: 'smite',
     evolved: true,
-    desc: 'A volley of pillars on the mightiest foes; their brand burns deeper.',
+    desc: 'A volley of pillars on the mightiest foes; their brand burns deeper: +25% damage from every blow for 3s.',
     base: { dmg: 64, cd: 0.95, amount: 5, area: 1.7, kb: 0.8, brand: 0.25 },
   },
   worldroot: {
@@ -842,7 +842,7 @@ export const WEAPONS = {
     icon: 'i_bloodstorm',
     kind: 'leap',
     evolved: true,
-    desc: 'Ylva chops twice in a wide circle on landing. Each kill heals her.',
+    desc: 'Ylva chops twice in a wide circle on landing. Each kill heals her a little, at most 1% of her health a second.',
     base: { dmg: 60, cd: 0.65, amount: 2, area: 1.8, kb: 1.4, heal: 1 },
   },
   tether: {

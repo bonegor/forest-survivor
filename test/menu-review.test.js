@@ -4,7 +4,7 @@ import '../tools/headless.mjs';
 import { UI } from '../public/js/ui/ui.js';
 import { input } from '../public/js/engine/input.js';
 import { CodexScreen, ArmoryScreen, RecordsScreen, ModeScreen, OptionsScreen, menuEntries, upgradeEffect } from '../public/js/ui/screens.js';
-import { codexSummary, evolutionRecipe } from '../public/js/ui/menu-copy.js';
+import { codexSummary, evolutionRecipe, controlLines, EFFORT_NOTE } from '../public/js/ui/menu-copy.js';
 import { defaultProfile, openEverything, HERO_ORDER } from '../public/js/shared/profile.js';
 import { PROGRESS } from '../public/js/shared/progress.js';
 const ctx = document.createElement('canvas').getContext('2d');
@@ -114,4 +114,68 @@ test('mystery weapons share one discovery card and unlocked copy describes effec
   assert.match(evolutionRecipe(axe,known),/Learned rank 8.*Giant.*Whirlwind/);
   assert.equal(upgradeEffect({up:{might:2}},'might'),'+10%');
   assert.equal(upgradeEffect({up:{arsenal:1}},'arsenal'),'4');
+});
+
+// L8-08 and J4-05 of the 29 November 2026 review: the Controls page tells the device in hand's
+// keys, as the bindings have them, with every card key and where the map opens.
+test('Controls: the device in hand, its keys read from the bindings', () => {
+  const page = (device) => controlLines(device).map((l) => (typeof l === 'string' ? l : l.text)).join('\n');
+  const kb = page('kb');
+  assert.match(kb, /Move: WASD \/ arrows/);
+  assert.match(kb, /Ultimate: Space \/ E \/ Q/);
+  assert.match(kb, /Crypt strike: X \/ Shift; held, it keeps striking/);
+  assert.match(kb, /Pause: Esc \/ P/);
+  assert.match(kb, /Map: Tab \/ M \(in crypts and the Dungeon\)/);
+  assert.match(kb, /Level-up: 1–6 take a card/);
+  assert.match(kb, /Q \/ E tabs/);
+  assert.doesNotMatch(kb, /1–5|finger|D-pad/);
+  assert.equal(page('mouse'), kb, 'a mouse goes with the keyboard');
+  const pad = page('pad');
+  assert.match(pad, /Ultimate: X \/ LT \/ RT/);
+  assert.match(pad, /Crypt strike: LB \/ RB/);
+  assert.match(pad, /Map: Back \(in crypts and the Dungeon\)/);
+  assert.match(pad, /Y reroll · LS arms BANISH/);
+  assert.doesNotMatch(pad, /WASD|finger/);
+  const touch = page('touch');
+  assert.match(touch, /Crypt strike: hold a second finger down; it keeps striking while held/);
+  assert.match(touch, /Map: .*\(in crypts and the Dungeon\)/);
+  assert.doesNotMatch(touch, /WASD|Tab \//);
+  assert.match(EFFORT_NOTE, /a Normal kill counts about double/, 'L7-14: not "as eight"');
+});
+
+test('Enter on a volume row steps it up, wherever the mouse last was', () => {
+  const a = app(), s = new OptionsScreen();
+  Object.assign(a.settings, { music: 0.5, sfx: 0.5 });
+  a.applySettings = () => {};
+  s.enter(a);
+  draw(s, a);
+  input.mouse.x = input.mouse.y = 0; // left of every row: a click there would step down
+  activate(s, a, 'o_music');
+  assert.equal(a.settings.music, 0.6);
+  input.mouse.x = input.mouse.y = -1;
+});
+
+// L7-01 of the 29 November 2026 review: SAVE FILE beside RESET PROGRESS where the save is this
+// browser's alone, none where the server keeps it.
+test('Options: SAVE FILE in local mode only, beside RESET PROGRESS and clear of every other control', () => {
+  const apart = (c, o) => c.x + c.w <= o.x || o.x + o.w <= c.x || c.y + c.h <= o.y || o.y + o.h <= c.y;
+  for (const [W, H] of [[480, 270], [406, 228], [293, 633]]) {
+    const a = app();
+    Object.assign(a.store, { mode: 'local', exportSave: () => 'save' });
+    const s = new OptionsScreen();
+    s.enter(a);
+    draw(s, a, W, H);
+    assert.ok(a.ui.items.some((i) => i.id === 'o_savefile') && a.ui.items.some((i) => i.id === 'o_reset'), `${W}x${H}`);
+    a.ui.items.forEach((c, i) => {
+      assert.ok(c.y >= 0 && c.y + c.h <= H, `${W}x${H} ${c.id}`);
+      for (const o of a.ui.items.slice(i + 1)) assert.ok(apart(c, o), `${W}x${H} ${c.id}/${o.id}`);
+    });
+    activate(s, a, 'o_savefile');
+    assert.equal(s.dialog?.title, 'Save file');
+    assert.deepEqual(s.dialog.actions.map((x) => x.id), ['export', 'import']);
+    s.dialog = null;
+    a.store.mode = 'server';
+    draw(s, a, W, H);
+    assert.ok(!a.ui.items.some((i) => i.id === 'o_savefile'), 'not where the server keeps the save');
+  }
 });
