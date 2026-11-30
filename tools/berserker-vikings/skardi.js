@@ -1,7 +1,7 @@
 // Skardi uses the original Berserker's footwork and ground anchor. His helmet,
 // beard, coat, hands and fighting poses are drawn at the roster's native scale.
 import current from './prior-accepted-berserker.js';
-import { moveFor } from '../../public/js/data/difficulty.js';
+import { WALK_ART_MOVE } from '../../public/js/data/difficulty.js';
 import { HEROES } from '../../public/js/data/heroes.js';
 
 const W=48, H=48;
@@ -163,7 +163,7 @@ const idle=Array.from({length:8},(_,i)=>add(i,null,null));
 const walk=current.walk.map((_,i)=>add(0,i,null));
 const attack=HIT.map((_,i)=>add(0,null,i));
 const attackWalk=HIT.map((_,h)=>walk.map((_,s)=>add(0,s,h)));
-const normalSpeed=Math.min(1.6,Math.max(.6,moveFor('s15','easy')*(HEROES.berserker.stats.speed||1)));
+const normalSpeed=Math.min(1.6,Math.max(.6,WALK_ART_MOVE*(HEROES.berserker.stats.speed||1)));
 export default {name:'Skardi Ironbrow',pick:'berserker-vikings:skardi',w:W,h:H,anchorY:current.anchorY-16,
   hires:1,fitW:31,fitH:30,indexBytes:1,idle,walk,attack,attackWalk,palette,frames,
   attackRelease:current.attackRelease,attackFps:current.attackFps,idleRate:3.75,

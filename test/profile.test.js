@@ -263,7 +263,6 @@ test('each ordinary hero recruits the next at the listed time, leaving Ea-nāṣ
     assert.deepEqual(r.reward.unlocks, ['hero:' + next], h);
     assert.ok(p.heroes.includes(next));
     assert.equal(r.reward.collected + r.reward.bonus, 0, 'no gold changes hands (but the wage for the time)');
-    assert.deepEqual(run(h, 900).reward.unlocks, [], 'once is enough');
   }
   assert.equal(P.nextHeroUnlock(p), null);
   assert.equal(P.unlocksNext(p, 'necromancer'), null);

@@ -5,7 +5,7 @@ import {Game} from '../public/js/game/game.js';
 import {SPR} from '../public/js/engine/sprites.js';
 import {input} from '../public/js/engine/input.js';
 import {defaultProfile,metaBonuses} from '../public/js/shared/profile.js';
-import {moveFor} from '../public/js/data/difficulty.js';
+import {WALK_ART_MOVE} from '../public/js/data/difficulty.js';
 import {heroAttackPose,strikeClip} from '../public/js/game/hero-animation.js';
 import {ROBED_WALK} from '../tools/animation-round/robed-walk.mjs';
 import baseline from '../tools/animation-round/baseline/rogue.js';
@@ -16,7 +16,7 @@ for(const moving of [false,true]) test(`Shadow's real ${moving?'travel':'idle'} 
   const previous=input.bot;
   try {
     input.bot={x:moving?1:0,y:0};
-    const g=new Game({hero:'rogue',mode:'s15',meta:metaBonuses(defaultProfile()),settings:{},crypts:false,move:moveFor('s15','easy')});
+    const g=new Game({hero:'rogue',mode:'s15',meta:metaBonuses(defaultProfile()),settings:{},crypts:false,move:WALK_ART_MOVE});
     g.world.collide=()=>{};g.spawner.update=()=>{};
     const p=g.player,spr=SPR.rogue,seen=new Set(),wraps=[];
     let last=-1;

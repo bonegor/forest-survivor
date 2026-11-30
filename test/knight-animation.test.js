@@ -5,10 +5,10 @@ import {Game} from '../public/js/game/game.js';
 import {SPR} from '../public/js/engine/sprites.js';
 import {input} from '../public/js/engine/input.js';
 import {defaultProfile,metaBonuses} from '../public/js/shared/profile.js';
-import {moveFor} from '../public/js/data/difficulty.js';
+import {WALK_ART_MOVE} from '../public/js/data/difficulty.js';
 import plumed from '../public/assets/knight-plumed/recoloured.js';
 const context={globalAlpha:1,drawImage(){}};
-function game(){return new Game({hero:'knight',mode:'s15',meta:metaBonuses(defaultProfile()),settings:{},move:moveFor('s15','easy')});}
+function game(){return new Game({hero:'knight',mode:'s15',meta:metaBonuses(defaultProfile()),settings:{},move:WALK_ART_MOVE});}
 function shown(g){g.drawPlayer(context,g.cam);return SPR.knight.frames.indexOf(g.player._rect[4]);}
 
 test('the real player clock visits the complete Plumed Knight walk at its imported cadence',()=>{

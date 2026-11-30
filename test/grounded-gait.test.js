@@ -6,7 +6,7 @@ import '../tools/headless.mjs';
 import baseline from '../tools/animation-round/baseline/index.js';
 import approved from '../public/assets/heroes-approved/index.js';
 import { HEROES } from '../public/js/data/heroes.js';
-import { moveFor } from '../public/js/data/difficulty.js';
+import { WALK_ART_MOVE } from '../public/js/data/difficulty.js';
 import { BASE_SPEED } from '../public/js/game/player.js';
 import { unpack } from '../tools/animation-round/build.mjs';
 import { buildGroundedWalk, groundedFoot, GROUNDED_MODELS } from '../tools/animation-round/grounded-walk.mjs';
@@ -64,7 +64,7 @@ test('the original grounded models retain their source identity and complete reg
 
 test('every support sweep matches gameplay distance and joins a continuous lifted return',()=>{
   for(const [id,{motion}] of Object.entries(GROUNDED_MODELS)) {
-    const speed=BASE_SPEED*Math.max(.6,Math.min(1.6,moveFor('s15','easy')*(HEROES[id].stats.speed||1)));
+    const speed=BASE_SPEED*Math.max(.6,Math.min(1.6,WALK_ART_MOVE*(HEROES[id].stats.speed||1)));
     assert.ok(Math.abs(2*motion.reach/(motion.support*motion.cycleSeconds)-speed)<1e-8,id+' planted sole speed');
     assert.ok(motion.cycleSeconds>.4&&motion.cycleSeconds<.6,id+' legible full-cycle cadence');
     for(let i=0;i<100;i++) {

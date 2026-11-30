@@ -19,7 +19,7 @@ const { defaultProfile, metaBonuses } = await import('../../public/js/shared/pro
 const { input } = await import('../../public/js/engine/input.js');
 const { view } = await import('../../public/js/engine/view.js');
 const { mulberry32 } = await import('../../public/js/engine/util.js');
-const { moveFor } = await import('../../public/js/data/difficulty.js');
+const { WALK_ART_MOVE } = await import('../../public/js/data/difficulty.js');
 const { KNIGHT_PLUMED } = await import('../../public/js/art/knight-plumed.js');
 buildSprites();
 const args = process.argv.slice(2), tag = args.shift() || 'review';
@@ -48,7 +48,7 @@ if (sheetDirectory) {
         return {w:data.w,h:data.h,d};
       }),
       ...Object.fromEntries(['idle','walk','attack','attackWalk','attackRelease','attackFps','anchorY','floating','hires'].map(k=>[k,data[k]])),
-      motionRate:data.walkFps/(9.8*Math.max(.6,Math.min(1.6,moveFor('s15','easy')*(hero.stats.speed||1)))),
+      motionRate:data.walkFps/(9.8*Math.max(.6,Math.min(1.6,WALK_ART_MOVE*(hero.stats.speed||1)))),
       attackStart:data.attackStart ?? live.attackStart,
       idleRate:data.idleFps/1.6,selfBob:true,outline:false,manualDelay:live.manualDelay,
     });

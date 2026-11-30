@@ -7,7 +7,7 @@ import approved from '../public/assets/heroes-approved/index.js';
 import {unpack} from '../tools/animation-round/build.mjs';
 import {buildRobedWalk,robedFoot,ROBED_WALK} from '../tools/animation-round/robed-walk.mjs';
 import {HEROES} from '../public/js/data/heroes.js';
-import {moveFor} from '../public/js/data/difficulty.js';
+import {WALK_ART_MOVE} from '../public/js/data/difficulty.js';
 import {BASE_SPEED} from '../public/js/game/player.js';
 
 const directory=new URL('../tools/animation-round/baseline/robed-walk/',import.meta.url);
@@ -28,7 +28,7 @@ test('robed source ownership is retained locally and all three layers match prov
 test('robed support soles match gameplay distance and return continuously through the seam',()=>{
   for(const [id,rig]of Object.entries(ROBED_WALK)){
     if(rig.float)continue;
-    const speed=BASE_SPEED*Math.max(.6,Math.min(1.6,moveFor('s15','easy')*(HEROES[id].stats.speed||1)));
+    const speed=BASE_SPEED*Math.max(.6,Math.min(1.6,WALK_ART_MOVE*(HEROES[id].stats.speed||1)));
     const a=robedFoot(.1,rig),b=robedFoot(.2,rig);
     assert.equal(a.lift,0);assert.equal(b.lift,0);
     assert.ok(Math.abs((a.x-b.x)/(.1*rig.cycleSeconds)-speed)<1e-8,`${id}: planted feet must not skate`);

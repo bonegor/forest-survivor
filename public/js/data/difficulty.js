@@ -151,8 +151,13 @@ export const nightmareFor = (mode, on, diff) => mode !== 'ranked' && diff === EL
 export const GAME_SPEED = 1.1 * 1.2 * 1.15;
 
 // How fast the hero and the monsters move in a run of this mode and difficulty: GAME_SPEED, times
-// the difficulty's own pace (Veteran's 0.8, Normal's 0.56; Elite and Ranked as they are).
+// the difficulty's own pace (Veteran's 0.8, Normal's 0.68; Elite and Ranked as they are).
 export const moveFor = (mode, id) => GAME_SPEED * (diffFor(mode, id).pace ?? 1);
+
+// The walk the heroes' sheets were drawn for: Normal's old pace, 0.56 (Veteran's 0.8 x 0.7). A walk
+// plays by distance at this rate (game/hero-animation.js normalWalkRate), so a planted foot stays put
+// at any pace; Normal's 0.68 since 29 November 2026 only steps a little quicker, as Veteran's does.
+export const WALK_ART_MOVE = GAME_SPEED * (VETERAN.pace * 0.7);
 
 export const MODES = {
   // Survival's night is spent on one of the maps since 28 October 2026 (data/maps.js), each telling

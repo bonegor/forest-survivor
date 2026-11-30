@@ -11,7 +11,7 @@ import { input } from '/js/engine/input.js';
 import { view } from '/js/engine/view.js';
 import { clamp, mulberry32 } from '/js/engine/util.js';
 import { HEROES } from '/js/data/heroes.js';
-import { moveFor } from '/js/data/difficulty.js';
+import { WALK_ART_MOVE } from '/js/data/difficulty.js';
 
 const byId = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -431,7 +431,7 @@ function proposalSprite(data) {
 async function originalBerserker() {
   const { default: data } = await import('./prior-accepted-berserker.js');
   const { frames, palette, ...animation } = data;
-  const speed = clamp(moveFor('s15', 'easy') * HEROES.berserker.stats.speed, .6, 1.6);
+  const speed = clamp(WALK_ART_MOVE * HEROES.berserker.stats.speed, .6, 1.6);
   return buildSprite('berserker', {
     ...animation, gen: () => frames.map(([left, top, width, height, encoded]) => {
       const indices = atob(encoded), pixels = new Uint32Array(data.w * data.h);

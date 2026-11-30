@@ -73,7 +73,7 @@ test("Normal kill milestones follow the current curve; Elite and Nightmare keep 
     assert.ok(r.ok);
     p = r.profile;
   }
-  assert.deepEqual([p.kills, p.effort], [1900, 1220]); // 600 + 220 for Normal's 100 at 5:00 + 300 + 100
+  assert.deepEqual([p.kills, p.effort], [1900, 1170]); // 600 + 220 for Normal's 100 at 5:00 + 300 + 50 (Nightmare's follows its x6)
   assert.equal(P.sanitizeProfile({ v: 4, kills: 4321 }).effort, 4321, 'a save from before starts from its kills');
 });
 

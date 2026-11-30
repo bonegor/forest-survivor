@@ -10,7 +10,7 @@ import {bounds,flipX,snapAlpha} from '../public/js/engine/pixels.js';
 import data from '../public/assets/heroes-approved/archer.js';
 import donor from '../tools/animation-round/baseline/trailblazer.js';
 import {unpack} from '../tools/animation-round/build.mjs';
-import {moveFor} from '../public/js/data/difficulty.js';
+import {WALK_ART_MOVE} from '../public/js/data/difficulty.js';
 
 const RANGER=SPR[HEROES.archer.sprite];
 const context={globalAlpha:1,drawImage(){}};
@@ -19,7 +19,7 @@ function run(fn){
   const previous=input.bot;
   try{
     input.bot={x:0,y:0};
-    const g=new Game({hero:'archer',mode:'s15',meta:metaBonuses(defaultProfile()),settings:{},crypts:false,move:moveFor('s15','easy')});
+    const g=new Game({hero:'archer',mode:'s15',meta:metaBonuses(defaultProfile()),settings:{},crypts:false,move:WALK_ART_MOVE});
     g.spawner.update=()=>{};g.player.devGod=true;
     fn(g,g.player,g.player.weapons[0]);
   }finally{input.bot=previous;}

@@ -7,7 +7,7 @@ import { ylvaGrips } from './ylva-grips.js';
 import { loadWolfCostume } from './ylva-bake.mjs';
 import { hexPack } from '../../public/js/engine/pixels.js';
 import { HEROES } from '../../public/js/data/heroes.js';
-import { moveFor } from '../../public/js/data/difficulty.js';
+import { WALK_ART_MOVE } from '../../public/js/data/difficulty.js';
 
 const worldFile = new URL('../../public/assets/heroes-approved/berserker.js',import.meta.url);
 const fallFile = new URL('../../public/js/art/ylva-fall.js',import.meta.url);
@@ -91,7 +91,7 @@ export function buildYlvaProduction() {
   if(selected.id!=='low') throw Error('Expected the selected Low ready carry');
   const buffers=selected.gen(),hash=createHash('sha256');
   for(const frame of buffers) hash.update(new Uint8Array(frame.d.buffer,frame.d.byteOffset,frame.d.byteLength));
-  const speed=Math.max(.6,Math.min(1.6,moveFor('s15','easy')*(HEROES.berserker.stats.speed||1)));
+  const speed=Math.max(.6,Math.min(1.6,WALK_ART_MOVE*(HEROES.berserker.stats.speed||1)));
   const world={
     design:'ylva-wolf-tooth-low-ready',source:'tools/berserker-vikings/ylva-grips.px.js',
     sha256:hash.digest('hex'),w:selected.w,h:selected.h,anchorY:selected.anchorY,hires:1,

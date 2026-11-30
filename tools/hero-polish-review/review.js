@@ -2,7 +2,7 @@ import { buildSprites, buildSprite, SPR } from '/js/engine/sprites.js';
 import { Game } from '/js/game/game.js';
 import { HEROES } from '/js/data/heroes.js';
 import { defaultProfile, metaBonuses } from '/js/shared/profile.js';
-import { moveFor } from '/js/data/difficulty.js';
+import { WALK_ART_MOVE } from '/js/data/difficulty.js';
 import { input } from '/js/engine/input.js';
 import { view } from '/js/engine/view.js';
 import { clamp, mulberry32 } from '/js/engine/util.js';
@@ -24,7 +24,7 @@ function originalSprite(id, data) {
       return { w: data.w, h: data.h, d };
     }),
     ...Object.fromEntries(['idle', 'walk', 'attack', 'attackWalk', 'attackRelease', 'attackFps', 'anchorY', 'floating'].map(k => [k, data[k]])),
-    motionRate: data.walkFps / (9.8 * clamp(moveFor('s15', 'easy') * (HEROES[id].stats.speed || 1), .6, 1.6)),
+    motionRate: data.walkFps / (9.8 * clamp(WALK_ART_MOVE * (HEROES[id].stats.speed || 1), .6, 1.6)),
     idleRate: data.idleFps / 1.6, selfBob: true, outline: false, manualDelay: SPR[id].manualDelay,
   });
 }

@@ -5,7 +5,7 @@ import baseline from '../tools/animation-round/baseline/index.js';
 import {unpack} from '../tools/animation-round/build.mjs';
 import {buildRobedWalk,robedFoot,ROBED_WALK,ROBED_WALK_V2} from '../tools/animation-round/robed-walk.mjs';
 import {HEROES} from '../public/js/data/heroes.js';
-import {moveFor} from '../public/js/data/difficulty.js';
+import {WALK_ART_MOVE} from '../public/js/data/difficulty.js';
 import {BASE_SPEED} from '../public/js/game/player.js';
 
 const v1Pixels={
@@ -37,7 +37,7 @@ test('opt-in robed v2 preserves every default v1 pixel and leaves spectral motio
 test('restrained robed steps shorten reach without changing planted world speed',()=>{
   assert.equal(Object.keys(ROBED_WALK_V2).length,6);
   for(const [id,rig]of Object.entries(ROBED_WALK_V2)){
-    const old=ROBED_WALK[id],speed=BASE_SPEED*Math.max(.6,Math.min(1.6,moveFor('s15','easy')*(HEROES[id].stats.speed||1)));
+    const old=ROBED_WALK[id],speed=BASE_SPEED*Math.max(.6,Math.min(1.6,WALK_ART_MOVE*(HEROES[id].stats.speed||1)));
     assert.ok(rig.cycleSeconds<old.cycleSeconds);
     assert.ok(2/rig.cycleSeconds<=5.5,`${id}: shortening the stride must not create a frantic cadence`);
     assert.ok(rig.lift<=1&&rig.lift<old.lift*.45);
