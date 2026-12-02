@@ -1,6 +1,26 @@
 // Sprites baked by tools/bake-art.mjs from the Creative Commons library (public/assets/art):
 // their frames packed as palette indices, read back here as pixel buffers.
 
+// Each 16-bit span stores its distance from the last span, length and palette indices.
+export function deltaBuffers({ w, h, palette, frames }) {
+  const previous = new Uint32Array(w * h).fill(palette[0]);
+  return frames.map(encoded => {
+    const bytes = atob(encoded);
+    const word = i => bytes.charCodeAt(i) | bytes.charCodeAt(i + 1) << 8;
+    let pos = 0;
+    for (let i = 0; i < bytes.length;) {
+      pos += word(i);
+      const end = pos + word(i + 2);
+      i += 4;
+      while (pos < end) {
+        previous[pos++] = palette[word(i)];
+        i += 2;
+      }
+    }
+    return { w, h, d: previous.slice() };
+  });
+}
+
 // One baked sprite's frames as { w, h, d } buffers (packed RGBA, as the engine's).
 export function bakedBuffers(data) {
   // Run-length coded (rle: 1, tools/vfx/bake.mjs, 28 October 2026: the weapons' effects, mostly

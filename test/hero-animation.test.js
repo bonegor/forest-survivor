@@ -100,9 +100,11 @@ test('crypt attacks open on release, with the Knight and Sentinel raising their 
   for (const [id, hero] of Object.entries(HEROES)) {
     const spr = SPR[hero.sprite], clip = strikeClip(spr);
     assert.equal(clip.hit, spr.attackRelease, `${id}: contact uses the authored release pose`);
-    const windup = id === 'knight' || id === 'sentinel' ? 1 : 0;
+    // Maera's selected double-rate cut keeps the same elapsed lead-in as her original sheet.
+    const windup = id === 'sentinel' ? 2 : id === 'knight' ? 1 : 0;
     assert.equal(clip.from, clip.hit - windup);
     assert.equal(clip.delay, windup / spr.attackFps);
+    if (id === 'sentinel') assert.equal(clip.delay, 1 / 24);
   }
 });
 

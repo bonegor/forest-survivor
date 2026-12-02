@@ -59,6 +59,17 @@ export function paint(out, part, pivot, position, angle = 0, scaleY = 1, scaleX 
   }
 }
 
+// Measure from the pivot to the lowest painted pixel after rotation.
+export function lowest(part, sourcePivot, angle) {
+  const a = angle * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  let limit = -Infinity;
+  for (let y = 0; y < part.buf.h; ++y) for (let x = 0; x < part.buf.w; ++x) {
+    if (part.buf.d[y * part.buf.w + x] >>> 24 < 40) continue;
+    limit = Math.max(limit, (part.x + x - sourcePivot[0]) * s + (part.y + y - sourcePivot[1]) * c);
+  }
+  return limit;
+}
+
 export function segment(out, part, from, to) {
   const dx = to[0] - from[0], dy = to[1] - from[1];
   const angle = Math.atan2(-dx, dy) * 180 / Math.PI;

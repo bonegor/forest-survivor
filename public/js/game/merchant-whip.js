@@ -1,5 +1,6 @@
-// One visible leather lash; collision follows the same polyline from grip to tip.
+// The landed lash keeps its collision path in world space.
 import { weaponSfx } from '../engine/audio.js';
+import { SPR } from '../engine/sprites.js';
 import { reachesBody, reachesFeet } from './hitbox.js';
 import { recordHeroAttack } from './hero-animation.js';
 import { nearbyWeaponProp } from './weapon-targets.js';
@@ -50,16 +51,52 @@ export class MerchantLash {
   constructor(w, angle) {
     this.w = w;
     this.t = 0;
-    this.hit = new Set();
     const p = w.g.player, reach = whipReach(w), dx = Math.cos(angle), dy = Math.sin(angle);
     this.dx = dx; this.dy = dy;
     // Keep the landed blow in world space; walking cannot drag it into new foes.
     this.x = p.x; this.y = p.y;
     this.points = [[0, 0], [reach * .28, -5], [reach * .58, -3], [reach, 0]]
       .map(([along, side]) => [p.x + dx * (along + 4) - dy * side, p.y + dy * (along + 4) + dx * side]);
+    this.hit = new Set();
     this.strike();
   }
 
+  draw(ctx, cam) {
+    const { S } = cam, fade = Math.max(0, 1 - this.t / DURATION);
+    const p = this.w.g.player, short = SPR[p.hero?.sprite]?.whipDrawReach;
+    // The refined manual frames carry the complete loop on the moving wrist.
+    // The open-field automatic weapon still needs its own visual cue.
+    if (short && this.w.g.inCrypt) return;
+    let points = this.points;
+    if (short) {
+      // The coiled leather only rolls a few links past the hand. Its opening
+      // curl folds back toward the wrist as the actor gathers the next loop.
+      const x = p.x - 6 * p.face, y = p.y, reach = short * (.4 + .6 * fade);
+      points = [[0,0],[.4,-2],[.76,-1],[1,1],[.84,3]].map(([u,side]) => [
+        x + this.dx * reach * u - this.dy * side, y + this.dy * reach * u + this.dx * side,
+      ]);
+    }
+    ctx.save();
+    ctx.globalAlpha = fade;
+    // Native integer clusters, a dark core and copper edge, no smooth strokes.
+    for (let i = 1; i < points.length; i++) {
+      const [ax, ay] = points[i - 1], [bx, by] = points[i];
+      const steps = Math.ceil(Math.hypot(bx - ax, by - ay));
+      for (let j = 0; j <= steps; j++) {
+        const x = Math.round(ax + (bx - ax) * j / steps - cam.x) * S;
+        const y = Math.round(ay + (by - ay) * j / steps - HEIGHT - cam.y) * S;
+        ctx.fillStyle = '#4a2c29';
+        if (short) ctx.fillRect(x, y, S, 2 * S);
+        else ctx.fillRect(x - S, y - S, 3 * S, 3 * S);
+        ctx.fillStyle = this.w.evolved ? '#feae34' : '#c28569'; ctx.fillRect(x, y, S, S);
+      }
+    }
+    if (!short && this.t < .1) {
+      const [tx, ty] = this.points.at(-1), x = Math.round(tx - cam.x) * S, y = Math.round(ty - HEIGHT - cam.y) * S;
+      ctx.fillStyle = '#ead4aa'; ctx.fillRect(x - 3 * S, y, 7 * S, S); ctx.fillRect(x, y - 3 * S, S, 7 * S);
+    }
+    ctx.restore();
+  }
   strike() {
     const { w } = this, { g } = w, radius = 3 * Math.min(2, w.s.area);
     let claimant = null, farthest = -Infinity;
@@ -89,28 +126,6 @@ export class MerchantLash {
     this.t += dt;
     if (this.t < .09) this.strike();
     return !this.dead && this.t < DURATION;
-  }
-
-  draw(ctx, cam) {
-    const { S } = cam, fade = Math.max(0, 1 - this.t / DURATION);
-    ctx.save();
-    ctx.globalAlpha = fade;
-    // Native integer clusters, a dark core and copper edge, no smooth strokes.
-    for (let i = 1; i < this.points.length; i++) {
-      const [ax, ay] = this.points[i - 1], [bx, by] = this.points[i];
-      const steps = Math.ceil(Math.hypot(bx - ax, by - ay));
-      for (let j = 0; j <= steps; j++) {
-        const x = Math.round(ax + (bx - ax) * j / steps - cam.x) * S;
-        const y = Math.round(ay + (by - ay) * j / steps - HEIGHT - cam.y) * S;
-        ctx.fillStyle = '#4a2c29'; ctx.fillRect(x - S, y - S, 3 * S, 3 * S);
-        ctx.fillStyle = this.w.evolved ? '#feae34' : '#c28569'; ctx.fillRect(x, y, S, S);
-      }
-    }
-    if (this.t < .1) {
-      const [tx, ty] = this.points.at(-1), x = Math.round(tx - cam.x) * S, y = Math.round(ty - HEIGHT - cam.y) * S;
-      ctx.fillStyle = '#ead4aa'; ctx.fillRect(x - 3 * S, y, 7 * S, S); ctx.fillRect(x, y - 3 * S, S, 7 * S);
-    }
-    ctx.restore();
   }
 }
 

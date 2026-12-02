@@ -6,6 +6,7 @@ for (let y = -8; y <= 8; y++) for (let x = -9; x <= 9; x++) {
   livingOffsets.push([x, y, Math.abs(x) + Math.abs(y)]);
 }
 livingOffsets.sort((a, b) => a[2] - b[2]);
+const smallOffsets = livingOffsets.filter(([x,y]) => Math.abs(x) <= 4 && Math.abs(y) <= 4);
 
 function rgb(value) {
   const n = Number.parseInt(value.replace(/^#/, ''), 16);
@@ -15,8 +16,9 @@ function rgb(value) {
 function difference(a, b) {
   const alpha = Math.abs((a >>> 24) - (b >>> 24));
   if ((a >>> 24) < 32 || (b >>> 24) < 32) return alpha;
-  return alpha + (Math.abs((a & 255) - (b & 255)) + 2 * Math.abs((a >>> 8 & 255) - (b >>> 8 & 255)) +
-    Math.abs((a >>> 16 & 255) - (b >>> 16 & 255))) / 4;
+  const dr = Math.abs((a & 255) - (b & 255)), dg = Math.abs((a >>> 8 & 255) - (b >>> 8 & 255));
+  const db = Math.abs((a >>> 16 & 255) - (b >>> 16 & 255));
+  return alpha + Math.max((dr + 2 * dg + db) / 4, Math.max(dr, dg, db) * .55);
 }
 
 function sample(frame, x, y) {
@@ -38,7 +40,8 @@ function compile(spec, idle) {
   const patches = spec.patches.map(({ x, y, rows, mix = 1 }) => {
     const dots = [];
     rows.forEach((row, dy) => [...row].forEach((key, dx) => {
-      if (!Object.hasOwn(palette, key)) return;
+      if (key === '.' || key === ' ') return;
+      if (!Object.hasOwn(palette, key)) throw new Error(`Missing paint colour "${key}" in ${spec.name} at (${x + dx}, ${y + dy})`);
       const original = sample(idle, x + dx, y + dy);
       if ((original >>> 24) >= 96) dots.push({ x: x + dx, y: y + dy, colour: palette[key], original });
     }));
@@ -50,30 +53,62 @@ function compile(spec, idle) {
         probes.push([x + dx, y + dy, sample(idle, x + dx, y + dy)]);
       }
     }
-    return { dots, probes, mix };
+    // Include ink from the actual seam. A sparse cuff next to empty canvas
+    // otherwise matches almost any exposed edge when a weapon crosses it.
+    for (let i = 0; i < dots.length; i += Math.max(1, Math.ceil(dots.length / 9))) {
+      const dot = dots[i];
+      probes.push([dot.x, dot.y, dot.original]);
+    }
+    return { dots, probes, mix, x: x + (w - 1) / 2, y: y + (h - 1) / 2 };
   });
   const result = { dyes, materials, patches };
   frames.set(idle.d, result);
   return result;
 }
 
-function locate(frame, patch) {
-  let best = 34, match = null;
-  const n = patch.probes.length;
-  for (const offset of livingOffsets) {
+function locate(frame, probes, originX, originY, radius, travelCost) {
+  let best = Infinity, matchX = originX, matchY = originY;
+  const n = probes.length;
+  for (const offset of radius <= 4 ? smallOffsets : livingOffsets) {
     const [dx, dy, distance] = offset;
-    let score = distance * 0.38;
-    for (const [x, y, original] of patch.probes) {
-      score += difference(original, sample(frame, x + dx, y + dy)) / n;
+    if (Math.abs(dx) > radius || Math.abs(dy) > radius) continue;
+    const fx = originX + dx, fy = originY + dy;
+    let score = distance * travelCost;
+    for (const [x, y, original] of probes) {
+      // A single highlight occluded by a blade should not drag the cuff.
+      score += Math.min(96, difference(original, sample(frame, x + fx, y + fy))) / n;
       if (score >= best) break;
     }
     if (score < best) {
       best = score;
-      match = offset;
+      matchX = fx;
+      matchY = fy;
       if (score === 0) break;
     }
   }
-  return match;
+  return [matchX, matchY, best];
+}
+
+function headTranslation(compiled, frame, idle, head) {
+  if (!compiled.headProbes) {
+    const probes = [];
+    for (let y = head[1] - 5; y <= head[1] + 4; y += 2) {
+      for (let x = head[0] - 6; x <= head[0] + 6; x += 2) probes.push([x, y, sample(idle, x, y)]);
+    }
+    compiled.headProbes = probes;
+  }
+  return locate(frame, compiled.headProbes, 0, 0, 8, 1.5);
+}
+
+function surfaceTranslation(frame, patch, head, shift, pose) {
+  if (!shift) return locate(frame, patch.probes, 0, 0, 9, 1);
+  const nearHead = Math.abs(patch.x - head[0]) <= 6 && Math.abs(patch.y - head[1]) <= 6;
+  // Above the collar, a painted feature belongs to the skull. Further down,
+  // cloth can sway around it and the planted sole absorbs the breathing bob.
+  const follow = Math.max(0, Math.min(1, 1 - (patch.y - head[1] - 4) / 21));
+  const x = Math.round(shift[0] * follow), y = Math.round(shift[1] * follow);
+  const radius = nearHead ? 1 : pose === 'idle' ? 2 : 4;
+  return locate(frame, patch.probes, x, y, radius, nearHead ? 6 : 3);
 }
 
 function tint(base, dye, mix) {
@@ -97,8 +132,11 @@ function materialColour(colour, materials) {
   return channel(r, match.dr) | channel(g, match.dg) << 8 | channel(b, match.db) << 16;
 }
 
-export function refineFrame(spec, frame, idle) {
-  const { dyes, materials, patches } = compile(spec, idle);
+export function refineFrame(spec, frame, idle, { head, pose } = {}) {
+  const paint = compile(spec, idle);
+  const { dyes, materials, patches } = paint;
+  const rest = frame.d === idle.d;
+  const shift = !rest && head && pose !== 'fall' ? headTranslation(paint, frame, idle, head) : null;
   const d = frame.d.slice();
   if (materials.length || dyes.size) for (let i = 0; i < d.length; i++) {
     const base = d[i];
@@ -112,13 +150,24 @@ export function refineFrame(spec, frame, idle) {
     if (dye !== undefined) d[i] = (base & 0xff000000) | dye;
   }
   for (const patch of patches) {
-    const offset = frame.d === idle.d ? [0, 0] : locate(frame, patch);
-    if (!offset) continue;
+    const [dx, dy, error] = rest ? [0, 0, 0] : surfaceTranslation(frame, patch, head, shift, pose);
+    // As a panel turns edge-on, its stitching recedes continuously. A binary
+    // match here used to switch whole shields and robe panels on in one pose.
+    const strength = patch.mix * Math.max(0, Math.min(1, (61 - error) / 44));
+    if (!strength) continue;
     for (const { x, y, colour, original } of patch.dots) {
-      const fx = x + offset[0], fy = y + offset[1], base = sample(frame, fx, fy);
-      if ((base >>> 24) < 96 || difference(base, original) > 53) continue;
-      d[fy * frame.w + fx] = tint(base, colour, patch.mix);
+      const fx = x + dx, fy = y + dy, base = sample(frame, fx, fy);
+      if ((base >>> 24) < 96) continue;
+      const affinity = Math.min(1, (61 - difference(base, original)) / 32);
+      if (affinity > 0) {
+        const index = fy * frame.w + fx;
+        d[index] = tint(d[index], colour, strength * affinity);
+      }
     }
+  }
+  if (spec.opaqueTexel !== undefined) {
+    const at = frame.d.indexOf(spec.opaqueTexel);
+    if (at >= 0) d[at] |= 0xff000000;
   }
   return { ...frame, d };
 }

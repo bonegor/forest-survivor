@@ -59,10 +59,12 @@ test('selected sprites preserve stats, weapons, movement, animation cadence and 
   }
 });
 
-test('Justicar keeps its eighteen authored attack poses and opens crypt strikes on Smite', () => {
+test('the selected Paladin opens on Smite and returns to guard in a quarter second', () => {
   const spr = SPR[heroLook('paladin', { paladin: 'selected' }).sprite];
-  assert.deepEqual([spr.attack.length, spr.attackRelease, spr.attackFps], [18, 8, 24]);
-  assert.equal(strikeClip(spr).delay, 0);
+  const clip = strikeClip(spr);
+  assert.deepEqual([spr.attack.length, spr.attackRelease, clip.delay], [18, 8, 0]);
+  assert.equal((spr.attack.length - 1 - clip.from) / spr.attackFps, .25);
+  assert.equal(spr.attack.at(-1), spr.idle[0]);
 });
 
 test('the selected Ranger shoots without breaking her running gait in either direction', () => {

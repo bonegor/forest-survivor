@@ -9,6 +9,10 @@ node tools/field-third-capture.mjs knight motion
 
 The default proposal is `reforged`. The capture uses the production sprite builder, a seeded Darkwood Game, its player and camera, and its departing-soul HUD renderer. It uses a local installation of `@napi-rs/canvas` or the bundled Codex native Canvas installation. Set `CANVAS_MODULE` to the absolute package path to select another installation. Each manifest records the module used.
 
+## Capture the First refinement
+
+Run `node tools/field-third-capture.mjs paladin both refined` to capture the Paladin on Frostfell. Use any roster ID in place of `paladin`. The design sheet pairs the gameplay original with its First refinement. The motion sheets and travel GIF use the First refinement. The manifests record the selected frame indices, pixel hashes and both facings under `output/field-refined/<hero>/`. Set `FIELD_CAPTURE_ROOT` to keep successive rounds in separate directories.
+
 ## Capture the HoMM collection
 
 ```sh

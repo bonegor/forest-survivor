@@ -294,6 +294,8 @@ export function buildSprite(name, def) {
     anchorY: anchorY ?? frames[0].h - 1,
     fitW: def.fitW || frames[0].w, fitH: def.fitH || frames[0].h,
     fps: def.fps || 0, hires: def.hires || 1, small: def.small || null, picture: def.picture || null, w: frames[0].w, h: frames[0].h };
+  if (def.whipDrawReach != null) sprite.whipDrawReach = def.whipDrawReach;
+  if (def.bashFrames) sprite.bashFrames = def.bashFrames;
   if (def.fall) {
     // A run can play only its own hero's death. Defer the other heroes'
     // paired facing canvases until a review or a later run actually uses them.

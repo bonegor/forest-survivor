@@ -36,7 +36,8 @@ export function heroAttackPose(g, spr, step) {
   const face = faceAlong(p.face, Math.cos(ang), Math.sin(ang));
   if (face !== p.face) return null;
   const index = p.walking && spr.attackWalk ? spr.attackWalk[k][step % spr.walk.length] : spr.attack[k];
-  return { frame: spr.frames[index], flip: p.face < 0 };
+  const drawing = p.shieldBash ? spr.bashFrames?.[index] ?? index : index;
+  return { frame: spr.frames[drawing], flip: p.face < 0 };
 }
 
 // Start at the release or the first pose of the strike itself.

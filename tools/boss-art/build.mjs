@@ -5,6 +5,8 @@ import {writeFileSync,mkdirSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {sources} from './extract.mjs';
 import {writePng} from '../png.mjs';
+import {packDeltaFrames as packRig} from '../pack-delta-frames.mjs';
+export {packRig};
 const W=224,H=192,FOOT=166,CX=W/2,TAU=Math.PI*2;
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),mix=(a,b,t)=>a+(b-a)*t;
 const smooth=t=>{t=clamp(t);return t*t*(3-2*t);};
@@ -144,14 +146,6 @@ export function rigFrames(id,source){
  else{if(r.kit==='boneking')add('nova',24);add('summon',18);add('volley',12);add('summonWind',6);add('volleyWind',6);if(r.kit==='lich')add('blink',14);}
  const oldScale=57/r.oldHeight;
  return {frames,meta:{w:W,h:H,delta16:true,idle,walk,poses,poseFps:24,motionRate:16/((id==='butcher'||id==='frostgiant'?3.5:id==='lich'||id==='thornqueen'?2:3)*r.cycle),idleRate:5,hires:oldScale*2,anchorY:FOOT,below:H-1-FOOT,body:[(r.oldHr-1)*4,114],outline:false,selfBob:true}};
-}
-
-export function packRig(frames,meta){
- const palette=[0],index=new Map([[0,0]]),encoded=[],prev=new Uint16Array(W*H);
- for(const fr of frames){const next=new Uint16Array(W*H);for(let i=0;i<next.length;i++){const v=fr.d[i]>>>0;let k=index.get(v);if(k===undefined){k=palette.length;index.set(v,k);palette.push(v);}next[i]=k;}
-  const bytes=[];let pos=0;for(let i=0;i<next.length;){if(next[i]===prev[i]){i++;continue;}const start=i;while(i<next.length&&next[i]!==prev[i])i++;const skip=start-pos,len=i-start;bytes.push(skip&255,skip>>>8,len&255,len>>>8);for(let j=start;j<i;j++)bytes.push(next[j]&255,next[j]>>>8);pos=i;}encoded.push(Buffer.from(bytes).toString('base64'));prev.set(next);
- }
- return {w:meta.w,h:meta.h,palette,frames:encoded,...meta};
 }
 
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){

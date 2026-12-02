@@ -4,9 +4,12 @@ import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
 import { WHIP_EVOLUTION, GOOD_COPPER_ID, HIGH_COPPER_ID } from '../public/js/data/copper.js';
-import { MerchantLash } from '../public/js/game/merchant-whip.js';
+import { MerchantLash, whipReach } from '../public/js/game/merchant-whip.js';
 import { CopperRecall } from '../public/js/game/weapons-copper.js';
-import { SPR } from '../public/js/engine/sprites.js';
+import { buildSprite, SPR } from '../public/js/engine/sprites.js';
+import { HERO_ART } from '../public/js/art/heroes.js';
+import { heroVariant } from '../public/field-studio/art/hero-variants.js';
+import { proposalSprite } from '../public/field-studio/runtime.js';
 
 function arena() {
   const g = new Game({ hero: 'eanasir', mode: 's15', diff: 'easy', headless: true,
@@ -42,6 +45,43 @@ test('Whip selects a visible target instead of wasting a cast on a closer foe be
   const hp = [blocked.hp, visible.hp];
   w.cd = 0; w.update(0);
   assert.equal(blocked.hp, hp[0]); assert.ok(visible.hp < hp[1]);
+});
+
+test('Ea-nāṣir keeps a short leather curl on the moving hand at both base and maximum combat reach', () => {
+  const original = SPR.eanasir, native = buildSprite('eanasir', HERO_ART.eanasir);
+  const compact = proposalSprite('eanasir', 'refined', native);
+  const exported = buildSprite('eanasir', heroVariant('eanasir', 'refined', HERO_ART.eanasir));
+  assert.equal(compact.whipDrawReach, 9);
+  assert.equal(exported.whipDrawReach, compact.whipDrawReach);
+  assert.equal(native.whipDrawReach, undefined);
+  try {
+    SPR.eanasir = compact;
+    for (const [area,expectedReach] of [[1,48],[3,100]]) {
+      for (const face of [-1,1]) {
+        const g = arena(), p = g.player, weapon = g.mainWeapon();
+        p.face = face;
+        weapon.s.area = area;
+        const target = foe(g, face * (expectedReach - 3), 0);
+        assert.equal(whipReach(weapon), expectedReach);
+        const lash = new MerchantLash(weapon, face < 0 ? Math.PI : 0);
+        assert.ok(target.hp < target.maxHp, 'the full world-space cast hits the distant target');
+        const contact = structuredClone(lash.points);
+        const pixels = [], ctx = { save() {}, restore() {}, fillRect(x,y,w,h) { pixels.push([x,y,w,h]); } };
+        for (const [dx,dy] of [[0,0],[4,2],[-9,-5]]) {
+          p.x += dx; p.y += dy;
+          pixels.length = 0;
+          lash.draw(ctx, {S:1,x:p.x,y:p.y});
+          assert.ok(pixels.length > 0);
+          assert.ok(pixels.every(([x,y,w,h]) => Math.abs(x+6*face) <= compact.whipDrawReach && Math.abs(y+18) <= 4 && w === 1 && h <= 2));
+          assert.deepEqual(lash.points, contact);
+        }
+        g.inCrypt = {};
+        pixels.length = 0;
+        lash.draw(ctx, {S:1,x:p.x,y:p.y});
+        assert.equal(pixels.length, 0, 'the crypt draws the visible cord in the hand sprite only');
+      }
+    }
+  } finally { SPR.eanasir = original; }
 });
 
 test('in a real crypt the Whip waits for input while private copper still fires automatically', () => {

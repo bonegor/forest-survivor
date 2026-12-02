@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
-import { buildSprites, SPR } from '../public/js/engine/sprites.js';
+import { buildSprite, buildSprites, SPR } from '../public/js/engine/sprites.js';
+import { HERO_ART } from '../public/js/art/heroes.js';
+import { FIELD_HERO_PICKS } from '../public/js/art/field-picks.js';
 import { HEROES } from '../public/js/data/heroes.js';
 import approved from '../public/assets/heroes-approved/index.js';
 
@@ -26,7 +28,7 @@ test('the approved sheets carry all indexed clips, exact dimensions and release 
   buildSprites();
   for (const [id, data] of Object.entries(approved)) {
     const owner = id === 'knight' ? 'sentinel' : id;
-    const spr = SPR[owner];
+    const spr = FIELD_HERO_PICKS[owner] ? buildSprite(owner, HERO_ART[owner]) : SPR[owner];
     for (const key of ['w', 'h', 'anchorY', 'idle', 'walk', 'attack', 'attackRelease', 'attackFps', 'floating']) {
       assert.deepEqual(spr[key], data[key], `${id}: ${key}`);
     }
@@ -38,7 +40,8 @@ test('the approved sheets carry all indexed clips, exact dimensions and release 
     const spr = SPR[id];
     assert.ok(spr.idle.length >= 4, `${id}: a complete quiet idle loop`);
     assert.ok(new Set(spr.idle.map(i => [...spr.frames[i].buf.d].join(','))).size >= 3, `${id}: visible idle motion`);
-    assert.ok(!spr.idle.some(i => spr.walk.includes(i) || spr.attack.includes(i)), `${id}: idle is separate from walking and attacking`);
+    const attack = FIELD_HERO_PICKS[id] === 'refined' ? spr.attack.slice(0, -1) : spr.attack;
+    assert.ok(!spr.idle.some(i => spr.walk.includes(i) || attack.includes(i)), `${id}: only the final recovery can share the quiet guard`);
     if (!spr.floating) {
       assert.equal(spr.attackWalk.length, spr.attack.length, `${id}: each authored attack has a moving clip`);
       for (const row of spr.attackWalk) {

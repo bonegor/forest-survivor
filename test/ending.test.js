@@ -157,7 +157,7 @@ test('Ea-Nasir rises from his own body and walks clear of either screen edge bef
 
 test('the Sentinel and Berserker retain their approved native fall frames and cues', () => {
   for (const [hero, release, digest] of [
-    ['sentinel', 1.10, '237a89ba1b4c4a2c91676cf43b22c3284fcf4e132a1cc6530b594236752908ec'],
+    ['sentinel', 1.10, 'b814e576971eae9d2effe586dc6161288e739bd3a14ba5b31c53246ce0803746'],
     ['berserker', 1.85, '42f7bf8147fc3ac1974b3e93cfa0cacf57cc154f9e641705d5bf0667c662614b'],
   ]) {
     const fall = SPR[hero].fall, hash = createHash('sha256');
@@ -192,7 +192,7 @@ test('Ylva holds the approved Low ready fall on all fours for 0.2 seconds, then 
   assert.deepEqual(frameAt(1.70).d, landed.d, 'Ylva stays down after landing');
 });
 
-test('the Sentinel falls in either facing, leaving a planted sword and a shield until results', () =>
+test('the Sentinel falls in either facing, leaving the Watchblade and shield on the ground until results', () =>
   [1, -1].forEach(face => game((g, p) => {
     const fall = SPR.sentinel.fall;
     const ctx = document.createElement('canvas').getContext('2d');
@@ -218,15 +218,16 @@ test('the Sentinel falls in either facing, leaving a planted sword and a shield 
     const remains = fall.frames.at(-1);
     assert.equal(at(soul.time - 1 / 60), landed.get(face < 0));
     const buf = remains.buf;
-    for (const frame of fall.frames.slice(landedIndex)) {
+    // Both items bounce once as the soul starts away, then settle for the rest of the fall.
+    for (const frame of fall.frames.slice(fall.frameAt(1.26))) {
       assert.ok(buf.d.every((color, i) => !(color >>> 24) || color === frame.buf.d[i]),
-        'the sword and shield are already in their final positions before decomposition');
+        'the sword and shield stay at their resting positions after their bounce');
     }
     const left = i => (i % buf.w) < buf.w / 2;
     const sword = bounds({ ...buf, d: buf.d.map((pixel, i) => left(i) ? pixel : 0) });
     const shieldOnGround = bounds({ ...buf, d: buf.d.map((pixel, i) => left(i) ? 0 : pixel) });
     assert.ok(sword && shieldOnGround);
-    assert.ok(sword.y1 - sword.y0 > 2 * (sword.x1 - sword.x0), 'the planted blade stands upright');
+    assert.ok(sword.x1 - sword.x0 > 2 * (sword.y1 - sword.y0), 'the short Watchblade lies flat');
     assert.ok(shieldOnGround.x1 - shieldOnGround.x0 > shieldOnGround.y1 - shieldOnGround.y0, 'the shield lies on its side');
     assert.ok(shieldOnGround.x0 - sword.x1 >= 10, 'the helmet and armour have cleared the ground between them');
     assert.equal(at(g.deathTiming.end - 0.25), remains.get(face < 0));

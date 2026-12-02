@@ -2,7 +2,7 @@ import { armFromSheet } from './fall-limbs.js';
 import { fromRows } from '../engine/pixels.js';
 import {
   BRACE_START, BRACE_END, SOUL_RELEASE, appendDecay, blank, departingSoul, easeBetween,
-  fallFrameAt, mix, paint, segment, sinkingSoul, turn,
+  fallFrameAt, lowest, mix, paint, segment, sinkingSoul, turn,
 } from './hero-fall.js';
 
 // Belt position, chest and skirt angles, skirt length, then knee and ankle
@@ -169,7 +169,7 @@ function timber(id, standing, owns) {
   return part;
 }
 
-function separate(id, standing, rig) {
+function separate(id, standing, rig, bookFromGuard) {
   const ownsWeapon = id === 'necromancer' ? bookPixels : (x, y) => timberPixels(id, x, y);
   const [bx, by] = rig.belt;
   const sample = ([x, y]) => standing.d[y * standing.w + x];
@@ -197,7 +197,7 @@ function separate(id, standing, rig) {
     forearm: fromRows(['.kl.', 'kdll', 'kdll', 'kddk', '.kk.'], { k: cuff, d: dark, l: cloth }),
     hand: fromRows(['.k..', 'kssk', 'kshk', 'kkkk'], { k: cuff, s: skin, h: glint }),
     spark: id === 'mage' ? layer(standing, 50, 31, 6, 8, (x,y) => y <= 37) : null,
-    weapon: id === 'necromancer' ? tome(standing) : timber(id, standing, ownsWeapon),
+    weapon: id === 'necromancer' ? bookFromGuard(standing) : timber(id, standing, ownsWeapon),
   };
 }
 
@@ -236,6 +236,16 @@ function drawWeapon(out, weapon, rig, keys, elapsed) {
   }
   const [startX, startY] = turn([tip[0] - grip[0], tip[1] - grip[1]], heldAngle, hand);
   const flight = Math.min(1, (elapsed - release) / (contact - release));
+  if (rig.staffLanding) {
+    // The butt hits first. The released head then tips over the same contact
+    // point until the full length lies on the ground.
+    const land = rig.staffLanding, roll = easeBetween(elapsed, contact, land.end);
+    const angle = mix(mix(heldAngle, slant, flight), land.angle, roll);
+    const floor = out.h - 1 - lowest(weapon,tip,angle);
+    const target = [mix(startX,land.x,flight), Math.min(floor,mix(startY,floor,flight*flight))];
+    paintLayer(out,weapon,tip,target,angle);
+    return;
+  }
   const restTip = out.h - .4;
   const impactAge = Math.max(0, elapsed - contact);
   const impact = Math.min(1, impactAge / Math.min(.16, BRACE_START - contact));
@@ -271,8 +281,8 @@ function drawFall(standing, parts, rig, keys, elapsed, ground) {
   return out;
 }
 
-export function casterFall(id, sprite) {
-  const rig = sheetRig[id], keys = staggers[id];
+export function casterFall(id, sprite, bookFromGuard = tome, staffLanding) {
+  const rig = { ...sheetRig[id], staffLanding }, keys = staggers[id];
   const poses = Array.from({ length: Math.ceil(SOUL_RELEASE * 20) }, (_, index) => [index / 20]);
   // Show the first display tick after the held pose as well as the 20 Hz keys.
   poses.splice(Math.round(BRACE_END * 20) + 1, 0, [BRACE_END + 1 / 60]);
@@ -289,7 +299,7 @@ export function casterFall(id, sprite) {
       if (frames) return frames;
       const standing = sprite.gen()[sprite.idle[0]];
       const ground = sprite.anchorY - 1;
-      const parts = separate(id, standing, rig);
+      const parts = separate(id, standing, rig, bookFromGuard);
       frames = poses.map(([time], index) => index ? drawFall(standing, parts, rig, keys, time, ground) : standing);
       const remains = blank(standing.w, standing.h);
       drawWeapon({ ...remains, h: ground + 1 }, parts.weapon, rig, keys, poses.at(-1)[0]);

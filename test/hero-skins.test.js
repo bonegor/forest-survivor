@@ -5,7 +5,8 @@ import '../tools/headless.mjs';
 import { HEROES, heroLook } from '../public/js/data/heroes.js';
 import { HERO_ART } from '../public/js/art/heroes.js';
 import { APPROVED_HERO_ART } from '../public/js/art/approved-heroes.js';
-import { SPR } from '../public/js/engine/sprites.js';
+import { buildSprite, SPR } from '../public/js/engine/sprites.js';
+import { FIELD_HERO_PICKS } from '../public/js/art/field-picks.js';
 import { bounds, snapAlpha } from '../public/js/engine/pixels.js';
 import { releaseFiles } from '../tools/build-itch.mjs';
 import approved from '../public/assets/heroes-approved/index.js';
@@ -27,7 +28,8 @@ test('packed sheets reconstruct the native art underlying every registered sprit
   for (const [id, data] of Object.entries(approved)) {
     assert.equal(data.design, APPROVED_DESIGNS[id]);
     assert.match(data.sha256, /^[a-f0-9]{64}$/);
-    const spr = SPR[id === 'knight' ? 'sentinel' : id];
+    const hero = id === 'knight' ? 'sentinel' : id;
+    const spr = FIELD_HERO_PICKS[hero] ? buildSprite(hero, HERO_ART[hero]) : SPR[hero];
     assert.equal(spr.frames.length,data.frames.length,id);
     // Trail wears her hood over this native sheet. The hood art test checks
     // the final silhouette, registration and weapon pixels of every pose.

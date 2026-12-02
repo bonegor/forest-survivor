@@ -116,10 +116,12 @@ export function modelFor(design) {
   const palette=Object.fromEntries(Object.entries(design.palette).map(([key,hex])=>[key,hexPack('#'+hex.replace(/^#/,''))]));
   const m=design.motion || {}, layers={};
   for(const key of ['head','torso','cloak','front']) layers[key]=bodyLayer(design[key],palette);
+  const wings=(design.wings||[]).map(wing=>({...bodyLayer(wing,palette),hinge:wing.hinge,
+    fold:wing.fold??0,spread:wing.spread,fallFold:wing.fallFold,openLength:wing.openLength??1}));
   const arm=limb(design.arm,'elbow','wrist',palette), leg=limb(design.leg,'knee','ankle',palette);
   if(!arm || !layers.torso || !layers.head) throw new Error(design.name+' needs a torso, head and arm.');
   if(!leg && !m.hover) throw new Error(design.name+' needs a painted leg or a hover gap.');
-  const model={...layers,design,m,palette,arm,leg,offArm:limb(design.offArm,'elbow','wrist',palette) || arm,
+  const model={...layers,wings,design,m,palette,arm,leg,offArm:limb(design.offArm,'elbow','wrist',palette) || arm,
     farLeg:limb(design.farLeg,'knee','ankle',palette) || leg,
     weapon:item(design.weapon,palette),offhand:item(design.offhand,palette),fallReleases:new Map()};
   models.set(design,model);

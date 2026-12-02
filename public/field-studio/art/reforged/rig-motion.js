@@ -73,6 +73,7 @@ function keysAt(keys,t) {
   const result={};
   for(const key of ['main','off','head']) result[key]=mixPoint(a[key]||noAttack[key],b[key]||noAttack[key],u);
   for(const key of ['angle','offAngle','lean','dip']) result[key]=lerp(a[key]??0,b[key]??0,u);
+  result.weaponScaleX=lerp(a.weaponScaleX??1,b.weaponScaleX??1,u);
   return result;
 }
 export function movement(model,clip,index) {
@@ -85,6 +86,7 @@ export function movement(model,clip,index) {
   const edit=model.design.poses?.[index] || {};
   return {
     walking,clip,angle:(attack.angle*rotation)+(edit.angle||0),offAngle:attack.offAngle*rotation+(edit.offAngle||0),
+    weaponScaleX:attack.weaponScaleX,
     main:add(attack.main.map(n=>n*armGain),edit.main||[0,0]),off:add(attack.off.map(n=>n*armGain),edit.off||[0,0]),
     lean:attack.lean+(edit.lean||0)+(walking?1.4:0),head:add(attack.head,edit.head||[0,0]),
     x:walking?pace*(m.sway??.55):0,
@@ -133,7 +135,7 @@ export function fallPose(model,t,release) {
   const stagger=movement(model,{idle:0},-1);
   const nf=m.nearFoot??3, ff=m.farFoot??-3;
   const edit=m.fallKeys?.length?keysAt(m.fallKeys,t):noAttack;
-  return {...stagger,x:side*(catchStep*1.8+2*buckle),y:2.5*buckle-(m.hover??0)*(1-buckle)+edit.dip,
+  return {...stagger,wingTuck:buckle,x:side*(catchStep*1.8+2*buckle),y:2.5*buckle-(m.hover??0)*(1-buckle)+edit.dip,
     lean:side*(catchStep*-9+12*buckle-5*eased)+edit.lean,
     feet:[{x:ff-2*side*buckle,y:-2.6*catchStep-1.8*eased,angle:radians(12*eased)},
       {x:nf+side*(2.5*catchStep+2*eased),y:-1.2*eased,angle:radians(-13*catchStep+8*eased)}],

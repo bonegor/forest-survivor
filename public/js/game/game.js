@@ -28,6 +28,7 @@ import { input, padKey } from '../engine/input.js';
 import { rand, pick, chance, TAU, clamp, damp, weighted, mulberry32, hash2, ease, hexToRgb, makeCanvas } from '../engine/util.js';
 import { Player, ULT_DURATION, FURY, COOLDOWN_FLOOR, QUICKSAND } from './player.js';
 import { heroAttackPose, strikeClip } from './hero-animation.js';
+import { watchbladeBashReady } from '../expansion/weapons/sentinel.js';
 export { strikeClip } from './hero-animation.js';
 import { runSpoils } from '../shared/spoils.js';
 import { Weapon, aimAt } from './weapons.js';
@@ -1936,7 +1937,7 @@ export class Game {
     if (!w || w.cd > 0 || w.handAt != null || p.dead) return false;
     const { target, angle } = this.strikeAim(w);
     const delay = strikeClip(SPR[p.hero.sprite])?.delay ?? 0;
-    p.strike(angle, this.clock);
+    p.strike(angle, this.clock, watchbladeBashReady(w));
     w.strike(angle, delay, target);
     this.boxBlowAt = this.clock + delay;
     this.inCrypt.strikes = (this.inCrypt.strikes || 0) + 1;

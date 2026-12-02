@@ -23,8 +23,9 @@ const original = crystals ? GEM_FAMILIES.find(family => family.id === 'original'
 const requested = query.get('look');
 const set = collectionForLink(query, proposals, crystals);
 const choices = collectionOptions(proposals, set);
+const defaultLook = choices.find(option => option.id === 'refined') ?? choices[0];
 const look = requested === 'original' ? original :
-  (crystals ? proposals : choices).find(option => option.id === requested) || choices[0];
+  (crystals ? proposals : choices).find(option => option.id === requested) || defaultLook;
 const field = document.querySelector('#field'), notice = document.querySelector('#notice');
 const pauseButton = document.querySelector('#pause'), restart = document.querySelector('#restart');
 query.set('hero', hero);
@@ -36,7 +37,7 @@ if (replacedLook) history.replaceState(null, '', location.pathname + '?' + query
 document.querySelector('#back').href = 'field-studio/?' + query.toString();
 document.querySelector('#title').textContent = crystals ? look.name : HEROES[hero].title + ' · ' + look.name;
 document.querySelector('#detail').textContent = (crystals ? HEROES[hero].title + ' · ' : '') + MAPS[map].name +
-  (replacedLook ? ' · Showing the first available look' : ' · Practice');
+  (replacedLook ? ' · Showing the default look' : ' · Practice');
 
 const session = { app: { ui: new UI() }, seen: null };
 let game, reward, paused, previous;

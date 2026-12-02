@@ -87,7 +87,7 @@ function walkingSpirit(parts) {
   return [...rise,...merchantSoulWalk().map(asSpirit)];
 }
 
-export function merchantFall(merchant) {
+export function merchantFall(merchant, makeParts = merchantFallParts) {
   let frames,parts,spirit;
   return {anchorY:floor,outline:false,remainsAt:SOUL_RELEASE+decayDelay+1.30/decayRate,
     frameAt(t) {
@@ -96,7 +96,7 @@ export function merchantFall(merchant) {
     },
     wisp:{release:SOUL_RELEASE, anchorY:floor, offsetX:0, offsetY:0, outline:false,
       walkOff:{rise:riseTime, speed:50, clearance:18},
-      gen:()=>spirit??=walkingSpirit(parts??=merchantFallParts()),
+      gen:()=>spirit??=walkingSpirit(parts??=makeParts()),
       frameAt(age) {
         if (age<riseTime) return Math.max(0,Math.floor(age/riseTime*(riseCount-1)));
         return riseCount+(4+Math.floor((age-riseTime)*24))%16;
@@ -105,7 +105,7 @@ export function merchantFall(merchant) {
     cues:[{time:SOUL_RELEASE,sound:'souldepart'}],
     gen() {
       if (frames) return frames;
-      parts??=merchantFallParts();
+      parts??=makeParts();
       const standing=merchant.gen()[merchant.idle[0]];
       const empty=()=>blank(standing.w+2*margin,standing.h);
       frames=samples.map(([time])=>{

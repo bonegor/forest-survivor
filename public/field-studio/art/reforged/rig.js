@@ -43,8 +43,8 @@ function armAndItem(out,arm,gear,view,items) {
   stamp(out,limb.tip,compose(view,place(grip[0],grip[1],[limb.axis,gripY],angle)));
 }
 
-function itemTransform(item,grip,angle) {
-  return place(grip[0],grip[1],item.grip,angle);
+function itemTransform(item,grip,angle,scaleX=1) {
+  return place(grip[0],grip[1],item.grip,angle+radians(item.mountAngle??0),scaleX,1);
 }
 function transformedBox(item,transform) {
   let l=Infinity,t=Infinity,r=-Infinity,b=-Infinity;
@@ -54,14 +54,14 @@ function transformedBox(item,transform) {
   }
   return {l,t,r,b};
 }
-function held(item,grip,angle,limits) {
+function held(item,grip,angle,limits,scaleX) {
   if(!item) return null;
-  let transform=itemTransform(item,grip,angle);
+  let transform=itemTransform(item,grip,angle,scaleX);
   if(limits) {
     const box=transformedBox(item,transform);
     grip[0]+=Math.max(0,limits.l-box.l)-Math.max(0,box.r-limits.r);
     grip[1]+=Math.max(0,limits.t-box.t)-Math.max(0,box.b-limits.b);
-    transform=itemTransform(item,grip,angle);
+    transform=itemTransform(item,grip,angle,scaleX);
   }
   return {item,grip,angle,transform};
 }
@@ -101,7 +101,7 @@ function drawActor(out,model,pose,view,items=true,limits=null) {
   const restHands=[m.mainHand??[6,top+9],m.offHand??[-5,top+9]];
   const mainGrip=add(point(upper,restHands[0]),add(pose.main,[-pose.armswing,0]));
   let offGrip=add(point(upper,restHands[1]),add(pose.off,[pose.armswing,0]));
-  const main=held(model.weapon,mainGrip,radians(pose.angle)+pose.armswing*.025,limits);
+  const main=held(model.weapon,mainGrip,radians(pose.angle)+pose.armswing*.025,limits,pose.weaponScaleX);
   const bow=m.action==='bow'?bowRig(model,main,pose):null;
   if(!model.offhand && !pose.falling && bow && pose.clip.attack!=null) offGrip=bow.nock;
   if(!model.offhand && !pose.falling && main && m.action==='crossbow' && main.item.support) {
@@ -111,6 +111,23 @@ function drawActor(out,model,pose,view,items=true,limits=null) {
   const grips=[mainGrip,offGrip],gear=[main,off],armAngles=[m.elbowSide??1,m.offElbowSide??1];
   const hands=arms.map((a,i)=>armPose(a,shoulders[i],grips[i],armAngles[i],
     radians((i?pose.offAngle:pose.angle)*.22)));
+  if(model.wings.length) {
+    const t=pose.clip.attack??0;
+    const flare=clamp((t-.41)/.16)*(1-clamp((t-.65)/.25));
+    for(const wing of model.wings) {
+      const root=add(wing.at,wing.hinge);
+      const lift=lerp(wing.fold,wing.spread,flare);
+      const angle=lerp(lift,wing.fallFold??lift,pose.wingTuck??0);
+      let pivot=place(root[0],root[1],wing.hinge,radians(angle),1,lerp(1,wing.openLength,flare));
+      if (wing.fallFold!=null && pose.wingTuck) {
+        // A folded wing lies along the spine. Viewed edge-on during the
+        // landing, its feathers cannot prop the cuirass off the ground.
+        const shoulder=[root[0]+3*pose.wingTuck,root[1]];
+        pivot=compose(place(shoulder[0],shoulder[1],root,0,1-.80*pose.wingTuck,1),pivot);
+      }
+      stamp(out,wing.tile,compose(view,compose(upper,pivot)));
+    }
+  }
   // Cape hinges at its neck; the hem opens slightly as the hips move underneath.
   if(model.cloak) {
     const cloth=compose(upper,place(model.cloak.at[0]+model.cloak.tile.w*.60,model.cloak.at[1],
@@ -147,9 +164,9 @@ function standingSpace(frame,size,anchor=size.anchor) {
   return {ground,cx,s,view:matrix(cx,ground,0,s),limits:{l:(1-cx)/s,r:(frame.w-2-cx)/s,
     t:(1-ground)/s,b:0}};
 }
-export function reforgedFrame(id,design,frame,index=0) {
+export function reforgedFrame(id,design,frame,index=0,clip=clipPose(id,index)) {
   const model=modelFor(design),size=sizing(id,model,frame),out=makeBuf(frame.w,frame.h);
-  const space=standingSpace(frame,size), clip=clipPose(id,index), pose=movement(model,clip,index);
+  const space=standingSpace(frame,size), pose=movement(model,clip,index);
   const phase=clip.attack==null?null:clip.attack<.42?'windup':clip.attack<=.64?'release':'recover';
   const form=design.poses?.[index]?.form ?? design.motion?.attackForms?.[phase];
   let actor=model;

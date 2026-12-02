@@ -191,14 +191,18 @@ function kneelingPaladin(t) {
 function paladinEquipment(out, parts, time) {
   const [sword, shield] = parts.gear;
   const swordRelease = .39, swordContact = .63, shieldContact = .88;
-  const swordAngle = mix(142, 92, easeBetween(time, .08, swordRelease));
+  const sheetAngle = sword.restAngle ?? 0;
+  const swordAngle = mix(sword.restAngle ?? 142, 92, easeBetween(time, .08, swordRelease)) - sheetAngle;
   const swordWrist = kneelingPaladin(Math.min(time, swordRelease)).rear[2];
   if (time <= swordRelease) drawGear(out, sword, [...swordWrist, swordAngle]);
   else {
     const tip = turn([sword.tip[0] - sword.grip[0], sword.tip[1] - sword.grip[1]], swordAngle, swordWrist);
     const slip = easeBetween(time, swordRelease, swordContact);
-    paint(out, sword.art, sword.tip, [mix(tip[0], 27, slip), mix(tip[1], GROUND + 1, slip)],
-      mix(swordAngle, 76, slip));
+    const contactAngle = mix(swordAngle,76 - sheetAngle,slip);
+    const settle = easeBetween(time,swordContact,shieldContact);
+    const landedAngle = mix(contactAngle,(sword.landedAngle ?? 76) - sheetAngle,settle);
+    const floor = sword.landedAngle == null ? GROUND + 1 : GROUND - 1;
+    paint(out,sword.art,sword.tip,[mix(tip[0],27,slip),mix(tip[1],floor,slip)],landedAngle);
   }
 
   // The shield follows the actual wrist until the lower rim takes its weight.
@@ -214,7 +218,7 @@ function paladinEquipment(out, parts, time) {
   }
 }
 
-export function paladinFall(sprite) {
+export function paladinFall(sprite, swordFromGuard) {
   let frames;
   return {
     anchorY: sprite.anchorY, outline: false, frameAt: seconds => fallFrameAt(TIMES, seconds),
@@ -224,6 +228,7 @@ export function paladinFall(sprite) {
       if (frames) return frames;
       const standing = sprite.gen()[sprite.idle[0]];
       const parts = paladinParts(standing);
+      if (swordFromGuard) parts.gear[0] = swordFromGuard(standing);
       const arm = (out, [shoulder, elbow, wrist]) => {
         segment(out, parts.arm, shoulder, elbow);
         segment(out, parts.cuff, elbow, wrist);

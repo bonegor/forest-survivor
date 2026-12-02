@@ -1,4 +1,5 @@
 import { HEROES, HERO_ORDER } from '../js/data/heroes.js';
+import { FIELD_HERO_PICKS } from '../js/art/field-picks.js';
 import { WEAPONS } from '../js/data/weapons.js';
 import { SPR } from '../js/engine/sprites.js';
 import { heroVariants } from './art/hero-variants.js';
@@ -16,6 +17,7 @@ const make = (tag, cls, text) => {
 };
 const storageKey = 'fs_field_studio_picks_v1';
 const terrains = Array.from($('#terrain').options, option => option.value);
+const motions = Array.from($('#motions').children, button => button.dataset.motion);
 const crystalOptions = GEM_FAMILIES.filter(option => option.id !== 'original');
 const tierKeys = TIER_VALUES.map(value => 'crystal-' + value);
 const pickKeys = [...HERO_ORDER, ...tierKeys];
@@ -36,11 +38,12 @@ const selectedSets = { heroes: 'refined', crystals: 'new' };
 const section = (crystals = gems) => crystals ? 'crystals' : 'heroes';
 let paused = matchMedia('(prefers-reduced-motion: reduce)').matches, comparing = false;
 let groundMark = false;
-let last = 0, ticking = false;
+let last = 0, nextDraw = 0, ticking = false;
 const currentKey = () => gems ? 'crystals' : hero;
 function syncQuery() {
   const params = new URLSearchParams({ hero, map: terrain, set: selectedSets[section()] });
   if (gems) params.set('tab', 'crystals');
+  else if (motion !== 'idle') params.set('motion', motion);
   return params;
 }
 function readRoute() {
@@ -48,13 +51,22 @@ function readRoute() {
   hero = HERO_ORDER.includes(p.get('hero')) ? p.get('hero') : 'mage';
   terrain = terrains.includes(p.get('map')) ? p.get('map') : 'forest';
   gems = p.get('tab') === 'crystals';
+  motion = motions.includes(p.get('motion')) ? p.get('motion') : 'idle';
   const options = proposals(currentKey());
   selectedSets[section()] = collectionForLink(p, options, gems);
+  normalizeBashMotion();
   if (!gems) {
+    if (p.has('motion') && p.get('motion') !== motion) p.set('motion', motion);
     const look = p.get('look');
     if (look && look !== 'original' && !options.some(o => o.id === look)) p.delete('look');
     if (url.href !== location.href) history.replaceState(null, '', url);
   }
+}
+function canPreviewBash() {
+  return !gems && hero === 'sentinel' && selectedSets.heroes === 'refined';
+}
+function normalizeBashMotion() {
+  if (!canPreviewBash() && motion.endsWith('bash')) motion = motion === 'bash' ? 'strike' : 'walk-strike';
 }
 function navigate(nextHero, nextTerrain, nextGems, nextSet = selectedSets[section(nextGems)]) {
   if (hero === nextHero && terrain === nextTerrain && gems === nextGems && selectedSets[section()] === nextSet) return;
@@ -62,6 +74,7 @@ function navigate(nextHero, nextTerrain, nextGems, nextSet = selectedSets[sectio
   terrain = nextTerrain;
   gems = nextGems;
   selectedSets[section()] = nextSet;
+  normalizeBashMotion();
   history.pushState(null, '', location.pathname + '?' + syncQuery());
   loadScene();
 }
@@ -126,6 +139,11 @@ function swatches(id) {
   }
   return list;
 }
+function trialLink(id) {
+  const params = syncQuery();
+  params.set('look', id);
+  return 'field-studio/trial.html?' + params;
+}
 function cardFor(option) {
   const card = make('article', 'card'), stage = make('div', 'stage');
   const el = canvas(FIELD_W, FIELD_H, label(currentKey()) + ' · ' + option.name);
@@ -134,9 +152,7 @@ function cardFor(option) {
   card.id = 'look-' + option.id;
   const footer = make('div', 'card-footer'), actions = make('div', 'actions');
   const tryLink = make('a', 'try', 'Playtest'), choose = make('button', 'choose', 'Pick');
-  const params = syncQuery();
-  params.set('look', option.id);
-  tryLink.href = 'field-studio/trial.html?' + params;
+  tryLink.href = trialLink(option.id);
   tryLink.setAttribute('aria-label', 'Playtest ' + option.name);
   actions.append(tryLink);
   if (option.id !== 'original') {
@@ -145,7 +161,8 @@ function cardFor(option) {
   }
   const title = make('div');
   if (selectedSets[section()] === 'refined' && option.id !== 'original') {
-    title.append(make('small', 'version', refinedVersions[option.id]));
+    const version = option.version ?? refinedVersions[option.id];
+    title.append(make('small', 'version', FIELD_HERO_PICKS[hero] === option.id ? version + ' · In game' : version));
   }
   title.append(make('h2', '', option.name));
   if (option.id === 'homm') {
@@ -191,7 +208,10 @@ function updatePicks() {
   }
 }
 function controls() {
-  for (const btn of $('#motions').children) btn.setAttribute('aria-pressed', String(btn.dataset.motion === motion));
+  for (const btn of $('#motions').children) {
+    if (btn.dataset.motion.endsWith('bash')) btn.hidden = !canPreviewBash();
+    btn.setAttribute('aria-pressed', String(btn.dataset.motion === motion));
+  }
   $('#pause').textContent = paused ? 'Resume' : 'Pause';
   $('#step').hidden = !paused || gems;
   $('#ground').hidden = gems;
@@ -201,10 +221,14 @@ function controls() {
   $('#compare').setAttribute('aria-pressed', String(comparing));
   $('#grid').classList.toggle('comparing', comparing);
 }
-function draw(dt = 0) {
-  scene.advance(dt, gems ? 'idle' : motion, face);
+function draw(dt = 0, replay = false) {
+  scene.advance(dt, gems ? 'idle' : motion, face, replay);
   if (!$('#reference').hidden) scene.paint($('#reference canvas'), 'original');
-  for (const { el, option } of cards) scene.paint(el, comparing ? 'original' : option.id, groundMark && !gems);
+  const strikeAt = cards.some(({ option }) => option.strikeSkip) ? scene.gameplayStrikeAt() : undefined;
+  for (const { el, option } of cards) {
+    const usesOriginalStrike = option.id === 'original' || option.strikeSkip;
+    scene.paint(el, comparing ? 'original' : option.id, groundMark && !gems, usesOriginalStrike ? strikeAt : undefined);
+  }
 }
 function fail(error) {
   scene = null;
@@ -214,9 +238,19 @@ function fail(error) {
 function tick(now) {
   ticking = false;
   if (!scene || paused || document.hidden) return;
-  if (now - last >= 58) {
-    try { draw(last ? Math.min((now - last) / 1000, 0.2) : 0); }
+  // The refinement includes 24 fps strikes and walks faster than 35 fps.
+  // Keep a separate draw deadline so a high-refresh display can show each
+  // pose without drawing all four fields on every display refresh.
+  const refined = !gems && selectedSets.heroes === 'refined';
+  const interval = refined ? 1000 / 60 : 58;
+  if (!last || now >= nextDraw - .5) {
+    let dt = last ? Math.min((now - last) / 1000, .2) : 0;
+    // Building an uncached drawing can take several display refreshes.
+    // Resume on the next pose instead of jumping past the middle of a blow.
+    if (refined && dt > .05) dt = Math.min(dt, scene.frameDuration('refined'));
+    try { draw(dt); }
     catch (error) { fail(error); return; }
+    nextDraw = !last || now - nextDraw >= interval ? now + interval : nextDraw + interval;
     last = now;
   }
   start();
@@ -288,13 +322,20 @@ $('#sets').onclick = e => {
 };
 $('#motions').onclick = e => {
   if (!e.target.dataset.motion || !scene) return;
+  const replay = motion === e.target.dataset.motion;
   motion = e.target.dataset.motion;
-  controls(); draw();
+  const url = new URL(location.href);
+  if (motion === 'idle') url.searchParams.delete('motion');
+  else url.searchParams.set('motion', motion);
+  history.replaceState(null, '', url);
+  for (const { card, option } of cards) card.querySelector('.try').href = trialLink(option.id);
+  controls(); draw(0, replay);
+  last = 0;
 };
 $('#facing').onclick = () => { face *= -1; controls(); if (scene) draw(); };
 $('#ground').onclick = () => { groundMark = !groundMark; controls(); if (scene) draw(); };
 $('#pause').onclick = () => { paused = !paused; controls(); last = 0; start(); };
-$('#step').onclick = () => { if (paused && scene) draw(scene.stepDuration()); };
+$('#step').onclick = () => { if (paused && scene) draw(scene.stepDuration(selectedSets.heroes === 'refined' ? 'refined' : 'original')); };
 $('#compare').onclick = () => { comparing = !comparing; controls(); if (scene) draw(); };
 document.addEventListener('visibilitychange', () => { last = 0; start(); });
 window.addEventListener('popstate', () => { readRoute(); loadScene(); });

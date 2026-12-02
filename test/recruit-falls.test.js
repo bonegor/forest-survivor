@@ -31,7 +31,8 @@ test('the recruit fall rigs land in the native field plane, release a soul from 
       const box = bounds(frame.buf);
       assert.ok(box.x0 > 0 && box.x1 < frame.w - 1 && box.y0 > 0 && box.y1 <= fall.anchorY, id);
     }
-    assert.equal(bounds(gear).y1, fall.anchorY, id + ' equipment rests on the turf');
+    const ground = id === 'seraph' ? fall.anchorY - 1 : fall.anchorY;
+    assert.equal(bounds(gear).y1, ground, id + ' equipment rests on the turf');
     const body = bounds({ ...landed, d: landed.d.map((pixel, i) => gear.d[i] ? 0 : pixel) });
     assert.ok(body.y1 >= fall.anchorY - 1 && body.y0 >= fall.anchorY - 24, id + ' body is down');
     const source = (fall.anchorY + wisp.offsetY) * gear.w + gear.w / 2 + wisp.offsetX;
@@ -99,9 +100,10 @@ test('the shields, bows, staffs and paired knives keep the landing attitude of t
   const buckler = onSide('swordbearer', 0, 38), sword = onSide('swordbearer', 39, 79);
   assert.ok(tower.height > 1.6 * tower.width && round.width >= round.height);
   assert.ok(buckler.width > buckler.height && sword.width > 2 * sword.height);
-  const oathblade = onSide('templar', 0, 39);
-  assert.ok(oathblade.height > 2 * oathblade.width);
-  assert.ok(bounds(gear('seraph')).x0 >= 40, 'the mantle falls to the left of both golden pieces');
+  const oathblade = onSide('templar', 0, 39), heater = onSide('templar', 40, 79);
+  assert.ok(oathblade.width > 2 * oathblade.height && oathblade.x1 < heater.x0, 'the Templar drops his slashing sword clear of his shield');
+  const haloSword = onSide('seraph', 40, 79), wingShield = onSide('seraph', 0, 39);
+  assert.ok(wingShield.x1 + 8 < haloSword.x0, 'the Seraph drops her two golden pieces on opposite sides');
   const knife = onSide('wraith', 0, 39), otherKnife = onSide('wraith', 40, 79);
   assert.ok(otherKnife.x0 - knife.x1 >= 25 && knife.height < 12 && otherKnife.height < 12);
   assert.ok(bounds(gear('arcanist')).x1 < 40, 'the fire staff stands beyond his rear shoulder');

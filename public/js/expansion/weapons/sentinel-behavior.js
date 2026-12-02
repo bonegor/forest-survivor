@@ -4,6 +4,7 @@ import { stunFoe } from '../../game/effects.js';
 import { slashFrame } from '../../game/fxsprites.js';
 import { recordHeroAttack } from '../../game/hero-animation.js';
 import { reachesBody, reachesFeet } from '../../game/hitbox.js';
+import { watchbladeBashReady } from './sentinel.js';
 
 const STEEL = ['#424557', '#718793', '#becdd4', '#f2f1e3'];
 const BRASS = ['#64452e', '#ac834e', '#e3c781', '#fff1b7'];
@@ -30,7 +31,7 @@ export default {
     const { g, s } = w, p = g.player;
     const angle = w.hand ? p.strikeAng : p.face < 0 ? Math.PI : 0;
     const dx = Math.cos(angle), dy = Math.sin(angle);
-    const cuts = w.watchbladeCuts || 0, bash = cuts >= (w.evolved ? 1 : 2);
+    const cuts = w.watchbladeCuts || 0, bash = watchbladeBashReady(w);
     const reach = (bash ? 26 : 32) * s.area, width = (bash ? 14 : 7) * s.area;
     const tipX = p.x + dx * reach, tipY = p.y + dy * reach;
     const targets = g.grid.foes(p.x, p.y, reach + width).filter(e =>

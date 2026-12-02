@@ -322,8 +322,9 @@ export class Player {
 
   // A blow struck by the player (Game.strike): the sprite's attack starts now (at, the game's
   // clock). The one blow that may turn him: standing, he turns to the foe the player strikes at.
-  strike(ang, at) {
+  strike(ang, at, shieldBash = false) {
     this.strikeAt = at;
+    this.shieldBash = shieldBash;
     this.strikeAng = ang;
     this.face = faceAttack(this.face, this.moving, Math.cos(ang), Math.sin(ang));
   }

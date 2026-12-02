@@ -1,6 +1,6 @@
 import { bounds, flipX } from '../engine/pixels.js';
 import {
-  SOUL_RELEASE, appendDecay, blank, departingSoul, easeBetween, fallFrameAt, mix, paint, sinkingSoul, turn,
+  SOUL_RELEASE, appendDecay, blank, departingSoul, easeBetween, fallFrameAt, lowest, mix, paint, sinkingSoul, turn,
 } from './hero-fall.js';
 import { recruitPoses } from './recruit-fall-poses.js';
 
@@ -38,17 +38,6 @@ function trim(full) {
 
 function stamp(out, part, sourcePivot, destPivot, angle = 0, height = 1, width = 1) {
   if (part) paint(out, part.buf, [sourcePivot[0] - part.x, sourcePivot[1] - part.y], destPivot, angle, height, width);
-}
-
-// Measure from the pivot to the lowest painted pixel after rotation.
-function lowest(part, sourcePivot, angle) {
-  const a = angle * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
-  let limit = -Infinity;
-  for (let y = 0; y < part.buf.h; ++y) for (let x = 0; x < part.buf.w; ++x) {
-    if (part.buf.d[y * part.buf.w + x] >>> 24 < 40) continue;
-    limit = Math.max(limit, (part.x + x - sourcePivot[0]) * s + (part.y + y - sourcePivot[1]) * c);
-  }
-  return limit;
 }
 
 function state(rig, seconds) {
@@ -185,6 +174,15 @@ function held(rig, item, seconds) {
 }
 
 function gearPosition(rig, item, seconds, ground) {
+  if (item.settle && seconds > item.contact) {
+    // Keep the first point of contact planted as the length of wood
+    // rolls onto the floor.
+    const tip = difference(item.settle.pivot, item.center);
+    const roll = easeBetween(seconds, item.contact, item.settle.end);
+    const angle = mix(item.angle, item.settle.angle, roll);
+    const x = item.x + turn(tip, item.angle, [0,0])[0] - turn(tip, angle, [0,0])[0];
+    return { center:[x, ground - lowest(item.part, item.center, angle)], angle };
+  }
   const start = held(rig, item, Math.min(seconds, item.release));
   if (seconds <= item.release) return start;
   const f = clamp((seconds - item.release) / (item.contact - item.release), 0, 1), smooth = f * f * (3 - 2 * f);
@@ -229,8 +227,8 @@ function physical(standing, rig, parts, time, ground) {
   return frame;
 }
 
-export function recruitFall(id, sprite) {
-  const rig = recruitPoses[id], ground = sprite.anchorY, times = [];
+export function recruitFall(id, sprite, rig = recruitPoses[id]) {
+  const ground = sprite.anchorY, times = [];
   for (let i = 0; i <= 34; i++) times.push([i / 20]);
   // Preserve the exact native contact times, even between painted in-betweens.
   for (const [time] of rig.motion) {

@@ -1,4 +1,4 @@
-// node tools/field-third-capture.mjs HERO [design|motion|baseline] [reforged|homm]
+// node tools/field-third-capture.mjs HERO [design|motion|baseline] [refined|reforged|homm]
 // See tools/field-third-capture.md for sheet keys, clocks and native Canvas setup.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -15,8 +15,8 @@ const mode = modes.includes(args[0]) ? args.shift() : 'both';
 const proposal = args.shift() || process.env.FIELD_PROPOSAL || 'reforged';
 const isHoMM = proposal === 'homm', baseline = mode === 'baseline';
 if (id === '--help' || !Object.hasOwn(HEROES, id) || args.length ||
-    !['reforged', 'homm'].includes(proposal) || (baseline && !isHoMM)) {
-  console.log('Usage: node tools/field-third-capture.mjs HERO [design|motion|both|baseline] [reforged|homm]\nHeroes: ' + Object.keys(HEROES).join(', '));
+    !['refined', 'reforged', 'homm'].includes(proposal) || (baseline && !isHoMM)) {
+  console.log('Usage: node tools/field-third-capture.mjs HERO [design|motion|both|baseline] [refined|reforged|homm]\nHeroes: ' + Object.keys(HEROES).join(', '));
   process.exit(id === '--help' ? 0 : 2);
 }
 const require = createRequire(import.meta.url);
@@ -53,7 +53,7 @@ const { strikeClip } = await import('../public/js/game/hero-animation.js');
 const { faceAlong } = await import('../public/js/game/facing.js');
 const { input } = await import('../public/js/engine/input.js');
 
-const collection = isHoMM ? 'field-homm' : 'field-third';
+const collection = { refined: 'field-refined', homm: 'field-homm', reforged: 'field-third' }[proposal];
 const collectionRoot = process.env.FIELD_CAPTURE_ROOT || fileURLToPath(new URL('../output/' + collection + '/', import.meta.url));
 const output = resolve(collectionRoot, id);
 mkdirSync(output, { recursive: true });
@@ -81,12 +81,13 @@ function surface(width, height) {
 
 prepareSprites();
 Math.random = mulberry32(731);
-const scene = new FieldScene(id, 'forest', false), g = scene.game, p = g.player;
+const map = proposal === 'refined' ? 'frozen' : 'forest';
+const scene = new FieldScene(id, map, false), g = scene.game, p = g.player;
 const source = scene.original, key = p.hero.sprite;
 const predecessors = ['original', 'refined', 'reforged'];
-const order = baseline ? predecessors : isHoMM ? [...predecessors, proposal] : predecessors;
+const order = proposal === 'refined' ? ['original', 'refined'] : isHoMM && !baseline ? [...predecessors, proposal] : predecessors;
 const looks = Object.fromEntries((mode === 'motion' ? [proposal] : order).map(look =>
-  [look, proposalSprite(id, look, source)]));
+  [look, look === 'original' ? source : proposalSprite(id, look)]));
 const candidate = looks[proposal];
 // Fail on a missing art definition even when motion frames are lazy.
 for (const sprite of Object.values(looks)) assert.ok(sprite.frames[sprite.idle[0]].buf);
@@ -119,7 +120,7 @@ function rawGeometry(frame) {
   }
   const data = { size:[w,h], ink:count, box:count ? [x0,y0,x1+1,y1+1] : null,
     centre:count ? [round(cx/count),round(cy/count)] : null, bottomRuns:runs };
-  if (isHoMM) data.nativeSha256 = digest(Buffer.from(d.buffer, d.byteOffset, d.byteLength));
+  if (isHoMM || proposal === 'refined') data.nativeSha256 = digest(Buffer.from(d.buffer, d.byteOffset, d.byteLength));
   measured.set(frame, data);
   return data;
 }
@@ -231,7 +232,7 @@ function boxAt(frame, rect, face, sourceRect) {
   return [clippedLeft-groundX, clippedTop-groundY, clippedRight-groundX, clippedBottom-groundY].map(round);
 }
 function report() {
-  return {hero:id,proposal:baseline ? null : proposal,authored,map:'forest',seed:731,worldAnchor:world,screenAnchor:[groundX,groundY],
+  return {hero:id,proposal:baseline ? null : proposal,authored,map,seed:731,worldAnchor:world,screenAnchor:[groundX,groundY],
     viewport:[FIELD_W,FIELD_H],canvas:canvasPackage,images:[],frames:[],geometry:{}};
 }
 // Ink spanning the last world-pixel row before the ground. This deliberately
@@ -282,7 +283,7 @@ function design() {
       const sc=face===1?2:1;
       drawTile(ctx,face===1?x:x+fieldCrop.w*2+3,y+15+(2-sc)*49,tCrop,sc,true);
       log.frames.push({look,clip:kind,phase,face,frameIndex:result.idx,seconds:result.time,
-        nativeSha256:isHoMM ? rawGeometry(result.frame).nativeSha256 : undefined,
+        nativeSha256:rawGeometry(result.frame).nativeSha256,
         sceneInkBox:boxAt(result.frame,result.rect,face)});
     }
   }
@@ -308,10 +309,10 @@ function travel(log) {
   const hz=60,fps=15,total=240,diag=Math.SQRT1_2,oldInput=input.bot;
   // Lazy sprite construction or a preceding design capture can consume random
   // draws. Give every HoMM take the same combat rolls and foliage effects.
-  if (isHoMM) Math.random = mulberry32(731);
+  if (isHoMM || proposal === 'refined') Math.random = mulberry32(731);
   const film=new GifEncoder(FIELD_W,FIELD_H,{repeat:0,quality:20});
   const strip=surface(6*94,19+4*76);
-  strip.fillText(HEROES[id].title+' / continuous Darkwood travel, ordered in time / distance in world pixels',4,13);
+  strip.fillText(HEROES[id].title+' / continuous travel, ordered in time / distance in world pixels',4,13);
   g.state=g.playState;g.deathT=undefined;g.time=0;
   p.dead=false;p.strikeAt=null;p.anim=p.idleAnim=p.vx=p.vy=0;
   [p.x,p.y]=world;g.syncCam();g.snapCam();scene.motion='walk';
@@ -339,7 +340,7 @@ function travel(log) {
         samples.push({tick,x:round(p.x),y:round(p.y),frame:candidate.frames.indexOf(frame),face:flip?-1:1,screen:[sx,sy,w,h]});
       }
     }
-    assert.ok(distance>20,'Expected actual player travel on Darkwood');
+    assert.ok(distance>20,'Expected actual player travel on '+map);
     save('travel.gif',film.finish());
     save('motion-travel.png',strip.canvas.toBuffer('image/png'));
     log.images.push('motion-travel.png');

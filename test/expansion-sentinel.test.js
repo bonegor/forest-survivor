@@ -43,6 +43,7 @@ test('the Sentinel earns shield bashes from connected Watchblade cuts and keeps 
   const hp = front.hp;
   blade.cd = 0;
   assert.ok(g.strike());
+  assert.equal(p.shieldBash, true, 'the charged attack keeps its bash drawing until recovery');
   const delay = strikeClip(SPR.sentinel).delay;
   assert.ok(delay > 0);
   blade.update(0, true);

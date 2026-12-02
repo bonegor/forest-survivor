@@ -3,11 +3,11 @@ import { blit } from '../engine/pixels.js';
 import { KNIGHT_PLUMED } from './knight-plumed.js';
 import { SOUL_RELEASE, appendDecay, blank, departingSoul, fallFrameAt, mix, paint } from './hero-fall.js';
 
-function pixels(rows) {
+function pixels(rows, palette = colours) {
   const width = Math.max(...rows.map(row => row.length));
   const buf = blank(width, rows.length);
   rows.forEach((row, y) => {
-    for (let x = 0; x < row.length; x++) buf.d[y * width + x] = colours[row[x]] || 0;
+    for (let x = 0; x < row.length; x++) buf.d[y * width + x] = palette[row[x]] || 0;
   });
   return buf;
 }
@@ -43,13 +43,30 @@ function dropGear(out, piece, pivot, path, t) {
   paint(out, piece, pivot, [x, y], tilt, length);
 }
 
-function equipment(out, t) {
-  dropGear(out, sword, [3, 13], swordPath, t);
-  dropGear(out, shield, [3, 6], shieldPath, t);
+function equipment(out, t, blade, guard) {
+  dropGear(out, blade, [3, 13], swordPath, t);
+  dropGear(out, guard, [3, 6], shieldPath, t);
 }
 
 const bodyTimes = [.10,.20,.35,.50,drop,.70,.80,.90,1,1.10,1.20,1.30,1.40,1.55];
 const samples = Array.from({ length: 32 }, (_, i) => [i / 20]);
+export function plumedFallFrames(standing, { blade = sword, guard = shield, palette = colours } = {}) {
+  const bodies = poses.map(([x, y, rows]) => [x, y, pixels(rows,palette)]);
+  const sequence = samples.map(([time]) => {
+    const pose = bodyTimes.findLastIndex(start => time >= start);
+    if (pose < 0) return standing;
+    const out = blank(standing.w, standing.h);
+    const [x, y, body] = bodies[pose];
+    blit(out, body, x, y);
+    if (time >= drop) equipment(out,time,blade,guard);
+    return out;
+  });
+  const remains = blank(standing.w, standing.h);
+  equipment(remains,SOUL_RELEASE,blade,guard);
+  appendDecay(sequence,remains,KNIGHT_PLUMED.anchorY);
+  return sequence;
+}
+
 let frames;
 export const PLUMED_FALL = {
   anchorY: KNIGHT_PLUMED.anchorY, outline: false,
@@ -57,21 +74,6 @@ export const PLUMED_FALL = {
   wisp: { ...departingSoul, offsetX: 9, offsetY: -7 },
   cues: [{ time: shieldContact, sound: 'shieldfall' }, { time: SOUL_RELEASE, sound: 'souldepart' }],
   gen() {
-    if (frames) return frames;
-    const standing = KNIGHT_PLUMED.gen()[KNIGHT_PLUMED.idle[0]];
-    const bodies = poses.map(([x, y, rows]) => [x, y, pixels(rows)]);
-    frames = samples.map(([time]) => {
-      const pose = bodyTimes.findLastIndex(start => time >= start);
-      if (pose < 0) return standing;
-      const out = blank(standing.w, standing.h);
-      const [x, y, body] = bodies[pose];
-      blit(out, body, x, y);
-      if (time >= drop) equipment(out, time);
-      return out;
-    });
-    const remains = blank(standing.w, standing.h);
-    equipment(remains, SOUL_RELEASE);
-    appendDecay(frames, remains, KNIGHT_PLUMED.anchorY);
-    return frames;
+    return frames ??= plumedFallFrames(KNIGHT_PLUMED.gen()[KNIGHT_PLUMED.idle[0]]);
   },
 };

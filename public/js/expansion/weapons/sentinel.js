@@ -1,4 +1,7 @@
 const id = 'sentinel_watchblade';
+export function watchbladeBashReady(weapon) {
+  return weapon.def.kind === id && (weapon.watchbladeCuts || 0) >= (weapon.evolved ? 1 : 2);
+}
 
 export default {
   id,

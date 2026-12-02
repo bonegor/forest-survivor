@@ -89,7 +89,7 @@ test('a real crypt strike releases at the approved frame, stops at stone and evo
   g.inCrypt = {};
   const spr = SPR.seraph;
   assert.equal(spr.attackRelease, 8);
-  assert.equal(spr.attackFps, 24);
+  assert.equal(spr.attackFps, 36);
   const clip = strikeClip(spr);
   const front = enemy(g, 18, 0), blocked = enemy(g, 45, 19);
   const wall = p.x + 28;

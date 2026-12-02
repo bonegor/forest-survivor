@@ -1,4 +1,5 @@
 import { heroKits } from './hero-kits.js';
+import { aldricStrikeVariants, aldricStrikeVariant, trimmedStrikeTiming } from './aldric-strike-variants.js';
 import { headPieces, shoulders, devices, equipment, fletching, fabricEdges } from './hero-fittings.js';
 import { headProbes, gearProbes } from './hero-landmarks.js';
 import { fittings, garments, helmets, sorcererCrowns } from './hero-garments.js';
@@ -10,12 +11,31 @@ import { redrawFrame, redrawFall } from './redraw-model.js';
 import { HERO_ART } from '../../js/art/heroes.js';
 import { vanguardRefinements } from './refined-vanguard.js';
 import { companyRefinements } from './refined-company.js';
+import { huntRefinements } from './refined-hunting-party.js';
+import { withCasterSurfaces } from './refined-caster-surfaces.js';
 import { refineFrame } from './refinement.js';
+import { refineCostumeColours } from './refined-colour.js';
+import { refineHead } from './refined-faces.js';
+import { refinedClips, refinedTrack, registerRefinedPose } from './refined-motion.js';
+import { detailStrike, refinedJointedClip, refinedStrikeExtras, refinedStrikeTrack } from './refined-strike.js';
+import { armouredSwordStrike } from './refined-sword-strike.js';
+import { templarSlash } from './refined-templar.js';
+import { arcanistCast, sorcererCast } from './refined-sorcerer.js';
+import { druidCast } from './refined-druid.js';
+import { graveCast } from './refined-grave-casts.js';
+import { refinedFallFrame } from './refined-fall.js';
+import aurelia from './refined-aurelia.js';
+import maera, { maeraCut, watchbladeSheet } from './refined-sentinel.js';
+import garran from './refined-footman.js';
 import { reforgedHeroes } from './reforged/catalog.js';
 import { hommHeroes } from './homm/catalog.js';
 import { reforgedFrame, reforgedFallFrame, reforgedWispFrame, reforgedWispOrigin } from './reforged/rig.js';
 
-const refinements = { ...vanguardRefinements, ...companyRefinements };
+const baseRefinements = { ...vanguardRefinements, ...companyRefinements };
+const refinements = {
+  ...Object.fromEntries(Object.entries(baseRefinements).map(([id, spec]) => [id, withCasterSurfaces(id, spec)])),
+  ...huntRefinements(baseRefinements),
+};
 
 // Dye, polished metal and contrasting enamel. The first three colours of a
 // dye are deliberately far apart so a two-pixel fold still reads in the field.
@@ -101,6 +121,7 @@ export function heroVariants(id) {
   if (!listings.has(id)) listings.set(id, [
     ...heroKits[id][2].map(([name],i)=>({id:'v'+(i+1),name})),
     ...(newModels[id]||[]).map(({name},i)=>({id:'v'+(i+5),name})),
+    ...(id === 'knight' ? aldricStrikeVariants : []),
     { id: 'refined', name: refinements[id].name },
     ...(reforgedHeroes[id] ? [{ id: 'reforged', name: reforgedHeroes[id].name }] : []),
     ...(hommHeroes[id] ? [{ id: 'homm', name: hommHeroes[id].name }] : []),
@@ -303,20 +324,68 @@ function fit(id,kit,frame) {
 
 // The review can lazily dress exactly the pose it is about to show. Facing is
 // handled by the normal renderer after fitting, so grips and ornaments mirror.
-function refinedPose(id, frame, idle) {
-  const source = HERO_ART[id];
-  return refineFrame(refinements[id], frame, idle ?? source.gen()[source.idle[0]]);
+function refinedPose(id, frame, index, idle) {
+  const source = HERO_ART[id], track = refinedStrikeTrack(id, index, refinedTrack(id, index));
+  idle ??= source.gen()[source.idle[0]];
+  const paint = (raw, pose = track.pose) => refineHead(id,
+    refineFrame(refinements[id], raw, idle, { head: heroKits[id][0], pose }), raw);
+  if (track.pose === 'attack') {
+    if (id === 'templar' && track.phase >= 4 && track.phase <= 10) return templarSlash(source,track,paint);
+    const sword = armouredSwordStrike(id, source, track, idle, paint);
+    if (sword) return sword;
+  }
+  const draw = () => registerRefinedPose(id, frame, track, paint);
+  if (track.pose !== 'attack') return draw();
+  const guard = () => {
+    const standing = track.step == null, pose = standing ? 'idle' : 'walk';
+    const phase = standing ? 0 : track.step;
+    return registerRefinedPose(id, source.gen()[source[pose][phase]], { pose, phase }, raw => paint(raw, pose),false);
+  };
+  if (id === 'druid') return druidCast(guard(),track.phase,track.step);
+  if (id === 'arcanist') {
+    const cast=paint(source.gen()[source.attack[track.phase]],'attack');
+    return arcanistCast(guard(),cast,track.phase,track.step);
+  }
+  if (id === 'necromancer' || id === 'gravebinder') {
+    const boots = id === 'gravebinder' && track.step != null
+      ? paint(source.gen()[source.attackWalk[2][track.step]],'attack') : null;
+    return graveCast(id,guard(),track.phase,track.step,boots);
+  }
+  if (id === 'mage' && track.phase >= 2 && track.phase <= 4) {
+    const cast = paint(source.gen()[source.attack[track.phase]], 'attack');
+    return sorcererCast(guard(), cast, track.phase, track.step);
+  }
+  return detailStrike(id, draw, track, guard, source);
 }
 
 function authoredDesign(id, look) {
+  if (look === 'refined' && id === 'footman') return garran;
+  if (look === 'refined' && id === 'sentinel') return maera;
+  if (look === 'refined' && id === 'seraph') return aurelia;
   if (look === 'homm') return hommHeroes[id];
   if (look === 'reforged') return reforgedHeroes[id];
 }
 
 export function heroVariantFrame(id,variantId,rawFrame,frameIndex=0,idle) {
+  const painted = dressPose(id,variantId,rawFrame,frameIndex,idle);
+  return variantId === 'refined' ? refineCostumeColours(id,painted) : painted;
+}
+
+function dressPose(id,variantId,rawFrame,frameIndex,idle) {
+  if (aldricStrikeVariant(id, variantId)) return rawFrame;
   const design = authoredDesign(id, variantId);
-  if (design) return reforgedFrame(id, design, rawFrame, frameIndex);
-  if (variantId === 'refined') return refinedPose(id, rawFrame, idle);
+  if (design === maera) {
+    const sheet = watchbladeSheet(HERO_ART[id]);
+    const bash = sheet.extras[frameIndex - sheet.first];
+    if (bash) return reforgedFrame(id, maera, rawFrame, bash.sourceIndex);
+    const drawing = Object.hasOwn(sheet.bashFrames, frameIndex) ? maeraCut : maera;
+    return reforgedFrame(id, drawing, rawFrame, frameIndex);
+  }
+  if (design) {
+    const clip = design === garran ? refinedJointedClip(id,frameIndex,refinedTrack(id,frameIndex)) : undefined;
+    return reforgedFrame(id, design, rawFrame, frameIndex, clip);
+  }
+  if (variantId === 'refined') return refinedPose(id, rawFrame, frameIndex, idle);
   const model=newModels[id]?.[Number(variantId.slice(1))-5];
   if(model)return redrawFrame(id,model,modelPen(model),rawFrame,frameIndex);
   return fit(id,tailor(id,variantId),rawFrame);
@@ -326,9 +395,17 @@ export function heroVariantFrame(id,variantId,rawFrame,frameIndex=0,idle) {
 // Map the material already painted on each surviving pixel and keep its exact
 // coverage. The falling rig and the independently drawn soul remain untouched.
 export function heroVariantFallFrame(id,variantId,rawFrame,frameIndex=0,idle) {
+  if (aldricStrikeVariant(id, variantId)) return rawFrame;
   const design = authoredDesign(id, variantId);
-  if (design) return reforgedFallFrame(id, design, rawFrame, frameIndex);
-  if (variantId === 'refined') return refinedPose(id, rawFrame, idle);
+  if (design) {
+    const painted = reforgedFallFrame(id, design, rawFrame, frameIndex);
+    return variantId === 'refined' ? refineCostumeColours(id,painted) : painted;
+  }
+  if (variantId === 'refined') {
+    const source = HERO_ART[id];
+    const painted = refinedFallFrame(id, refinements[id], rawFrame, frameIndex, idle ?? source.gen()[source.idle[0]]);
+    return refineCostumeColours(id,painted);
+  }
   const model=newModels[id]?.[Number(variantId.slice(1))-5];
   if(model)return redrawFall(id,model,modelPen(model),rawFrame,frameIndex);
   const kit=tailor(id,variantId),p=kit.p, {w,h,d}=rawFrame;
@@ -356,13 +433,22 @@ export function proposalSoulOrigin(id, look = 'reforged') {
 export { proposalSoulOrigin as reforgedSoulOrigin };
 
 export function heroVariant(id, variantId, source) {
+  const timing = aldricStrikeVariant(id, variantId);
+  if (timing) return { ...source, ...trimmedStrikeTiming(source, timing.strikeSkip) };
   let idle;
   const definition = {
     ...source,
+    ...(variantId === 'refined' ? refinedClips(id, source) : {}),
     gen() {
       const frames = source.gen();
       if (variantId === 'refined') idle = frames[source.idle[0]];
-      return frames.map((frame, index) => heroVariantFrame(id, variantId, frame, index, idle));
+      const dressed = frames.map((frame, index) => heroVariantFrame(id, variantId, frame, index, idle));
+      if (variantId === 'refined') {
+        for (const extra of refinedStrikeExtras(id, source)) {
+          dressed.push(heroVariantFrame(id, variantId, frames[extra.sourceIndex], dressed.length, idle));
+        }
+      }
+      return dressed;
     },
   };
   if (source.fall) {
