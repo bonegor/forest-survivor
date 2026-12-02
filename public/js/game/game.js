@@ -16,8 +16,8 @@ import { DAWN_PHASE, FLOORS, monsterHp, minuteOf, HORDE_CAP, RANKED_BOSS_EVERY }
 import { mapFor } from '../data/maps.js';
 import { RANKS, heroUnlockTime, countedKills } from '../shared/profile.js';
 import { killCredit } from '../shared/population.js';
-import { RARITIES, SLOT_NAMES, rollItem, sanitizeGear, itemPrice, lordDrop, itemName, itemLines, canEquipItem } from '../shared/items.js';
-import { SPR, TINTS, walkFrame, idleFrame, PALETTE_CSS } from '../engine/sprites.js';
+import { RARITIES, SLOT_NAMES, rollItem, rarityOdds, sanitizeGear, itemPrice, lordDrop, itemName, itemLines, canEquipItem } from '../shared/items.js';
+import { SPR, TINTS, walkFrame, idleFrame, PALETTE_CSS, sprite } from '../engine/sprites.js';
 import { SOUL_RELEASE } from '../art/hero-fall.js';
 import { sfx, weaponSfx, playMusic, stopMusic, cutToMusic } from '../engine/audio.js';
 import { ARRIVAL, LOW_HP, CARD_END } from './arrival.js';
@@ -337,6 +337,7 @@ export class Game {
     // A relic's showings for certain (PASSIVES' `sure`) since it last became one to offer:
     // id -> { n: given, lvl: the level whose screen had the last } (Game.sureRelic).
     this.sureShown = new Map();
+    this.partnerOffers = new Set(); // fully learned weapons that earned a recipe offer
     // Level-up screens in a row without a signature card (Game.sureSignature): n so far; before,
     // as it stood when the screen of level lvl came (a reroll of it counts from there again).
     this.sigMiss = { lvl: null, before: 0, n: 0 };
@@ -374,6 +375,7 @@ export class Game {
     this.boxBlowAt = null; // when the blow he last struck by hand lands on the boxes about him (breakBoxes)
     this.cryptsOpen = o.crypts !== false; // the balance bots keep to the forest unless asked
     this.cryptDoor = null; // the crypt door whose steps the hero stands on (update)
+    this.nearDoor = null; // inspect from the approach before committing to the stairs
     this.evoReady = []; // the weapons the next chest opened will evolve (update: evolvable)
     this.milestones = new Set(); // the milestone levels (MILESTONES) whose stinger has played
     // The first run's hints (hints.js), where the game screen asks for them (o.hints), with the
@@ -832,15 +834,48 @@ export class Game {
   // (sureSignature) are among the n, each in a place of chance. (A chest draws from the plain
   // pool by weight: the showings for certain are the cards'.) A Blessing that would give nothing
   // more (blessingCapped) is not among them.
-  levelChoices(n) {
+  levelChoices(n, previous = []) {
     const pool = this.upgradePool();
     if (!pool.length) return FILLER_IDS.filter((type) => !this.blessingCapped(type)).map((type) => this.filler(type));
     const sure = [this.sureRelic(pool), this.sureSignature(pool)].filter(Boolean);
-    const out = this.drawUpgrades(n - sure.length, pool.filter((c) => !sure.includes(c)));
+    // Reaching the final learned rank earns one opportunity to finish that recipe.
+    // Leave room for a weighted choice, and let a paid reroll discard this offer.
+    if (!previous.length && sure.length < n - 1) {
+      const partner = this.recipeOffer(pool);
+      if (partner && !sure.includes(partner)) sure.push(partner);
+    }
+    const remaining = pool.filter((c) => !sure.includes(c));
+    const shown = (c) => previous.some((old) => old.type === c.type && old.id === c.id);
+    const fresh = previous.length ? remaining.filter((c) => !shown(c)) : remaining;
+    const out = this.drawUpgrades(n - sure.length, fresh);
+    if (out.length + sure.length < n && previous.length) {
+      out.push(...this.drawUpgrades(n - sure.length - out.length, remaining.filter(shown)));
+    }
     for (const c of sure) out.splice(Math.floor(Math.random() * (out.length + 1)), 0, c);
     this.signatureSeen(pool, out);
     for (const type of FILLER_ROOM) if (out.length < n && !this.blessingCapped(type)) out.push(this.filler(type));
     return out;
+  }
+
+  recipeOffer(pool) {
+    const p = this.player;
+    if (p.noEvolve) return null;
+    for (const w of p.weapons) {
+      const recipe = w.def.evo;
+      if (!recipe || w.evolved || w.level < MAX_WEAPON_LEVEL || this.partnerOffers.has(w.id)) continue;
+      // The Phoenix Heart follows its own two guaranteed appearances, including for copper.
+      if (PASSIVES[recipe.with].sure || (!recipe.onlyPartner && p.hasRelic('phoenix'))) continue;
+      const card = pool.find((c) => c.type === 'passive' && c.isNew && c.id === recipe.with);
+      if (card) {
+        this.partnerOffers.add(w.id);
+        return card;
+      }
+    }
+    return null;
+  }
+
+  hasRerollAlternative(shown) {
+    return this.upgradePool().some((c) => !shown.some((old) => old.type === c.type && old.id === c.id));
   }
 
   // The owner's (2026-10-20): the Phoenix Heart "should be available as soon as it is legal on the
@@ -1119,9 +1154,9 @@ export class Game {
     return { items, gold };
   }
 
-  // A chest's gold: more as the night goes on, three times as much in a boss's.
+  // Gold grows with the night and the hero's Greed. Boss chests pay triple.
   chestGold(kind) {
-    return Math.round(rand(15, 40) * (1 + this.phase / 10) * (kind === 'boss' ? 3 : 1));
+    return Math.round(rand(15, 40) * (1 + this.phase / 10) * this.player.greed * (kind === 'boss' ? 3 : 1));
   }
 
   openChest(opts = {}) {
@@ -1328,6 +1363,11 @@ export class Game {
   bossStir(id) {
     this.stir = { id, t: 0, after: 0 };
     sfx('rumble');
+    // Decode the approaching boss in a spare frame before its entrance.
+    // In a busy or unsupported browser its first draw resolves the same sprite.
+    globalThis.requestIdleCallback?.(() => {
+      if (this.stir?.id === id && !this.stir.done) sprite(ENEMIES[id].sprite);
+    });
   }
 
   // A boss comes (arrival.js). A night's boss or a Dungeon Run's guardian: the horde near it
@@ -1887,7 +1927,10 @@ export class Game {
   doorInfo(d) {
     const [a, b] = d.key.split(',').map(Number);
     const seed = (this.seed ^ Math.floor(hash2(a, b, 43) * 2 ** 31)) >>> 0;
-    return { name: cryptName(d.key, this.look), lords: cryptHasEaNasir(seed, this.player.id) ? 1 : cryptLords(minuteOf(this.phase), d.depth), k: clamp((d.push || 0) / CRYPT_PUSH, 0, 1) };
+    const minute = minuteOf(this.phase);
+    const lords = cryptHasEaNasir(seed, this.player.id) ? 1 : cryptLords(minute, d.depth);
+    return { name: cryptName(d.key, this.look), lords, gearOdds: rarityOdds(minute, d.depth),
+      k: clamp((d.push || 0) / CRYPT_PUSH, 0, 1) };
   }
 
   // Every hero fights by hand below: in a crypt only his own weapon (the knight's sword, the
@@ -3080,8 +3123,10 @@ export class Game {
     // Crypt doors: on the steps, pushing up for CRYPT_PUSH goes in (cryptDoor: the one he is on,
     // for the HUD's prompt).
     this.cryptDoor = null;
+    this.nearDoor = null;
     for (const d of this.crypts) {
       d.t += dt;
+      if (!d.sealed && this.cryptsOpen && Math.abs(p.x - d.x) < 30 && p.y >= d.y - 6 && p.y < d.y + 42) this.nearDoor = d;
       const on = !d.sealed && this.cryptsOpen && this.state === 'play' && Math.abs(p.x - d.x) < CRYPT_STEPS.w && p.y > d.y - 6 && p.y < d.y + CRYPT_STEPS.below;
       d.push = on && p.vy < -10 ? (d.push || 0) + dt : 0;
       if (!on) continue;

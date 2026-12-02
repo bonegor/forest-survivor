@@ -917,6 +917,7 @@ function sanitizeReceipt(raw, runs) {
       raw.from < 0 || raw.from >= runs || !raw.reward || typeof raw.reward !== 'object') return null;
   const r = raw.reward;
   const reward = Object.fromEntries(['gold', 'collected', 'wage', 'bonus', 'total'].map(key => [key, int(r[key], 0, 1e9)]));
+  if (r.armoryGrant === PROGRESS.armoryGrant) reward.armoryGrant = r.armoryGrant;
   reward.multiplier = RECEIPT_MULTIPLIERS.find((m) => Math.abs(m - r.multiplier) < 1e-9) ?? 1;
   if (r.gearConflict === true) reward.gearConflict = true;
   if (r.heat > 0) {
@@ -1149,10 +1150,15 @@ export function applyRun(profile, rawRun) {
   if (run.copperVictory && demoHeroAllowed('eanasir') && !p.heroes.includes('eanasir')) p.heroes.push('eanasir');
   const reward = runReward(run);
   if (gearConflict) reward.gearConflict = true;
-  p.gold = int(p.gold + reward.total, 0, 1e9);
   p.runs = int(p.runs + 1, 0, 1e7);
   p.kills = int(p.kills + run.kills, 0, 1e12);
+  const firstSlot = PROGRESS.exclusionAt[0], effortBefore = p.effort;
   p.effort = int(p.effort + effortFor(run), 0, 1e12);
+  if (effortBefore < firstSlot && p.effort >= firstSlot) {
+    reward.armoryGrant = PROGRESS.armoryGrant;
+    reward.total += reward.armoryGrant;
+  }
+  p.gold = int(p.gold + reward.total, 0, 1e9);
   if (run.died) p.deaths = int(p.deaths + 1, 0, 1e7);
   let personalBest = false;
   if (run.victory) {

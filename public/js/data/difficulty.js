@@ -119,6 +119,8 @@ export const NORMAL = {
   // took about 10 s to cross the screen. 15% slower than Veteran (0.68), not 30%.
   pace: VETERAN.pace * 0.85,
   foePace: VETERAN.foePace * 0.9,
+  contactGrace: 0.34, // time to step clear after an ordinary horde enemy touches the hero
+  gasWarning: 0.65, // enough time to walk from a newly bursting Bloater to the edge of its cloud
   xp: NORMAL_XP, // its horde's experience (above)
   desc: `A steady stream with smaller swarms; everyone moves 15% slower, the monsters slower still. Gold x${DIFF_GOLD.easy}.`,
 };

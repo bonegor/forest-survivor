@@ -91,6 +91,7 @@ test('the build switches the copy to RELEASE: no debug address there, every impo
     assert.ok(r.modules > 50, 'the imports were followed');
     assert.match(readFileSync(join(out, 'js/engine/build.js'), 'utf8'), /^export const RELEASE = true;$/m);
     assert.match(readFileSync(join(out, 'js/engine/build.js'), 'utf8'), /^export const DEMO = false;$/m);
+    assert.equal((await import(pathToFileURL(join(out, 'js/engine/build.js')).href)).PRODUCT_URL, '');
     assert.equal(JSON.parse(readFileSync(join(out, 'release-manifest.json'), 'utf8')).edition, 'full');
     assert.match(readFileSync(join(out, 'index.html'), 'utf8'), /<meta name="robots" content="noindex">/);
     assert.match(readFileSync(new URL('../public/js/engine/build.js', import.meta.url), 'utf8'), /^export const RELEASE = false;$/m, 'the repository\'s own untouched');
@@ -120,6 +121,7 @@ test('the demo build has its own identity and declared playable scope without ch
     const flags = await import(pathToFileURL(join(out, 'js/engine/build.js')).href);
     assert.equal(flags.RELEASE, true);
     assert.equal(flags.DEMO, true);
+    assert.equal(flags.PRODUCT_URL, '');
     const policy = await import(pathToFileURL(join(out, 'js/shared/demo.js')).href);
     const manifest = JSON.parse(readFileSync(join(out, 'release-manifest.json'), 'utf8'));
     assert.equal(manifest.edition, 'demo');
@@ -203,6 +205,25 @@ test('build destinations cannot erase source, arbitrary directories, or a releas
     assert.throws(() => checkBuildDestination(join(outputRoot, 'source', 'nested'), { outputRoot, pub: join(outputRoot, 'source') }), /source/);
     assert.equal(readFileSync(sentinel, 'utf8'), 'keep');
     assert.equal(checkBuildDestination(join(outputRoot, 'release'), { outputRoot }), join(outputRoot, 'release'));
+  } finally {
+    rmSync(outputRoot, { recursive: true, force: true });
+  }
+});
+
+test('only an explicitly configured demo embeds the HTTPS product page, preserving its query and fragment', async () => {
+  const outputRoot = mkdtempSync(join(tmpdir(), 'fs-itch-product-'));
+  const out = join(outputRoot, 'configured');
+  const productUrl = 'https://store.example.invalid/game?channel=$&edition=demo#details';
+  try {
+    for (const invalid of ['', 'http://example.invalid/', 'javascript:void(0)', '//example.invalid/', 'https://user:pass@example.invalid/', 'https://example.invalid/\nlink']) {
+      assert.throws(() => buildItch({ demo: true, productUrl: invalid, out, zip: null, outputRoot }), /absolute HTTPS/);
+    }
+    assert.throws(() => buildItch({ productUrl, out, zip: null, outputRoot }), /demo builds only/);
+    assert.equal(existsSync(out), false);
+    buildItch({ demo: true, productUrl, out, zip: null, outputRoot });
+    const flags = await import(pathToFileURL(join(out, 'js/engine/build.js')).href);
+    assert.equal(flags.PRODUCT_URL, productUrl);
+    assert.equal(flags.DEMO, true);
   } finally {
     rmSync(outputRoot, { recursive: true, force: true });
   }

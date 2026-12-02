@@ -59,11 +59,15 @@ test('a box\'s loot lands about two steps across the way the hero walks, and wai
   const pk = potion(g, p.x, p.y + 30);
   for (let i = 0; i < 90; i++) pk.update(1 / 60);
   assert.ok(Math.abs(Math.abs(pk.x - p.x) - PROP_DROP.toss) < 5 && Math.abs(pk.y - p.y - 30) < 3);
-  // Walked over, it is his.
+  // At full health he can leave it on his path and come back wounded.
   p.x = pk.x;
   p.y = pk.y;
   pk.update(1 / 60);
+  assert.ok(!pk.dead && !pk.pulled, 'the full-health hero leaves the bottle');
+  p.hp = p.maxHp - 5;
+  pk.update(1 / 60);
   assert.ok(pk.dead, 'taken');
+  assert.equal(p.hp, p.maxHp);
 }));
 
 test('the foes on the hero ease him off them, never as fast as he walks', () => game((g, p) => {

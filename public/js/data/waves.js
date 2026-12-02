@@ -4,11 +4,11 @@
 
 // Enemy weights shared by Survival and Dungeon after the opening. Ranked also
 // uses the pockets past minute 15. Timed events are listed separately below.
+const EARLY_UNDEAD = { bat: 1, slime: 3, skeleton: 6, zombie: 4 };
 const LATER_POCKETS = [
   // From minute 4 the pressure kinds join by ones (G10, 21 November 2026; game/pressure.js): the
   // Bloater, then the Gem Eater, the Shieldbearer and the Shaman, a few of each, none ever weighed
   // less than the Cultist once the last stand gathers the night's kinds (events.test.js).
-  { minutes: [3, 4], spawn: { bat: 1, slime: 3, skeleton: 6, zombie: 4 } },
   { minutes: [4, 5], spawn: { bat: 1, slime: 2, skeleton: 6, zombie: 4, wolf: 3, bloater: 0.8 } },
   { minutes: [5, 6], spawn: { bat: 1, skeleton: 6, zombie: 4, wolf: 3, goblin: 5, bloater: 1, gemeater: 0.6 } },
   { minutes: [6, 7], spawn: { bat: 1, skeleton: 6, zombie: 4, wolf: 3, goblin: 5, spider: 3, bloater: 1, gemeater: 0.6, shieldbearer: 1.2 } },
@@ -28,8 +28,14 @@ const LATER_POCKETS = [
 export const POCKETS = [
   { minutes: [0, 1], spawn: { rat: 1 } },
   { minutes: [1, 2], spawn: { rat: 6, bat: 4 } },
-  { minutes: [2, 2.5], spawn: { rat: 4, bat: 3, slime: 3 } },
-  { minutes: [2.5, 3], spawn: { rat: 4, bat: 3, slime: 3, skeleton: 5 } },
+  // A slime also brings two slimelets. Teach the split with scattered slimes
+  // before the champion arrives, then ease skeletons and ghouls into the horde.
+  { minutes: [2, 2.25], spawn: { rat: 6, bat: 4, slime: 1 } },
+  { minutes: [2.25, 2.5], spawn: { rat: 5, bat: 3, slime: 2 } },
+  { minutes: [2.5, 2.75], spawn: { rat: 4, bat: 3, slime: 2, skeleton: 2 } },
+  { minutes: [2.75, 3], spawn: { rat: 3, bat: 2, slime: 3, skeleton: 4 } },
+  { minutes: [3, 3.5], spawn: { rat: 2, bat: 2, slime: 2, skeleton: 5, zombie: 2 } },
+  { minutes: [3.5, 4], spawn: EARLY_UNDEAD },
   ...LATER_POCKETS,
 ];
 
@@ -38,6 +44,7 @@ export const DUNGEON_POCKETS = [
   { minutes: [0, 1], spawn: { rat: 6, bat: 4 } },
   { minutes: [1, 2], spawn: { rat: 5, bat: 5, slime: 3 } },
   { minutes: [2, 3], spawn: { rat: 4, bat: 3, slime: 3, skeleton: 5 } },
+  { minutes: [3, 4], spawn: EARLY_UNDEAD },
   ...LATER_POCKETS,
 ];
 

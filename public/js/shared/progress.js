@@ -36,6 +36,8 @@ export const PROGRESS = {
   // five at most (the review of 27 October 2026: a slot at every doubling from 10 gave seven after
   // one run, then asked 327,680 kills for the sixteenth).
   exclusionAt: [10, 500, 3000, 10000, 30000],
+  // Opening the first exclusion slot also funds a choice of first Armory ranks.
+  armoryGrant: 75,
   // Nominal kill-credit bounds, derived from the spawning rules. Normal's live credit also
   // follows the soft cap (population.js killCredit), including its tripled steady rate.
   effort: KILL_CREDIT,

@@ -9,6 +9,22 @@ import * as P from '../public/js/shared/profile.js';
 
 const strip = ({ ms, ...r }) => r; // wall time is all that may differ between replays
 
+test('loot-seeking bots revisit medicine only when it can heal them', () => {
+  playGame({ max: 1 / 60, bot: v => {
+    const g = v.g, p = g.player;
+    g.pickups.length = 0;
+    for (const kind of ['potion', 'elixir', 'coin']) g.addPickup(kind, p.x, p.y, 1);
+    const visible = () => v.pickups(40, false).map(pk => pk.kind);
+    p.hp = p.maxHp;
+    assert.deepEqual(visible(), ['coin']);
+    p.hp--;
+    assert.deepEqual(visible(), ['potion', 'elixir', 'coin']);
+    p.potionMul = 0;
+    assert.deepEqual(visible(), ['coin']);
+    return { x: 0, y: 0 };
+  } });
+});
+
 test('a seeded bot game replays exactly and reports its stats', () => {
   // Thirty times his health (a test buff), so a bare Knight outlives the 45 s (data/heroes.js: he loses
   // early now, his sword cuts only 45°, and since 23 October 2026 a blow can land every 0.22 s).

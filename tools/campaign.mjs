@@ -119,7 +119,8 @@ export function playCampaign(o, playGame, onRun = () => {}) {
     const unlocked = [...r.reward.unlocked.map((u) => `${u.type}:${u.id}`), ...r.reward.unlocks];
     const entry = {
       run: i, seed: seed + i - 1, map, outcome: g.outcome, time: g.time, level: g.level, kills: g.kills, cause: g.cause ?? null,
-      gold: g.report.gold, collected: r.reward.collected, wage: r.reward.wage, bonus: r.reward.bonus, banked: r.reward.total,
+      gold: g.report.gold, collected: r.reward.collected, wage: r.reward.wage, bonus: r.reward.bonus,
+      armoryGrant: r.reward.armoryGrant || 0, banked: r.reward.total,
       armory, bought: s.bought, unlocked, goldLeft: profile.gold, up: { ...profile.up }, weapons: g.weapons, passives: g.passives, ms: g.ms,
     };
     log.push(entry);
@@ -260,7 +261,7 @@ function report(cs, title, maxRuns, block, each) {
   ];
   const width = table[0].map((_, i) => Math.max(...table.map((r) => String(r[i]).length)));
   for (const r of table) console.log('  ' + r.map((v, i) => (i ? String(v).padStart(width[i]) : String(v).padEnd(width[i]))).join('  '));
-  console.log('  (means of each block of runs over the campaigns still playing; banked = picked up + wage + a win\'s bonus)');
+  console.log('  (means over campaigns still playing; banked = collected + wage + victory bonus + first Armory grant)');
 
   // The gold over the whole campaign, and the Armory the first win was played with (or the one at the end).
   for (const c of ok) {
@@ -290,7 +291,8 @@ function report(cs, title, maxRuns, block, each) {
     for (const r of c.runs) {
       const out = { win: 'WON  ', dead: 'DIED ', alive: 'ALIVE' }[r.outcome];
       const extra = [r.bought.length ? `bought ${r.bought.join(' ')}` : '', r.unlocked.length ? `unlocked ${r.unlocked.join(' ')}` : ''].filter(Boolean).join('; ');
-      console.log(`  ${String(r.run).padStart(3)} ${out} ${r.map} ${fmtTime(r.time)} L${r.level} ${r.kills} kills  +${r.banked} (${r.collected} + wage ${r.wage}${r.bonus ? ` + win ${r.bonus}` : ''}) -> ${r.goldLeft} left${extra ? '  ' + extra : ''}${r.cause ? `  killed by ${r.cause}` : ''}`);
+      const grant = r.armoryGrant ? ` + Armory grant ${r.armoryGrant}` : '';
+      console.log(`  ${String(r.run).padStart(3)} ${out} ${r.map} ${fmtTime(r.time)} L${r.level} ${r.kills} kills  +${r.banked} (${r.collected} + wage ${r.wage}${r.bonus ? ` + win ${r.bonus}` : ''}${grant}) -> ${r.goldLeft} left${extra ? '  ' + extra : ''}${r.cause ? `  killed by ${r.cause}` : ''}`);
     }
   }
 }

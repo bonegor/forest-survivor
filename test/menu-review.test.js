@@ -42,6 +42,59 @@ test('Armory buys one rank with one Enter, keeps focus, and ignores repeats whil
   assert.equal(s.busy,false);assert.equal(a.ui.focusId,'u_might');assert.equal(s.scroll,scroll);
 });
 
+test('the Armory returns to its title button or the replaying hero after a run', () => {
+  for (const [afterRun, expected] of [[false, ['title', { focus: 'armory' }]], [true, ['hero', { again: true }]]]) {
+    const a = app(), screen = new ArmoryScreen();
+    a.go = (...args) => { a.destination = args; };
+    screen.enter(a, { afterRun, focus: 'might' });
+    draw(screen, a);
+    input.justDown.add('Escape');
+    draw(screen, a);
+    assert.deepEqual(a.destination, expected);
+  }
+});
+
+test('closing a page of Options returns to the control that opened it', () => {
+  const a = app(), screen = new OptionsScreen();
+  screen.enter(a);
+  for (const id of ['controls', 'credits', 'o_effects', 'o_reset']) {
+    draw(screen, a);
+    activate(screen, a, id);
+    assert.ok(screen.dialog);
+    input.justDown.add('Escape');
+    draw(screen, a);
+    draw(screen, a);
+    assert.equal(a.ui.focusId, id);
+  }
+});
+
+test('compact ranked records page through every hero with readable rows and retain the inspected record', () => {
+  const a = app(), screen = new RecordsScreen();
+  screen.enter(a);
+  screen.tab = 'ranked';
+  const paint = () => draw(screen, a, 340, 220);
+  const seen = new Set();
+  paint();
+  for (;;) {
+    for (const row of a.ui.items.filter(i => i.id.startsWith('record_'))) {
+      seen.add(row.id);
+      assert.ok(row.h >= 10);
+    }
+    if (a.ui.items.find(i => i.id === 'records_next').disabled) break;
+    input.justDown.add('PageDown');
+    paint();
+  }
+  assert.equal(seen.size, HERO_ORDER.length);
+  a.ui.focus('record_' + HERO_ORDER.at(-1));
+  input.justDown.add('Enter');
+  paint();
+  assert.ok(screen.dialog);
+  input.justDown.add('Escape');
+  paint();
+  paint();
+  assert.equal(a.ui.focusId, 'record_' + HERO_ORDER.at(-1));
+});
+
 test('unaffordable upgrades show details without opening a modal or buying', async () => {
   const a = app();let calls = 0;a.store.buy = async () => { calls++;return true; };
   const s = new ArmoryScreen();s.enter(a);draw(s,a);activate(s,a,'u_echo');draw(s,a);

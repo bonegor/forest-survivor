@@ -90,7 +90,7 @@ export function playGame(o = {}) {
     const applied = prof && P.applyRun(prof, report);
     if (applied && !applied.ok) throw new Error(`Run report refused: ${applied.error}`);
     const pay = applied ? applied.reward : P.runReward(P.sanitizeRun(report));
-    return { bot: d.bot.name, pick: d.pickName, hero, mode, map: report.map, diff: g.diffId, nightmare: g.nightmare, seed, ...s, banked: pay.total, winBonus: pay.bonus, wage: pay.wage, report, ms: Math.round(performance.now() - t0) };
+    return { bot: d.bot.name, pick: d.pickName, hero, mode, map: report.map, diff: g.diffId, nightmare: g.nightmare, seed, ...s, banked: pay.total, winBonus: pay.bonus, wage: pay.wage, armoryGrant: pay.armoryGrant || 0, report, ms: Math.round(performance.now() - t0) };
   } finally {
     Math.random = random;
   }

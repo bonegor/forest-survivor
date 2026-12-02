@@ -151,6 +151,26 @@ test("a tap on a card in the screen's first moments focuses it and takes nothing
   });
 });
 
+test('cancelling a touch or swiping across cards never buys the card under the release', () => {
+  run((gs, g, p) => {
+    openLevelUp(gs, p);
+    const [x0, y0] = centre(gs, 'c0'), [x1, y1] = centre(gs, 'c1');
+    touch('touchstart', 1, x0, y0);
+    touch('touchcancel', 1, x0, y0);
+    frame(gs);
+    assert.equal(g.pendingLevels, 1);
+    touch('touchstart', 2, x0, y0);
+    touch('touchmove', 2, x1, y1);
+    touch('touchend', 2, x1, y1);
+    frame(gs);
+    assert.equal(g.pendingLevels, 1);
+    touch('touchstart', 3, x1, y1);
+    touch('touchend', 3, x1, y1);
+    frame(gs);
+    assert.equal(g.pendingLevels, 0);
+  });
+});
+
 test('REROLL, over the pause button, rerolls under the level-up screen rather than being the pause button', () => {
   run((gs, g, p) => {
     p.rerolls = 2;

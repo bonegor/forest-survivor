@@ -24,6 +24,16 @@ function game(fn, seed) {
   }
 }
 
+test('investing in Greed increases coins paid by every chest tier', () => game((g, p) => {
+  Math.random = () => 0.2; // base payout 20 at dusk
+  for (const [kind, base] of [['elite', 20], ['lord', 20], ['boss', 60]]) {
+    p.greed = 1;
+    assert.equal(g.chestGold(kind), base);
+    p.greed = 1.5;
+    assert.equal(g.chestGold(kind), base * 1.5);
+  }
+}, 8));
+
 test('the tease is always true: a beam for each thing inside, one orange exactly when it holds an evolution', () => {
   let evolutions = 0, plain = 0;
   for (let seed = 1; seed <= 40; seed++) {

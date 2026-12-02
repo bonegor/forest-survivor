@@ -2,7 +2,7 @@
 
 import { SPR } from '../engine/sprites.js';
 import { defaultGem } from '../art/soul-gems.js';
-import { RARITIES } from '../shared/items.js';
+import { RARITIES, itemIcon } from '../shared/items.js';
 import { sfx } from '../engine/audio.js';
 import { rand } from '../engine/util.js';
 import { shadowSprite, glow, glint, beamSprite } from './fxsprites.js';
@@ -48,6 +48,9 @@ export const GEAR_PILLAR = [0, 0, 70, 120, Infinity];
 
 // Items that fly to you inside the magnet radius.
 export const MAGNETIC = new Set(['gem', 'coin', 'goldpile', 'potion', 'fury']);
+
+export const leaveMedicine = (kind, player) => (kind === 'potion' || kind === 'elixir') &&
+  (player.hp >= player.maxHp || player.potionMul <= 0);
 // A toss (opts.toss): thrown up at vz, it flies 2·vz/320 s, bounces once at 0.35 of that with 0.4 of
 // its speed and stops; carry is how far that takes it per px/s of its speed.
 const TOSS = { vz: 80, carry: (2 * 80) / 320 + 0.4 * ((2 * 80 * 0.35) / 320) };
@@ -113,7 +116,7 @@ export class Pickup {
       this.twinkle = PC[tier[4]];
     } else if (this.kind === 'item') {
       const it = this.opts.item;
-      this.sprite = this.art = SPR['g_' + it.slot];
+      this.sprite = this.art = SPR[itemIcon(it)];
       this.glowColor = RARITIES[it.rarity].color;
       this.lightKey = GEAR_LIGHT[it.rarity];
     } else if (this.kind === 'chest') {
@@ -177,6 +180,12 @@ export class Pickup {
       }
     }
     if (p.dead) return true; // the fallen pick nothing up (no XP or gold after the fall)
+    // Leave medicine where the player can come back for it. If regeneration
+    // fills the last heart during a pull, the bottle settles where it is.
+    if (leaveMedicine(this.kind, p)) {
+      this.pulled = false;
+      return true;
+    }
     const dx = p.x - this.x, dy = p.y - 3 - this.y;
     const d = Math.hypot(dx, dy);
     // A box's loot isn't pulled: it waits where it fell to be walked over (Game PROP_DROP).

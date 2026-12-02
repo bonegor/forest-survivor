@@ -1,4 +1,4 @@
-import { input } from '../engine/input.js';
+import { input, padKey } from '../engine/input.js';
 import { MUSIC_ROLES, normalizeMusicTrack, musicTracksForRole } from '../engine/combat-music.js';
 import { previewMusicTrack, stopMusicPreview, musicPreview, setMusicTrack } from '../engine/audio.js';
 import { saveSettings } from '../engine/storage.js';
@@ -140,7 +140,8 @@ export class MusicMenu {
       if (button(ctx, ui, 'music_next', x + w - 56, footer, 48, 14, 'NEXT', { disabled: this.page === pages - 1 })) this.movePage(1, tracks, capacity, pages);
     }
     const preview = this.audio.state();
-    const status = preview ? preview.playing ? 'PLAYING PREVIEW' : 'LOADING PREVIEW...' : 'ENTER CHOOSE · ESC BACK';
+    const controls = input.device === 'touch' ? 'TAP A TRACK TO CHOOSE' : input.device === 'pad' ? `${padKey('A')} CHOOSE · ${padKey('B')} BACK` : 'ENTER CHOOSE · ESC BACK';
+    const status = preview ? preview.playing ? 'PLAYING PREVIEW' : 'LOADING PREVIEW...' : controls;
     drawText(ctx, fit(status, w - 14), W / 2, footer + 18,
       { align: 'center', color: preview?.playing ? '#feae34' : '#8b9bb4' });
     if (button(ctx, ui, 'music_done', W / 2 - 45, footer + 30, 90, 14, 'DONE', { fallback: true })) return this.close();

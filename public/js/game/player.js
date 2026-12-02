@@ -712,6 +712,7 @@ export class Player {
     // Shadow Cloak: a dodged blow costs nothing, and a breath of grace stops the next roll at once.
     if (this.dodge > 0 && Math.random() < this.dodge) {
       this.invuln = 0.3;
+      this.graceT = 0; // a warned blow dodged during contact recovery starts full dodge protection
       g.numbers.text(this.x, this.y - 22, 'Dodged', 'frost');
       g.particles.burst(this.x, this.y - 8, 6, 8, [PC.j, PC.q, PC.w], 50, 0.4, 1, P.GLOW | P.FADE, {});
       return 0;
@@ -726,10 +727,10 @@ export class Player {
     dmg = sealDamage(this, Math.max(1, Math.round(dmg * g.diff.hurt * this.hurtMul))); // the Ember Crown's 10% more
     this.hp -= dmg;
     this.lastBlow = by || (src ? foeName(src) : null);
-    // A moment's grace before the next blow can land: 0.22 s (the owner's, 23 October 2026; 0.6 s
-    // before, when a crowd round him hurt no more than one foe did).
-    this.invuln = 0.22;
-    this.graceT = kind === 'warned' ? 0 : 0.22; // the grace a warned blow passes (above), only after another
+    // Normal gives a little more time to steer clear after contact with an ordinary foe.
+    const hordeContact = src && !kind && !src.elite && !src.lord && !src.boss;
+    this.invuln = (hordeContact && g.diff.contactGrace) || 0.22;
+    this.graceT = kind === 'warned' ? 0 : this.invuln;
     this.flash = 0.12;
     this.addFury((FURY.hurt * dmg) / this.maxHp);
     g.stats.damageTaken += dmg;

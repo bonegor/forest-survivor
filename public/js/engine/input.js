@@ -191,6 +191,7 @@ function toUI(clientX, clientY) {
 }
 
 export function initInput(canvas) {
+  if (window.matchMedia?.('(pointer: coarse)').matches) input.device = 'touch';
   // Typing into a form field (the developer panel) is not game input.
   const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '');
   window.addEventListener('keydown', (e) => {
@@ -289,7 +290,7 @@ export function initInput(canvas) {
         Object.assign(input.stick, { active: true, id: t.identifier, ox: p.x, oy: p.y, x: p.x, y: p.y });
       } else {
         if (input.joystickEnabled) input.virtual.add('strike');
-        taps.set(t.identifier, { x: p.x, y: p.y, t: performance.now() });
+        taps.set(t.identifier, { x: p.x, y: p.y, dragged: false });
         input.mouse.x = p.x;
         input.mouse.y = p.y;
         input.mouse.down = true;
@@ -312,12 +313,14 @@ export function initInput(canvas) {
           input.stick.oy = p.y - (dy / l) * R;
         }
       } else if (taps.has(t.identifier)) {
+        const tap = taps.get(t.identifier);
+        if (Math.hypot(p.x - tap.x, p.y - tap.y) > 6) tap.dragged = true;
         input.mouse.x = p.x;
         input.mouse.y = p.y;
       }
     }
   }, { passive: false });
-  const end = (e) => {
+  const end = (e, cancelled) => {
     e.preventDefault();
     for (const t of e.changedTouches) {
       if (input.stick.active && t.identifier === input.stick.id) input.stick.active = false;
@@ -328,11 +331,12 @@ export function initInput(canvas) {
         const p = toUI(t.clientX, t.clientY); // the click is where this finger lifts, not the last one down
         input.mouse.x = p.x;
         input.mouse.y = p.y;
-        input.mouse.down = false;
-        input.mouse.clicked = true;
+        input.mouse.down = taps.size > 0;
+        // A system gesture or a swipe that ends over a card is never a choice.
+        input.mouse.clicked = !cancelled && !tap.dragged && Math.hypot(p.x - tap.x, p.y - tap.y) <= 6;
       }
     }
   };
-  canvas.addEventListener('touchend', end, { passive: false });
-  canvas.addEventListener('touchcancel', end, { passive: false });
+  canvas.addEventListener('touchend', e => end(e, false), { passive: false });
+  canvas.addEventListener('touchcancel', e => end(e, true), { passive: false });
 }

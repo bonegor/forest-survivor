@@ -27,7 +27,7 @@ import { validOaths, heatOf } from '../data/oaths.js';
 import { dailyKey, dailyNight, dailyDate, dailyLine, dailyOaths } from '../data/daily.js';
 import { historyRow, loadHistory, saveHistory } from '../shared/history.js';
 import { MusicMenu } from './music-menu.js';
-import { DEMO } from '../engine/build.js';
+import { DEMO, PRODUCT_URL } from '../engine/build.js';
 import { DEMO_DETAILS } from '../shared/demo.js';
 
 // What an erased save forgets beside the profile (the 29 November 2026 review, L7-15, L8-X2, L8-11):
@@ -136,7 +136,8 @@ export class TitleScreen {
     flank(ctx, W / 2 - mw / 2 - 5, W / 2 + mw / 2 + 5, my + 6, Math.min(40, W / 2 - mw / 2 - 12), '#b86f50');
 
     if (!this.ready) {
-      if (Math.floor(this.t * 2) % 2 === 0) drawText(ctx, input.device === 'touch' ? 'TAP TO BEGIN' : 'PRESS ANY KEY', W / 2, Math.round(H * 0.62), { align: 'center', color: ['#ffffff', '#fee761', '#feae34'] });
+      const prompt = input.device === 'touch' ? 'TAP TO BEGIN' : input.device === 'pad' ? `PRESS ${padKey('A')} TO BEGIN` : 'CLICK OR PRESS ANY KEY';
+      drawText(ctx, prompt, W / 2, Math.round(H * 0.62), { align: 'center', color: ['#ffffff', '#fee761', '#feae34'] });
       if (input.anyKey || input.mouse.clicked) {
         initAudio();
         app.audioUnlocked = true;
@@ -157,7 +158,16 @@ export class TitleScreen {
       return;
     }
     if (this.dialog) {
-      if (this.dialog.draw(ctx, ui, W, H, dt)) { this.dialog = null; ui.focus('demo'); ui.lock(0.2); }
+      const action = this.dialog.draw(ctx, ui, W, H, dt);
+      if (action === 'store' && DEMO && PRODUCT_URL) {
+        window.open(PRODUCT_URL, '_blank', 'noopener,noreferrer');
+        ui.focus('detail_close');
+        ui.lock(0.2);
+      } else if (action === 'close') {
+        this.dialog = null;
+        ui.focus('demo');
+        ui.lock(0.2);
+      }
       return;
     }
 
@@ -200,9 +210,16 @@ export class TitleScreen {
       y += bh + gap;
     }
     const floor = Math.min(H - 17, camp), under = goal && y + 13 < floor;
+    const goalWidth = under ? Math.min(360, W - 24) : W - 112;
+    let next = goal && `NEXT · ${goalText(goal)}`;
+    if (goal?.type === 'survive' && textWidth(next) > goalWidth) {
+      const recruit = HEROES[goal.unlocks].title, time = fmtTime(goal.minutes * 60);
+      const hero = goal.hero ? HEROES[goal.hero].title : 'any hero';
+      next = [`Recruit ${recruit} · Survive ${time} with ${hero}`, `${recruit} · ${time} with ${hero}`]
+        .find(line => textWidth(line) <= goalWidth) || `${recruit} · ${time}`;
+    }
     if (under) {
-      const width = Math.min(320, W - 24), text = `NEXT · ${goalText(goal)}`;
-      const lines = y + 23 < floor ? wrapText(text, width).slice(0, 2) : [fitLine(text, width)];
+      const lines = y + 23 < floor ? wrapText(next, goalWidth).slice(0, 2) : [fitLine(next, goalWidth)];
       lines.forEach((line, i) => drawText(ctx, line, W / 2, y + 5 + i * 10, { align: 'center', color: '#fee761' }));
     }
     ui.end();
@@ -216,7 +233,7 @@ export class TitleScreen {
     // The browser refused the last save (store.kept; L7-01 of the 29 November 2026 review): said
     // here before the next run is played on it, with where to keep a copy.
     else if (app.store.mode === 'local' && app.store.kept === false) drawText(ctx, fitLine(`This browser could not save${saveFiles(app) ? ' · SAVE FILE in Options' : ' your progress'}`, W - 112), W / 2, H - 12, { align: 'center', color: '#f6757a' });
-    else if (goal && !under) drawText(ctx, fitLine(`NEXT · ${goalText(goal)}`, W - 112), W / 2, H - 12, { align: 'center', color: '#fee761' });
+    else if (goal && !under) drawText(ctx, fitLine(next, goalWidth), W / 2, H - 12, { align: 'center', color: '#fee761' });
     else drawText(ctx, 'Progress saved automatically after each run', W / 2, H - 12, { align: 'center', color: '#8b9bb4', outline: null });
   }
 
@@ -289,7 +306,8 @@ export class TitleScreen {
   pick(id) {
     const app = this.app;
     if (id === 'demo' && DEMO) {
-      this.dialog = new MenuDialog('Free demo', [...DEMO_DETAILS]);
+      const actions = PRODUCT_URL ? [{ id: 'store', label: 'FULL GAME STORE PAGE' }] : [];
+      this.dialog = new MenuDialog('Free demo', DEMO_DETAILS, actions);
       app.ui.focus('detail_close'); app.ui.lock(0.2);
       return;
     }
@@ -387,7 +405,7 @@ export class ModeScreen {
     dim(ctx, W, H, 0.45);
     header(ctx, W, this.step === 'difficulty' ? 'Choose your Challenge' : 'Choose your Destination');
     if (this.step === 'difficulty') { this.drawDifficulty(ctx, W, H, dt, map); return; }
-    drawText(ctx, '1  DESTINATION    ·    2  CHALLENGE', W / 2, 25, { align: 'center', color: '#8b9bb4' });
+    drawRich(ctx, '{1  DESTINATION}    ·    2  CHALLENGE', W / 2, 25, { align: 'center', color: '#8b9bb4', hi: '#fee761' });
     // The note closed (below), the focus goes back onto the trials, not on to BEGIN: moving along
     // them picks one (the owner's, 23 October 2026), so one browsing onto Ranked and closing its
     // note with Enter would have begun an Elite run with the next (27 October 2026).
@@ -526,7 +544,7 @@ export class ModeScreen {
 
   drawDifficulty(ctx, W, H, dt, map) {
     const app = this.app, ui = app.ui, prof = app.store.profile, mode = app.choice.mode;
-    drawText(ctx, '1  DESTINATION    ·    2  CHALLENGE', W / 2, 25, { align: 'center', color: '#fee761' });
+    drawRich(ctx, '1  DESTINATION    ·    {2  CHALLENGE}', W / 2, 25, { align: 'center', color: '#8b9bb4', hi: '#fee761' });
     ui.begin(dt);
     const musicWasOpen = this.musicPicker.open, musicLock = ui.lockT, musicFocus = ui.focusId, musicSource = ui.focusSource;
     if (musicWasOpen) ui.lockT = Infinity;
@@ -553,13 +571,14 @@ export class ModeScreen {
         if (activated) ui.focus('begin');
       });
       const elite = app.choice.diff === ELITE.id, nightmare = elite && app.choice.nightmare === true;
-      const label = elite ? NIGHTMARE.name.toUpperCase() : `${NIGHTMARE.name.toUpperCase()} · ELITE ONLY`;
-      const boxX = Math.round((W - checkboxWidth(label)) / 2);
+      const label = elite || W < 240 ? NIGHTMARE.name.toUpperCase() : `${NIGHTMARE.name.toUpperCase()} · ELITE ONLY`;
+      const boxW = checkboxWidth(label), oathW = 76;
+      const centred = Math.round((W - boxW) / 2);
+      const boxX = mode === 's15' ? Math.min(centred, W - 6 - oathW - 8 - boxW) : centred;
       if (checkbox(ctx, ui, 'nightmare', boxX, ty + 24, label, nightmare, { color: '#f6757a', disabled: !elite })) {
         app.choice.nightmare = app.settings.nightmare = !nightmare;saveSettings(app.settings);
       }
-      // In Survival the OATHS button stands to its right (G4, 21 November 2026), the box still centred.
-      if (mode === 's15') this.oathPicker.draw(ctx, ui, Math.min(W - 82, boxX + checkboxWidth(label) + 8), ty + 24, 76, app.choice.oaths || []);
+      if (mode === 's15') this.oathPicker.draw(ctx, ui, boxX + boxW + 8, ty + 24, oathW, app.choice.oaths || []);
       const d = diffs.find(d => d.id === app.choice.diff) || NORMAL;
       const lines = wrapText(d.desc, width - 8);
       lines.slice(0, 3).forEach((line, i) => drawText(ctx, line, W / 2, ty + 43 + i * 9, { align: 'center', color: '#8b9bb4' }));
@@ -596,14 +615,18 @@ export class ModeScreen {
       ui.end();return;
     }
     if (mode !== 'ranked' && ui.lockT <= 0) {
-      if (ui.focusId?.startsWith('d_') && input.pressed('down')) ui.focus('nightmare');
+      const modifier = app.choice.diff === ELITE.id ? 'nightmare' : mode === 's15' ? 'oaths' : null;
+      if (ui.focusId?.startsWith('d_') && input.pressed('down')) ui.focus(modifier || 'begin');
       else if (ui.focusId === 'nightmare' && input.pressed('down')) ui.focus('begin');
       else if (ui.focusId === 'nightmare' && input.pressed('up')) ui.focus('d_' + app.choice.diff);
       else if (ui.focusId === 'oaths' && input.pressed('down')) ui.focus('begin');
       else if (ui.focusId === 'oaths' && input.pressed('up')) ui.focus('d_' + app.choice.diff);
-      else if (ui.focusId === 'begin' && input.pressed('up')) ui.focus('nightmare');
+      else if (ui.focusId === 'begin' && input.pressed('up')) ui.focus(modifier || 'd_' + app.choice.diff);
     }
-    if (ui.focusId === 'begin' && (input.pressed('left') || input.pressed('right')) && !input.pressed('up') && !input.pressed('down')) ui.focus('combat_music');
+    if (ui.lockT <= 0 && (ui.focusId === 'begin' || ui.focusId === 'combat_music') &&
+        (input.pressed('left') || input.pressed('right')) && !input.pressed('up') && !input.pressed('down')) {
+      ui.focus(ui.focusId === 'begin' ? 'combat_music' : 'begin');
+    }
     ui.end();
     if (input.pressed('back')) back();
   }
@@ -630,10 +653,15 @@ export function upgradeEffect(p, id) {
   return `${pct >= 0 ? '+' : ''}${pct}%`;
 }
 export class ArmoryScreen {
-  enter(app, { focus } = {}) {
+  enter(app, { focus, afterRun = false } = {}) {
     const group = UPGRADE_GROUPS.find(([, , ids]) => ids.includes(focus));
+    this.afterRun = afterRun;
     this.app = app;this.selected = group ? focus : 'might';this.busy = false;this.scroll = 0;this.seen = null;this.drag = null;
     app.ui.lock(0.2);app.ui.focusId = 'u_' + this.selected;playMusic('title');
+  }
+  exit() {
+    if (this.afterRun) this.app.go('hero', { again: true });
+    else this.app.go('title', { focus: 'armory' });
   }
   buy(u) {
     this.selected = u.id;
@@ -654,11 +682,13 @@ export class ArmoryScreen {
     if (this.dialog) {
       const action = this.dialog.draw(ctx, ui, W, H, dt);
       if (action === 'refund' && !this.busy) { this.busy = true;Promise.resolve(app.store.refund()).then(() => { this.message = unkept(app); }).catch(() => { this.message = 'Refund failed. Please try again.'; }).finally(() => { this.busy = false; }); }
-      if (action) { this.dialog = null;ui.focus('u_' + this.selected);ui.lock(0.2); }
+      if (action) { this.dialog = null;ui.focus(action === 'refund' ? 'u_' + this.selected : 'refund');ui.lock(0.2); }
       return;
     }
     ui.begin(dt);
-    drawText(ctx, 'Permanent upgrades · all heroes', W / 2, 26, { align: 'center', color: '#8b9bb4' });
+    const grantAt = PROGRESS.exclusionAt[0];
+    const subtitle = p.effort < grantAt ? `First grant +${PROGRESS.armoryGrant} gold · ${p.effort}/${grantAt} counted kills` : 'Permanent upgrades · all heroes';
+    drawText(ctx, subtitle, W / 2, 26, { align: 'center', color: p.effort < grantAt ? '#fee761' : '#8b9bb4' });
     const ids = UPGRADE_GROUPS.flatMap(g => g[2]);
     // The list's rows 20 high, so the small frame's inner lines (ui.js panel) clear every 16-pixel
     // icon (19 high, the icons crossed them); its window a whole number of rows, and every place
@@ -685,7 +715,7 @@ export class ArmoryScreen {
     ids.forEach((id, i) => {
       const u = UPGRADES.find(u => u.id === id), rank = p.up[id] || 0, open = upgradeOpen(p, u), maxed = rank >= u.max;
       const cy = top + i * step - this.scroll, f = ui.focused('u_' + id);
-      if (ui.item('u_' + id, x, cy, listW, step - 2, { noMouse: dragged || m.y < top || m.y >= top + height, disabled: this.busy || (!DEBUG && (maxed || !open || p.gold < upgradeCost(id, rank))) })) this.buy(u);
+      if (ui.item('u_' + id, x, cy, listW, step - 2, { noMouse: dragged || m.y < top || m.y >= top + height, disabled: this.busy })) this.buy(u);
       if (ui.focused('u_' + id)) this.selected = id;
       panel(ctx, x, cy, listW, step - 2, { rivets: false, fill: f ? '#241b2c' : '#15131f', trim: f ? ['#fee761', '#be4a2f'] : ['#3a4466', '#262b44'] });
       ctx.drawImage(SPR[UP_ICONS[id]].frames[0].c, x + 3, cy + 2);
@@ -717,12 +747,12 @@ export class ArmoryScreen {
     const buyLabel = this.busy ? 'SAVING...' : DEBUG ? (maxed ? 'CLEAR RANKS' : 'ADD RANK - FREE') : maxed ? 'FULLY UPGRADED' : !open ? 'LOCKED' : `BUY - ${cost} G`;
     if (button(ctx, ui, 'buy_upgrade', detailX + 8, top + detailH - 24, detailW - 16, 16, buyLabel, { color: '#fee761', disabled: !canBuy })) this.buy(selected);
     if (top + detailH + 20 < H - 34) {
-      const hint = input.device === 'touch' ? 'Tap an upgrade to buy' : input.device === 'pad' ? `${padKey('A')} buys one rank` : 'ENTER or click buys one rank';
+      const hint = canBuy ? (input.device === 'touch' ? 'Tap an upgrade to buy' : input.device === 'pad' ? `${padKey('A')} buys one rank` : 'ENTER or click buys one rank') : 'Permanent ranks apply to all heroes';
       wrapText(hint, detailW - 16).forEach((line, i) => drawText(ctx, line, detailX + detailW / 2, top + detailH + 9 + i * 9, { align: 'center', color: '#8b9bb4' }));
     }
 
     this.seen = ui.focusId;
-    if (button(ctx, ui, 'back', 14, H - 20, 50, 13, 'BACK', { fallback: true })) app.go('title');
+    if (button(ctx, ui, 'back', 14, H - 20, this.afterRun ? 102 : 50, 13, this.afterRun ? 'RETURN TO CAMP' : 'BACK', { fallback: true })) return this.exit();
     if (this.message) drawText(ctx, this.message, W / 2, H - 34, { align: 'center', color: '#f6757a' });
     if (button(ctx, ui, DEBUG ? 'clearall' : 'refund', W - 98, H - 20, 90, 13, DEBUG ? 'CLEAR ALL' : 'REFUND ALL', { disabled: this.busy || !Object.values(p.up).some(Boolean) })) {
       if (DEBUG) app.store.setUpgrades(Object.fromEntries(UPGRADES.map(u => [u.id, 0])));
@@ -733,7 +763,8 @@ export class ArmoryScreen {
       const at = ids.findIndex(id => ui.focusId === 'u_' + id);
       if (at >= 0) {
         ui.take('up', 'down', 'left', 'right');
-        const dir = input.pressed('down') - input.pressed('up');
+        const page = Number(input.pressed('pageDown')) - Number(input.pressed('pageUp'));
+        const dir = page * Math.floor(height / step) || input.pressed('down') - input.pressed('up');
         if (dir) { ui.focus(at === ids.length - 1 && dir > 0 ? 'back' : 'u_' + ids[clamp(at + dir, 0, ids.length - 1)]);ui.focusSource = 'keys'; }
         if (input.pressed('right') && canBuy) ui.focus('buy_upgrade');
       } else if (ui.focusId === 'buy_upgrade') {
@@ -743,7 +774,7 @@ export class ArmoryScreen {
         ui.take('up');ui.focus('u_' + this.selected);
       }
     }
-    ui.end();if (input.pressed('back')) app.go('title');
+    ui.end();if (input.pressed('back')) this.exit();
   }
 }
 
@@ -874,6 +905,14 @@ export class CodexScreen {
     app.scene.draw(ctx, W, H, dt, { campfire: false });
     dim(ctx, W, H, 0.6);
     header(ctx, W, 'The Codex');
+    if (this.detailDialog) {
+      if (this.detailDialog.draw(ctx, ui, W, H, dt)) {
+        this.detailDialog = null;
+        ui.focus('read_entry');
+        ui.lock(0.2);
+      }
+      return;
+    }
     ui.begin(dt);
     // A tile of another tab put in focus from outside: its tab shown.
     const evos = codexEvos(prof);
@@ -911,18 +950,24 @@ export class CodexScreen {
       ctx.fillStyle = '#8b9bb4';ctx.fillRect(L.x0 + Math.round((L.view - bw) * this.scroll / L.most), L.y0 + L.ch + 5, bw, 2);
     }
     const shown = list.find(e => tileId(e) === this.shown) || list[0];
-    if (shown) this.drawDetail(ctx, shown, L.x0, L.y0 + L.ch + 34, L.gw, L.detail);
+    const clipped = shown && this.drawDetail(ctx, shown, L.x0, L.y0 + L.ch + 34, L.gw, L.detail);
     const shownIndex = Math.max(0, list.indexOf(shown));
     drawText(ctx, `${shownIndex + 1} / ${list.length} · SCROLL TO BROWSE`, W / 2, L.y0 + L.ch + 11, { align: 'center', color: '#8b9bb4' });
-    if (button(ctx, ui, 'back', 14, H - 20, 50, 13, 'BACK', { fallback: true })) this.exit();
+    if (button(ctx, ui, 'back', 14, H - 20, 50, 13, 'BACK', { fallback: true })) return this.exit();
+    if (clipped && button(ctx, ui, 'read_entry', W - 82, H - 20, 68, 13, 'READ MORE')) {
+      this.detailDialog = new MenuDialog(tileName(shown), codexDetail(shown, prof));
+      ui.focus('detail_close');
+      ui.lock(0.2);
+    }
     const weapon = at >= 0 && list[at].type === 'weapon' && list[at].open;
-    keysHint(ctx, W, H, `ARROWS move · Q/E tabs · ${weapon ? `ENTER ${list[at].home ? 'include' : 'exclude'} · ` : ''}ESC back`);
+    keysHint(ctx, W, H, clipped ? 'Q/E tabs · ESC back' : `ARROWS move · Q/E tabs · ${weapon ? `ENTER ${list[at].home ? 'include' : 'exclude'} · ` : ''}ESC back`);
     if (at >= 0 && ui.lockT <= 0) {
       const dir = input.pressed('right') - input.pressed('left');
       if (dir) { ui.take('left', 'right');ui.focus(tileId(list[clamp(at + dir, 0, list.length - 1)])); }
       if (input.pressed('up')) { ui.take('up');ui.focus('ct_' + this.tab); }
-      if (input.pressed('down')) { ui.take('down');ui.focus('back'); }
+      if (input.pressed('down')) { ui.take('down');ui.focus(clipped ? 'read_entry' : 'back'); }
     }
+    if (ui.focused('read_entry') && ui.lockT <= 0 && input.pressed('up')) { ui.take('up');ui.focus(tileId(shown)); }
     ui.end();
     this.seen = ui.focusId;
     if (input.pressed('back')) this.exit();
@@ -1013,6 +1058,7 @@ export class CodexScreen {
     const room = Math.floor((h - 16) / 9);
     if (rows.length > room) rows[room - 1].text = fitLine(rows[room - 1].text + '…', tw);
     rows.slice(0, room).forEach((r, i) => drawRich(ctx, r.text, tx, y + 11 + i * 9, { color: r.color, hi: '#fee761' }));
+    return rows.length > room;
   }
 
   // The wheel moves one card; dragging the row scrolls without activating a weapon.
@@ -1089,16 +1135,61 @@ function fitLine(s, w) {
 // ---------------------------------------------------------------- records --
 
 export class RecordsScreen {
-  enter(app) { this.app = app;this.tab = 'overview';app.ui.lock(0.2); }
+  enter(app) { this.app = app;this.tab = 'overview';this.page = 0;app.ui.lock(0.2); }
+
+  // Keep the text at least a line apart. Wide screens use both columns.
+  // Compact windows can turn a page using the footer, keys or wheel.
+  table(ctx, W, H, count, room, headings = 0) {
+    const ui = this.app.ui;
+    const capacity = Math.max(1, Math.floor(room / LINE_STEP) - headings);
+    const cols = W >= 440 && count > capacity ? 2 : 1;
+    const perPage = capacity * cols, pages = Math.ceil(count / perPage);
+    if (this.pageTab !== this.tab) this.page = 0;
+    this.pageTab = this.tab;
+    this.page = clamp(this.page, 0, pages - 1);
+    this.paged = pages > 1;
+    if (this.paged) {
+      const before = this.page;
+      const direction = Number(input.pressed('pageDown')) - Number(input.pressed('pageUp')) || Math.sign(input.mouse.wheel);
+      if (direction && ui.lockT <= 0) this.page = clamp(this.page + direction, 0, pages - 1);
+      const x = W - 116, y = H - 20;
+      if (button(ctx, ui, 'records_prev', x, y, 26, 13, '<', { disabled: this.page === 0 })) this.page--;
+      if (button(ctx, ui, 'records_next', W - 40, y, 26, 13, '>', { disabled: this.page === pages - 1 })) this.page++;
+      if (before !== this.page && this.tab === 'ranked') {
+        const index = HERO_ORDER.findIndex(hero => 'record_' + hero === ui.focusId);
+        const row = index < 0 ? 0 : index % perPage;
+        ui.focus('record_' + HERO_ORDER[Math.min(count - 1, this.page * perPage + row)]);
+      }
+      drawText(ctx, `${this.page + 1} / ${pages}`, x + 51, y + 3, { align: 'center', color: '#c0cbdc' });
+    }
+    const offset = this.page * perPage, length = Math.min(count - offset, perPage);
+    return { cols, offset, length, per: Math.ceil(length / cols) };
+  }
   draw(ctx, W, H, dt) {
     const app = this.app, ui = app.ui, p = app.store.profile;
     app.scene.draw(ctx, W, H, dt, { campfire: false });dim(ctx, W, H, 0.65);header(ctx, W, 'Records');
-    if (this.dialog) { if (this.dialog.draw(ctx, ui, W, H, dt)) { this.dialog = null;ui.focus('records_ranked');ui.lock(0.2); }return; }
+    if (this.dialog) { if (this.dialog.draw(ctx, ui, W, H, dt)) { this.dialog = null;ui.focus(this.recordFocus);ui.lock(0.2); }return; }
     ui.begin(dt);
-    // Three tabs side by side, narrower on a narrow screen.
+    this.paged = false;
+    // The shoulders and Q/E change sections from anywhere, as in the Codex.
     const tabs = ['overview', 'heroes', 'ranked', 'daily', 'history'], tw = Math.min(100, Math.floor((W - 24 - 8 * (tabs.length - 1)) / tabs.length));
+    const onTabs = ui.focusId?.startsWith('records_');
+    const arrow = onTabs && Number(input.pressed('right')) - Number(input.pressed('left'));
+    const changeTab = Number(input.pressed('tabNext')) - Number(input.pressed('tabPrev')) || arrow;
+    if (changeTab && ui.lockT <= 0) {
+      const current = arrow ? ui.focusId.slice('records_'.length) : this.tab;
+      this.tab = tabs[(tabs.indexOf(current) + changeTab + tabs.length) % tabs.length];
+      ui.focusId = 'records_' + this.tab;
+      ui.focusSource = 'keys';
+      ui.take('left', 'right');
+      sfx('ui');
+    }
     const tx = Math.round(W / 2 - (tabs.length * tw + 8 * (tabs.length - 1)) / 2);
-    for (const [i, id] of tabs.entries()) if (button(ctx, ui, 'records_' + id, tx + i * (tw + 8), 28, tw, 15, id.toUpperCase(), { on: this.tab === id })) this.tab = id;
+    for (const [i, id] of tabs.entries()) {
+      const fid = 'records_' + id, on = this.tab === id;
+      const label = id === 'overview' && textWidth('OVERVIEW') > tw - 6 ? 'TOTALS' : id.toUpperCase();
+      if (button(ctx, ui, fid, tx + i * (tw + 8), 28, tw, 15, label, { on, group: 'records_tabs', home: on })) this.tab = id;
+    }
     if (this.tab === 'heroes') this.drawHeroes(ctx, W, H, p);
     if (this.tab === 'daily') this.drawDaily(ctx, W, H);
     if (this.tab === 'history') this.drawHistory(ctx, W, H);
@@ -1116,23 +1207,28 @@ export class RecordsScreen {
     // screen is wide enough (8 px rows at 270 high, each stripe wiping the name above: the 29 November
     // 2026 review, L8-07, L7-12). Every stripe goes down before any text.
     const ranked = this.tab === 'ranked';
-    const cols = ranked && W >= 440 && Math.floor((H - 86) / Math.max(1, rows.length)) < LINE_STEP ? 2 : 1, per = Math.ceil(rows.length / cols);
+    const { cols, per, offset, length } = ranked ? this.table(ctx, W, H, rows.length, H - 86)
+      : { cols: 1, per: rows.length, offset: 0, length: rows.length };
+    const visible = rows.slice(offset, offset + length);
     const w = cols > 1 ? Math.min(600, W - 24) : Math.min(380, W - 24), x = Math.round((W - w) / 2), step = Math.min(22, Math.floor((H - 86) / Math.max(1, per)));
     const colW = Math.floor((w - 6) / cols), at = (i) => [x + 3 + Math.floor(i / per) * colW, 61 + (i % per) * step];
     if (rows.length) panel(ctx, x, 54, w, per * step + 12, { rivets: false, fill: '#15131f' });
     ctx.fillStyle = '#1d1b2a';
-    rows.forEach((_, i) => { if ((i % per) % 2 === 0) { const [cx, y] = at(i); ctx.fillRect(cx, y - 2, colW - (cols > 1 ? 2 : 0), step); } });
-    rows.forEach(([label, value], i) => {
+    visible.forEach((_, i) => { if ((i % per) % 2 === 0) { const [cx, y] = at(i); ctx.fillRect(cx, y - 2, colW - (cols > 1 ? 2 : 0), step); } });
+    visible.forEach(([label, value], i) => {
       const [cx, y] = at(i);
-      if (ranked && ui.item('record_' + HERO_ORDER[i], cx + 3, y - 2, colW - 6, step)) {
-        const best = p.ranked[HERO_ORDER[i]] || 0;
-        this.dialog = new MenuDialog(HEROES[HERO_ORDER[i]].title, [`Personal best: ${fmtTime(best)}`, `Title: ${rankTitle(best)}`, modeUnlocked(p, 'ranked') ? 'Endless runs on Elite. Your records are personal, not a shared leaderboard.' : 'Beat the Dungeon with the Necromancer to unlock Ranked.']);ui.focus('detail_close');ui.lock(0.2);
+      const hero = HERO_ORDER[offset + i], fid = 'record_' + hero;
+      if (ranked && ui.item(fid, cx + 3, y - 2, colW - 6, step)) {
+        const best = p.ranked[hero] || 0;
+        this.recordFocus = fid;
+        this.dialog = new MenuDialog(HEROES[hero].title, [best ? `Personal best: ${fmtTime(best)} · ${rankTitle(best)}` : 'No Ranked run recorded for this hero yet.', modeUnlocked(p, 'ranked') ? 'Endless runs on Elite. Your records are personal, not a shared leaderboard.' : 'Beat the Dungeon with the Necromancer to unlock Ranked.']);ui.focus('detail_close');ui.lock(0.2);
       }
-      drawText(ctx, label, cx + 7, y, { color: ui.focused('record_' + HERO_ORDER[i]) ? '#fee761' : '#c0cbdc' });
+      drawText(ctx, fitLine(label, colW - textWidth(value) - 18), cx + 7, y, { color: ui.focused(fid) ? '#fee761' : '#c0cbdc' });
       drawText(ctx, value, cx + colW - 7, y, { align: 'right', color: '#fee761' });
     });
-    if (button(ctx, ui, 'back', 14, H - 20, 50, 13, 'BACK', { fallback: true })) app.go('title');
-    ui.end();if (input.pressed('back')) app.go('title');
+    if (!this.paged) keysHint(ctx, W, H, 'Q/E tabs · ESC back');
+    if (button(ctx, ui, 'back', 14, H - 20, 50, 13, 'BACK', { fallback: true }) || input.pressed('back')) return app.go('title', { focus: 'records' });
+    ui.end();
   }
 
   // HISTORY (G12 of the 21 November 2026 review, shared/history.js): the last runs, the latest first,
@@ -1150,7 +1246,7 @@ export class RecordsScreen {
       if (i % 2 === 0) { ctx.fillStyle = '#1d1b2a';ctx.fillRect(x + 3, y - 2, w - 6, step); }
       const place = MAPS[e.m]?.name || MODES[e.m]?.name || '';
       const [what, how] = historyRow(e, HEROES[e.h]?.title || '', place);
-      drawText(ctx, fitLine(what, w - 20), x + 10, y, { color: '#c0cbdc' });
+      drawText(ctx, fitLine(what, w - (step >= 18 ? 20 : 54)), x + 10, y, { color: '#c0cbdc' });
       if (step >= 18) drawText(ctx, fitLine(how, w - 20), x + 10, y + 9, { color: e.v ? '#9ee562' : e.x ? '#f6757a' : '#8b9bb4' });
       else drawText(ctx, e.v ? 'WON' : e.x ? 'FELL' : 'LEFT', x + w - 10, y, { align: 'right', color: e.v ? '#9ee562' : '#f6757a' });
     });
@@ -1204,7 +1300,8 @@ export class RecordsScreen {
   drawHeroes(ctx, W, H, p) {
     // Two columns where one would give rows under a line's height and the screen is wide enough
     // (6 px rows at 270 high: L8-07, L7-12), narrower star cells to fit; stripes before any text.
-    const n = HERO_ORDER.length, cols = W >= 440 && Math.floor((H - 112) / (n + 1)) < LINE_STEP ? 2 : 1, per = Math.ceil(n / cols);
+    const { cols, per, offset, length } = this.table(ctx, W, H, HERO_ORDER.length, H - 112, 1);
+    const visible = HERO_ORDER.slice(offset, offset + length);
     const w = cols > 1 ? Math.min(560, W - 24) : Math.min(380, W - 24), x = Math.round((W - w) / 2);
     const step = Math.min(18, Math.floor((H - 112) / (per + 1))), cell = cols > 1 ? 12 : 14, colW = Math.floor((w - 6) / cols);
     // The centre of column j in column c: the Dungeon's four at the right, a cell's gap, the night's before them.
@@ -1216,10 +1313,11 @@ export class RecordsScreen {
     }
     const at = (i) => [Math.floor(i / per), 61 + ((i % per) + 1) * step];
     ctx.fillStyle = '#1d1b2a';
-    HERO_ORDER.forEach((h, i) => { if ((i % per) % 2 === 0) { const [c, y] = at(i); ctx.fillRect(x + 3 + c * colW, y - 2, colW - (cols > 1 ? 2 : 0), step); } });
-    HERO_ORDER.forEach((h, i) => {
+    visible.forEach((h, i) => { if ((i % per) % 2 === 0) { const [c, y] = at(i); ctx.fillRect(x + 3 + c * colW, y - 2, colW - (cols > 1 ? 2 : 0), step); } });
+    visible.forEach((h, i) => {
       const [c, y] = at(i);
-      drawText(ctx, HEROES[h].title, x + 10 + c * colW, y, { color: p.heroes.includes(h) ? '#c0cbdc' : '#5a6988' });
+      const left = x + 10 + c * colW;
+      drawText(ctx, fitLine(HEROES[h].title, cx(c, 0) - left - 5), left, y, { color: p.heroes.includes(h) ? '#c0cbdc' : '#5a6988' });
       featStars(p, h).forEach(([, col, got], j) => drawText(ctx, got ? '★' : '·', cx(c, j), y, { align: 'center', color: got ? col : '#3a4466' }));
     });
     // The key: a win's star (gold for a night, green for the Dungeon), then the three marks.
@@ -1300,10 +1398,10 @@ export class OptionsScreen {
 
   // A dialog in place of the one shown, its first choice (or BACK) in focus; `from` takes the focus
   // when it closes.
-  say(title, lines, actions = [], from = 'o_savefile') {
+  say(title, lines, actions = [], from = 'o_savefile', focus = actions[0]?.id || 'close') {
     this.dialog = new MenuDialog(title, lines, actions);
     this.dialogFrom = from;
-    this.app.ui.focus(actions.length ? 'detail_' + actions[0].id : 'detail_close');
+    this.app.ui.focus('detail_' + focus);
     this.app.ui.lock(0.2);
   }
 
@@ -1324,8 +1422,8 @@ export class OptionsScreen {
       this.incoming = prof;
       this.say('Load this save?', [
         { text: `${fmtNum(prof.gold)} gold · ${prof.heroes.length}/${HERO_ORDER.length} heroes · ${fmtNum(prof.runs)} run${prof.runs === 1 ? '' : 's'}`, color: '#fee761' },
-        'It replaces the save in this browser: its gold, heroes, equipment, upgrades, records and run history. Save yours to a file first to keep it.',
-      ], [{ id: 'load', label: 'LOAD THIS SAVE', color: '#f6757a' }]);
+        'This replaces your gold, heroes, equipment, upgrades and records. Recent run history clears. Save your profile to a file first to keep a copy.',
+      ], [{ id: 'load', label: 'LOAD THIS SAVE', color: '#f6757a' }], 'o_savefile', 'close');
     });
   }
 
@@ -1335,9 +1433,10 @@ export class OptionsScreen {
     const visit = this.visit, app = this.app, prof = this.incoming;
     this.incoming = null;
     app.store.importSave(prof).then((kept) => {
-      forgetSave(app);
+      if (kept) forgetSave(app);
       if (visit !== this.visit) return;
-      this.say('Save loaded', [kept ? 'The save from the file is now this browser\'s.' : 'The save is loaded, but this browser could not keep it: it is gone once the game closes.']);
+      if (kept) this.say('Save loaded', ['Your adventure is ready.']);
+      else this.say('Load from file', ['Storage could not keep the imported save. Your previous adventure is still available.']);
     }, () => { if (visit === this.visit) this.say('Load from file', ['The save could not be loaded.']); });
   }
 
@@ -1362,7 +1461,12 @@ export class OptionsScreen {
     header(ctx, W, 'Options');
     if (this.dialog) {
       const shown = this.dialog, action = shown.draw(ctx, ui, W, H, dt);
-      if (action === 'reset') app.store.reset().then(() => forgetSave(app), () => {});
+      if (action === 'reset') {
+        const visit = this.visit;
+        app.store.reset().then(() => forgetSave(app), () => {
+          if (visit === this.visit) this.say('Erase save', ['Your adventure could not be erased. Please try again.'], [], 'o_reset');
+        });
+      }
       if (action === 'export') this.exportSave();
       if (action === 'import') this.importSave();
       if (action === 'load') this.loadSave();
@@ -1425,6 +1529,7 @@ export class OptionsScreen {
     const half = Math.floor((w - 4) / 2);
     if (button(ctx, ui, 'o_full', x, y, half, 13, document.fullscreenElement ? 'EXIT FULLSCREEN' : 'FULLSCREEN')) app.toggleFullscreen();
     if (button(ctx, ui, 'o_effects', x + half + 4, y, w - half - 4, 13, 'EFFECTS PRESETS')) {
+      this.dialogFrom = 'o_effects';
       this.dialog = new MenuDialog('Effects presets', [
         'Low effects softens flashes and turns off shake, damage numbers, and ambient weather.',
         'Enemy warnings and reward information stay visible. Each setting can be adjusted afterward.',
@@ -1444,19 +1549,22 @@ export class OptionsScreen {
           [{ id: 'export', label: 'SAVE TO FILE' }, { id: 'import', label: 'LOAD FROM FILE' }]);
       }
       if (button(ctx, ui, 'o_reset', x + w - rw, y, rw, 13, 'RESET PROGRESS', { color: '#f6757a' })) {
+        this.dialogFrom = 'o_reset';
         this.dialog = new MenuDialog('Erase progress?', ['This deletes your gold, heroes, equipment, upgrades and records.', 'This cannot be undone.'], [{ id: 'reset', label: 'ERASE ALL PROGRESS', color: '#f6757a' }]);ui.focus('detail_close');ui.lock(0.2);
       }
       y += step;
     }
     if (button(ctx, ui, 'back', 14, H - 20, 50, 13, 'BACK', { fallback: true }) || input.pressed('back')) {
       if (embedded) return 'close';
-      app.go(this.back);
+      return app.go(this.back, this.back === 'title' ? { focus: 'options' } : {});
     }
     if (button(ctx, ui, 'controls', W / 2 - 104, H - 44, 100, 15, 'CONTROLS')) {
+      this.dialogFrom = 'controls';
       // The device in hand's, read from the bindings (menu-copy.js controlLines; L8-08, J4-05).
       this.dialog = new MenuDialog('Controls', controlLines(input.device));ui.focus('detail_close');ui.lock(0.2);
     }
     if (button(ctx, ui, 'credits', W / 2 + 4, H - 44, 100, 15, 'CREDITS')) {
+      this.dialogFrom = 'credits';
       this.dialog = new MenuDialog('Credits', [
         'Choose regular battle music before BEGIN. Options and Pause offer separate MENU, BATTLE, BOSS and CRYPT tracks, with ten-second previews. Music credits: audio/music/CREDITS.md',
         'Sound effects: 0 A.D. by Wildfire Games, Flare, UFO: Alien Invasion, MegaGlest, Ardentryst, HyperRogue (CC BY-SA); OpenClonk by K-Pone (CC BY); artisticdude, Ogrebane, Jan Schupke, Stendhal, Endless Sky, M.A.R.S. (CC0 / public domain)',
@@ -1485,6 +1593,7 @@ export class OptionsScreen {
   }
 
   leave() {
+    this.visit++;
     this.musicMenu?.close();
   }
 }

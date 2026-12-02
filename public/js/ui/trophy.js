@@ -38,7 +38,8 @@ export class TrophyOverlay {
     this.t = 0;
     this.lockTime = 0;
     this.noSpace = true; // Space is the ultimate: mashed, it must not take a card
-    gs.app.ui.focusId = 'boon0';
+    const first = this.cards.findIndex(c => !this.g.cardInfo(c).disabled);
+    gs.app.ui.focusId = first < 0 ? 'boon_none' : 'boon' + first;
   }
 
   // The card taken, or none (null): the run goes on.
@@ -88,7 +89,7 @@ export class TrophyOverlay {
     for (let i = 0; i < n; i++) {
       const { c, info, price } = cards[i];
       const x = vertical ? 8 : Math.round(W / 2 - (n * w + (n - 1) * 6) / 2) + i * (w + 6), y = vertical ? y0 + i * (h + 4) : y0;
-      const hit = ui.item('boon' + i, x, y, w, h);
+      const hit = ui.item('boon' + i, x, y, w, h, { disabled: info.disabled, held: !ready });
       const f = ui.focused('boon' + i);
       panel(ctx, x, y, w, h, { fill: f ? '#2a1f2d' : '#15131f', trim: f ? [RED, '#733e39'] : ['#5d4a52', '#3e2731'], rivets: false });
       const icon = SPR[info.icon]?.frames[0].c;
@@ -111,9 +112,7 @@ export class TrophyOverlay {
         ctx.fillStyle = 'rgba(8,6,16,0.45)';
         ctx.fillRect(x, y, w, h);
       }
-      // A ware he can't afford says no.
-      if (hit && ready && info.disabled) sfx('deny');
-      else if (hit && ready) {
+      if (hit) {
         ui.end();
         return this.take(c);
       }

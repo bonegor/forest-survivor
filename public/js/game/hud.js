@@ -1384,12 +1384,14 @@ export class Hud {
   // On a crypt's steps: over its door its name, what lies below, and a bar that fills while the
   // hero pushes up its steps (Game.cryptDoor, Game.doorInfo); full, he goes in.
   drawCryptDoor(ctx, W) {
-    const g = this.g, d = g.cryptDoor;
-    if (!d) return;
+    const g = this.g, d = g.cryptDoor || g.nearDoor;
+    if (!d || g.inCrypt || g.state !== 'play') return;
     const cam = g.cam, z = cam.S / view.S, info = g.doorInfo(d);
     const sub = `Time stands still · ${info.lords} lord${info.lords === 1 ? '' : 's'} below`;
-    const key = input.device === 'pad' ? 'HOLD UP TO ENTER' : input.device === 'touch' ? 'PUSH UP TO ENTER' : 'HOLD UP TO ENTER';
-    const w = Math.max(textWidth(info.name), textWidth(sub), textWidth(key)) + 12, h = 40;
+    const odds = info.gearOdds;
+    const loot = `Gear rolls · ${Math.round(odds[2] * 100)}% enchanted · ${Math.round(odds[4] * 100)}% legendary`;
+    const key = !g.cryptDoor ? 'APPROACH THE STEPS' : input.device === 'touch' ? 'PUSH UP TO ENTER' : 'HOLD UP TO ENTER';
+    const w = Math.max(textWidth(info.name), textWidth(sub), textWidth(loot), textWidth(key)) + 12, h = 50;
     const x = Math.round(clamp((d.x - cam.x) * z - w / 2, 2, W - w - 2)), y = Math.round((d.y - 36 - cam.y) * z - h);
     ctx.globalAlpha = 0.88;
     ctx.fillStyle = '#181425';
@@ -1400,12 +1402,13 @@ export class Hud {
     ctx.fillRect(x, y + h - 1, w, 1);
     drawText(ctx, info.name, x + w / 2, y + 3, { align: 'center', color: ['#ffffff', '#f4c4e4', '#b55088'] });
     drawText(ctx, sub, x + w / 2, y + 13, { align: 'center', color: '#c0cbdc' });
-    const bw = w - 16, bx = x + 8, by = y + 24;
+    drawText(ctx, loot, x + w / 2, y + 23, { align: 'center', color: '#ecd59b' });
+    const bw = w - 16, bx = x + 8, by = y + 34;
     ctx.fillStyle = '#3a4466';
     ctx.fillRect(bx, by, bw, 3);
     ctx.fillStyle = info.k >= 1 ? '#ffffff' : '#b55088';
     ctx.fillRect(bx, by, Math.round(bw * info.k), 3);
-    drawText(ctx, key, x + w / 2, y + 29, { align: 'center', color: info.k > 0 ? '#fee761' : '#8b9bb4' });
+    drawText(ctx, key, x + w / 2, y + 39, { align: 'center', color: info.k > 0 ? '#fee761' : '#8b9bb4' });
   }
 
   // What a boss says: after the names and the edge markers, over them; on the screen, below the

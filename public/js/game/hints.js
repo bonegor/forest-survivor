@@ -53,10 +53,10 @@ const DUR = 4.5;
 function words(id, g, firstChoice) {
   const dev = input.device, p = g.player;
   if (id === 'move') {
-    return [dev === 'pad' ? 'Left stick to move' : dev === 'touch' ? 'Drag anywhere to move' : 'WASD or arrows to move', 'Keep moving: the horde closes in'];
+    return [dev === 'pad' ? 'Left stick to move' : dev === 'touch' ? 'Drag anywhere to move' : 'WASD or arrows to move', 'Your weapon attacks automatically'];
   }
   if (id === 'gem') return ['A soul gem', 'Gems fill the bar: a full bar is a level, and a card to choose'];
-  if (id === 'weapons') return ['Your weapons strike by themselves', firstChoice || 'Soul gems from the fallen make them grow'];
+  if (id === 'weapons') return [firstChoice || 'Upgrade chosen', 'Gather soul gems for your next choice'];
   if (id === 'fury') {
     const key = dev === 'pad' ? padKey('X') : dev === 'touch' ? 'Tap the orb' : 'SPACE';
     return [`Fury full: ${key}`, `${p.hero.ultName}: ${p.hero.ultDesc}`];

@@ -99,3 +99,12 @@ test('a save in progress disables review, sale and paging so a repeated input ca
   r.draw();
   assert.ok(r.ui.items.some(item => !item.disabled));
 });
+
+test('reviewing another class’s weapon focuses a usable keep action', () => {
+  const r = review(1);
+  Object.assign(r.reveal.claims[0].item, { slot: 'weapon', weaponType: 'bow' });
+  r.draw();
+  assert.equal(r.ui.items.find(i => i.id === 'claim_equip').disabled, true);
+  assert.equal(r.ui.focusId, 'claim_stash');
+  assert.equal(r.store.calls.length, 0);
+});

@@ -239,12 +239,18 @@ export class Projectile {
         this.y += this.vy * dt;
         this.rot += this.spin * dt;
         break;
-      default:
+      default: {
         this.x += this.vx * dt;
         this.y += this.vy * dt;
         this.rot += this.spin * dt;
-        // Into a wall: it still strikes what it passed on the way (below), then breaks.
-        wall = g.world.solid(this.x, this.y);
+        const entry = g.world.wallEntry?.(ox, oy, this.x, this.y);
+        if (entry != null) {
+          this.x = lerp(ox, this.x, entry);
+          this.y = lerp(oy, this.y, entry);
+          wall = true;
+        } else if (!g.world.wallEntry) wall = g.world.solid(this.x, this.y);
+        break;
+      }
     }
 
     // Trails.
@@ -278,6 +284,9 @@ export class Projectile {
         if (e.dead || (e.x - mx) ** 2 + (e.y - my) ** 2 > (far + e.reach) ** 2) continue;
         if (this.forwardFrom && (e.x - this.forwardFrom[0]) * Math.cos(this.ang) + (e.y - this.forwardFrom[1]) * Math.sin(this.ang) < -1e-7) continue;
         if (!reachesFeet(e, ox, oy, this.x, this.y, this.r) && !reachesBody(e, ax, ay, bx, by, this.hw)) continue;
+        // A wide shaft or a tall target can overlap the far side of the impact
+        // tile. A foe reachable before the wall can still take the hit.
+        if (wall && g.world.wallEntry?.(ox, oy, e.x, e.y) != null) continue;
         if (this.hitCd) {
           // By the game's clock, which runs on in a crypt where the night's stands still.
           if (e.hitT[this.w.src] > g.clock) continue;

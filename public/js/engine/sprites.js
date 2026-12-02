@@ -274,6 +274,12 @@ function buildFrames(def) {
   return { frames: frames.map(buf => new Frame(buf, emissive)), anchorY };
 }
 
+function registerBurstColours(def) {
+  if (def.palette && def.burst !== false) {
+    for (const to of Object.values(def.palette)) addColour(px.hexPack(to));
+  }
+}
+
 // One sprite definition built into outlined frames (the sprite lab uses this too).
 // What glows unlit: def.emissive, palette keys (as in art/palette.js); or def.glow, the colours
 // themselves (packed), for art drawn in colours of its own.
@@ -282,7 +288,7 @@ export function buildSprite(name, def) {
   // Its colours join the particle list (addColour) for its death burst; art that never bursts
   // (def.burst === false: the Survival maps' recoloured doors, bones and moonblooms, 28 October 2026)
   // leaves the list's 256 to what does: the horde, and the sprite tuner's live tunes.
-  if (def.palette && def.burst !== false) for (const to of Object.values(def.palette)) addColour(px.hexPack(to));
+  registerBurstColours(def);
   const sprite = { name, frames, walk: def.walk || null, idle: def.idle || null,
     motionRate: def.motionRate || 1, idleRate: def.idleRate ?? 4,
     attack: def.attack || null, attackFps: def.attackFps || 0, selfBob: !!def.selfBob, floating: !!def.floating,
@@ -315,10 +321,27 @@ export function buildSprite(name, def) {
   return sprite;
 }
 
+// Decode on first use. A fresh game visits one biome with one hero, while the
+// unused full-roster animation buffers alone can cost hundreds of megabytes.
+// Materialized entries are ordinary writable properties, as expected by the art tools.
+function deferSprite(name, build) {
+  const set = value => Object.defineProperty(SPR, name, { value, enumerable: true, configurable: true, writable: true });
+  Object.defineProperty(SPR, name, { enumerable: true, configurable: true, set, get() {
+    const sprite = build();
+    set(sprite);
+    return sprite;
+  } });
+}
+
 export function buildSprites() {
-  for (const [name, def] of Object.entries(ART)) SPR[name] = buildSprite(name, def);
-  // Art not drawn yet is drawn as its stand-in (art/fallbacks.js) until it is.
-  for (const [name, stand] of Object.entries(ART_FALLBACKS)) if (!SPR[name] && SPR[stand]) SPR[name] = SPR[stand];
+  for (const [name, def] of Object.entries(ART)) {
+    // Keep the limited particle palette in exactly the same order across heroes and maps.
+    registerBurstColours(def);
+    deferSprite(name, () => buildSprite(name, def));
+  }
+  for (const [name, stand] of Object.entries(ART_FALLBACKS)) {
+    if (!Object.hasOwn(ART, name) && Object.hasOwn(SPR, stand)) deferSprite(name, () => SPR[stand]);
+  }
 }
 
 // Frame for walk step n: the sprite's walk cycle if it has one, else every frame in turn.

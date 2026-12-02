@@ -326,6 +326,8 @@ export class Enemy {
     this.burnT = 0; // how long the sunrise has burned it (Game.burnBoss)
     this.lord = !!o.lord; // one of a crypt's named bosses, each asleep in a room of its own
     this.lordEnraged = false;
+    this.volleyAim = 0;
+    this.volleyCount = 1;
     this.dormant = !!o.dormant; // a crypt's sleeping pack, until the hero comes near
     this.summoned = !!o.summoned; // called up round the hero by a boss (Game.summonRing)
     this.risen = !!o.risen; // risen once more under the Oath of the Restless (Game.killEnemy): not again
@@ -821,8 +823,8 @@ export class Enemy {
       if (this.stateT <= 0) {
         this.state = 'move';
         this.cdT = s.cd * rand(0.8, 1.2) * (this.lordEnraged ? CRYPT_LORD.cooldown : 1);
-        const ang = Math.atan2(dy, dx);
-        const arrows = this.lordEnraged ? CRYPT_LORD.arrows : 1;
+        const ang = this.lord ? this.volleyAim : Math.atan2(dy, dx);
+        const arrows = this.lord ? this.volleyCount : 1;
         for (let i = 0; i < arrows; i++) {
           const a = ang + (i - (arrows - 1) / 2) * CRYPT_LORD.spread;
           const dmg = s.dmg * g.dmgScale * (this.lord ? CRYPT_LORD.damage : 1);
@@ -843,6 +845,10 @@ export class Enemy {
     if (this.cdT <= 0 && dist < s.range && open && g.world.lineOfSight(this.x, this.y, p.x, p.y)) {
       this.state = 'wind';
       this.stateT = s.wind;
+      if (this.lord) {
+        this.volleyAim = Math.atan2(dy, dx);
+        this.volleyCount = this.lordEnraged ? CRYPT_LORD.arrows : 1;
+      }
       // A shot wound up standing still: it turns toward the hero first (facing.js).
       this.face = faceAttack(this.face, false, dx, dy);
       return aim(0, 0, 0);
@@ -1074,6 +1080,27 @@ export class Enemy {
       const a = this.alpha * (0.7 + 0.3 * Math.sin(this.life * 6)), ice = this.frost();
       if (ice < 1) this.drawRim(ctx, fr, this.rimColor(), a * (1 - ice));
       if (ice > 0) this.drawRim(ctx, fr, FROST.rim, a * ice);
+    }
+    if (this.lord && this.def.shot && this.state === 'wind' && !this.sleeping && this.freezeT <= 0) this.drawVolleyAim(ctx, cam);
+  }
+
+  // Short, outlined floor marks show the volley lanes. The bright marks
+  // advance as the bow is drawn and remain readable with soft flashes.
+  drawVolleyAim(ctx, cam) {
+    const S = cam.S, progress = 1 - this.stateT / this.def.shot.wind;
+    const size = Math.max(1, Math.round(2 * S)), rim = Math.max(1, Math.round(S / 2));
+    for (let ray = 0; ray < this.volleyCount; ray++) {
+      const a = this.volleyAim + (ray - (this.volleyCount - 1) / 2) * CRYPT_LORD.spread;
+      const dx = Math.cos(a), dy = Math.sin(a);
+      for (let dot = 0; dot < 5; dot++) {
+        const dist = this.r + 6 + dot * 6;
+        const x = Math.round((this.x + dx * dist - cam.x) * S - size / 2);
+        const y = Math.round((this.y - 2 + dy * dist - cam.y) * S - size / 2);
+        ctx.fillStyle = '#181425';
+        ctx.fillRect(x - rim, y - rim, size + 2 * rim, size + 2 * rim);
+        ctx.fillStyle = dot / 5 <= progress ? '#ffe4be' : '#f6757a';
+        ctx.fillRect(x, y, size, size);
+      }
     }
   }
 

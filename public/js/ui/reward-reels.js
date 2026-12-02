@@ -328,7 +328,9 @@ export class SpoilsReveal {
     const revision = gearRevision(app.store.profile, receipt.hero);
     if (!this.claimReady) {
       this.claimReady = true;
-      ui.focus(full && worn ? 'claim_stash' : duplicate ? 'claim_sell' : 'claim_equip');
+      // Start on a usable way to keep the item. A duplicate power or a
+      // different hero's weapon can still be useful in another loadout.
+      ui.focus(duplicate || !compatible || (full && worn) ? 'claim_stash' : 'claim_equip');
     }
     dim(ctx, W, H, 0.9);
     const title = logo('COLLECTED GEAR');

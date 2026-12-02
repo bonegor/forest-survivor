@@ -38,6 +38,18 @@ test('a run plays the rules chosen for it; Ranked and the bots Elite', () => {
   assert.equal(game({ diff: 'medium' }).diffId, 'medium', 'what the run reports');
 });
 
+test('Normal allows a longer recovery after ordinary contact while warned boss attacks still land', () => {
+  for (const [diff, grace] of [['easy', 0.34], ['medium', 0.22], ['hard', 0.22]]) {
+    const g = game({ diff, hero: 'knight' }), p = g.player;
+    const rat = g.spawnEnemy('rat', p.x + 30, p.y, { instant: true });
+    assert.ok(p.hurt(3, rat) > 0);
+    assert.equal(p.invuln, grace);
+    assert.ok(p.hurt(3, null, 'a slam', 'the Bone King', 'warned') > 0);
+    assert.equal(p.invuln, 0.22);
+    assert.equal(p.graceT, 0);
+  }
+});
+
 test('on Veteran every blow the hero takes is half what Elite deals, armor and all', () => {
   for (const [armor, amount] of [[0, 10], [0, 3], [3, 7], [12, 40], [0, 0.2]]) {
     const taken = {};

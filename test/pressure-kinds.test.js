@@ -11,6 +11,8 @@ import { mulberry32 } from '../public/js/engine/util.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
 import { ENEMIES } from '../public/js/data/enemies.js';
 import { POCKETS, pocketAt } from '../public/js/data/waves.js';
+import { NORMAL } from '../public/js/data/difficulty.js';
+import { Driver } from '../public/js/bots/driver.js';
 
 const KINDS = ['bloater', 'shieldbearer', 'shaman', 'gemeater'];
 
@@ -66,6 +68,25 @@ test("a Bloater bursts into gas where it dies, and the gas bites the hero standi
   assert.ok(hits.length >= 2, 'bitten every half second');
   for (let i = 0; i < GAS.dur * 60; i++) gas.update(1 / 60);
   assert.equal(gas.update(1 / 60), false, 'gone in its time');
+}));
+
+test('Normal gives a melee hero time to leave a forming cloud and exposes its footprint to hazard-aware play', () => gameCase((g, p) => {
+  g.diff = NORMAL;
+  const gas = new Gas(g, p.x, p.y);
+  g.effects.push(gas);
+  const driver = new Driver(g, { bot: 'idle' });
+  const warning = driver.view.hazards(60)[0];
+  assert.deepEqual([warning.shape, warning.r, warning.left], ['circle', GAS.r, NORMAL.gasWarning]);
+  const hp = p.hp;
+  for (let i = 0; i < 38; i++) gas.update(1 / 60);
+  assert.equal(p.hp, hp);
+  p.x += GAS.r + p.r + 1;
+  gas.update(0.1);
+  assert.equal(p.hp, hp, 'outside the marked pool is safe');
+  p.x = gas.x;
+  gas.update(1 / 60);
+  assert.ok(p.hp < hp, 'an active pool still bites');
+  driver.detach();
 }));
 
 test('a Shaman rallies the horde about it: faster for a while, and mended', () => gameCase((g, p) => {

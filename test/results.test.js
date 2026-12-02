@@ -306,5 +306,8 @@ test("the results' gold comes as a cascade: the gold found, then the rate above 
   assert.equal(normal.countTo, 255, "Normal's gold counted at its rate");
   assert.ok(!normal.stamps.some((st) => st.key === 'mult'), 'never a step down');
   assert.equal(normal.stamps.at(-1).to, 355);
+  const first = { gold: 0, multiplier: 0.75, collected: 0, wage: 11, bonus: 0, armoryGrant: 75, total: 86 };
+  const grant = goldSteps(first, 1.5);
+  assert.deepEqual(grant.stamps.map(({ key, to }) => [key, to]), [['wage', 11], ['armory', 86]]);
   assert.equal(goldSteps({ gold: 0, multiplier: 1, collected: 0, wage: 5, bonus: 0, total: 5 }, 1.5).count, 0, 'no gold found: only the wage');
 });

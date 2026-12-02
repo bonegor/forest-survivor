@@ -22,7 +22,13 @@ import { runMech } from './boss-mechanics.js';
 
 const distP = (e) => Math.hypot(e.g.player.x - e.x, e.g.player.y - e.y);
 const angP = (e) => Math.atan2(e.g.player.y - e.y, e.g.player.x - e.x);
-const toward = (e) => e.g.world.steer(e, e.g.player);
+function pursue(e, speed) {
+  const d = e.g.world.steer(e, e.g.player);
+  return [d[0], d[1], speed];
+}
+// A boss left several rooms behind must approach before starting another
+// attack at the hero's feet. World distance keeps the fight consistent on phones.
+const ENGAGE_RANGE = 280;
 // The Butcher's charge: BUTCHER_DASH.spd px/s at the pace the night's monsters walk (Enemy.update: the
 // difficulty's speed, the run's walking speed, Normal's foePace) for BUTCHER_DASH.t s. Its red line is
 // as long as that and his touch beyond it (e.r + p.r past where the charge stops), and as wide as his
@@ -176,8 +182,9 @@ export function bossAI(def, type) {
         const d = g.world.steer(e, g.player);
         return [d[0], d[1], 1];
       }
-      const r = kit(e, dt);
-      if (def.mech) runMech(e, dt);
+      const distance = distP(e);
+      const r = kit(e, dt, distance);
+      if (def.mech && distance <= ENGAGE_RANGE) runMech(e, dt);
       return r;
     };
     AI_OF.set(type, ai);
@@ -186,7 +193,7 @@ export function bossAI(def, type) {
 }
 
 export const BOSS_AI = {
-  boneking(e, dt) {
+  boneking(e, dt, distance = distP(e)) {
     const g = e.g;
     // His second phase below half his health, or from the first under the Oath of Kings (fierce).
     e.phase = e.fierce || e.hp / e.maxHp < 0.5 ? 1 : 0;
@@ -196,7 +203,7 @@ export const BOSS_AI = {
     e.cd2 -= dt;
     e.cd3 -= dt;
     if (inCast) return [0, 0, 0];
-    if (e.cdT <= 0 && distP(e) < 160) {
+    if (e.cdT <= 0 && distance < 160) {
       e.cdT = e.phase ? 4.6 : 6.4;
       cast(e, 1.15, 'nova');
       const R = 64, id = e.id;
@@ -212,7 +219,7 @@ export const BOSS_AI = {
       }));
       return [0, 0, 0];
     }
-    if (e.cd2 <= 0) {
+    if (e.cd2 <= 0 && distance <= ENGAGE_RANGE) {
       e.cd2 = e.phase ? 9 : 12.5;
       cast(e, 0.9, 'summon');
       if (Math.random() < 0.6) say(e, pick(e.def.lines?.summon ?? ['RISE, MY SERVANTS!', 'KNEEL BEFORE YOUR KING!', 'THE DEAD OBEY ME!']));
@@ -220,7 +227,7 @@ export const BOSS_AI = {
       sfx('boss');
       return [0, 0, 0];
     }
-    if (e.phase && e.cd3 <= 0) {
+    if (e.phase && e.cd3 <= 0 && distance <= ENGAGE_RANGE) {
       // Five bones, the middle one at the hero; every 3.75 s, so as few as four a volley would be.
       e.cd3 = 3.75;
       if (e.type === 'boneking') {
@@ -230,11 +237,10 @@ export const BOSS_AI = {
       fan(g, e, 5, 0.22, e.def.bolt ?? 'bone', 115, 12);
       strikePose(e, 'volley');
     }
-    const v = toward(e);
-    return [v[0], v[1], e.phase ? 1.3 : 1];
+    return pursue(e, e.phase ? 1.3 : 1);
   },
 
-  butcher(e, dt) {
+  butcher(e, dt, d = distP(e)) {
     const g = e.g, p = g.player;
     e.phase = e.fierce || e.hp / e.maxHp < 0.3 ? 1 : 0;
     if (e.phase && !e.data.enraged) {
@@ -278,7 +284,6 @@ export const BOSS_AI = {
       default:
         break;
     }
-    const d = distP(e);
     if (e.cdT <= 0 && d < 220) {
       e.cdT = e.phase ? 2.8 : 4.6;
       e.state = 'aim';
@@ -304,11 +309,10 @@ export const BOSS_AI = {
       }));
       return [0, 0, 0];
     }
-    const v = toward(e);
-    return [v[0], v[1], e.phase ? 1.45 : 1];
+    return pursue(e, e.phase ? 1.45 : 1);
   },
 
-  lich(e, dt) {
+  lich(e, dt, d = distP(e)) {
     const g = e.g, p = g.player;
     e.phase = e.fierce || e.hp / e.maxHp < 0.5 ? 1 : 0;
     if (casting(e, dt)) return [0, 0, 0];
@@ -316,6 +320,7 @@ export const BOSS_AI = {
     e.cd2 -= dt;
     e.cd3 -= dt;
     e.data.off = (e.data.off || 0) + dt * 0.6;
+    if (d > ENGAGE_RANGE) return pursue(e, 1.2);
     if (e.cdT <= 0) {
       e.cdT = e.phase ? 2 : 2.7;
       const bolt = e.def.bolt ?? 'skullbolt';
@@ -325,7 +330,7 @@ export const BOSS_AI = {
       return [0, 0, 0];
     }
     // Blinks away when cornered, but not right after a blink: melee gets a window.
-    if (e.cd2 <= 0 || (distP(e) < 45 && e.cd2 < 3.5)) {
+    if (e.cd2 <= 0 || (d < 45 && e.cd2 < 3.5)) {
       e.cd2 = rand(8, 11);
       // Blink away in a puff of grave-light (or of his own: the Thorn Queen's petals).
       const puff = sparksOf(e);
@@ -347,7 +352,6 @@ export const BOSS_AI = {
       return [0, 0, 0];
     }
     // Keep a respectful distance and drift sideways.
-    const d = distP(e);
     const a = angP(e);
     if (d < 85) return [-Math.cos(a), -Math.sin(a), 1.05];
     if (d > 160) return [Math.cos(a), Math.sin(a), 1.2];
@@ -355,7 +359,7 @@ export const BOSS_AI = {
     return [-Math.sin(a) * side, Math.cos(a) * side, 0.8];
   },
 
-  demonlord(e, dt) {
+  demonlord(e, dt, d = distP(e)) {
     const g = e.g, p = g.player;
     const hpf = e.hp / e.maxHp;
     const phase = hpf < 0.25 ? 2 : hpf < 0.55 || e.fierce ? 1 : 0;
@@ -373,7 +377,8 @@ export const BOSS_AI = {
     e.cd2 -= dt;
     e.cd3 -= dt;
     e.data.cd4 = (e.data.cd4 ?? 6) - dt;
-    const d = distP(e);
+    const pursuit = e.phase === 0 ? 1 : e.phase === 1 ? 1.15 : 1.35;
+    if (d > ENGAGE_RANGE) return pursue(e, pursuit);
     if (e.cdT <= 0) {
       e.cdT = [3.6, 2.8, 2][e.phase];
       fan(g, e, [5, 7, 9][e.phase], 0.2, e.def.bolt ?? 'firebolt', 105, 15);
@@ -411,7 +416,6 @@ export const BOSS_AI = {
       cast(e, 0.7, 'summon');
       return [0, 0, 0];
     }
-    const v = toward(e);
-    return [v[0], v[1], [1, 1.15, 1.35][e.phase]];
+    return pursue(e, pursuit);
   },
 };

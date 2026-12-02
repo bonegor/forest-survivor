@@ -65,6 +65,57 @@ test('a level that tops a weapon with its relic held completes its evolution', (
   });
 });
 
+test('a fully learned weapon earns one offer of its legal recipe partner, which a reroll can decline', () => {
+  screen((g, gs, p) => {
+    toLevel(sword(p), 8);
+    g.pendingLevels = 1;
+    g.drawUpgrades = (n, pool) => pool.filter(c => c.id !== 'might').slice(0, n);
+    const first = g.levelChoices(3);
+    assert.ok(first.some(c => c.id === 'might'));
+    assert.ok(!g.levelChoices(3, first).some(c => c.id === 'might'));
+    p.level++;
+    assert.ok(!g.levelChoices(3).some(c => c.id === 'might'), 'declining leaves future offers to the draw');
+    g.applyChoice(first.find(c => c.id === 'might'));
+    assert.equal(g.rollChest('elite').items[0].id, 'excalibur');
+  });
+  screen((g, gs, p) => {
+    toLevel(sword(p), 8);
+    g.banish(relicCard('might'));
+    assert.ok(!g.levelChoices(3).some(c => c.id === 'might'));
+    assert.equal(g.partnerOffers.size, 0);
+    g.banished.clear();
+    p.noEvolve = true;
+    assert.equal(g.recipeOffer(g.upgradePool()), null);
+  });
+});
+
+test('a paid reroll draws all available alternatives before repeating a card', () => {
+  screen((g, gs, p) => {
+    gainLevel(p);
+    const lv = openScreen(gs);
+    while (lv.busy()) gs.frame(1 / 60);
+    const key = c => c.type + ':' + c.id;
+    const before = new Set(lv.choices.map(key));
+    press(gs, ['KeyR']);
+    assert.ok(lv.choices.every(c => !before.has(key(c))));
+
+    // Leave one unseen upgrade for a three-card hand. It must appear exactly once.
+    const old = g.upgradePool().slice(0, 3), other = g.upgradePool()[3];
+    g.upgradePool = () => [...old, other];
+    const tight = g.levelChoices(3, old);
+    assert.ok(tight.includes(other));
+    assert.equal(new Set(tight.map(key)).size, 3);
+
+    g.upgradePool = () => old;
+    lv.roll();
+    assert.equal(lv.rerollable, false);
+    while (lv.busy()) gs.frame(1 / 60);
+    const rolls = p.rerolls;
+    press(gs, ['KeyR']);
+    assert.equal(p.rerolls, rolls, 'keep the charge when every upgrade is already on screen');
+  });
+});
+
 test('a new relic that pairs with a weapon already at the top completes its evolution', () => {
   screen((g, gs, p) => {
     toLevel(sword(p), 8);

@@ -411,7 +411,9 @@ test('the pause menu identifies every power in belt order, including shared icon
     const entry = ui.items.find(it => it.id === 'pause_powers');
     Object.assign(input.mouse, { x:entry.x + 3, y:entry.y + 3, clicked:true });
     pause.draw(ctx, 260, 500, 0.3);
-    assert.deepEqual(pause.powerDetails.lines.map(line => line.text), [
+    const details = pause.powerDetails.lines.map(line => line.text);
+    assert.ok(details.some(line => line.startsWith(`Health ${Math.ceil(p.hp)}/${p.maxHp} · Armor `)));
+    assert.deepEqual(details.slice(-7), [
       `${PASSIVES.might.name} · 2`, 'Blessing of Valor · ×1', 'Blessing of Haste · ×1', 'Blessing of Reach · ×1',
       'Cursed Skull · 1', 'Mirror Shard · 4s', 'Shrine of Wisdom · 20s',
     ]);

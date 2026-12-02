@@ -34,11 +34,15 @@ for (const type of CRYPT_LORD_TYPES) {
       assert.equal(lord.state, 'wind');
       assert.equal(lord.stateT, 0.5 * 0.7);
       assert.equal(lord.frameIndex(), lord.spr.attack[0]);
+      // Dodge across the line after it is marked. The projectile must commit
+      // to the windup direction even when the hero keeps changing position.
+      p.y += 40;
       lord.caster(s.wind - 0.001);
       assert.equal(g.eshots.length, 0, 'cannot fire before shortened preparation ends');
       lord.caster(0.0011);
       assert.equal(g.eshots.length, 1);
       const shot = g.eshots[0];
+      assert.ok(shot.vx < 0 && Math.abs(shot.vy) < 1e-8, 'the sidestep clears the warned line');
       assert.ok(Math.abs(Math.hypot(shot.vx, shot.vy) - 340) < 1e-9);
       assert.equal(shot.kind, type === 'skeletonmage' ? 'cryptfireball' : 'arrow');
       assert.equal(shot.swept, true);

@@ -152,6 +152,17 @@ test('a reroll of a sure screen keeps the Phoenix Heart among the new cards and 
   });
 });
 
+test('maxing a copper disc after the guaranteed Heart offers does not reserve a third', () => {
+  gameCase('knight', (g, p) => {
+    const disc = g.addWeapon('pqc1');
+    g.drawUpgrades = (n, pool) => pool.filter(c => c.id !== 'phoenix').slice(0, n);
+    assert.ok(heartOn(nextScreen(g, p)));
+    assert.ok(heartOn(nextScreen(g, p)));
+    topLevel(disc);
+    assert.ok(!heartOn(nextScreen(g, p)));
+  });
+});
+
 test('spent by a fall, it is sure again on the first two level-ups once it may be offered again', () => {
   gameCase('knight', (g, p) => {
     topLevel(p.weapons[0]).evolve();

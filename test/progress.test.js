@@ -49,6 +49,25 @@ test('the table covers every shared weapon and relic exactly once, and fits its 
   assert.equal(P.needText(LOCKS[1]), 'Slay 1,000 monsters, counted as on Veteran');
 });
 
+test('crossing the first counted-kill milestone funds the Armory exactly once across saves and retries', () => {
+  const first = P.applyRun(P.defaultProfile(), { ...RUN, kills: 9 });
+  assert.equal(first.reward.armoryGrant, undefined);
+  const report = { ...RUN, kills: 1, runId: '0123456789abcdef01234567', runFrom: 1, sealedGear: true };
+  const earned = P.applyRun(first.profile, report);
+  assert.equal(earned.reward.armoryGrant, 75);
+  assert.equal(earned.reward.total, earned.reward.wage + earned.reward.armoryGrant);
+  const saved = P.sanitizeProfile(P.packProfile(earned.profile));
+  const retry = P.applyRun(saved, report);
+  assert.equal(retry.repeated, true);
+  assert.deepEqual(retry.reward, earned.reward);
+  assert.equal(retry.profile.gold, earned.profile.gold);
+  const later = P.applyRun(retry.profile, RUN);
+  assert.equal(later.reward.armoryGrant, undefined);
+  assert.equal(later.profile.gold - saved.gold, later.reward.wage);
+  const veteranSave = P.applyRun({ ...P.defaultProfile(), effort: 450 }, RUN);
+  assert.equal(veteranSave.reward.armoryGrant, undefined);
+});
+
 test('a fresh profile: three weapon and relic slots, no rerolls or banishes, the starters open and no ultimate', () => {
   const p = P.defaultProfile();
   const m = P.metaBonuses(p);

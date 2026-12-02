@@ -39,6 +39,22 @@ const cast = (g, e) => {
 };
 const wait = (g, s) => { for (let i = 0; i < Math.ceil(s * 60); i++) g.update(1 / 60); };
 
+test('a distant map boss closes the gap before casting hazards at the hero', () => {
+  fight('desert', 'pharaoh', (g, p, e) => {
+    e.x = p.x + 750;
+    e.hp = e.maxHp * 0.4;
+    e.cdT = e.cd2 = e.cd3 = e.data.mechT = 0;
+    const effects = g.effects.length, shots = g.eshots.length;
+    const motion = e.ai(e, 1 / 60);
+    assert.equal(motion[2], 1.3, 'the wounded pharaoh pursues at his enraged pace');
+    assert.equal(g.effects.length, effects);
+    assert.equal(g.eshots.length, shots);
+    e.x = p.x + 110;
+    e.ai(e, 1 / 60);
+    assert.ok(g.effects.slice(effects).some(fx => fx instanceof Telegraph));
+  });
+});
+
 test("each map's last boss has a mechanic of his map's own, the Darkwood's none", () => {
   assert.deepEqual(['pharaoh', 'frostgiant', 'thornqueen', 'pitlord'].map((id) => ENEMIES[id].mech), ['sands', 'rime', 'briars', 'fault']);
   for (const id of ['boneking', 'butcher', 'lich', 'demonlord']) assert.equal(ENEMIES[id].mech, undefined, id);

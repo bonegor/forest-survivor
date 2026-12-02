@@ -16,6 +16,7 @@ import { mulberry32 } from '../public/js/engine/util.js';
 import { WEAPONS } from '../public/js/data/weapons.js';
 import { PASSIVES } from '../public/js/data/passives.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
+import { rarityOdds } from '../public/js/shared/items.js';
 
 const ctx = document.createElement('canvas').getContext('2d');
 Object.assign(view, { ctx, uctx: ctx, W: 480, H: 270, S: 1, pxW: 480, pxH: 270 });
@@ -56,6 +57,13 @@ test("a crypt's steps must be pushed up for half a second, its prompt filling; s
     const door = g.crypts.find((d) => d.key === '0,0');
     for (const e of g.enemies) e.dead = true;
     g.spawner.update = () => {};
+    p.x = door.x;
+    p.y = door.y + 32;
+    input.bot = { x: 0, y: 0 };
+    real(g, 0.1);
+    assert.equal(g.nearDoor, door);
+    assert.equal(g.cryptDoor, null, 'reading the approach preview cannot enter the crypt');
+    assert.deepEqual(g.doorInfo(door).gearOdds, rarityOdds(g.time / 60, door.depth));
     p.x = door.x;
     p.y = door.y + 6;
     input.bot = { x: 0, y: -1 };
@@ -117,6 +125,7 @@ test("the first run's hints come once each, and a second run shows none", () => 
     g.hints.save = () => saved++;
     frames(gs, 150);
     assert.ok(said(g).includes('WASD or arrows to move'), 'how to move, a moment in');
+    assert.match(g.banners.find(b => b.title === 'WASD or arrows to move').sub, /attacks automatically/);
     assert.ok(!settings.hints?.move, 'not counted before it has played out');
     playOut(g, 'WASD or arrows to move');
     assert.equal(settings.hints.move, 1);
@@ -128,9 +137,9 @@ test("the first run's hints come once each, and a second run shows none", () => 
     const def = (choice.type === 'weapon' ? WEAPONS : PASSIVES)[choice.id];
     gs.overlay.choose(0);
     frames(gs, 2);
-    const followup = g.banners.find(b => b.title === 'Your weapons strike by themselves');
-    assert.ok(followup?.sub.includes(def.name), 'the first hint names what the player chose');
-    playOut(g, 'Your weapons strike by themselves');
+    const followup = g.banners.find(b => b.title.includes(def.name));
+    assert.match(followup.sub, /next choice/, 'the chosen upgrade and the route to another');
+    playOut(g, followup.title);
     assert.equal(settings.hints.levelup, 1, "a card taken from the first level-up screen: its footer's said");
     g.player.addFury(100);
     frames(gs, 2);
@@ -152,7 +161,7 @@ test("the first run's hints come once each, and a second run shows none", () => 
     gs.overlay.choose(0);
     g.player.addFury(100);
     frames(gs, 4);
-    for (const t of ['WASD or arrows to move', 'Your weapons strike by themselves', 'Fury full: SPACE', 'A crypt']) assert.ok(!said(g).includes(t), `no "${t}"`);
+    for (const t of ['WASD or arrows to move', followup.title, 'Fury full: SPACE', 'A crypt']) assert.ok(!said(g).includes(t), `no "${t}"`);
     gs.leave();
   } finally {
     Math.random = random;

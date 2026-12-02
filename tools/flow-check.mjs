@@ -1,83 +1,99 @@
-// Checks: Quit Run ends a run and nothing of it is kept to pick up again (no run cookie, no
-// Continue on the title screen), audio context state, and layouts on phone-sized screens.
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
-const { chromium } = require('/opt/node22/lib/node_modules/playwright');
-const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+// Browser regression for the first run, banking a quit, and touch layouts.
+// node tools/flow-check.mjs [--dir=dist/itch] [--out=tools/out/flow]
+// Set CHROME_PATH to an installed Chromium browser when Playwright has none.
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { chromium } from 'playwright-core';
+import { createServer } from '../server.js';
+
+const option = (name, fallback) => process.argv.slice(2).find(arg => arg.startsWith('--' + name + '='))?.slice(name.length + 3) || fallback;
+const out = resolve(option('out', 'tools/out/flow'));
+mkdirSync(out, { recursive: true });
+const windowsBrowser = [process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean)
+  .flatMap(root => ['Google/Chrome/Application/chrome.exe', 'Microsoft/Edge/Application/msedge.exe'].map(file => join(root, file))).find(existsSync);
+const executablePath = process.env.CHROME_PATH || (existsSync(chromium.executablePath()) ? undefined : windowsBrowser);
+const browser = await chromium.launch({ executablePath });
+const publicDir = resolve(option('dir', 'public'));
+const release = existsSync(join(publicDir, 'release-manifest.json'));
+const server = createServer({ secret: 'isolated-browser-playtest', publicDir });
 const errors = [];
-const page = async (opts) => {
-  const ctx = await b.newContext(opts);
-  const p = await ctx.newPage();
-  p.on('pageerror', (e) => errors.push(e.message));
-  p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await p.goto('http://localhost:3000/');
-  await p.waitForFunction(() => window.__fs && window.__fs.app.screen);
-  return { p, ctx };
-};
-// Clicks a button the UI drew last frame, by its id, where it stands on the page.
-const clickUI = async (p, id) => {
-  const at = await p.evaluate((id) => {
-    const { app, view } = window.__fs, it = app.ui.items.find((i) => i.id === id);
-    if (!it) return null;
-    const r = view.canvas.getBoundingClientRect(), k = view.S / view.pxW * r.width, l = view.S / view.pxH * r.height;
-    return { x: r.left + (it.x + it.w / 2) * k, y: r.top + (it.y + it.h / 2) * l };
+
+async function openPage(options) {
+  const context = await browser.newContext(options);
+  const page = await context.newPage();
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  if (release) page.on('request', r => {
+    if (new URL(r.url()).pathname.startsWith('/api/')) errors.push('Release requested ' + r.url());
+  });
+  page.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + new URL(r.url()).pathname); });
+  await page.goto('http://127.0.0.1:' + server.address().port);
+  await page.waitForFunction(() => window.__fs?.app.screenName === 'title');
+  return { context, page };
+}
+
+async function pressButton(page, id, touch = false) {
+  await page.waitForFunction(id => {
+    const ui = window.__fs.app.ui;
+    return ui.lockT <= 0 && ui.items.some(it => it.id === id);
   }, id);
-  if (!at) throw new Error(`no "${id}" on screen`);
-  await p.mouse.click(at.x, at.y);
-};
-// The cookies a run was once kept in to pick up again (the game server's, the static game's, the debug address's).
-const RUN_COOKIES = ['fs_run', 'fs_lrun', 'fs_drun'];
-// 1. Quit Run, then reload: no run cookie, and no Continue.
-{
-  const { p, ctx } = await page({ viewport: { width: 1280, height: 720 } });
-  await p.keyboard.press('Enter');
-  await p.waitForTimeout(300);
-  const audio = await p.evaluate(() => (window.__fs.app.audioUnlocked ? 'unlocked' : 'locked'));
-  await p.evaluate(() => { const a = window.__fs.app; a.choice = { hero: 'knight', mode: 's15', diff: 'medium' }; a.startRun(); });
-  await p.waitForTimeout(500);
-  await p.evaluate(() => window.__fs.sim(45));
-  await p.waitForTimeout(300);
-  await p.keyboard.press('Escape');
-  await p.waitForTimeout(600); // the pause screen, past its lock
-  await clickUI(p, 'quit'); // QUIT RUN
-  await p.waitForTimeout(200);
-  await clickUI(p, 'quit'); // SURE?
-  await p.waitForTimeout(2000); // the results, and the run reported
-  const results = await p.evaluate(() => { const s = window.__fs.app.screen; return { state: s.game?.state, reward: s.overlay?.reward || null }; });
-  await p.screenshot({ path: 'tools/out/flow-quit-results.png' });
-  const during = (await ctx.cookies()).map((c) => `${c.name}(${c.value.length}b,httpOnly=${c.httpOnly})`);
-  await p.reload();
-  await p.waitForFunction(() => window.__fs && window.__fs.app.screen);
-  await p.keyboard.press('Enter');
-  await p.waitForTimeout(500);
-  await p.screenshot({ path: 'tools/out/flow-title-after-quit.png' });
-  const title = await p.evaluate(() => window.__fs.app.ui.items.map((i) => i.id));
-  const after = (await ctx.cookies()).map((c) => c.name);
-  console.log('audio', audio);
-  console.log('results', JSON.stringify(results));
-  console.log('cookies after the run', during.join(' '));
-  console.log('title buttons after reload', title.join(' '));
-  if (results.state !== 'over' || !results.reward) errors.push('Quit Run did not end the run with its results');
-  if (results.reward?.unsaved) errors.push(`the quit run was not saved: ${results.reward.error || 'no reason given'}`);
-  for (const name of RUN_COOKIES) if (after.includes(name)) errors.push(`a run cookie (${name}) is there after the run`);
-  if (title.includes('continue')) errors.push('the title screen offers Continue');
-  await ctx.close();
+  const { x, y } = await page.evaluate(id => {
+    const { app, view } = window.__fs, it = app.ui.items.find(it => it.id === id);
+    const rect = view.canvas.getBoundingClientRect();
+    return { x: rect.left + (it.x + it.w / 2) * view.S * rect.width / view.pxW,
+      y: rect.top + (it.y + it.h / 2) * view.S * rect.height / view.pxH };
+  }, id);
+  if (touch) await page.touchscreen.tap(x, y);
+  else await page.mouse.click(x, y);
 }
-// 2. Phone layouts.
-for (const [name, w, h] of [['portrait', 390, 844], ['landscape', 844, 390]]) {
-  const { p, ctx } = await page({ viewport: { width: w, height: h }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
-  await p.touchscreen.tap(w / 2, h / 2);
-  await p.waitForTimeout(400);
-  await p.screenshot({ path: `tools/out/phone-${name}-title.png` });
-  await p.evaluate(() => { const a = window.__fs.app; a.choice = { hero: 'knight', mode: 's15', diff: 'medium' }; a.startRun(); });
-  await p.waitForTimeout(400);
-  await p.evaluate(() => window.__fs.sim(20));
-  await p.waitForTimeout(300);
-  await p.screenshot({ path: `tools/out/phone-${name}-game.png` });
-  await p.evaluate(() => window.__fs.app.screen.game.queueLevelUp());
-  await p.waitForTimeout(700);
-  await p.screenshot({ path: `tools/out/phone-${name}-levelup.png` });
-  await ctx.close();
+
+async function enterBattle(page, touch = false) {
+  if (touch) await page.touchscreen.tap(150, 100);
+  else await page.keyboard.press('Enter');
+  await pressButton(page, 'play', touch);
+  await page.waitForFunction(() => window.__fs.app.screen.game?.time > 0.3);
 }
-console.log(errors.length ? errors.join('\n') : 'no errors');
-await b.close();
+
+try {
+  await new Promise((ok, fail) => server.once('error', fail).listen(0, '127.0.0.1', ok));
+  const { context, page } = await openPage({ viewport: { width: 1280, height: 720 } });
+  await enterBattle(page);
+  await page.keyboard.down('ArrowRight');
+  await page.waitForFunction(() => window.__fs.app.screen.game.player.vx > 0);
+  await page.keyboard.up('ArrowRight');
+  await page.keyboard.press('Escape');
+  await pressButton(page, 'quit');
+  await page.waitForFunction(() => window.__fs.app.screen.overlay?.confirm);
+  await pressButton(page, 'quit');
+  await page.waitForFunction(() => window.__fs.app.screen.game?.state === 'over' && window.__fs.app.screen.overlay?.reward);
+  assert.equal(await page.evaluate(() => window.__fs.app.store.profile.runs), 1);
+  assert.equal(await page.evaluate(() => window.__fs.app.audioUnlocked), true);
+  await page.screenshot({ path: join(out, 'quit-results.png') });
+  await page.reload();
+  await page.waitForFunction(() => window.__fs?.app.screenName === 'title');
+  assert.equal(await page.evaluate(() => window.__fs.app.store.profile.runs), 1);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__fs.app.ui.items.some(it => it.id === 'play'));
+  assert.ok(!await page.evaluate(() => window.__fs.app.ui.items.some(it => it.id === 'continue')));
+  assert.ok(!(await context.cookies()).some(c => ['fs_run', 'fs_lrun', 'fs_drun'].includes(c.name)));
+  await page.screenshot({ path: join(out, 'returning-title.png') });
+  await context.close();
+
+  for (const [name, width, height] of [['portrait', 390, 844], ['landscape', 844, 390]]) {
+    const { context, page } = await openPage({ viewport: { width, height }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
+    await enterBattle(page, true);
+    await page.screenshot({ path: join(out, name + '-battle.png') });
+    // Reach a real card screen without waiting for a random enemy to drop its XP.
+    await page.evaluate(() => { const p = window.__fs.app.screen.game.player; p.addXp(p.xpNext); });
+    await page.waitForFunction(() => window.__fs.app.screen.game.state === 'levelup' && window.__fs.app.screen.overlay?.t >= 1);
+    await page.screenshot({ path: join(out, name + '-levelup.png') });
+    await context.close();
+  }
+  assert.deepEqual(errors, [], 'Browser errors during play');
+  console.log('Passed desktop entry, movement, quit, banking, reload, and both touch layouts. Captures in ' + out);
+} finally {
+  await browser.close();
+  server.closeAllConnections();
+  server.close();
+}

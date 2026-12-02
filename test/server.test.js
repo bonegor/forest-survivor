@@ -167,7 +167,7 @@ test('profile lives in an encrypted cookie and survives round trips', async () =
     data = await res.json();
     assert.equal(res.status, 200);
     // Elite's gold rate and victory bonus, and the wage for 15 minutes at its rate (shared/progress.js).
-    assert.equal(data.profile.gold, 300 * 1.5 + 200 * 2.5 + 900 * PROGRESS.wage * 1.5);
+    assert.equal(data.profile.gold, 300 * 1.5 + 200 * 2.5 + 900 * PROGRESS.wage * 1.5 + PROGRESS.armoryGrant);
     assert.deepEqual(Object.keys(c.jar), ['fs_profile'], 'the profile is the one cookie');
     assert.ok(c.jar.fs_profile, 'profile cookie set');
     assert.match(c.jar.fs_profile, /^e1\.[A-Za-z0-9_-]+$/);
@@ -176,7 +176,7 @@ test('profile lives in an encrypted cookie and survives round trips', async () =
 
     res = await c.get('/api/state');
     data = await res.json();
-    const paid = 950 + 900 * PROGRESS.wage * 1.5;
+    const paid = 950 + 900 * PROGRESS.wage * 1.5 + PROGRESS.armoryGrant;
     assert.equal(data.profile.gold, paid);
     assert.equal(data.profile.wins.s15[2], 1);
 
@@ -264,13 +264,13 @@ test('a run report is paid at its difficulty\'s rate, Veteran when it names none
     assert.deepEqual([data.reward.collected, data.reward.bonus, data.reward.multiplier], [300, 200 * 1.5, 1]);
     // And the wage for the time on the clock (shared/progress.js), at the same rate.
     const wage = (secs, rate) => Math.round(secs * PROGRESS.wage * rate);
-    assert.equal(data.profile.gold, 600 + wage(900, 1));
+    assert.equal(data.profile.gold, 600 + wage(900, 1) + PROGRESS.armoryGrant);
     assert.equal(data.profile.wins.s15[1], 1, 'a Veteran win');
     data = await (await c.post('/api/run', { mode: 's15', diff: 'medium', victory: false, time: 500, gold: 100 })).json();
     assert.equal(data.reward.total, 100 + wage(500, 1));
     data = await (await c.post('/api/run', { mode: 's15', diff: 'hard', victory: false, time: 500, gold: 100 })).json();
     assert.equal(data.reward.total, 150 + wage(500, 1.5));
-    assert.equal(data.profile.gold, 600 + 100 + 150 + wage(900, 1) + wage(500, 1) + wage(500, 1.5));
+    assert.equal(data.profile.gold, 600 + 100 + 150 + wage(900, 1) + wage(500, 1) + wage(500, 1.5) + PROGRESS.armoryGrant);
   });
 });
 

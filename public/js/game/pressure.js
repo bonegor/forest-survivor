@@ -13,7 +13,7 @@
 // The map kinds stand for none of them: every map's night has these four as they are.
 import { sfx } from '../engine/audio.js';
 import { Ring } from './effects.js';
-import { discSprite } from './fxsprites.js';
+import { discSprite, groundRing } from './fxsprites.js';
 import { PC, P } from './particles.js';
 import { rand } from '../engine/util.js';
 
@@ -25,7 +25,10 @@ export const GAS = { r: 34, dur: 4, dmg: 4, tick: 0.5, grow: 0.3 };
 // it is bitten every GAS.tick s (GAS.dmg as the night's monsters' blows grow). No monster minds it.
 export class Gas {
   constructor(g, x, y) {
-    Object.assign(this, { g, x, y, t: 0, hitT: 0 });
+    const warning = g.diff.gasWarning || 0;
+    Object.assign(this, { g, x, y, t: 0, hitT: warning });
+    // Same visible hazard description read by the bot as for a boss's Telegraph.
+    this.o = { shape: 'circle', x, y, r: GAS.r, dur: warning };
   }
 
   update(dt) {
@@ -45,6 +48,18 @@ export class Gas {
     const img = discSprite(Math.max(2, r), ['#9ee562', '#63c74d', '#3e8948'], 0.6);
     ctx.globalAlpha = 0.38 * k;
     ctx.drawImage(img, (this.x - cam.x) * S - (img.width * S) / 2, (this.y - cam.y) * S - (img.height * S * 0.8) / 2, img.width * S, img.height * S * 0.8);
+    ctx.globalAlpha = 1;
+  }
+
+  drawThreat(ctx, cam) {
+    // Keep the boundary legible above bodies and dropped gems. On Normal show
+    // the whole footprint while it forms, then change colour when it can bite.
+    const forming = this.t < this.o.dur;
+    const r = forming ? GAS.r : Math.max(2, Math.round(GAS.r * Math.min(1, this.t / GAS.grow)));
+    const rim = groundRing(r, Math.max(1, Math.round(r * 0.8)), forming ? '#fee761' : '#9ee562');
+    const S = cam.S, w = Math.round(rim.width * S), h = Math.round(rim.height * S);
+    ctx.globalAlpha = (forming ? 0.85 : 0.65) * Math.min(1, (GAS.dur - this.t) / 0.8);
+    ctx.drawImage(rim, Math.round((this.x - cam.x) * S - w / 2), Math.round((this.y - cam.y) * S - h / 2), w, h);
     ctx.globalAlpha = 1;
   }
 }

@@ -127,14 +127,15 @@ test('applyRun pays gold, records wins and clamps impossible reports', () => {
   assert.equal(r.reward.collected, 600); // 400 * 1.5 on hard
   assert.equal(r.reward.bonus, 500); // 200 * 2.5
   assert.equal(r.reward.wage, 675); // 900 s * 0.5 * 1.5 (shared/progress.js wage)
-  assert.equal(r.profile.gold, 1775);
+  assert.equal(r.profile.gold, 1775 + P.PROGRESS.armoryGrant);
   assert.equal(r.profile.wins.s15[2], 1);
   assert.equal(r.profile.best.s15, 900);
 
   const cheat = P.applyRun(p, { mode: 's15', diff: 'easy', victory: false, time: 10, gold: 1e9, kills: 1e9 });
   const tenSeconds = P.goldCap({ mode: 's15', time: 10, realTime: 10, found: 0 }, 1);
   assert.ok(tenSeconds < 2000, `ten seconds could pick up ${tenSeconds}`);
-  assert.ok(cheat.profile.gold <= Math.round(tenSeconds * P.DIFF_GOLD.easy) + Math.round(10 * P.PROGRESS.wage * P.DIFF_GOLD.easy), 'gold is capped by run time');
+  assert.equal(cheat.reward.armoryGrant, P.PROGRESS.armoryGrant);
+  assert.ok(cheat.profile.gold - cheat.reward.armoryGrant <= Math.round(tenSeconds * P.DIFF_GOLD.easy) + Math.round(10 * P.PROGRESS.wage * P.DIFF_GOLD.easy), 'gold earned in play is capped by run time');
   assert.ok(cheat.profile.kills <= 50 + 10 * 240);
   assert.ok(cheat.profile.effort <= 50 + 10 * 240, "and they count as no more than Veteran's horde could give");
   assert.equal(P.sanitizeRun({ mode: 's15', time: 900, realTime: 900, gold: 30000 }).gold, 30000, 'a greedy night keeps its gold');

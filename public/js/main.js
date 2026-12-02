@@ -46,7 +46,9 @@ const app = {
     const S = SCREENS[name];
     this.screen = new S();
     this.screenName = name;
-    this.ui.focusId = null;
+    // The outgoing screen can still finish its draw after go(). Give its widgets
+    // their own frame so they cannot overwrite the incoming screen's focus.
+    this.ui = new UI();
     this.screen.enter(this, params);
   },
 

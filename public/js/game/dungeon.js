@@ -1447,6 +1447,25 @@ export class Dungeon {
     return t === WALL;
   }
 
+  // First solid tile crossed by a shot, as a fraction of this frame's path.
+  // Work per tile rather than per pixel, including short diagonal corner clips.
+  wallEntry(x0, y0, x1, y1) {
+    const dx = x1 - x0, dy = y1 - y0;
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return 0;
+    let col = Math.floor(x0 / T), row = Math.floor(y0 / T);
+    if (this.isWall(col, row)) return 0;
+    const endCol = Math.floor(x1 / T), endRow = Math.floor(y1 / T);
+    const stepX = Math.sign(dx), stepY = Math.sign(dy);
+    while (col !== endCol || row !== endRow) {
+      const crossX = col === endCol ? Infinity : ((col + (dx > 0 ? 1 : 0)) * T - x0) / dx;
+      const crossY = row === endRow ? Infinity : ((row + (dy > 0 ? 1 : 0)) * T - y0) / dy;
+      if (crossX <= crossY) col += stepX;
+      if (crossY <= crossX) row += stepY;
+      if (this.isWall(col, row)) return Math.min(crossX, crossY);
+    }
+    return null;
+  }
+
   blocked(tx, ty) {
     return this.tile(tx, ty) !== FLOOR;
   }

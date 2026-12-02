@@ -121,7 +121,7 @@ export class HeroScreen {
       if (action && !this.inventorySaving) {
         const handle = this.dialogAction;
         this.dialog = this.dialogAction = null;
-        ui.focus('h_' + this.lastHero);
+        ui.focus(this.dialogFrom || 'h_' + this.lastHero);
         ui.lock(0.2);
         handle?.(action);
       }
@@ -174,10 +174,11 @@ export class HeroScreen {
     const thumb = Math.max(12, Math.round(room * height / (height + most)));
     let at = ids.findIndex(id => ui.focused('h_' + id));
     if (at >= 0 && ui.lockT <= 0) {
-      const dir = Number(input.pressed('down')) - Number(input.pressed('up'));
-      if (dir && ids[at + dir]) {
+      const page = Number(input.pressed('pageDown')) - Number(input.pressed('pageUp'));
+      const dir = page * Math.max(1, Math.floor(height / ROW_STEP)) || Number(input.pressed('down')) - Number(input.pressed('up'));
+      if (dir && (page || ids[at + dir])) {
         ui.take('up', 'down');
-        at += dir;
+        at = clamp(at + dir, 0, ids.length - 1);
         ui.focusId = 'h_' + ids[at];
         ui.focusSource = 'keys';
         this.scrollFocus = null;
@@ -376,7 +377,8 @@ export class HeroScreen {
     this.infoContentHeight = total;
   }
 
-  equipment(id) {
+  equipment(id, focus = 'inventory') {
+    this.dialogFrom = 'equipment';
     const profile = this.app.store.profile, gear = profile.gear[id] || {};
     const lines = [{ text: `${HEROES[id].title}'s equipment · kept between runs`, color: '#fee761' }];
     for (const slot of SLOTS) {
@@ -398,10 +400,10 @@ export class HeroScreen {
       if (action === 'transfer') this.transferSlots(id);
       else if (action === 'inventory') this.inventory(id);
       else if (action === 'inspect') this.inventory(id, 'gear');
-    });
+    }, focus);
   }
 
-  inventory(hero, source = 'stash', page = 0) {
+  inventory(hero, source = 'stash', page = 0, focus = '0') {
     const profile = this.app.store.profile, gear = profile.gear[hero] || {};
     const items = source === 'stash' ? profile.stash.map((item, index) => ({ item, index })) : SLOTS.filter(slot => gear[slot]).map(slot => ({ item: gear[slot], slot }));
     const pages = Math.max(1, Math.ceil(items.length / 3));
@@ -414,12 +416,12 @@ export class HeroScreen {
     if (pages > 1) actions.push({ id: 'page', label: `NEXT ITEMS · ${page + 1}/${pages}` });
     this.gearDialog(source === 'stash' ? `Inventory ${items.length}/${MAX_STASH}` : 'Worn equipment', lines, actions, action => {
       if (action === 'page') this.inventory(hero, source, (page + 1) % pages);
-      else if (action === 'close') this.equipment(hero);
-      else if (shown[Number(action)]) this.inspectOwned(hero, source, shown[Number(action)], page);
-    });
+      else if (action === 'close') this.equipment(hero, source === 'gear' ? 'inspect' : 'inventory');
+      else if (shown[Number(action)]) this.inspectOwned(hero, source, shown[Number(action)], page, { row: action });
+    }, shown.length ? focus : 'close');
   }
 
-  inspectOwned(hero, source, entry, page, { revealed = false, error } = {}) {
+  inspectOwned(hero, source, entry, page, { revealed = false, error, row = '0' } = {}) {
     const profile = this.app.store.profile, { item } = entry, cost = identificationCost(profile);
     const accent = item.power || item.grant ? '#fee761' : '#63b8ff';
     const ordinary = Object.keys(item.base || {}).length + Number(!!item.weaponType);
@@ -436,11 +438,11 @@ export class HeroScreen {
     ];
     const decision = { hero, source, index: entry.index, slot: entry.slot, expected: item, expectedGearRev: gearRevision(profile, hero), expectedCost: cost };
     this.gearDialog(revealed ? 'Magic revealed' : 'Inspect item', lines, actions, async action => {
-      if (action === 'close') return this.inventory(hero, source, page);
+      if (action === 'close') return this.inventory(hero, source, page, row);
       const { store } = this.app;
       if (action === 'compare') {
         this.gearDialog(`Next run · ${HEROES[hero].title}`, gearPreview(store.profile, hero, item, source === 'gear'), [],
-          () => this.inspectOwned(hero, source, entry, page, { revealed, error }));
+          () => this.inspectOwned(hero, source, entry, page, { revealed, error, row }));
         return;
       }
       this.inventorySaving = true;
@@ -452,23 +454,23 @@ export class HeroScreen {
         if (sameItem(current, { ...item, identified: true })) {
           this.preview = null;
           sfx(current.power || current.grant ? 'legendary' : 'reveal');
-          return this.inspectOwned(hero, source, { ...entry, item: current }, page, { revealed: true });
+          return this.inspectOwned(hero, source, { ...entry, item: current }, page, { revealed: true, row });
         }
-        if (!result.ok && sameItem(current, item)) return this.inspectOwned(hero, source, { ...entry, item: current }, page, { error: result.error });
+        if (!result.ok && sameItem(current, item)) return this.inspectOwned(hero, source, { ...entry, item: current }, page, { error: result.error, row });
       }
       if (result.ok) {
         this.preview = null;
         sfx(action === 'sell' ? 'coin' : 'pick');
         this.inventory(hero, source, page);
       } else this.gearDialog('Inventory unchanged', [result.error], [], () => this.inventory(hero, source, page));
-    });
+    }, 'compare');
     if (revealed) this.app.ui.lock(0);
   }
 
-  gearDialog(title, lines, actions, handle) {
+  gearDialog(title, lines, actions, handle, focus = 'close') {
     this.dialog = new MenuDialog(title, lines, actions);
     this.dialogAction = handle;
-    this.app.ui.focus('detail_close');
+    this.app.ui.focus('detail_' + focus);
     this.app.ui.lock(0.2);
   }
 
@@ -536,6 +538,7 @@ export class HeroScreen {
   }
 
   journey() {
+    this.dialogFrom = 'journey';
     const p = this.app.store.profile;
     this.dialog = new MenuDialog(DEMO ? 'Your demo adventure' : 'Your journey', DEMO ? [
       { text: goalText(nextGoal(p)), color: '#fee761' },

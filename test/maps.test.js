@@ -233,6 +233,29 @@ test('each map substitutes enemies into the same weighted pockets and timed even
   }
 });
 
+test('opening enemy mixes phase in split health and heavier bodies across the Survival maps', () => {
+  for (const map of Object.values(MAPS)) {
+    let previous;
+    for (const { minutes, spawn } of map.pockets.filter(p => p.minutes[0] >= 1 && p.minutes[0] < 4)) {
+      let hp = 0, count = 0;
+      for (const [kind, weight] of Object.entries(spawn)) {
+        const foe = ENEMIES[kind];
+        hp += weight * (foe.hp + (foe.split ? foe.splitN * ENEMIES[foe.split].hp : 0));
+        count += weight;
+      }
+      const current = hp / count;
+      if (previous) assert.ok(current > previous && current / previous <= 1.55, `${map.id} at ${minutes[0]} minutes`);
+      previous = current;
+    }
+  }
+});
+
+test('the first map introduces the lighter ranged lord before the charging Butcher', () => {
+  const [first, second, final] = MAPS[FIRST_MAP].bosses;
+  assert.deepEqual([first.id, second.id, final.id], ['lich', 'butcher', 'pharaoh']);
+  assert.ok(ENEMIES[first.id].hp < ENEMIES[second.id].hp);
+});
+
 test('live Survival and Ranked spawns introduce a runner, a flyer, a slime, then a skeleton', () => {
   const openings = {
     forest: ['rat', 'bat', 'slime', 'skeleton'],

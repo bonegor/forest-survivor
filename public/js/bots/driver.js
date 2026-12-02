@@ -8,6 +8,7 @@ import { input } from '../engine/input.js';
 import { WEAPONS } from '../data/weapons.js';
 import { PASSIVES, FILLERS } from '../data/passives.js';
 import { TILE as T } from '../game/dungeon.js';
+import { leaveMedicine } from '../game/pickups.js';
 import { botFrom } from './strategies.js';
 import { PICKS } from './picks.js';
 
@@ -33,7 +34,7 @@ export class Driver {
       const dmg = hurt.call(p, amount, src, ...details);
       if (dmg > 0) {
         this.hits++;
-        if (p.dead) this.cause = this.blame(src);
+        if (p.dead) this.cause = this.blame(src, p.lastBlow);
       }
       return dmg;
     };
@@ -118,9 +119,9 @@ export class Driver {
         const replacement = g.redrawCard(cards.filter((_, i) => i !== worst));
         if (replacement) cards[worst] = replacement;
         else cards.splice(worst, 1);
-      } else if (p.rerolls > 0) {
+      } else if (p.rerolls > 0 && g.hasRerollAlternative(cards)) {
         p.rerolls--;
-        cards = g.levelChoices(g.choiceCount());
+        cards = g.levelChoices(g.choiceCount(), cards);
       } else break;
     }
     return cards;
@@ -136,8 +137,9 @@ export class Driver {
 
   // Who to blame for a blow: the foe that struck, the missile that landed, or
   // a blast (boss slams and other explosions).
-  blame(src) {
+  blame(src, by) {
     if (src) return src.elite && !src.boss ? 'elite ' + src.type : src.type;
+    if (by) return by;
     const p = this.g.player;
     for (const s of this.g.eshots) if ((s.x - p.x) ** 2 + (s.y - p.y) ** 2 < (s.r + p.r) ** 2) return s.kind;
     return 'blast';
@@ -305,8 +307,9 @@ class BotView {
   pickups(r = Infinity, sorted = true) {
     const p = this.g.player, out = [], r2 = r * r;
     for (const pk of this.g.pickups) {
+      if (pk.dead || leaveMedicine(pk.kind, p)) continue;
       const dx = pk.x - p.x, dy = pk.y - p.y, d2 = dx * dx + dy * dy;
-      if (!pk.dead && d2 <= r2) out.push({ x: pk.x, y: pk.y, dx, dy, d: Math.sqrt(d2), kind: pk.kind, value: pk.value, pulled: pk.pulled });
+      if (d2 <= r2) out.push({ x: pk.x, y: pk.y, dx, dy, d: Math.sqrt(d2), kind: pk.kind, value: pk.value, pulled: pk.pulled });
     }
     return sorted ? out.sort(byDist) : out;
   }

@@ -27,8 +27,19 @@ const LOCAL_PROFILE = DEMO ? 'fs_demo_profile' : DEBUG ? 'fs_dprofile' : 'fs_lpr
 const RUN_OUTBOX = DEMO ? 'fs_demo_spoils' : DEBUG ? 'fs_dspoils' : 'fs_spoils';
 let queuedProfileWrite = Promise.resolve();
 
-export function withProfileLock(callback) {
-  if (globalThis.navigator?.locks) return navigator.locks.request(LOCAL_PROFILE, callback);
+export async function withProfileLock(callback) {
+  let entered = false;
+  try {
+    const locks = globalThis.navigator?.locks;
+    if (locks) return await locks.request(LOCAL_PROFILE, () => {
+      entered = true;
+      return callback();
+    });
+  } catch (error) {
+    // Sandboxed embeds can expose Web Locks but refuse access. Serialize
+    // locally then. Never repeat a callback that already started a write.
+    if (entered) throw error;
+  }
   const result = queuedProfileWrite.then(callback);
   queuedProfileWrite = result.catch(() => {});
   return result;
@@ -73,6 +84,7 @@ function writeCookie(name, value) {
 const COOKIE_PART = 3700, MAX_COOKIE_PARTS = 3;
 const partsHeader = /^parts-([01])-([23])$/;
 const partName = (name, bank, i) => `${name}_${bank}_${i}`;
+const fallbackMark = (name) => name + '_fallback';
 
 function readCookieSave(name) {
   const head = readCookie(name), parts = head?.match(partsHeader);
@@ -134,17 +146,22 @@ export const saveBox = {
     const desktop = desktopStore();
     if (desktop) return desktop.read(name);
     const s = browserStore();
+    let local = null;
     if (s) {
       try {
-        const v = s.getItem(name);
-        if (v != null) return v;
+        local = s.getItem(name);
+        if (local != null && !readCookie(fallbackMark(name))) return local;
       } catch {}
     }
     const c = readCookieSave(name);
-    if (c != null && s) {
+    if (c == null) return local;
+    if (s) {
       try {
         s.setItem(name, c);
-        writeCookieSave(name, null);
+        if (s.getItem(name) === c) {
+          writeCookieSave(name, null);
+          if (readCookie(fallbackMark(name))) writeCookie(fallbackMark(name), null);
+        }
       } catch {} // full, or refused: it stays in its cookie
     }
     return c;
@@ -163,11 +180,30 @@ export const saveBox = {
       try {
         if (value == null) s.removeItem(name);
         else s.setItem(name, value);
-        if (value == null && readCookie(name) != null) writeCookieSave(name, null);
+        if (s.getItem(name) !== value) throw new Error('Storage refused the value');
+        if (readCookie(name) != null) writeCookieSave(name, null);
+        if (readCookie(fallbackMark(name))) writeCookie(fallbackMark(name), null);
         return;
       } catch {}
     }
+    if (s && value == null) {
+      try { if (s.getItem(name) != null) return false; } catch {}
+    }
     writeCookieSave(name, value);
+    // At quota an old local value can mask a newer cookie forever. Retire the
+    // old value only after every part of the fallback save reads back intact.
+    if (s && value != null && readCookieSave(name) === value) {
+      try {
+        if (s.getItem(name) != null) {
+          // Other Chromium tabs can see the cookie before their localStorage
+          // cache sees the removal. Mark this cookie as the current copy.
+          writeCookie(fallbackMark(name), '1');
+          s.removeItem(name);
+        }
+      } catch {}
+    } else if (value == null && readCookie(fallbackMark(name))) {
+      writeCookie(fallbackMark(name), null);
+    }
   },
 };
 
@@ -230,8 +266,27 @@ async function api(path, body) {
   } catch (e) {
     throw e instanceof TypeError ? e : new TypeError(e?.message || 'No answer from the game server');
   }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { data, status: res.status });
+  const data = await res.json().catch(() => {
+    if (res.ok && /application\/json/i.test(res.headers?.get('content-type'))) {
+      throw new TypeError('The save response was interrupted. Try again.');
+    }
+    return {};
+  }) || {};
+  if (!res.ok) {
+    // Error responses can carry the current profile when a purchase conflicts.
+    // Never install a truncated one as the result of a failed request.
+    if (data.profile && !profileData(data.profile)) delete data.profile;
+    throw Object.assign(new Error(data.error || res.statusText), { data, status: res.status });
+  }
+  return data;
+}
+
+// Both the old list-based saves and the compact roster have a purse and heroes.
+const profileData = (p) => p && Number.isFinite(p.gold) && (Array.isArray(p.heroes) || Number.isFinite(p.heroes));
+
+async function profileApi(path, body) {
+  const data = await api(path, body);
+  if (!profileData(data.profile)) throw new TypeError('The save response was interrupted. Try again.');
   return data;
 }
 
@@ -300,6 +355,7 @@ export const store = {
       try {
         const data = await api('state');
         if (!data.server) throw new Error('not our server');
+        if (!profileData(data.profile)) throw new TypeError('The save response was interrupted');
         this.mode = 'server';
         this.offline = false;
         this.profile = P.sanitizeProfile(data.profile);
@@ -320,17 +376,21 @@ export const store = {
     this.mode = 'local';
     this.offline = false;
     const rawProfile = saveBox.read(LOCAL_PROFILE);
-    const profile = rawProfile ? P.decodeState(rawProfile) : null;
-    this.profile = P.sanitizeProfile(profile);
+    const profile = this.readSaveFile(rawProfile);
+    this.profile = profile || P.defaultProfile();
     if (DEBUG) unlockEverything(this.profile);
-    this.unreadable = rawProfile && !profile ? { profile: true } : null;
+    this.unreadable = rawProfile != null && !profile ? { profile: true } : null;
     // Another tab saving: read at once; started afresh there, afresh here too.
     if (!this.watching) {
       this.watching = true;
       globalThis.addEventListener?.('storage', (e) => {
-        if (this.mode !== 'local' || e.key !== LOCAL_PROFILE) return;
-        if (e.newValue != null) return this.reload();
+        if (this.mode !== 'local' || (e.key !== LOCAL_PROFILE && e.key !== null)) return;
+        // A deletion can be a quota fallback to the cookie. Read the current
+        // save, including a newer write that arrived before this event.
+        if (saveBox.read(LOCAL_PROFILE) != null) return this.reload();
         this.profile = P.defaultProfile();
+        this.kept = true;
+        this.unreadable = null;
         if (DEBUG) unlockEverything(this.profile);
       });
     }
@@ -339,14 +399,11 @@ export const store = {
 
   // Accept the loss of an unreadable save: wipe it and carry on.
   async startFresh() {
-    const bad = this.unreadable;
-    this.unreadable = null;
-    if (bad) await this.reset();
+    if (this.unreadable) await this.reset();
   },
 
   // Read back, as a write can fail and leave an older save to be read (a full localStorage, as on
-  // itch.io, where every game shares one: saveBox.write falls back to a cookie that read() never
-  // reaches while the older copy is there).
+  // itch.io, or a browser that refuses the fallback cookie).
   saveLocal() {
     const raw = P.encodeState(P.packProfile(this.profile));
     const written = saveBox.write(LOCAL_PROFILE, raw);
@@ -362,9 +419,10 @@ export const store = {
   reload() {
     if (this.mode !== 'local' || !this.kept) return;
     const raw = saveBox.read(LOCAL_PROFILE);
-    const profile = raw ? P.decodeState(raw) : null;
+    const profile = this.readSaveFile(raw);
     if (!profile) return;
-    this.profile = P.sanitizeProfile(profile);
+    this.profile = profile;
+    this.unreadable = null;
     if (DEBUG) unlockEverything(this.profile);
   },
 
@@ -387,7 +445,9 @@ export const store = {
     const modern = validRunId(run?.runId);
     if (modern) {
       const waiting = this.waitingReport();
-      if (waiting && waiting.runId !== run.runId && this.pendingRun) return unsavedRun('Another run is waiting to be saved');
+      if (waiting && waiting.runId !== run.runId && (this.pendingRun || this.profile.lastRun?.pending)) {
+        return unsavedRun("Collect the other run's spoils first");
+      }
       if (waiting?.runId === run.runId && waiting.runFrom === run.runFrom && waiting.claimIndices !== undefined) run = waiting;
       // Write before making any request. Until the reveal is acknowledged, this also
       // supplies the full gear ledger when a server cookie could only fit its tail.
@@ -401,8 +461,8 @@ export const store = {
     }
     if (this.mode === 'server') {
       try {
-        const data = await api('run', run);
-        if (!data.profile || !data.reward || modern && data.profile.lastRun?.id !== run.runId) {
+        const data = await profileApi('run', run);
+        if (!data.reward || modern && data.profile.lastRun?.id !== run.runId) {
           throw new TypeError('The run receipt was interrupted');
         }
         this.profile = P.sanitizeProfile(data.profile);
@@ -431,7 +491,7 @@ export const store = {
     return withProfileLock(async () => {
       this.reload();
       if (this.mode === 'server') {
-        const data = await api('spoils', { id });
+        const data = await profileApi('spoils', { id });
         if (data.profile?.lastRun?.id !== id || data.profile.lastRun.pending !== false) return false;
         this.profile = P.sanitizeProfile(data.profile);
         this.clearReport(id);
@@ -457,7 +517,7 @@ export const store = {
       this.reload();
       if (this.mode === 'server') {
         try {
-          const data = await api('spoils', decision);
+          const data = await profileApi('spoils', decision);
           if (data.profile?.lastRun?.id !== decision.id) return { ok: false, error: 'Receipt interrupted. Try again.' };
           this.profile = P.sanitizeProfile(data.profile);
           return { ok: true };
@@ -485,8 +545,7 @@ export const store = {
       this.reload();
       if (this.mode === 'server') {
         try {
-          const data = await api('inventory', decision);
-          if (!data.profile) return { ok: false, error: 'Inventory response interrupted. Try again.' };
+          const data = await profileApi('inventory', decision);
           this.profile = P.sanitizeProfile(data.profile);
           return { ok: true };
         } catch (error) {
@@ -512,7 +571,7 @@ export const store = {
     return withProfileLock(async () => {
       if (this.mode === 'server') {
         // No answer (a dropped connection, a 5xx) is a failure too, never a purchase.
-        const data = await api('buy', { id }).catch((e) => ({ ...e.data, error: e.data?.error || e.message || "The game server can't be reached" }));
+        const data = await profileApi('buy', { id }).catch((e) => ({ ...e.data, error: e.data?.error || e.message || "The game server can't be reached" }));
         if (data.profile) this.profile = P.sanitizeProfile(data.profile);
         return !data.error;
       }
@@ -529,7 +588,7 @@ export const store = {
   async transfer(action) {
     return withProfileLock(async () => {
       if (this.mode === 'server') {
-        const data = await api('transfer', action).catch(e => ({ ...e.data, error: e.data?.error || e.message }));
+        const data = await profileApi('transfer', action).catch(e => ({ ...e.data, error: e.data?.error || e.message }));
         if (data.profile) this.profile = P.sanitizeProfile(data.profile);
         return { ok: !!data.profile && !data.error, error: data.error || (!data.profile ? 'The transfer response was interrupted' : null), cost: data.cost };
       }
@@ -546,7 +605,7 @@ export const store = {
   async setHome(id, on) {
     return withProfileLock(async () => {
       if (this.mode === 'server') {
-        const data = await api('home', { id, on }).catch((e) => ({ ...e.data, error: e.data?.error || e.message || "The game server can't be reached" }));
+        const data = await profileApi('home', { id, on }).catch((e) => ({ ...e.data, error: e.data?.error || e.message || "The game server can't be reached" }));
         if (data.profile) this.profile = P.sanitizeProfile(data.profile);
         return !data.error;
       }
@@ -578,7 +637,7 @@ export const store = {
   async refund() {
     return withProfileLock(async () => {
       if (this.mode === 'server') {
-        const data = await api('refund', {});
+        const data = await profileApi('refund', {});
         this.profile = P.sanitizeProfile(data.profile);
         return data.refunded;
       }
@@ -619,7 +678,7 @@ export const store = {
   // Replace the whole profile with anything (it is still sanitized).
   async devSaveProfile(profile) {
     if (this.mode === 'server') {
-      const data = await api('dev/profile', { profile });
+      const data = await profileApi('dev/profile', { profile });
       this.profile = P.sanitizeProfile(data.profile);
     } else {
       this.profile = P.sanitizeProfile(profile);
@@ -644,9 +703,7 @@ export const store = {
   readSaveFile(text) {
     const raw = typeof text === 'string' ? text.trim() : '';
     const data = raw ? P.decodeState(raw) : null;
-    if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
-    if (!Number.isFinite(data.gold) || !(Number.isFinite(data.heroes) || Array.isArray(data.heroes))) return null;
-    return P.sanitizeProfile(data);
+    return profileData(data) ? P.sanitizeProfile(data) : null;
   },
 
   // A save read from a file (readSaveFile) in place of this browser's: the NEW marks and a run
@@ -654,30 +711,53 @@ export const store = {
   async importSave(profile) {
     if (this.mode !== 'local' || !profile) return false;
     return withProfileLock(async () => {
-      seenBox.clear();
-      this.runOutbox = null;
-      saveBox.write(RUN_OUTBOX, null);
-      this.profile = P.sanitizeProfile(profile);
-      if (DEBUG) unlockEverything(this.profile);
-      this.unreadable = null;
-      this.saveLocal();
-      return this.kept;
+      const replacement = P.sanitizeProfile(profile);
+      if (DEBUG) unlockEverything(replacement);
+      const packed = P.encodeState(P.packProfile(replacement));
+      if (!this.replaceLocal(packed)) return false;
+      this.profile = replacement;
+      this.kept = true;
+      this.finishReplacement();
+      return true;
     });
   },
 
-  async reset() {
-    seenBox.clear(); // a fresh start's NEW marks start afresh (the title fills them again)
-    this.runOutbox = null;
-    saveBox.write(RUN_OUTBOX, null);
-    if (this.mode === 'server') {
-      const data = await api('reset', {});
-      this.profile = P.sanitizeProfile(data.profile);
-      return;
+  // Replacing a profile also retires its recovery report. On a partial write
+  // leave the original pair available for the next launch.
+  replaceLocal(raw) {
+    const previous = saveBox.read(LOCAL_PROFILE);
+    if (saveBox.write(LOCAL_PROFILE, raw) === false || saveBox.read(LOCAL_PROFILE) !== raw) return false;
+    if (saveBox.read(RUN_OUTBOX) == null) return true;
+    if (saveBox.write(RUN_OUTBOX, null) !== false && saveBox.read(RUN_OUTBOX) == null) return true;
+    if (saveBox.write(LOCAL_PROFILE, previous) === false || saveBox.read(LOCAL_PROFILE) !== previous) {
+      throw new Error('Storage stopped responding during the save change.');
     }
-    this.profile = P.defaultProfile();
-    if (DEBUG) unlockEverything(this.profile);
-    saveBox.write(LOCAL_PROFILE, null);
-    this.kept = saveBox.read(LOCAL_PROFILE) == null;
+    return false;
+  },
+
+  finishReplacement() {
+    seenBox.clear();
+    this.runOutbox = null;
+    this.unreadable = null;
+    this.lastReward = null;
+  },
+
+  async reset() {
+    return withProfileLock(async () => {
+      if (this.mode === 'server') {
+        const data = await profileApi('reset', {});
+        this.profile = P.sanitizeProfile(data.profile);
+        saveBox.write(RUN_OUTBOX, null);
+      } else {
+        if (!this.replaceLocal(null)) {
+          throw new Error('The saved adventure could not be erased. Try again.');
+        }
+        this.profile = P.defaultProfile();
+        if (DEBUG) unlockEverything(this.profile);
+        this.kept = true;
+      }
+      this.finishReplacement();
+    });
   },
 };
 

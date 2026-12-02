@@ -2,7 +2,7 @@
 // Builds the release of the game for itch.io: a copy of public/ with only what a player needs, its
 // engine/build.js switched to RELEASE (no debug address, no developer panel, never asks for the
 // game's server; the save in the browser's storage), zipped to upload as an HTML game.
-//   node tools/build-itch.mjs [--demo] [--out=dist/itch] [--zip=dist/forest-survivor-itch.zip] [--no-zip] [--noindex]
+//   node tools/build-itch.mjs [--demo [--product-url=URL]] [--out=dist/itch] [--zip=dist/forest-survivor-itch.zip] [--no-zip] [--noindex]
 // --noindex marks the page for search engines to leave out: the unlisted copy on gamevibe.si
 // that the Pages workflow builds, to play what ships before it is uploaded.
 //
@@ -119,7 +119,18 @@ function checkImports(out) {
   return seen.size;
 }
 
-export function buildItch({ demo = false, out, zip, noindex = false, pub = PUBLIC, outputRoot } = {}) {
+function demoProductUrl(value, demo) {
+  if (value === undefined) return '';
+  if (!demo) throw new Error('--product-url applies to --demo builds only');
+  const url = typeof value === 'string' && URL.canParse(value) ? new URL(value) : null;
+  if (!url || !/^https:\/\//i.test(value) || /[\s\\]/u.test(value) || !url.hostname || url.username || url.password) {
+    throw new Error('--product-url requires an absolute HTTPS product-page URL without credentials');
+  }
+  return url.href;
+}
+
+export function buildItch({ demo = false, productUrl, out, zip, noindex = false, pub = PUBLIC, outputRoot } = {}) {
+  const destination = demoProductUrl(productUrl, demo);
   out = checkBuildDestination(out ?? join(ROOT, demo ? 'dist/itch-demo' : 'dist/itch'), { pub, outputRoot });
   zip = zip === null ? null : checkBuildDestination(zip ?? join(ROOT, demo ? 'dist/forest-survivor-demo-itch.zip' : 'dist/forest-survivor-itch.zip'), { pub, outputRoot });
   const files = releaseFiles(pub);
@@ -131,8 +142,10 @@ export function buildItch({ demo = false, out, zip, noindex = false, pub = PUBLI
       const src = data.toString('utf8');
       if (!/^export const RELEASE = false;$/m.test(src)) throw new Error('js/engine/build.js has no "export const RELEASE = false;" to switch');
       if (!/^export const DEMO = false;$/m.test(src)) throw new Error('js/engine/build.js has no "export const DEMO = false;" to switch');
+      if (destination && !/^export const PRODUCT_URL = '';$/m.test(src)) throw new Error('js/engine/build.js has no PRODUCT_URL to configure');
       data = Buffer.from(src.replace(/^export const RELEASE = false;$/m, 'export const RELEASE = true;')
-        .replace(/^export const DEMO = false;$/m, `export const DEMO = ${!!demo};`));
+        .replace(/^export const DEMO = false;$/m, `export const DEMO = ${!!demo};`)
+        .replace(/^export const PRODUCT_URL = '';$/m, () => `export const PRODUCT_URL = ${JSON.stringify(destination)};`));
     }
     if (f === 'index.html' && noindex) {
       data = Buffer.from(data.toString('utf8').replace('<meta charset="utf-8">', '<meta charset="utf-8">\n  <meta name="robots" content="noindex">'));
@@ -237,6 +250,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   };
   const r = buildItch({
     demo: args.includes('--demo'),
+    productUrl: opt('product-url', args.includes('--product-url') ? '' : undefined),
     out: opt('out') === undefined ? undefined : resolve(opt('out')),
     zip: args.includes('--no-zip') ? null : opt('zip') === undefined ? undefined : resolve(opt('zip')),
     noindex: args.includes('--noindex'),

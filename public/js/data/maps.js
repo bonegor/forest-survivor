@@ -37,7 +37,7 @@ export const MAPS = {
     ...survivalSchedule([
       'scarab', 'vulture', 'sandslime', 'mummy', 'jackal', 'scorpion',
       'dustwraith', 'anubite', 'sandgolem',
-    ], ['butcher', 'lich', 'pharaoh']),
+    ], ['lich', 'butcher', 'pharaoh']),
     side: 'dunes',
     summons: { ghost: 'dustwraith' },
   },

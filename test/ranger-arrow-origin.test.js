@@ -60,3 +60,24 @@ test('a pooled non-bow projectile does not inherit the previous arrow launch pla
   assert.equal(blade, arrow, 'the same pool instance was reused');
   assert.equal(blade.forwardFrom, null);
 });
+
+test('a fast shaft hits the foe before a one-tile wall and cannot tunnel through to the next', () => {
+  const g = game();
+  const dungeon = Object.assign(Object.create(Dungeon.prototype), { W: 12, H: 5, grid: new Uint8Array(60) });
+  dungeon.grid[2 * dungeon.W + 4] = 1; // wall spans x = 64..80 and y = 32..48
+  const near = g.spawnEnemy('skeleton', 57, 40, { instant: true, always: true });
+  const far = g.spawnEnemy('skeleton', 81, 40, { instant: true, always: true });
+  g.world = dungeon;
+  g.grid.rebuild(g.enemies, 50, 40);
+  const hit = [];
+  g.hitEnemy = e => hit.push(e);
+  const arrow = spawnProjectile(g, { kind: 'arrow', sprite: 'arrow', x: 54, y: 40, speed: 650, ang: 0, life: 1, dmg: 3, pierce: 8 });
+  assert.equal(arrow.update(0.05), false);
+  assert.deepEqual(hit.map(e => e.id), [near.id]);
+  assert.ok(!hit.includes(far));
+  assert.equal(arrow.x, 64);
+  // Sweep from the opposite side and on a diagonal grazing the tile for <1 px.
+  assert.equal(dungeon.wallEntry(90, 40, 50, 40), 0.25);
+  assert.ok(dungeon.wallEntry(60, 44, 84, 67.5) !== null);
+  assert.equal(dungeon.wallEntry(65, 50, 65, 50), null);
+});

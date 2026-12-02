@@ -18,7 +18,7 @@ import { HEROES } from '../data/heroes.js';
 import { MODES, NIGHTMARE } from '../data/difficulty.js';
 import { MAPS } from '../data/maps.js';
 import { BIOMES } from '../game/biomes.js';
-import { metaBonuses, openFor, rankTitle, nextHeroUnlock, nextGoal, UPGRADES, upgradeCost, upgradeOpen, PROGRESS, needText, runLocks } from '../shared/profile.js';
+import { metaBonuses, openFor, rankTitle, nextHeroUnlock, heroUnlockTime, nextGoal, UPGRADES, upgradeCost, upgradeOpen, PROGRESS, needText, runLocks } from '../shared/profile.js';
 import { rankGrantName, itemIdentified, canEquipItem } from '../shared/items.js';
 import { unlockText, goalText, nearestLocks, codexName, codexRecord, codexIcon } from './ladder.js';
 import { panel, button, dim, drawText, drawRich, wrapText, textWidth, textCanvas, logo } from './ui.js';
@@ -32,7 +32,7 @@ import { SpoilsReveal, SpoilsSelection, drawRewardReel, reelProgress } from './r
 import { TrophyOverlay } from './trophy.js';
 import { demoChoice } from '../shared/demo.js';
 import { cardReaction } from '../data/reactions.js';
-import { heatOf } from '../data/oaths.js';
+import { heatOf, OATH_OF } from '../data/oaths.js';
 import { recordDaily } from '../data/daily.js';
 import { recordRun, momentsLine, loadHistory, saveHistory } from '../shared/history.js';
 
@@ -240,7 +240,7 @@ const relicNeed = (id) => {
 function evoHint(g, id) {
   const s = g.evoState(id);
   if (!s) return null;
-  if (s.state === 'unknown') return { unknown: true, name: `Rank ${MAX_WEAPON_LEVEL} + pair + chest`, icon: null, word: 'unknown', line1: `Learned rank ${MAX_WEAPON_LEVEL}`, line2: 'Matching relic + chest', short: 'Pair + chest', color: '#8b9bb4' };
+  if (s.state === 'unknown') return { unknown: true, name: `Rank ${MAX_WEAPON_LEVEL} + pair + chest`, icon: null, word: 'unknown', line1: `Evolve at rank ${MAX_WEAPON_LEVEL}`, line2: 'Matching relic + chest', short: 'Pair + chest', color: '#8b9bb4' };
   const r = PASSIVES[s.relic], need = s.state === 'locked' ? relicNeed(s.relic) : '';
   const [word, line2, color, short] = {
     owned: ['owned', 'Partner owned', '#feae34'],
@@ -553,8 +553,9 @@ export class LevelUpOverlay {
     this.taken = 0;
   }
 
-  roll() {
-    this.choices = this.g.levelChoices(this.g.choiceCount());
+  roll(previous = []) {
+    this.choices = this.g.levelChoices(this.g.choiceCount(), previous);
+    this.rerollable = this.g.hasRerollAlternative(this.choices);
     // What each card completes (an evolution, or UNTOLD while unknown), its back, and when it flips up.
     this.completes = this.choices.map((c) => toldCompletes(this.g, c));
     this.backs = this.choices.map((c, i) => backOf(c, this.completes[i]));
@@ -655,6 +656,7 @@ export class LevelUpOverlay {
       for (const a of [this.choices, this.completes, this.backs, this.flips, this.first]) a.splice(i, 1);
       this.fillersOnly = g.fillersOnly();
     }
+    this.rerollable = g.hasRerollAlternative(this.choices);
     return true;
   }
 
@@ -1029,11 +1031,12 @@ export class LevelUpOverlay {
       const canB = this.choices.some((c) => this.canBanish(c));
       const bl = this.banishing ? 'CANCEL' : `BANISH ×${p.banishes}`;
       if (hasB && footButton(ctx, ui, 'banish', bx, rowY, bw, bl, { color: '#e43b44', held: busy, disabled: !canB && !this.banishing, key: kb ? 'B' : pad ? padKey('LS') : null })) this.toggleBanishing();
-      const rerolled = hasR && footButton(ctx, ui, 'reroll', hasB ? bx + bw + 6 : bx, rowY, bw, `REROLL ×${p.rerolls}`, { color: '#2ce8f5', held: busy, disabled: p.rerolls <= 0, key: kb ? 'R' : pad ? padKey('Y') : null });
-      if ((rerolled || input.pressed('reroll')) && !busy && p.rerolls > 0) {
+      const canReroll = this.rerollable && p.rerolls > 0;
+      const rerolled = hasR && footButton(ctx, ui, 'reroll', hasB ? bx + bw + 6 : bx, rowY, bw, `REROLL ×${p.rerolls}`, { color: '#2ce8f5', held: busy, disabled: !canReroll, key: kb ? 'R' : pad ? padKey('Y') : null });
+      if ((rerolled || input.pressed('reroll')) && !busy && canReroll) {
         p.rerolls--;
         sfx('teleport');
-        this.roll();
+        this.roll(this.choices);
       }
       // The line of help over them: what the focused button does, the armed BANISH, else the keys;
       // the first level-up screen's teaching line keeps them too (27 October 2026: it took their
@@ -1044,7 +1047,7 @@ export class LevelUpOverlay {
         tip = fit(['Choose a card to banish: it is gone for the rest of the run', 'Choose a card to banish', 'Banish which?']);
         color = '#e43b44';
       } else if (ui.focusId === 'banish') tip = fit(['BANISH: the card in focus is gone for the rest of the run', 'BANISH: gone for the run']);
-      else if (ui.focusId === 'reroll') tip = fit(['REROLL: all new cards', 'REROLL']);
+      else if (ui.focusId === 'reroll') tip = this.rerollable ? fit(['REROLL: draw different upgrades', 'REROLL']) : 'All available upgrades shown';
       else if (this.teach) {
         tip = fit([
           ...(firstOutcome ? [`${firstOutcome} · ${take[1]}`] : []),
@@ -1604,7 +1607,7 @@ export class PauseOverlay {
       const r = this.options.draw(ctx, W, H, dt, true);
       if (r === 'close') {
         this.options = null;
-        ui.focusId = 'resume';
+        ui.focus('opts');
         g.numbers.enabled = app.settings.numbers !== false;
       }
       return null;
@@ -1640,6 +1643,7 @@ export class PauseOverlay {
     // The run so far along the top (the clock as the HUD showed it: in a timed run, the time left),
     // or, once QUIT RUN is pressed, what quitting means.
     const stats = `${clockCountsDown(g) ? 'TIME LEFT' : 'TIME'} ${fmtTime(clockTime(g))} · LV ${p.level} · KILLS ${fmtNum(g.kills)} · GOLD ${fmtNum(g.gold)}`;
+    if (this.confirm && ui.focusId !== 'quit') this.confirm = false;
     const note = this.confirm ? 'Quitting ends the run. The gold you found is kept.' : stats;
     drawText(ctx, fitText(note, pw - 12), W / 2, y + 11, { align: 'center', color: this.confirm ? '#c0cbdc' : '#feae34' }); // a phone held upright is narrower than the line
     // The build in two columns, a rule between: weapons and their levels, relics and their ranks.
@@ -1676,13 +1680,24 @@ export class PauseOverlay {
     };
     const wy = column(x + 10, mid - 8, 'WEAPONS', p.weapons.map((w) => [w.def.icon, w.def.name, w.evolved ? 'MAX' : `LV ${w.level}/${MAX_WEAPON_LEVEL}`, w.evolved ? '#f77622' : '#c0cbdc', w.evolved ? null : g.evoState(w.id)]));
     // Its heading clear of DETAILS: on the narrowest screens the count alone.
-    const slots = `${p.passives.size}/${g.maxRelics}`, relicsTitle = mid + 8 + textWidth(`RELICS ${slots}`) <= x + pw - 65 || !powers.length ? `RELICS ${slots}` : slots;
+    const slots = `${p.passives.size}/${g.maxRelics}`, relicsTitle = mid + 8 + textWidth(`RELICS ${slots}`) <= x + pw - 65 ? `RELICS ${slots}` : slots;
     const ry = column(mid + 8, x + pw - 10, relicsTitle, shownRows);
     ctx.fillStyle = '#3a4466';
     ctx.fillRect(mid, top, 1, Math.max(wy, ry) - top - 4);
     ui.begin(dt);
-    if (powers.length && button(ctx, ui, 'pause_powers', x + pw - 61, top - 4, 51, 12, 'DETAILS', { pointer:false })) {
-      this.powerDetails = new MenuDialog('Powers', powers.map(([, name, tag, color]) => ({ text:`${name} · ${tag}`, color })));
+    if (button(ctx, ui, 'pause_powers', x + pw - 61, top - 4, 51, 12, 'DETAILS', { pointer:false })) {
+      const lines = [
+        { text: `${p.hero.name} · ${MODES[g.mode].name} · ${g.nightmare ? NIGHTMARE.name : g.diff.name}`, color: '#fee761' },
+        { text: `Health ${Math.ceil(p.hp)}/${p.maxHp} · Armor ${Number(p.armor.toFixed(1))} · Revives ${p.revives}` },
+        { text: `Might ${Math.round(p.might * 100)}% · Crit chance ${Math.round(p.crit * 100)}% · Pickup range ${Math.round(p.magnet)}` },
+      ];
+      if (g.unlocks) {
+        const left = Math.max(0, heroUnlockTime(g.unlocks) - Math.floor(g.time));
+        lines.push({ text: `Next recruit · ${fmtTime(left)} more this run for the ${HEROES[g.unlocks].title}`, color: '#feae34' });
+      }
+      lines.push(...g.oath.ids.map(id => ({ text: `${OATH_OF[id].name} · ${OATH_OF[id].desc}`, color: '#f6757a' })));
+      lines.push(...powers.map(([, name, tag, color]) => ({ text:`${name} · ${tag}`, color })));
+      this.powerDetails = new MenuDialog('Build details', lines);
       ui.focus('detail_close');
       ui.lock(0.2);
     }
@@ -1701,17 +1716,24 @@ export class PauseOverlay {
       }
     }
     // Start, Esc or P, or a pad's B (back), as every other screen goes back.
-    if (button(ctx, ui, 'resume', bx, row(0), bw, 13, 'RESUME') || ((input.pressed('pause') || input.pressed('back')) && ui.lockT <= 0)) {
+    const back = (input.pressed('pause') || input.pressed('back')) && ui.lockT <= 0;
+    if (this.confirm && back) {
+      this.confirm = false;
+      ui.focus('quit');
+      return null;
+    }
+    if (button(ctx, ui, 'resume', bx, row(0), bw, 13, 'RESUME') || back) {
       g.state = g.playState;
       return 'close';
     }
     if (button(ctx, ui, 'music', bx, row(1), bw, 13, 'MUSIC')) this.musicMenu = new MusicMenu(app);
-    if (button(ctx, ui, 'opts', bx, row(2), bw, 13, 'OPTIONS')) {
+    const grants = [...new Set(Object.values(g.gear || {}).filter(it => itemIdentified(it) && canEquipItem(it, g.player.id)).map(it => it.grant).filter(Boolean))];
+    const gearX = x + pw - 71, optsX = grants.length ? Math.min(bx, gearX - bw - 5) : bx;
+    if (button(ctx, ui, 'opts', optsX, row(2), bw, 13, 'OPTIONS')) {
       this.options = new OptionsScreen();
       this.options.enter(app, { back: null });
     }
-    const grants = [...new Set(Object.values(g.gear || {}).filter(it => itemIdentified(it) && canEquipItem(it, g.player.id)).map(it => it.grant).filter(Boolean))];
-    if (grants.length && button(ctx, ui, 'rank_gear', x + pw - 71, row(2), 62, 13, 'GEAR RANKS', { color: '#cdb3ee' })) {
+    if (grants.length && button(ctx, ui, 'rank_gear', gearX, row(2), 62, 13, 'GEAR RANKS', { color: '#cdb3ee' })) {
       const lines = grants.map(grant => `+1 rank · ${rankGrantName(grant)}`);
       lines.push('Gear ranks respect rank caps. A specific grant works without a learned slot. Evolutions use learned ranks and relics.');
       this.rankGear = new MenuDialog('Worn rank grants', lines);
@@ -1737,6 +1759,7 @@ export class PauseOverlay {
       ui.lock(0.5);
     }
     ui.end();
+    if (ui.focusId !== 'quit' || this.options || this.musicMenu || this.powerDetails || this.rankGear) this.confirm = false;
     return null;
   }
 }
@@ -1799,6 +1822,7 @@ export function goldSteps(r, span) {
   if (up) stamps.push({ key: 'mult', to: r.collected });
   if (wage) stamps.push({ key: 'wage', to: r.collected + wage });
   if (bonus) stamps.push({ key: 'bonus', to: r.collected + wage + bonus });
+  if (r.armoryGrant) stamps.push({ key: 'armory', to: r.total });
   const countTo = up ? r.gold : r.collected;
   const count = countTo > 0 ? Math.max(TALLY.countMin, span - stamps.length * TALLY.beat) : 0;
   stamps.forEach((st, i) => (st.at = count + (i + 1) * TALLY.beat));
@@ -1812,7 +1836,7 @@ export function goldParts(r, gold, time, plan, w) {
   // paid is still the kept rate's (runReward), which the receipt's check matches as it is.
   const m = +Number(r.multiplier).toFixed(3), own = plan.stamps.some((st) => st.key === 'mult');
   const forms = [0, 1, 2].map((form) => {
-    const part = { mult: ` × ${m}`, wage: ` + ${r.wage} ${form === 0 ? `wage for ${fmtTime(time)}` : 'wage'}`, bonus: ` + ${r.bonus} ${form < 2 ? 'victory bonus' : 'bonus'}` };
+    const part = { mult: ` × ${m}`, wage: ` + ${r.wage} ${form === 0 ? `wage for ${fmtTime(time)}` : 'wage'}`, bonus: ` + ${r.bonus} ${form < 2 ? 'victory bonus' : 'bonus'}`, armory: ` + ${r.armoryGrant} ${form < 2 ? 'Armory grant' : 'grant'}` };
     return [`${form < 2 ? 'Collected' : 'Gold'} ${gold}${own ? '' : ` × ${m}`}`, ...plan.stamps.map((st) => part[st.key])];
   });
   return forms.find((p) => textWidth(p.join('')) <= w) || forms[2];
@@ -2346,14 +2370,15 @@ class ResultsOverlay {
     const by = Math.min(H - 20, y + ph + 6);
     const beforeSpoils = this.landed && !this.reveal && !!this.gs.runId && app.store.pendingReveal?.id === this.gs.runId;
     // Return to this hero or spend the spoils. Before the tally lands, a press only reveals it.
-    if (button(ctx, ui, 'camp', Math.round(W / 2 - 106), by, 100, 14, 'RETURN TO CAMP', { color: this.landed ? '#fee761' : '#8b9bb4', disabled: beforeSpoils })) {
+    if (button(ctx, ui, 'camp', Math.round(W / 2 - 106), by, 100, 14, this.landed ? 'RETURN TO CAMP' : 'SHOW RESULTS', { color: this.landed ? '#fee761' : '#8b9bb4', disabled: beforeSpoils })) {
       if (this.landed) {
         app.choice.hero = res.hero;
         app.go('hero', { again: true });
       } else this.skip();
     }
     if (button(ctx, ui, 'upgrades', Math.round(W / 2 + 6), by, 100, 14, 'UPGRADES', { disabled: !this.landed || !this.reward || unsaved || beforeSpoils })) {
-      app.go('armory', armoryRank?.cost <= prof.gold ? { focus: armoryRank.id } : undefined);
+      app.choice.hero = res.hero;
+      app.go('armory', { afterRun: true, focus: armoryRank?.cost <= prof.gold ? armoryRank.id : undefined });
     }
     ui.end();
     return null;
