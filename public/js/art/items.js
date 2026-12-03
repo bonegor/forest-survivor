@@ -4,6 +4,7 @@ import {PHOENIX_HEART_ICON} from './icons/phoenix-heart.js';
 import {EXILE_ICON} from './icons/exile.js';
 import {BOON_ICONS} from './icons/boons.js';
 import {FUSION_ICONS} from './icons/fusions.js';
+import {LOOT_ICONS} from './icons/loot.js';
 import { SIGNATURE_ICONS } from './icons/hero-signatures.js';
 
 export const PICKUP_ART = {
@@ -463,6 +464,8 @@ export const ICON_ART = {
   ...BOON_ICONS,
   // The fusions' (data/fusions.js, 21 November 2026).
   ...FUSION_ICONS,
+  // The loot layer's: Nanni's face, a wrapped bundle, the belt pouch and the pack (28 November 2026).
+  ...LOOT_ICONS,
   // ---------------------------------------------------------------- weapons
   i_sword: {
     frames: [[

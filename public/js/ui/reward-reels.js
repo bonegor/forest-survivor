@@ -3,7 +3,7 @@ import { sfx } from '../engine/audio.js';
 import { SPR } from '../engine/sprites.js';
 import { clamp, ease } from '../engine/util.js';
 import { HEROES } from '../data/heroes.js';
-import { RARITIES, SLOTS, SLOT_NAMES, itemName, itemLines, itemPrice, powerWorn, itemIdentified, canEquipItem, itemIcon } from '../shared/items.js';
+import { RARITIES, SLOTS, SLOT_NAMES, CRYPT_ARMS, itemName, itemLines, itemBaseLines, itemPrice, powerWorn, itemIdentified, canEquipItem, itemIcon } from '../shared/items.js';
 import { gearRevision, identificationCost, MAX_STASH } from '../shared/profile.js';
 import { MAX_CLAIMS, unpackSpoils } from '../shared/spoils.js';
 import { MenuDialog } from './menu-dialog.js';
@@ -280,7 +280,7 @@ export class SpoilsReveal {
     for (const [i, { item, index }] of shown.entries()) {
       const bx = x + 8, by = y + headH + i * (rowH + gap);
       const rarity = RARITIES[item.rarity];
-      const routine = item.rarity === 0 && item.base !== undefined;
+      const routine = item.rarity === 0 && item.base !== undefined && !item.arm;
       const on = ui.focused(`find_${index}`) || ui.focused(`quick_sell_${index}`);
       panel(ctx, bx, by, cardW, rowH, { fill: on ? '#211b2a' : '#171421', trim: [on ? '#c28569' : '#3a3448', '#262233'], rivets: false });
       const icon = (SPR[itemIcon(item)] ?? SPR.i_greed).frames[0].c;
@@ -292,7 +292,7 @@ export class SpoilsReveal {
       name.forEach((line, j) => drawText(ctx, line, textX, by + 6 + j * 9, { color: rarity.color }));
       const metaY = by + 8 + name.length * 9;
       drawText(ctx, `${SLOT_NAMES[item.slot].toUpperCase()} · ${rarity.name}`, textX, metaY, { color: '#8b9bb4' });
-      const detail = !itemIdentified(item) ? 'Magic hidden · review to identify' : itemLines(item)[0] || 'No magical bonuses';
+      const detail = item.arm ? CRYPT_ARMS[item.arm].short : !itemIdentified(item) ? 'Magic hidden · review to identify' : itemLines(item)[0] || 'No magical bonuses';
       drawText(ctx, wrapText(detail, textW)[0], textX, metaY + 11, { color: !itemIdentified(item) ? '#63b8ff' : '#c0cbdc' });
       const actionX = narrow ? bx + 7 : bx + cardW - actionW - 7;
       const actionY = narrow ? by + rowH - 21 : by + (routine ? 7 : 19);
@@ -358,7 +358,8 @@ export class SpoilsReveal {
     this.claimCard(ctx, left, top, cardW, cardH, this.revealedMagic ? 'MAGIC REVEALED' : 'NEW ' + rarity.name.toUpperCase(), item, 'new');
     this.claimCard(ctx, right, top, cardW, cardH, `WORN ${SLOT_NAMES[item.slot].toUpperCase()}`, worn, 'worn');
     const foot = top + cardH + 14;
-    const message = this.claimError || (!compatible ? 'This weapon belongs to another fighting style' : duplicate ? 'That legendary power is already equipped' : full ? 'Manage inventory to make room for gear' : worn ? 'Replaced equipment goes to your inventory' : !itemIdentified(item) ? 'Equip now for base bonuses; identify to reveal magic' : '');
+    const equipHint = item.arm ? 'Equip for the technique now · identify to reveal magic' : 'Equip now for base bonuses · identify to reveal magic';
+    const message = this.claimError || (!compatible ? 'This weapon belongs to another fighting style' : duplicate ? 'That legendary power is already equipped' : full ? 'Manage inventory to make room for gear' : worn ? 'Replaced equipment goes to your inventory' : !itemIdentified(item) ? equipHint : '');
     if (message) {
       const line = wrapText(message, W - 12)[0];
       drawText(ctx, line, center, foot - 10, { align: 'center', color: this.claimError || duplicate ? '#f6757a' : '#c0cbdc' });
@@ -439,7 +440,7 @@ export class SpoilsReveal {
     lines.forEach((line, i) => drawText(ctx, line, x + w / 2, y + 16 + i * 9, { align: 'center', color }));
     if (!item) return;
     const dy = 19 + lines.length * 9, rows = Math.max(1, Math.floor((h - 6 - dy) / 8));
-    const effects = itemLines(item), ordinary = Object.keys(item.base || {}).length + Number(!!item.weaponType);
+    const effects = itemLines(item), ordinary = itemBaseLines(item).length;
     const wrapEffects = width => effects.flatMap((line, i) => wrapText(line, width).map(text => ({ text, color: revealed && i >= ordinary ? accent : '#c0cbdc' })));
     let details = wrapEffects(w - 10);
     const overflow = details.length > rows;

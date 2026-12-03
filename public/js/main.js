@@ -14,6 +14,8 @@ import { MenuScene } from './ui/background.js';
 import { TitleScreen, HeroScreen, ModeScreen, ArmoryScreen, CodexScreen, RecordsScreen, OptionsScreen } from './ui/screens.js';
 import { GameScreen } from './ui/gamescreen.js';
 import { SpoilsScreen } from './ui/reward-reels.js';
+import { VillageScreen } from './ui/village.js';
+import { guardedScreen } from './ui/flow.js';
 import { MAPS } from './data/maps.js';
 import { demoChoice } from './shared/demo.js';
 
@@ -27,6 +29,7 @@ const SCREENS = {
   options: OptionsScreen,
   game: GameScreen,
   spoils: SpoilsScreen,
+  village: VillageScreen,
 };
 
 const app = {
@@ -40,7 +43,8 @@ const app = {
   audioUnlocked: false,
 
   go(name, params = {}) {
-    if (name === 'game' && (this.store.pendingRun || this.store.pendingReveal)) name = 'spoils';
+    // A run still to settle or reveal goes to the spoils screen first (ui/flow.js).
+    name = guardedScreen(name, this.store);
     stopCombatMusicPreview();
     if (this.screen && this.screen.leave) this.screen.leave();
     const S = SCREENS[name];

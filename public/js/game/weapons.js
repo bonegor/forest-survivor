@@ -476,6 +476,7 @@ export const KINDS = {
         spawnProjectile(g, {
           kind: 'arrow', sprite: 'arrow', x, y, z: p.id === 'archer' ? 19 : 7, ang: a, speed: 270 * w.s.speed, life: 1.2, r: 3.75, scale: 1.25,
           forwardFrom: [p.x, p.y],
+          farshot: g.activeCryptArm?.() === 'rimewake',
           dmg: w.s.dmg, pierce: w.s.pierce, kb: w.s.kb, w, trail: w.evolved ? PC.c : PC.G,
         });
       };

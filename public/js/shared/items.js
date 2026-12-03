@@ -1,7 +1,8 @@
 // Gear: what the bosses of the crypts drop. Eight slots, one item each; new loot
 // is ordinary, enchanted blue or legendary gold. Legacy rarities still load.
-// Each hero keeps what they wear from run to run, so these rules are
-// shared by the browser and the Node server, which checks every item it saves.
+// Each hero keeps what they wear from run to run, and gear is also bought, sold and gambled in
+// the village and at Nanni's stall (shared/trade.js), so these rules are shared by the browser
+// and the Node server, which checks every item it saves.
 // Every function here is pure and treats its input as untrusted.
 
 import { WEAPONS } from '../data/weapons.js';
@@ -81,6 +82,16 @@ export const weaponClass = hero => RANGED_HEROES.has(typeof hero === 'string' ? 
 export const itemIdentified = it => it?.identified !== false || (it.rarity === 0 && it.base !== undefined);
 export const canEquipItem = (it, hero) => !!it && (it.slot !== 'weapon' || !hero || !it.weaponType || it.weaponType === weaponClass(hero));
 export const itemIcon = it => it.slot === 'weapon' && it.weaponType === 'ranged' ? 'g_bow' : 'g_' + it.slot;
+
+// The deepest lord of these crypts has a recognizable weapon. Its workmanship
+// is visible even on an unidentified drop; its rarity and magic roll as usual.
+export const CRYPT_ARMS = {
+  sunward: { id: 'sunward', name: 'Sunward Falchion', weaponType: 'melee', skill: 'sword', short: 'Longsword cuts bolts',
+    text: 'Longsword and Excalibur cut one arrow or spell bolt per slash.' },
+  rimewake: { id: 'rimewake', name: 'Rimewake Bow', weaponType: 'ranged', skill: 'bow', short: 'Hunting Bow pierces at range',
+    text: 'Hunting Bow and Stormstring arrows pierce one extra foe beyond 80 px.' },
+};
+export const cryptArmFor = map => map === 'desert' ? CRYPT_ARMS.sunward : map === 'frozen' ? CRYPT_ARMS.rimewake : null;
 
 // Ordinary gear is useful immediately; enchantments and skill ranks await identification.
 const BASE_STAT = { helm: 'armor', armor: 'armor', gloves: 'armor', boots: 'armor', weapon: 'might', shield: 'armor' };
@@ -176,22 +187,33 @@ function rawRarityOdds(minute, depth = 1) {
   return w.map((v) => v / sum);
 }
 
-export function rarityOdds(minute, depth = 1) {
+// The chance a roll that is never Common (`minRarity: 2`, a gamble) comes out legendary: the
+// legendary draw is not moved by that clamp, so it is the raw legendary odds.
+export const legendaryChance = (minute, depth = 1) => rawRarityOdds(minute, depth)[LEGENDARY];
+
+export function rarityOdds(minute, depth = 1, slot = null) {
   const odds = rawRarityOdds(minute, depth);
   // Jewelry can only be enchanted or legendary. Include that in the advertised
   // odds for an unconstrained drop, rather than advertising common jewelry.
-  const jewelry = 2 / SLOTS.length * odds[0];
+  const jewelryShare = SLOTS.includes(slot) ? Number(slot === 'ring' || slot === 'amulet') : 2 / SLOTS.length;
+  const jewelry = jewelryShare * odds[0];
   odds[0] -= jewelry;
   odds[2] += jewelry;
   return odds;
 }
 
 // A new item. `rng` is a mulberry32-style generator: rng() in [0, 1) with rng.int(lo, hi).
-export function rollItem(rng, { minute = 0, depth = 1, slot = null, hero = null } = {}) {
+// `minRarity` and `maxRarity` (0, 2 or 4) clamp the drawn rarity without changing any draw, so
+// with their defaults every roll stays exactly what it was before trading existed.
+export function rollItem(rng, { minute = 0, depth = 1, slot = null, hero = null, arm = null, minRarity = 0, maxRarity = LEGENDARY } = {}) {
   const odds = rawRarityOdds(minute, depth);
   let r = rng(), rarity = 0;
   while (rarity < LEGENDARY && r >= odds[rarity]) r -= odds[rarity++];
+  const pattern = Object.hasOwn(CRYPT_ARMS, arm) ? CRYPT_ARMS[arm] : null;
+  if (pattern) slot = 'weapon';
   slot = SLOTS.includes(slot) ? slot : SLOTS[rng.int(0, SLOTS.length - 1)];
+  if (rarity < minRarity) rarity = minRarity;   // a gamble is never plain (the jewelry rule, generalised)
+  if (rarity > maxRarity) rarity = maxRarity;   // a shelf sells no legendaries
   if ((slot === 'ring' || slot === 'amulet') && rarity === 0) rarity = 2;
   const pool = POOLS[slot].slice();
   const stats = {};
@@ -204,7 +226,8 @@ export function rollItem(rng, { minute = 0, depth = 1, slot = null, hero = null 
   const base = {}, baseRange = baseStatRange(slot, rarity);
   if (baseRange) base[BASE_STAT[slot]] = rng.int(...baseRange);
   const item = { slot, rarity, stats, base, identified: rarity === 0,
-    ...(slot === 'weapon' && { weaponType: hero ? weaponClass(hero) : rng() < 0.5 ? 'melee' : 'ranged' }),
+    ...(slot === 'weapon' && { weaponType: pattern?.weaponType ?? (hero ? weaponClass(hero) : rng() < 0.5 ? 'melee' : 'ranged') }),
+    ...(pattern && { arm: pattern.id }),
     power: rarity === LEGENDARY ? names[rng.int(0, names.length - 1)] : null, seed: rng.int(0, 999999) };
   if (rarity === LEGENDARY) {
     const weapon = rng() < 0.5;
@@ -218,11 +241,13 @@ export function rollItem(rng, { minute = 0, depth = 1, slot = null, hero = null 
 }
 
 export function itemBaseName(it) {
+  if (it.arm) return CRYPT_ARMS[it.arm].name;
   if (it.slot === 'weapon' && it.weaponType === 'ranged') return ['Bow', 'Longbow', 'War Bow', 'Great Bow'][Math.min(it.rarity, 3)];
   return BASES[it.slot][Math.min(it.rarity, BASES[it.slot].length - 1)];
 }
 
 export function itemName(it) {
+  if (it.arm) return itemBaseName(it);
   if (!itemIdentified(it)) return `Unidentified ${itemBaseName(it)}`;
   if (it.rarity === LEGENDARY) return LEGENDS[it.slot][it.seed % LEGENDS[it.slot].length];
   const base = itemBaseName(it);
@@ -238,9 +263,15 @@ export function statText(id, v) {
   return `${s.minus ? '-' : '+'}${n}${s.unit ? '' : '%'} ${s.name}`;
 }
 
-export function itemLines(it) {
+export function itemBaseLines(it) {
   const out = Object.entries(it.base || {}).map(([id, v]) => statText(id, v));
   if (it.weaponType) out.push(`${it.weaponType === 'ranged' ? 'Ranged' : 'Melee'} classes`);
+  if (it.arm) out.unshift(CRYPT_ARMS[it.arm].text);
+  return out;
+}
+
+export function itemLines(it) {
+  const out = itemBaseLines(it);
   if (!itemIdentified(it)) {
     out.push('Unidentified · enchantments dormant');
     return out;
@@ -289,6 +320,8 @@ export function sanitizeItem(raw, slot = null) {
   if (!SLOTS.includes(s) || (slot && s !== slot) || !(r >= 0 && r <= LEGENDARY) || !(seed >= 0 && seed <= 999999)) return null;
   if (!raw.stats || typeof raw.stats !== 'object' || Array.isArray(raw.stats)) return null;
   const modern = raw.base !== undefined;
+  if (raw.arm !== undefined && (!modern || s !== 'weapon' || typeof raw.arm !== 'string' ||
+      !Object.hasOwn(CRYPT_ARMS, raw.arm) || raw.weaponType !== CRYPT_ARMS[raw.arm].weaponType)) return null;
   if (raw.identified !== undefined && typeof raw.identified !== 'boolean') return null;
   const base = {};
   if (modern) {
@@ -316,6 +349,7 @@ export function sanitizeItem(raw, slot = null) {
   if (raw.grant != null && !grant) return null;
   if (modern && ((r === LEGENDARY && !grant) || (r !== LEGENDARY && grant))) return null;
   return { slot: s, rarity: r, stats, power, seed, ...(grant && { grant }),
+    ...(raw.arm && { arm: raw.arm }),
     ...(modern && { base, identified: itemIdentified(raw), ...(s === 'weapon' && { weaponType: raw.weaponType }) }),
     ...(!modern && raw.identified === false && { identified: false }) };
 }
@@ -337,6 +371,8 @@ export function sanitizeGear(raw) {
 // to fit): [rarity, seed, power, stat, value, stat, value, ...], the power and each stat by their
 // place in POWERS and in the slot's pool, and power -1 for none.
 const POWER_IDS = Object.keys(POWERS);
+// Append-only trailer on modern weapons. Zero high bits are older ordinary weapons.
+const ARM_IDS = [null, 'sunward', 'rimewake'];
 // Saved codes are append-only. Do not derive them from the roster: adding a hero
 // can insert weapon definitions before older ones and would change their codes.
 const COMPACT_GRANTS = [
@@ -383,6 +419,7 @@ function packModernItem(it) {
       put(it.stats[id] - lo, rangeBits(hi - lo));
     }
   }
+  if (it.arm) put(ARM_IDS.indexOf(it.arm), 2);
   return '@' + bits.toString(36);
 }
 
@@ -408,6 +445,10 @@ function unpackModernItem(packed, slot) {
       item.stats[id] = lo + take(rangeBits(hi - lo));
     }
   }
+  if (slot === 'weapon' && bits !== 0n) {
+    item.arm = ARM_IDS[take(2)];
+    if (!item.arm) return null;
+  }
   return bits === 0n ? item : null;
 }
 
@@ -421,7 +462,8 @@ export function packItem(it) {
   if (it.base !== undefined || it.identified === false || it.grant) {
     out.push({ ...(it.base !== undefined && { base: it.base, identified: itemIdentified(it) }),
       ...(it.base === undefined && it.identified === false && { identified: false }),
-      ...(it.weaponType && { weaponType: it.weaponType }), ...(it.grant && { grant: it.grant }) });
+      ...(it.weaponType && { weaponType: it.weaponType }), ...(it.grant && { grant: it.grant }),
+      ...(it.arm && { arm: it.arm }) });
   }
   return out;
 }
@@ -482,13 +524,13 @@ function unpackItem(a, slot) {
     ...(metadata?.base !== undefined && { base: metadata.base }),
     ...(metadata?.identified !== undefined && { identified: metadata.identified }),
     ...(metadata?.weaponType !== undefined && { weaponType: metadata.weaponType }),
-    ...(metadata?.grant !== undefined && { grant: metadata.grant }) };
+    ...(metadata?.grant !== undefined && { grant: metadata.grant }), ...(metadata?.arm !== undefined && { arm: metadata.arm }) };
 }
 
 export function sameItem(a, b) {
   if (!a || !b || a.slot !== b.slot || a.rarity !== b.rarity || a.seed !== b.seed || a.power !== b.power ||
       (a.grant ?? null) !== (b.grant ?? null) || itemIdentified(a) !== itemIdentified(b) ||
-      (a.weaponType ?? null) !== (b.weaponType ?? null) || (a.base === undefined) !== (b.base === undefined)) return false;
+      (a.weaponType ?? null) !== (b.weaponType ?? null) || a.arm !== b.arm || (a.base === undefined) !== (b.base === undefined)) return false;
   const ba = Object.keys(a.base || {}), bb = Object.keys(b.base || {});
   if (ba.length !== bb.length || ba.some(k => a.base[k] !== b.base[k])) return false;
   const ka = Object.keys(a.stats), kb = Object.keys(b.stats);

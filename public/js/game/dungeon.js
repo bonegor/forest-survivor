@@ -18,13 +18,14 @@ import { bakedBuffers } from '../art/baked.js';
 import CRYPT_ART from '../../assets/art/crypts.js';
 import { FLOORS, PROP_SITES } from '../data/waves.js';
 import { MAX_LORDS } from '../shared/items.js';
-import { CRYPT_LORD_TYPES, EA_NASIR_CHANCE } from '../data/enemies.js';
+import { CRYPT_LORD_TYPES, EA_NASIR_CHANCE, openingTomb } from '../data/enemies.js';
 import { PC, P } from './particles.js';
 import { glow } from './fxsprites.js';
 import { sfx } from '../engine/audio.js';
 
 // A tile's size (px), here T for short.
 export const TILE = 16;
+export const REFUGE_HOLD = 0.5;
 const T = TILE;
 // How far a monster sees the hero, given a clear line between them: as far as he sees (reveal).
 export const SIGHT = 10 * T;
@@ -1052,7 +1053,8 @@ export class Dungeon {
       pack++;
       const lordly = this.lordRooms.includes(r);
       const full = Math.min(9, Math.max(3, Math.round((r.w * r.h) / 24)) + Math.floor(phase / 8));
-      const n = lordly ? Math.round(full * GUARD) : full;
+      const packSize = lordly ? Math.round(full * GUARD) : full;
+      const n = openingTomb(g) && !this.eanasir ? Math.min(packSize, lordly ? 1 : 2) : packSize;
       for (let k = 0; k < n; k++) {
         const x = rng.int(r.x + 1, r.x + r.w - 2), y = rng.int(r.y + 1, r.y + r.h - 2);
         if (this.tile(x, y) !== FLOOR) continue;
@@ -1180,6 +1182,12 @@ export class Dungeon {
       if (!onStairs(e)) e.armed = true;
       else if (e.armed && p.moving && Math.sin(p.aim) < -0.5) g.leaveCrypt();
     }
+    if (this.refuge && g.state === 'play') {
+      const s = this.refuge;
+      const climbing = onStairs(s) && p.moving && Math.sin(p.aim) < -0.5;
+      s.push = climbing ? s.push + dt : 0;
+      if (s.push >= REFUGE_HOLD) g.leaveCrypt();
+    }
     if (this.exit && this.exit.hole && g.state === 'play' && onStairs(this.exit)) g.leaveCrypt();
     if (this.way) this.updateWay(dt);
     // Torch embers.
@@ -1270,6 +1278,18 @@ export class Dungeon {
     return this.g.enemies.filter((e) => e.lord && !e.dead);
   }
 
+  // The first fallen lord uncovers a way back in its chamber. Give the hero
+  // room to collect the drop or fight on without stepping through it.
+  revealRefuge(x, y) {
+    if (!this.crypt || this.refuge) return;
+    const floor = this.floorNear(x, y);
+    const spot = this.holeSpot(floor.x, floor.y, 3);
+    if (!spot) return;
+    this.refuge = { x: spot.tx * T + T / 2, y: (spot.ty + 1) * T + 2, push: 0 };
+    this.g.particles.burst(this.refuge.x, this.refuge.y + 4, 3, 14, [PC.c, PC.w], 28, 1, 1, P.GLOW | P.FADE, { vz: 24 });
+    sfx('shard');
+  }
+
   // Each of a crypt's lords sleeps until the hero comes near enough to see it, it is struck, or
   // its guard wakes; and as it wakes, so does its guard.
   wakeLords() {
@@ -1302,9 +1322,9 @@ export class Dungeon {
   // Where the wall gives way: a stretch of wall face (solid wall above it and to both sides, open
   // floor below it and to both sides of that, no torch on it) at least HOLE_AWAY tiles' walk from
   // the hero; the nearest such, by walk, then as the crow flies.
-  holeSpot() {
-    const p = this.g.player, { W, H } = this;
-    const px = Math.floor(p.x / T), py = Math.floor(p.y / T);
+  holeSpot(x = this.g.player.x, y = this.g.player.y, away = HOLE_AWAY) {
+    const { W, H } = this;
+    const px = Math.floor(x / T), py = Math.floor(y / T);
     const dist = this.bfs(px, py, new Int16Array(W * H));
     let best = null;
     for (let ty = 1; ty < H - 1; ty++) {
@@ -1313,7 +1333,7 @@ export class Dungeon {
         if (this.tile(tx, ty + 1) !== FLOOR || this.tile(tx - 1, ty + 1) !== FLOOR || this.tile(tx + 1, ty + 1) !== FLOOR) continue;
         if (this.torches.some((t) => t.x === tx * T + T / 2 && t.y === (ty + 1) * T - 4)) continue;
         const d = dist[(ty + 1) * W + tx];
-        if (d < HOLE_AWAY) continue;
+        if (d < away) continue;
         const e = Math.hypot(tx - px, ty + 1 - py);
         if (!best || d < best.d || (d === best.d && e < best.e)) best = { tx, ty, d, e };
       }
@@ -1702,7 +1722,7 @@ export class Dungeon {
     }
     const S = cam.S, img = SPR.stairs.frames[0].c;
     const w = img.width * S, h = img.height * S;
-    for (const s of [this.stairs, this.entrance]) {
+    for (const s of [this.stairs, this.entrance, this.refuge]) {
       if (s) ctx.drawImage(img, Math.round((s.x - cam.x) * S - w / 2), Math.round((s.y - cam.y) * S - 2 * S), w, h);
     }
   }
@@ -1761,6 +1781,7 @@ export class Dungeon {
     if (this.stairs) g.light(this.stairs.x, this.stairs.y + 8, 90 + 10 * Math.sin(t * 3), 'green', 1);
     // Moonlight down the crypt's stairs, brighter once the way out is lit, and through the hole.
     if (this.entrance) g.light(this.entrance.x, this.entrance.y + 6, (this.way ? 100 : 70) + 6 * Math.sin(t * 2), 'cyan', this.way ? 1 : 0.9);
+    if (this.refuge && vis(this.refuge.x, this.refuge.y, 90)) g.light(this.refuge.x, this.refuge.y + 4, 78 + 7 * Math.sin(t * 2), 'cyan', 1);
     if (this.exit && this.exit.hole) g.light(this.exit.x, this.exit.y - 6, 100 + 6 * Math.sin(t * 2), 'cyan', 1);
     // The lit way: a pool of moonlight on every step of it, swelling as a pulse runs through.
     if (this.way) {
@@ -1926,6 +1947,7 @@ export class Dungeon {
     if (this.stairs) fn(this.stairs.x, this.stairs.y, '#63c74d', big ? 5 : 3, a);
     if (this.way) for (const pt of this.way.path) fn(pt.x, pt.y, '#8fd3ff', big ? Math.max(2, scale - 1) : 1, (big ? 0.35 : 0.25) + 0.6 * (this.wayGlow(pt) - 0.3));
     if (this.entrance) fn(this.entrance.x, this.entrance.y, '#2ce8f5', big ? 5 : 3, a);
+    if (this.refuge) fn(this.refuge.x, this.refuge.y, '#2ce8f5', big ? 5 : 3, a);
     if (this.exit && this.exit.hole) fn(this.exit.x, this.exit.y - T, '#2ce8f5', big ? 5 : 3, a);
     for (const gd of this.crypt ? this.lordsLeft() : [this.guardian]) {
       if (gd && !gd.dead && (this.seen[Math.floor(gd.y / T) * this.W + Math.floor(gd.x / T)] || (this.throughWalls && !gd.sleeping))) fn(gd.x, gd.y, '#e43b44', big ? 5 : 3, a);

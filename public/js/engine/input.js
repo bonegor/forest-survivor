@@ -23,6 +23,13 @@ const BIND = {
   // Not Ctrl: with WASD, Ctrl+W closes the browser tab and no page can stop it.
   strike: { keys: ['KeyX', 'ShiftLeft', 'ShiftRight'], pad: [5, 4] },
   map: { keys: ['Tab', 'KeyM'], pad: [8] },
+  // A potion from the belt (a pad's right-stick press), and the inventory (game/loot, ui/bag.js).
+  potion: { keys: ['KeyC', 'KeyH'], pad: [11] },
+  bag: { keys: ['KeyI'], pad: [] },
+  // The tab to the left or right in Nanni's shop (ui/shop.js): the shoulder buttons alone, since
+  // tabPrev and tabNext are also Q and E, the ultimate's keys, which a shop takes nothing from.
+  tabL: { keys: [], pad: [4] },
+  tabR: { keys: [], pad: [5] },
   reroll: { keys: ['KeyR'], pad: [3] },
   // The level-up's BANISH (a card out of the run): B banishes the card in focus at once; a pad's
   // left-stick press only arms it, as the BANISH button does (a stick flicked through the cards is
@@ -180,7 +187,7 @@ export const input = {
 
 // The standard mapping's buttons as the pad in hand names them: the same places, a PlayStation
 // pad's symbols for an Xbox pad's letters.
-const PS_KEYS = { A: '×', B: '○', X: '□', Y: '△', LB: 'L1', RB: 'R1', LS: 'L3' };
+const PS_KEYS = { A: '×', B: '○', X: '□', Y: '△', LB: 'L1', RB: 'R1', LS: 'L3', RS: 'R3' };
 export const padKey = (k) => (input.pad.ps ? PS_KEYS[k] || k : k);
 
 function toUI(clientX, clientY) {

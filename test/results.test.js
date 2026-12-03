@@ -1,7 +1,7 @@
 // The results screen reports a run as it was played. Its difficulty goes with the report, so a
 // Veteran run is paid and recorded as Veteran (a report without one was taken for Elite, ×1.5);
-// the results screen leads back to camp only; and a run the store didn't take says so, rather
-// than counting up "+0 GOLD".
+// the results screen leads only back to the village; and a run the store didn't take says so,
+// rather than counting up "+0 GOLD".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
@@ -38,9 +38,10 @@ function makeApp(choice, pay) {
   };
   return {
     ui: new UI(), settings: { numbers: false }, devHold: false, store, sent, choice: { ...choice }, screen: null,
-    go(name) {
+    go(name, params) {
       this.screen?.leave();
       this.went = name;
+      this.params = params;
     },
     startRun() {
       this.screen?.leave();
@@ -195,20 +196,24 @@ test('on a low screen the results leave out Damage dealt before the unlocked', a
   assert.equal(o.ticked, o.rows.length);
 });
 
-test("the results screen leads only back to camp: the hero screen, the run's hero ready, once the count has landed", async () => {
+// Home is the village since the loot layer's round 2 (28 November 2026): the hero comes back in
+// through its gate, the same run's hero, with the hero menu's and the trial screen's focus on PLAY
+// and BEGIN passed on (again).
+test("the results screen leads only back to the village: in through its gate, the run's hero ready, once the count has landed", async () => {
   const app = makeApp({ hero: 'knight', mode: 's15', diff: 'medium' });
   const gs = await playToResults(app);
   app.choice.hero = 'archer'; // whatever was chosen since, the run's hero comes back
   for (let f = 0; f < 150; f++) frame(gs);
   assert.ok(!gs.app.ui.items.some((i) => i.id === 'again'), 'no TRY AGAIN');
-  assert.ok(gs.app.ui.items.some((i) => i.id === 'camp'), 'RETURN TO CAMP is there');
+  assert.ok(gs.app.ui.items.some((i) => i.id === 'camp'), 'RETURN TO VILLAGE is there');
   assert.ok(!gs.overlay.landed, 'the gold still counting');
   click(gs, 'camp');
   assert.equal(app.went, undefined, 'a press before the count has landed only shows it all');
   assert.ok(gs.overlay.landed && gs.overlay.shown === gs.overlay.reward.total, 'all shown');
   for (let f = 0; f < 20; f++) frame(gs);
   click(gs, 'camp');
-  assert.equal(app.went, 'hero', 'back to camp: the hero screen');
+  assert.equal(app.went, 'village', 'back home: the village');
+  assert.deepEqual(app.params, { again: true, atGate: true }, 'in through the gate, the same hero again');
   assert.equal(app.choice.hero, 'knight', "with the run's hero focused");
   assert.equal(app.sent.length, 1, 'the run reported once');
 });

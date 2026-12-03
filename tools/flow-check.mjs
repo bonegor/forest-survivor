@@ -55,6 +55,59 @@ async function enterBattle(page, touch = false) {
   await page.waitForFunction(() => window.__fs.app.screen.game?.time > 0.3);
 }
 
+async function buyAtFirstStall(page) {
+  // Stage a funded arrival. Opening the stall, choosing a piece, paying, and
+  // settling it use the same pickup, buttons and server as a played run.
+  await page.evaluate(() => {
+    const g = window.__fs.app.screen.game;
+    g.time = g.stallAt;
+    g.gold = g.stats.gold = 500;
+    g.stallTick();
+    g.player.x = g.stall.pk.x;
+    g.player.y = g.stall.pk.y;
+  });
+  await page.waitForFunction(() => window.__fs.app.screen.overlay?.visit && window.__fs.app.screen.overlay.t >= 0.65);
+  const offer = await page.evaluate(() => {
+    const stock = window.__fs.app.screen.overlay.visit.gear;
+    const index = stock.findIndex(w => w.item.rarity === 0);
+    const { item, price } = stock[index];
+    return { index, slot: item.slot, price, count: stock.length };
+  });
+  assert.equal(offer.count, 3);
+  await pressButton(page, 'shop_row' + offer.index);
+  await pressButton(page, 'shop_primary');
+  if (await page.evaluate(() => !!window.__fs.app.screen.overlay.sheet)) await pressButton(page, 'detail_wear');
+  await page.waitForFunction(slot => !!window.__fs.app.screen.game.gear[slot], offer.slot);
+  assert.equal(await page.evaluate(() => window.__fs.app.screen.game.gold), 500 - offer.price);
+  await pressButton(page, 'shop_leave');
+  await page.waitForFunction(() => window.__fs.app.screen.overlay.armed === 'shop_leave');
+  await pressButton(page, 'shop_leave');
+  await page.waitForFunction(() => window.__fs.app.screen.game.state === 'play');
+  return offer.slot;
+}
+
+async function sellInVillage(page, slot) {
+  await page.waitForFunction(() => window.__fs.app.screen.overlay?.landed);
+  await pressButton(page, 'camp');
+  await page.waitForFunction(() => window.__fs.app.screenName === 'village');
+  await page.evaluate(() => {
+    const s = window.__fs.app.screen, nanni = s.village.zones.find(z => z.id === 'nanni');
+    s.walk(nanni.x, nanni.y, nanni.id);
+  });
+  await page.waitForFunction(() => window.__fs.app.screen.panel?.who === 'nanni' && window.__fs.app.screen.panel.t >= 0.65);
+  await pressButton(page, 'vp_tab1');
+  await page.waitForFunction(() => window.__fs.app.screen.panel.tabName === 'sell');
+  await pressButton(page, 'vp_w' + slot);
+  await page.waitForFunction(slot => window.__fs.app.screen.panel.sel === 'w' + slot, slot);
+  await pressButton(page, 'vp_w' + slot);
+  const gold = await page.evaluate(() => window.__fs.app.store.profile.gold);
+  await pressButton(page, 'detail_sell');
+  await page.waitForFunction(() => window.__fs.app.screen.panel.sheet?.armed === 'sell');
+  await pressButton(page, 'detail_sell');
+  await page.waitForFunction(slot => !window.__fs.app.store.profile.gear.knight?.[slot], slot);
+  assert.ok(await page.evaluate(() => window.__fs.app.store.profile.gold) > gold);
+}
+
 try {
   await new Promise((ok, fail) => server.once('error', fail).listen(0, '127.0.0.1', ok));
   const { context, page } = await openPage({ viewport: { width: 1280, height: 720 } });
@@ -62,6 +115,7 @@ try {
   await page.keyboard.down('ArrowRight');
   await page.waitForFunction(() => window.__fs.app.screen.game.player.vx > 0);
   await page.keyboard.up('ArrowRight');
+  const boughtSlot = await buyAtFirstStall(page);
   await page.keyboard.press('Escape');
   await pressButton(page, 'quit');
   await page.waitForFunction(() => window.__fs.app.screen.overlay?.confirm);
@@ -70,9 +124,14 @@ try {
   assert.equal(await page.evaluate(() => window.__fs.app.store.profile.runs), 1);
   assert.equal(await page.evaluate(() => window.__fs.app.audioUnlocked), true);
   await page.screenshot({ path: join(out, 'quit-results.png') });
+  assert.ok(await page.evaluate(slot => !!window.__fs.app.store.profile.gear.knight[slot], boughtSlot));
+  await sellInVillage(page, boughtSlot);
+  const bankAfterSale = await page.evaluate(() => window.__fs.app.store.profile.gold);
   await page.reload();
   await page.waitForFunction(() => window.__fs?.app.screenName === 'title');
   assert.equal(await page.evaluate(() => window.__fs.app.store.profile.runs), 1);
+  assert.equal(await page.evaluate(() => window.__fs.app.store.profile.gold), bankAfterSale);
+  assert.ok(!await page.evaluate(slot => window.__fs.app.store.profile.gear.knight?.[slot], boughtSlot));
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.__fs.app.ui.items.some(it => it.id === 'play'));
   assert.ok(!await page.evaluate(() => window.__fs.app.ui.items.some(it => it.id === 'continue')));
@@ -91,7 +150,7 @@ try {
     await context.close();
   }
   assert.deepEqual(errors, [], 'Browser errors during play');
-  console.log('Passed desktop entry, movement, quit, banking, reload, and both touch layouts. Captures in ' + out);
+  console.log('Passed desktop entry, movement, field purchase, quit, banking, village sale, reload, and both touch layouts. Captures in ' + out);
 } finally {
   await browser.close();
   server.closeAllConnections();

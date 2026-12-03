@@ -8,6 +8,7 @@ import { defaultProfile } from '../public/js/shared/profile.js';
 import { GameScreen } from '../public/js/ui/gamescreen.js';
 import { TitleScreen } from '../public/js/ui/screens.js';
 import { UI } from '../public/js/ui/ui.js';
+import { guardedScreen } from '../public/js/ui/flow.js';
 
 const canvas = document.createElement('canvas');
 const ctx = canvas.getContext('2d');
@@ -94,6 +95,19 @@ test('pending spoils leave the first battle available after collection', () => {
   } finally {
     app.battle?.leave();
   }
+});
+
+// The app's guard (main.js go, by ui/flow.js): a run not yet settled or revealed is dealt with on
+// the spoils screen before a new run starts or the village opens, since the village trades the
+// stash and the gold that settlement is about to change. This file's fake go cannot see main.js,
+// so the rule itself is pinned.
+test('a run still to settle or reveal sends a new run and the village to the spoils screen first', () => {
+  for (const pending of [{ pendingRun: { id: 'r' } }, { pendingReveal: { id: 'r' } }]) {
+    for (const name of ['game', 'village']) assert.equal(guardedScreen(name, pending), 'spoils', `${name} with ${Object.keys(pending)[0]}`);
+    for (const name of ['hero', 'mode', 'title', 'spoils']) assert.equal(guardedScreen(name, pending), name, `${name} passes`);
+  }
+  for (const name of ['game', 'village', 'hero', 'mode']) assert.equal(guardedScreen(name, {}), name, `${name} with nothing pending`);
+  assert.equal(guardedScreen('village', { pendingRun: null, pendingReveal: null }), 'village');
 });
 
 test('Start Run opens hero selection for returning players and legacy saves', () => {

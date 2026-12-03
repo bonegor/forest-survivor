@@ -243,6 +243,7 @@ export class Pickup {
         break;
       }
       case 'potion':
+        if (g.loot && p.hp >= p.maxHp) g.loot.tuck(); // at full health it goes to the belt (game/loot); the heal below then does nothing, as ever
         // Halved by the Lantern of Truth, nothing under the Blood Pact (data/boons.js).
         if (p.potionMul > 0) p.heal(Math.round(p.maxHp * 0.3 * p.potionMul));
         g.particles.burst(p.x, p.y - 8, 2, 14, [PC.L, PC.l, PC.w], 50, 0.6, 1, P.GLOW | P.FADE, { vz: 60 });

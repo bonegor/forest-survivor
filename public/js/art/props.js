@@ -1,6 +1,7 @@
-// Hand-drawn scenery props for the forest and the dungeon.
+// Hand-drawn scenery props for the forest, the dungeon and the village.
 import SHRINES from '../../assets/art/shrines.js';
 import { bakedDef } from './baked.js';
+import { VILLAGE_ART } from './village.js';
 
 const flame = (a, b, c) => ({ emissive: 'oyYfF', frames: [a, b, c] });
 
@@ -582,4 +583,7 @@ export const PROP_ART = {
       ['y.....', '.f...y', '.T..f.', '.T..T.', 'yT.zT.', 'fTzzTT', 'zzzzzz'],
     ],
   },
+  // ------------------------------------------------------------------ village
+  // Its people, buildings and fittings (art/village.js), drawn as the props are.
+  ...VILLAGE_ART,
 };

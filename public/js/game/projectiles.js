@@ -134,6 +134,8 @@ export class Projectile {
     // archer must not catch a forward arrow merely because its drawn head
     // overlaps the arrow's elevated body sweep (especially while aiming down).
     this.forwardFrom = o.forwardFrom || null;
+    this.farshot = !!o.farshot;
+    this.extraPierce = false;
     this.retarget = 0;
     this.shape();
   }
@@ -271,6 +273,8 @@ export class Projectile {
       } else this.trailT = 1;
     }
 
+    if (this.farshot && this.trail !== PC.c &&
+        Math.hypot(this.x - this.forwardFrom[0], this.y - this.forwardFrom[1]) >= 80) this.trail = PC.c;
     // Collision with enemies (hitbox.js): every foe whose feet it passed over on its way here
     // from (ox, oy), or whose body as drawn its own shape as drawn (z up) crossed on the way.
     if (this.dmg > 0) {
@@ -297,7 +301,7 @@ export class Projectile {
         }
         const sp = Math.hypot(this.vx, this.vy) || 1;
         const damage = this.damageAt ? this.damageAt(this, e) : this.dmg;
-        g.hitEnemy(e, this.bane && this.wicked(e) ? damage * (1 + this.bane) : damage, {
+        const dealt = g.hitEnemy(e, this.bane && this.wicked(e) ? damage * (1 + this.bane) : damage, {
           w: this.w, type: this.type, kb: this.kb, kx: this.vx / sp, ky: this.vy / sp, crit: this.crit,
           slow: this.slow, slowT: this.slowT, freeze: this.freeze, shatter: this.shatter, noFury: this.noFury, ult: this.ult,
         });
@@ -312,7 +316,19 @@ export class Projectile {
         }
         if (this.kind === 'wisp') g.particles.burst(this.x, this.y, this.z, 5, wispSparks(this.trail), 60, 0.3, 1, P.GLOW | P.FADE);
         else g.particles.burst(this.x, this.y, this.z, 3, HIT_SPARKS, 50, 0.2, 1, P.FADE);
+        if (this.extraPierce && dealt > 0 && !e.prop) {
+          g.stats.longPierces = (g.stats.longPierces || 0) + 1;
+          if (g.clock >= (g.nextPierceWord || 0)) {
+            g.numbers.text(e.x, e.y - e.h - 6, 'LONG PIERCE', 'frost');
+            g.nextPierceWord = g.clock + 1;
+          }
+        }
         if (--this.pierce < 0) {
+          if (this.farshot && !this.extraPierce &&
+              Math.hypot(e.x - this.forwardFrom[0], e.y - this.forwardFrom[1]) >= 80) {
+            this.extraPierce = true;
+            continue;
+          }
           this.dead = true;
           return false;
         }
@@ -419,26 +435,26 @@ const BLOOM_LEAST = 0.4;
 const SHOT_BURST = [PC.P, PC.i, PC.p];
 const SHOT_LOOK = {
   // The Cultist's: a big, slow orb, easy to see coming.
-  darkbolt: { sprite: 'darkbolt', glow: '#b55088', light: 'purple', scale: 1.5, upright: true },
+  darkbolt: { sprite: 'darkbolt', glow: '#b55088', light: 'purple', scale: 1.5, upright: true, cuttable: true },
   // The Bone King's: tumbling bones with burning gold at the knobs, so they can't hide in the
   // dark or the horde. A sprite of their own size, drawn only the quarter bigger (19 px long; at
   // three times the old 9 px sprite they were 33 px slabs that stacked into a checkerboard). A
   // bone hits wherever it crosses the hero's body: a bar 9 px either side of its drawn centre,
   // 4 px thick, turning with it.
   bone: { sprite: 'bone', glow: '#feae34', light: 'gold', spin: 14, reach: 9, r: 4 },
-  skullbolt: { sprite: 'skullbolt', glow: '#9ee562', light: 'green', through: true },
-  firebolt: { sprite: 'firebolt', glow: '#f77622', light: 'fire' },
-  cryptfireball: { sprite: 'fireball', glow: '#f77622', light: 'fire', scale: 1.5, r: 4, upright: true, burst: [PC.o, PC.y, PC.Y] },
+  skullbolt: { sprite: 'skullbolt', glow: '#9ee562', light: 'green', through: true, cuttable: true },
+  firebolt: { sprite: 'firebolt', glow: '#f77622', light: 'fire', cuttable: true },
+  cryptfireball: { sprite: 'fireball', glow: '#f77622', light: 'fire', scale: 1.5, r: 4, upright: true, burst: [PC.o, PC.y, PC.Y], cuttable: true },
   pqc: { sprite: 'copper_disc', glow: '#e4a672', light: 'gold', spin: 16, r: 5, burst: [PC.t, PC.o, PC.Y] },
-  arrow: { sprite: 'arrow', glow: null, light: null },
+  arrow: { sprite: 'arrow', glow: null, light: null, cuttable: true },
   // The new maps' (28 October 2026). The Frost Witch's, in the Cultist's place: his big, slow orb in
   // black ice round a cold heart, spiked with rime, dark enough to read on snow, bursting in ice;
   // upright, so the rime stays on its upper facets.
-  iceshard: { sprite: 'iceshard', glow: '#2ce8f5', light: 'cyan', scale: 1.5, upright: true, burst: [PC.w, PC.X, PC.c] },
+  iceshard: { sprite: 'iceshard', glow: '#2ce8f5', light: 'cyan', scale: 1.5, upright: true, burst: [PC.w, PC.X, PC.c], cuttable: true },
   // The Thorn Witch's: a thorn off a glowing rosebud, a little smaller than the Cultist's orb (the
   // Queen's, the same thorn, come in rings of sixteen), bursting in petals and leaf; it breaks on a
   // wall as his orb does (she is his recolour, and plays as he does).
-  thornbolt: { sprite: 'thornbolt', glow: '#f6757a', light: 'red', scale: 1.25, burst: [PC.i, PC.P, PC.L] },
+  thornbolt: { sprite: 'thornbolt', glow: '#f6757a', light: 'red', scale: 1.25, burst: [PC.i, PC.P, PC.L], cuttable: true },
   // The Thorn Queen's (data/enemies.js thornqueen bolt): the Witch's thorn, but through walls as the
   // Lich's skulls (she fights as he does).
   queenthorn: { sprite: 'thornbolt', glow: '#f6757a', light: 'red', scale: 1.25, through: true, burst: [PC.i, PC.P, PC.L] },

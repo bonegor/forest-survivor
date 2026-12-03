@@ -1,7 +1,7 @@
 // Enemies: AI, status effects and drawing. Breakable props and bosses share
 // this class; boss behaviour lives in bosses.js.
 
-import { ENEMIES, STANDS_FOR, CRYPT_LORD } from '../data/enemies.js';
+import { ENEMIES, STANDS_FOR, CRYPT_LORD, LORD_COUNTER, openingTomb } from '../data/enemies.js';
 import { WEAPON_SPRITES } from '../data/weapons.js';
 import { HEROES } from '../data/heroes.js';
 import { UPGRADES } from '../shared/profile.js';
@@ -328,6 +328,9 @@ export class Enemy {
     this.lordEnraged = false;
     this.volleyAim = 0;
     this.volleyCount = 1;
+    this.volleyWind = 0;
+    this.counterUntil = 0;
+    this.counterReady = false;
     this.dormant = !!o.dormant; // a crypt's sleeping pack, until the hero comes near
     this.summoned = !!o.summoned; // called up round the hero by a boss (Game.summonRing)
     this.risen = !!o.risen; // risen once more under the Oath of the Restless (Game.killEnemy): not again
@@ -619,7 +622,7 @@ export class Enemy {
     this.anim += dt * def.anim * (sp > 1 ? 1 : 0.25);
 
     // Contact damage.
-    if (this.dmg > 0 && this.freezeT <= 0 && this.stunT <= 0 && this.confuseT <= 0 && this.lullT <= 0) {
+    if (this.dmg > 0 && this.freezeT <= 0 && this.stunT <= 0 && this.confuseT <= 0 && this.lullT <= 0 && !(this.counterUntil > g.clock)) {
       const rr = this.r + p.r;
       if ((p.x - this.x) ** 2 + (p.y - this.y) ** 2 < rr * rr) {
         // It costs the hero health only: no blow, a boss's included, shoves him (Player.update).
@@ -817,6 +820,10 @@ export class Enemy {
     }
     const dx = p.x - this.x, dy = p.y - this.y;
     const dist = Math.hypot(dx, dy) || 1;
+    // The opening lasts through a step back into sword reach. Landing a counter
+    // spends it immediately, but the lord still has to finish its recovery.
+    if (this.counterUntil > g.clock) return aim(0, 0, 0);
+    this.counterReady = false;
     this.cdT -= dt;
     if (this.state === 'wind') {
       this.stateT -= dt;
@@ -825,13 +832,24 @@ export class Enemy {
         this.cdT = s.cd * rand(0.8, 1.2) * (this.lordEnraged ? CRYPT_LORD.cooldown : 1);
         const ang = this.lord ? this.volleyAim : Math.atan2(dy, dx);
         const arrows = this.lord ? this.volleyCount : 1;
+        let missed = this.lord && !!g.inCrypt;
         for (let i = 0; i < arrows; i++) {
           const a = ang + (i - (arrows - 1) / 2) * CRYPT_LORD.spread;
+          // Use the shot's origin and the actual collision width of each
+          // lane. Standing between the three enraged shots counts too.
+          const across = Math.abs(dx * Math.sin(a) - (dy + 2) * Math.cos(a));
+          const ahead = dx * Math.cos(a) + (dy + 2) * Math.sin(a);
+          const gap = ahead >= 0 ? across : Math.hypot(dx, dy + 2);
+          if (gap <= p.r + (s.kind === 'cryptfireball' ? 4 : 3)) missed = false;
           const dmg = s.dmg * g.dmgScale * (this.lord ? CRYPT_LORD.damage : 1);
           g.eshots.push(new EnemyShot(g, this.x, this.y - 2, a, s.spd, dmg, s.kind, {
             by: shotName(this, s.kind), boss: bossOf(this), swept: this.lord,
             z: s.kind === 'cryptfireball' ? 18 : 8, // the mage casts from its raised hand
           }));
+        }
+        if (missed) {
+          this.counterUntil = g.clock + LORD_COUNTER.recovery;
+          this.counterReady = true;
         }
         sfx('enemyshot', { pan: clamp((this.x - p.x) / 200, -1, 1) });
       }
@@ -846,6 +864,7 @@ export class Enemy {
       this.state = 'wind';
       this.stateT = s.wind;
       if (this.lord) {
+        this.volleyWind = this.stateT = openingTomb(g) ? LORD_COUNTER.openingWind : s.wind;
         this.volleyAim = Math.atan2(dy, dx);
         this.volleyCount = this.lordEnraged ? CRYPT_LORD.arrows : 1;
       }
@@ -1087,7 +1106,7 @@ export class Enemy {
   // Short, outlined floor marks show the volley lanes. The bright marks
   // advance as the bow is drawn and remain readable with soft flashes.
   drawVolleyAim(ctx, cam) {
-    const S = cam.S, progress = 1 - this.stateT / this.def.shot.wind;
+    const S = cam.S, progress = 1 - this.stateT / (this.volleyWind || this.def.shot.wind);
     const size = Math.max(1, Math.round(2 * S)), rim = Math.max(1, Math.round(S / 2));
     for (let ray = 0; ray < this.volleyCount; ray++) {
       const a = this.volleyAim + (ray - (this.volleyCount - 1) / 2) * CRYPT_LORD.spread;
@@ -1165,6 +1184,7 @@ export class Enemy {
   }
 
   rimColor() {
+    if (this.counterReady && this.counterUntil > this.g.clock) return '#fee761';
     return this.boss ? this.def.color : this.mod ? this.mod.color : this.def.color || '#b55088';
   }
 

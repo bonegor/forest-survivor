@@ -114,6 +114,7 @@ export class Spawner {
     this.g = g;
     this.acc = HORDE_RATE.delay; // how long yet before the steady horde starts coming
     this.owed = null; // the steady horde's monsters due and not yet come (null: its head start yet to come)
+    this.sunwardSentryUntil = 0;
     this.eventIdx = 0;
     this.eliteT = 0;
     this.thiefT = rand(140, 220);
@@ -237,6 +238,27 @@ export class Spawner {
     return this.rate(phase) * (g.diff.headStart ?? (phase < 1 ? HORDE_RATE.head : HORDE_RATE.headLate)) / nightmare;
   }
 
+  // The first Falchion carried into daylight can meet one ordinary Cultist in place
+  // of a steady spawn. Try the sword side first, with open ground for the bolt.
+  sunwardSentry(stats) {
+    const g = this.g, p = g.player;
+    if (g.time > this.sunwardSentryUntil || (g.boss && !g.boss.dead) || (g.stir && !g.stir.done)) {
+      this.sunwardSentryUntil = 0;
+      return false;
+    }
+    const reach = Math.min(96, g.cam.W / 2 - 16);
+    for (const side of [p.face, -p.face]) {
+      const spot = g.world.landSpot(p.x + side * reach, p.y, 32);
+      if (!spot || Math.abs(spot.x - p.x) < 70 || Math.abs(spot.x - p.x) > reach + 6 ||
+          Math.abs(spot.y - p.y) > 24 || !g.world.free((p.x + spot.x) / 2, (p.y + spot.y) / 2)) continue;
+      if (g.spawnEnemy('cultist', spot.x, spot.y, stats)) {
+        this.sunwardSentryUntil = 0;
+        return true;
+      }
+    }
+    return false;
+  }
+
   update(dt) {
     const g = this.g;
     if (g.calm > 0 || g.inCrypt) return; // e.g. dawn, descending, a crypt
@@ -273,6 +295,10 @@ export class Spawner {
       // ever, 14 at 144 Hz, 12 at the game's slowest step (1/30 s).
       const most = Math.max(1, Math.round(R.perFrame * Math.min(dt, 1 / 30) * 60));
       for (let i = 0; i < most && this.owed >= 1; i++) {
+        if (this.sunwardSentryUntil && this.sunwardSentry(st)) {
+          this.owed--;
+          continue;
+        }
         const type = this.pickType(phase);
         const pt = g.world.spawnPoint(g);
         if (!pt) break;

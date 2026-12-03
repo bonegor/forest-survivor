@@ -2,7 +2,7 @@ import { HEROES, startWeapons } from '../data/heroes.js';
 import { MAX_WEAPON_LEVEL, WEAPONS } from '../data/weapons.js';
 import { PASSIVES } from '../data/passives.js';
 import { COOLDOWN_FLOOR, Player } from '../game/player.js';
-import { canEquipItem, gearRanks, itemIdentified, powerWorn } from '../shared/items.js';
+import { CRYPT_ARMS, canEquipItem, gearRanks, itemIdentified, powerWorn } from '../shared/items.js';
 import { metaBonuses } from '../shared/profile.js';
 
 const number = value => String(Number(value.toFixed(2)));
@@ -28,13 +28,24 @@ export function gearPreview(profile, hero, item, worn = false) {
   const meta = metaBonuses(profile);
   const before = new Player({ gear: worn ? other : gear }, hero, meta);
   const after = new Player({ gear: { ...other, [item.slot]: item } }, hero, meta);
+  const starting = startWeapons(HEROES[hero]);
   const lines = [worn ? 'Worn item’s contribution at level 1.' : 'If equipped at level 1, before cards and temporary effects.'];
+  if (item.slot === 'weapon') {
+    const previous = worn ? null : gear.weapon?.arm;
+    if (previous && previous !== item.arm) lines.push(`Lose ${CRYPT_ARMS[previous].name} · ${CRYPT_ARMS[previous].short}.`);
+    if (item.arm) {
+      const arm = CRYPT_ARMS[item.arm];
+      lines.push(`${arm.name} · ${arm.text}`);
+      if (!starting.includes(arm.skill) && !after.gearRanks.weapons.has(arm.skill)) {
+        lines.push(`${HEROES[hero].title} needs ${WEAPONS[arm.skill].name} to use this technique.`);
+      }
+    }
+  }
   for (const [key, label, format] of STATS) {
     const from = format(before[key]), to = format(after[key]);
     if (from !== to) lines.push(`${label} ${from} → ${to}`);
   }
 
-  const starting = startWeapons(HEROES[hero]);
   const weapons = new Set([...starting, ...before.gearRanks.weapons, ...after.gearRanks.weapons]);
   for (const id of weapons) {
     const learned = starting.includes(id);
@@ -49,7 +60,7 @@ export function gearPreview(profile, hero, item, worn = false) {
   }
   if (lines.length === 1) lines.push('No change to the starting stats or ranks shown here.');
   if (!known) {
-    lines.push('Hidden magic is dormant. Only the visible base bonus is included.');
+    lines.push(item.arm ? 'The weapon technique works before identification. Magic stays dormant.' : 'Hidden magic is dormant. Only the visible base bonus is included.');
     return lines;
   }
   if (duplicate && Object.values(other).some(it => canEquipItem(it, hero) && itemIdentified(it) && it.power === item.power)) {

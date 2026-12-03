@@ -288,6 +288,13 @@ test('two tabs share one save: each change starts from what the other left; no a
     };
     assert.equal(await store.buy('might'), false);
     assert.equal(await store.setHome('bow', true), false);
+    // Nor in the village: a purchase or a gamble the server never answered buys nothing and
+    // spends nothing (engine/storage.js villageTrade).
+    const before = JSON.stringify(store.profile);
+    for (const decision of [{ action: 'gamble', kind: 0, expectedCost: 400, expectedGx: 0 }, { action: 'buy', hero: 'knight', cell: 0, to: 'stash' }]) {
+      assert.deepEqual(await store.villageTrade(decision), { ok: false, error: 'Could not save. Try again.' });
+      assert.equal(JSON.stringify(store.profile), before, `${decision.action}: the save in hand unchanged`);
+    }
   } finally {
     store.mode = 'local';
     globalThis.fetch = fetch0;

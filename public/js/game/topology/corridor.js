@@ -206,6 +206,7 @@ export class Corridor {
       // south along it (the Frostfell's u runs south), round to its front.
       const ua = C.at === 'top' ? u : u + (this.axis === 'y' ? 44 : 0);
       const ra = this.road(ua), ax = this.X(ua, ra), ay = this.Y(ua, ra);
+      P.crypt.turnoff = { x: ax, y: ay };
       const seed = Math.floor(H(k, 0, 35) * 1e6);
       P.path = walkPath(x, y + 8, C.at === 'top' ? 15 : 20, ax, ay, x, y + 14, seed, C.at === 'top' ? 90 : 20);
       const add = adder(P);

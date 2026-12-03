@@ -8,7 +8,7 @@ import { WEAPONS } from '../data/weapons.js';
 import { PROGRESS } from '../shared/progress.js';
 import { MAP_LADDER } from '../data/maps.js';
 import { nextHeroUnlock, nextGoal, openFor, heroUnlockTime, transferUnlocked, transferQuote, gearRevision, TRANSFER_ACHIEVEMENT, identificationCost, MAX_STASH } from '../shared/profile.js';
-import { SLOTS, SLOT_NAMES, itemName, itemLines, itemPrice, RARITIES, itemIdentified, canEquipItem, sameItem } from '../shared/items.js';
+import { SLOTS, SLOT_NAMES, itemName, itemLines, itemBaseLines, itemPrice, RARITIES, itemIdentified, canEquipItem, sameItem } from '../shared/items.js';
 import { panel, button, dim, drawText, wrapText, textWidth, textCanvas } from './ui.js';
 import { heroCrop, mix } from './scenes.js';
 import { goalText, featStars } from './ladder.js';
@@ -104,8 +104,10 @@ export class HeroScreen {
     // Returning to camp switches from the results' echo guitar to the menu piece.
     playAfterJingle('title');
     app.ui.lock(0.2);
-    // Back from a run (the results' RETURN TO CAMP): the hero is as he was, so the focus starts on
-    // PLAY, and the trial screen's on BEGIN. The way stays the owner's: every run starts here (db3987d).
+    // Back from a run (the results' RETURN TO VILLAGE, by way of the village's Esc): the hero is as
+    // he was, so the focus starts on PLAY, and the trial screen's on BEGIN. The way stays the
+    // owner's: every run passes the hero menu (db3987d), then the village (ui/village.js), whose
+    // gate leads on to the trial screen.
     this.again = params.again && app.store.profile.heroes.includes(this.lastHero) ? this.lastHero : null;
     app.ui.focusId = this.again ? 'hero_continue' : 'h_' + this.lastHero;
   }
@@ -153,8 +155,9 @@ export class HeroScreen {
     if (button(ctx, ui, 'back', L.x, H - 21, 44, 15, 'BACK', { fallback: true })) app.go('title');
     if (button(ctx, ui, 'equipment', L.x + 50, H - 21, 48, 15, 'GEAR', { disabled: locked })) this.equipment(id);
     if (button(ctx, ui, 'journey', L.x + 104, H - 21, 64, 15, 'JOURNEY')) this.journey();
-    if (button(ctx, ui, 'hero_continue', L.play.x, L.play.y, L.play.w, L.play.h, locked ? 'HERO LOCKED' : `PLAY ${h.title.toUpperCase()}`, { disabled: locked, color: '#fee761' })) {
-      app.choice.hero = id;app.go('mode', { again: this.again === id }); // BEGIN first only for the same hero
+    if (button(ctx, ui, 'hero_continue', L.play.x, L.play.y, L.play.w, L.play.h, locked ? 'HERO LOCKED' : 'ENTER VILLAGE', { disabled: locked, color: '#fee761' })) {
+      app.choice.hero = id;
+      app.go('village', { again: this.again === id });
     }
     ui.end();
     if (input.pressed('back') && ui.lockT <= 0) app.go('title');
@@ -424,7 +427,7 @@ export class HeroScreen {
   inspectOwned(hero, source, entry, page, { revealed = false, error, row = '0' } = {}) {
     const profile = this.app.store.profile, { item } = entry, cost = identificationCost(profile);
     const accent = item.power || item.grant ? '#fee761' : '#63b8ff';
-    const ordinary = Object.keys(item.base || {}).length + Number(!!item.weaponType);
+    const ordinary = itemBaseLines(item).length;
     const effects = itemLines(item).map((text, i) => revealed && i >= ordinary ? { text, color: accent } : text);
     const lines = [{ text: itemName(item), color: RARITIES[item.rarity].color }, ...effects, `${profile.gold} gold · Sell value ${itemPrice(item)} gold`];
     if (!canEquipItem(item, hero)) lines.push('This weapon belongs to another fighting style.');

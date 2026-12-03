@@ -58,7 +58,7 @@ const UP_ICONS = {
   phoenix: 'i_phoenix',
 };
 
-function goldTag(ctx, app, x, y, align = 'right') {
+export function goldTag(ctx, app, x, y, align = 'right') {
   const g = fmtNum(app.store.profile.gold);
   const w = textWidth(g) + 12;
   const left = align === 'right' ? x - w : x;
@@ -67,7 +67,7 @@ function goldTag(ctx, app, x, y, align = 'right') {
 }
 
 // A screen's title: Jacquard 12 between Kenney's dividers. Mixed case.
-function header(ctx, W, title, y = 4) {
+export function header(ctx, W, title, y = 4) {
   const c = textCanvas(title, ['#fff6c2', '#fee761', '#feae34', '#f77622'], '#181425', '#0d0b14', 'heading');
   const hw = c.width / 2;
   ctx.drawImage(c, Math.round(W / 2 - hw), y + 3);
@@ -77,7 +77,7 @@ function header(ctx, W, title, y = 4) {
 // The keys a menu answers to, along its foot beside BACK (the owner's, 23 October 2026: the menus
 // should "respect left, right, up, down" and Enter): the arrows move, and in a row of choices pick
 // one; Enter takes it; Escape goes back. Not on a touch screen, nor where it would reach BACK.
-function keysHint(ctx, W, H, text = 'ARROWS move · ENTER select · ESC back') {
+export function keysHint(ctx, W, H, text = 'ARROWS move · ENTER select · ESC back') {
   if (input.device === 'touch') return;
   if (input.device === 'pad') text = text.replace('ARROWS', 'D-PAD').replace('Q/E', `${padKey('LB')}/${padKey('RB')}`).replace('ENTER', padKey('A')).replace('ESC', padKey('B'));
   if (textWidth(text) > W - 2 * 76) return;
@@ -533,13 +533,14 @@ export class ModeScreen {
       ui.focus(mode === 'ranked' ? 'begin' : 'd_' + app.choice.diff);
       ui.lock(0.2);
     }
-    if (button(ctx, ui, 'back', 14, H - 20, 50, 13, 'BACK', { fallback: true })) app.go('hero');
+    // Back to the village, standing just inside its gate, where the way to this screen is.
+    if (button(ctx, ui, 'back', 14, H - 20, 50, 13, 'BACK', { fallback: true })) app.go('village', { atGate: true });
     keysHint(ctx, W, H);
     // Keep horizontal movement within the mode or map row.
     const items = ui.items;
     if (row && !ui.focusId?.startsWith('map_') && (input.pressed('left') || input.pressed('right')) && !input.pressed('up') && !input.pressed('down')) ui.items = items.filter(i => !i.id.startsWith('map_'));
     ui.end();ui.items = items;
-    if (input.pressed('back')) app.go('hero');
+    if (input.pressed('back')) app.go('village', { atGate: true });
   }
 
   drawDifficulty(ctx, W, H, dt, map) {
@@ -637,7 +638,7 @@ export class ModeScreen {
 
 // A change made, but not one this browser kept (store.kept: a full localStorage, as on itch.io,
 // where every game shares one): said, as the hero screen's transfer says it, not a silent loss.
-const unkept = (app) => (app.store.kept === false ? 'This browser could not save the change.' : null);
+export const unkept = (app) => (app.store.kept === false ? 'This browser could not save the change.' : null);
 
 const UPGRADE_GROUPS = [
   ['power', 'POWER', ['might', 'haste', 'reach', 'endurance', 'velocity', 'echo']],
@@ -660,7 +661,7 @@ export class ArmoryScreen {
     app.ui.lock(0.2);app.ui.focusId = 'u_' + this.selected;playMusic('title');
   }
   exit() {
-    if (this.afterRun) this.app.go('hero', { again: true });
+    if (this.afterRun) this.app.go('village', { again: true, atGate: true });
     else this.app.go('title', { focus: 'armory' });
   }
   buy(u) {
@@ -752,7 +753,7 @@ export class ArmoryScreen {
     }
 
     this.seen = ui.focusId;
-    if (button(ctx, ui, 'back', 14, H - 20, this.afterRun ? 102 : 50, 13, this.afterRun ? 'RETURN TO CAMP' : 'BACK', { fallback: true })) return this.exit();
+    if (button(ctx, ui, 'back', 14, H - 20, this.afterRun ? 102 : 50, 13, this.afterRun ? 'RETURN TO VILLAGE' : 'BACK', { fallback: true })) return this.exit();
     if (this.message) drawText(ctx, this.message, W / 2, H - 34, { align: 'center', color: '#f6757a' });
     if (button(ctx, ui, DEBUG ? 'clearall' : 'refund', W - 98, H - 20, 90, 13, DEBUG ? 'CLEAR ALL' : 'REFUND ALL', { disabled: this.busy || !Object.values(p.up).some(Boolean) })) {
       if (DEBUG) app.store.setUpgrades(Object.fromEntries(UPGRADES.map(u => [u.id, 0])));

@@ -7,7 +7,9 @@ import { WEAPONS, MAX_WEAPON_LEVEL } from '../public/js/data/weapons.js';
 import { PASSIVES } from '../public/js/data/passives.js';
 import { applyRun, defaultProfile, encodeState, decodeState, FEAT, gearRevision, HERO_ORDER, metaBonuses,
   packProfile, sanitizeProfile, transferItem, transferQuote } from '../public/js/shared/profile.js';
-import { itemPrice, POOLS, packGear, sanitizeGear, sanitizeItem, statRange } from '../public/js/shared/items.js';
+import { CRYPT_ARMS, canEquipItem, itemLines, itemName, itemPrice, POOLS, packGear, packItem, rollItem, sameItem, sanitizeGear, sanitizeItem, statRange } from '../public/js/shared/items.js';
+import { mulberry32 } from '../public/js/engine/util.js';
+import { gearPreview } from '../public/js/ui/gear-preview.js';
 import { packSpoils, unpackSpoils } from '../public/js/shared/spoils.js';
 import { saveBox } from '../public/js/engine/storage.js';
 import { input } from '../public/js/engine/input.js';
@@ -24,6 +26,34 @@ function action(profile, slot, from = 'knight', to = 'archer') {
   return { from, to, slot, expected: profile.gear[from]?.[slot],
     fromRev: gearRevision(profile, from), toRev: gearRevision(profile, to) };
 }
+
+test('named crypt arms retain their visible technique and sealed affixes through receipts and saves', () => {
+  for (const [arm, hero, other] of [['sunward', 'knight', 'archer'], ['rimewake', 'archer', 'knight']]) {
+    const seen = new Set();
+    for (let seed = 0; seed < 1000 && seen.size < 3; seed++) {
+      const item = rollItem(mulberry32(seed), { arm, hero: other, minute: 5 });
+      if (seen.has(item.rarity)) continue;
+      seen.add(item.rarity);
+      assert.equal(itemName(item), CRYPT_ARMS[arm].name);
+      assert.equal(canEquipItem(item, hero), true);
+      assert.equal(canEquipItem(item, other), false, 'source determines weapon class even when another hero finds it');
+      assert.ok(itemLines(item).includes(CRYPT_ARMS[arm].text));
+      assert.equal(item.identified, item.rarity === 0);
+      assert.deepEqual(sanitizeGear({ weapon: packItem(item) }), { weapon: item });
+      const sealed = [{ item, state: 'sealed' }];
+      assert.deepEqual(unpackSpoils(packSpoils(sealed)), sealed);
+      const profile = sanitizeProfile({ ...defaultProfile(), heroes: ['knight', 'archer'], gear: { [hero]: { weapon: item } } });
+      assert.deepEqual(sanitizeProfile(decodeState(encodeState(packProfile(profile)))).gear, profile.gear);
+      const ordinary = { ...item }; delete ordinary.arm;
+      assert.equal(sameItem(item, ordinary), false, 'a stale comparison cannot swap the weapons');
+      assert.deepEqual(sanitizeGear(packGear({ weapon: ordinary })), { weapon: ordinary });
+      assert.ok(gearPreview(profile, hero, ordinary).some(line => line.includes('Lose ' + itemName(item))));
+      assert.equal(sanitizeItem({ ...item, arm: 'unknown' }), null);
+      assert.equal(sanitizeItem({ ...item, weaponType: other === 'knight' ? 'melee' : 'ranged' }), null);
+    }
+    assert.deepEqual([...seen].sort(), [0, 2, 4], 'the hunt can still drop any current rarity');
+  }
+});
 
 test('Quartermaster transfers worn items at ten times sale price with atomic validation', () => {
   for (const rarity of [0, 1, 2, 3, 4]) {

@@ -2,8 +2,12 @@
 //
 // Everything a player owns lives in a cookie, so the profile is deliberately
 // tiny: gold, wins, a few records, per-hero achievements, the ranks bought
-// in the Armory and the gear each hero wears (shared/items.js; heroes don't
-// share it). Every function here is pure and treats its input as untrusted.
+// in the Armory, the gear each hero wears (shared/items.js; heroes don't
+// share it) and the stash, which every hero shares. Gold is one purse: the
+// bank here, spent and paid into in the village (villageTrade) and at the
+// night's stall, whose trades the run's report carries and applyRun settles
+// (settleTrades; the stock is rolled by shared/trade.js). Every function here
+// is pure and treats its input as untrusted.
 //
 // The ladder:
 //  1. Everyone starts with the Knight in 15-minute Survival.
@@ -38,6 +42,7 @@ import { MAX_HEAT, heatOf, oathGold, validOaths } from '../data/oaths.js';
 import { PROGRESS, needText } from './progress.js';
 import { killCredit } from './population.js';
 import { MAX_CLAIMS, packSpoils, partitionRunSpoils, settledSpoils, unpackSpoils, validClaimIndices, validRunId } from './spoils.js';
+import { KINDS, GX_MAX, villageShelf, villageGambleItem, gamblePrice, stallVisits, stallWare, stallGambleItem, stallGambleKinds, buyPrice, STALL_SHELF, STALL_GAMBLES } from './trade.js';
 import { RECRUITS } from '../expansion/roster.js';
 import { COPPER_IDS, COPPER_WEAPONS } from '../data/copper.js';
 import { DEMO } from '../engine/build.js';
@@ -243,6 +248,7 @@ export function defaultProfile() {
     gearRev: {}, // incremented by transfers to reject outdated gear submissions
     stash: [], // shared inventory, including items whose enchantments remain unknown
     identifications: 0, // every successful identification raises the next price by ten gold
+    gx: 0, // Kessa's gambles since the last run (the next one's seed key), shared/trade.js
     ev: [], // the evolutions a lock waits on (need 'evolution') that a run has reached
     ek: 0, ek2: 0, // discovered evolutions in save order, up to 53 bits per number
     home: [], // the shared weapons left at home: never offered in a run (setHome, the Codex)
@@ -254,6 +260,7 @@ export function sanitizeProfile(raw) {
   if (!raw || typeof raw !== 'object') return p;
   p.gold = int(raw.gold, 0, 1e9);
   p.identifications = int(raw.identifications, 0, 1e7);
+  p.gx = int(raw.gx, 0, GX_MAX);
   p.stash = (typeof raw.stash === 'string' ? unpackSpoils(raw.stash, MAX_STASH).map(e => e.item) : Array.isArray(raw.stash) ? raw.stash : [])
     .slice(0, MAX_STASH).map(it => sanitizeItem(it)).filter(Boolean);
   for (const m of WIN_MODES) {
@@ -596,6 +603,7 @@ export function packProfile(p) {
   if (p.stash?.length) out.stash = packSpoils(p.stash.map(item => ({ item, state: 'found' })));
   else delete out.stash;
   if (!p.identifications) delete out.identifications;
+  if (!p.gx) delete out.gx;
   if (Object.keys(p.gearRev || {}).length) out.gearRev = packPerHero(p.gearRev);
   else delete out.gearRev;
   return out;
@@ -844,6 +852,11 @@ export function sanitizeRun(raw, armoryGreed = TOP_GREED) {
   // kept so with Veteran's now two thirds of that (VETERAN_CROWD); a Nightmare three times that, and
   // a map that sends more its more (MAP_MORE).
   const kills = int(raw.kills, 0, 50 + time * 240 * (nightmare ? 3 : 1) * mapMore(map) * oathMore);
+  // The gold it holds at its end, which is what it banks, and the gold it found (Game.runReport's
+  // picked, 27 November 2026: the more of the two where some was spent at the night's stall), which
+  // the gold record and its milestones read (applyRun). Each within what a run of its length could
+  // pick up; a report without the second (an older client, the tools, the tests) found what it holds.
+  const cap = goldCap({ mode: raw.mode, time, realTime, found, map }, armoryGreed), gold = int(raw.gold, 0, cap);
   return {
     mode: raw.mode,
     map,
@@ -861,7 +874,8 @@ export function sanitizeRun(raw, armoryGreed = TOP_GREED) {
     died: !victory && raw.died === true,
     time,
     // Selling what the crypts gave pays too; applyRun adds what selling worn gear paid.
-    gold: int(raw.gold, 0, goldCap({ mode: raw.mode, time, realTime, found, map }, armoryGreed)),
+    gold,
+    picked: int(raw.picked, gold, cap),
     claim: int(raw.gold, 0, 1e9),
     kills,
     effort: countedKills(kills, time, diff, nightmare, map, raw.effort, raw.mode),
@@ -925,6 +939,12 @@ function sanitizeReceipt(raw, runs) {
     reward.heatBest = r.heatBest === true;
   }
   if (r.spoilsGold > 0) reward.spoilsGold = int(r.spoilsGold, 0, 1e9);
+  // The night's trades at Nanni's stall, compactly (settleTrades): kept on every receipt, pending or
+  // not, so a repeated settlement still returns them (shared/trade.js tradeOf reads them).
+  if (Array.isArray(r.t)) {
+    const t = [int(r.t[0], 0, 1e9), int(r.t[1], 0, 1e9), int(r.t[2], 0, 999)];
+    if (t.some(Boolean)) reward.t = t;
+  }
   reward.unlocks = Array.isArray(r.unlocks) ? r.unlocks.slice(0, HERO_ORDER.length + 10).filter(key => {
     if (typeof key !== 'string') return false;
     const [type, id, extra] = key.split(':');
@@ -1078,6 +1098,59 @@ export function manageInventory(profile, { hero, source, index, slot, expected, 
   return { ok: true, profile: p };
 }
 
+// A trade in the village, between runs (ui/village-trade.js): a ware of Nanni's shelf bought, worn
+// by a recruited hero or put in the stash ({ action: 'buy', hero, cell, to: 'wear' | 'stash',
+// expected, expectedCost, expectedGearRev }), or one of Kessa's gambles thrown ({ action: 'gamble',
+// kind, expectedCost, expectedGx }). The goods are rolled here from the profile's own numbers
+// (shared/trade.js villageShelf, villageGambleItem), so nothing the client says can mint one; the
+// expected values only refuse a tab that looked at an older shelf, price or throw. A replayed buy
+// finds its ware owned ('Sold.') and a replayed gamble finds gx moved: neither is charged twice.
+// Selling in the village is manageInventory's sell.
+export function villageTrade(profile, d = {}) {
+  const p = sanitizeProfile(profile), no = (error) => ({ ok: false, profile: p, error });
+  if (p.lastRun?.pending) return no('Reveal the previous run spoils first');
+  const k = d.action === 'buy' ? d.cell : d.kind;
+  if (!Number.isInteger(k) || k < 0 || k >= KINDS.length) return no('Choose a ware');
+  if (d.action === 'buy') {
+    const hero = d.hero, ware = villageShelf(p)[k], it = ware.item;
+    if (!p.heroes.includes(hero)) return no('Choose a recruited hero');
+    if (!sameItem(it, sanitizeItem(d.expected))) return no("Nanni's shelf changed. Look again.");
+    if (ware.sold) return no('Sold.');
+    if (d.expectedCost !== ware.price) return no('The price changed. Look again.');
+    if (p.gold < ware.price) return no('Not enough gold');
+    if (d.to === 'wear') {
+      const gear = p.gear[hero] || {}, rev = gearRevision(p, hero), worn = gear[it.slot];
+      if (d.expectedGearRev !== rev) return no('Equipment changed. Review this slot again.');
+      if (!canEquipItem(it, hero)) return no('That weapon does not fit this hero');
+      if (itemIdentified(it) && powerWorn(gear, it.power, it.slot)) return no('That legendary power is already equipped');
+      // The piece worn there is never sold silently: it goes to the stash, which needs the room.
+      if (worn && p.stash.length >= MAX_STASH) return no('Your stash is full.');
+      if (worn) p.stash.push(worn);
+      p.gear[hero] = { ...gear, [it.slot]: it };
+      p.gearRev[hero] = rev + 1;
+    } else if (d.to === 'stash') {
+      if (p.stash.length >= MAX_STASH) return no('Your stash is full.');
+      p.stash.push(it);
+    } else return no('Choose where it goes');
+    p.gold -= ware.price;
+    return { ok: true, profile: p, cost: ware.price, item: it };
+  }
+  if (d.action === 'gamble') {
+    const price = gamblePrice(k);
+    if (d.expectedCost !== price) return no('The price changed. Look again.');
+    if (d.expectedGx !== p.gx) return no('The bones were thrown elsewhere. Look again.');
+    if (p.gx >= GX_MAX) return no('Enough for one night. Come back after the next.');
+    if (p.stash.length >= MAX_STASH) return no('Your stash is full.');
+    if (p.gold < price) return no('Not enough gold');
+    const item = villageGambleItem(p, k);
+    p.gold -= price;
+    p.stash.push(item);
+    p.gx++;
+    return { ok: true, profile: p, cost: price, item };
+  }
+  return no('Choose a trade');
+}
+
 const sameSlot = (a, b) => !a && !b || sameItem(a, b);
 
 function settleRunGear(p, run, raw) {
@@ -1113,6 +1186,138 @@ function settleRunGear(p, run, raw) {
   return { gearConflict, soldOnConflict };
 }
 
+// The night's trades (a sealed report's `trade` block, game/loot/kit.js report): the gear bought,
+// gambled, worn, stashed and sold at Nanni's stall and from the inventory, and the bank drawn.
+// Nothing in it is believed as told. Every purchase is rolled again here from its keys (shared/
+// trade.js), only within the stalls the run's own clock reached; every piece held at the end must
+// have come from somewhere (the gear worn and the stash at the start, the finds the run decided,
+// the purchases kept), and one that did not is dropped; every piece that came in and is gone was
+// sold, and its price is worked out here, never read. The gold is proved before anything is
+// delivered: while the save's gold, the night's gold (`earned`: the reward and the sale of the finds
+// past the claims) and the sales cannot pay the bank drawn, the last purchase is undone. Then the
+// plan is applied once, gold included: applyRun adds neither the reward nor that sale again. Never multiplied: neither the bank drawn nor the sales pass through
+// a difficulty's, a Nightmare's or the oaths' rate, so no sequence of trades makes gold.
+//   -> { gearConflict, trade: [drawn, sold, bought] }
+function settleTrades(p, run, raw, earned) {
+  const hero = run.hero, trade = raw.trade;
+  const S0 = sanitizeGear(raw.gearStart);
+  const T0 = unpackSpoils(trade.stash0, MAX_STASH).map((e) => e.item);
+  const F = unpackSpoils(raw.spoils, run.found).filter((e) => e.state !== 'sealed').map((e) => e.item);
+  let drawn = int(trade.drawn, 0, 1e9);
+
+  // 1. The purchases: shelf buys [n, c], each cell once, and gambles [n, j, k], a visit's throws in
+  // order from its first (j counts those kept before it), of a kind that stall offered. Only the
+  // stalls the surface clock reached. In Survival overtime the results clock stays at dawn.
+  // Earlier reports did not record surface overtime separately from time underground.
+  const surfaceTime = run.mode === 's15' && run.time >= 15 * 60
+    ? int(trade.surfaceTime ?? run.realTime, run.time, run.realTime) : run.time;
+  const visits = stallVisits(run.mode, surfaceTime);
+  const claimed = Array.isArray(trade.deals) ? trade.deals.slice(0, visits * (STALL_SHELF + STALL_GAMBLES)) : [];
+  const B = [], shelved = new Set(), thrown = new Map();
+  for (const d of claimed) {
+    if (!Array.isArray(d) || !d.every((x) => Number.isInteger(x)) || d[0] < 1 || d[0] > visits) continue;
+    const n = d[0];
+    if (d.length === 2) {
+      const c = d[1];
+      if (c < 0 || c >= STALL_SHELF || shelved.has(n * STALL_SHELF + c)) continue;
+      shelved.add(n * STALL_SHELF + c);
+      const item = stallWare(raw.runFrom, n, c, hero);
+      B.push({ item, price: buyPrice(item) });
+    } else if (d.length === 3) {
+      const j = d[1], k = d[2];
+      if (j !== (thrown.get(n) || 0) || j >= STALL_GAMBLES || !stallGambleKinds(n, hero).includes(k)) continue;
+      thrown.set(n, j + 1);
+      const item = stallGambleItem(raw.runFrom, n, j, k, hero);
+      B.push({ item, price: gamblePrice(k) });
+    }
+  }
+  // No more bought than the gold spent could pay: the bank drawn and the night's own gold spent.
+  const spentTonight = Math.max(0, run.picked - run.gold);
+  while (B.length && B.reduce((n, b) => n + b.price, 0) > drawn + spentTonight) B.pop();
+
+  // Whether nothing changed under the run: this hero's gear and the stash as the run found them. A
+  // bank spent meanwhile (the Armory) leaves this true; its gold is settled below.
+  const current = p.gear[hero] || {};
+  const fast = gearRevision(p, hero) === (raw.gearRev ?? 0) && SLOTS.every((s) => sameSlot(current[s], S0[s])) &&
+    p.stash.length === T0.length && p.stash.every((it, i) => sameItem(it, T0[i]));
+
+  // 2-5. The plan, on copies (nothing in p changes until it is paid for), from the purchases kept.
+  const plan = () => {
+    let conflict = false;
+    // 2. Worn only what fits him, one of each legendary power; the rest to the stash while it has
+    // room, else sold. A report without gear wore what it started with (sanitizeRun's null).
+    const worn = { ...(run.gear || S0) };
+    const stash = unpackSpoils(trade.stash, MAX_STASH).map((e) => e.item);
+    for (const s of SLOTS) {
+      const it = worn[s];
+      if (!it || (canEquipItem(it, hero) && !(itemIdentified(it) && powerWorn(worn, it.power, s)))) continue;
+      delete worn[s];
+      if (stash.length < MAX_STASH) stash.push(it);
+    }
+    // 3. Every piece held at the end against a source, worn first; one with none is minted, dropped.
+    const sources = [
+      ...SLOTS.filter((s) => S0[s]).map((s) => ({ item: S0[s], before: true })),
+      ...T0.map((item) => ({ item, before: true })),
+      ...F.map((item) => ({ item, before: false })),
+      ...B.map(({ item }) => ({ item, before: false })),
+    ];
+    const fresh = []; // the pieces held at the end that are new to the save (a find or a purchase)
+    const matched = (it) => {
+      const src = sources.find((x) => !x.used && sameItem(x.item, it));
+      if (!src) {
+        conflict = true;
+        return false;
+      }
+      src.used = true;
+      if (!src.before) fresh.push(it);
+      return true;
+    };
+    for (const s of SLOTS) if (worn[s] && !matched(worn[s])) delete worn[s];
+    const kept = stash.filter((it) => matched(it));
+    // 4. Every source not held at the end was sold, at its face value.
+    let sales = sources.reduce((n, x) => (x.used ? n : n + itemPrice(x.item)), 0);
+    // 5. The holdings: as the run left them, or, when another tab moved this hero's gear or the
+    // stash meanwhile, the current ones with only the run's net effect.
+    if (fast) return { conflict, sales, gear: worn, stash: kept };
+    const gear = { ...current }, held = [...p.stash];
+    for (const x of sources) {
+      if (x.used || !x.before) continue;
+      // A piece the run sold that the save still holds goes; one already gone elsewhere is not paid.
+      const i = held.findIndex((it) => sameItem(it, x.item));
+      if (i >= 0) held.splice(i, 1);
+      else if (sameItem(gear[x.item.slot], x.item)) delete gear[x.item.slot];
+      else sales -= itemPrice(x.item);
+    }
+    for (const it of fresh) {
+      if (held.length < MAX_STASH) held.push(it);
+      else sales += itemPrice(it);
+    }
+    return { conflict: true, sales, gear, stash: held };
+  };
+
+  // 6. The gold, before delivery: the save's gold as it is now (another tab may have spent some), the
+  // night's reward and the sales against the bank drawn. While short, the last purchase is undone and
+  // its price refunded through `drawn`; with none left, the bank paid only potions and services.
+  let out = plan(), undone = false;
+  let net = p.gold + earned - drawn + out.sales;
+  while (net < 0 && B.length) {
+    drawn = Math.max(0, drawn - B.pop().price);
+    undone = true;
+    out = plan();
+    net = p.gold + earned - drawn + out.sales;
+  }
+  const conflict = out.conflict || undone || net < 0;
+
+  // 7. The plan applied.
+  const moved = SLOTS.some((s) => !sameSlot(out.gear[s], current[s]));
+  if (Object.keys(out.gear).length) p.gear[hero] = out.gear;
+  else delete p.gear[hero];
+  p.stash = out.stash;
+  if (moved) p.gearRev[hero] = gearRevision(p, hero) + 1;
+  p.gold = int(net, 0, 1e9);
+  return { gearConflict: conflict, trade: [drawn, out.sales, B.length] };
+}
+
 export function applyRun(profile, rawRun) {
   const p = sanitizeProfile(profile);
   if (DEMO && (!demoHeroAllowed(rawRun?.hero) || !demoModeAllowed(rawRun?.mode) || !demoMapAllowed(rawRun?.map))) {
@@ -1134,7 +1339,8 @@ export function applyRun(profile, rawRun) {
   if (!run) return { ok: false, profile: p, error: 'Invalid run' };
   if (!canPlay(p, run.mode, run.hero)) return { ok: false, profile: p, error: 'That mode is locked for this hero' };
   const before = new Set(openings(p));
-  const ul0 = p.ul, uu0 = p.uu, pickedUp = run.gold;
+  // The gold found, for the record (best.gold, below): the gold held unless some was spent (sanitizeRun).
+  const ul0 = p.ul, uu0 = p.uu, pickedUp = run.picked;
   // The gear the hero wears at the end is theirs to keep, as long as no more of it is new than
   // the run found; whatever they wore coming in that is gone was sold, and its price may be in
   // the gold. Other heroes' gear is theirs alone.
@@ -1146,11 +1352,11 @@ export function applyRun(profile, rawRun) {
   // (the owner's, 29 November 2026, on the review's L4-01 / L7-03: "hero times unlock the next one";
   // until then only a run with the hero just before him counted). One recruit a run.
   const next = nextHeroUnlock(p);
+  const reward = runReward(run);
   if (next && run.time >= heroUnlockTime(next)) p.heroes.push(next);
   if (run.copperVictory && demoHeroAllowed('eanasir') && !p.heroes.includes('eanasir')) p.heroes.push('eanasir');
-  const reward = runReward(run);
-  if (gearConflict) reward.gearConflict = true;
   p.runs = int(p.runs + 1, 0, 1e7);
+  p.gx = 0; // the seeds moved with the runs; the count starts again (shared/trade.js villageGambleItem)
   p.kills = int(p.kills + run.kills, 0, 1e12);
   const firstSlot = PROGRESS.exclusionAt[0], effortBefore = p.effort;
   p.effort = int(p.effort + effortFor(run), 0, 1e12);
@@ -1158,7 +1364,12 @@ export function applyRun(profile, rawRun) {
     reward.armoryGrant = PROGRESS.armoryGrant;
     reward.total += reward.armoryGrant;
   }
-  p.gold = int(p.gold + reward.total, 0, 1e9);
+  // Trade settlement credits the whole reward once, including a newly earned Armory grant
+  // and any finds beyond the claim limit. It also reconciles sales and spending against the bank.
+  const traded = sealed && rawRun.trade?.v === 1 ? settleTrades(p, run, rawRun, reward.total + sealedSpoils.overflowGold) : null;
+  if (gearConflict || traded?.gearConflict) reward.gearConflict = true;
+  if (traded && traded.trade.some(Boolean)) reward.t = traded.trade;
+  if (!traded) p.gold = int(p.gold + reward.total, 0, 1e9);
   if (run.died) p.deaths = int(p.deaths + 1, 0, 1e7);
   let personalBest = false;
   if (run.victory) {
@@ -1222,7 +1433,7 @@ export function applyRun(profile, rawRun) {
       ? sealedSpoils
       : { history: settledSpoils(rawRun.spoils, run.found, p.gear[run.hero], soldOnConflict) };
     if (overflowGold) {
-      p.gold = int(p.gold + overflowGold, 0, 1e9);
+      if (!traded) p.gold = int(p.gold + overflowGold, 0, 1e9); // settleTrades already paid it (above)
       reward.spoilsGold = overflowGold;
     }
     p.lastRun = { id: rawRun.runId, from: rawRun.runFrom, hero: run.hero, pending: !!(claims || history), spoils: history, reward, ...(claims && { claims }) };

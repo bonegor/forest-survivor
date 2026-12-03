@@ -674,6 +674,8 @@ export class Player {
       if ((this.strikeBuf > 0 || input.down('strike')) && g.strike()) this.strikeBuf = 0;
     }
 
+    if (g.state === 'play' && g.loot && input.pressed('potion')) g.loot.drink(); // a potion from the belt, never by itself
+
     // Ultimate.
     if (this.ult) {
       this.ult.t -= dt;
@@ -804,12 +806,16 @@ export class Player {
     return healed;
   }
 
-  addXp(v) {
+  gemXp(v) {
     let gain = v * this.growth;
     if (this.buff('wisdom')) gain *= 1.5;
     if (this.g.mode === 's15' || this.g.mode === 'ranked') gain *= 1.1;
     else if (this.g.mode === 'dungeon') gain *= 1.15; // fewer foes down there
-    this.xp += gain;
+    return gain;
+  }
+
+  addXp(v) {
+    this.xp += this.gemXp(v);
     const was = this.level;
     while (this.xp >= this.xpNext) {
       this.xp -= this.xpNext;

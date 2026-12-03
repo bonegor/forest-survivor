@@ -7,8 +7,11 @@ import { input, padKey } from '../engine/input.js';
 import { fmtTime, fmtNum, clamp, makeCanvas, hexToRgb, TAU, ease } from '../engine/util.js';
 import { WEAPONS, MAX_WEAPON_LEVEL, MAX_WEAPONS, MAX_RELICS } from '../data/weapons.js';
 import { isCopper } from '../data/copper.js';
+import { cryptArmFor } from '../shared/items.js';
+import { REFUGE_HOLD } from './dungeon.js';
 import { FILLERS, PASSIVES } from '../data/passives.js';
 import { blessingTypes, drawLoadout, loadoutItems, loadoutLayout } from './loadout.js';
+import { drawPotions, potionBox, drawPotionButton, drawLootLabels } from './loot/potion-hud.js';
 import { view } from '../engine/view.js';
 import { ringSprite } from './fxsprites.js';
 import { FLASH_SOFT } from './game.js';
@@ -347,6 +350,9 @@ const MARK_ART = {
   // shaded magenta to the lower right (P), round a gold heart (Y lit, y); its inside goes to ink with
   // the outline, so the heart sits in a dark eye as the ring's own clear middle does.
   ring: ['.izii.', 'z....i', 'i.YY.P', 'i.Yy.P', 'i....P', '.iPPP.'],
+  // Nanni's stall (game/stall.js): a red and cream chequered awning on two posts, gold on the counter
+  // under it, so that it is no chest's box though its arrow is the chest's colour.
+  stall: ['rTrTrT', 'TrTrTr', '.b..b.', '.byYb.', 'bBBBBb', '.m..m.'],
 };
 const SHRINE_GEMS = { fury: 'r', haste: 'c', fortune: 'y', wisdom: 'j', protection: 'L' };
 // What the world's own marker is, told by its colour (Dungeon.marker): the stairs down, a crypt's
@@ -585,16 +591,18 @@ export class Hud {
     this.drawRingWarnings(ctx, W, H, t);
     this.drawUltDim(ctx, W, H);
     this.drawNames(ctx, W, H);
+    drawLootLabels(ctx, this, W, H); // the names over gear on the ground and over Nanni's stall (game/loot)
     this.drawLetterbox(ctx, W, H);
     this.drawXp(ctx, W, p, dt);
     drawLoadout(ctx, belt, t);
     this.drawTop(ctx, W, t, dt);
     this.drawSeal(ctx, W);
     this.drawOrbs(ctx, W, H, p, t, belt, dt);
+    drawPotions(ctx, this, W, H, t, belt, dt); // the potions over the health orb, once the run has had one
     this.layoutBanners(W, H); // the block the boss's bar keeps off
     this.drawBoss(ctx, W, dt, H);
     this.drawCryptStrike(ctx, W, H, belt);
-    this.drawCryptDoor(ctx, W);
+    this.drawCryptDoor(ctx, W, H);
     this.drawIndicators(ctx, W, H, t, belt);
     this.drawMapHint(ctx, W, H, belt);
     this.drawSpeech(ctx, W, H);
@@ -1021,7 +1029,7 @@ export class Hud {
     const since = b.introT === undefined ? 9 : b.introT - (b.slamAt || 0);
     if (since < 0) return;
     const drop = Math.round((1 - ease.outBack(clamp(since / ARRIVAL.slam, 0, 1))) * 8);
-    const label = (b.lord ? b.name : b.def.name).toUpperCase();
+    const label = b.counterReady && b.counterUntil > g.clock ? 'OPEN' : (b.lord ? b.name : b.def.name).toUpperCase();
     const w = BAR_W(W), x = Math.round(clamp(AT.x - w / 2, 3, W - w - 3));
     const y = this.barClear(x + w / 2, w, label, Math.round(clamp(AT.y - 6, this.topLines() + 16, H - 12)), H) - drop;
     const f = clamp(b.hp / b.maxHp, 0, 1);
@@ -1381,18 +1389,96 @@ export class Hud {
     drawText(ctx, label, W / 2, y + 3, { align: 'center', color: '#c0cbdc' });
   }
 
-  // On a crypt's steps: over its door its name, what lies below, and a bar that fills while the
-  // hero pushes up its steps (Game.cryptDoor, Game.doorInfo); full, he goes in.
-  drawCryptDoor(ctx, W) {
+  cryptSignY(x, y, w, h, H) {
+    const top = this.topLines() + 3;
+    y = Math.round(clamp(y, top, H - h - 30));
+    const span = this.bannerSpan;
+    if (!span || x + w < span.x0 - 4 || x > span.x1 + 4 || y + h < span.top - 3 || y > span.bottom + 3) return y;
+    return span.top - h - 4 >= top ? span.top - h - 4 : Math.min(span.bottom + 4, H - h - 18);
+  }
+
+  // A small sign anchored to the ground. Keep its lettering on the screen even
+  // when the road bends close to a cliff or the player turns a phone sideways.
+  cryptSign(ctx, W, H, at, lines, color, progress, deciding = false) {
+    const cam = this.g.cam, z = cam.S / view.S;
+    const w = Math.min(W - 6, Math.max(...lines.map(s => textWidth(s))) + 12);
+    const h = lines.length * 10 + 3 + (progress != null ? 4 : 0);
+    const sx = (at.x - cam.x) * z, sy = (at.y - cam.y) * z;
+    let left = sx - w / 2, top = sy - h - 9;
+    if (deciding) {
+      // People read this while still fighting. Keep the hero, the stair and
+      // room to dodge in view, even when a pickup banner occupies the ceiling.
+      const p = this.g.player, px = (p.x - cam.x) * z, py = (p.y - cam.y) * z;
+      const west = Math.min(sx, px) - 30 - w, east = Math.max(sx, px) + 30;
+      if (west >= 3 && (sx <= px || east + w > W - 3)) left = west;
+      else if (east + w <= W - 3) left = east;
+      else top = Math.max(py, sy) + 23;
+    }
+    const x = Math.round(clamp(left, 3, W - w - 3));
+    const y = this.cryptSignY(x, top, w, h, H);
+    ctx.fillStyle = '#181425';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = color;
+    ctx.fillRect(x + 1, y, w - 2, 1);
+    for (let i = 0; i < lines.length; i++) {
+      drawText(ctx, fitText(lines[i], w - 6), x + w / 2, y + 3 + i * 10, { align: 'center', color: i ? '#eadcc0' : color });
+    }
+    if (progress != null) {
+      ctx.fillStyle = '#3a4466';
+      ctx.fillRect(x + 4, y + h - 4, w - 8, 2);
+      ctx.fillStyle = color;
+      ctx.fillRect(x + 4, y + h - 4, Math.round((w - 8) * clamp(progress, 0, 1)), 2);
+    }
+  }
+
+  drawReturnStairs(ctx, W, H) {
+    const g = this.g, w = g.world, p = g.player;
+    // The entrance hint starts once the player has stepped away. The centre
+    // of the entry room stays free for the first manual-strike instruction.
+    const a = w.entrance, b = w.refuge;
+    const dist = s => s ? Math.hypot(s.x - p.x, s.y - p.y) : Infinity;
+    const stair = dist(b) < dist(a) ? b : a, distance = dist(stair);
+    if (!stair || (stair === a && !a.armed) || distance > (b ? 110 : 40) || !w.lineOfSight(p.x, p.y, stair.x, stair.y + 6)) return;
+    const lines = ['Stairs to daylight'];
+    if (distance < 45) {
+      lines[0] = stair === b ? 'Hold up to leave · tomb seals' : 'Walk up to leave · tomb seals';
+      const packed = g.collectedGear.length - (g.inCrypt.gearAtEntry || 0);
+      const loose = g.pickups.filter(pk => pk.kind === 'item' && !pk.dead).length;
+      if (packed || loose) lines.push(`Gear · ${packed} packed · ${loose} loose`);
+      lines.push('Climb with loose loot · faint and lose it');
+      const left = w.lordsLeft().length, hunt = !w.eanasir && cryptArmFor(g.map.id);
+      if (b && left > 0) {
+        lines.push(hunt && !g.inCrypt.keeperFell ? `${left} ${left === 1 ? 'lord' : 'lords'} · altar & ${hunt.name} chance` :
+          `Deeper · ${left} lord${left > 1 ? 's' : ''} before the altar`);
+      }
+    }
+    this.cryptSign(ctx, W, H, stair, lines, '#8fd3ff', stair === b && distance < 45 ? stair.push / REFUGE_HOLD : null, distance < 45);
+  }
+
+  drawCryptDoor(ctx, W, H) {
     const g = this.g, d = g.cryptDoor || g.nearDoor;
-    if (!d || g.inCrypt || g.state !== 'play') return;
+    if (g.state !== 'play') return;
+    if (g.inCrypt) return this.drawReturnStairs(ctx, W, H);
+    if (!d) {
+      const door = g.roadDoor;
+      if (!door) return;
+      const road = door.turnoff, dx = door.x - road.x, dy = door.y - road.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const post = { x: road.x + dx / dist * 36, y: road.y + dy / dist * 36 };
+      const info = g.doorInfo(door);
+      const lines = info.hunt ? [`Hunt · ${info.hunt.name}`, info.hunt.short] : [info.name, `${info.lords} lord${info.lords > 1 ? 's' : ''} · gear below`];
+      this.cryptSign(ctx, W, H, post, lines, '#ecd59b');
+      return;
+    }
     const cam = g.cam, z = cam.S / view.S, info = g.doorInfo(d);
     const sub = `Time stands still · ${info.lords} lord${info.lords === 1 ? '' : 's'} below`;
-    const odds = info.gearOdds;
-    const loot = `Gear rolls · ${Math.round(odds[2] * 100)}% enchanted · ${Math.round(odds[4] * 100)}% legendary`;
+    const odds = info.huntOdds || info.gearOdds;
+    const loot = `${info.hunt ? 'Weapon' : 'Gear'} rolls · ${Math.round(odds[2] * 100)}% enchanted · ${Math.round(odds[4] * 100)}% legendary`;
     const key = !g.cryptDoor ? 'APPROACH THE STEPS' : input.device === 'touch' ? 'PUSH UP TO ENTER' : 'HOLD UP TO ENTER';
-    const w = Math.max(textWidth(info.name), textWidth(sub), textWidth(loot), textWidth(key)) + 12, h = 50;
-    const x = Math.round(clamp((d.x - cam.x) * z - w / 2, 2, W - w - 2)), y = Math.round((d.y - 36 - cam.y) * z - h);
+    const hunt = info.hunt && `Deepest lord · 75% ${info.hunt.name}`;
+    const w = Math.min(W - 4, Math.max(...[info.name, sub, loot, key, hunt || ''].map(s => textWidth(s))) + 12), h = hunt ? 60 : 50;
+    const x = Math.round(clamp((d.x - cam.x) * z - w / 2, 2, W - w - 2));
+    const y = this.cryptSignY(x, (d.y - 36 - cam.y) * z - h, w, h, H);
     ctx.globalAlpha = 0.88;
     ctx.fillStyle = '#181425';
     ctx.fillRect(x, y, w, h);
@@ -1402,13 +1488,14 @@ export class Hud {
     ctx.fillRect(x, y + h - 1, w, 1);
     drawText(ctx, info.name, x + w / 2, y + 3, { align: 'center', color: ['#ffffff', '#f4c4e4', '#b55088'] });
     drawText(ctx, sub, x + w / 2, y + 13, { align: 'center', color: '#c0cbdc' });
-    drawText(ctx, loot, x + w / 2, y + 23, { align: 'center', color: '#ecd59b' });
-    const bw = w - 16, bx = x + 8, by = y + 34;
+    drawText(ctx, fitText(loot, w - 4), x + w / 2, y + 23, { align: 'center', color: '#ecd59b' });
+    if (hunt) drawText(ctx, fitText(hunt, w - 4), x + w / 2, y + 33, { align: 'center', color: '#fee761' });
+    const bw = w - 16, bx = x + 8, by = y + h - 16;
     ctx.fillStyle = '#3a4466';
     ctx.fillRect(bx, by, bw, 3);
     ctx.fillStyle = info.k >= 1 ? '#ffffff' : '#b55088';
     ctx.fillRect(bx, by, Math.round(bw * info.k), 3);
-    drawText(ctx, key, x + w / 2, y + 39, { align: 'center', color: info.k > 0 ? '#fee761' : '#8b9bb4' });
+    drawText(ctx, key, x + w / 2, y + h - 11, { align: 'center', color: info.k > 0 ? '#fee761' : '#8b9bb4' });
   }
 
   // What a boss says: after the names and the edge markers, over them; on the screen, below the
@@ -1441,7 +1528,7 @@ export class Hud {
     if (g.boss && !g.boss.dead) this.pointer(ctx, W, H, t, g.boss.x, g.boss.y - 10, '#e43b44', m.boss);
     for (const s of g.shrines) if (!s.used) this.pointer(ctx, W, H, t, s.x, s.y - 10, SHRINE_COLORS[s.type], m.shrine[s.type]);
     for (const d of g.crypts) if (!d.sealed) this.pointer(ctx, W, H, t, d.x, d.y - 12, '#b55088', m.crypt);
-    for (const pk of g.pickups) if ((pk.kind === 'chest' || pk.kind === 'stall') && !pk.dead) this.pointer(ctx, W, H, t, pk.x, pk.y, '#feae34', m.chest); // and the merchant's stall (game/stall.js)
+    for (const pk of g.pickups) if ((pk.kind === 'chest' || pk.kind === 'stall') && !pk.dead) this.pointer(ctx, W, H, t, pk.x, pk.y, '#feae34', pk.kind === 'stall' ? m.stall : m.chest); // and the merchant's stall (game/stall.js), under its own icon
     for (const e of g.enemies) if (e.type === 'thief' && !e.dead) this.pointer(ctx, W, H, t, e.x, e.y, '#fee761', m.coin);
     if (g.world.marker) {
       const w = g.world.marker();
@@ -1490,6 +1577,9 @@ export class Hud {
     keep(view.safe.left, H - view.safe.bottom - ORB_S - 4, ORB_S + 4, ORB_S + 4);
     keep(W - view.safe.right - ORB_S - 4, H - view.safe.bottom - ORB_S - 4, ORB_S + 4, ORB_S + 4);
     if (p.revives > 0) keep(view.safe.left + ORB_S - 2, H - view.safe.bottom - ORB_S - 12, 12, 12);
+    // The potions over the health orb, once they show (game/loot/potion-hud.js).
+    const pb = potionBox(g, W, H, belt);
+    if (pb) keep(pb[0], pb[1], pb[2], pb[3]);
     if (p.ult || p.fury >= 100) {
       const tw = textWidth(this.ultLabel());
       keep(W - view.safe.right - 5 - tw, this.ultLabelY(W, H, belt) - 1, tw + 2, GLYPH_H + 2);
@@ -1698,6 +1788,7 @@ export class Hud {
       ctx.fillRect(cx + 19, H - 20, 32, 18);
       drawText(ctx, 'MAP', cx + 35, H - 15, { align: 'center', color: this.g.showMap ? '#2ce8f5' : '#c0cbdc' });
     }
+    drawPotionButton(ctx, this.g, W, H); // the flask, MAP's mirror left of pause, while a potion is held
   }
 }
 

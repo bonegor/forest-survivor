@@ -29,7 +29,7 @@ function gameCase(fn, seed = 7) {
   }
 }
 
-test('at most two banners; one with the same title replaces its twin; they run out under the cards', () =>
+test('at most two banners; one with the same title replaces its twin; they wait under the cards', () =>
   gameCase((g) => {
     g.banners.length = 0;
     g.banner('A');
@@ -39,9 +39,13 @@ test('at most two banners; one with the same title replaces its twin; they run o
     assert.deepEqual(g.banners.map((b) => b.title), ['B', 'C'], 'the oldest gave way');
     g.banner('B', 'again');
     assert.deepEqual(g.banners.map((b) => b.title), ['C', 'B'], 'the twin replaced, not stacked');
+    // Under a screen that hides them they wait, to be seen in full after it (the owner, 28 November 2026).
     g.state = 'chest';
     for (let i = 0; i < 200; i++) g.fadeReal(1 / 60);
-    assert.equal(g.banners.length, 0, 'gone by the time the chest closes');
+    assert.equal(g.banners.length, 2, 'still there when the chest closes');
+    g.state = 'play';
+    for (let i = 0; i < 200; i++) g.fadeReal(1 / 60);
+    assert.equal(g.banners.length, 0, 'and run out once play is back');
   }));
 
 test('a woken crypt lord far from the hero is never moved to him; it walks, if anything', () =>

@@ -42,8 +42,8 @@ test('Armory buys one rank with one Enter, keeps focus, and ignores repeats whil
   assert.equal(s.busy,false);assert.equal(a.ui.focusId,'u_might');assert.equal(s.scroll,scroll);
 });
 
-test('the Armory returns to its title button or the replaying hero after a run', () => {
-  for (const [afterRun, expected] of [[false, ['title', { focus: 'armory' }]], [true, ['hero', { again: true }]]]) {
+test('the Armory returns to its title button or brings the replaying hero back to the village gate', () => {
+  for (const [afterRun, expected] of [[false, ['title', { focus: 'armory' }]], [true, ['village', { again: true, atGate: true }]]]) {
     const a = app(), screen = new ArmoryScreen();
     a.go = (...args) => { a.destination = args; };
     screen.enter(a, { afterRun, focus: 'might' });
@@ -174,6 +174,7 @@ test('mystery weapons share one discovery card and unlocked copy describes effec
 test('Controls: the device in hand, its keys read from the bindings', () => {
   const page = (device) => controlLines(device).map((l) => (typeof l === 'string' ? l : l.text)).join('\n');
   const kb = page('kb');
+  assert.match(kb, /Potion: C \/ H · Stash: I/);
   assert.match(kb, /Move: WASD \/ arrows/);
   assert.match(kb, /Ultimate: Space \/ E \/ Q/);
   assert.match(kb, /Crypt strike: X \/ Shift; held, it keeps striking/);
@@ -184,12 +185,14 @@ test('Controls: the device in hand, its keys read from the bindings', () => {
   assert.doesNotMatch(kb, /1–5|finger|D-pad/);
   assert.equal(page('mouse'), kb, 'a mouse goes with the keyboard');
   const pad = page('pad');
+  assert.match(pad, /Potion: RS · Stash: BAG in Pause/);
   assert.match(pad, /Ultimate: X \/ LT \/ RT/);
   assert.match(pad, /Crypt strike: LB \/ RB/);
   assert.match(pad, /Map: Back \(in crypts and the Dungeon\)/);
   assert.match(pad, /Y reroll · LS arms BANISH/);
   assert.doesNotMatch(pad, /WASD|finger/);
   const touch = page('touch');
+  assert.match(touch, /Potion: tap the flask/);
   assert.match(touch, /Crypt strike: hold a second finger down; it keeps striking while held/);
   assert.match(touch, /Map: .*\(in crypts and the Dungeon\)/);
   assert.doesNotMatch(touch, /WASD|Tab \//);

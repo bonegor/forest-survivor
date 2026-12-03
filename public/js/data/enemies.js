@@ -10,6 +10,8 @@
 // Crypt lords: ten times their previous health, chasing at 90% of an unequipped
 // Knight's pace. Below half health they fire three-shot spreads more frequently.
 export const CRYPT_LORD = { health: 20, pace: 0.9, damage: 1.25, enrageAt: 0.5, cooldown: 0.75, spread: 0.2, arrows: 3 };
+export const openingTomb = g => g.diffId === 'easy' && g.map.id === 'desert' && g.inCrypt?.depth === 1 && g.inCrypt.minute < 5;
+export const LORD_COUNTER = { recovery: 1.25, share: 0.085, openingShare: 0.2, openingWind: 0.65 };
 export const CRYPT_LORD_TYPES = ['skeletonarcher', 'skeletonmage'];
 export const EA_NASIR_CHANCE = 0.05;
 

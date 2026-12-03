@@ -81,6 +81,7 @@ export class Slash {
     this.w = w;
     this.dmg = dmg;
     this.hit = new Set(); // each foe once a swing
+    this.canParry = w?.def?.kind === 'sword' && g.activeCryptArm?.() === 'sunward';
     const p = g.player;
     if (holy) g.particles.burst(p.x + Math.cos(ang) * R * 0.7, p.y + Math.sin(ang) * R * 0.7, 6, 8, [PC.Y, PC.y, PC.w], 70, 0.4, 1, P.GLOW | P.FADE, {});
     // The cut as drawn: the baked one at the nearest reach (bakedCuts), riding with him from his
@@ -98,6 +99,22 @@ export class Slash {
   // into the swing is struck too, each once.
   strike() {
     const g = this.g, p = g.player, w = this.w, R = this.R, cx = p.x, cy = p.y - 7;
+    if (this.canParry) {
+      for (const shot of g.eshots) {
+        if (shot.dead || !shot.look?.cuttable) continue;
+        const dx = shot.x - cx, dy = shot.y - shot.z - cy;
+        const dist = Math.hypot(dx, dy), margin = shot.r + SLASH_HIT.reach;
+        if (dist > R + margin || Math.abs(angleDiff(this.ang, Math.atan2(dy, dx))) > this.arc / 2 + Math.atan2(margin, dist)) continue;
+        if (dx * shot.vx + (shot.y - p.y) * shot.vy >= 0 || !g.world.lineOfSight(p.x, p.y, shot.x, shot.y)) continue;
+        shot.dead = true;
+        this.canParry = false;
+        g.stats.boltsCut = (g.stats.boltsCut || 0) + 1;
+        g.particles.burst(shot.x, shot.y, shot.z, 8, [PC.w, PC.Y, PC.y], 85, 0.3, 1, P.GLOW | P.FADE);
+        g.numbers.text(shot.x, shot.y - shot.z - 10, 'PARRY', 'holy');
+        sfx('crit', { pitch: 1.35 });
+        break;
+      }
+    }
     const cands = g.grid.foes(cx, cy, R);
     for (let i = 0; i < cands.length; i++) {
       const e = cands[i];

@@ -54,7 +54,7 @@ const frame = (gs, n = 1) => {
 };
 const overlay = (gs) => gs.overlay?.constructor.name || null;
 
-test('after a boss falls its beat precedes level-ups and chests; gear stays sealed', () =>
+test('after a boss falls its beat precedes level-ups and chests; a find waits in the inventory', () =>
   run((gs, g) => {
     frame(gs, 10);
     const p = g.player;

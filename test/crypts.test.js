@@ -35,6 +35,52 @@ function dropsAlways(row, fn) {
     I.LORD_DROPS.splice(0, I.LORD_DROPS.length, ...table);
   }
 }
+
+test('only walking out with the keeper weapon teaches its technique for this run', () => {
+  for (const [walk, collect] of [[true, false], [false, false], [false, true], [true, true]]) {
+    const g = new Game({ hero: 'knight', mode: 's15', map: 'desert', diff: 'easy', seed: 11,
+      meta: P.metaBonuses(P.defaultProfile()), sealedGear: true, settings: { numbers: false } });
+    const door = { key: '1,0', depth: 1, x: 0, y: 0 };
+    g.enterCrypt(door);
+    step(g, 100);
+    const item = I.rollItem(mulberry32(21), { arm: 'sunward' });
+    if (collect) g.queueItem(item);
+    else g.addPickup('item', g.player.x + 60, g.player.y, 0, { item });
+    assert.equal(g.activeCryptArm(), null);
+    if (walk) { g.leaveCrypt(); g.travelGo(); }
+    else { g.faint(); g.wake(); }
+    assert.ok(door.sealed && !g.inCrypt);
+    assert.equal(g.collectedGear.length, Number(walk || collect), 'a faint loses only loose gear');
+    assert.equal(g.activeCryptArm(), walk ? 'sunward' : null);
+    assert.deepEqual(g.gear, {}, 'the permanent slot stays a camp decision');
+  }
+});
+
+test('only the deepest biome lord has the named weapon, and can still roll a chest alone', () => {
+  const old = Math.random;
+  try {
+    for (const [map, expected] of [['desert', 'sunward'], ['frozen', 'rimewake'], ['forest', undefined]]) {
+      for (const chestOnly of [false, true]) {
+        Math.random = mulberry32(4242);
+        const g = new Game({ hero: 'knight', mode: 's15', map, diff: 'easy', seed: 11,
+          meta: P.metaBonuses(P.defaultProfile()), sealedGear: true, settings: { numbers: false } });
+        g.enterCrypt({ key: '1,0', depth: 1, x: 0, y: 0 });
+        step(g, 100);
+        assert.ok(!g.world.eanasir && g.world.guardian);
+        const guardian = g.world.guardian;
+        const nearer = g.world.lordsLeft().find(e => e !== guardian);
+        dropsAlways({ item: !chestOnly, chest: chestOnly }, () => g.hitEnemy(guardian, 1e9));
+        assert.equal(!!g.inCrypt.keeperFell, !!expected, 'a chest-only keeper still settles the hunt');
+        const drops = g.pickups.filter(p => p.kind === 'item');
+        if (chestOnly) assert.equal(drops.length, 0);
+        else assert.equal(drops[0].opts.item.arm, expected);
+        assert.equal(g.pickups.filter(p => p.kind === 'chest').length, Number(chestOnly));
+        dropsAlways({ item: true, chest: false }, () => g.hitEnemy(nearer, 1e9));
+        assert.equal(g.pickups.filter(p => p.kind === 'item').at(-1).opts.item.arm, undefined, 'kill order cannot change the source');
+      }
+    }
+  } finally { Math.random = old; }
+});
 // A whole frame, world and HUD, on the stub canvas: drawing must not throw either.
 const ctx = document.createElement('canvas').getContext('2d');
 const frame = g => { g.draw(ctx); g.hud.draw(ctx, 480, 270, g.clock); };
@@ -141,6 +187,34 @@ test('the crypt is cleared the moment its last lord falls, however the hero leav
   step(g, 120);
   assert.equal(g.inCrypt, null, 'back in the forest');
   assert.ok(door.sealed && !g.lost.has('2,0'), 'its door is shut for good');
+}));
+
+test('the first lord reveals retreat stairs that sweep loose gear only after a deliberate climb', () => gameCase((g, p) => {
+  const door = enterFirstCrypt(g, p), w = g.world;
+  const first = w.lordsLeft().find(e => e !== w.guardian);
+  p.invuln = 999;
+  g.sealedGear = true;
+  dropsAlways({item:true, chest:false}, () => g.hitEnemy(first, 1e9));
+  const stair = w.refuge, gear = g.pickups.find(pk => pk.kind === 'item').opts.item;
+  assert.ok(stair && stair !== w.entrance && w.lordsLeft().length === 1);
+  const time = g.time;
+  p.x = stair.x; p.y = stair.y + 6;
+  frame(g);
+  input.bot = {x:0, y:0};
+  step(g, 90);
+  assert.equal(g.time, time);
+  assert.equal(g.world, w, 'standing on the optional exit never leaves');
+  input.bot = {x:0, y:-1};
+  step(g, 10);
+  assert.ok(stair.push > 0 && g.world === w);
+  input.bot = {x:0, y:0};
+  step(g, 8);
+  assert.equal(stair.push, 0, 'releasing up cancels the climb');
+  input.bot = {x:0, y:-1};
+  step(g, 150);
+  assert.ok(!g.inCrypt && door.sealed && g.lost.has(door.key) && !g.cleared.has(door.key));
+  assert.deepEqual(g.collectedGear, [gear]);
+  assert.ok(g.banners.every(b => !b.cryptOnly), 'strike instructions end in daylight');
 }));
 
 test('the stairs lead back up whenever the hero likes, its lords alive, and the crypt shuts behind him', () => gameCase((g, p) => {

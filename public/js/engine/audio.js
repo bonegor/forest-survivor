@@ -321,6 +321,9 @@ const LIMITS = {
   levelup: [0.15, 1], chest: [0.3, 1], bossslain: [1, 1], lordslain: [0.6, 1], revive: [1, 1], record: [1, 1], unlock: [1, 1],
   thaw: [0.5, 1], banish: [0.1, 1], find: [0.12, 2], treasure: [0.5, 1], chestland: [0.15, 2], coinland: [0.02, 6],
   stamp: [0.1, 2], // the results' gold formula, a beat (TALLY.beat) apart
+  // Nanni's stall, the inventory and the belt (game/loot): one bell as the shop opens, one gamble
+  // unwrapped and one potion drunk at a time; coins, climbs, hammer blows and clinks may overlap.
+  shopbell: [1, 1], buy: [0.05, 3], sell: [0.05, 3], wrap: [0.2, 1], tierup: [0.05, 3], forge: [0.1, 2], gulp: [0.3, 1], tuck: [0.08, 2],
   // A combo's tiers: the game asks for one sting a frame at most and four a combo (Game.update),
   // so none is held back. Two tiers come to a few frames apart ring both, the second a step
   // higher; at 0.3 s apart the second was dropped while its word popped (28 October 2026).
@@ -530,6 +533,75 @@ const SFX = {
     tone(t, { type: 'sine', f0: 160 * o.p, f1: 70 * o.p, dur: 0.16, vol: 0.22 });
     tone(t, { type: 'triangle', f0: 659 * o.p, dur: 0.14, vol: 0.06 });
     noise(t, { filter: 'bandpass', f0: 1800 * o.p, q: 2, dur: 0.06, vol: 0.12 });
+  },
+  // Nanni's stall, the inventory and the belt (game/loot, ui/shop.js, ui/bag.js; 27 November 2026): eight
+  // sounds of their own, all synthesised, none a jackpot (a Legendary's reveal rings 'legendary', and
+  // that is what ducks the music).
+  // The shop opening (ShopOverlay): a small brass handbell, two notes falling, and over each the
+  // thin twelfth a handbell rings with.
+  shopbell: (t) => {
+    arp(t, [1568, 1175], 0.14, { type: 'triangle', dur: 0.5, vol: 0.07 });
+    arp(t, [4704, 3525], 0.14, { type: 'sine', dur: 0.28, vol: 0.015, attack: 0.003 });
+  },
+  // A ware bought: a knuckle on the counter's wood, then two coins set down, rising, a fourth
+  // above the coin picked up off the ground, so the two are never taken for one another.
+  buy: (t, o) => {
+    noise(t, { filter: 'bandpass', f0: 520, f1: 300, q: 2, dur: 0.05, vol: 0.14 });
+    tone(t, { type: 'sine', f0: 170, f1: 95, dur: 0.07, vol: 0.14 });
+    tone(t + 0.05, { type: 'square', f0: 1319 * o.p, dur: 0.06, vol: 0.055 });
+    tone(t + 0.11, { type: 'square', f0: 1760 * o.p, dur: 0.18, vol: 0.055 });
+  },
+  // A piece of gear sold: three coins scooped off the counter, stepping down to the note a coin picked
+  // up begins on. A purchase rises and a sale falls.
+  sell: (t, o) => {
+    arp(t, [1568, 1319].map((f) => f * o.p), 0.05, { type: 'square', dur: 0.06, vol: 0.055 });
+    tone(t + 0.1, { type: 'square', f0: 988 * o.p, dur: 0.16, vol: 0.055 });
+  },
+  // A gamble bought and shaken before it opens (the gamble's reveal, ui/loot-ui.js): its cloth
+  // rustling in two pairs, a pair a shake, then the cord pulled tight with a short rising creak.
+  // It is over before the reveal's first climb, 0.45 s on.
+  wrap: (t) => {
+    for (const [d, f] of [[0, 2400], [0.08, 3100], [0.2, 2400], [0.28, 3100]]) {
+      noise(t + d, { filter: 'bandpass', f0: f, f1: 1500, q: 1.2, dur: 0.07, vol: 0.1, attack: 0.02, curve: 'lin' });
+    }
+    tone(t + 0.34, { type: 'triangle', f0: 330, f1: 560, dur: 0.08, vol: 0.04 });
+  },
+  // The reveal's frame climbing a rarity: one ping sliding up a fifth and ringing where it lands.
+  // Its pitch is the caller's step, so each climb sounds higher than the last.
+  tierup: (t, o) => {
+    tone(t, { type: 'triangle', f0: 880 * o.p, f1: 1320 * o.p, dur: 0.12, vol: 0.09, curve: 'lin' });
+    tone(t + 0.11, { type: 'triangle', f0: 1320 * o.p, dur: 0.28, vol: 0.07, attack: 0.008 });
+    tone(t + 0.11, { type: 'sine', f0: 2640 * o.p, dur: 0.2, vol: 0.02, attack: 0.004 });
+  },
+  // A piece of gear put on: the hammer's blow, a low thud and the crack of its face
+  // on the iron, and the anvil ringing out over them as a struck bar does.
+  forge: (t) => {
+    tone(t, { type: 'sine', f0: 150, f1: 60, dur: 0.16, vol: 0.24 });
+    noise(t, { filter: 'bandpass', f0: 3400, f1: 1500, q: 1.2, dur: 0.04, vol: 0.12 });
+    for (const [f, dur, vol] of [[1175, 0.7, 0.07], [3243, 0.42, 0.03], [6345, 0.2, 0.012]]) {
+      tone(t, { type: 'sine', f0: f, dur, vol, attack: 0.003 });
+    }
+  },
+  // A potion drunk from the belt (Loot.drink): the cork's pop, then two swallows, each a dip and a
+  // rise, the second lower, all of it under the heal's rising notes that Player.heal plays in the
+  // same moment. Tones only, as 'tuck' below: noise() rolls a die for where it starts, and these
+  // two sound on paths a seeded run takes.
+  gulp: (t) => {
+    tone(t, { type: 'sine', f0: 880, f1: 440, dur: 0.05, vol: 0.14 });
+    tone(t, { type: 'triangle', f0: 1760, f1: 880, dur: 0.02, vol: 0.05 });
+    for (const [d, k] of [[0.1, 1], [0.26, 0.86]]) {
+      tone(t + d, { type: 'sine', f0: 230 * k, f1: 120 * k, dur: 0.07, vol: 0.16, attack: 0.01 });
+      tone(t + d + 0.05, { type: 'sine', f0: 150 * k, f1: 420 * k, dur: 0.08, vol: 0.12, attack: 0.015, curve: 'lin' });
+    }
+  },
+  // A potion walked over at full health and tucked into the belt (Loot.tuck, out of
+  // Pickup.collect): glass against glass, two high clinks, the second a third up, each with the
+  // brief bright edge of the knock. Tones only (see 'gulp').
+  tuck: (t) => {
+    for (const [d, f] of [[0, 2960], [0.07, 3729]]) {
+      tone(t + d, { type: 'sine', f0: f, dur: 0.14, vol: 0.05, attack: 0.002 });
+      tone(t + d, { type: 'sine', f0: f * 2.76, dur: 0.04, vol: 0.015 });
+    }
   },
   die: (t, o) => {
     noise(t, { f0: 1800 * o.p, f1: 200, dur: 0.12, vol: 0.12, pan: o.pan });
