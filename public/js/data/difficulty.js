@@ -61,7 +61,7 @@ export const ELITE = {
   xp: 1,
   // Each line says how it differs from the button before it, NORMAL, VETERAN, ELITE (FH-9 of the 22
   // November 2026 review: Veteran's, written against Elite's, read as easier than Normal's).
-  desc: `The night at full strength: a bigger, faster horde that hits twice as hard and has over three times the health. Gold x${DIFF_GOLD.hard}.`,
+  desc: `The night at full strength. Bring Armory ranks. A faster horde with over 3x health hits twice as hard. Gold x${DIFF_GOLD.hard}.`,
 };
 
 // Veteran (Normal until 23 October 2026, the owner's: "the current normal difficulty will actually

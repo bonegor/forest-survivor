@@ -90,11 +90,11 @@ async function sellInVillage(page, slot) {
   await page.waitForFunction(() => window.__fs.app.screen.overlay?.landed);
   await pressButton(page, 'camp');
   await page.waitForFunction(() => window.__fs.app.screenName === 'village');
-  await page.evaluate(() => {
-    const s = window.__fs.app.screen, nanni = s.village.zones.find(z => z.id === 'nanni');
-    s.walk(nanni.x, nanni.y, nanni.id);
-  });
+  await page.waitForFunction(() => window.__fs.app.ui.lockT <= 0);
+  await page.screenshot({ path: join(out, 'village-square.png') });
+  await page.keyboard.press('1');
   await page.waitForFunction(() => window.__fs.app.screen.panel?.who === 'nanni' && window.__fs.app.screen.panel.t >= 0.65);
+  await page.screenshot({ path: join(out, 'village-merchant.png') });
   await pressButton(page, 'vp_tab1');
   await page.waitForFunction(() => window.__fs.app.screen.panel.tabName === 'sell');
   await pressButton(page, 'vp_w' + slot);
@@ -137,6 +137,12 @@ try {
   assert.ok(!await page.evaluate(() => window.__fs.app.ui.items.some(it => it.id === 'continue')));
   assert.ok(!(await context.cookies()).some(c => ['fs_run', 'fs_lrun', 'fs_drun'].includes(c.name)));
   await page.screenshot({ path: join(out, 'returning-title.png') });
+  await pressButton(page, 'play');
+  await pressButton(page, 'hero_continue');
+  await page.waitForFunction(() => window.__fs.app.screenName === 'village' && window.__fs.app.ui.lockT <= 0);
+  await page.keyboard.press('4');
+  await page.waitForFunction(() => window.__fs.app.screenName === 'mode');
+  assert.equal(await page.evaluate(() => window.__fs.app.choice.hero), 'knight');
   await context.close();
 
   for (const [name, width, height] of [['portrait', 390, 844], ['landscape', 844, 390]]) {
@@ -150,7 +156,7 @@ try {
     await context.close();
   }
   assert.deepEqual(errors, [], 'Browser errors during play');
-  console.log('Passed desktop entry, movement, field purchase, quit, banking, village sale, reload, and both touch layouts. Captures in ' + out);
+  console.log('Passed desktop entry, movement, field purchase, quit, banking, village sale, reload, departure through the east gate, and both touch layouts. Captures in ' + out);
 } finally {
   await browser.close();
   server.closeAllConnections();
