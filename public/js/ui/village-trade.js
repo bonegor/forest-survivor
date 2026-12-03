@@ -20,6 +20,7 @@ import { MAX_STASH, gearRevision, identificationCost } from '../shared/profile.j
 import { HEROES } from '../data/heroes.js';
 import { say as nanni } from '../data/nanni.js';
 import { say as kessa } from '../data/kessa.js';
+import { gearPreview } from './gear-preview.js';
 import { unkept } from './screens.js';
 
 const PLAIN = '#c0cbdc', DIM = '#8b9bb4', GOLD = '#fee761', WRAPPED = '#5a6988';
@@ -65,6 +66,8 @@ export class VillageTrade {
     this.note = null; // the last refusal, { key: its ref's, text }: its sheet's pane says it
     this.shelfOf = null; // the profile the shelf below was rolled from
     this.wares = null;
+    this.previewProfile = null;
+    this.previews = new WeakMap();
   }
 
   get busy() {
@@ -132,12 +135,30 @@ export class VillageTrade {
     return null;
   }
 
+  // The hero screen and the stall compare the same level-one build. Keep the results for this
+  // profile while the shelf is drawn; a completed buy, sale or identification replaces the profile.
+  compare(it) {
+    const p = this.profile;
+    if (!p.gear[this.hero]?.[it.slot] || !canEquipItem(it, this.hero)) return [];
+    if (p !== this.previewProfile) {
+      this.previewProfile = p;
+      this.previews = new WeakMap();
+    }
+    if (!this.previews.has(it)) {
+      const differences = gearPreview(p, this.hero, it).filter(line => line.includes(' → ') || line.startsWith('Lose '));
+      this.previews.set(it, differences.map(text => ({ text, color: text.startsWith('Lose ') ? '#f6757a' : '#f6d69d' })));
+    }
+    return this.previews.get(it);
+  }
+
   // The sheet of a ref's thing (ui/loot-ui.js ItemSheet): { title, pane, actions }, asked anew on
   // every draw, so a price he can no longer pay greys at once. shop: asked from Nanni's SELL tab;
   // sure: the sheet after a gamble's reveal (the ref's own marks say the same and are what is read
   // first, so the direct buttons of the panel ask it alike).
   sheet(ref, { shop = false, sure = false } = {}) {
     const r = ref || {}, s = this.sheetOf(r, shop, sure);
+    const compared = Number.isInteger(r.shelf) ? this.shelf()[r.shelf]?.item : Number.isInteger(r.stash) && !r.sell && !shop ? this.owned(r) : null;
+    if (compared) s.pane.lines = [...this.compare(compared), ...s.pane.lines];
     if (this.note && this.note.key === refKey(r)) s.pane.why = this.note.text;
     return s;
   }

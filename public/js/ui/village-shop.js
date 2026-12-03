@@ -22,7 +22,7 @@ import { view } from '../engine/view.js';
 import { SPR } from '../engine/sprites.js';
 import { UI, panel, button, drawText, drawRich, wrapText, textWidth } from './ui.js';
 import { villageLayout } from './village-layout.js';
-import { fitText, priceTag, itemCell, itemPane, Reveal, ItemSheet } from './loot-ui.js';
+import { fitText, priceTag, itemCell, drawRow, itemPane, Reveal, ItemSheet } from './loot-ui.js';
 import { MAX_STASH } from '../shared/profile.js';
 import { LEGENDARY, sameItem } from '../shared/items.js';
 import { say as nanni } from '../data/nanni.js';
@@ -173,12 +173,18 @@ export class VillagePanel {
 
     // The cells, under the ids the kit knows them by, each chosen by a first press.
     const shown = new Map(), flat = rows.flat();
+    if (lay.list) well(ctx, lay.body);
     flat.forEach((cell, i) => {
       const rect = lay.grid[i];
       if (!rect) return;
       const id = 'vp_' + cell.key;
       shown.set(id, cell);
-      const r = itemCell(ctx, kit, id, rect, cell, { selected: cell.key === this.sel, held });
+      if (lay.list && i % 2 === 0) {
+        ctx.fillStyle = '#211c29';
+        ctx.fillRect(rect[0] + 1, rect[1], rect[2] - 2, rect[3]);
+      }
+      const draw = lay.list ? drawRow : itemCell;
+      const r = draw(ctx, kit, id, rect, cell, { selected: cell.key === this.sel, held, purse: m.profile.gold });
       if (held || busy) return;
       if (r === 'select') this.sel = cell.key;
       else if (r === 'act' && cell.ref && !cell.empty) open = id;
@@ -186,17 +192,18 @@ export class VillagePanel {
     this.captions(ctx, lay, rows);
     if (this.sel && !shown.has('vp_' + this.sel)) this.sel = null;
     const cur = this.sel ? shown.get('vp_' + this.sel) : null;
+    const inspect = cur || (lay.list && (flat.find(cell => !cell.poor && !cell.sold) || flat[0]));
     if (this.armed && this.sel !== this.armSel) this.armed = null;
 
     // The pane, then the action bar of what it showed whole.
     well(ctx, lay.pane);
-    const sheet = cur && cur.ref && !cur.empty ? m.sheet(cur.ref, { shop: this.tabName === 'sell' }) : null;
+    const sheet = inspect?.ref && !inspect.empty ? m.sheet(inspect.ref, { shop: this.tabName === 'sell' }) : null;
     let whole = false;
     if (!this.reveal) {
       if (sheet) whole = itemPane(ctx, lay.pane, sheet.pane);
       else note(ctx, lay.pane, cur ? 'Empty.' : hint());
     }
-    if (lay.primary && sheet && !this.reveal) {
+    if (lay.primary && cur && sheet && !this.reveal) {
       const acts = sheet.actions.filter((a) => a.id !== 'keep');
       const bar = [[lay.primary, acts[0], 'vp_primary'], [lay.secondary, whole ? acts[1] : null, 'vp_secondary']];
       for (const [[x, y, w, h], a, id] of bar) {

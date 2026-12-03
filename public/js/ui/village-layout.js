@@ -58,9 +58,10 @@ export function villageLayout(W, H, touch, safe, rows) {
   const pw = wide ? Math.min(sw - 8, 464) : tall ? sw - 8 : sw - 4;
   const px = wide ? x0 + Math.floor((sw - pw) / 2) : tall ? x0 + 4 : x0 + 2;
   // A finger wants taller buttons than a pointer, and larger cells where they fit.
-  const btnH = touch ? (wide ? 18 : tall ? 22 : 16) : small ? 13 : 14;
+  const thumbH = clamp(Math.floor((sh - 400) / 12) + 22, 22, 40);
+  const btnH = touch ? (wide ? 18 : tall ? thumbH : 16) : small ? 13 : 14;
   let headH = small ? 12 : 34; // 34 holds a face at twice its size; 12 the name and the purse alone
-  const tabH = wide ? 13 : tall ? 16 : 12;
+  const tabH = wide ? 13 : tall ? (touch ? Math.min(thumbH, 30) : 16) : 12;
   // pad: from the panel's top to the header; edge: from its sides to what it holds; gap: between
   // the tabs, the body, the pane and the buttons; foot: under the last button.
   const pad = small ? 2 : 4, edge = small ? 4 : 6, gap = small ? 2 : 3, foot = small ? 3 : 4;
@@ -68,7 +69,8 @@ export function villageLayout(W, H, touch, safe, rows) {
   const sides = wide ? [touch ? 24 : 20, 20, 18, 16] : tall ? [24, 20, 18] : [touch ? 20 : 18, 18, 16];
   // The body: six rows of the shop's 18 px beside the pane; a little more on a phone held upright;
   // the three rows of cells of SELL at the first side, beside their captions, in the small layout.
-  let bodyH = wide ? 108 : tall ? 112 : 3 * (sides[0] + 3) - 3;
+  const stock = rows.length === 1;
+  let bodyH = wide ? 162 : tall ? Math.min(324, Math.floor(sh * 0.39)) : 3 * (sides[0] + 3) - 3;
   // A wide screen too low for it all loses the face first, then body rows down to 60 px.
   const wideH = () => lead() + bodyH + gap + btnH + foot;
   if (wide && 2 + wideH() > sh) headH = 14;
@@ -94,6 +96,10 @@ export function villageLayout(W, H, touch, safe, rows) {
   // else the smallest.
   const tries = sides.map((c) => ({ c, ...place(px + edge, by, lw, rows, c, small) }));
   const fit = tries.find((t) => t.h <= bodyH && !t.wrapped) || tries.find((t) => t.h <= bodyH) || tries[tries.length - 1];
+  // Shelved wares get full-width named lines. Tiny landscape screens keep the compact icon shelf.
+  const rh = Math.floor(bodyH / rows[0]);
+  const list = stock && !small && rh >= 13;
+  const grid = list ? Array.from({ length: rows[0] }, (_, i) => [body[0], by + i * rh, lw, rh]) : fit.grid;
   const pane = wide ? [px + 10 + lw, by, pw - 16 - lw, paneH] : [px + edge, by + bodyH + gap, pw - 2 * edge, paneH];
   // A reveal plays over the pane; a strip is too low for a name and its stamped lines, so in the
   // small layout it takes the body and the strip together.
@@ -110,7 +116,7 @@ export function villageLayout(W, H, touch, safe, rows) {
     leave = [px + 6, ay + 2 * (btnH + 3), pw - 12, btnH];
   } else leave = [px + pw - 94, ay, 90, btnH];
   return {
-    mode, panel: [px, py, pw, ph], face, head, tabs, grid: fit.grid, caps: fit.caps, body, pane, reveal,
+    mode, panel: [px, py, pw, ph], face, head, tabs, grid, list, caps: fit.caps, body, pane, reveal,
     primary, secondary, leave, cs: fit.c,
   };
 }
