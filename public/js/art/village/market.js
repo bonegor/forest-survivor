@@ -33,8 +33,8 @@ export const v_flowers = { frames: [[
   '..Ee.el.E..Ee..Ee..Ee.e.E..',
   '.EeEee.EeeEeEeeEeeeEEeeEe..',
   'bbBBBBBBBBBBBBBBBBBBBBBBBBb',
-  'bttbttttbttttbttttbttttbtb',
-  '.bBbBBBBbBBBBbBBBBbBBBBbB.',
-  '.mbmbbbbmbbbbmbbbbmbbbbmb.',
-  '..mmmmmmmmmmmmmmmmmmmmmm..',
+  'bttbttttbttttbttttbttttbttb',
+  '.bBbBBBBbBBBBbBBBBbBBBBbBb.',
+  '.mbmbbbbmbbbbmbbbbmbbbbmbm.',
+  '..mmmmmmmmmmmmmmmmmmmmmmm..',
 ]] };

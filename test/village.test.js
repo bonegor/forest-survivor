@@ -16,6 +16,8 @@ import '../tools/headless.mjs';
 import { input } from '../public/js/engine/input.js';
 import { view } from '../public/js/engine/view.js';
 import { SPR } from '../public/js/engine/sprites.js';
+import { mulberry32 } from '../public/js/engine/util.js';
+import { rollItem } from '../public/js/shared/items.js';
 import { musicState, playMusic } from '../public/js/engine/audio.js';
 import { defaultProfile } from '../public/js/shared/profile.js';
 import { HERO_ORDER } from '../public/js/data/heroes.js';
@@ -487,6 +489,33 @@ test('destination keys route to trade and gambling, stash opens on the spot, and
     press(s, 'Digit4');
     for (let f = 0; f < 240 && app.screenName === 'village'; f++) step(s);
     assert.deepEqual(app.visits.at(-1), ['mode', { again: true }]);
+  } finally { s.leave(); restore(); }
+});
+
+test('a returning trader quotes an available ware or the actual fee for a sealed find, and following the tip selects it', () => {
+  const app = villageApp({ gold: 80 }), s = new VillageScreen(), p = app.store.profile;
+  p.runs = 1;
+  try {
+    s.enter(app, { atGate: true });
+    const tip = s.returnTip, ware = s.model.shelf()[Number(tip.key.slice(1))];
+    assert.equal(tip.id, 'nanni');
+    assert.match(tip.text, new RegExp(String(ware.price)));
+    s.leave();
+    p.identifications = 2;
+    p.stash = [rollItem(mulberry32(17), { slot: 'ring', minRarity: 2 })];
+    s.enter(app, { atGate: true });
+    step(s, 45);
+    assert.match(s.returnTip.text, /ring at the stash.*30 gold/);
+    assert.ok(s.tipRect);
+    press(s, 'Digit3');
+    assert.equal(s.panel.sel, 's0');
+    assert.equal(s.returnTip, null);
+    s.leave();
+    p.gold = 6;
+    s.enter(app, { atGate: true });
+    assert.match(s.returnTip.text, /24 more gold/);
+    step(s, 400);
+    assert.equal(s.tipRect, null, 'the line fades from the square');
   } finally { s.leave(); restore(); }
 });
 

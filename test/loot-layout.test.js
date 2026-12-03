@@ -250,7 +250,8 @@ test('the inventory at the sizes checked by hand', () => {
 // The village's panels (ui/village-layout.js), at the same sizes: Nanni's BUY and Kessa's kinds are
 // one row of nine, SELL and the chest are WORN and the STASH's two rows.
 test("the village's panels: whole pixels, on the screen, nothing a press lands on over another, every cell in the body", () => {
-  for (const c of CASES) {
+  const portrait = [400, 844].map(H => ({ W: 390, H, safe: NONE, touch: true }));
+  for (const c of [...CASES, ...portrait]) {
     for (const rows of [[9], [8, 6, 6]]) {
       const lay = villageLayout(c.W, c.H, c.touch, c.safe, rows), what = `${name(c)} village [${rows}]`;
       assert.equal(lay.mode, modeOf(c.W, c.H, c.safe), `${what}: the layout`);
@@ -274,7 +275,9 @@ test("the village's panels: whole pixels, on the screen, nothing a press lands o
       for (const [n, [x, y, w, h]] of grid) {
         assert.ok(x >= bx && x + w <= bx + bw && y >= by && y + h <= by + bh, `${what}: ${n} inside the body`);
       }
-      assert.equal(lay.cs, lay.grid[0][2]);
+      if (lay.list) {
+        assert.ok(lay.grid.every(([x, , w, h]) => x === bx && w === bw && h >= 13), `${what}: named wares occupy full-width rows`);
+      } else assert.equal(lay.cs, lay.grid[0][2]);
     }
   }
 });
