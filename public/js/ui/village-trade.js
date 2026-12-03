@@ -89,6 +89,21 @@ export class VillageTrade {
     return this.wares;
   }
 
+  // What Kessa can actually point a returning traveller toward from her gate-side table.
+  returnTip() {
+    const p = this.profile, gear = p.gear[this.hero] || {};
+    const sealed = [...p.stash, ...Object.values(gear)].find(it => it && !itemIdentified(it));
+    if (sealed) {
+      const cost = identificationCost(p), slot = SLOT_NAMES[sealed.slot].toLowerCase(), i = p.stash.indexOf(sealed);
+      const text = p.gold >= cost ? `Identify your ${slot} at the stash. It'll cost ${cost} gold.` : `Save ${cost - p.gold} more gold to identify your ${slot} at the stash.`;
+      return { id: 'stash', key: i >= 0 ? 's' + i : 'w' + sealed.slot, text };
+    }
+    const wares = this.shelf().filter(w => !w.sold && w.price <= p.gold && !this.wearWhy(w.item) && (!gear[w.item.slot] || p.stash.length < MAX_STASH));
+    const ware = wares.find(w => w.item.slot === 'weapon' && !gear.weapon) || wares.find(w => !gear[w.item.slot]) || wares[0];
+    if (ware) return { id: 'nanni', key: 'v' + this.shelf().indexOf(ware), text: `See Nanni. He'll take ${ware.price} gold for the ${itemName(ware.item)}.` };
+    return null;
+  }
+
   // A tab's cells, row by row, as ui/village-layout.js lays them: Nanni's BUY (his nine wares) and
   // SELL (the hero's eight slots, then the stash in two rows of six), Kessa's GAMBLE (nine wrapped
   // kinds), the chest's STASH (the slots and the stash again). who: 'nanni' | 'kessa' | 'stash';

@@ -81,6 +81,7 @@ export function villageLayout(W, H, touch, safe, rows) {
   const spare = () => sh - 2 - (lead() + bodyH + gap) - gap - btnH - foot - 2;
   if (small && spare() < 30) bodyH = Math.max(2 * (sides[sides.length - 1] + 3) - 3, bodyH - (30 - spare()));
   const paneH = wide ? bodyH : tall ? 104 : clamp(spare(), 30, 70);
+  if (tall) bodyH = Math.min(bodyH, sh - 8 - lead() - paneH - 2 * gap - 3 * btnH - 6 - foot);
   const ph = wide ? wideH() : lead() + bodyH + gap + paneH + gap + (tall ? 3 * btnH + 6 : btnH) + foot;
   // Centred, but for the tall layout, which stands at the screen's foot for the thumbs.
   const py = tall ? Math.max(2, sh - 4 - ph) : Math.max(2, Math.floor((sh - ph) / 2));

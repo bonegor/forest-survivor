@@ -518,6 +518,22 @@ export class Village {
     }
   }
 
+  // Kessa casts a pair of ivory dice across her velvet table. Their resting faces are
+  // scenery; the real wager only rolls when a player pays at the table.
+  drawDice(ctx, cam, t) {
+    const S = cam.S, round = Math.floor(t / 4.2), elapsed = t - round * 4.2;
+    for (let i = 0; i < 2; i++) {
+      const step = clamp((elapsed - i * 0.12) / 0.75, 0, 1);
+      const travel = round % 2 ? 1 - step : step;
+      const x = Math.round((MX + 260 + 8 * travel + 6 * i - cam.x) * S);
+      const y = Math.round((MY + 112 + 2 * i - cam.y) * S) - Math.round(24 * step * (1 - step)) * S;
+      ctx.fillStyle = '#553c44'; ctx.fillRect(x, y, 5 * S, 5 * S);
+      ctx.fillStyle = '#eedbb7'; ctx.fillRect(x, y, 4 * S, 4 * S);
+      ctx.fillStyle = '#4c3542'; ctx.fillRect(x + S, y + S, S, S);
+      if (i || step < 1) ctx.fillRect(x + 2 * S, y + 2 * S, S, S);
+    }
+  }
+
   // The hearth's embers, unlit: drawn after the light, with the props' unlit pixels.
   drawGroundEmissive(ctx, cam) {
     this.bake();

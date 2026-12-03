@@ -21,7 +21,7 @@ import { sfx, playAfterJingle } from '../engine/audio.js';
 import { view } from '../engine/view.js';
 import { saveSettings } from '../engine/storage.js';
 import { clamp, damp } from '../engine/util.js';
-import { drawText, textWidth, dim } from './ui.js';
+import { drawText, textWidth, wrapText, dim } from './ui.js';
 import { buttonFace, buttonShade } from './skin.js';
 import { goldTag, keysHint } from './screens.js';
 import { Game } from '../game/game.js';
@@ -103,6 +103,8 @@ export class VillageScreen {
     this.atGate = params.atGate === true;
     this.village = new Village({ heroes: profile.heroes.filter(demoHeroAllowed), hero, skins: app.settings.skins });
     this.model = new VillageTrade(app, hero);
+    this.returnTip = this.atGate && profile.runs > 0 ? this.model.returnTip() : null;
+    this.tipRect = null;
     this.cam = { x: 0, y: 0, S: 1, W: 1, H: 1, pxW: 1, pxH: 1 };
     this.bx = 0; // the camera's damped place, before Game.draw's rounding against the hero
     this.by = 0;
@@ -122,6 +124,7 @@ export class VillageScreen {
     this.regions = (x, y) => {
       const button = this.touchButtons().find(b => within(b.rect, x, y)) || this.routeButtons().find(b => within(b.rect, x, y));
       if (button) return button.action;
+      if (this.returnTip && within(this.tipRect, x, y)) return 'visit_' + this.returnTip.id;
       const sign = this.village.zones.find(z => within(z.signRect, x, y));
       return sign ? 'visit_' + sign.id : null;
     };
@@ -350,6 +353,7 @@ export class VillageScreen {
     if (input.mouse.clicked && input.device === 'mouse') {
       const mx = input.mouse.x, my = input.mouse.y;
       input.mouse.clicked = false;
+      if (this.returnTip && within(this.tipRect, mx, my)) return this.visit(this.returnTip.id);
       if (this.near && within(this.promptRect, mx, my)) return this.activate(this.near);
       const hit = v.zones.find(z => within(z.signRect, mx, my) || z.prop?._rect && within(z.prop._rect, mx * view.S, my * view.S));
       if (hit) {
@@ -378,6 +382,11 @@ export class VillageScreen {
     this.arrived = null;
     this.push = 0;
     this.panel = new VillagePanel(this.app, this.model, who, { greet: n });
+    if (this.returnTip?.id === who && this.t < 9.5) {
+      this.panel.sel = this.returnTip.key;
+      this.app.ui.focusId = 'vp_' + this.returnTip.key;
+    }
+    this.returnTip = null;
     this.touchFor(true);
     return false;
   }
@@ -452,6 +461,7 @@ export class VillageScreen {
     list.sort((a, b) => a.y - b.y);
     for (const o of list) v.drawProp(ctx, c, o, t, p);
     v.drawBunting(ctx, c, t);
+    v.drawDice(ctx, c, this.app.settings.softFlash ? 1 : t);
     v.addLights(this.lighting, t, this.panel?.who || null);
     this.lighting.add(p.x, p.y - 6, 90, 'warm', 1);
     this.lighting.render(ctx, c, VILLAGE.ambient);
@@ -510,6 +520,7 @@ export class VillageScreen {
       signs.push(z.signRect);
     }
     this.promptRect = this.near ? this.drawPrompt(ctx, W, this.near) : null;
+    this.tipRect = this.returnTip && this.t >= 0.55 && this.t < 6.5 && !this.near && !this.walkTo ? this.drawReturnTip(ctx, W) : null;
     goldTag(ctx, app, W - safe.right - 4, 6);
     const destinations = this.routeButtons(W, H, safe);
     for (const [i, r] of destinations.entries()) {
@@ -519,13 +530,34 @@ export class VillageScreen {
       buttonFace(ctx, x, y, w, h, chosen ? 'on' : hover ? 'focus' : 'idle');
       drawText(ctx, r.label, x + w / 2, y + Math.floor((h - 8) / 2), { align: 'center', color: chosen ? GOLD : r.ink });
     }
-    if (this.welcome > 0 && !this.walkTo) {
+    if (this.welcome > 0 && !this.walkTo && !this.tipRect) {
       const y = destinations[0].rect[1] - 12;
       drawText(ctx, WELCOME_TEXT, W / 2, y, { align: 'center', color: WORDS });
     }
     if (dev === 'pad') keysHint(ctx, W, H, padKeys());
     else if (dev !== 'touch') keysHint(ctx, W, H, KEYS);
     else this.drawTouch(ctx, W, H);
+  }
+
+  drawReturnTip(ctx, W) {
+    const stall = this.village.zones.find(z => z.id === 'kessa').prop?._rect;
+    if (!stall) return null;
+    const tip = Math.round((stall[0] + stall[2] / 2) / view.S);
+    const safe = view.safe;
+    if (tip < safe.left + 5 || tip > W - safe.right - 5) return null;
+    const lines = wrapText(this.returnTip.text, Math.min(150, W - safe.left - safe.right - 24));
+    const w = Math.max(...lines.map(line => textWidth(line))) + 10, h = lines.length * 10 + 5;
+    const x = clamp(tip - Math.floor(w / 2), safe.left + 4, W - safe.right - w - 4);
+    const y = Math.max(22, Math.round(stall[1] / view.S) - h - 9);
+    ctx.fillStyle = '#362934';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillRect(tip - 2, y + h, 5, 2);
+    ctx.fillRect(tip, y + h + 2, 2, 2);
+    ctx.fillStyle = '#e3d1a7';
+    ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
+    ctx.fillRect(tip - 1, y + h - 1, 3, 2);
+    lines.forEach((line, i) => drawText(ctx, line, x + 5, y + 3 + 10 * i, { color: '#362934', outline: null, shadow: null }));
+    return [x, y, w, h];
   }
 
   // The prompt over whoever stands in the zone (their drawn box, or the zone's centre): its words

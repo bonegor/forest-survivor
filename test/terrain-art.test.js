@@ -160,10 +160,11 @@ test('every name the Survival maps lay out is drawn, as laid and as their look d
 const VILLAGE_SIZES = {
   v_nanni: [20, 30, 4], v_kessa: [20, 26, 4], i_kessa: [14, 14, 1], v_stall: [48, 50, 1], v_table: [24, 16, 1], v_tavern: [72, 60, 1],
   v_lodge: [56, 48, 1], v_cottage: [56, 48, 1], v_well: [24, 24, 1], v_gate: [40, 48, 1], v_fence: [16, 14, 2],
+  v_canopy: [44, 47, 1], v_flowers: [27, 10, 1],
 };
 
 test("the village's sprites are drawn from its table, build clean and come at their sizes", () => {
-  assert.deepEqual(Object.keys(VILLAGE_ART).sort(), Object.keys(VILLAGE_SIZES).sort(), 'the eleven');
+  assert.deepEqual(Object.keys(VILLAGE_ART).sort(), Object.keys(VILLAGE_SIZES).sort(), 'all village sprites');
   for (const [n, [w, h, count]] of Object.entries(VILLAGE_SIZES)) {
     const def = VILLAGE_ART[n];
     assert.equal(DRAWN[n], def, `${n}: drawn as the village's`);
