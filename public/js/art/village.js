@@ -3,6 +3,7 @@
 // table (art/props.js PROP_ART), so the sprites are built with the rest and no new art table is
 // needed. Everything else the village shows (the heroes, trees, lanterns, the campfire, the chest)
 // is the game's art as it is.
+import { v_canopy, v_flowers } from './village/market.js';
 import { v_nanni } from './village/nanni.js';
 import { v_kessa } from './village/kessa.js';
 import { i_kessa } from './village/kessa-face.js';
@@ -15,4 +16,4 @@ import { v_well } from './village/well.js';
 import { v_gate } from './village/gate.js';
 import { v_fence } from './village/fence.js';
 
-export const VILLAGE_ART = { v_nanni, v_kessa, i_kessa, v_stall, v_table, v_tavern, v_lodge, v_cottage, v_well, v_gate, v_fence };
+export const VILLAGE_ART = { v_canopy, v_flowers, v_nanni, v_kessa, i_kessa, v_stall, v_table, v_tavern, v_lodge, v_cottage, v_well, v_gate, v_fence };

@@ -8,15 +8,13 @@
 // Everything is fixed data, the same town every visit: no dice, no clock (the screen hands the time
 // in), no input and no store; the DOM only through makeCanvas, as the Dungeon's bake. What scatters
 // (the margin's trees, the tufts and pebbles) is placed by hash2 of fixed coordinates, so it never
-// moves. The town's plan below is in town px (0..576, 0..384); everything the Village exposes
+// moves. The town's plan below is in town px (0..416, 0..272); everything the Village exposes
 // (props, people, zones, spawn, lights) is in world px, the town's place in the bake plus (mx, my).
 
 import { SPR, idleFrame } from '../engine/sprites.js';
 import { makeCanvas, clamp, hash2, fbm, valueNoise } from '../engine/util.js';
 import { hexPack } from '../engine/pixels.js';
-import { bakedBuffers } from '../art/baked.js';
-import CRYPT_ART from '../../assets/art/crypts.js';
-import { GRASS, ROAD } from './darkwood.js';
+import { GRASS } from './darkwood.js';
 import { worldChest } from './chests.js';
 import { glow, shadowSprite } from './fxsprites.js';
 import { HEROES, heroLook } from '../data/heroes.js';
@@ -24,19 +22,19 @@ import { HEROES, heroLook } from '../data/heroes.js';
 // A collision cell, world px: finer than the Dungeon's 16, for posts, lanterns and the stall.
 export const VT = 8;
 export const VILLAGE = {
-  w: 576, h: 384,                            // the walkable town inside the palisade (72 x 48 cells)
+  w: 416, h: 272,                            // the walkable town inside the palisade (52 x 34 cells)
   mx: 160, my: 240,                          // a dark margin of trees all round, never walkable
-  ambient: [150, 136, 186],                  // the Darkwood's dusk (game/biomes.js NIGHT[0])
+  ambient: [210, 192, 198],                  // warm evening light in the sheltered market
   music: 'title',                            // the player's menu track, seamless (owner call 10.1)
   folk: 4,                                   // other recruited heroes idling round the campfire
   push: 0.5,                                 // s of pushing on through the gate to set out (game.js CRYPT_PUSH)
 };
-// The baked canvas: (w + 2 mx) x (h + 2 my) = 896 x 864 world px.
+// The tree margin around the enclosed town also fills larger camera views.
 const MX = VILLAGE.mx, MY = VILLAGE.my, TW = VILLAGE.w, TH = VILLAGE.h;
 const BAKE_W = TW + 2 * MX, BAKE_H = TH + 2 * MY;
 const GW = BAKE_W / VT, GH = BAKE_H / VT;
 // The gap in the palisade's east side where the gate stands (town px, rows of whole cells).
-const GAP = [176, 224];
+const GAP = [136, 184];
 
 // The town's plan, town px. Each thing: its sprite, its foot (bottom centre), what of the grid it
 // blocks ([x0, y0, x1, y1], whole cells over it; 'cell': the one cell its foot stands on; 'trunk':
@@ -44,76 +42,54 @@ const GAP = [176, 224];
 // tree, as forest.js drawProp fades a canopy), its lights ([key, r, x, y]) and the soft glows laid
 // over it unlit ([x, y, size, colour, alpha]: lamps and windows).
 const PLAN = [
-  { n: 'v_tavern', x: 288, y: 72, block: [252, 40, 324, 72], fade: true,
-    lights: [['fire', 50, 276, 60], ['fire', 50, 300, 60]], glows: [[276, 55, 14, '#feae34', 0.3], [300, 55, 14, '#feae34', 0.3]] },
-  { n: 'v_lodge', x: 72, y: 336, block: [44, 312, 100, 336], fade: true,
-    lights: [['warm', 40, 84, 324]], glows: [[84, 322, 12, '#feae34', 0.3]] },
-  { n: 'v_cottage', x: 496, y: 336, block: [468, 312, 524, 336], fade: true,
-    lights: [['warm', 40, 508, 324]], glows: [[508, 322, 12, '#feae34', 0.3]] },
-  // The stall's lantern hangs from its front-right post (art/village/stall.js).
-  { n: 'v_stall', x: 152, y: 128, block: [128, 104, 176, 128], fade: true,
-    lights: [['warm', 70, 170, 102]], glows: [[171, 97, 18, '#feae34', 0.45]] },
-  { n: 'v_table', x: 424, y: 132, block: [408, 112, 440, 132] },
-  { n: 'lantern', x: 446, y: 128, block: 'cell', lights: [['warm', 60, 446, 122]], glows: [[447, 114, 18, '#feae34', 0.45]] },
-  { n: 'v_well', x: 288, y: 208, block: [280, 200, 296, 208], fade: true },
-  { n: 'campfire', x: 288, y: 304, block: [280, 296, 296, 304], anim: 8, lights: [['fire', 110, 288, 298]], glows: [[288, 299, 34, '#f77622', 0.3]] },
-  // The gate's arch stands in the palisade's east gap; its posts block a cell each either side of
-  // the road, and a lantern hangs by each.
-  { n: 'v_gate', x: 564, y: 216, block: null },
-  { n: null, x: 556, y: 176, block: [552, 168, 560, 176] },
-  { n: null, x: 556, y: 232, block: [552, 224, 560, 232] },
-  { n: 'lantern', x: 544, y: 172, block: 'cell', lights: [['warm', 60, 544, 166]], glows: [[545, 158, 18, '#feae34', 0.45]] },
-  { n: 'lantern', x: 544, y: 228, block: 'cell', lights: [['warm', 60, 544, 222]], glows: [[545, 214, 18, '#feae34', 0.45]] },
-  // Market clutter by the stall, and a hay bale by the cottage.
-  { n: 'barrel', x: 110, y: 120, block: 'cell' },
-  { n: 'crate', x: 188, y: 124, block: 'cell' },
-  { n: 'urn', x: 196, y: 132, block: 'cell' },
-  { n: 'bloom_hay1', x: 536, y: 344, block: 'cell' },
-  // The tavern's banner hangs on its front, so it is sorted just before the tavern's foot and drawn
-  // lifted up the wall; it blocks nothing.
-  { n: 'banner', x: 318, y: 73, lift: 16 },
-  // A tree in each of the town's four corners.
-  { n: 'oak2', x: 26, y: 44, block: 'trunk', fade: true },
-  { n: 'pine1', x: 552, y: 46, block: 'trunk', fade: true },
-  { n: 'oak1', x: 24, y: 292, block: 'trunk', fade: true },
-  { n: 'pine2', x: 554, y: 300, block: 'trunk', fade: true },
+  { n: 'v_tavern', x: 208, y: 80, block: [172, 48, 244, 80], fade: true,
+    lights: [['fire', 58, 196, 66], ['fire', 58, 220, 66]], glows: [[196, 63, 18, '#feae34', 0.4], [220, 63, 18, '#feae34', 0.4]] },
+  { n: 'v_cottage', x: 83, y: 76, block: [55, 52, 111, 76], fade: true, lights: [['warm', 40, 95, 64]] },
+  { n: 'v_cottage', x: 333, y: 80, block: [305, 56, 361, 80], fade: true, lights: [['warm', 40, 345, 68]] },
+  { n: 'v_lodge', x: 73, y: 223, block: [45, 199, 101, 223], fade: true, lights: [['warm', 52, 85, 211]] },
+  { n: 'v_stall', x: 136, y: 126, block: [112, 102, 160, 126], fade: true,
+    lights: [['warm', 75, 154, 102]], glows: [[155, 95, 20, '#feae34', 0.5]] },
+  { n: 'v_canopy', x: 268, y: 112, block: null },
+  { n: 'v_flowers', x: 66, y: 86, block: 'cell' }, { n: 'v_flowers', x: 348, y: 91, block: 'cell' },
+  { n: 'v_flowers', x: 59, y: 230, block: 'cell' }, { n: 'v_flowers', x: 181, y: 84, block: 'cell' },
+  { n: 'v_table', x: 268, y: 123, block: [256, 105, 280, 123] },
+  { n: 'lantern', x: 289, y: 124, block: 'cell', lights: [['purple', 70, 289, 114]], glows: [[290, 110, 22, '#c49bd9', 0.45]] },
+  { n: 'v_well', x: 204, y: 162, block: [196, 154, 212, 162], fade: true },
+  { n: 'campfire', x: 284, y: 218, block: [276, 210, 292, 218], anim: 8, lights: [['fire', 110, 284, 212]], glows: [[284, 213, 38, '#f77622', 0.4]] },
+  { n: 'v_gate', x: 404, y: 178, block: null },
+  { x: 398, y: 141, block: [392, 128, 400, 140] },
+  { x: 398, y: 191, block: [392, 184, 400, 192] },
+  { n: 'lantern', x: 386, y: 136, block: 'cell', lights: [['warm', 60, 386, 130]] },
+  { n: 'lantern', x: 386, y: 189, block: 'cell', lights: [['warm', 60, 386, 183]] },
+  { n: 'crate', x: 98, y: 119, block: 'cell' }, { n: 'barrel', x: 85, y: 122, block: 'cell' },
+  { n: 'urn', x: 161, y: 90, block: 'cell' }, { n: 'barrel', x: 242, y: 83, block: 'cell' },
+  { n: 'crate', x: 300, y: 103, block: 'cell' }, { n: 'urn', x: 307, y: 109, block: 'cell' },
+  { n: 'bloom_hay1', x: 356, y: 220, block: 'cell' }, { n: 'bloom_hay1', x: 362, y: 228, block: 'cell' },
+  { n: 'banner', x: 237, y: 81, lift: 12 }, { n: 'lantern', x: 115, y: 219, block: 'cell', lights: [['gold', 64, 115, 208]] },
+  { n: 'oak2', x: 33, y: 77, block: 'trunk', fade: true }, { n: 'pine1', x: 384, y: 95, block: 'trunk', fade: true },
+  { n: 'oak1', x: 28, y: 188, block: 'trunk', fade: true }, { n: 'pine2', x: 380, y: 218, block: 'trunk', fade: true },
 ];
-// The stash chest by the lodge, always shut (the big chest has one frame), glowing gold, and
-// brighter while its panel is up (addLights).
-const CHEST = { x: 120, y: 344, block: [112, 336, 128, 344], light: ['gold', 24, 120, 338], open: 40 };
-// The two who trade, as they face (Nanni right, out of his stall; Kessa left, across her table) and
-// as their art is drawn facing (the art is never flipped for them, only for the folk).
+const CHEST = { x: 116, y: 228, block: [108, 220, 124, 228], light: ['gold', 44, 116, 222], open: 64 };
 const PEOPLE = [
-  { id: 'nanni', n: 'v_nanni', x: 152, y: 116, face: 1, drawn: 1, phase: 0 },
-  { id: 'kessa', n: 'v_kessa', x: 424, y: 122, face: -1, drawn: -1, phase: 1.3 },
+  { id: 'nanni', n: 'v_nanni', x: 136, y: 114, face: 1, drawn: 1, phase: 0 },
+  { id: 'kessa', n: 'v_kessa', x: 268, y: 113, face: -1, drawn: -1, phase: 1.3 },
 ];
-// The folk round the campfire: a ring this wide round this point, at these angles (degrees, the
-// screen's way round: 0 east, 90 south), so all of them stand beyond the fire, facing it.
-const FOLK = { x: 288, y: 300, r: 26, at: [200, 250, 290, 340] };
-// What walking up to means: the nearest of these circles holding the hero's feet (zoneAt). `verb`
-// is the touch button's word for it.
+const FOLK = { x: 284, y: 218, r: 23, at: [170, 225, 300, 350] };
 const ZONES = [
-  { id: 'nanni', x: 152, y: 146, r: 22, label: 'NANNI · TRADE', verb: 'TALK' },
-  { id: 'kessa', x: 424, y: 150, r: 20, label: 'KESSA · GAMBLE', verb: 'TALK' },
-  { id: 'stash', x: 120, y: 356, r: 18, label: 'STASH', verb: 'TALK' },
-  { id: 'gate', x: 548, y: 200, r: 24, label: 'SET OUT', verb: 'SET OUT' },
+  { id: 'nanni', x: 136, y: 140, r: 20, label: 'NANNI · TRADE', verb: 'TALK' },
+  { id: 'kessa', x: 268, y: 138, r: 19, label: 'KESSA · GAMBLE', verb: 'TALK' },
+  { id: 'stash', x: 117, y: 241, r: 17, label: 'STASH', verb: 'OPEN' },
+  { id: 'gate', x: 392, y: 159, r: 20, label: 'SET OUT', verb: 'SET OUT' },
 ];
-// Where the hero stands as the village opens: just inside the gate, facing in, outside its zone so
-// nothing opens by itself; else before the lodge's door, facing out.
-const SPAWN = { gate: { x: 510, y: 200, face: -1 }, home: { x: 72, y: 352, face: 1 } };
-
-// The roads and paths, town px: from the gate (and on out through the margin into the wood) to the
-// plaza, and from the plaza to the stall, Kessa's table, the lodge's door, the campfire and the
-// tavern's door. Each `half` px either side of its line, with a trodden verge VERGE px wider.
+// Both approaches face the square. A returning hero is still one short walk from the gate.
+const SPAWN = { gate: { x: 339, y: 160, face: -1 }, home: { x: 178, y: 184, face: 1 } };
 const PATHS = [
-  [TW + MX, 200, 288, 200], [288, 200, 152, 146], [288, 200, 424, 150],
-  [288, 200, 72, 344], [288, 200, 288, 304], [288, 200, 288, 76],
+  [TW + MX, 159, 200, 159], [202, 156, 136, 136], [202, 156, 268, 134],
+  [196, 176, 109, 242], [222, 169, 282, 218], [207, 159, 207, 78],
 ];
-const PATH_HALF = 3, VERGE = 5;
-// The plaza: an ellipse of whole flagstones (16 px, the 0x72 Undercroft floor's) round the well.
-const PLAZA = { x: 288, y: 200, rx: 104, ry: 60 };
-// The campfire's hearth: a ring of ash and embers, the embers glowing unlit (em).
-const HEARTH = { x: 288, y: 302, r: 12, embers: 8 };
+const PATH_HALF = 8, VERGE = 4;
+const PLAZA = { x: 204, y: 158, rx: 100, ry: 51 };
+const HEARTH = { x: 284, y: 216, r: 15, embers: 8 };
 // The margin's trees, on a grid this many px apart, each nudged off it by up to JITTER px; only
 // low growth within LOW px of the palisade (and deeper below it, where a tree would stand in front
 // of the town), and none within ROAD_CLEAR px of the road out.
@@ -160,9 +136,28 @@ function segDist(x, y, ax, ay, bx, by) {
   return Math.hypot(x - ax - t * dx, y - ay - t * dy);
 }
 
-// Whether the flagstone at slab (i, j) of the bake (16 px each) lies in the plaza: its middle inside
-// the ellipse, so the plaza's rim is a stair of whole stones.
-const slabIn = (i, j) => (((i * 16 + 8 - MX - PLAZA.x) / PLAZA.rx) ** 2 + ((j * 16 + 8 - MY - PLAZA.y) / PLAZA.ry) ** 2 <= 1);
+// Staggered cobbles with a warm stone rim around the square and the well.
+const COBBLE = P(['#534953', '#75616a', '#8e7779', '#a38b81', '#ac9488', '#b1a092']);
+const RIM = P(['#5f4b43', '#a98568', '#c4aa82', '#d2bc93', '#b99b78', '#d8bd91']);
+function paving(x, y, border) {
+  const row = Math.floor(y / 5), u = x + Math.floor(hash2(row, 0, SEED) * 12), stone = Math.floor(u / 11);
+  const k = hash2(stone, row, SEED + 2), tint = border ? RIM : COBBLE;
+  const dx = u % 11, dy = y % 5;
+  if (dy === 4 || dx === 10 || (dy === 0 && (dx === 0 || dx === 9))) return tint[0];
+  if (dy === 0 && dx < 3 + Math.floor(6 * k)) return tint[3 + Math.floor(k * 3)];
+  return tint[1 + Math.floor(k * 3)];
+}
+const RUGS = [
+  { x: 136, y: 131, w: 42, h: 15, colors: P(['#50303a', '#8b4246', '#ac5851', '#ddb578']) },
+  { x: 268, y: 128, w: 35, h: 14, colors: P(['#342d45', '#59456c', '#795b85', '#cbaa8a']) },
+];
+function rugAt(x, y, rug) {
+  const dx = Math.abs(x - rug.x), dy = Math.abs(y - rug.y);
+  if (dx > rug.w / 2 || dy > rug.h / 2 + 1) return 0;
+  if (dy > rug.h / 2) return (x & 1) ? 0 : rug.colors[3];
+  const edge = Math.min(rug.w / 2 - dx, rug.h / 2 - dy);
+  return rug.colors[edge < 1 ? 0 : edge < 2 || (Math.abs(dx % 10 - 5) + dy === 4) ? 3 : (y & 1) ? 1 : 2];
+}
 
 // The ground, painted once for every village (it is fixed): the grass of the Darkwood's oak meadows
 // inside the palisade and its darker pinewoods' outside, the roads and paths in its road's tones with
@@ -173,7 +168,6 @@ const slabIn = (i, j) => (((i * 16 + 8 - MX - PLAZA.x) / PLAZA.rx) ** 2 + ((j * 
 function paintGround() {
   const W = BAKE_W, H = BAKE_H;
   const px = new Uint32Array(W * H), em = new Uint32Array(W * H), kind = new Uint8Array(W * H);
-  const floors = bakedBuffers(CRYPT_ART.ucFloor);
   const N = W / 8 + 1, M = H / 8 + 1, patch = new Float32Array(N * M);
   for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) patch[j * N + i] = fbm((i * 8) / 96, (j * 8) / 96, SEED, 3);
   for (let wy = 0; wy < H; wy++) {
@@ -182,14 +176,15 @@ function paintGround() {
       const tx = wx - MX, i = wx >> 3, fx = (wx & 7) / 8, c = j * N + i, at = wy * W + wx;
       const b = BAYER[((wy & 3) << 2) | (wx & 3)], n = hash2(wx, wy, SEED) - 0.5;
       const inTown = tx >= 0 && tx < TW && ty >= 0 && ty < TH;
-      if (inTown && slabIn(wx >> 4, wy >> 4)) {
-        const si = wx >> 4, sj = wy >> 4, f = floors[hash2(si, sj, 9) < 0.86 ? 0 : 1 + Math.floor(hash2(si, sj, 10) * (floors.length - 1))];
-        const col = f.d[(wy & 15) * 16 + (wx & 15)];
-        if (col >>> 24) {
-          px[at] = col;
-          kind[at] = FLAGS;
-          continue;
-        }
+      const plazaDist = ((tx - PLAZA.x) / PLAZA.rx) ** 2 + ((ty - PLAZA.y) / PLAZA.ry) ** 2;
+      if (inTown && plazaDist <= 1.04) {
+        const dx = Math.abs(tx - PLAZA.x), dy = Math.abs(ty - PLAZA.y) * 1.6;
+        const ring = Math.hypot(dx, dy), ray = Math.max(dx, dy) + Math.min(dx, dy) * 3;
+        const compass = ring > 21 && (ring < 25 || ray < 44);
+        const rug = ty > 118 && ty < 141 ? rugAt(tx, ty, RUGS[0]) || rugAt(tx, ty, RUGS[1]) : 0;
+        px[at] = rug || paving(tx, ty, plazaDist > 0.88 || compass);
+        kind[at] = FLAGS;
+        continue;
       }
       const hd = Math.hypot(tx - HEARTH.x, ty - HEARTH.y);
       if (hd < HEARTH.r + b * 2) {
@@ -205,9 +200,7 @@ function paintGround() {
       for (const [ax, ay, bx, by] of PATHS) d = Math.min(d, segDist(tx, ty, ax, ay, bx, by) - PATH_HALF);
       const edge = b * 2.2 + n * 1.6;
       if (d < edge) {
-        const u = clamp(-d / PATH_HALF, 0, 1);
-        const t = 0.18 + u * 0.75 + b * 0.35 + n * 0.25;
-        px[at] = ROAD[clamp(Math.floor(t * ROAD.length), 0, ROAD.length - 1)];
+        px[at] = paving(tx + MX, ty + MY, d > -1.5);
         kind[at] = ROAD_K;
         continue;
       }
@@ -279,7 +272,7 @@ function woodsPlan() {
       const y = Math.round(j * WOOD.step + (hash2(i, j, 62) - 0.5) * WOOD.jitter) - MY;
       const out0 = Math.max(-x, x - TW, -y, y - TH);
       if (out0 <= 4) continue;
-      if (x > TW && Math.abs(y - 200) < WOOD.roadClear) continue;
+      if (x > TW && Math.abs(y - 159) < WOOD.roadClear) continue;
       const low = out0 < WOOD.low || (y > TH && y - TH < WOOD.south), h = hash2(i, j, 63);
       const list = low || h < 0.12 ? SHRUBS : TREES;
       out.push([list[Math.floor(hash2(i, j, 64) * list.length)], x, y]);
@@ -497,6 +490,32 @@ export class Village {
   drawGround(ctx, cam) {
     this.bake();
     blitWorld(ctx, cam, this.canvas);
+  }
+
+  // The gold cord runs between the two awnings. Shallow swags and swinging swallowtails
+  // connect both counters to the inn, even before anyone has recruited another hero.
+  drawBunting(ctx, cam, t) {
+    const S = cam.S, ox = Math.round((MX - cam.x) * S), oy = Math.round((MY - cam.y) * S);
+    const pixel = (x, y, col, w = 1, h = 1) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(ox + x * S, oy + y * S, w * S, h * S);
+    };
+    const flag = ['#d77b5d', '#dbb968', '#5f96a1', '#97668b'];
+    for (const [a, b, slope] of [[148, 204, -15], [204, 257, 15]]) {
+      const base = slope < 0 ? 74 : 59;
+      for (let x = a; x <= b; x++) {
+        const u = (x - a) / (b - a);
+        const y = Math.round(base + u * slope + 7 * Math.sin(Math.PI * u));
+        pixel(x, y, '#a18c6f');
+        const i = x - a;
+        if (i % 9 !== 4 || i > b - a - 5) continue;
+        const ink = flag[(Math.floor(i / 9) + (slope > 0 ? 2 : 0)) % flag.length];
+        const fold = Math.round(Math.sin(t * 2.4 + i * 0.13));
+        pixel(x - 2, y + 1, ink, 5, 2);
+        pixel(x - 1 + fold, y + 3, ink, 3, 2);
+        pixel(x + fold, y + 5, ink);
+      }
+    }
   }
 
   // The hearth's embers, unlit: drawn after the light, with the props' unlit pixels.

@@ -21,7 +21,7 @@ import { sfx, playAfterJingle } from '../engine/audio.js';
 import { view } from '../engine/view.js';
 import { saveSettings } from '../engine/storage.js';
 import { clamp, damp } from '../engine/util.js';
-import { drawText, wrapText, textWidth, dim } from './ui.js';
+import { drawText, textWidth, dim } from './ui.js';
 import { buttonFace, buttonShade } from './skin.js';
 import { goldTag, keysHint } from './screens.js';
 import { Game } from '../game/game.js';
@@ -31,13 +31,19 @@ import { Lighting } from '../game/lighting.js';
 import { vignette, shadowSprite, ringSprite } from '../game/fxsprites.js';
 import { Village, VILLAGE, VT } from '../game/village.js';
 import { moveFor } from '../data/difficulty.js';
-import { metaBonuses, MAX_STASH } from '../shared/profile.js';
+import { metaBonuses } from '../shared/profile.js';
 import { demoHeroAllowed } from '../shared/demo.js';
 import { VillageTrade } from './village-trade.js';
 import { VillagePanel } from './village-shop.js';
 
 // The line a first visit ever shows, for WELCOME seconds.
-const WELCOME_TEXT = 'Nanni buys and sells at the northwest stall. Find Kessa across the plaza. Leave by the east gate.';
+const WELCOME_TEXT = 'Choose a destination to walk there.';
+const ROUTES = [
+  { id: 'nanni', label: 'Trade', sign: 'Nanni', ink: '#f5bc8d', key: 'one' },
+  { id: 'kessa', label: 'Gamble', sign: 'Kessa', ink: '#d8b7f0', key: 'two' },
+  { id: 'stash', label: 'Stash', sign: 'Stash', ink: '#d5dfac', key: 'three' },
+  { id: 'gate', label: 'Set out', sign: 'East gate', ink: '#c4dbe6', key: 'four' },
+];
 const WELCOME = 5;
 // After a panel closes, the village reads nothing for HOLD seconds: the press that closed it is no
 // press here (a second Esc to the hero menu, an Enter that reopens it, a click that walks).
@@ -45,9 +51,9 @@ const HOLD = 0.25;
 // A walk by the mouse gives up once the hero has been held this long by something in his way.
 const STUCK = 0.25;
 // The foot line's words, the menus' way (ui/screens.js keysHint).
-const KEYS = 'ARROWS walk · ENTER talk · I stash · ESC hero menu';
-const padKeys = () => `STICK walk · ${padKey('A')} talk · ${padKey('B')} hero menu`;
-const WORDS = '#ead4aa', GOLD = '#fee761', DIM = '#8b9bb4';
+const KEYS = 'Arrows walk   Enter talk   1-4 destinations   Esc heroes';
+const padKeys = () => `Stick walk   ${padKey('LB')}/${padKey('RB')} choose   ${padKey('A')} visit   ${padKey('B')} heroes`;
+const WORDS = '#ead4aa', GOLD = '#fee761';
 // The eight ways a walk by the mouse steps from cell to cell.
 const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
@@ -112,7 +118,13 @@ export class VillageScreen {
     this.arrived = null; // the zone such a walk reached this frame, opened by the controls
     this.greets = {}; // how often each panel has opened this visit, for its greeting in turn
     this.promptRect = null; // the prompt's box, UI px, for a click on it
-    this.regions = (x, y) => this.touchButtons().find((b) => within(b.rect, x, y))?.action || null;
+    this.routeFocus = -1;
+    this.regions = (x, y) => {
+      const button = this.touchButtons().find(b => within(b.rect, x, y)) || this.routeButtons().find(b => within(b.rect, x, y));
+      if (button) return button.action;
+      const sign = this.village.zones.find(z => within(z.signRect, x, y));
+      return sign ? 'visit_' + sign.id : null;
+    };
     this.makeFigure(this.village.spawn(this.atGate));
     this.syncCam(0, true);
     // The first visit ever says what the village is for, once (a client setting, as hints are).
@@ -153,7 +165,7 @@ export class VillageScreen {
     const app = this.app, profile = app.store.profile;
     this.gearRaw = profile.gear[this.hero];
     const g = Object.create(Game.prototype);
-    Object.assign(g, { settings: app.settings, gear: this.gearRaw || {}, skulls: 0, time: 0, cryptTime: 0, move: moveFor('s15', app.settings.diff), inCrypt: null, cam: this.cam });
+    Object.assign(g, { settings: app.settings, gear: this.gearRaw || {}, skulls: 0, time: 0, cryptTime: 0, move: moveFor('s15', 'hard'), inCrypt: null, cam: this.cam });
     g.player = new Player(g, this.hero, metaBonuses(profile));
     Object.assign(g.player, { x: at.x, y: at.y, face: at.face });
     this.figure = g;
@@ -178,10 +190,26 @@ export class VillageScreen {
   touchButtons(W = view.W, H = view.H, safe = view.safe) {
     const out = [
       { action: 'back', rect: [safe.left + 4, 4, 36, 16], label: 'BACK' },
-      { action: 'bag', rect: [W - safe.right - 48, H - safe.bottom - 44, 44, 16], label: 'STASH' },
     ];
-    if (this.near) out.push({ action: 'select', rect: [W - safe.right - 48, H - safe.bottom - 24, 44, 20], label: this.near.verb || 'TALK' });
+    if (this.near) out.push({ action: 'select', rect: [W - safe.right - 48, H - safe.bottom - 62, 44, 20], label: this.near.verb || 'TALK' });
     return out;
+  }
+
+  routeButtons(W = view.W, H = view.H, safe = view.safe) {
+    const gap = 3, h = input.device === 'touch' ? 29 : 19;
+    const w = Math.min(75, Math.floor((W - safe.left - safe.right - 14 - 3 * gap) / 4));
+    const x = safe.left + Math.floor((W - safe.left - safe.right - 4 * w - 3 * gap) / 2);
+    const y = H - safe.bottom - h - (input.device === 'touch' ? 6 : 17);
+    return ROUTES.map((r, i) => ({ ...r, action: 'visit_' + r.id, rect: [x + i * (w + gap), y, w, h] }));
+  }
+
+  visit(id) {
+    const z = this.village.zones.find(zone => zone.id === id);
+    this.routeFocus = -1;
+    if (this.near === z || id === 'stash') return this.activate(z);
+    this.walk(z.x, z.y, id);
+    sfx('select');
+    return false;
   }
 
   frame(dt) {
@@ -237,7 +265,7 @@ export class VillageScreen {
       return null;
     }
     const a = input.axis(), pressed = Math.abs(a.x) + Math.abs(a.y) > 0.1;
-    if (pressed || input.stick.active) this.walkTo = null; // any key or stick takes the walk over
+    if (pressed || input.stick.active) { this.walkTo = null; this.routeFocus = -1; } // any key or stick takes the walk over
     let ax = a.x, ay = a.y, moving = pressed;
     const auto = !pressed && this.walkTo ? this.walkStep(p) : null;
     if (auto) {
@@ -304,6 +332,14 @@ export class VillageScreen {
     this.arrived = null;
     if (pressed === 'back' || input.pressed('back')) return this.back();
     if (pressed === 'stash' || input.pressed('bag')) return this.open('stash');
+    const hot = ROUTES.find(r => pressed === 'visit_' + r.id || input.pressed('visit_' + r.id) || input.pressed(r.key));
+    if (hot) return this.visit(hot.id);
+    const step = Number(input.pressed('tabR')) - Number(input.pressed('tabL'));
+    if (step) {
+      this.routeFocus = this.routeFocus < 0 ? (step > 0 ? 0 : ROUTES.length - 1) : (this.routeFocus + step + ROUTES.length) % ROUTES.length;
+      sfx('ui');
+    }
+    if (this.routeFocus >= 0 && input.device === 'pad' && input.pressed('select')) return this.visit(ROUTES[this.routeFocus].id);
     if (this.near && input.pressed('select')) return this.activate(this.near);
     if (arrived && this.near === arrived) return this.activate(arrived);
     // Pushing on east through the gate for VILLAGE.push seconds sets out, as a crypt's door opens.
@@ -315,7 +351,7 @@ export class VillageScreen {
       const mx = input.mouse.x, my = input.mouse.y;
       input.mouse.clicked = false;
       if (this.near && within(this.promptRect, mx, my)) return this.activate(this.near);
-      const hit = v.zones.find((z) => z.prop?._rect && within(z.prop._rect, mx * view.S, my * view.S));
+      const hit = v.zones.find(z => within(z.signRect, mx, my) || z.prop?._rect && within(z.prop._rect, mx * view.S, my * view.S));
       if (hit) {
         if (this.near === hit) return this.activate(hit);
         this.walk(hit.x, hit.y, hit.id);
@@ -368,14 +404,18 @@ export class VillageScreen {
   // the bake is narrower than the view); then put on whole pixels from the hero's rounded place
   // (Game.draw), so he does not twitch against the ground as he walks.
   syncCam(dt, snap = false) {
-    const c = this.cam, p = this.figure.player, v = this.village;
-    c.S = Math.max(1, view.S * view.zoom);
+    const c = this.cam, p = this.figure.player;
+    const portrait = view.pxH > view.pxW;
+    c.S = Math.max(1, Math.round(Math.min(view.pxW / (portrait ? 230 : 455), view.pxH / 268)));
     c.W = (view.W * view.S) / c.S;
     c.H = (view.H * view.S) / c.S;
     c.pxW = view.pxW;
     c.pxH = view.pxH;
-    const fit = (t, size, span) => (size <= span ? (size - span) / 2 : clamp(t, 0, size - span));
-    const tx = fit(p.x - c.W / 2, v.W, c.W), ty = fit(p.y - 8 - c.H / 2, v.H, c.H);
+    const fit = (pos, margin, size, span) => size + 32 <= span ? margin + (size - span) / 2 :
+      clamp(pos - span / 2, margin - 16, margin + size + 16 - span);
+    // On a phone, keep the market in sight while the hero walks the east road.
+    const lookX = portrait ? clamp(VILLAGE.mx + VILLAGE.w / 2, p.x - c.W * 0.30, p.x + c.W * 0.30) : p.x;
+    const tx = fit(lookX, VILLAGE.mx, VILLAGE.w, c.W), ty = fit(p.y - 20, VILLAGE.my, VILLAGE.h, c.H);
     this.bx = snap ? tx : damp(this.bx, tx, 9, dt);
     this.by = snap ? ty : damp(this.by, ty, 9, dt);
     const S = c.S;
@@ -394,6 +434,13 @@ export class VillageScreen {
     ctx.fillStyle = '#0d0b14';
     ctx.fillRect(0, 0, c.pxW, c.pxH);
     v.drawGround(ctx, c);
+    if (this.walkTo?.zone) {
+      ctx.fillStyle = '#e8c67e';
+      for (let i = 1; i < this.walkTo.path.length; i += 2) {
+        const node = this.walkTo.path[i];
+        ctx.fillRect(Math.round((node.x - c.x) * S) - S, Math.round((node.y - c.y) * S), 2 * S, S);
+      }
+    }
     const shd = shadowSprite(10), sw = shd.width * S, sh = shd.height * S;
     ctx.globalAlpha = 0.55;
     ctx.drawImage(shd, Math.round((p.x - c.x) * S) - Math.round(sw / 2), Math.round((p.y - c.y) * S) - Math.round(sh / 2), sw, sh);
@@ -404,10 +451,11 @@ export class VillageScreen {
     v.collectProps(list, c);
     list.sort((a, b) => a.y - b.y);
     for (const o of list) v.drawProp(ctx, c, o, t, p);
+    v.drawBunting(ctx, c, t);
     v.addLights(this.lighting, t, this.panel?.who || null);
     this.lighting.add(p.x, p.y - 6, 90, 'warm', 1);
     this.lighting.render(ctx, c, VILLAGE.ambient);
-    ctx.drawImage(vignette(256, 144, '8,6,16', 0.7), 0, 0, c.pxW, c.pxH);
+    ctx.drawImage(vignette(256, 144, '18,14,28', 0.26), 0, 0, c.pxW, c.pxH);
     v.drawGroundEmissive(ctx, c);
     for (const o of list) v.drawPropEmissive(ctx, c, o, t);
     this.figure.cam = c;
@@ -420,8 +468,8 @@ export class VillageScreen {
   mouseButtons(ctx, W, live) {
     const dev = input.device;
     if (dev !== 'kb' && dev !== 'mouse') return null;
-    const safe = view.safe, n = this.app.store.profile.stash.length;
-    const list = [['back', [safe.left + 4, 4, 36, 14], 'BACK'], ['stash', [W - safe.right - 68, 24, 64, 14], `STASH ${n}/${MAX_STASH}`]];
+    const safe = view.safe;
+    const list = [['back', [safe.left + 4, 4, 36, 14], 'BACK']];
     const m = input.mouse;
     let hit = null;
     for (const [id, r, label] of list) {
@@ -430,6 +478,7 @@ export class VillageScreen {
       drawText(ctx, label, r[0] + r[2] / 2, r[1] + Math.floor((r[3] - 8) / 2), { align: 'center', color: over && live ? GOLD : WORDS, outline: null, shadow: buttonShade(state) });
       if (live && m.clicked && within(r, m.x, m.y)) hit = id;
     }
+    if (!hit && live && m.clicked) hit = this.routeButtons().find(b => within(b.rect, m.x, m.y))?.action;
     if (hit) m.clicked = false;
     return hit;
   }
@@ -439,19 +488,40 @@ export class VillageScreen {
   // touch buttons.
   drawHud(ctx, W, H) {
     const app = this.app, safe = view.safe, dev = input.device;
+    const c = this.cam, m = input.mouse;
+    const signs = [];
+    for (const [i, z] of this.village.zones.entries()) {
+      z.signRect = null;
+      if (this.near === z) continue;
+      const r = ROUTES[i], w = textWidth(r.sign) + 10;
+      const projected = Math.round(((z.x - c.x) * c.S) / view.S - w / 2);
+      const x = clamp(projected, safe.left + 5, W - safe.right - w - 5);
+      let y = Math.round(((z.y + 2 - c.y) * c.S) / view.S);
+      while (signs.some(([sx, sy, sw]) => x < sx + sw && x + w > sx && Math.abs(y - sy) < 12)) y -= 13;
+      if (y < 28 || y > H - 55) continue;
+      ctx.fillStyle = '#402c2c'; ctx.fillRect(x, y, w, 11);
+      ctx.fillStyle = r.ink; ctx.fillRect(x + 1, y + 10, w - 2, 1);
+      if (projected !== x) {
+        const left = projected < x;
+        for (let j = 0; j < 3; j++) ctx.fillRect(left ? x - j - 1 : x + w + j, y + 2 + j, 1, 5 - 2 * j);
+      }
+      drawText(ctx, r.sign, x + w / 2, y + 1, { align: 'center', color: r.ink });
+      z.signRect = [x, y, w, 11];
+      signs.push(z.signRect);
+    }
     this.promptRect = this.near ? this.drawPrompt(ctx, W, this.near) : null;
     goldTag(ctx, app, W - safe.right - 4, 6);
-    if (dev === 'pad' || dev === 'touch') {
-      drawText(ctx, `STASH ${app.store.profile.stash.length}/${MAX_STASH}`, W - safe.right - 4, 27, { align: 'right', color: DIM });
+    const destinations = this.routeButtons(W, H, safe);
+    for (const [i, r] of destinations.entries()) {
+      const [x, y, w, h] = r.rect;
+      const chosen = this.walkTo?.zone === r.id || dev === 'pad' && this.routeFocus === i;
+      const hover = dev === 'mouse' && within(r.rect, m.x, m.y);
+      buttonFace(ctx, x, y, w, h, chosen ? 'on' : hover ? 'focus' : 'idle');
+      drawText(ctx, r.label, x + w / 2, y + Math.floor((h - 8) / 2), { align: 'center', color: chosen ? GOLD : r.ink });
     }
-    if (this.welcome > 0) {
-      const lines = wrapText(WELCOME_TEXT, Math.min(W - 32, 320)).slice(0, 3);
-      const w = Math.max(...lines.map((l) => textWidth(l))) + 12, h = lines.length * 10 + 6, x = Math.round((W - w) / 2), y = 44;
-      ctx.globalAlpha = 0.7;
-      ctx.fillStyle = '#0d0b14';
-      ctx.fillRect(x, y, w, h);
-      ctx.globalAlpha = 1;
-      lines.forEach((l, i) => drawText(ctx, l, Math.round(W / 2), y + 4 + i * 10, { align: 'center', color: WORDS }));
+    if (this.welcome > 0 && !this.walkTo) {
+      const y = destinations[0].rect[1] - 12;
+      drawText(ctx, WELCOME_TEXT, W / 2, y, { align: 'center', color: WORDS });
     }
     if (dev === 'pad') keysHint(ctx, W, H, padKeys());
     else if (dev !== 'touch') keysHint(ctx, W, H, KEYS);

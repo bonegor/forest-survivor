@@ -153,11 +153,11 @@ test('a hero not recruited is sent to the hero menu to choose one', () => {
   assert.deepEqual(app.visits, [['hero', {}]]);
 });
 
-test('the hero stands before the lodge facing out, or just inside the gate facing in, in no zone', () => {
+test('the hero starts in the market square or returns along the east road, clear of the service zones', () => {
   for (const atGate of [false, true]) {
     const { s } = openVillage({}, { atGate });
     try {
-      const p = s.figure.player, at = atGate ? { x: 510, y: 200, face: -1 } : { x: 72, y: 352, face: 1 };
+      const p = s.figure.player, at = atGate ? { x: 339, y: 160, face: -1 } : { x: 178, y: 184, face: 1 };
       assert.deepEqual([p.x, p.y, p.face], [at.x + MX, at.y + MY, at.face]);
       step(s, 30);
       assert.equal(s.near, null, 'nothing opens by itself');
@@ -200,9 +200,11 @@ test('the walls, the buildings, the counters and the edges keep him out', () => 
   const { app, s } = openVillage();
   const v = s.village;
   try {
-    const shut = [[288, 56, 'the tavern'], [152, 116, "Nanni's counter"], [424, 122, "Kessa's table"], [288, 204, 'the well'], [72, 324, 'the lodge'],
-      [496, 324, 'the cottage'], [120, 340, 'the chest'], [200, 4, 'the north palisade'], [4, 300, 'the west palisade'], [300, 380, 'the south palisade'],
-      [572, 100, 'the east palisade'], [-40, 200, 'the wood'], [620, 200, 'the wood beyond the gate'], [288, -40, 'the wood'], [288, 430, 'the wood']];
+    const shut = [[208, 60, 'the tavern'], [136, 115, "Nanni's counter"], [268, 118, "Kessa's table"],
+      [204, 158, 'the well'], [72, 214, 'the lodge'], [334, 68, 'the cottage'], [116, 225, 'the chest'],
+      [200, 4, 'the north palisade'], [4, 225, 'the west palisade'], [300, 268, 'the south palisade'],
+      [412, 100, 'the east palisade'], [-40, 160, 'the wood'], [460, 160, 'beyond the gate'],
+      [204, -40, 'north wood'], [204, 308, 'south wood']];
     for (const [x, y, what] of shut) assert.equal(v.open(x + MX, y + MY), false, `${what} is shut`);
     for (const z of v.zones) assert.ok(v.open(z.x, z.y), `${z.id}'s zone is open ground`);
     for (const atGate of [false, true]) {
@@ -442,7 +444,8 @@ test("a click on the mouse's BACK goes to the hero menu, and one on STASH opens 
   try {
     input.device = 'mouse';
     const p = s.figure.player, at = [p.x, p.y];
-    Object.assign(input.mouse, { x: view.W - view.safe.right - 60, y: 30, clicked: true });
+    const [x, y, w, h] = s.routeButtons().find(r => r.id === 'stash').rect;
+    Object.assign(input.mouse, { x: x + w / 2, y: y + h / 2, clicked: true });
     step(s);
     assert.equal(s.panel?.who, 'stash');
     assert.equal(s.walkTo, null, 'the click was no walk');
@@ -467,6 +470,24 @@ test('returning through the gate, the Knight can walk around the well to trade w
     s.leave();
     restore();
   }
+});
+
+test('destination keys route to trade and gambling, stash opens on the spot, and gate keeps the chosen trial', () => {
+  const { app, s } = openVillage({}, { atGate: true, again: true });
+  try {
+    for (const [key, who] of [['Digit1', 'nanni'], ['Digit2', 'kessa'], ['Digit3', 'stash']]) {
+      press(s, key);
+      for (let f = 0; f < 240 && !s.panel; f++) step(s);
+      assert.equal(s.panel?.who, who);
+      step(s, 22);
+      press(s, 'Escape');
+      step(s, 22);
+      assert.equal(s.panel, null);
+    }
+    press(s, 'Digit4');
+    for (let f = 0; f < 240 && app.screenName === 'village'; f++) step(s);
+    assert.deepEqual(app.visits.at(-1), ['mode', { again: true }]);
+  } finally { s.leave(); restore(); }
 });
 
 test('a click on Kessa walks the hero to her and opens her table on arrival, once', () => {
@@ -502,13 +523,16 @@ test("the touch buttons stand inside the screen's insets, and TALK reads SET OUT
     try {
       input.device = 'touch';
       const back = { action: 'back', rect: [safe.left + 4, 4, 36, 16], label: 'BACK' };
-      const bag = { action: 'bag', rect: [W - safe.right - 48, H - safe.bottom - 44, 44, 16], label: 'STASH' };
-      const talk = [W - safe.right - 48, H - safe.bottom - 24, 44, 20];
+      const talk = [W - safe.right - 48, H - safe.bottom - 62, 44, 20];
       step(s);
-      assert.deepEqual(s.touchButtons(W, H, safe), [back, bag], `${W} x ${H}: no TALK out of a zone`);
+      assert.deepEqual(s.touchButtons(W, H, safe), [back], `${W} x ${H}: no TALK out of a zone`);
       standIn(s, 'nanni');
-      assert.deepEqual(s.touchButtons(W, H, safe), [back, bag, { action: 'select', rect: talk, label: 'TALK' }], `${W} x ${H} at Nanni's`);
-      for (const b of [back, bag, { action: 'select', rect: talk }]) assert.equal(input.touchRegions(b.rect[0] + 2, b.rect[1] + 2), b.action, `${b.action}: answers a touch`);
+      assert.deepEqual(s.touchButtons(W, H, safe), [back, { action: 'select', rect: talk, label: 'TALK' }], `${W} x ${H} at Nanni's`);
+      for (const b of [back, { action: 'select', rect: talk }]) assert.equal(input.touchRegions(b.rect[0] + 2, b.rect[1] + 2), b.action, `${b.action}: answers a touch`);
+      for (const b of s.routeButtons(W, H, safe)) {
+        assert.equal(input.touchRegions(b.rect[0] + 1, b.rect[1] + 1), b.action);
+        assert.ok(b.rect[0] >= safe.left && b.rect[1] + b.rect[3] <= H - safe.bottom);
+      }
       assert.equal(input.touchRegions(Math.round(W / 2), Math.round(H / 2)), null, 'the field steers');
       standIn(s, 'gate');
       assert.deepEqual(s.touchButtons(W, H, safe).at(-1), { action: 'select', rect: talk, label: 'SET OUT' });
