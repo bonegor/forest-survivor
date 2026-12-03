@@ -223,11 +223,18 @@ test('entering a crypt discards the sword warning with the rest of the forest ef
   }, { crypts: true });
 });
 
+// Their fan of five is warned in red lanes first (bosses.js warnFan, the 22 November 2026 review),
+// and flies down them when the warning ends.
 for (const kind of ['pharaoh', 'pitlord']) {
   test(`${kind} keeps its existing volley and does not use the Bone King sword`, () => {
     arena((g, boss, p, hits) => {
       advance(g, 1);
       assert.equal(boss.phase, 1);
+      assert.equal(boss.pose, 'fanWind');
+      const lanes = g.effects.filter(effect => effect.o?.shape === 'line' && effect.o.follow === boss);
+      assert.equal(lanes.length, 5, 'a lane for each bolt');
+      assert.equal(g.eshots.length, 0, 'nothing flies while the lanes warn');
+      for (let tick = 0; tick < 60 && g.eshots.length === 0; tick++) advance(g, 1);
       assert.equal(boss.pose, 'volley');
       assert.equal(g.eshots.length, 5);
       assert.equal(g.effects.some(effect => effect instanceof BoneKingSweepWarning), false);

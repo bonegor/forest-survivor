@@ -37,12 +37,12 @@ export const HEAVY = withEvos(HEAVY_OF);
 export const isHeavy = (w) => !!w && HEAVY.has(w.id);
 
 // Fire blows (o.type 'fire'): the fireball, the flask, the lantern and theirs; and what sets the
-// others up: frost freezes, Miasma poisons. Rimeheart counts as frost. Ember Heart's burn counts as
+// others up: frost freezes, Miasma and Puffcap Spores poison. Rimeheart counts as frost. Ember Heart's burn counts as
 // fire for Combust only: a burn is no blow, and only a fire blow Scalds (J3-07 of the 29 November
 // 2026 review: the cards and the Codex promised Ember Heart's Scald, which play never makes).
 const FIRE = withEvos(['fireball', 'flask', 'lantern']);
 const FREEZE = new Set(['frost', 'frozenheart', 'rime']);
-const POISON = new Set(['miasma', 'pestilence']);
+const POISON = new Set(['miasma', 'pestilence', 'spores', 'fairyring']);
 
 // Each reaction's name, the style of its word over the foe (numbers.js), its colour on a card and
 // the hint it teaches the first time it is seen (hints.js).

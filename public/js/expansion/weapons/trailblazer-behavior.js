@@ -6,8 +6,8 @@ import { spawnProjectile } from '../../game/projectiles.js';
 import { nearbyWeaponProp } from '../../game/weapon-targets.js';
 
 const REACH = 210, SPEED = 294;
-const LINE_REACH = 118, LINE_WIDTH = 4, LINE_SCAN = 0.065;
-const MAX_LINES = 3, MAX_TRIPS = 7, LINE_FADE = 0.18;
+const LINE_REACH = 118, LINE_SCAN = 0.065; // the wire's width is the weapon's (4 px at level 1)
+const MAX_LINES = 5, MAX_TRIPS = 9, LINE_FADE = 0.18; // five: two arrows a shot
 
 class Tripline {
   constructor(arrow, pin) {
@@ -22,7 +22,7 @@ class Tripline {
     this.mx = (this.ax + this.bx) / 2;
     this.my = (this.ay + this.by) / 2;
     this.radius = (distance * back) / 2;
-    this.width = LINE_WIDTH * s.area;
+    this.width = s.width * s.area;
     this.damage = arrow.dmg * (w.evolved ? 0.7 : 0.63);
     this.slow = s.slow;
     this.evolved = w.evolved;
@@ -54,11 +54,13 @@ class Tripline {
     }
     // The foes closest to the wire get the charges if a large pack arrives together.
     contacts.sort((a, b) => a.gap - b.gap || a.e.id - b.e.id);
-    for (const { e } of contacts.slice(0, this.left)) {
+    // A foe the wire kills does not use up a charge: only one left standing does.
+    for (const { e } of contacts) {
+      if (!this.left) break;
       if (e.dead) continue;
       this.hits.add(e.id);
-      this.left--;
       g.hitEnemy(e, this.damage, { w, slow: e.elite ? 0 : this.slow, slowT: 0.75 });
+      if (!e.dead) this.left--;
     }
     if (!this.left) this.dur = Math.min(this.dur, this.t + LINE_FADE);
   }
@@ -113,13 +115,25 @@ export default {
     const target = w.hand ? w.handTarget : previewTarget(w);
     if (!target && !w.hand) return false;
     const ang = target && !target.dead ? Math.atan2(target.y - p.y, target.x - p.x) : (p.strikeAng ?? p.aim);
-    const speed = SPEED * s.speed;
     recordHeroAttack(w, ang);
-    spawnProjectile(g, {
-      kind: 'waylineArrow', sprite: 'arrow', x: p.x, y: p.y, z: 14, ang,
-      speed, life: (REACH + 10) / speed, r: 2, dmg: s.dmg, pierce: 0, kb: s.kb,
-      trail: PC.g, w, onHit: plantLine,
-    });
+    loose(w, ang);
+    // A second arrow (outside a crypt) at the nearest foe on her other side, so the pack she walks
+    // into is pinned as well as the one that follows her.
+    if (!w.hand) {
+      const dx = Math.cos(ang), dy = Math.sin(ang);
+      const back = g.nearestEnemy(p.x, p.y, REACH, e => (e.x - p.x) * dx + (e.y - p.y) * dy < 0 &&
+        !g.world.solid(e.x, e.y) && g.world.lineOfSight(p.x, p.y, e.x, e.y));
+      if (back) loose(w, Math.atan2(back.y - p.y, back.x - p.x));
+    }
     weaponSfx(w, 'arrow', { pitch: 1.14, pan: Math.cos(ang) * 0.3 });
   },
 };
+
+function loose(w, ang) {
+  const { g, s } = w, p = g.player, speed = SPEED * s.speed;
+  spawnProjectile(g, {
+    kind: 'waylineArrow', sprite: 'arrow', x: p.x, y: p.y, z: 14, ang,
+    speed, life: (REACH + 10) / speed, r: 2, dmg: s.dmg, pierce: 0, kb: s.kb,
+    trail: PC.g, w, onHit: plantLine,
+  });
+}

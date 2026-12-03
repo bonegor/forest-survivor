@@ -5,7 +5,10 @@
 // Only the three elites nearest the hero are named, and a boss's words come after the names and
 // the markers, below its own name at the top. Levels gained at once run the experience bar to its
 // end, flash it and start it again, one by one. The kill streak is counted for the record but
-// drawn nowhere and kept clear of nowhere (28 October 2026).
+// drawn nowhere and kept clear of nowhere (28 October 2026). Since 22 November 2026: a boss off the
+// screen carries his health on his marker, banners stack upward from their line, gear on the ground
+// is named in its rarity's colour, a trophy left lying has its own marker, and a Dungeon Run's seal
+// shows over its frozen guardian.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
@@ -22,6 +25,7 @@ import { input } from '../public/js/engine/input.js';
 import { SPR } from '../public/js/engine/sprites.js';
 import { mulberry32, fmtTime, fmtNum } from '../public/js/engine/util.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
+import { RARITIES, itemBaseName, rollItem } from '../public/js/shared/items.js';
 
 // A 1080p screen, as in the other tests of what is drawn.
 view.pxW = 1920;
@@ -74,9 +78,9 @@ function markers(g, W, H, t = 0.3) {
     else if (c[0] === 'drawImage') {
       boxes.push([c[2], c[3], c[1].width, c[1].height]);
       icons.push(c[1]);
-    }
+    } else if (c[0] === 'fillRect' && c[3] === 18 && c[4] === 4) boxes.push([c[1], c[2], 18, 4]); // a boss's health on his marker
   }
-  return { boxes, icons, arrows: calls.filter((c) => c[0] === 'translate').length };
+  return { boxes, icons, arrows: calls.filter((c) => c[0] === 'translate').length, calls };
 }
 
 // Chests all round the screen, off it: a sweep of every direction, far and just off the edge,
@@ -458,7 +462,7 @@ test('crypt strike instructions end after ten accepted gestures and reset on ano
     const shown = () => {
       const { ctx, calls } = recorder();
       g.hud.draw(ctx, 480, 270, g.clock);
-      return calls.some(c => c[0] === 'drawImage' && ['X / SHIFT · READY', 'X / SHIFT · RECOVERING', 'COPPER · AUTO'].some(label =>
+      return calls.some(c => c[0] === 'drawImage' && ['X / SHIFT · READY', 'X / SHIFT · RECOVERING', 'X / SHIFT · STEP BESIDE IT', 'COPPER · AUTO'].some(label =>
         ['#fee761', '#c0cbdc'].some(color => c[1] === textCanvas(label, color))));
     };
     const oldDevice = input.device;
@@ -467,6 +471,21 @@ test('crypt strike instructions end after ten accepted gestures and reset on ano
       visit('1,0');
       assert.equal(g.inCrypt.strikes, 0);
       assert.equal(shown(), true, `${id}: instructions on entry`);
+      if (id === 'sword') {
+        // A lone foe straight over his head, which his sideways swing can't land on: told so.
+        const p = g.player, foe = g.spawnEnemy('skeleton', p.x, p.y - 20, { instant: true });
+        foe.dormant = true;
+        const los = g.world.lineOfSight;
+        g.world.lineOfSight = () => true;
+        g.grid.rebuild(g.enemies, p.x, p.y);
+        w.cd = 0;
+        const { ctx, calls } = recorder();
+        g.hud.drawCryptStrike(ctx, 480, 270);
+        assert.ok(calls.some(c => c[0] === 'drawImage' && c[1] === textCanvas('X / SHIFT · STEP BESIDE IT', '#fee761')), 'STEP BESIDE IT');
+        g.world.lineOfSight = los;
+        foe.dead = true;
+        g.grid.rebuild(g.enemies, p.x, p.y);
+      }
       for (let count = 1; count <= 10; count++) {
         w.cd = 0; w.handAt = null;
         g.cryptTime += 1;
@@ -519,3 +538,322 @@ test('boss health and plain name follow the visible boss instead of the top of t
   g.hud.drawBoss(ctx, 480, 1 / 60, 270);
   assert.equal(calls.length, 0, 'offscreen bosses have no persistent screen bar');
 }));
+
+// The 22 November 2026 likeability review (BS-4): a gold mark through a boss's bar where his change
+// of phase lies, gone once it has come; none for a lord.
+test("a boss's bar marks where his phase changes in gold, until it has", () => game((g, p) => {
+  const b = g.spawnBoss('boneking', p.x + 30, p.y + 60);
+  b.introT = 10;
+  b.slamAt = 0;
+  const gold = (calls) => calls.filter((c, i) => c[0] === 'fillRect' && c[3] === 1 && c[4] === 10 && calls.slice(0, i).findLast((d) => d[0] === '=fillStyle')?.[1] === '#fee761');
+  let { ctx, calls } = recorder();
+  g.hud.drawBoss(ctx, 480, 1 / 60, 270);
+  const marks = gold(calls), x = g.hud.barPoint.x, w = g.hud.barPoint.cx * 2 - 2 * x;
+  assert.equal(marks.length, 1, 'one mark');
+  assert.equal(marks[0][1], x + Math.round(w * 0.5), 'at half his health');
+  b.phase = 1;
+  ({ ctx, calls } = recorder());
+  g.hud.drawBoss(ctx, 480, 1 / 60, 270);
+  assert.equal(gold(calls).length, 0, 'gone once he has turned');
+}));
+
+// The 22 November 2026 review (HR-9): a tall boss coming down from the top had neither bar (his head
+// off the screen) nor marker (his middle on it). The bar shows, held under the clock.
+test("a boss whose head is off the top but whose middle is on the screen shows his bar under the clock, and no marker", () => game((g) => {
+  const W = 480, H = 270, cam = g.cam, z = cam.S / view.S;
+  const before = markers(g, W, H).arrows;
+  const b = g.spawnBoss('boneking', cam.x + W / 2 / z, cam.y + 20 / z + 10);
+  b.introT = 10;
+  b.slamAt = 0;
+  assert.ok((b.y - b.h - 6 - cam.y) * z < 0, 'his head is off the top');
+  const { ctx } = recorder();
+  g.hud.drawBoss(ctx, W, 1 / 60, H);
+  assert.equal(g.hud.barE, b, 'his bar is up');
+  assert.ok(g.hud.barPoint.y >= g.hud.topLines() + 16, 'under the clock');
+  assert.equal(markers(g, W, H).arrows, before, 'and no marker for him');
+}));
+
+// HR-9: off the screen, the boss's marker carries a small bar of his health (his own bar is not up).
+test("a boss off the screen shows his health on his marker, pulsing when nearly done; nothing else's marker does", () => game((g, p) => {
+  const W = 480, H = 270;
+  g.shrines.length = 0;
+  g.crypts.length = 0;
+  g.pickups.length = 0;
+  const b = g.spawnBoss('butcher', p.x + 900, p.y);
+  const bars = (t = 0.3) => {
+    const { calls } = markers(g, W, H, t), out = [];
+    for (let i = 0; i < calls.length; i++) {
+      const c = calls[i];
+      if (c[0] !== 'fillRect') continue;
+      const fill = calls.slice(0, i).findLast((d) => d[0] === '=fillStyle')?.[1], alpha = calls.slice(0, i).findLast((d) => d[0] === '=globalAlpha')?.[1] ?? 1;
+      out.push({ w: c[3], h: c[4], fill, alpha });
+    }
+    return out;
+  };
+  const frame = (r) => r.find((c) => c.w === 18 && c.h === 4 && c.fill === '#181425');
+  assert.equal(frame(bars()), undefined, 'none before his bar has slammed in after his name card');
+  b.introT = 10;
+  b.slamAt = 0;
+  b.hp = b.maxHp * 0.5;
+  let r = bars();
+  assert.ok(frame(r), 'his marker carries a bar');
+  assert.ok(r.some((c) => c.fill === '#a22633' && c.w === 8 && c.h === 2), 'half full');
+  assert.ok(!r.some((c) => c.fill === '#ffffff'), 'no pulse at half health');
+  b.hp = b.maxHp * 0.05;
+  r = bars(0);
+  assert.ok(r.some((c) => c.fill === '#ffffff' && c.w === 18 && c.alpha > 0.15), 'it pulses white nearly done');
+  g.settings.softFlash = true;
+  assert.ok(!bars(0).some((c) => c.fill === '#ffffff'), 'but not with FLASHES: SOFT');
+  g.settings.softFlash = false;
+  g.hud.barE = b;
+  assert.equal(frame(bars()), undefined, 'none in a frame his own bar is up');
+  g.hud.barE = null;
+  b.x = p.x + 20;
+  assert.equal(frame(bars()), undefined, 'none with him on the screen');
+  b.x = p.x + 900;
+  g.boss = null;
+  g.addPickup('chest', p.x - 900, p.y);
+  assert.equal(frame(bars()), undefined, "a chest's marker has none");
+}));
+
+test("a boss's health on his marker keeps off the orbs and the loadout too", () => {
+  for (const W of [480, 320]) game((g, p) => {
+    const H = 270;
+    g.shrines.length = 0;
+    g.crypts.length = 0;
+    const b = g.spawnBoss('butcher', p.x + 900, p.y + 40);
+    b.introT = 10;
+    b.slamAt = 0;
+    p.fury = 100;
+    chestsAround(g, W, H);
+    assertClear(g, W, H, `a boss's bar on his marker, ${W} wide`);
+  });
+});
+
+// HR-5: a crypt's marker stood in the middle of a lord's name and on his bar.
+test("edge markers keep off a boss's bar and his name over it, as it stands and as it falls", () => game((g, p) => {
+  const W = 480, H = 270, cam = g.cam, z = cam.S / view.S;
+  g.shrines.length = 0;
+  g.crypts.length = 0;
+  // His head just under the top-left corner: his bar and name stand in the band the markers use.
+  const b = g.spawnBoss('butcher', cam.x + 30 / z, cam.y + 36 / z);
+  b.y += b.h + 6;
+  b.introT = 10;
+  b.slamAt = 0;
+  const { ctx } = recorder();
+  g.hud.drawBoss(ctx, W, 1 / 60, H);
+  assert.ok(g.hud.barUp, 'his bar is up');
+  const box = g.hud.barBox, label = textBox(b.def.name.toUpperCase(), g.hud.barPoint.cx, g.hud.barPoint.y - 11, 'center');
+  assert.ok(box[0] <= label[0] && box[1] <= label[1] && box[0] + box[2] >= label[0] + label[2], 'the box holds his name');
+  chestsAround(g, W, H);
+  const clear = (what) => {
+    const { boxes, arrows } = markers(g, W, H);
+    assert.ok(arrows > 500, `${what}: many markers`);
+    const bad = boxes.find((m) => hit(m, box));
+    assert.ok(!bad, `${what}: a marker at ${bad} is on the bar or its name (${box})`);
+  };
+  clear('his bar up');
+  // He falls: the bar stays, drains, flashes and breaks up where it stood, its name over it.
+  b.dead = true;
+  g.hud.drawBoss(ctx, W, 1 / 60, H);
+  assert.ok(g.hud.fall && g.hud.barUp, 'his bar falling');
+  clear('his bar falling');
+  // Gone: the band is the markers' again.
+  for (let i = 0; i < 200 && g.hud.fall; i++) g.hud.drawBoss(ctx, W, 1 / 60, H);
+  assert.ok(!g.hud.barUp, 'nothing kept once it has gone');
+}));
+
+// HR-5: the hero's own bar, drawn after the names, cut a letter out of a champion's name. At the
+// world's usual scale under the HUD's (a 1080p screen's: the pause screen's test above leaves view.S
+// at 1), where his bar reaches past his body.
+test("a champion's name keeps off the hero's bar where a line beside him is free, and dead he keeps no bar", () => {
+  const S = view.S;
+  view.S = 4;
+  try {
+    nameOffHeroBar();
+  } finally {
+    view.S = S;
+  }
+});
+const nameOffHeroBar = () => game((g, p) => {
+  const W = 480, H = 270, cam = g.cam, z = cam.S / view.S;
+  assert.ok(9 * z < 9, `his bar reaches past his body (${z})`);
+  const X0 = Math.round((p.x - cam.x) * z), Y0 = Math.round((p.y - cam.y + 3) * z), bar = [X0 - 9, Y0, 18, 4];
+  const e = g.spawnEnemy('skeleton', p.x, p.y, { instant: true });
+  e.elite = true;
+  e.mod = null;
+  e.name = 'Blackhide';
+  // Its name's right end over the left of his bar, clear of his body; its own line across the bar.
+  const half = textWidth(e.name) / 2 + 2, sx = X0 - 8 - half + 1;
+  e.x = cam.x + sx / z;
+  e.y = cam.y + (Y0 + 7) / z + e.h + 6;
+  const drawn = () => {
+    const { ctx, calls } = recorder();
+    g.hud.drawNames(ctx, W, H);
+    const c = calls.find((c) => c[0] === 'drawImage' && c[1] === textCanvas(e.name, '#feae34'));
+    return c && [c[2], c[3], c[1].width, c[1].height];
+  };
+  const at = drawn();
+  assert.ok(at, 'it is named');
+  const own = Math.round((e.y - e.h - 6 - cam.y) * z - 9);
+  assert.ok(hit(textBox(e.name, Math.round(sx), own, 'center'), bar), 'its own line crosses his bar');
+  assert.ok(!hit(at, bar), `the name ${at} keeps off his bar ${bar}`);
+  p.dead = true;
+  assert.equal(drawn()[1], own - 1, 'fallen, he has no bar to keep off');
+  p.dead = false;
+});
+
+// HR-6: the newest banner holds the line at 22% of the height and an older one stands above it;
+// laid downward, a second one's sub-line came down on the hero's head.
+test('banners stack upward from the line at 22% of the height, the newest on it, never over the clock', () => game((g) => {
+  g.banners.length = 0;
+  g.banner('A merchant sets up shop', 'Gold buys what he carries', '#feae34', 5);
+  let rows = g.hud.layoutBanners(480, 270);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].y, Math.round(270 * 0.22), 'one banner where it always stood');
+  g.banner("Pilgrim's Cord", 'Relic · yours when this run ends', '#63c74d', 5);
+  rows = g.hud.layoutBanners(480, 270);
+  assert.equal(rows[1].b.title, "Pilgrim's Cord");
+  assert.equal(rows[1].y, Math.round(270 * 0.22), 'the newest holds the line');
+  assert.ok(rows[0].y + rows[0].h <= rows[1].y, 'the older stands above it');
+  assert.ok(rows[0].y >= g.hud.topLines() + 4, 'clear of the clock');
+  assert.equal(g.hud.bannerSpan.top, rows[0].y);
+  assert.ok(g.hud.bannerSpan.bottom <= 270 / 3, `the block ends in the top third (${g.hud.bannerSpan.bottom})`);
+  // The older runs out: the newest does not move.
+  g.banners.shift();
+  assert.equal(g.hud.layoutBanners(480, 270)[0].y, Math.round(270 * 0.22));
+  // A screen too short for room above: from under the clock, down.
+  g.banner('A second line', 'and its sub-line', '#ffffff', 5);
+  rows = g.hud.layoutBanners(480, 100);
+  assert.equal(rows[0].y, g.hud.topLines() + 4);
+  assert.ok(rows[1].y >= rows[0].y + rows[0].h);
+}));
+
+// DF-2: gear on the ground says what it is, in its rarity's colour.
+test("gear on the ground shows its name in its rarity's colour once landed, never on the hero", () => game((g, p) => {
+  const W = 480, H = 270, cam = g.cam, z = cam.S / view.S;
+  const it = rollItem(mulberry32(11), { minute: 14, depth: 3, hero: 'knight' });
+  const name = textCanvas(itemBaseName(it), RARITIES[it.rarity].color);
+  g.itemsFound = 1;
+  const pk = g.addPickup('item', p.x + 60, p.y - 30, 0, { item: it, pop: false });
+  const label = () => {
+    const { ctx, calls } = recorder();
+    g.hud.drawNames(ctx, W, H);
+    const i = calls.findIndex((c) => c[0] === 'drawImage' && c[1] === name);
+    if (i < 0) return null;
+    const plate = calls.slice(0, i).findLast((c) => c[0] === 'fillRect' && c[4] === GLYPH_H + 4);
+    return { at: [calls[i][2], calls[i][3], name.width, name.height], plate: plate && plate.slice(1) };
+  };
+  assert.equal(label(), null, 'not while it is in the air');
+  pk.landed = true;
+  const shown = label();
+  assert.ok(shown && shown.plate, 'landed: its name on its plate');
+  assert.ok(shown.at[1] + shown.at[3] <= (pk.y - cam.y) * z - 6, 'over it');
+  // Wherever it lies by him, its name is never on his head or body.
+  const hero = [(p.x - 9 - cam.x) * z, (p.y - 34 - cam.y) * z, 18 * z, 24 * z];
+  for (let dy = -60; dy <= 40; dy += 4) {
+    for (let dx = -30; dx <= 30; dx += 6) {
+      pk.x = p.x + dx;
+      pk.y = p.y + dy;
+      const s = label();
+      if (s) assert.ok(!hit(s.plate, hero), `gear at ${dx},${dy}: its name ${s.plate} on the hero`);
+    }
+  }
+  pk.x = p.x;
+  pk.y = p.y + 20;
+  assert.equal(label(), null, 'just below him its name would be on him: left out');
+  g.itemsFound = 0;
+  pk.y = p.y - 30;
+  assert.equal(label(), null, 'a run with no gear found never looks');
+}));
+
+// DF-2, BG-3, BS-8: a boss's trophy left lying gets a marker of its own once its chest is gone; loot
+// still held before it pops out gets none.
+test("a boss's trophy has its own marker once no chest lies beside it; held loot has none yet", () => game((g, p) => {
+  const W = 480, H = 270;
+  g.shrines.length = 0;
+  g.crypts.length = 0;
+  g.pickups.length = 0;
+  const chest = g.addPickup('chest', p.x + 900, p.y, 0, { kind: 'boss', pop: false });
+  const trophy = g.addPickup('trophy', p.x + 916, p.y + 4, 0, { pop: false });
+  const icon = (m) => m.icons[0];
+  let m = markers(g, W, H);
+  assert.equal(m.arrows, 1, "beside its chest, the chest's marker leads to both");
+  const chestIcon = icon(m);
+  chest.dead = true;
+  m = markers(g, W, H);
+  assert.equal(m.arrows, 1, 'the chest opened: the trophy has its own');
+  assert.notEqual(icon(m), chestIcon, 'its own icon');
+  trophy.hold = 0.4;
+  assert.equal(markers(g, W, H).arrows, 0, 'none while it is held before it pops out');
+  trophy.hold = 0;
+  chest.dead = false;
+  chest.hold = 0.3;
+  assert.equal(markers(g, W, H).arrows, 0, 'nor for a held chest (and the trophy by it waits for it)');
+}));
+
+// MO-1: a Dungeon Run floor's seal shows over its frozen guardian; the top stays the clock's.
+test('the seal shows over the frozen guardian on the screen, its thaw as a bar, and nowhere else', () => game((g, p) => {
+  const W = 480, H = 270, w = g.world, gd = w.guardian;
+  assert.ok(gd && gd.sealed && w.sealed, 'a sealed guardian');
+  gd.x = p.x + 60;
+  gd.y = p.y;
+  w.reveal(p.x, p.y, 10);
+  w.sealPct = 42;
+  w.sealAsk = 'slay foes, strike it';
+  gd.thaw = 0.42;
+  const seal = () => {
+    const { ctx, calls } = recorder();
+    g.hud.drawSeal(ctx, W, H);
+    return calls;
+  };
+  let calls = seal();
+  assert.equal(calls.filter((c) => c[0] === 'fillRect').length, 2, 'a bar and its frame');
+  assert.ok(calls.some((c) => c[0] === 'fillRect' && c[3] === Math.round(26 * 0.42)), 'thawed 42%');
+  assert.ok(calls.some((c) => c[0] === 'drawImage' && c[1] === textCanvas('SEAL 42% · STRIKE IT', '#2ce8f5')), 'its percentage, and to strike it');
+  w.sealAsk = 'slay foes';
+  assert.ok(seal().some((c) => c[0] === 'drawImage' && c[1] === textCanvas('SEAL 42%', '#2ce8f5')), 'no more to strike once its thaw is whole');
+  gd.x = p.x + 10000;
+  assert.equal(seal().length, 0, 'off the screen: nothing (his marker points the way)');
+  gd.x = p.x + 60;
+  w.sealed = false;
+  assert.equal(seal().length, 0, 'the seal broken: nothing');
+  w.sealed = true;
+  // The clock alone at the top, still.
+  calls = recorder();
+  g.hud.drawTop(calls.ctx, W, 0);
+  assert.equal(calls.calls.filter((c) => c[0] === 'drawImage').length, 1);
+}, { mode: 'dungeon' }));
+
+// BS-3 (22 November 2026): a night won's banner in the big logo's letters where it fits, its own
+// row as tall as the logo; on a narrow screen the plain letters as ever.
+test("a night won's banner is laid out in the logo's letters where it fits, else in the plain ones", () => game((g) => {
+  const b = g.banner('Dawn breaks!', 'You survived the night', '#fee761', 4);
+  b.logo = true;
+  const wide = g.hud.layoutBanners(480, 270).find((r) => r.b === b);
+  assert.equal(wide.c, b.art, 'the logo');
+  assert.equal(wide.s, 1);
+  assert.equal(wide.h, b.art.height + GLYPH_H);
+  const narrow = g.hud.layoutBanners(b.art.width - 20, 270).find((r) => r.b === b);
+  assert.notEqual(narrow.c, b.art, 'too narrow: the plain letters');
+}));
+
+// BS-10 (22 November 2026): a won night's last ten seconds open each on a white clock, at its own
+// size, once its last boss is slain; never otherwise, and never in Ranked or the Dungeon.
+test("a won night's last seconds open on a white clock, at its own size", () => {
+  const clock = (mode, slain, left) => game((g) => {
+    g.finalBossDefeated = slain;
+    if (mode === 's15') g.time = g.duration - left;
+    else g.time = 100 + left;
+    const { ctx, calls } = recorder();
+    g.hud.drawTop(ctx, 480, 0);
+    const images = calls.filter((c) => c[0] === 'drawImage');
+    assert.equal(images.length, 1, 'the clock alone');
+    return images[0][1];
+  }, { mode });
+  // The clock shows whole seconds left (fmtTime: 4.95 is 00:04), and turns white as each comes.
+  assert.equal(clock('s15', true, 4.95), textCanvas('00:04', '#ffffff'), 'white as the second opens');
+  assert.equal(clock('s15', true, 4.5), textCanvas('00:04', ['#ffffff', '#fee761', '#feae34']), 'then gold');
+  assert.equal(clock('s15', false, 4.95), textCanvas('00:04', ['#ffffff', '#fee761', '#feae34']), 'the boss still to come');
+  assert.notEqual(clock('ranked', true, 0.95), textCanvas(fmtTime(100.95), '#ffffff'), 'never in Ranked');
+});

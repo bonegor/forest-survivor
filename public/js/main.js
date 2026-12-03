@@ -3,12 +3,15 @@
 import { initView, view, presentUI } from './engine/view.js';
 import { initInput, input } from './engine/input.js';
 import { buildSprites } from './engine/sprites.js';
+import { warmGpu } from './engine/warm.js';
+import { warmBatch } from './engine/glbatch.js';
 import { store, loadSettings, saveSettings, DEBUG } from './engine/storage.js';
 import { RELEASE } from './engine/build.js';
 import { validOaths } from './data/oaths.js';
 import { initAudio, setVolumes, setMusicTracks, stopCombatMusicPreview } from './engine/audio.js';
 import { drawText } from './engine/font.js';
 import { makeCanvas } from './engine/util.js';
+import { loadHistory, lastHero } from './shared/history.js';
 import { UI } from './ui/ui.js';
 import { MenuScene } from './ui/background.js';
 import { TitleScreen, HeroScreen, ModeScreen, ArmoryScreen, CodexScreen, RecordsScreen, OptionsScreen } from './ui/screens.js';
@@ -54,6 +57,7 @@ const app = {
     // their own frame so they cannot overwrite the incoming screen's focus.
     this.ui = new UI();
     this.screen.enter(this, params);
+    this.ui.handoff();
   },
 
   startRun() {
@@ -126,6 +130,7 @@ function loop(now) {
     if (input.pressed('fullscreen') && (input.justDown.has('F11') || app.screen?.game?.state !== 'play')) app.toggleFullscreen();
     if (s.frame) s.frame(dt);
     else s.draw(view.uctx, view.W, view.H, dt);
+    if (app.screen !== s) app.ui.settle(); // the screen changed mid-frame: the focus its enter() set (ui.js handoff)
     presentUI();
     if (app.settings.crt) scanlines(view.ctx);
     if (app.settings.fps) {
@@ -157,6 +162,8 @@ async function boot() {
   const canvas = document.getElementById('game');
   initView(canvas);
   initInput(canvas);
+  warmGpu(view); // first: the GPU builds its shaders while the torches are lit, not in the run (engine/warm.js)
+  warmBatch(view.pxW, view.pxH); // and the horde's batch, where the GPU draws it (engine/glbatch.js)
   buildSprites();
   try {
     await store.init();
@@ -166,6 +173,10 @@ async function boot() {
     if (loading) loading.textContent = 'THE SAVE COULD NOT BE OPENED: ' + (e?.message || e);
     throw e;
   }
+  // The hero of the latest run kept (this browser's run history), if the save still has him: a
+  // player who mains the Sorcerer finds him chosen, not the Knight, at the start of a session.
+  const last = lastHero(loadHistory(), store.profile?.heroes || []);
+  if (last) app.choice.hero = last;
   setVolumes(app.settings.music, app.settings.sfx);
   setMusicTracks(app.settings.musicTracks);
   // Browsers only allow audio after a user gesture.

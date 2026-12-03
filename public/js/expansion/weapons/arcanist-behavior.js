@@ -5,7 +5,11 @@ import { recordHeroAttack } from '../../game/hero-animation.js';
 import { reachesFeet } from '../../game/hitbox.js';
 import { nearbyWeaponProp } from '../../game/weapon-targets.js';
 
-const REACH = 132, FALLBACK_DISTANCE = 48, EDGE = 3.5, TAIL = 0.11, MAX_HITS = 10;
+// EDGE: px either side of the crystal's path that it cuts (at area 1). 3.5 until the third balance
+// round (23 November 2026): a bat or a rat a step off the path got through, and on Elite with the
+// full Armory the Arcanist fell to the opening ring in 20 of 24 nights (0.55 of the roster's
+// median; 0.96 at 6).
+const REACH = 132, FALLBACK_DISTANCE = 48, EDGE = 6, TAIL = 0.11, MAX_HITS = 10, MIN_TRAVEL = 34;
 
 function visible(world, x, y, tx, ty) {
   return !world.solid(tx, ty) && world.lineOfSight(x, y, tx, ty);
@@ -23,8 +27,11 @@ class MeridianSweep {
     this.world = g.world;
     this.x = g.player.x;
     this.y = g.player.y;
-    this.start = angle - direction * s.sweep;
-    this.arc = 2 * direction * s.sweep;
+    // The crystal travels at least about 34 px of arc each way (more with area): a close foe gets
+    // the widest swing, most of the way round him, where a fixed angle was a flick at point-blank.
+    const sweep = Math.min(Math.PI, Math.max(s.sweep, MIN_TRAVEL * s.area / Math.max(8, radius)));
+    this.start = angle - direction * sweep;
+    this.arc = 2 * direction * sweep;
     this.radius = radius;
     this.edge = EDGE * s.area;
     this.steps = Math.max(1, Math.ceil(Math.abs(this.arc * radius) / 5));
@@ -51,8 +58,8 @@ class MeridianSweep {
       if (e.dead || (!e.prop && !this.charges) || e.spawnT > 0.3 || this.hit.has(e.id) ||
           !reachesFeet(e, ax, ay, bx, by, this.edge) || !visible(world, x, y, e.x, e.y)) continue;
       this.hit.add(e.id);
-      if (!e.prop) this.charges--;
       w.g.hitEnemy(e, this.damage, { w, type: 'shock', kb: 0 });
+      if (!e.prop && !e.dead) this.charges--; // a foe the crystal kills does not use up a charge
     }
   }
 
@@ -120,6 +127,15 @@ export default {
     w.meridianDirection = -(w.meridianDirection || -1);
     recordHeroAttack(w, ang);
     g.effects.push(new MeridianSweep(w, ang, radius, w.meridianDirection));
+    // Its twin (outside a crypt): a second crystal swings the other way at the nearest foe on his
+    // other side, so a ring closing on him is cut from both sides.
+    if (!w.hand) {
+      const dx = Math.cos(ang), dy = Math.sin(ang);
+      const back = g.nearestEnemy(p.x, p.y, REACH, e =>
+        (e.x - p.x) * dx + (e.y - p.y) * dy < 0 && visible(g.world, p.x, p.y, e.x, e.y));
+      if (back) g.effects.push(new MeridianSweep(w, Math.atan2(back.y - p.y, back.x - p.x),
+        Math.hypot(back.x - p.x, back.y - p.y), -w.meridianDirection));
+    }
     weaponSfx(w, 'shard', { pitch: 1.25, pan: Math.cos(ang) * 0.25 });
   },
 };

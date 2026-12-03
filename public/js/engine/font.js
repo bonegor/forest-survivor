@@ -84,6 +84,14 @@ export function textCanvas(str, color = '#ffffff', outline = OUTLINE, shadow = n
     cache.set(key, hit);
     return hit;
   }
+  const c = bufToCanvas(textBuf(str, color, outline, shadow, font));
+  cache.set(key, c);
+  if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
+  return c;
+}
+
+// The pixels textCanvas shows (a pixel buffer, pixels.js), made anew.
+export function textBuf(str, color = '#ffffff', outline = OUTLINE, shadow = null, font = 'normal') {
   const pad = outline ? 1 : 0, F = FONTS[font];
   const { w, h, mask } = textMask(str, font, pad, shadow ? 1 : 0);
   const buf = px.makeBuf(w, h);
@@ -118,10 +126,87 @@ export function textCanvas(str, color = '#ffffff', outline = OUTLINE, shadow = n
   for (let y = 0; y < h; y++) {
     for (let xx = 0; xx < w; xx++) if (mask[y * w + xx]) buf.d[y * w + xx] = rowColors[y];
   }
-  const c = bufToCanvas(buf);
-  cache.set(key, c);
-  if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
-  return c;
+  return buf;
+}
+
+// Text painted anew many times a second (the damage numbers: a crit changes colour 16 times a
+// second, a merged hit changes the string) is painted from layers made once rather than as a new
+// canvas from textCanvas each time: the bold font's digits and signs (DIGITS), each one's ink and
+// its outline ring round it, by char code. x counts from one pixel left of the glyph's pen, y down
+// the outlined box. All the glyphs' shadows, then all their outlines, then all their fills
+// (paintDigits) is textCanvas's order, so the pixels are its very own (numbers.test.js).
+const DIGITS = '0123456789+-';
+const DIGIT = [];
+for (const ch of DIGITS) {
+  const g = FONTS.bold.g[ch], W = g.x0 + g.w + 2, H = FONTS.bold.h + 2;
+  const m = new Uint8Array(W * H), ink = [], ring = [];
+  for (let gy = 0; gy < g.rows.length; gy++) {
+    for (let gx = 0; gx < g.w; gx++) if (g.rows[gy][gx] === '#') m[(gy + 1) * W + g.x0 + gx + 1] = 1;
+  }
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (m[y * W + x]) {
+        ink.push(x, y);
+        continue;
+      }
+      let on = false;
+      for (let dy = -1; dy <= 1 && !on; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx, ny = y + dy;
+          if (nx >= 0 && ny >= 0 && nx < W && ny < H && m[ny * W + nx]) { on = true; break; }
+        }
+      }
+      if (on) ring.push(x, y);
+    }
+  }
+  DIGIT[ch.charCodeAt(0)] = { adv: g.adv, end: g.x0 + g.w, ink: Uint8Array.from(ink), ring: Uint8Array.from(ring) };
+}
+
+// The colours of an outlined string of DIGITS in the bold font, as textCanvas would paint it: each
+// row's fill, the outline and the shadow (0: none); and its height.
+export function digitLayers(color, outline = OUTLINE, shadow = null) {
+  const F = FONTS.bold, h = F.h + 2 + (shadow ? 1 : 0), fill = new Uint32Array(h);
+  for (let y = 0; y < h; y++) fill[y] = px.hexPack(colorAt(color, y - 1, F.cap));
+  return { h, fill, edge: px.hexPack(outline), shadow: shadow ? px.hexPack(shadow) : 0 };
+}
+
+// The width of str outlined in the bold font (textCanvas's), or 0 if it isn't all DIGITS.
+export function digitsWidth(str) {
+  let w = 0, last = null;
+  for (let i = 0; i < str.length; i++) {
+    last = DIGIT[str.charCodeAt(i)];
+    if (!last) return 0;
+    w += last.adv;
+  }
+  return last ? w - last.adv + last.end + 2 : 0;
+}
+
+// Paints str (all DIGITS) in layers L (digitLayers) onto the clear pixels d, a row `stride` wide,
+// its top-left at index `at`: every glyph's shadow (its ink and ring, a row down), then every
+// outline, then every fill.
+export function paintDigits(str, L, d, stride, at = 0) {
+  if (L.shadow) {
+    for (let i = 0, x0 = at + stride; i < str.length; i++) {
+      const g = DIGIT[str.charCodeAt(i)];
+      put(g.ink, d, stride, x0, L.shadow);
+      put(g.ring, d, stride, x0, L.shadow);
+      x0 += g.adv;
+    }
+  }
+  for (let i = 0, x0 = at; i < str.length; i++) {
+    const g = DIGIT[str.charCodeAt(i)];
+    put(g.ring, d, stride, x0, L.edge);
+    x0 += g.adv;
+  }
+  for (let i = 0, x0 = at; i < str.length; i++) {
+    const g = DIGIT[str.charCodeAt(i)], P = g.ink;
+    for (let k = 0; k < P.length; k += 2) d[x0 + P[k + 1] * stride + P[k]] = L.fill[P[k + 1]];
+    x0 += g.adv;
+  }
+}
+
+function put(P, d, stride, x0, c) {
+  for (let k = 0; k < P.length; k += 2) d[x0 + P[k + 1] * stride + P[k]] = c;
 }
 
 // The inked pixels of str (1s), with pad clear pixels round it and extra more below.

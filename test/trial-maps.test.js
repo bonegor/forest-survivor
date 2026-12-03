@@ -145,6 +145,46 @@ test('moving along the row picks an open map and remembers it; a shut one says w
   assert.equal(app.choice.map, 'frozen', 'and no map picked on the way');
 });
 
+// MX-3 of the 22 November 2026 review: title to a run took seven Enters, two of them on the trial
+// screen only moving a cursor (trial to NEXT, NEXT to the difficulties, then to BEGIN). Enter on an
+// open trial or map now goes on to the second step, which opens on BEGIN once a run has been played
+// (the difficulty chosen lit above it) and on the difficulties for a new save; a click still only
+// picks (the pointer's hover picks nothing), and a first Ranked still shows its note first.
+test('Enter on a trial or a map goes on to the challenge; BEGIN first once a run is played; a click only picks', () => {
+  const fresh = trialScreen();
+  fresh.app.ui.focusId = 'm_s15';frame(fresh.s);
+  input.justDown.add('Enter');frame(fresh.s);
+  assert.equal(fresh.s.step, 'difficulty', 'a new save: on to the second step');
+  for (let i = 0; i < 20; i++) frame(fresh.s);
+  assert.equal(fresh.app.ui.focusId, 'd_medium', 'on the difficulties, the one chosen');
+  assert.equal(fresh.app.started, undefined);
+  const { s, app } = trialScreen(winning(['desert']));
+  app.ui.focusId = 'm_s15';frame(s);
+  input.justDown.add('Enter');frame(s);
+  assert.equal(s.step, 'difficulty');
+  for (let i = 0; i < 20; i++) frame(s);
+  assert.equal(app.ui.focusId, 'begin', 'a run behind it: on BEGIN');
+  input.justDown.add('Enter');frame(s);
+  assert.deepEqual(app.started, { hero: 'knight', mode: 's15', diff: 'medium', nightmare: false, map: 'frozen' }, 'five Enters from the title');
+  const clicked = trialScreen(winning(['desert']));
+  click(clicked.s, item(clicked.app, 'm_s15'));
+  for (let i = 0; i < 20; i++) frame(clicked.s);
+  assert.deepEqual([clicked.s.step, clicked.app.ui.focusId], ['destination', 'next'], 'a click picks, NEXT goes on');
+  const map = trialScreen(winning(['desert']));
+  map.app.ui.focusId = 'map_desert';frame(map.s);
+  input.justDown.add('Enter');frame(map.s);
+  assert.equal(map.s.step, 'difficulty', 'from a map too');
+  assert.equal(map.app.choice.map, 'desert', 'the map in focus is the one played');
+  // A first Ranked taken with Enter: its note first, the step kept.
+  const ranked = trialScreen(unlockEverything(defaultProfile()), {}, { rankedNote: false });
+  const card = item(ranked.app, 'm_ranked');
+  Object.assign(input.mouse, { x: card.x + 3, y: card.y + 3, moved: true });frame(ranked.s);
+  input.justDown.add('Enter');frame(ranked.s);
+  assert.equal(ranked.s.dialog?.title, 'Always Elite');
+  assert.equal(ranked.s.step, 'destination');
+  Object.assign(input.mouse, { x: -1, y: -1 });
+});
+
 // Off the difficulties' ends too (the review of 28 October 2026): left from NORMAL and right from
 // ELITE go up to the trial over them, as before the maps, never onto the row's end tabs (further out
 // than the end difficulties' middles), whose focus would pick the Sunscorch or the Abyss.
@@ -300,4 +340,19 @@ test('a run is played on the map chosen, and its report names it', async () => {
   assert.equal(sent.length, 1);
   assert.equal(sent[0].map, 'frozen', 'and the report');
   assert.ok(store.profile.runs === 1, 'taken');
+});
+
+// ME-6 (22 November 2026): the Challenge step's map line says what a first win on the difficulty
+// chosen pays, or that it has been won on it; in what room the screen has.
+test("the challenge's map line tells a first win's bounty, or the night won on that difficulty", () => {
+  for (const [W, H] of [[480, 270], [293, 633]]) {
+    const empty = trialScreen(defaultProfile(), { diff: 'medium' });
+    empty.s.step = 'difficulty';
+    frame(empty.s, W, H);
+    assert.match(empty.s.mapLine, /^The Sunscorch · \{(first win on Veteran: \+500 gold|\+500 first win)\}$/, `${W}x${H}: ${empty.s.mapLine}`);
+    const won = trialScreen(winning(['desert']), { diff: 'easy', map: 'desert' });
+    won.s.step = 'difficulty';
+    frame(won.s, W, H);
+    assert.equal(won.s.mapLine, 'The Sunscorch · won on Normal', `${W}x${H}`);
+  }
 });

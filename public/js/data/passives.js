@@ -3,6 +3,12 @@
 export const BULWARK_SEAL = { heavy: 0.1, rest: 8, reduction: 0.08 };
 export const WAR_DRUM_FURY = 0.07;
 export const PILGRIM_CORD = { distance: 150, heal: 0.005 };
+// Berserker's Torc (WB-10, 22 November 2026): at full health it holds `full` of a rank's bonus,
+// rising to the whole of it at none (Game.hitEnemy), so the pick is felt at once.
+export const TORC = { full: 0.4 };
+// Thornmail (WB-10): struck, its spikes hit every foe within `r` px of him (Game.thornBurst) for its
+// damage a rank times the night's blows (Game.dmgScale), then rest `rest` s.
+export const THORNMAIL = { r: 26, rest: 0.4 };
 
 export const PASSIVES = {
   might: { name: 'Gauntlets of Might', icon: 'i_might', max: 5, desc: 'Damage {+10%}.', stat: { might: 0.1 } },
@@ -17,8 +23,8 @@ export const PASSIVES = {
   magnet: { name: 'Lodestone', icon: 'i_magnet', max: 5, desc: 'Pickup range {+30%}.', stat: { magnet: 0.3 } },
   luck: { name: 'Lucky Clover', icon: 'i_luck', max: 5, desc: 'Luck {+10%}: crits, rare finds, chests and a 4th card more often.', stat: { luck: 0.1, crit: 0.02 } },
   hunter: { name: "Hunter's Mark", icon: 'i_hunter', max: 5, desc: 'Damage to champions, lords and bosses {+8%}.', stat: { bane: 0.08 } },
-  torc: { name: "Berserker's Torc", icon: 'i_torc', max: 5, desc: 'Damage up to {+10%}, more the lower your health.', stat: { torc: 0.1 } },
-  thornmail: { name: 'Thornmail', icon: 'i_thornmail', max: 5, desc: 'A foe that strikes you takes {8} damage back.', stat: { thorns: 8 } },
+  torc: { name: "Berserker's Torc", icon: 'i_torc', max: 5, desc: 'Damage {+4%}, up to {+10%} the lower your health.', stat: { torc: 0.1 } },
+  thornmail: { name: 'Thornmail', icon: 'i_thornmail', max: 5, desc: 'When struck, spikes hit every foe close by for {8}, more as the night goes on.', stat: { thorns: 8 } },
   cloak: { name: 'Shadow Cloak', icon: 'i_cloak', max: 5, desc: '{4%} to dodge a blow entirely.', stat: { dodge: 0.04 } },
   ember: { name: 'Ember Heart', icon: 'i_ember', max: 5, desc: 'Hits {+5%} to set foes burning.', stat: { ember: 0.05 } },
   ramhorn: { name: "Ram's Horn", icon: 'i_ramhorn', max: 5, desc: 'Knockback {+15%}.', stat: { knock: 0.15 } },
@@ -83,8 +89,10 @@ export const FILLER_IDS = Object.keys(FILLERS);
 export const FILLER_ROOM = ['bless', 'over', 'heal', 'gold', 'haste', 'reach'];
 // What each Overcharge rank r gives its weapon (Weapon.recompute): damage 1 + dmg·r^bend times
 // (each rank a little less than the last, never an end: +10% at one, +56% at ten, +95% at
-// twenty), and area `area` more a rank, `areaMost` at most.
-export const OVERCHARGE = { dmg: 0.1, bend: 0.75, area: 0.02, areaMost: 0.2 };
+// twenty), and area `area` more a rank, `areaMost` at most. Every `also`-th Overcharge taken (WB-4,
+// 22 November 2026) also gives a rank to the hero's own signature at its top when the Overcharge
+// went to another weapon (Game.overRider), so the weapon he was picked for grows in the long end too.
+export const OVERCHARGE = { dmg: 0.1, bend: 0.75, area: 0.02, areaMost: 0.2, also: 2 };
 export const overDamage = (r) => OVERCHARGE.dmg * r ** OVERCHARGE.bend;
 // What each Blessing gives a time (Player.recompute): Valor's might and health; Haste's cooldowns,
 // down to the floor every cooldown has (0.35); Reach's area, counted up to reachMost times

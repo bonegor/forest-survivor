@@ -8,13 +8,11 @@
 
 import { LOOT } from '../../data/loot.js';
 import { potionPrice, pouchPrice } from './prices.js';
-import { STALL } from '../stall.js';
-import { stallShelf, stallGambleKinds, buyPrice, gamblePrice } from '../../shared/trade.js';
+import { stallVisits, stallShelf, stallGambleKinds, buyPrice, gamblePrice } from '../../shared/trade.js';
 
-// The stall's ordinal by the night's clock: 1 for the one that sets up at STALL.first, one more
-// every STALL.every seconds (a stall stands less long than that, so the one touched is this one).
+// The same mode-specific clock also bounds purchases when the save settles the run.
 export function stallNo(g) {
-  return Math.max(1, 1 + Math.floor((g.time - STALL.first) / STALL.every + 1e-9));
+  return Math.max(1, stallVisits(g.mode, g.time));
 }
 
 // One visit's stock for the hero as he stands: stall n's three pieces of gear for him, each SOLD

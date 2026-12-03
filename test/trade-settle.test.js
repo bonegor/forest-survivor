@@ -175,7 +175,7 @@ test('purchases with no bank drawn are kept only as far as the night\'s own spen
 test('payment comes before delivery: a forged bank draw is paid by no deal at all', () => {
   const p = profile({ gold: 100, runs: 9 });
   // 5:30 of the clock reaches two stalls; every piece and every throw of both, held at the end.
-  const visits = stallVisits('s15', 330), deals = [];
+  const visits = stallVisits('s15', 330, 1), deals = [];
   assert.equal(visits, 2);
   for (let n = 1; n <= visits; n++) {
     for (let c = 0; c < STALL_SHELF; c++) deals.push([n, c]);
@@ -187,7 +187,7 @@ test('payment comes before delivery: a forged bank draw is paid by no deal at al
   const r = settle(p, report(p, { time: 330, realTime: 330, stash: items, deals, drawn: 1e9 }));
   assert.deepEqual(r.profile.stash, [], 'no deal\'s piece delivered');
   assert.equal(r.profile.gear.knight, undefined);
-  assert.equal(r.profile.gold, 0, 'the bank emptied, never below');
+  assert.equal(r.profile.gold, P.unlockGold(r.reward), 'the stall emptied the bank; milestone bounties are paid afterward');
   assert.ok(r.reward.gearConflict);
   assert.equal(r.reward.t[2], 0, 'no purchase kept');
 });
@@ -206,7 +206,7 @@ test('a bank spent in another tab meanwhile is paid from the night\'s reward fir
   assert.ok(shortTab.ok);
   const short = settle(shortTab.profile, rep(shortTab.profile));
   sameList(short.profile.stash, [X0], 'the first purchase kept, the second never delivered');
-  assert.equal(short.profile.gold, buyPrice(X1) - 1, 'refunded through the bank drawn');
+  assert.equal(short.profile.gold, buyPrice(X1) - 1 + P.bountyOf(short.reward), 'refunded through the bank drawn');
   assert.ok(short.profile.gold >= 0);
   assert.ok(short.reward.gearConflict);
   assert.deepEqual(short.reward.t, [buyPrice(X0), 0, 1]);
@@ -292,7 +292,7 @@ test('a report without a trade, or with one of an unknown version, settles exact
     spoils, found: finds.length, claimIndices,
   };
   const a = P.applyRun(p, old);
-  const b = P.applyRun(p, { ...old, trade: { v: 2, stash: pack([piece(70, 'boots')]), deals: [[1, 0]], drawn: 1e9 } });
+  const b = P.applyRun(p, { ...old, trade: { v: 99, stash: pack([piece(70, 'boots')]), deals: [[1, 0]], drawn: 1e9 } });
   assert.ok(a.ok, a.error);
   assert.deepEqual(b, a, 'an unknown version is ignored');
   const claims = unpackSpoils(a.profile.lastRun.claims, MAX_CLAIMS);
@@ -341,7 +341,7 @@ test('no run of trades, honest or forged, ends with more gold than it began with
   // drawn under- or over-told, the night's gold said spent, a piece from nowhere, a deal never made.
   // `came` gets every piece that may honestly have come in; the forged ones stay out of it.
   function night(p, rng, s, came) {
-    const runFrom = p.runs, time = rng.int(60, 900), realTime = time + rng.int(0, 400), visits = stallVisits('s15', time);
+    const runFrom = p.runs, time = rng.int(60, 900), realTime = time + rng.int(0, 400), visits = stallVisits('s15', time, 1);
     const worn = { ...(p.gear[HERO] || {}) }, stash = [...p.stash], deals = [], finds = [], thrown = new Map();
     const room = () => stash.length < P.MAX_STASH;
     let bank = p.gold, drawn = 0;
@@ -486,4 +486,18 @@ test('undecided finds still become claims and decided ones never do; the trade l
   const again = settle(r.profile, rep);
   assert.equal(again.repeated, true);
   assert.deepEqual(again.reward.t, r.reward.t);
+});
+
+test('a saved legacy stall reports at 2:30; new Survival trades first settle at 3:35', () => {
+  const p = profile({ runs: 1, gold: 500 }), item = stallWare(p.runs, 1, 0, HERO);
+  const settleAt = (time, version) => {
+    const rep = report(p, { time, realTime: time, drawn: buyPrice(item), stash: [item], deals: [[1, 0]] });
+    rep.trade.v = version;
+    return settle(p, rep);
+  };
+  sameList(settleAt(150, 1).profile.stash, [item], 'older report');
+  const early = settleAt(214, 2);
+  assert.deepEqual(early.profile.stash, []);
+  assert.ok(early.reward.gearConflict);
+  sameList(settleAt(215, 2).profile.stash, [item], 'new report');
 });

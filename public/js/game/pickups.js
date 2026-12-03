@@ -19,6 +19,10 @@ const GEM_TIERS = [
 ];
 // Soul gems are drawn half again their sprites' size; their shadow, glow and twinkles grow with them.
 const GEM_SIZE = 1.5;
+// Past this many soul gems on screen the blue and green ones share this many gems' worth of halo and
+// light (drawBling): stacked, they bloomed to white over the monsters among them. Red and gold keep
+// theirs, and every gem its beat and its glints. Infinity: the old look.
+export const GEM_GLOW_BUDGET = 48;
 
 const LOOK = {
   coin: { sprite: 'coin', glow: '#feae34', anim: 10 },
@@ -61,6 +65,21 @@ export const CHEST_SETTLE = 0.82;
 // s of the last a `step` up, at most `cap` steps, so a boss's fountain rings up the scale (28
 // October 2026). Sound only.
 export const COIN_COMBO = { window: 0.35, cap: 16, step: 0.04 };
+// The soul gems' chime (Pickup.collect): each gem within `window` s of the last a `step` up, `cap`
+// steps at most, as ever. Past that climb it no longer sits on its top note for the rest of the night
+// (the review of 22 November 2026, CF-3): every `thin`-th gem sounds, a rung at a time up an octave of
+// five-note scale (`roll`: semitones under the top) and round again. Sound only: gemCombo, which the
+// twinkles count by, stays capped (Game.gemRoll counts past it). A red or gold gem rings one bell of
+// its own over it (AU-7: audio.js gemrich, by its rank), at a fixed pitch.
+export const GEM_CHIME = { window: 0.35, cap: 24, step: 0.035, thin: 2, roll: [-12, -9, -7, -5, -2, 0] };
+const GEM_ROLL = GEM_CHIME.roll.map((s) => (1 + GEM_CHIME.cap * GEM_CHIME.step) * 2 ** (s / 12)); // 0.92 ... 1.84
+const GEM_BELL = [null, null, { size: 2 }, { size: 3 }]; // by rank; made once, so no gem makes one
+// The chime's pitch for a gem `combo` steps up its climb and `roll` gems past it; 0: this one is silent.
+export function gemPitch(combo, roll) {
+  return !roll ? 1 + combo * GEM_CHIME.step : roll % GEM_CHIME.thin ? 0 : GEM_ROLL[(roll / GEM_CHIME.thin - 1) % GEM_ROLL.length];
+}
+// How far the hero steps off the merchant's stall before walking up to it asks again (px).
+export const STALL_AWAY = 24;
 // A champion's chest landing (the thief's too): a thud and a glint off its lid for `glint` seconds
 // (drawGlow), for its only cue was the fall all big monsters share (the 27 October 2026 review, C6).
 export const CHEST_LAND = { glint: 0.45 };
@@ -116,7 +135,8 @@ export class Pickup {
       this.twinkle = PC[tier[4]];
     } else if (this.kind === 'item') {
       const it = this.opts.item;
-      this.sprite = this.art = SPR[itemIcon(it)];
+      // A ranged hero's weapon lies as a bow, as its reward reels show it (itemIcon).
+      this.sprite = this.art = SPR[itemIcon(it)] ?? SPR['g_' + it.slot];
       this.glowColor = RARITIES[it.rarity].color;
       this.lightKey = GEAR_LIGHT[it.rarity];
     } else if (this.kind === 'chest') {
@@ -139,6 +159,7 @@ export class Pickup {
     if (this.hold > 0) {
       this.hold -= dt;
       if (this.hold <= 0 && this.opts.find) this.g.boxFind(this); // a rare find rings out as it pops (Game.boxFind)
+      if (this.hold <= 0 && this.opts.beam) this.g.lootOut(this); // a boss's chest or trophy, out of its beam
       return true;
     }
     const g = this.g, p = g.player;
@@ -164,11 +185,12 @@ export class Pickup {
           sfx('gear', { size: this.opts.item.rarity, pan: Math.max(-1, Math.min(1, (this.x - p.x) / 200)) });
         }
         // A champion's chest landing, or the thief's: a thud and a glint off its lid (CHEST_LAND).
-        // A boss's and a crypt lord's land inside their own beat (its sting, flash and slow
-        // motion), a lord's beside its gear, whose landing rings out its rarity: no thud over
-        // those. A Treasure Map's, or a Dungeon Run floor's side-room chest, lies waiting (pop:
+        // A boss's, held to come out of its beam after the fall's sting (Game BOSS_LOOT, opts.thud),
+        // lands with them too. A crypt lord's lands inside its own beat, beside its gear, whose
+        // landing rings out its rarity, and a boss's dropped without `thud` lands quiet: no thud
+        // over those. A Treasure Map's, or a Dungeon Run floor's side-room chest, lies waiting (pop:
         // false) and never lands.
-        if (this.kind === 'chest' && this.opts.kind === 'elite' && !this.landed) {
+        if (this.kind === 'chest' && (this.opts.kind === 'elite' || this.opts.thud) && !this.landed) {
           this.landed = true;
           this.landedAt = this.age;
           sfx('chestland', { pan: Math.max(-1, Math.min(1, (this.x - p.x) / 200)) });
@@ -206,6 +228,10 @@ export class Pickup {
         this.y += dy * k;
       }
       if (d < 7) this.collect();
+    } else if (this.kind === 'stall' && this.away === false) {
+      // The merchant's stall stays when walked up to (Game.takeStall): it asks again only once he
+      // has stepped STALL_AWAY px off it.
+      if (d > STALL_AWAY) this.away = true;
     } else if (d < 9 + p.r && (this.kind !== 'chest' || this.age >= CHEST_SETTLE)) {
       this.collect();
     }
@@ -219,9 +245,14 @@ export class Pickup {
       case 'gem': {
         p.addXp(this.value);
         if (g.hints) g.hints.gemTaken = true; // the first gem's hint (hints.js)
-        g.gemCombo = g.gemComboT > 0 ? Math.min(g.gemCombo + 1, 24) : 0;
-        g.gemComboT = 0.35;
-        sfx('gem', { pitch: 1 + g.gemCombo * 0.035 });
+        const C = GEM_CHIME;
+        if (g.gemComboT <= 0) g.gemCombo = g.gemRoll = 0;
+        else if (g.gemCombo < C.cap) g.gemCombo++;
+        else g.gemRoll++;
+        g.gemComboT = C.window;
+        const pitch = gemPitch(g.gemCombo, g.gemRoll);
+        if (pitch) sfx('gem', { pitch });
+        if (GEM_BELL[this.rank]) sfx('gemrich', GEM_BELL[this.rank]); // a red or gold gem's bell
         // A little jackpot of twinkles: more for a richer gem, and more on a streak.
         g.particles.burst(p.x, p.y - 8, 2, 1 + this.rank + Math.floor(g.gemCombo / 8), [this.twinkle, PC.w, PC.Y], 55, 0.45, 1.5, P.GLOW | P.FADE | P.STAR, { vz: 45 });
         break;
@@ -233,7 +264,9 @@ export class Pickup {
         g.stats.gold += v;
         g.coinCombo = g.coinComboT > 0 ? Math.min(g.coinCombo + 1, COIN_COMBO.cap) : 0;
         g.coinComboT = COIN_COMBO.window;
-        sfx('coin', { pitch: 1 + g.coinCombo * COIN_COMBO.step });
+        // A gold pile rings as a purse (AU-7), a long one for a pile of 25 or more (a boss's, the
+        // thief's, a lord's, the map's purse); a coin as ever.
+        sfx(this.kind === 'goldpile' ? 'purse' : 'coin', { pitch: 1 + g.coinCombo * COIN_COMBO.step, size: this.kind === 'goldpile' && this.value >= 25 ? 2 : 1 });
         if (p.goldFury) p.addFury(this.kind === 'goldpile' ? MISER_FURY.pile : MISER_FURY.coin); // Miser's Ring
         if (this.kind === 'goldpile') {
           g.numbers.add(p.x, p.y - 20, v, 'gold');
@@ -287,20 +320,25 @@ export class Pickup {
         g.openChest(this.opts);
         break;
       case 'trophy':
-        g.takeTrophy();
-        sfx('chestopen');
+        g.takeTrophy(this.opts);
+        // Its screen rings as it opens (ui/trophy.js); touched while other screens wait their turn
+        // before it, the touch rings now. Never both at once.
+        if (g.momentRunning || g.pendingLevels > 0 || g.chestQueue.length || g.trophyQueue.length > 1) sfx('chestopen');
         break;
       case 'altar':
         g.takeAltar();
         sfx('shrine');
         break;
       case 'stall':
+        // Never used up by a touch: it stands until a ware is bought or its time is up (Game.takeCard,
+        // stallTick), and asks again once he has stepped off it (update).
+        this.dead = false;
+        this.away = false;
         g.takeStall();
-        sfx('coin');
         break;
       case 'item':
         g.queueItem(this.opts.item);
-        sfx(g.sealedGear ? 'pick' : 'chestopen');
+        g.gearTaken(this); // rung in by its rarity
         break;
       default:
         break;
@@ -370,8 +408,9 @@ export class Pickup {
     const big = this.kind === 'chest' || this.kind === 'relic' || this.kind === 'elixir' || this.kind === 'item' || this.kind === 'trophy' || this.kind === 'altar' || this.kind === 'stall';
     const s = (big ? 40 * (this.scale || 1) : this.kind === 'gem' ? 12 : 14) * S;
     if (this.kind === 'item') this.drawPillar(ctx, cam, sx, sy);
-    // EVOLVE READY: while a weapon waits on a chest to evolve, every chest lying about glows orange.
-    const ready = this.kind === 'chest' && this.g.evoReady.length > 0;
+    // EVOLVE READY: while a weapon waits on a chest to evolve, or two to fuse, every chest lying
+    // about glows orange.
+    const ready = this.kind === 'chest' && (this.g.evoReady.length > 0 || !!this.g.fuseReady);
     ctx.globalAlpha = big ? (ready ? 0.7 + 0.3 * Math.sin(this.t * 8) : 0.55 + 0.15 * Math.sin(this.t * 5)) : 0.45;
     ctx.drawImage(ready ? glow('#f77622') : this.glowSprite(), sx - s / 2, sy - s / 2, s, s);
     ctx.globalAlpha = 1;
@@ -413,9 +452,13 @@ export class Pickup {
     // Around the gem as drawn, bob and all.
     if (rect) sy = rect[1] + rect[3] / 2;
     const beat = Math.sin(t * 7), green = r === 1;
+    // The glow budget (GEM_GLOW_BUDGET), by the gems drawn last frame (Game.draw).
+    const g = this.g;
+    g.gemGlowN++;
+    const dim = r < 2 && g.gemGlowLast > GEM_GLOW_BUDGET ? GEM_GLOW_BUDGET / g.gemGlowLast : 1;
     // Green needs a brighter, wider halo and a pale sparkle to stand apart from grass.
     const s = (12 + r * 3 + (green ? 3 : 0)) * G * (1 + 0.12 * beat);
-    ctx.globalAlpha = green ? 0.68 + 0.16 * beat : 0.42 + 0.2 * beat;
+    ctx.globalAlpha = (green ? 0.68 + 0.16 * beat : 0.42 + 0.2 * beat) * dim;
     ctx.drawImage(this.glowSprite(), sx - s / 2, sy - s / 2, s, s);
     const k = Math.max(1, Math.round(S));
     if (rect) {
@@ -433,7 +476,7 @@ export class Pickup {
       glint(ctx, sx + Math.cos(ang) * 6 * G, sy + Math.sin(ang) * 3.5 * G, G * (0.5 + tw), k, green ? '#e4ffbf' : i ? '#ffffff' : '#fee761');
     }
     ctx.globalAlpha = 1;
-    if (this.value >= 5) this.g.light(this.x, this.y, green ? 34 : 26, this.lightKey, green ? 1 : 0.8);
+    if (this.value >= 5) g.light(this.x, this.y, green ? 34 : 26, this.lightKey, (green ? 1 : 0.8) * dim);
   }
 
   // Its glow (fxsprites.js glow), looked up again only when its colour changes (setLook).

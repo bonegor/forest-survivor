@@ -9,7 +9,7 @@ import { Game } from '../public/js/game/game.js';
 import { rollItem, itemPrice, RARITIES } from '../public/js/shared/items.js';
 import { acknowledgeReveal, applyRun, decodeState, defaultProfile, encodeState, manageInventory, MAX_STASH, metaBonuses, packProfile, resolveSpoil, sanitizeProfile } from '../public/js/shared/profile.js';
 import { MAX_CLAIMS, makeRunId, packSpoils, unpackSpoils } from '../public/js/shared/spoils.js';
-import { reelPosition, reelProgress, SpoilsReveal, SpoilsSelection } from '../public/js/ui/reward-reels.js';
+import { reelPosition, reelProgress, reelKick, revealAt, revealLanded, SpoilsReveal, SpoilsSelection } from '../public/js/ui/reward-reels.js';
 import { HeroScreen } from '../public/js/ui/hero-selection.js';
 import { UI } from '../public/js/ui/ui.js';
 
@@ -289,6 +289,58 @@ test('identification reveals magic in place on the claim and camp item, without 
   assert.ok(camp.dialog.lines.some(line => line.startsWith('Crit chance')));
 });
 
+test('identification lands the revealed lines one by one, the power and rank last, and any press shows the rest', async () => {
+  assert.equal(revealLanded(0, 3, 0), 1, 'the first line lands with the click');
+  assert.equal(revealLanded(0.19, 3, 0), 2);
+  assert.equal(revealLanded(0.75, 6, 2), 4, 'the power and rank hold back');
+  assert.equal(revealLanded(1.08, 6, 2), 5);
+  assert.equal(revealLanded(99, 6, 2), 6);
+  assert.equal(revealLanded(null, 6, 2), 6, 'no reveal running shows every line');
+  assert.ok(revealAt(4, 6, 2) - revealAt(3, 6, 2) > revealAt(3, 6, 2) - revealAt(2, 6, 2), 'a beat before the power');
+  assert.ok(revealAt(5, 6, 2) < 1.5, 'the whole build stays short');
+
+  const id = makeRunId(), unknown = { ...gear[0], base: {}, identified: false };
+  const initial = defaultProfile();
+  initial.gold = 100;
+  const saved = applyRun(initial, { mode: 's15', time: 300, hero: 'knight', found: 1, sealedGear: true,
+    spoils: packSpoils([{ item: unknown, state: 'sealed' }]), runId: id, runFrom: 0 });
+  const ui = new UI(), appStore = { profile: saved.profile, get pendingReveal() { return this.profile.lastRun; },
+    async resolveSpoil(decision) {
+      const result = resolveSpoil(this.profile, decision);
+      this.profile = result.profile;
+      return result;
+    },
+  };
+  const claim = new SpoilsReveal({ ui, store: appStore }, saved.profile.lastRun);
+  const ctx = document.createElement('canvas').getContext('2d');
+  const draw = (dt, key) => {
+    if (key) input.justDown.add(key);
+    try { claim.draw(ctx, 320, 240, dt); } finally { input.justDown.clear(); }
+  };
+  const live = () => ui.items.some(item => item.id === 'claim_equip' && !item.disabled);
+  draw(1 / 60);
+  assert.equal(claim.revealT, null, 'nothing runs before the identification');
+  ui.lock(0);
+  await claim.resolveClaim('identify', 0, 10);
+  assert.equal(claim.revealT, 0);
+  assert.equal(claim.revealHeard, 0);
+  draw(1 / 60);
+  assert.equal(claim.revealHeard, 1, 'the first line lands on the next frame');
+  assert.equal(ui.lockT, 0);
+  assert.ok(live(), 'every button stays live');
+  draw(0.5);
+  assert.equal(claim.revealHeard, 3, 'stats land a step apart');
+  assert.ok(live());
+  draw(1 / 60, 'ArrowDown');
+  assert.equal(claim.revealHeard, 6, 'a press shows the rest at once');
+  assert.ok(claim.detailScroll.new > 0, 'the last lines come into view on the short card');
+  assert.notEqual(claim.revealT, null, 'the halo still fades');
+  draw(3);
+  assert.equal(claim.revealT, null, 'the card rests as identified magic always shows');
+  assert.equal(claim.revealedMagic, true);
+  assert.ok(live());
+});
+
 test('lost run and sale responses can be retried without a second payout', async () => {
   const server = createServer({ secret: 'expansion-spoils-test-secret'.padEnd(48, 'x'), devKey: '' });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -358,4 +410,10 @@ test('reels wind down deterministically and end precisely on the settled symbol'
     assert.ok(reelPosition(0.3, seed) > reelPosition(0.8, seed));
     assert.equal(reelPosition(1, seed), 0);
   }
+  // AN-8 (22 November 2026): it lands with a kick, by the time since it landed, not by its winding.
+  assert.equal(reelKick(0), 1, 'all of it as it lands');
+  assert.ok(reelKick(0.07) > 0 && reelKick(0.07) < 1, 'easing off');
+  assert.equal(reelKick(0.14), 0, 'gone in 0.14 s');
+  assert.equal(reelKick(-1), 0, 'none before it lands');
+  assert.equal(reelKick(Infinity), 0);
 });

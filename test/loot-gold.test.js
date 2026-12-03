@@ -170,9 +170,9 @@ test('applyRun: the gold record and its milestones take the gold found; what is 
   assert.equal(shopped.profile.best.gold, 600, 'the record: what was found');
   assert.equal(thrifty.profile.best.gold, 100, 'a report without it: the gold held, as ever');
   assert.deepEqual([shopped.reward.gold, shopped.reward.collected], [100, 100], 'paid for the gold held');
-  assert.equal(shopped.reward.total, thrifty.reward.total, 'gold spent is not banked: the same pay');
+  assert.equal(shopped.reward.total, thrifty.reward.total + P.PROGRESS.bounty.relic, 'only the newly unlocked Lucky Clover pays extra');
   assert.equal(shopped.profile.gold, shopped.reward.total);
-  assert.equal(shopped.profile.gold, thrifty.profile.gold);
+  assert.equal(shopped.profile.gold - P.bountyOf(shopped.reward), thrifty.profile.gold - P.bountyOf(thrifty.reward));
   assert.ok(opened(shopped, 'luck'), 'the Lucky Clover (500 gold in a run) opens for 600 found and 100 kept');
   assert.ok(!opened(thrifty, 'luck'), 'and not for 100 found');
   assert.ok(!opened(shopped, 'rime'), 'nor the 800 for 600');
@@ -321,7 +321,7 @@ test("a piece bought at the stall from the bank is drawn from it, moves neither 
       assert.deepEqual([g.kit.bank, g.runFrom], [500, RICH_RUNS], 'the bank and the run count as the run began');
       g.stats.gold = 120; // found, as every pickup counts it
       // At the stall's own time (SPEC2 8's rule), so that the save finds the stall reached.
-      g.time = STALL.first;
+      g.time = STALL.night[0];
       const v = g.loot.openShop(), c = v.gear.findIndex((w) => w.item.rarity === 2);
       assert.equal(v.gear[c].price, 480, 'an Enchanted piece at four times its sale');
       assert.equal(g.loot.act({ ware: c }, 'stash').ok, true);
@@ -331,7 +331,7 @@ test("a piece bought at the stall from the bank is drawn from it, moves neither 
     },
   });
   const o = gs.overlay, res = o.res, labels = o.rows.map(([k]) => k);
-  assert.ok(res.time >= STALL.first);
+  assert.ok(res.time >= STALL.night[0]);
   assert.deepEqual([res.gold, res.picked], [120, 120], 'the gold held and the gold found as they were');
   assert.equal(res.trade.drawn, 480);
   assert.deepEqual(res.trade.deals.map((d) => d.length), [2], 'one shelf purchase');

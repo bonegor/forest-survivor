@@ -85,6 +85,37 @@ test('melee and ranged equipment remains class specific before and after identif
   }
 });
 
+// Blue gear reads like loot (DF-7, 2026-11-22): two bases a tier, a suffix and a prefix from two of its
+// three stats picked by its seed, so no one name covers most finds of a slot, and the name is the same
+// before and after a save reads it back in pool order.
+test('gear names vary within a tier, fit a one-line button and survive a save', () => {
+  const rng = mulberry32(7), blue = new Map(), BOWS = ['Bow', 'Longbow', 'War Bow', 'Great Bow'];
+  const BASES = { helm: ['Leather Cap', 'Iron Helm', 'Barbute', 'Great Helm'], armor: ['Padded Jerkin', 'Chain Shirt', 'Scale Mail', 'Plate Armor'],
+    gloves: ['Wool Gloves', 'Leather Gloves', 'Chain Gloves', 'Gauntlets'], boots: ['Sandals', 'Leather Boots', 'Riding Boots', 'Greaves'],
+    amulet: ['Charm', 'Pendant', 'Talisman', 'Amulet'], ring: ['Copper Ring', 'Silver Ring', 'Gold Ring', 'Signet'],
+    weapon: ['Sword', 'Broadsword', 'Longsword', 'Greatsword'], shield: ['Wooden Shield', 'Round Shield', 'Kite Shield', 'Tower Shield'] };
+  let blues = 0;
+  for (let i = 0; i < 3000; i++) {
+    const item = { ...rollItem(rng, { minute: 10 }), identified: true }, name = itemName(item);
+    const back = sanitizeGear(packGear({ [item.slot]: item }))[item.slot];
+    assert.equal(itemName(back), name, 'the same name read back from a save');
+    assert.ok(name.length <= 34, `${name}: fits the one-line KEEP button`);
+    const names = item.slot === 'weapon' && item.weaponType === 'ranged' ? BOWS : BASES[item.slot];
+    if (item.rarity === 0) assert.ok(names.slice(0, 2).includes(name), `${name}: a common is one of its slot's first two bases`);
+    if (item.rarity === 2) {
+      blues++;
+      blue.set(name, (blue.get(name) || 0) + 1);
+      assert.ok(names.slice(2).some((b) => name.includes(b)), `${name}: a blue is one of its slot's last two bases`);
+      assert.equal(itemName({ ...item, identified: false }), `Unidentified ${names.slice(2).find((b) => name.includes(b))}`, 'the same base unidentified');
+    }
+  }
+  assert.ok(blue.size >= 150, `${blue.size} blue names`);
+  assert.ok(Math.max(...blue.values()) / blues < 0.05, 'no blue name covers 5% of blues');
+  // Legacy gear (no base field) keeps the name it had.
+  assert.equal(itemName({ slot: 'helm', rarity: 2, seed: 5, stats: { regen: 2, maxHp: 9, armor: 1 }, power: null }), 'Barbute of Mending');
+  assert.equal(itemName({ slot: 'boots', rarity: 0, stats: { speed: 3 }, power: null, seed: 7 }), 'Sandals');
+});
+
 test('modern full-slot gear preserves base bonuses, identification and weapon class through every save encoding', () => {
   const gear = Object.fromEntries(SLOTS.map(slot => [slot, findItem(slot, LEGENDARY)]));
   assert.deepEqual(sanitizeGear(packGear(gear)), gear);

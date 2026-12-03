@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
-import { GameScreen, woundLines, WOUND_TIPS, heroGoalBar, goldSteps } from '../public/js/ui/gamescreen.js';
+import { GameScreen, woundLines, worstWound, WOUND_TIPS, heroGoalBar, goldSteps, goldParts, PAYOUT, TALLY } from '../public/js/ui/gamescreen.js';
 import { UI } from '../public/js/ui/ui.js';
 import { view } from '../public/js/engine/view.js';
 import { textWidth } from '../public/js/engine/font.js';
@@ -16,6 +16,8 @@ import { COPPER_IDS, COPPER_EVOLUTIONS } from '../public/js/data/copper.js';
 import { MAX_WEAPON_LEVEL } from '../public/js/data/weapons.js';
 import { Game } from '../public/js/game/game.js';
 import { musicState, playMusic } from '../public/js/engine/audio.js';
+import { rollItem } from '../public/js/shared/items.js';
+import { packSpoils } from '../public/js/shared/spoils.js';
 
 const ctx = document.createElement('canvas').getContext('2d');
 Object.assign(view, { ctx, uctx: ctx, W: 480, H: 270, S: 1, pxW: 480, pxH: 270 });
@@ -42,6 +44,7 @@ function makeApp(choice, pay) {
       this.screen?.leave();
       this.went = name;
       this.params = params;
+      this.wentWith = params;
     },
     startRun() {
       this.screen?.leave();
@@ -249,6 +252,133 @@ test("a fall's results name what wounded the hero most, with a tip for the worst
   assert.deepEqual(woundLines({ died: true, stats }), [["Wounds: Cultist's bolt 63% · Wolf 22% · Bone King 15%", '#c0cbdc'], [WOUND_TIPS.shots, '#8b9bb4']]);
   assert.deepEqual(woundLines({ died: false, victory: true, stats }), [], 'a win');
   assert.deepEqual(woundLines({ died: false, stats }), [], 'a quit');
+  assert.equal(worstWound({ died: true, stats }), 'shots');
+  assert.equal(worstWound({ died: false, victory: true, stats }), null, 'a win');
+  assert.equal(worstWound({ died: false, stats }), null, 'a quit');
+});
+
+// UPGRADES opens the Armory on the rank the line names, bought or not yet, with the run's hero
+// chosen and a way back to his PLAY (FH-2, MX-4, ME-2 and FH-10 of the 22 November 2026 review).
+test("UPGRADES opens the Armory on the rank the results name, its BACK set to the village gate", async () => {
+  const app = makeApp({ hero: 'knight', mode: 's15', diff: 'medium' });
+  const gs = await playToResults(app, { gold: 40 });
+  app.choice.hero = 'archer';
+  gs.overlay.skip();
+  for (let f = 0; f < 70; f++) frame(gs);
+  const pick = gs.overlay.pick;
+  assert.ok(pick, 'a rank named');
+  click(gs, 'upgrades');
+  assert.equal(app.went, 'armory');
+  assert.deepEqual(app.wentWith, { afterRun: true, focus: pick.id });
+  assert.equal(app.choice.hero, 'knight', "the run's hero, as RETURN TO CAMP sets him");
+  gs.leave();
+});
+
+// CB-9: a new hero, land or trial gets a card of its own once the gold has landed, one press each,
+// before RETURN TO CAMP; the Dungeon's entry for a hero keeps its note line alone.
+test('a run that opens a hero and a land shows a card for each before RETURN TO CAMP; one that opens none shows none', async () => {
+  const app = makeApp({ hero: 'knight', mode: 's15', diff: 'medium' });
+  const gs = await playToResults(app);
+  const o = gs.overlay;
+  o.reward = { ...o.reward, unlocks: ['hero:archer', 'map:frozen', 'dungeon:archer'] };
+  o.skip();
+  for (let f = 0; f < 160; f++) frame(gs); // the total stood (PAYOUT.reveal), then the card's lock (RECRUIT.lock)
+  const ids = () => gs.app.ui.items.map((i) => i.id);
+  assert.ok(ids().includes('unlock_next') && !ids().includes('camp'), 'the card, not the results');
+  assert.equal(o.unlockReveal.cards.length, 2);
+  click(gs, 'unlock_next');
+  for (let f = 0; f < 60; f++) frame(gs);
+  assert.equal(o.unlockReveal.i, 1, 'the second card');
+  click(gs, 'unlock_next');
+  for (let f = 0; f < 30; f++) frame(gs);
+  assert.ok(o.unlockReveal.done && ids().includes('camp'), 'back to the results');
+  assert.equal(app.ui.focusId, 'camp');
+  gs.leave();
+  const plain = makeApp({ hero: 'knight', mode: 's15', diff: 'medium' });
+  const gp = await playToResults(plain);
+  gp.overlay.reward = { ...gp.overlay.reward, unlocks: ['dungeon:knight'] };
+  gp.overlay.skip();
+  for (let f = 0; f < 110; f++) frame(gp); // past PAYOUT.reveal
+  assert.equal(gp.overlay.unlockReveal, null);
+  assert.ok(gp.app.ui.items.some((i) => i.id === 'camp'));
+  gp.leave();
+});
+
+// The spoils wait for the ring of coins as the cards do, so a run with both shows its cards first
+// (the spoils' reveal had opened on the frame after the landing, the cards only after it).
+test('a run with a new hero and crypt spoils: the ring of coins, then the card, then the spoils', async () => {
+  const app = makeApp({ hero: 'knight', mode: 's15', diff: 'medium' });
+  const gs = await playToResults(app);
+  const o = gs.overlay, item = rollItem(mulberry32(3), { slot: 'ring' }), spoils = packSpoils([{ item, state: 'sealed' }]);
+  app.store.pendingReveal = { id: gs.runId, spoils, claims: spoils };
+  o.reward = { ...o.reward, unlocks: ['hero:archer'] };
+  o.skip();
+  frame(gs);
+  assert.ok(o.landedAt != null && !o.reveal && o.unlockReveal === undefined, 'the ring first: neither yet');
+  assert.equal(o.announced, true, "the notes' and chips' unlock bell held: the card rings its own");
+  for (let f = 0; f < 160; f++) frame(gs); // the total stood (PAYOUT.reveal), then past the card's lock (RECRUIT.lock)
+  assert.ok(o.unlockReveal && !o.unlockReveal.done, 'the card');
+  assert.equal(o.reveal, undefined, 'the spoils wait for it');
+  click(gs, 'unlock_next');
+  frame(gs);
+  assert.ok(o.unlockReveal.done && o.reveal, 'then the spoils');
+  gs.leave();
+});
+
+// The landed total, its stamps and its ring of coins stand PAYOUT.reveal s before a card covers
+// them (they had stood only the ring's half second, and a first win's total went unread); a press
+// once the ring is out brings the card on at once, and RETURN TO CAMP in the wait never leaves it unseen.
+test('the landed gold stands a moment before a new hero\'s card covers it; a press brings the card on', async () => {
+  const app = makeApp({ hero: 'knight', mode: 's15', diff: 'medium' });
+  const gs = await playToResults(app);
+  const o = gs.overlay;
+  o.reward = { ...o.reward, unlocks: ['hero:archer'] };
+  o.skip();
+  for (let f = 0; f < 80; f++) frame(gs); // the ring long out, the results' own lock too
+  assert.ok(o.t - o.landedAt > PAYOUT.ring && o.t - o.landedAt < PAYOUT.reveal);
+  assert.equal(o.unlockReveal, undefined, 'the total still up');
+  click(gs, 'camp');
+  assert.notEqual(app.went, 'hero', 'RETURN TO CAMP does not leave the card unseen');
+  frame(gs);
+  assert.ok(o.unlockReveal && !o.unlockReveal.done, 'the press brought the card on');
+  gs.leave();
+  // Left alone, the card comes at PAYOUT.reveal.
+  const still = makeApp({ hero: 'knight', mode: 's15', diff: 'medium' });
+  const gt = await playToResults(still);
+  gt.overlay.reward = { ...gt.overlay.reward, unlocks: ['hero:archer'] };
+  gt.overlay.skip();
+  for (let f = 0; f < 90; f++) frame(gt);
+  assert.equal(gt.overlay.unlockReveal, undefined);
+  for (let f = 0; f < 15; f++) frame(gt);
+  assert.ok(gt.overlay.unlockReveal, 'then the card, unasked');
+  gt.leave();
+});
+
+// CB-11: the gold's landing is a moment (the total pops, a ring of coins); a won night's title
+// slams in, coins fall while it counts and the hero stands beside the panel. All drawn within the
+// tally's own time; a run the store refused lands with none of it.
+test('the gold lands with a pop and a ring of coins; a win celebrates through its count; a refused run gets none', async () => {
+  assert.deepEqual(PAYOUT, { slam: 0.25, pop: 0.12, ring: 0.5, coins: 12, every: 0.09, reveal: 1.6 });
+  const fall = makeApp({ hero: 'knight', mode: 's15', diff: 'medium' });
+  let gs = await playToResults(fall);
+  gs.overlay.skip();
+  assert.ok(gs.overlay.landedAt != null, 'a skipped count still lands with its hit');
+  for (let f = 0; f < 40; f++) frame(gs);
+  gs.leave();
+  const win = makeApp({ hero: 'knight', mode: 's15', diff: 'medium' });
+  gs = await playToResults(win, { win: true });
+  const o = gs.overlay;
+  for (let f = 0; f < 600 && !o.landed; f++) frame(gs);
+  assert.ok(o.landed && o.landedAt != null, 'landed in its own time');
+  assert.ok(o.landedAt <= o.rowsEnd + TALLY.gap + TALLY.goldMax + 0.1, 'the cascade no longer than it was');
+  for (let f = 0; f < 40; f++) frame(gs);
+  gs.leave();
+  const refused = makeApp({ hero: 'knight', mode: 's15', diff: 'medium' }, () => ({ collected: 0, bonus: 0, total: 0, multiplier: 1 }));
+  gs = await playToResults(refused);
+  for (let f = 0; f < 120; f++) frame(gs);
+  assert.ok(gs.overlay.landed);
+  assert.equal(gs.overlay.landedAt, null);
+  gs.leave();
 });
 
 // A boss's slams and shots count with his touch, under his name alone and as a boss's, so one boss
@@ -315,4 +445,43 @@ test("the results' gold comes as a cascade: the gold found, then the rate above 
   const grant = goldSteps(first, 1.5);
   assert.deepEqual(grant.stamps.map(({ key, to }) => [key, to]), [['wage', 11], ['armory', 86]]);
   assert.equal(goldSteps({ gold: 0, multiplier: 1, collected: 0, wage: 5, bonus: 0, total: 5 }, 1.5).count, 0, 'no gold found: only the wage');
+});
+
+// ME-1 (22 November 2026): what the run opened pays its bounty, the cascade's last stamp, read off
+// the total (shared/profile.js bountyOf: the receipt keeps no field of its own for it).
+test("the unlock bounty is the cascade's last stamp, and only where a run opened something", () => {
+  const r = { gold: 40, multiplier: 0.75, collected: 30, wage: 23, bonus: 0, total: 30 + 23 + 250 };
+  const s = goldSteps(r, 2);
+  assert.deepEqual(s.stamps.map((st) => [st.key, st.to]), [['wage', 53], ['bounty', 303]]);
+  assert.ok(Math.abs(s.end - 2) < 1e-9, 'in the same span');
+  const parts = goldParts(r, 40, 185, s, 1000);
+  assert.deepEqual(parts, ['Collected 40 × 0.75', ' + 23 wage for 03:05', ' + 250 unlock bounty']);
+  assert.equal(goldParts(r, 40, 185, s, 60).at(-1), ' + 250 bounty', 'its short form where the line is narrow');
+  assert.ok(!goldSteps({ ...r, total: 53 }, 2).stamps.some((st) => st.key === 'bounty'), 'nothing opened, no stamp');
+});
+
+// CB-5 (22 November 2026): a run that made an evolution for the first time says so once, after the
+// save: its relic is named on the cards from now on. The next run that makes it again says nothing.
+test('the results tell a recipe learned, once', async () => {
+  const app = makeApp({ hero: 'knight', mode: 's15', diff: 'medium' });
+  const learned = [];
+  for (let run = 0; run < 2; run++) {
+    const gs = await playToResults(app, { prepare: (g) => { g.time = 130; g.addWeapon('excalibur'); } }); // known only from two minutes on (EVO_AFTER)
+    for (let f = 0; f < 240; f++) frame(gs);
+    learned.push(gs.overlay.learned);
+  }
+  assert.deepEqual(learned, [['excalibur'], []]);
+});
+
+// ME-6 (22 November 2026): a first win's bounty, paid in the bonus, is its own stamp after the
+// victory bonus; where the bonus does not hold it (an older server), no split.
+test("a first win's bounty is a stamp of its own after the victory bonus", () => {
+  const r = { gold: 340, multiplier: 1.5, collected: 510, wage: 450, bonus: 300 + 500, total: 510 + 450 + 800, first: 500 };
+  const s = goldSteps(r, 2.5);
+  assert.deepEqual(s.stamps.map((st) => [st.key, st.to]), [['mult', 510], ['wage', 960], ['bonus', 1260], ['first', 1760]]);
+  assert.equal(s.first, 500);
+  assert.deepEqual(goldParts(r, 340, 900, s, 1000).slice(-2), [' + 300 victory bonus', ' + 500 first win']);
+  const stale = goldSteps({ ...r, bonus: 300, total: 1260 }, 2.5);
+  assert.ok(!stale.stamps.some((st) => st.key === 'first'), 'not paid: no split');
+  assert.equal(stale.first, 0);
 });

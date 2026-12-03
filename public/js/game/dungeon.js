@@ -18,7 +18,7 @@ import { bakedBuffers } from '../art/baked.js';
 import CRYPT_ART from '../../assets/art/crypts.js';
 import { FLOORS, PROP_SITES } from '../data/waves.js';
 import { MAX_LORDS } from '../shared/items.js';
-import { CRYPT_LORD_TYPES, EA_NASIR_CHANCE, openingTomb } from '../data/enemies.js';
+import { CRYPT_LORD_TYPES, EA_NASIR_CHANCE, ENEMIES, CHAMPION_MODS, CHAMPION_PREFIX, CHAMPION_SUFFIX, CRYPT_LORD, openingTomb } from '../data/enemies.js';
 import { PC, P } from './particles.js';
 import { glow } from './fxsprites.js';
 import { sfx } from '../engine/audio.js';
@@ -55,6 +55,15 @@ export const cryptLords = (minute, depth = 1) => Math.min(MAX_LORDS, 2 + Math.fl
 export const cryptHasEaNasir = (seed, heroId) => heroId !== 'eanasir' && mulberry32((seed ^ 0xea9a51) >>> 0)() < EA_NASIR_CHANCE;
 // A lord's guard: the pack in its room, this much of what a room that size holds.
 const GUARD = 0.6;
+// A crypt's hoard keeper (the review of 22 November 2026: its side rooms held nothing worth the
+// detour): in the side room farthest from the stairs and every lord, a named champion asleep among
+// its pack, `health` of a lord's health whatever its kind or the minute (for a rat or a bat its map's
+// Skeleton, the map's fallback kind, else `kind`),
+// that leaves a chest and gold as a champion does (Game.killEnemy) and wakes with a banner of its
+// name (Game.wakePack). None in Ea-nasir's crypt.
+export const KEEPER = { health: 0.5, kind: 'skeleton' };
+// How far to either side of a shot's line its way must be clear of walls (Dungeon.clearShot), px.
+export const CLEAR_SHOT = 3;
 // How far off (tiles) a foe is left behind (tooFar): by the walk in a crypt, as the crow flies on a
 // Dungeon Run floor, where the horde comes straight through the walls (throughWalls).
 const TOO_FAR = 30;
@@ -267,6 +276,17 @@ const pack = (hex, a = 255) => {
 // `drip` drops a second at a seal all but broken (fewer the less it is); when the seal breaks
 // the ice bursts off in `shards` shards and `melt` drops.
 const THAW = { hp: 1, most: 1, chips: 3, drip: 6, shards: 24, melt: 14 };
+// The seal is taught, not only shown (the 22 November 2026 review's MO-1: a first floor's kills were
+// done inside two minutes, then minutes of waiting at an ice statue with nothing said): on floor 1,
+// `first` s in (just after the "Floor 1" banner), a banner says what breaks it; on every floor, once
+// the kills are done while blows on it still help, one says to strike it. Each stays `dur` s.
+export const SEAL_TELL = { first: 3.4, dur: 4 };
+// Leaving a crypt by its stairs is meant, as going in is (Game CRYPT_PUSH): he holds up on them for
+// `push` s once its lords are slain, `lords` s while one still stands (the crypt is lost for good),
+// held on them meanwhile no higher than `top` px below where they lie, while a prompt over them says
+// what he leaves behind (Hud.drawCryptLeave). One step up across them in a fight threw away the
+// crypt's lords, gear and altar with no warning.
+export const CRYPT_LEAVE = { push: 0.5, lords: 1, top: 2 };
 // The ice's colours, and its meltwater's (particles).
 const ICE = [PC.w, PC.X, PC.c], MELT = [PC.U, PC.c];
 
@@ -335,6 +355,11 @@ export class Dungeon {
     this.look = (crypt && crypt.look) || this.info.theme;
     this.theme = THEMES[this.look];
     this.seed = seed;
+    // A crypt's hoard keeper (KEEPER, populateCrypt): its room, and the champion asleep in it (its
+    // id, as a fallen foe's body goes back to the pool and comes out as another).
+    this.keepRoom = null;
+    this.keeper = null;
+    this.keeperId = 0;
     this.dustColor = this.theme.dust;
     this.rng = mulberry32(seed);
     this.props = [];
@@ -347,6 +372,12 @@ export class Dungeon {
     this.sealStart = g.kills;
     this.sealThaw = 0; // and the blows struck on it while sealed (THAW, strikeSeal)
     this.sealShown = null; // what the HUD's seal line says (update, Hud.sealLine)
+    // The seal as last reckoned, its percentage and what is left to do (Hud.drawSeal shows them over
+    // the guardian), and whether each of its banners has been shown on this floor (SEAL_TELL).
+    this.sealPct = 0;
+    this.sealAsk = '';
+    this.toldSeal = false;
+    this.toldStrike = false;
     this.sealed = !crypt;
     this.exit = null;
     this.way = null; // a crypt's lit way out, once its last lord has fallen: { path: [{ x, y, d }], at, t }
@@ -1035,6 +1066,42 @@ export class Dungeon {
     }
   }
 
+  // The hoard keeper's room (KEEPER): of the side rooms (neither the stairs' nor a lord's), the one
+  // whose middle is the longest walk from the stairs and from every lord's; none in Ea-nasir's
+  // crypt. A room whose middle can't be walked to (a pillar, lava) is never picked. No dice.
+  pickKeepRoom() {
+    if (this.eanasir) return null;
+    const { W } = this;
+    const from = [this.bfs(this.startRoom.cx, this.startRoom.cy), ...this.lordRooms.map((r) => this.bfs(r.cx, r.cy))];
+    let best = null, bd = -1;
+    for (const r of this.rooms) {
+      if (r === this.startRoom || this.lordRooms.includes(r)) continue;
+      let d = Infinity;
+      for (const a of from) d = Math.min(d, a[r.cy * W + r.cx]);
+      if (d > bd) [best, bd] = [r, d];
+    }
+    return best;
+  }
+
+  // The hoard keeper: a named champion (never Stoneskin or Swift, as a lord) asleep at (x, y) among
+  // its room's pack, of the kind that room rolled there (its map's Skeleton for a rat or a bat: a
+  // Myconid in the Bloomvale), at half a lord's health whatever its kind or the minute. Its affix and
+  // name from `dice` (the crypt's own stream: luck plays no part, and Math.random is left alone). No
+  // chest stands about: it leaves its own when it falls (Game.killEnemy), as a champion does.
+  spawnKeeper(rolled, x, y, pack, dice) {
+    const g = this.g, type = ENEMIES[rolled].fry ? g.map.fallback || KEEPER.kind : rolled;
+    const mods = CHAMPION_MODS.filter((m) => m.id !== 'stone' && m.id !== 'swift');
+    const mod = mods[Math.floor(dice() * mods.length)];
+    const name = CHAMPION_PREFIX[Math.floor(dice() * CHAMPION_PREFIX.length)] + CHAMPION_SUFFIX[Math.floor(dice() * CHAMPION_SUFFIX.length)];
+    const hpMul = g.diff.health * g.map.foe.hp * CRYPT_LORD.health * KEEPER.health * ENEMIES[CRYPT_LORD_TYPES[0]].hp / ENEMIES[type].hp;
+    const e = g.spawnEnemy(type, x * T + T / 2, y * T + T / 2, { hpMul, dmgMul: 1.3, elite: true, mod, name, instant: true, dormant: true, pack });
+    if (!e) return null;
+    e.xp *= 8;
+    this.keeper = e;
+    this.keeperId = e.id;
+    return e;
+  }
+
   // What a plate is doing now: 'warn', 'up' or 'down'.
   trapState(t) {
     const u = (this.trapT + t.off) % TRAP_TURN;
@@ -1045,6 +1112,12 @@ export class Dungeon {
     this.layTraps();
     const g = this.g, rng = this.rng, phase = g.phase;
     const st = g.spawner.stats(phase);
+    // The hoard keeper's room, and its affix and name on a stream of their own, so the crypt's own
+    // dice fall as they did (KEEPER).
+    this.keepRoom = this.pickKeepRoom();
+    this.keeper = null;
+    this.keeperId = 0;
+    const dice = mulberry32((this.seed ^ 0x7a17) >>> 0);
     let pack = 0;
     this.guardian = null;
     this.lordCount = 0;
@@ -1058,7 +1131,10 @@ export class Dungeon {
       for (let k = 0; k < n; k++) {
         const x = rng.int(r.x + 1, r.x + r.w - 2), y = rng.int(r.y + 1, r.y + r.h - 2);
         if (this.tile(x, y) !== FLOOR) continue;
-        g.spawnEnemy(g.spawner.pickType(phase), x * T + T / 2, y * T + T / 2, { ...st, instant: true, dormant: true, pack });
+        const type = g.spawner.pickType(phase);
+        // The first of the keeper's room's pack to land on its floor is the keeper, where it was rolled.
+        if (r === this.keepRoom && !this.keeper) this.spawnKeeper(type, x, y, pack, dice);
+        else g.spawnEnemy(type, x * T + T / 2, y * T + T / 2, { ...st, instant: true, dormant: true, pack });
       }
       const type = this.eanasir ? 'eanasir' : CRYPT_LORD_TYPES[this.lordCount % CRYPT_LORD_TYPES.length];
       const lord = lordly && g.spawner.spawnLord(r.cx * T + T / 2, r.cy * T + T / 2, type);
@@ -1068,7 +1144,9 @@ export class Dungeon {
       if (r === this.guardRoom) this.guardian = lord;
     }
     // The stairs he came down (entrance), and the way out (exit): the same until the last lord falls.
-    this.entrance = this.exit = { x: this.start.x, y: this.start.y + 2, armed: false };
+    // on: he stands still or holds up on them, armed (its prompt's); push: how long he has held up
+    // on them; from: where he stood as he began to (CRYPT_LEAVE).
+    this.entrance = this.exit = { x: this.start.x, y: this.start.y + 2, armed: false, on: false, push: 0, from: null };
     this.updateFlow(true);
   }
 
@@ -1142,6 +1220,17 @@ export class Dungeon {
       shown.thaw = Math.min(1, h / THAW.most);
       shown.kills = k < 1;
       shown.strike = h < THAW.most;
+      this.sealPct = pct;
+      this.sealAsk = ask;
+      // Taught by banner (SEAL_TELL): no dice, and nothing of the floor waits on a banner.
+      if (!this.toldSeal && this.floor === 1 && g.floorTime >= SEAL_TELL.first) {
+        this.toldSeal = true;
+        g.banner('The guardian sleeps in ice', 'Slay foes and strike it to break the seal', '#2ce8f5', SEAL_TELL.dur);
+      }
+      if (!this.toldStrike && k >= 1 && h < THAW.most && pct < 100) {
+        this.toldStrike = true;
+        g.banner('The seal weakens', 'Strike the frozen guardian to break it sooner', '#2ce8f5', SEAL_TELL.dur);
+      }
       if (pct >= 100 || g.floorTime > 7 * 60) {
         this.sealed = false;
         gd.sealed = false;
@@ -1174,13 +1263,35 @@ export class Dungeon {
       else if (s.armed) g.descend();
     }
     // A crypt's stairs back up, by the door: open whenever the hero likes (the user's call, 16
-    // October 2026: "player can always exit"), once he has stepped off them, walking up them as he
-    // walked up to the door outside: a fight that only crosses them keeps him below. Once the last
-    // lord has fallen, the hole its fall broke in the wall leads up too.
+    // October 2026: "player can always exit"), once he has stepped off them, by holding up on them
+    // as he held up on the steps of the door outside (CRYPT_LEAVE, a prompt over them: Hud
+    // drawCryptLeave). Held, he climbs onto them and no higher; steering sideways slides him off,
+    // and stepping off or letting go starts over. A fight that only crosses them keeps him below.
+    // Once the last lord has fallen, the hole its fall broke in the wall leads up too, at once.
     if (this.entrance && g.state === 'play') {
       const e = this.entrance;
-      if (!onStairs(e)) e.armed = true;
-      else if (e.armed && p.moving && Math.sin(p.aim) < -0.5) g.leaveCrypt();
+      if (!onStairs(e)) {
+        e.armed = true;
+        e.on = false;
+        e.push = 0;
+        e.from = null;
+      } else if (e.armed) {
+        const up = p.moving && !p.leap && Math.sin(p.aim) < -0.5;
+        // Its prompt while he stands on them or holds up on them, not while he only walks across
+        // them (a fight in the first room: a big panel flicked up for a fifth of a second).
+        e.on = up || (!p.moving && !p.leap);
+        if (!up) {
+          e.push = 0;
+          e.from = null;
+        } else {
+          if (e.from === null) e.from = p.y;
+          // Up onto the stairs from below; never set back down if he came onto them higher.
+          const hold = Math.min(e.y + CRYPT_LEAVE.top, e.from);
+          if (p.y < hold) p.y = hold;
+          e.push += dt;
+          if (e.push >= this.leaveNeed()) g.leaveCrypt();
+        }
+      }
     }
     if (this.refuge && g.state === 'play') {
       const s = this.refuge;
@@ -1288,6 +1399,32 @@ export class Dungeon {
     this.refuge = { x: spot.tx * T + T / 2, y: (spot.ty + 1) * T + 2, push: 0 };
     this.g.particles.burst(this.refuge.x, this.refuge.y + 4, 3, 14, [PC.c, PC.w], 28, 1, 1, P.GLOW | P.FADE, { vz: 24 });
     sfx('shard');
+  }
+
+  // How many of them, without making the list (asked each frame he stands on the stairs up).
+  lordsStanding() {
+    let n = 0;
+    for (const e of this.g.enemies) if (e.lord && !e.dead) n++;
+    return n;
+  }
+
+  // How long he holds up on the stairs to leave the crypt (CRYPT_LEAVE): longer while a lord stands.
+  leaveNeed() {
+    return this.lordsStanding() ? CRYPT_LEAVE.lords : CRYPT_LEAVE.push;
+  }
+
+  // The prompt over the stairs up while he stands or holds up on them, armed (Hud.drawCryptLeave):
+  // where they are, how many lords he would leave below and how far his push has gone, 0 to 1; null
+  // while he is off them or only walks across them. One object, filled again each time.
+  leaveInfo() {
+    const e = this.entrance;
+    if (!e || !e.armed || !e.on) return null;
+    const L = (this.leaving ??= { x: 0, y: 0, lords: 0, k: 0 }), n = this.lordsStanding();
+    L.x = e.x;
+    L.y = e.y;
+    L.lords = n;
+    L.k = clamp(e.push / (n ? CRYPT_LEAVE.lords : CRYPT_LEAVE.push), 0, 1);
+    return L;
   }
 
   // Each of a crypt's lords sleeps until the hero comes near enough to see it, it is struck, or
@@ -1535,6 +1672,22 @@ export class Dungeon {
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
       if (this.solid(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)) return false;
+    }
+    return true;
+  }
+
+  // Whether a shot from (x0, y0) to (x1, y1) gets there: the line walked in 2 px steps, and two more
+  // CLEAR_SHOT px to either side of it, none through a wall. lineOfSight's 6 px steps can slip past a
+  // wall's corner that a shot, a few px off the feet and stepping finer, dies on: a lord and a ranged
+  // hero each "saw" the other across one and shot it for ever (the review of 22 November 2026). For a
+  // lord's shot and the hero's aim in a crypt only (Enemy.caster, Game.strikeAim), never a pack's
+  // sight: it reads three times the tiles.
+  clearShot(x0, y0, x1, y1) {
+    const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1, steps = Math.ceil(L / 2);
+    const nx = (-dy / L) * CLEAR_SHOT, ny = (dx / L) * CLEAR_SHOT;
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps, x = x0 + dx * t, y = y0 + dy * t;
+      if (this.solid(x, y) || this.solid(x + nx, y + ny) || this.solid(x - nx, y - ny)) return false;
     }
     return true;
   }
@@ -1953,6 +2106,9 @@ export class Dungeon {
       if (gd && !gd.dead && (this.seen[Math.floor(gd.y / T) * this.W + Math.floor(gd.x / T)] || (this.throughWalls && !gd.sleeping))) fn(gd.x, gd.y, '#e43b44', big ? 5 : 3, a);
     }
     for (const s of this.g.shrines) if (!s.used && this.seen[Math.floor(s.y / T) * this.W + Math.floor(s.x / T)]) fn(s.x, s.y, '#feae34', big ? 4 : 2, a);
+    // The hoard keeper in gold once seen, while it stands as itself (KEEPER: keeperId).
+    const k = this.keeper;
+    if (k && k.id === this.keeperId && !k.dead && this.seen[Math.floor(k.y / T) * this.W + Math.floor(k.x / T)]) fn(k.x, k.y, '#feae34', big ? 4 : 2, a);
     fn(p.x, p.y, Math.floor(this.g.clock * 4) % 2 ? '#ffffff' : '#2ce8f5', big ? 4 : 2, a);
   }
 }

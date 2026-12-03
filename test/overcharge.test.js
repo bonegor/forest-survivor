@@ -12,12 +12,12 @@ import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
 import { MAX_WEAPON_LEVEL } from '../public/js/data/weapons.js';
 import { OVERCHARGE, overDamage, FILLER_ROOM } from '../public/js/data/passives.js';
 
-function gameCase(fn) {
+function gameCase(fn, hero = 'knight') {
   const oldRandom = Math.random, oldBot = input.bot;
   Math.random = mulberry32(23);
   try {
     input.bot = { x: 0, y: 0 };
-    const g = new Game({ hero: 'knight', mode: 's15', meta: metaBonuses(defaultProfile()), settings: { numbers: false }, crypts: false });
+    const g = new Game({ hero, mode: 's15', meta: metaBonuses(defaultProfile()), settings: { numbers: false }, crypts: false });
     g.spawner.update = () => {};
     g.player.devGod = true;
     return fn(g, g.player);
@@ -79,3 +79,50 @@ test('an Overcharge makes its weapon strike harder and reach wider, and is kept 
   sword.recompute();
   assert.ok(Math.abs(sword.s.dmg - bare) < 1e-6, 'and are in its strength');
 }));
+
+// WB-4 (22 November 2026): every OVERCHARGE.also-th Overcharge taken also gives a rank to the hero's
+// own signature at its top when the Overcharge went to another weapon (Game.overRider).
+test('every second Overcharge on another weapon also charges his own signature; the count stays the cards taken', () => gameCase((g, p) => {
+  assert.equal(OVERCHARGE.also, 2);
+  const sword = top(p.weapons[0]);
+  const axe = top(g.addWeapon('axe'));
+  sword.dmgDealt = 10;
+  axe.dmgDealt = 50;
+  const base = sword.s.dmg;
+  assert.deepEqual(g.overRiderLine(axe), { text: 'Next also: Longsword', color: p.hero.color }, 'the first says the next will');
+  g.applyChoice(g.filler('over'));
+  assert.equal(axe.over, 1);
+  assert.equal(sword.over, 0, 'not the first');
+  assert.equal(g.overRiderLine(axe).text, 'Also: Longsword', 'the second says it does');
+  g.applyChoice(g.filler('over'));
+  assert.equal(axe.over, 2, 'nothing taken from the top weapon');
+  assert.equal(sword.over, 1, 'the second rides along');
+  assert.equal(p.overcharges, 2, 'the cards taken, not the ranks given');
+  assert.ok(Math.abs(sword.s.dmg - base * (1 + overDamage(1))) < 1e-9, 'in its strength');
+  for (let i = 0; i < 6; i++) g.applyChoice(g.filler('over'));
+  assert.deepEqual([axe.over, sword.over, p.overcharges], [8, 4, 8]);
+}));
+
+test('no rider when the Overcharge goes to his signature, or his signature is not at its top', () => gameCase((g, p) => {
+  const sword = p.weapons[0];
+  const axe = top(g.addWeapon('axe'));
+  axe.dmgDealt = 50;
+  for (let i = 0; i < 4; i++) g.applyChoice(g.filler('over'));
+  assert.equal(axe.over, 4);
+  assert.equal(sword.over, 0, 'below its top: nothing');
+  assert.equal(g.overRiderLine(axe), null);
+  top(sword);
+  sword.dmgDealt = 90;
+  assert.equal(g.overRiderLine(sword), null, 'his own the target: no line');
+  for (let i = 0; i < 4; i++) g.applyChoice(g.filler('over'));
+  assert.deepEqual([sword.over, axe.over], [4, 4], 'his own takes them all, nothing more rides');
+}));
+
+test("the Necromancer's two signatures take turns riding along", () => gameCase((g, p) => {
+  const raise = top(p.weapons.find((w) => w.id === 'raise'));
+  const miasma = top(g.addWeapon('miasma'));
+  const axe = top(g.addWeapon('axe'));
+  axe.dmgDealt = 1e6;
+  for (let i = 0; i < 4; i++) g.applyChoice(g.filler('over'));
+  assert.deepEqual([axe.over, raise.over, miasma.over], [4, 1, 1]);
+}, 'necromancer'));

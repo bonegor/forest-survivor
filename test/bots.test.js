@@ -61,6 +61,13 @@ test('a death ends the run and names the killer', () => {
   for (const key of ['combo', 'evolved', 'evos', 'gear', 'found', 'effort']) assert.ok(Object.hasOwn(r.report, key), key);
 });
 
+test('the tactician walks the Abyss\'s plates instead of into the void', () => {
+  // Blind to the void, the Ranger walked into a plate's edge, stuck there and fell to the rats at
+  // 0:10-0:19 on every seed (Normal, no Armory); seeing it, the first of eight seeds fell at 1:17.
+  const r = playGame({ bot: 'tactician', pick: 'tactical', hero: 'archer', map: 'hell', diff: 'easy', seed: 3, max: 40 });
+  assert.equal(r.outcome, 'alive', `${r.cause} at ${r.time}`);
+});
+
 test('headless runs honor map selection and a profile starts on its newest unlocked map', () => {
   assert.equal(playGame({ map: 'frozen', max: 0 }).report.map, 'frozen');
   assert.equal(playGame({ max: 0 }).report.map, 'forest', 'unrestricted tools preserve their default');

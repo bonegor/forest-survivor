@@ -31,8 +31,11 @@ test('known oaths only, once each, in their order, and only in Survival; heat an
   assert.deepEqual(validOaths(['iron'], 'dungeon'), [], 'nor on the Dungeon Run');
   assert.deepEqual(validOaths('iron'), []);
   assert.equal(heatOf(['iron', 'hands']), 3);
+  assert.equal(heatOf(['famine']), 1);
+  assert.equal(oathGold(['famine']), 2);
+  assert.equal(oathGold(['famine', 'iron']), 2.2);
   assert.equal(MAX_HEAT, OATHS.reduce((n, o) => n + o.heat, 0));
-  assert.ok(Math.abs(oathGold(5) - 1.5) < 1e-9);
+  assert.ok(Math.abs(oathGold(['iron', 'glass', 'horde']) - 1.5) < 1e-9);
   const f = oathFlags(['silence'], 's15');
   assert.ok(f.silence && !f.iron && f.heat === 2);
   for (const id of OATH_IDS) assert.equal(typeof oathFlags([], 's15')[id], 'boolean');
@@ -84,4 +87,26 @@ test("a night's oaths raise its gold, and a night won under them is the hero's b
   const lost = P.applyRun(p, { mode: 's15', diff: 'medium', died: true, time: 300, gold: 0, oaths: OATH_IDS });
   assert.equal(lost.profile.oh.knight, undefined, 'a night lost wins nothing');
   assert.deepEqual(P.sanitizeRun({ mode: 'ranked', oaths: ['iron'] }).oaths, []);
+});
+
+test('Famine doubles the bankable earnings, keeps one heat, and old receipts keep their original rate', () => {
+  const report = { mode: 's15', diff: 'medium', hero: 'knight', gold: 80, time: 900, victory: true, runId: '0123456789abcdefabcdef01', runFrom: 0 };
+  const settle = oaths => P.applyRun(P.defaultProfile(), { ...report, oaths });
+  const base = settle([]), famine = settle(['famine']), both = settle(['iron', 'famine']);
+  for (const [run, mult, heat] of [[famine, 2, 1], [both, 2.2, 3]]) {
+    assert.equal(run.reward.multiplier, mult);
+    for (const key of ['collected', 'wage', 'bonus']) assert.equal(run.reward[key], Math.round(base.reward[key] * mult));
+    assert.equal(P.bountyOf(run.reward), P.bountyOf(base.reward), 'fixed milestone bounties');
+    assert.equal(run.profile.oh.knight, heat);
+    const reloaded = P.sanitizeProfile(P.decodeState(P.encodeState(P.packProfile(run.profile))));
+    assert.equal(reloaded.gold, run.profile.gold);
+    assert.equal(reloaded.lastRun.reward.multiplier, mult);
+    assert.equal(reloaded.oh.knight, heat);
+    const replay = P.applyRun(reloaded, { ...report, oaths: run.run.oaths });
+    assert.ok(replay.repeated);
+    assert.equal(replay.profile.gold, reloaded.gold);
+  }
+  const old = structuredClone(famine.profile);
+  old.lastRun.reward.multiplier = 1.1;
+  assert.equal(P.sanitizeProfile(P.packProfile(old)).lastRun.reward.multiplier, 1.1);
 });

@@ -14,12 +14,12 @@ import { readFileSync } from 'node:fs';
 import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
 import { MAPS, MAP_LADDER, FIRST_MAP, mapFor } from '../public/js/data/maps.js';
-import { POCKETS, EVENTS, LAST_STAND, SURVIVAL_BOSSES, SWARM_BATCH, kindsBy, batchEvents, monsterHp } from '../public/js/data/waves.js';
+import { POCKETS, EVENTS, LAST_STAND, SURVIVAL_BOSSES, SWARM_BATCH, kindsBy, batchEvents, monsterHp, pocketAt } from '../public/js/data/waves.js';
 import { ENEMIES, STANDS_FOR } from '../public/js/data/enemies.js';
 import { PROGRESS } from '../public/js/shared/progress.js';
 import { PACE_OF } from '../public/js/game/enemies.js';
 import { BOSS_AI } from '../public/js/game/bosses.js';
-import { CHAMPION, JOLT, runMore } from '../public/js/game/spawner.js';
+import { CHAMPION, CHAMPION_BY, JOLT, Spawner, runMore } from '../public/js/game/spawner.js';
 import { EnemyShot } from '../public/js/game/projectiles.js';
 import { SHOT_NOUN } from '../public/js/game/names.js';
 import { eventWords } from '../public/js/game/events.js';
@@ -62,7 +62,7 @@ const BLASTS = new Set([...between(source('../public/js/game/effects.js'), 'cons
 // where a boss fighting with it has none of his own (def.bolt, def.summon, def.lines).
 const KIT_BOLT = { boneking: 'bone', butcher: null, lich: 'skullbolt', demonlord: 'firebolt' };
 const KIT_SUMMON = { boneking: 'skeleton', butcher: null, lich: 'ghost', demonlord: 'imp' };
-const KIT_LINES = { boneking: ['summon'], butcher: ['enrage', 'dash'], lich: ['summon'], demonlord: ['rage', 'meteor'] };
+const KIT_LINES = { boneking: ['summon', 'enrage'], butcher: ['enrage', 'dash'], lich: ['summon', 'enrage'], demonlord: ['rage', 'meteor'] };
 
 // What a boss calls up on a map: his own summons, else his kit's, as the map's own kind where it
 // has one in its place (data/maps.js summons, Game.summonRing).
@@ -286,6 +286,40 @@ test('live Survival and Ranked spawns introduce a runner, a flyer, a slime, then
   verify('forest', 'ranked');
 });
 
+// PD-8 (22 November 2026): drawn as the horde is, a late champion was as often a Goblin or a Skeleton
+// as an Ogre and died inside its own name's banner. A champion's kind is drawn by its pocket's weight
+// times its health, one die as before: late in the night mostly the heavy kinds, never only them.
+test('a champion is drawn by weight times health: late in the night mostly the heavy kinds', () => {
+  const fry = Object.keys(ENEMIES).filter((k) => ENEMIES[k].fry);
+  const random = Math.random;
+  Math.random = mulberry32(5);
+  try {
+    for (const map of Object.values(MAPS)) {
+      const sp = new Spawner({ mode: 's15', map, diff: { few: 1 } });
+      const rows = Object.entries(pocketAt(13, map.pockets).spawn).filter(([k]) => !ENEMIES[k].fry);
+      const H = rows.reduce((s, [k, w]) => s + w * ENEMIES[k].hp, 0), n = 4000, got = {};
+      for (let i = 0; i < n; i++) {
+        const k = sp.pickType(13 * 1.4, fry, CHAMPION_BY);
+        got[k] = (got[k] || 0) + 1;
+      }
+      for (const [k, w] of rows) assert.ok(Math.abs((got[k] || 0) / n - (w * ENEMIES[k].hp) / H) < 0.03, `${map.id}: ${k} ${got[k] || 0} of ${n}`);
+      const heavy = rows.filter(([k]) => ENEMIES[k].hp >= 190).reduce((s, [k]) => s + (got[k] || 0), 0) / n;
+      assert.ok(heavy > 0.4 && heavy < 0.7, `${map.id}: ${Math.round(heavy * 100)}% of them the heaviest two kinds`);
+    }
+  } finally {
+    Math.random = random;
+  }
+  // The night's own champions are drawn so, the last stand's too.
+  game((g) => {
+    const by = [];
+    const pick = g.spawner.pickType.bind(g.spawner);
+    g.spawner.pickType = (ph, ex, b) => (by.push(b), pick(ph, ex, b));
+    asks(g, () => g.spawner.spawnElite(13 * 1.4));
+    asks(g, () => g.spawner.spawnElite(13 * 1.4, { x: 0, y: 0 }, true));
+    assert.deepEqual(by, [CHAMPION_BY, CHAMPION_BY]);
+  });
+});
+
 test('Dungeon Run keeps its opening enemy weights and first-floor champion delay', () => game((g) => {
   const sp = g.spawner;
   assert.deepEqual(sp.pockets.filter(({ minutes: [start] }) => start < 3), [
@@ -342,10 +376,36 @@ test('each map brings three bosses at the Darkwood\'s times, none twice, each wi
   }
 });
 
+// The night's clock once every map's foe factors are whole (data/maps.js foeAt: the Abyss's ease in).
+const FULL = Math.max(...Object.values(MAPS).map((m) => m.ramp || 0));
+
+// PD-9 (22 November 2026): at full strength from the first second the Abyss spent all its extra in
+// the opening (five nights of six out by 2:20, the sixth a plain win). Its factors above 1 rise from
+// the Darkwood's at dusk to its own over its first `ramp` s; a gentler map's are its own all night.
+test('the Abyss eases its foe factors in over its first three minutes; the gentler maps never ramp', () => {
+  assert.equal(MAPS.hell.ramp, 180);
+  for (const [id, map] of Object.entries(MAPS)) if (id !== 'hell') assert.ok(!map.ramp, `${id}: no ramp`);
+  const at = (id, t) => game((g, p) => {
+    g.time = t;
+    p.devGod = false;
+    p.hp = 1e6;
+    return { horde: runMore(g), hp: g.spawner.stats(10).hpMul / (monsterHp(10, 's15') * g.diff.hp), blow: p.hurt(10, null, 'a test') };
+  }, { map: id });
+  const dusk = at('forest', 0);
+  const h0 = at('hell', 0), h90 = at('hell', 90), h180 = at('hell', 180), h600 = at('hell', 600);
+  assert.equal(h0.horde, 1);
+  assert.ok(Math.abs(h0.hp - 1) < 1e-12 && h0.blow === dusk.blow, 'the Darkwood\'s at dusk');
+  assert.ok(Math.abs(h90.horde - 1.1) < 1e-12 && Math.abs(h90.hp - 1.075) < 1e-12, 'halfway at 1:30');
+  for (const h of [h180, h600]) assert.ok(Math.abs(h.horde - 1.2) < 1e-12 && Math.abs(h.hp - 1.15) < 1e-12, 'its own from 3:00');
+  assert.ok(h600.blow > dusk.blow, 'its blows harder');
+  for (const id of ['desert', 'frozen', 'meadow']) assert.equal(at(id, 0).horde, MAPS[id].foe.horde, `${id}: its own from dusk`);
+});
+
 test('each map\'s foe factors come last, on the Darkwood\'s numbers: its horde, its health, its blows', () => {
   // The same blow on each map (Player.hurt), big enough that his armor takes a share of it, not a
-  // point; he stands it whatever it comes to.
+  // point; he stands it whatever it comes to. At FULL, every factor whole (data/maps.js foeAt).
   const blow = (map) => game((g, p) => {
+    g.time = FULL;
     p.devGod = false;
     p.hp = 1e6;
     return p.hurt(10, null, 'a test');
@@ -354,6 +414,7 @@ test('each map\'s foe factors come last, on the Darkwood\'s numbers: its horde, 
   assert.ok(darkwood > 0);
   for (const [id, map] of Object.entries(MAPS)) {
     game((g) => {
+      g.time = FULL;
       assert.equal(runMore(g), map.foe.horde, `${id}: the horde x${map.foe.horde}`);
       assert.equal(g.spawner.stats(10).hpMul, monsterHp(10, 's15') * g.diff.hp * map.foe.hp, `${id}: health x${map.foe.hp}`);
     }, { map: id });
@@ -386,6 +447,7 @@ function asks(g, fn) {
 // the strong (Game.holyNova), on a crypt's lord.
 function comes(id) {
   return game((g, p) => {
+    g.time = FULL; // every factor whole (foeAt)
     const s = g.spawner;
     const steady = asks(g, () => {
       s.acc = 0;

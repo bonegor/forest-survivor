@@ -10,7 +10,8 @@ const {Game} = await mod('public/js/game/game.js');
 const {input} = await mod('public/js/engine/input.js');
 const {mulberry32} = await mod('public/js/engine/util.js');
 const {isCrypt, roadExists, cryptsNear} = await mod('public/js/game/darkwood.js');
-const {Dungeon, cryptLords} = await mod('public/js/game/dungeon.js');
+const {Dungeon, cryptLords, CRYPT_LEAVE, KEEPER} = await mod('public/js/game/dungeon.js');
+const {textCanvas} = await mod('public/js/engine/font.js');
 const P = await mod('public/js/shared/profile.js');
 const I = await mod('public/js/shared/items.js');
 
@@ -123,7 +124,7 @@ test('a crypt stops the night; each of its lords drops something, and the last o
   const lords = g.enemies.filter(e => e.lord);
   assert.equal(lords.length, 2, 'two lords at dusk');
   assert.ok(lords.every(l => l.sleeping && l.elite && l.name), 'named lords wait');
-  assert.ok(g.banners.some(b => b.sub === 'Here the night stands still. Two lords sleep below'), 'and he is told how many');
+  assert.ok(g.banners.some(b => b.sub === 'Here the night stands still. Two lords and a hoard keeper sleep below'), 'and he is told how many, and of its keeper');
   const t = g.time, c = g.clock;
   step(g, 120);
   assert.equal(g.time, t, 'the night clock stands still');
@@ -216,19 +217,64 @@ test('the first lord reveals retreat stairs that sweep loose gear only after a d
   assert.deepEqual(g.collectedGear, [gear]);
   assert.ok(g.banners.every(b => !b.cryptOnly), 'strike instructions end in daylight');
 }));
+// What the HUD draws in one frame: every text canvas it puts up.
+function shown(g) {
+  const out = [];
+  const rec = new Proxy({}, {get: (t, k) => (...a) => { if (k === 'drawImage') out.push(a[0]); }, set: () => true});
+  g.hud.draw(rec, 480, 270, g.clock);
+  return out;
+}
 
 test('the stairs lead back up whenever the hero likes, its lords alive, and the crypt shuts behind him', () => gameCase((g, p) => {
   const door = enterFirstCrypt(g, p);
   const w = g.world, stairs = w.entrance;
   assert.ok(w.lordsLeft().length === 2 && w.lordsLeft().every(l => l.sleeping), 'its lords all asleep below');
+  assert.equal(w.leaveInfo(), null, 'no prompt off them');
   // Off them, then back onto them without walking up them, as a fight might cross them: he stays.
   p.x = stairs.x; p.y = stairs.y - 30; step(g, 2);
   p.x = stairs.x; p.y = stairs.y + 4; step(g, 30);
   assert.ok(g.inCrypt && g.state === 'play', 'standing on them, he stays below');
   frame(g);
-  // Walking up them, he leaves.
+  // Standing on them, the prompt says what leaving costs before he pushes.
+  assert.deepEqual({...w.leaveInfo()}, {x: stairs.x, y: stairs.y, lords: 2, k: 0});
+  assert.ok(shown(g).includes(textCanvas('Hold up to leave · tomb seals', '#8fd3ff')), 'its lords below, for good');
+  // The 22 November 2026 review (MO-3, BW-1): one frame walking up across them left the crypt and
+  // sealed it. Walking up them now he climbs onto them and is held there while the prompt fills, a
+  // second while a lord stands (CRYPT_LEAVE); letting go starts over.
   p.y = stairs.y + 12;
   input.bot = {x:0, y:-1};
+  step(g, 30);
+  assert.ok(g.inCrypt && g.state === 'play', 'half a second up them, he is still below');
+  const info = w.leaveInfo();
+  assert.ok(info.k > 0.3 && info.k < 1, `the prompt fills (${info.k})`);
+  assert.ok(p.y >= stairs.y + CRYPT_LEAVE.top - 1e-9 && p.y < stairs.y + 14, `held on them (${p.y - stairs.y})`);
+  assert.ok(shown(g).includes(textCanvas('Hold up to leave · tomb seals', '#8fd3ff')), 'and he is told to hold on');
+  frame(g);
+  input.bot = {x:0, y:0};
+  step(g, 1);
+  assert.equal(stairs.push, 0, 'letting go starts over');
+  // Crossing them up and to the side, as a fight might: he slides off them and stays below.
+  p.x = stairs.x - 16; p.y = stairs.y + 8;
+  input.bot = {x:0.71, y:-0.71};
+  step(g, 60);
+  input.bot = {x:0, y:0};
+  assert.ok(g.inCrypt && g.state === 'play' && !g.lost.has('2,0'), 'a crossing keeps him below');
+  assert.ok(p.x > stairs.x + 12, 'off them on the far side');
+  // Walking straight across them, the prompt never flicks up (it is for standing or holding up).
+  p.x = stairs.x - 16; p.y = stairs.y + 4;
+  input.bot = {x:1, y:0};
+  let across = 0, flicked = 0;
+  for (let i = 0; i < 60 && p.x < stairs.x + 16; i++) {
+    step(g, 1);
+    if (Math.abs(p.x - stairs.x) < 12) across++, flicked += w.leaveInfo() ? 1 : 0;
+  }
+  input.bot = {x:0, y:0};
+  assert.ok(across > 0 && flicked === 0, `walked across them (${across} frames), no prompt (${flicked})`);
+  // Holding up on them, he leaves.
+  p.x = stairs.x; p.y = stairs.y + 12;
+  input.bot = {x:0, y:-1};
+  step(g, Math.ceil(CRYPT_LEAVE.lords * 60) - 4);
+  assert.ok(g.inCrypt && g.state === 'play', 'not before a second is up');
   for (let i = 0; i < 240 && g.inCrypt; i++) step(g, 1);
   input.bot = {x:0, y:0};
   assert.equal(g.inCrypt, null, 'up the stairs, back in the forest');
@@ -242,6 +288,34 @@ test('the stairs lead back up whenever the hero likes, its lords alive, and the 
   assert.equal(g.inCrypt, null, 'up its steps again, it will not open');
   g.finish(false);
   assert.equal(g.result.crypts, 0, 'not counted as cleared');
+}));
+
+test('with its lords slain, half a second holding up on the stairs takes him out, and nothing is lost', () => gameCase((g, p) => {
+  const door = enterFirstCrypt(g, p);
+  const w = g.world, stairs = w.entrance;
+  p.invuln = 999;
+  for (const lord of g.enemies.filter(e => e.lord)) {
+    g.hitEnemy(lord, 1e9, {});
+    step(g, 5);
+  }
+  // Their guards, woken, put back to sleep for good; the slow motion of the last one's fall over.
+  for (const e of g.enemies) if (!e.prop) e.dead = true;
+  step(g, 120);
+  assert.ok(g.cleared.has('2,0') && w.exit.hole, 'cleared, a hole broken too');
+  assert.equal(w.leaveNeed(), CRYPT_LEAVE.push);
+  p.x = stairs.x; p.y = stairs.y - 30; step(g, 2);
+  p.x = stairs.x; p.y = stairs.y + 4; step(g, 1);
+  assert.equal(w.leaveInfo().lords, 0);
+  assert.ok(shown(g).includes(textCanvas('Its lords are slain', '#eadcc0')), 'he is told nothing is left below');
+  input.bot = {x:0, y:-1};
+  step(g, Math.floor(CRYPT_LEAVE.push * 60) - 3);
+  assert.ok(g.inCrypt && g.state === 'play', 'not before half a second');
+  step(g, 6);
+  input.bot = {x:0, y:0};
+  assert.equal(g.state, 'travel', 'then up and out');
+  step(g, 120);
+  assert.equal(g.inCrypt, null, 'back in the forest');
+  assert.ok(door.sealed && !g.lost.has('2,0'), 'cleared, not lost');
 }));
 
 test('two lords at dusk, three from minute 5, four from minute 10; one more three rings out', () => {
@@ -571,7 +645,8 @@ test('weapons that strike a foe again and again do so in a crypt as in the fores
 
 test('a Frost Rune wears off packs asleep in a crypt, not only the ones awake', () => gameCase((g, p) => {
   enterFirstCrypt(g, p);
-  const sleepers = g.enemies.filter(e => e.dormant && !e.prop);
+  // The packs' own (a hoard keeper among them is a champion, slowed rather than frozen: freezeAll).
+  const sleepers = g.enemies.filter(e => e.dormant && !e.prop && !e.elite);
   assert.ok(sleepers.length > 5, 'packs sleep in the rooms');
   g.freezeAll(6);
   assert.ok(sleepers.every(e => e.freezeT > 0), 'the rune freezes them all');
@@ -645,3 +720,66 @@ test('the save keeps the gear worn at the end, never more new pieces than the ru
   assert.deepEqual(I.sanitizeGear(I.packGear({ring, helm})), {ring, helm}, 'packed for the cookie, then read back');
   assert.deepEqual(I.sanitizeGear({ring:[3, 9, -1, 0, 4, 1, 99, 2, 15]}), {}, 'a packed item is checked like any other');
 });
+
+// A crypt's hoard keeper (dungeon.js KEEPER, the review of 22 November 2026): a named champion asleep
+// among its pack in the side room farthest from the stairs and every lord, half a lord's health, that
+// leaves a lord's chest and gold when it falls (nothing standing about for a hero who only walks in
+// and out), wakes with its name, and shows gold on the map once seen. None where Ea-nasir waits.
+test('a crypt\'s farthest side room holds a hoard keeper that pays a chest when it falls', () => gameCase((g, p) => {
+  enterFirstCrypt(g, p);
+  const w = g.world, T = 16;
+  assert.equal(KEEPER.health, 0.5);
+  const keepers = g.enemies.filter(e => e.elite && !e.lord && !e.dead);
+  assert.equal(keepers.length, 1, 'one keeper');
+  const k = keepers[0];
+  assert.equal(w.keeper, k);
+  assert.ok(k.dormant && k.name && k.mod && !['stone', 'swift'].includes(k.mod.id), 'named, asleep, Brutal or Vampiric');
+  const room = w.rooms.find(r => k.x >= r.x * T && k.x < (r.x + r.w) * T && k.y >= r.y * T && k.y < (r.y + r.h) * T);
+  assert.ok(room && room !== w.startRoom && !w.lordRooms.includes(room), 'in a side room');
+  assert.equal(room, w.keepRoom);
+  const lord = g.enemies.find(e => e.lord);
+  assert.ok(Math.abs(k.maxHp - lord.maxHp * 0.5) < 1e-6, `half a lord's health (${k.maxHp} of ${lord.maxHp})`);
+  // Marked on the map only once seen.
+  const marks = () => { const out = []; w.mapMarks(true, 2, (x, y, c) => out.push([x, y, c])); return out.filter(([x, y, c]) => c === '#feae34' && x === k.x && y === k.y); };
+  w.seen[Math.floor(k.y / T) * w.W + Math.floor(k.x / T)] = 0;
+  assert.equal(marks().length, 0, 'unseen, unmarked');
+  w.seen[Math.floor(k.y / T) * w.W + Math.floor(k.x / T)] = 1;
+  assert.equal(marks().length, 1, 'seen, gold on the map');
+  // Struck, it wakes with its name; slain, a lord's chest and gold.
+  p.invuln = 999;
+  g.banners.length = 0;
+  g.hitEnemy(k, 1, {});
+  assert.ok(g.banners.some(b => b.title === k.name && b.sub === 'The hoard keeper wakes'), 'its name as it wakes');
+  const before = g.pickups.length;
+  g.hitEnemy(k, 1e12, {});
+  const dropped = g.pickups.slice(before);
+  assert.ok(dropped.some(pk => pk.kind === 'chest' && pk.opts.kind === 'lord'), 'a lord\'s chest, luck no part of it');
+  assert.ok(dropped.some(pk => pk.kind === 'goldpile'), 'and gold');
+  assert.equal(marks().length, 0, 'fallen, no mark');
+}));
+
+test('entering and leaving a crypt at once pays no chest; Ea-nasir\'s crypt has no keeper', () => gameCase((g, p) => {
+  enterFirstCrypt(g, p);
+  const chests = g.stats.chests || 0;
+  assert.ok(!g.pickups.some(pk => pk.kind === 'chest'), 'no chest stands about');
+  g.leaveCrypt();
+  step(g, 120);
+  assert.equal(g.stats.chests || 0, chests, 'nothing to sweep up on the way out');
+  const w = Object.create(Dungeon.prototype);
+  w.eanasir = true;
+  assert.equal(w.pickKeepRoom(), null);
+}));
+
+// A keeper rolled as a rat or a bat stands as its map's Skeleton (the map's fallback: a Myconid in
+// the Bloomvale), any other kind as it was rolled; its affix and name from the crypt's own stream.
+test('a hoard keeper rolled as a rat stands as its map\'s Skeleton', () => gameCase((g, p) => {
+  enterFirstCrypt(g, p);
+  const w = g.world, T = 16, k = w.keeper, tx = Math.floor(k.x / T), ty = Math.floor(k.y / T), map = g.map;
+  g.map = { ...map, fallback: 'myconid' };
+  try {
+    assert.equal(w.spawnKeeper('rat', tx, ty, 99, () => 0).type, 'myconid', 'a rat rolled: the map\'s Skeleton');
+    assert.equal(w.spawnKeeper('zombie', tx, ty, 99, () => 0).type, 'zombie', 'any other kind as rolled');
+  } finally {
+    g.map = map;
+  }
+}));

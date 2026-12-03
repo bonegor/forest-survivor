@@ -11,20 +11,22 @@ import { HEROES, HERO_ORDER } from '../data/heroes.js';
 import { trialScene, SCENE, heroCrop, PORTRAIT } from './scenes.js';
 import { MODES, NORMAL, VETERAN, ELITE, NIGHTMARE } from '../data/difficulty.js';
 import { MAPS, MAP_LADDER, FIRST_MAP } from '../data/maps.js';
-import { UPGRADES, upgradeCost, upgradeOpen, totalWins, nextGoal, canPlay, rankTitle, modeUnlocked, wonElite, affordableRanks, mapOpen } from '../shared/profile.js';
+import { UPGRADES, upgradeCost, upgradeOpen, totalWins, nextGoal, canPlay, rankTitle, modeUnlocked, wonElite, affordableRanks, mapOpen, mapWonOn, mapWins, FIRST_WIN, DIFFICULTIES } from '../shared/profile.js';
 import { PASSIVES } from '../data/passives.js';
 import { PROGRESS, needText } from '../shared/progress.js';
 import { panel, button, stepper, checkbox, checkboxWidth, logo, dim, drawText, drawRich, wrapText, textWidth, textCanvas, newDot, padlock } from './ui.js';
 import { goalText, lockReason, featStars, codexEntries, codexName, codexRecord, codexIcon, seenKey, isNewEntry, seenKeys } from './ladder.js';
 import { flank, pointer } from './skin.js';
 import { MenuDialog } from './menu-dialog.js';
-import { codexSummary, codexDescription, codexReaction, evolutionRecipe, shortNeed, EFFORT_NOTE, evolutionEntries, evolutionName, evolutionSummary, evolutionDetail, relicEvolutions, controlLines } from './menu-copy.js';
+import { codexSummary, codexDescription, codexReaction, evolutionRecipe, shortNeed, EFFORT_NOTE, evolutionEntries, evolutionName, evolutionSummary, evolutionDetail, relicEvolutions, controlLines, fusionRecipe } from './menu-copy.js';
 import { metaBonuses, exclusionState, lastInPlay } from '../shared/profile.js';
+import { BUY_FX, buyPitch, shownGold, rowWash, rowStamp, iconScale, currentLine, rankPips, drawBuyFx } from './armory-fx.js';
+import { journey, journeyRows } from '../shared/journey.js';
 import { normalizeCombatMusic, normalizeMusicTracks } from '../engine/combat-music.js';
 import { CombatMusicPicker } from './music-picker.js';
 import { OathPicker } from './oath-picker.js';
 import { validOaths, heatOf } from '../data/oaths.js';
-import { dailyKey, dailyNight, dailyDate, dailyLine, dailyOaths } from '../data/daily.js';
+import { dailyKey, dailyNight, dailyDate, dailyLine, dailyOaths, dailyOpen } from '../data/daily.js';
 import { historyRow, loadHistory, saveHistory } from '../shared/history.js';
 import { MusicMenu } from './music-menu.js';
 import { DEMO, PRODUCT_URL } from '../engine/build.js';
@@ -58,8 +60,8 @@ const UP_ICONS = {
   phoenix: 'i_phoenix',
 };
 
-export function goldTag(ctx, app, x, y, align = 'right') {
-  const g = fmtNum(app.store.profile.gold);
+export function goldTag(ctx, app, x, y, align = 'right', gold = app.store.profile.gold) {
+  const g = fmtNum(gold);
   const w = textWidth(g) + 12;
   const left = align === 'right' ? x - w : x;
   ctx.drawImage(SPR.h_coin.frames[0].c, left, y);
@@ -181,6 +183,12 @@ export class TitleScreen {
       seenBox.start({ ...keys, codex: [...keys.codex, ...evos.filter((e) => e.open).map(seenKey)] });
       const seen = seenBox.read();
       this.marks = { codex: [...codexEntries(p), ...evos].some((e) => isNewEntry(e, seen)), armory: !DEBUG && affordableRanks(p) > 0 };
+      // The Daily Night's way in once a night has been won (a Veteran night under two oaths is no
+      // place for a new save), and its NEW mark while today's is unplayed and its tab not yet looked
+      // at this visit (dailyLooked); the save's Journey for RECORDS (shared/journey.js).
+      this.marks.dailyIn = totalWins(p) > 0;
+      this.marks.daily = !DEBUG && this.marks.dailyIn && dailyOpen(app.settings) && dailyLooked !== dailyKey() ? dailyNight(dailyKey()) : null;
+      this.marks.journey = journey(p).pct;
     }
 
     // No Continue: a run is never saved to come back to, only its results when it ends.
@@ -192,6 +200,11 @@ export class TitleScreen {
     // stack rises, and if that is not enough closes up; where even then the line has no room, it is
     // said in the footer instead.
     const goal = nextGoal(app.store.profile), camp = campTop(H) - 2, below = goal ? 14 : 0;
+    // The Daily Night (MO-9 of the 22 November 2026 review: it was found only in RECORDS' fourth tab):
+    // a button of its own under UPGRADES where a seventh row still stands clear of the campfire;
+    // else RECORDS carries its mark and opens on it.
+    if (this.marks.dailyIn && my + 20 + (items.length + 1) * 15 - 2 + below <= camp) items.splice(2, 0, ['daily', 'DAILY NIGHT']);
+    this.dailyVia = items.some(([id]) => id === 'daily') ? 'daily' : this.marks.daily ? 'records' : null;
     const tight = my + 20 + items.length * 19 + below > camp;
     const bw = 104, bh = tight ? 13 : 15, gap = tight ? 2 : 4;
     let y = Math.round(Math.max(my + 20, Math.min(H * 0.5 - (items.length * (bh + gap)) / 2 + 6, camp - below - items.length * (bh + gap))));
@@ -207,6 +220,13 @@ export class TitleScreen {
       if (button(ctx, ui, id, bx, y, bw, bh, label)) this.pick(id);
       if (id === 'codex' && this.marks.codex) newDot(ctx, bx + bw - 14, y + 5);
       if (id === 'armory' && this.marks.armory) ctx.drawImage(SPR.h_coin.frames[0].c, bx + bw - 14, y + 5);
+      // Today's Daily Night unplayed: a blue mark (the daily's colour) on the way in to it.
+      if (id === this.dailyVia && this.marks.daily) newDot(ctx, bx + bw - 14, y + 5, '#8fb8ff');
+      // The save's Journey on RECORDS, quiet, clear of its word (the daily's mark has the place first).
+      if (id === 'records' && !DEBUG && this.dailyVia !== 'records') {
+        const j = `${this.marks.journey}%`;
+        if (bw / 2 + textWidth(label) / 2 + 4 <= bw - 10 - textWidth(j)) drawText(ctx, j, bx + bw - 10, y + Math.floor((bh - 8) / 2), { align: 'right', color: '#8b9bb4', outline: null });
+      }
       y += bh + gap;
     }
     const floor = Math.min(H - 17, camp), under = goal && y + 13 < floor;
@@ -234,6 +254,7 @@ export class TitleScreen {
     // here before the next run is played on it, with where to keep a copy.
     else if (app.store.mode === 'local' && app.store.kept === false) drawText(ctx, fitLine(`This browser could not save${saveFiles(app) ? ' · SAVE FILE in Options' : ' your progress'}`, W - 112), W / 2, H - 12, { align: 'center', color: '#f6757a' });
     else if (goal && !under) drawText(ctx, fitLine(next, goalWidth), W / 2, H - 12, { align: 'center', color: '#fee761' });
+    else if (this.marks.daily) drawText(ctx, fitLine(`Today's Daily Night · ${MAPS[this.marks.daily.map].name} · heat ${heatOf(this.marks.daily.oaths)}${this.dailyVia === 'records' ? ' · in RECORDS' : ''}`, W - 112), W / 2, H - 12, { align: 'center', color: '#8fb8ff' });
     else drawText(ctx, 'Progress saved automatically after each run', W / 2, H - 12, { align: 'center', color: '#8b9bb4', outline: null });
   }
 
@@ -322,7 +343,8 @@ export class TitleScreen {
     } else if (id === 'play') app.go('hero');
     else if (id === 'armory') app.go('armory');
     else if (id === 'codex') app.go('codex');
-    else if (id === 'records') app.go('records');
+    else if (id === 'records') app.go('records', this.dailyVia === 'records' ? { tab: 'daily' } : {}); // its mark leads to what is new
+    else if (id === 'daily') app.go('records', { tab: 'daily', from: 'daily' });
     else if (id === 'options') app.go('options', { back: 'title' });
   }
 }
@@ -367,6 +389,8 @@ export function shownMap(profile, chosen) {
 }
 // The map row's height and the gap under it: what the row moves the rest of the screen down by.
 const MAP_ROW = 17;
+// A map tab's pips (ME-6), a night won on Normal, Veteran, Elite: the stars' colours.
+const PIP_WON = ['#fee761', '#c28569', '#c0cbdc'];
 
 export class ModeScreen {
   leave() {
@@ -418,15 +442,18 @@ export class ModeScreen {
     let x = Math.round(W / 2 - total / 2);
     const y = 41;
     let focusMode = null;
+    let goOn = false; // Enter on an open trial or map goes on to the second step, as NEXT does
     // The trials, a row of choices (the owner's, 23 October 2026: the menus should "respect left,
     // right, up, down"): moving along it picks the trial in focus, if this hero may enter it; up or
-    // down into it comes back to the one picked (ui.js group). Enter goes on to BEGIN.
+    // down into it comes back to the one picked (ui.js group). Enter goes on to the second step (MX-3
+    // of the 22 November 2026 review: it only moved the focus onto NEXT); a click picks the trial
+    // and puts the focus on NEXT, as the pointer's hover picks nothing.
     for (const m of modes) {
       const M = MODES[m];
       const fid = 'm_' + m;
       const open = canPlay(prof, m, hero);
       const activated = ui.item(fid, x, y, cw, ch, { disabled: !open, group: 'trial', home: app.choice.mode === m });
-      if (activated) { app.choice.mode = m; ui.focus('next'); }
+      if (activated) { app.choice.mode = m; if (input.pressed('confirm')) goOn = true;else ui.focus('next'); }
       const f = ui.focused(fid);
       if (f) focusMode = m;
       if (f && open && ui.focusSource !== 'pointer' && app.choice.mode !== m) app.choice.mode = m;
@@ -481,9 +508,10 @@ export class ModeScreen {
     // frozen map, the forest and the demonic map, a flower meadow between), a row of tabs under the
     // trials while Survival is the trial chosen. As along the trials and the difficulties, moving
     // along it picks the map in focus where it is open, and the pointer's hover never does; up or
-    // down into it comes back to the map shown; a click or Enter goes on to BEGIN. A map picked is
-    // remembered with the settings, never for only coming to the screen. A shut one wears a padlock
-    // and, in focus, says what opens it (below). All under the row moves down by its height.
+    // down into it comes back to the map shown; Enter goes on to the second step, a click picks it.
+    // A map picked is remembered with the settings, never for only coming to the screen. A shut one
+    // wears a padlock and, in focus, says what opens it (below). All under the row moves down by its
+    // height.
     let focusMap = null;
     const row = mode === 's15' ? MAP_ROW : 0;
     if (row) {
@@ -494,7 +522,13 @@ export class ModeScreen {
         // Its short name, or its first three letters on a tab too narrow for it (a phone held upright).
         const label = textWidth(M.short) <= bw - 14 ? M.short : M.short.slice(0, 3);
         const activated = button(ctx, ui, id, mx, my, bw, 13, open ? label : '', { color: on ? '#fee761' : '#8b9bb4', on, disabled: !open, group: 'map', home: on });
-        if (activated) ui.focus('next');
+        if (activated) { if (input.pressed('confirm')) goOn = true;else ui.focus('next'); }
+        // ME-6: under an open map's tab, a pip for each difficulty, lit where a night has been won on
+        // it (Normal gold, Veteran bronze, Elite silver, as the stars).
+        if (open) for (let d = 0; d < 3; d++) {
+          ctx.fillStyle = mapWonOn(prof, M.id, d) ? PIP_WON[d] : '#3a4466';
+          ctx.fillRect(Math.round(mx + bw / 2 - 7) + d * 5, my + 14, 4, 2);
+        }
         const f = ui.focused(id);
         if (f) focusMap = M.id;
         if ((activated || (f && ui.focusSource !== 'pointer')) && open && !on) {
@@ -528,9 +562,11 @@ export class ModeScreen {
     lines.slice(0, descN).forEach((line, i) => drawText(ctx, line, W / 2, y + ch + 5 + row + i * 9, { align: 'center', color: shutMap || lockedFocus ? '#feae34' : '#c0cbdc' }));
     this.desc = desc; // what the slot tells (test/trial-maps.test.js reads it)
     const nextY = Math.min(H - 45, y + ch + row + 48);
-    if (button(ctx, ui, 'next', Math.round(W / 2 - 64), nextY, 128, 16, 'NEXT · CHALLENGE', { color: '#fee761' })) {
+    // Once a run has been played the second step opens on BEGIN, the difficulty chosen lit above it (as
+    // back from a run: enter's again); a new save's on the difficulties, to choose one first.
+    if (button(ctx, ui, 'next', Math.round(W / 2 - 64), nextY, 128, 16, 'NEXT · CHALLENGE', { color: '#fee761' }) || (goOn && !this.dialog)) {
       this.step = 'difficulty';
-      ui.focus(mode === 'ranked' ? 'begin' : 'd_' + app.choice.diff);
+      ui.focus(mode === 'ranked' || prof.runs > 0 ? 'begin' : 'd_' + app.choice.diff);
       ui.lock(0.2);
     }
     // Back to the village, standing just inside its gate, where the way to this screen is.
@@ -555,7 +591,16 @@ export class ModeScreen {
     const width = Math.min(360, W - 28), x = Math.round((W - width) / 2);
     panel(ctx, x, 44, width, 36, { rivets: false, fill: '#15131f' });
     drawText(ctx, `${MODES[mode].name} · ${HEROES[app.choice.hero].title}`, W / 2, 51, { align: 'center', color: '#ead4aa' });
-    drawText(ctx, mode === 's15' ? MAPS[map].name : MODES[mode].sub, W / 2, 65, { align: 'center', color: mode === 's15' ? MAPS[map].color : '#8b9bb4' });
+    // Under Survival the map, and (ME-6) whether a night has been won on it on the difficulty chosen,
+    // or what its first win there pays (FIRST_WIN), shortened, then left out, where it doesn't fit.
+    let mapLine = mode === 's15' ? MAPS[map].name : MODES[mode].sub;
+    if (mode === 's15') {
+      const diff = app.choice.diff || 'easy', d = DIFFICULTIES.indexOf(diff), dn = [NORMAL, VETERAN, ELITE][d]?.name || '';
+      const forms = mapWonOn(prof, map, d) ? [`${mapLine} · won on ${dn}`] : [`${mapLine} · {first win on ${dn}: +${FIRST_WIN[diff]} gold}`, `${mapLine} · {+${FIRST_WIN[diff]} first win}`];
+      mapLine = forms.find((f) => textWidth(f.replace(/[{}]/g, '')) <= width - 8) || mapLine;
+    }
+    this.mapLine = mapLine; // what the line tells (test/trial-maps.test.js reads it)
+    drawRich(ctx, mapLine, W / 2, 65, { align: 'center', color: mode === 's15' ? MAPS[map].color : '#8b9bb4', hi: '#fee761' });
     const diffs = [NORMAL, VETERAN, ELITE], ty = 96;
     if (mode === 'ranked') {
       drawText(ctx, 'ELITE · ENDLESS', W / 2, ty + 5, { align: 'center', color: '#fee761' });
@@ -566,6 +611,8 @@ export class ModeScreen {
       diffs.forEach((d, i) => {
         const id = 'd_' + d.id, on = app.choice.diff === d.id;
         const activated = button(ctx, ui, id, bx + i * (bw + gap), ty, bw, 17, d.name.toUpperCase(), { on, color: on ? '#fee761' : '#8b9bb4', group: 'diff', home: on });
+        // Until the save has won a night, where a new player starts (FH-9 of the 22 November 2026 review).
+        if (d === NORMAL && totalWins(prof) === 0) drawText(ctx, 'START HERE', bx + i * (bw + gap) + bw / 2, ty - 10, { align: 'center', color: '#9ee562' });
         if ((activated || (ui.focused(id) && ui.focusSource !== 'pointer')) && !on) {
           app.choice.diff = app.settings.diff = d.id;saveSettings(app.settings);
         }
@@ -623,6 +670,11 @@ export class ModeScreen {
       else if (ui.focusId === 'oaths' && input.pressed('down')) ui.focus('begin');
       else if (ui.focusId === 'oaths' && input.pressed('up')) ui.focus('d_' + app.choice.diff);
       else if (ui.focusId === 'begin' && input.pressed('up')) ui.focus(modifier || 'd_' + app.choice.diff);
+      if (ui.focusId === 'nightmare' || ui.focusId === 'oaths') {
+        const onBox = ui.focusId === 'nightmare';
+        if (mode === 's15' && input.pressed(onBox ? 'right' : 'left')) ui.focus(onBox ? 'oaths' : 'nightmare');
+        else ui.take('left', 'right');
+      }
     }
     if (ui.lockT <= 0 && (ui.focusId === 'begin' || ui.focusId === 'combat_music') &&
         (input.pressed('left') || input.pressed('right')) && !input.pressed('up') && !input.pressed('down')) {
@@ -645,6 +697,30 @@ const UPGRADE_GROUPS = [
   ['survival', 'SURVIVAL', ['armor', 'vitality', 'recovery', 'swiftness', 'revival', 'phoenix']],
   ['preparation', 'PREPARATION', ['arsenal', 'reliquary', 'magnet', 'fortune', 'wisdom', 'greed', 'reroll', 'banish']],
 ];
+// The list's rows: each group's heading (a row of its own, never in focus) over its upgrades.
+const UPGRADE_ROWS = UPGRADE_GROUPS.flatMap(([, label, ids]) => [{ head: label }, ...ids]);
+const ALL_RANKS = UPGRADES.reduce((n, u) => n + u.max, 0);
+// A row's price (MX-9, ME-3 and FH-6 of the 22 November 2026 review: the list showed none, so the
+// gold's reach was learned a row at a time): its next rank's, and whether the gold in hand buys it.
+// None maxed, shut, or in the debug build (its ranks are free). The BUY button's own sum.
+export function armoryRowPrice(p, id) {
+  const u = UPGRADES.find((x) => x.id === id), rank = p.up?.[id] || 0;
+  if (DEBUG || rank >= u.max || !upgradeOpen(p, u)) return null;
+  const cost = upgradeCost(id, rank);
+  return { cost, can: (p.gold || 0) >= cost };
+}
+// The row the Armory opens on when nothing asks for one: Might while the gold buys it or buys
+// nothing; else the cheapest rank it buys (ties in the list's order), not a greyed BUY.
+export function armoryStartRow(p) {
+  let best = null;
+  for (const id of UPGRADE_GROUPS.flatMap((g) => g[2])) {
+    const price = armoryRowPrice(p, id);
+    if (!price?.can) continue;
+    if (id === 'might') return id;
+    if (!best || price.cost < best.cost) best = { id, cost: price.cost };
+  }
+  return best?.id || 'might';
+}
 export function upgradeEffect(p, id) {
   if (id === 'phoenix') return p.up.phoenix ? 'Relic available' : 'Relic unavailable';
   const key = { vitality: 'maxHp', recovery: 'regen', haste: 'cooldown', reach: 'area', swiftness: 'speed', fortune: 'luck', wisdom: 'growth', arsenal: 'weaponSlots', reliquary: 'relicSlots', endurance: 'duration', velocity: 'projSpeed', echo: 'amount' }[id] || id;
@@ -654,15 +730,16 @@ export function upgradeEffect(p, id) {
   return `${pct >= 0 ? '+' : ''}${pct}%`;
 }
 export class ArmoryScreen {
-  enter(app, { focus, afterRun = false } = {}) {
-    const group = UPGRADE_GROUPS.find(([, , ids]) => ids.includes(focus));
+  enter(app, { focus, back, afterRun = false } = {}) {
     this.afterRun = afterRun;
-    this.app = app;this.selected = group ? focus : 'might';this.busy = false;this.scroll = 0;this.seen = null;this.drag = null;
+    const group = UPGRADE_GROUPS.find(([, , ids]) => ids.includes(focus));
+    this.app = app;this.selected = group ? focus : DEBUG || !app.store?.profile ? 'might' : armoryStartRow(app.store.profile);this.busy = false;this.scroll = 0;this.seen = null;this.drag = null;this.back = back === 'hero' ? 'hero' : 'title';
+    this.bought = null; // the rank just bought, for its beat (armory-fx.js)
     app.ui.lock(0.2);app.ui.focusId = 'u_' + this.selected;playMusic('title');
   }
   exit() {
     if (this.afterRun) this.app.go('village', { again: true, atGate: true });
-    else this.app.go('title', { focus: 'armory' });
+    else this.app.go(this.back, this.back === 'hero' ? { again: true } : { focus: 'armory' });
   }
   buy(u) {
     this.selected = u.id;
@@ -670,37 +747,56 @@ export class ArmoryScreen {
     const app = this.app, p = app.store.profile, rank = p.up[u.id] || 0;
     if (!DEBUG && (rank >= u.max || !upgradeOpen(p, u) || p.gold < upgradeCost(u.id, rank))) return;
     this.busy = true;this.message = null;
+    const cost = upgradeCost(u.id, rank), was = upgradeEffect(p, u.id), from = shownGold(this.bought, p.gold);
     // One activation buys one rank. The current row and scroll position stay put while saving.
+    // A rank bought has its beat (armory-fx.js): the gold count's thunk under the coin's chime, a
+    // step higher each rank, and the milestone's fanfare for the last; nothing waits on it.
     Promise.resolve().then(() => DEBUG ? app.store.setUpgrades({ [u.id]: rank >= u.max ? 0 : rank + 1 }) : app.store.buy(u.id))
-      .then(ok => { if (ok) { sfx('chest');this.message = unkept(app); } else this.message = 'Purchase failed. Please try again.'; })
+      .then(ok => {
+        if (!ok) { this.message = 'Purchase failed. Please try again.';return; }
+        const now = app.store.profile.up?.[u.id] || 0;
+        if (now > rank) {
+          this.bought = { id: u.id, t: 0, rank: now, max: u.max, cost: DEBUG ? 0 : cost, from, was };
+          sfx('thunk');sfx('coin', { pitch: buyPitch(now) });
+          if (now >= u.max) sfx('milestone');
+        } else sfx('select');
+        this.message = unkept(app);
+      })
       .catch(() => { this.message = 'Purchase failed. Please try again.'; })
       .finally(() => { this.busy = false; });
   }
+  // Back where it was opened from: the title, onto UPGRADES; or, from a run's results, the hero screen with PLAY in focus.
   draw(ctx, W, H, dt) {
     const app = this.app, ui = app.ui, p = app.store.profile;
+    if (this.bought && (this.bought.t += dt) > BUY_FX.life) this.bought = null;
+    const soft = app.settings?.softFlash === true;
     app.scene.draw(ctx, W, H, dt, { campfire: false });dim(ctx, W, H, 0.65);
-    header(ctx, W, 'The Armory');goldTag(ctx, app, W - 6, 9);
+    header(ctx, W, 'The Armory');goldTag(ctx, app, W - 6, 9, 'right', shownGold(this.bought, p.gold));
     if (this.dialog) {
       const action = this.dialog.draw(ctx, ui, W, H, dt);
-      if (action === 'refund' && !this.busy) { this.busy = true;Promise.resolve(app.store.refund()).then(() => { this.message = unkept(app); }).catch(() => { this.message = 'Refund failed. Please try again.'; }).finally(() => { this.busy = false; }); }
+      if (action === 'refund' && !this.busy) { this.busy = true;this.bought = null;Promise.resolve(app.store.refund()).then(() => { this.message = unkept(app); }).catch(() => { this.message = 'Refund failed. Please try again.'; }).finally(() => { this.busy = false; }); }
       if (action) { this.dialog = null;ui.focus(action === 'refund' ? 'u_' + this.selected : 'refund');ui.lock(0.2); }
       return;
     }
     ui.begin(dt);
     const grantAt = PROGRESS.exclusionAt[0];
-    const subtitle = p.effort < grantAt ? `First grant +${PROGRESS.armoryGrant} gold · ${p.effort}/${grantAt} counted kills` : 'Permanent upgrades · all heroes';
+    const owned = UPGRADES.reduce((n, u) => n + Math.min(p.up[u.id] || 0, u.max), 0);
+    const subtitle = p.effort < grantAt ? `First grant +${PROGRESS.armoryGrant} gold · ${p.effort}/${grantAt} counted kills` : `Permanent upgrades · all heroes · ${owned}/${ALL_RANKS} ranks`;
     drawText(ctx, subtitle, W / 2, 26, { align: 'center', color: p.effort < grantAt ? '#fee761' : '#8b9bb4' });
-    const ids = UPGRADE_GROUPS.flatMap(g => g[2]);
+    const ids = UPGRADE_GROUPS.flatMap(g => g[2]), rows = UPGRADE_ROWS;
     // The list's rows 20 high, so the small frame's inner lines (ui.js panel) clear every 16-pixel
     // icon (19 high, the icons crossed them); its window a whole number of rows, and every place
     // it scrolls to a row's edge, so no row shows cut through its middle.
     const step = 22, width = Math.min(W - 24, 540), x = Math.round((W - width) / 2), top = 43, height = Math.floor((H - top - 34) / step) * step;
     const listW = Math.min(190, Math.floor(width * 0.46)), gap = 10, detailX = x + listW + gap, detailW = width - listW - gap;
     const detailH = Math.min(height, detailW < 150 ? 200 : 170);
-    const most = Math.max(0, ids.length * step - height), m = input.mouse;
+    // The groups' headings are rows of the list too, never in focus: the arrows walk the upgrades.
+    const most = Math.max(0, rows.length * step - height), m = input.mouse;
     const focused = ids.findIndex(id => ui.focusId === 'u_' + id);
     if (focused >= 0 && ui.focusId !== this.seen) {
-      this.scroll = clamp(this.scroll, focused * step + step - height, focused * step);
+      // The row in view, and the heading over a group's first with it where the window has room.
+      const r = rows.indexOf(ids[focused]);
+      this.scroll = clamp(this.scroll, r * step + step - height, (rows[r - 1].head ? r - 1 : r) * step);
       this.selected = ids[focused];
     }
     if (m.wheel) this.scroll += Math.sign(m.wheel) * step * 2;
@@ -713,19 +809,44 @@ export class ArmoryScreen {
     }
     this.scroll = clamp(this.scroll, 0, most);
     ctx.save();ctx.beginPath();ctx.rect(x - 3, top, listW + 6, height);ctx.clip();
-    ids.forEach((id, i) => {
-      const u = UPGRADES.find(u => u.id === id), rank = p.up[id] || 0, open = upgradeOpen(p, u), maxed = rank >= u.max;
-      const cy = top + i * step - this.scroll, f = ui.focused('u_' + id);
-      if (ui.item('u_' + id, x, cy, listW, step - 2, { noMouse: dragged || m.y < top || m.y >= top + height, disabled: this.busy })) this.buy(u);
+    // Each row: its price at the right, gold where the gold in hand buys it, a padlock while shut;
+    // right of the price its rank count, but on a list too narrow for both (a phone held upright) the
+    // price alone, the count only where no price stands (the panel says the rank). Names never cut
+    // for it: the longest is 60 wide, the name's room at least 62.
+    const wide = listW >= 157, edge = x + listW - 5, coin = SPR.h_coin.frames[0].c;
+    rows.forEach((id, r) => {
+      const cy = top + r * step - this.scroll;
+      if (id.head) {
+        const hw = textWidth(id.head);
+        drawText(ctx, id.head, x + 4, cy + 9, { color: '#8b9bb4' });
+        ctx.fillStyle = '#3a4466';ctx.fillRect(x + 8 + hw, cy + 13, listW - 12 - hw, 1);
+        return;
+      }
+      const u = UPGRADES.find(u => u.id === id), rank = p.up[id] || 0, open = upgradeOpen(p, u), maxed = rank >= u.max, f = ui.focused('u_' + id);
+      // On a touch screen a tap shows a row and BUY buys it: there is no hover to look first.
+      if (ui.item('u_' + id, x, cy, listW, step - 2, { noMouse: dragged || m.y < top || m.y >= top + height, disabled: this.busy || (!DEBUG && (maxed || !open || p.gold < upgradeCost(id, rank))) })) { if (input.device === 'touch') this.selected = id;else this.buy(u); }
       if (ui.focused('u_' + id)) this.selected = id;
       panel(ctx, x, cy, listW, step - 2, { rivets: false, fill: f ? '#241b2c' : '#15131f', trim: f ? ['#fee761', '#be4a2f'] : ['#3a4466', '#262b44'] });
+      rowWash(ctx, this.bought, id, x, cy, listW, step - 2, soft);
       ctx.drawImage(SPR[UP_ICONS[id]].frames[0].c, x + 3, cy + 2);
-      drawText(ctx, fitLine(u.name, listW - 49), x + 22, cy + 6, { color: !open ? '#5a6988' : f ? '#fee761' : '#ead4aa' });
-      drawText(ctx, `${rank}/${u.max}`, x + listW - 5, cy + 6, { align: 'right', color: maxed ? '#9ee562' : '#8b9bb4' });
+      const price = armoryRowPrice(p, id), count = wide || (!price && open), n = `${rank}/${u.max}`;
+      const right = wide ? edge - 31 : edge;
+      let left = count && !wide ? edge - textWidth(n) : right;
+      if (price) {
+        const s = String(price.cost);
+        left = right - textWidth(s) - 10;
+        ctx.globalAlpha = price.can ? 1 : 0.45;ctx.drawImage(coin, left, cy + 5);ctx.globalAlpha = 1;
+        drawText(ctx, s, right, cy + 6, { align: 'right', color: price.can ? ['#fff3a8', '#fee761', '#feae34'] : '#5a6988' });
+      } else if (!open) {
+        left = right - 9;
+        padlock(ctx, left, cy + 5);
+      }
+      drawText(ctx, fitLine(u.name, left - 4 - (x + 22)), x + 22, cy + 6, { color: !open ? '#5a6988' : f ? '#fee761' : '#ead4aa' });
+      if (count && !rowStamp(ctx, this.bought, id, n, edge, cy)) drawText(ctx, n, edge, cy + 6, { align: 'right', color: maxed ? '#9ee562' : '#8b9bb4' });
     });
     ctx.restore();
     if (most) {
-      const thumb = Math.max(12, height * height / (ids.length * step));
+      const thumb = Math.max(12, height * height / (rows.length * step));
       ctx.fillStyle = '#262b44';ctx.fillRect(x + listW + 3, top, 2, height);
       ctx.fillStyle = '#8b9bb4';ctx.fillRect(x + listW + 3, top + (height - thumb) * this.scroll / most, 2, thumb);
     }
@@ -736,24 +857,34 @@ export class ArmoryScreen {
     // where there is room, its name in the gold gothic of the Codex's plate (the plain yellow line
     // made the two sibling panels look like two skins), then what it gives.
     const big = detailW >= 200, tx = detailX + (big ? 65 : 9), tw = detailW - (big ? 74 : 18);
-    if (big) { ctx.save();ctx.translate(detailX + 9, top + 10);ctx.scale(3, 3);ctx.drawImage(SPR[UP_ICONS[selected.id]].frames[0].c, 0, 0);ctx.restore(); }
+    // The icon pops about its middle as a rank is bought (iconScale).
+    const pop = iconScale(this.bought, selected.id);
+    if (big) { ctx.save();ctx.translate(detailX + 33 - 8 * pop, top + 34 - 8 * pop);ctx.scale(pop, pop);ctx.drawImage(SPR[UP_ICONS[selected.id]].frames[0].c, 0, 0);ctx.restore(); }
     let dy = top + 10;
     drawText(ctx, selected.name, tx, dy - 2, { color: ['#fff6c2', '#fee761', '#feae34', '#d77643'], font: 'gothic' });
     dy += 17;
-    for (const [text, color] of [[selected.desc, '#c0cbdc'], [`Rank ${rank}/${selected.max}`, '#ead4aa'], [`Current: ${upgradeEffect(p, selected.id)}`, '#8b9bb4'], [!open ? shortNeed(needText(PROGRESS.locks.find(l => l.id === selected.lock))) : maxed ? 'Fully upgraded' : `Next: ${upgradeEffect({ ...p, up: { ...p.up, [selected.id]: rank + 1 } }, selected.id)}`, maxed ? '#9ee562' : '#feae34']]) {
+    for (const [text, color] of [[selected.desc, '#c0cbdc'], [`Rank ${rank}/${selected.max}`, '#ead4aa'], currentLine(this.bought, selected.id, upgradeEffect(p, selected.id)), [!open ? shortNeed(needText(PROGRESS.locks.find(l => l.id === selected.lock))) : maxed ? 'Fully upgraded' : `Next: ${upgradeEffect({ ...p, up: { ...p.up, [selected.id]: rank + 1 } }, selected.id)}`, maxed ? '#9ee562' : '#feae34']]) {
       for (const line of wrapText(text, tw)) { if (dy < top + detailH - 37) drawText(ctx, line, tx, dy, { color });dy += 9; }
       dy += 7;
     }
+    // Its ranks as pips, the one just bought lit, where the panel has room under the lines.
+    if (dy + 5 < top + detailH - 37) rankPips(ctx, tx, dy - 2, rank, selected.max, this.bought, selected.id, soft);
     const canBuy = !this.busy && (DEBUG || (!maxed && open && p.gold >= cost));
     const buyLabel = this.busy ? 'SAVING...' : DEBUG ? (maxed ? 'CLEAR RANKS' : 'ADD RANK - FREE') : maxed ? 'FULLY UPGRADED' : !open ? 'LOCKED' : `BUY - ${cost} G`;
     if (button(ctx, ui, 'buy_upgrade', detailX + 8, top + detailH - 24, detailW - 16, 16, buyLabel, { color: '#fee761', disabled: !canBuy })) this.buy(selected);
     if (top + detailH + 20 < H - 34) {
-      const hint = canBuy ? (input.device === 'touch' ? 'Tap an upgrade to buy' : input.device === 'pad' ? `${padKey('A')} buys one rank` : 'ENTER or click buys one rank') : 'Permanent ranks apply to all heroes';
+      const hint = input.device === 'touch' ? 'Tap an upgrade, then BUY' : input.device === 'pad' ? `${padKey('A')} buys one rank` : 'ENTER or click buys one rank';
       wrapText(hint, detailW - 16).forEach((line, i) => drawText(ctx, line, detailX + detailW / 2, top + detailH + 9 + i * 9, { align: 'center', color: '#8b9bb4' }));
+    }
+    if (this.bought) {
+      const tagCoin = W - 6 - textWidth(fmtNum(shownGold(this.bought, p.gold))) - 9;
+      drawBuyFx(ctx, this.bought, { tagX: W - 6, tagY: 9, fromX: tagCoin, fromY: 12, toX: big ? detailX + 33 : detailX + detailW / 2, toY: big ? top + 34 : top + 14, stampX: detailX + detailW / 2, stampY: Math.round((Math.min(dy + 6, top + detailH - 37) + top + detailH - 24) / 2) });
     }
 
     this.seen = ui.focusId;
     if (button(ctx, ui, 'back', 14, H - 20, this.afterRun ? 102 : 50, 13, this.afterRun ? 'RETURN TO VILLAGE' : 'BACK', { fallback: true })) return this.exit();
+    // The keys, between BACK and REFUND ALL where both leave them room (the debug build's MAX ALL stands there).
+    if (!DEBUG && W >= 400) keysHint(ctx, W, H, 'ARROWS move · ENTER buy · ESC back');
     if (this.message) drawText(ctx, this.message, W / 2, H - 34, { align: 'center', color: '#f6757a' });
     if (button(ctx, ui, DEBUG ? 'clearall' : 'refund', W - 98, H - 20, 90, 13, DEBUG ? 'CLEAR ALL' : 'REFUND ALL', { disabled: this.busy || !Object.values(p.up).some(Boolean) })) {
       if (DEBUG) app.store.setUpgrades(Object.fromEntries(UPGRADES.map(u => [u.id, 0])));
@@ -880,6 +1011,9 @@ export function codexDetail(e, prof) {
       lines.push({ text: `Offered in runs · ${slots.level ? 'every exclusion slot in use' : 'no exclusion slot yet'}${more}`, color: '#feae34' });
     }
   }
+  // Its fusion (WB-8), last: on a short panel it is the line cut.
+  const fuses = fusionRecipe(e);
+  if (fuses) lines.push({ text: fuses, color: '#fee761' });
   return lines;
 }
 
@@ -1135,8 +1269,12 @@ function fitLine(s, w) {
 
 // ---------------------------------------------------------------- records --
 
+// The day whose DAILY tab this visit has shown: the title's mark for that day's night then goes (in
+// memory only, nothing saved; a page load brings it back while the night is unplayed).
+let dailyLooked = '';
+
 export class RecordsScreen {
-  enter(app) { this.app = app;this.tab = 'overview';this.page = 0;app.ui.lock(0.2); }
+  enter(app, params = {}) { this.app = app;this.tab = params.tab === 'daily' ? 'daily' : 'overview';this.from = params.from === 'daily' ? 'daily' : 'records';if (this.tab === 'daily') app.ui.focusId = 'daily_play';this.page = 0;app.ui.lock(0.2); }
 
   // Keep the text at least a line apart. Wide screens use both columns.
   // Compact windows can turn a page using the footer, keys or wheel.
@@ -1174,7 +1312,9 @@ export class RecordsScreen {
     this.paged = false;
     // The shoulders and Q/E change sections from anywhere, as in the Codex.
     const tabs = ['overview', 'heroes', 'ranked', 'daily', 'history'], tw = Math.min(100, Math.floor((W - 24 - 8 * (tabs.length - 1)) / tabs.length));
-    const onTabs = ui.focusId?.startsWith('records_');
+    const isTab = id => tabs.some(tab => id === 'records_' + tab);
+    const onTabs = isTab(ui.focusId);
+    if (onTabs && this.lastFocus && !isTab(this.lastFocus) && ui.focusSource !== 'pointer') ui.focusId = 'records_' + this.tab;
     const arrow = onTabs && Number(input.pressed('right')) - Number(input.pressed('left'));
     const changeTab = Number(input.pressed('tabNext')) - Number(input.pressed('tabPrev')) || arrow;
     if (changeTab && ui.lockT <= 0) {
@@ -1194,8 +1334,13 @@ export class RecordsScreen {
     if (this.tab === 'heroes') this.drawHeroes(ctx, W, H, p);
     if (this.tab === 'daily') this.drawDaily(ctx, W, H);
     if (this.tab === 'history') this.drawHistory(ctx, W, H);
+    // OVERVIEW opens with the save's Journey (shared/journey.js: ME-12 of the 22 November 2026 review),
+    // its bar and its seven parts two to a row, then the counts. Worked out once a visit.
+    const j = this.tab === 'overview' ? (this.journey ??= journey(p)) : null;
     const rows = this.tab === 'heroes' || this.tab === 'daily' || this.tab === 'history' ? [] : this.tab === 'overview' ? [
+      ['Journey', `${j.pct}%`], ...journeyRows(j),
       ['Nights won', String(p.wins.s15.reduce((a,b) => a+b, 0))],
+      ['First wins', `${mapWins(p)}/${3 * MAP_LADDER.length}`], // ME-6: each map won on each difficulty
       ['Dungeons cleared', String(p.wins.dungeon.reduce((a,b) => a+b, 0))],
       ['Runs played', fmtNum(p.runs)], ['Monsters slain', fmtNum(p.kills)],
       ['Most kills / run', fmtNum(p.best.kills)], ['Highest level', String(p.best.level)],
@@ -1216,7 +1361,7 @@ export class RecordsScreen {
     if (rows.length) panel(ctx, x, 54, w, per * step + 12, { rivets: false, fill: '#15131f' });
     ctx.fillStyle = '#1d1b2a';
     visible.forEach((_, i) => { if ((i % per) % 2 === 0) { const [cx, y] = at(i); ctx.fillRect(cx, y - 2, colW - (cols > 1 ? 2 : 0), step); } });
-    visible.forEach(([label, value], i) => {
+    visible.forEach(([label, value, secondLabel, secondValue], i) => {
       const [cx, y] = at(i);
       const hero = HERO_ORDER[offset + i], fid = 'record_' + hero;
       if (ranked && ui.item(fid, cx + 3, y - 2, colW - 6, step)) {
@@ -1224,11 +1369,22 @@ export class RecordsScreen {
         this.recordFocus = fid;
         this.dialog = new MenuDialog(HEROES[hero].title, [best ? `Personal best: ${fmtTime(best)} · ${rankTitle(best)}` : 'No Ranked run recorded for this hero yet.', modeUnlocked(p, 'ranked') ? 'Endless runs on Elite. Your records are personal, not a shared leaderboard.' : 'Beat the Dungeon with the Necromancer to unlock Ranked.']);ui.focus('detail_close');ui.lock(0.2);
       }
-      drawText(ctx, fitLine(label, colW - textWidth(value) - 18), cx + 7, y, { color: ui.focused(fid) ? '#fee761' : '#c0cbdc' });
-      drawText(ctx, value, cx + colW - 7, y, { align: 'right', color: '#fee761' });
+      const paired = secondLabel !== undefined, width = paired ? Math.floor(colW / 2) : colW;
+      drawText(ctx, fitLine(label, width - textWidth(value) - 18), cx + 7, y, { color: ranked && ui.focused(fid) ? '#fee761' : '#c0cbdc' });
+      if (j && i === 0) {
+        const barX = cx + textWidth(label) + 18;
+        codexBar(ctx, barX, y + 2, cx + colW - 15 - textWidth('100%') - barX, j.pct / 100, '#feae34');
+      }
+      const ink = v => /^(\d+)\/\1$/.test(v) ? '#9ee562' : '#fee761';
+      drawText(ctx, value, cx + width - 7, y, { align: 'right', color: value === 'No record' ? '#5a6988' : ink(value) });
+      if (secondLabel) {
+        drawText(ctx, fitLine(secondLabel, width - textWidth(secondValue) - 18), cx + width + 7, y, { color: '#c0cbdc' });
+        drawText(ctx, secondValue, cx + colW - 7, y, { align: 'right', color: ink(secondValue) });
+      }
     });
     if (!this.paged) keysHint(ctx, W, H, 'Q/E tabs · ESC back');
-    if (button(ctx, ui, 'back', 14, H - 20, 50, 13, 'BACK', { fallback: true }) || input.pressed('back')) return app.go('title', { focus: 'records' });
+    if (button(ctx, ui, 'back', 14, H - 20, 50, 13, 'BACK', { fallback: true }) || input.pressed('back')) return app.go('title', { focus: this.from });
+    this.lastFocus = ui.focusId;
     ui.end();
   }
 
@@ -1254,26 +1410,36 @@ export class RecordsScreen {
   }
 
   // DAILY (G5 of the 21 November 2026 review, data/daily.js): today's night, the same for everyone,
-  // to play with the hero last chosen; the first try today, as a line to paste anywhere (COPY), and
-  // how many days in a row have been played.
+  // with a hero chosen here (the last one chosen first: MX-5 of the 22 November 2026 review, after a
+  // page load that was always the Knight); the first try today, as a line to paste anywhere (COPY),
+  // and how many days in a row have been played.
   drawDaily(ctx, W, H) {
     const app = this.app, ui = app.ui, key = dailyKey(), night = dailyNight(key), done = app.settings.daily;
+    dailyLooked = key; // the title's mark for it goes, for this visit
     const w = Math.min(380, W - 24), x = Math.round((W - w) / 2), cx = W / 2;
     panel(ctx, x, 54, w, Math.min(H - 80, 150), { rivets: false, fill: '#15131f' });
     drawText(ctx, `TODAY'S NIGHT · ${dailyDate(key)}`, cx, 62, { align: 'center', color: '#fee761' });
     drawText(ctx, MAPS[night.map].name, cx, 74, { align: 'center', color: MAPS[night.map].color });
     drawText(ctx, fitLine(`Veteran · ${dailyOaths(night)} · heat ${heatOf(night.oaths)}`, w - 12), cx, 86, { align: 'center', color: '#f6757a' });
+    const owned = HERO_ORDER.filter((id) => app.store.profile.heroes.includes(id));
+    if (!owned.includes(app.choice.hero)) app.choice.hero = owned[0] || 'knight';
     const hero = HEROES[app.choice.hero] || HEROES.knight;
-    drawText(ctx, fitLine(`${hero.title} · the hero last chosen`, w - 12), cx, 98, { align: 'center', color: '#8b9bb4' });
-    if (button(ctx, ui, 'daily_play', Math.round(cx - 50), 110, 100, 15, 'PLAY', { color: '#fee761' })) {
+    if (owned.length > 1) {
+      const sw = Math.min(220, w - 16), d = stepper(ctx, ui, 'daily_hero', Math.round(cx - sw / 2), 98, sw, 'HERO', hero.title);
+      if (d) { app.choice.hero = owned[(owned.indexOf(app.choice.hero) + d + owned.length) % owned.length];sfx('select'); }
+    } else drawText(ctx, hero.title, cx, 101, { align: 'center', color: '#8b9bb4' });
+    if (button(ctx, ui, 'daily_play', Math.round(cx - 50), 115, 100, 15, 'PLAY', { color: '#fee761' })) {
       app.choice.mode = 's15';
       app.choice.daily = night;
       app.startRun();
       return;
     }
     const today = done && done.key === key;
-    drawText(ctx, today ? 'Played today: more tries are practice' : 'The first try each day counts', cx, 130, { align: 'center', color: '#8b9bb4' });
-    if (!done) return;
+    drawText(ctx, today ? 'Played today: more tries are practice' : 'The first try each day counts', cx, 134, { align: 'center', color: '#8b9bb4' });
+    if (!done) {
+      if (!totalWins(app.store.profile)) drawText(ctx, fitLine('A Veteran night under oaths: hard for a new save', w - 12), cx, 146, { align: 'center', color: '#8b9bb4' });
+      return;
+    }
     const line = dailyLine(done, MAPS[done.map]?.name || 'The Darkwood', HEROES[done.hero]?.title || '');
     const lines = wrapText(line, w - 70).slice(0, 2);
     lines.forEach((ln, i) => drawText(ctx, ln, x + 8, 144 + i * 9, { color: today ? '#ead4aa' : '#8b9bb4' }));
@@ -1289,7 +1455,7 @@ export class RecordsScreen {
         else failed();
       } catch { failed(); }
     }
-    drawText(ctx, `${today ? 'Today' : 'Last ' + dailyDate(done.key)} · ${done.streak || 1} day${(done.streak || 1) === 1 ? '' : 's'} in a row`, cx, 166, { align: 'center', color: '#8fb8ff' });
+    drawText(ctx, `${today ? 'Today' : 'Last ' + dailyDate(done.key)} · ${done.streak || 1} day${(done.streak || 1) === 1 ? '' : 's'} in a row`, cx, 170, { align: 'center', color: '#8fb8ff' });
   }
 
   // HEROES: what each hero has won, by mode and difficulty (the review of 27 October 2026: the cards
@@ -1576,16 +1742,25 @@ export class OptionsScreen {
     }
     keysHint(ctx, W, H, 'ARROWS adjust · ENTER select · ESC back');
     // Enter the two audio choices from either full-width volume row. Geometric
-    // navigation otherwise skips the pair for the next centred control.
+    // navigation otherwise skips the pair for the next centred control. The same goes for
+    // FULLSCREEN and EFFECTS PRESETS under the Bone King's row (MX-10 of the 22 November 2026
+    // review: the arrows passed them by, and Right from FULLSCREEN left the row).
     if (ui.lockT <= 0) {
       const inAudioRow = ui.focusId === 'o_tracks' || ui.focusId === 'o_weapon_sounds';
+      const inScreenRow = ui.focusId === 'o_full' || ui.focusId === 'o_effects';
       let target = null;
       if (ui.focusId === 'o_music' && input.pressed('down') || ui.focusId === 'o_sfx' && input.pressed('up')) target = 'o_tracks';
+      else if (ui.focusId === 'o_bone_king' && input.pressed('down') || ui.focusId === 'o_reset' && input.pressed('up')) target = 'o_full';
       else if (inAudioRow) {
         if (input.pressed('left')) target = 'o_tracks';
         else if (input.pressed('right')) target = 'o_weapon_sounds';
         else if (input.pressed('up')) target = 'o_music';
         else if (input.pressed('down')) target = 'o_sfx';
+      } else if (inScreenRow) {
+        if (input.pressed('left')) target = 'o_full';
+        else if (input.pressed('right')) target = 'o_effects';
+        else if (input.pressed('up')) target = 'o_bone_king';
+        else if (input.pressed('down')) target = !embedded ? 'o_reset' : ui.focusId === 'o_full' ? 'controls' : 'credits';
       }
       if (target) { ui.take('up', 'down', 'left', 'right');ui.focusId = target;ui.focusSource = 'keys'; }
     }

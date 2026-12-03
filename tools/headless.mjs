@@ -30,7 +30,7 @@ const { mulberry32 } = await import('../public/js/engine/util.js');
 const { Game } = await import('../public/js/game/game.js');
 const { Driver } = await import('../public/js/bots/driver.js');
 const { HEROES } = await import('../public/js/data/heroes.js');
-const { MODES } = await import('../public/js/data/difficulty.js');
+const { MODES, blessingFor } = await import('../public/js/data/difficulty.js');
 const { MAPS } = await import('../public/js/data/maps.js');
 const P = await import('../public/js/shared/profile.js');
 const { BUFFS } = await import('./buffs.mjs');
@@ -70,7 +70,7 @@ export function playGame(o = {}) {
       const [key] = BUFFS[k], x = 1 + pct / 100;
       meta[key] = (meta[key] ?? 1) * x;
     }
-    const g = new Game({ hero, mode, map: chosenMap, diff, nightmare, meta, open, gear: prof?.gear[hero], settings: {}, crypts, sealedGear, headless: true, maxWeapons: slots, maxRelics: relics });
+    const g = new Game({ hero, mode, map: chosenMap, diff, nightmare, meta, open, gear: prof?.gear[hero], stash: prof?.stash, bank: prof?.gold, runFrom: prof?.runs, settings: {}, crypts, sealedGear, headless: true, maxWeapons: slots, maxRelics: relics, blessing: prof ? blessingFor(prof.runs, diff, mode) : 0 }); // a save's first nights' blessing, as the browser gives it
     const d = new Driver(g, { bot, params, label, pick, hz, rng: mulberry32(Math.imul(seed, 0x9e3779b1) ^ 0x5bd1e995) });
     const t0 = performance.now();
     if (max === null) {

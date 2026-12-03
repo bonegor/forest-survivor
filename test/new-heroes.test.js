@@ -80,16 +80,21 @@ test('the four stand after the Necromancer, each with a signature of his own tha
 
 // ------------------------------------------------------------------ Paladin --
 
-test('Smite strikes the mightiest foe in reach, splashes round it and brands all it burns', () =>
+// HB-4 (22 November 2026): two pillars from level 1 (one before), the champion's first.
+test('Smite strikes the mightiest foes in reach, two pillars from level 1, splashes round them and brands all it burns', () =>
   gameCase('paladin', (g, p, w) => {
-    const near = foe(g, 30, 0);
+    assert.equal(w.s.amount, 2, 'two pillars at level 1');
+    const weak = foe(g, 30, 0);
+    const near = foe(g, 0, 40, { hpMul: 1e6 });
     const champ = foe(g, -110, 0, { elite: true });
     const by = foe(g, -110 + 12, 6);
-    const hp = [near.hp, champ.hp, by.hp];
+    const hp = [weak.hp, champ.hp, by.hp, near.hp];
     fire(g, w);
-    assert.equal(g.effects.find((e) => e instanceof Pillar).target, champ, 'the champion, not the nearer zombie');
-    step(g, 3);
-    assert.equal(near.hp, hp[0], 'the zombie far from it untouched');
+    const pillars = g.effects.filter((e) => e instanceof Pillar);
+    assert.deepEqual(pillars.map((pl) => pl.target), [champ, near], 'the champion first, then the mightiest left, not the nearer zombie');
+    step(g, 8); // the second lands 0.08 s after the first
+    assert.equal(weak.hp, hp[0], 'the zombie far from both untouched');
+    assert.ok(near.hp < hp[3], 'the second pillar struck');
     assert.ok(champ.hp < hp[1] && by.hp < hp[2], 'the champion struck, and the one beside it');
     assert.ok(hp[1] - champ.hp > hp[2] - by.hp, 'the splash a little less');
     for (const e of [champ, by]) {

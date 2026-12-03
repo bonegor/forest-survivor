@@ -32,11 +32,11 @@ function gameCase(fn, hero = 'knight', o = {}) {
   }
 }
 // The night's clock at the n-th stall.
-const stallTime = (n) => STALL.first + (n - 1) * STALL.every;
+const stallTime = (g, n) => g.mode === 'ranked' ? STALL.first + (n - 1) * STALL.every : STALL.night[n - 1];
 // The shop of the n-th stall opened afresh.
 function shopAt(g, n) {
   g.loot.closeShop();
-  g.time = stallTime(n);
+  g.time = stallTime(g, n);
   return g.loot.openShop();
 }
 // A piece of gear for a slot, the same every time for a k.
@@ -67,8 +67,8 @@ test('over 200 runs every visit holds 3 pieces, Common or Enchanted, 5 gamble ki
     gameCase((g) => {
       for (let runFrom = 0; runFrom < 200; runFrom++) {
         g.runFrom = runFrom;
-        for (const n of [1, 5, 6, 9]) {
-          g.time = stallTime(n);
+        for (const n of [1, 2, 3, 4]) {
+          g.time = stallTime(g, n);
           const v = rollVisit(g, n), at = `${hero}, run ${runFrom}, stall ${n}`;
           assert.equal(v.gear.length, 3, at);
           for (const { item, sold } of v.gear) {
@@ -174,4 +174,4 @@ test('a seeded walk of 500 acts never moves the gold found, never makes gold out
     }
   }
   for (const kind of ['wear', 'stash', 'gamble', 'sell', 'wearFrom']) assert.ok(done[kind] > 0, `some ${kind} was done`);
-}, 'knight', { bank: 2000, sealedGear: true, stash: [piece(51, 'helm'), piece(52, 'armor')], gear: { boots: piece(53, 'boots') } }));
+}, 'knight', { mode: 'ranked', bank: 2000, sealedGear: true, stash: [piece(51, 'helm'), piece(52, 'armor')], gear: { boots: piece(53, 'boots') } }));

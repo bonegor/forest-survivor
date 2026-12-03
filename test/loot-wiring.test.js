@@ -87,7 +87,7 @@ test('the stall sets up and is walked up to without a die, a potion on the belt 
   p.hp = p.maxHp;
   assert.equal(g.loot.tuck(), true, 'a potion walked over at full health is tucked');
   assert.equal(g.loot.potions, 1);
-  g.time = STALL.first;
+  g.time = STALL.night[0];
   let rolled = 0;
   const random = Math.random;
   Math.random = () => (rolled++, random());

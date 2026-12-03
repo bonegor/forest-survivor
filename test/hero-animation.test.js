@@ -62,15 +62,28 @@ test('a wall stops the visual gait and field weapon receipts cannot interrupt id
   assert.equal(p._rect[5], true);
 }));
 
-test('stopping settles into idle without advancing the next walking phase', () => run('footman', (g, p) => {
+test('stopping steps out the coast, then settles into idle without advancing the next walking phase', () => run('footman', (g, p) => {
   g.world.collide = () => {};
   input.bot = { x: 1, y: 0 };
   for (let i = 0; i < 60; i++) p.update(1 / 60);
+  const stepClock = p.stepT, random = Math.random;
   input.bot = { x: 0, y: 0 };
-  p.update(1 / 60);
-  assert.equal(p.moving, false);
-  assert.equal(p.walking, false, 'releasing input plants the feet for stationary attacks');
+  const released = p.x, gait = p.anim;
+  let rolls = 0;
+  try {
+    Math.random = () => { rolls++; return random(); };
+    p.update(1 / 60);
+    assert.equal(p.moving, false);
+    assert.equal(p.walking, true, 'let go, he steps out his coast instead of gliding in the standing pose');
+    assert.ok(Math.abs(p.anim - gait - 7 * (p.x - released) / BASE_SPEED) < 1e-9, 'the coast steps by ground covered');
+    for (let i = 0; i < 12 && p.walking; i++) p.update(1 / 60);
+  } finally { Math.random = random; }
+  assert.equal(p.walking, false, 'he stands within a fifth of a second');
+  assert.equal(p.stepT, stepClock, 'the coast throws no dust and plays no step');
+  assert.equal(rolls, 0, 'the coast rolls no dice, so seeded runs fall as before');
+  const stood = p.x;
   for (let i = 0; i < 60; i++) p.update(1 / 60);
+  assert.ok(p.x - stood < 1, 'once he stands, under a pixel of the coast is left');
   assert.equal(p.walking, false);
   const phase = p.anim, idle = p.idleAnim;
   for (let i = 0; i < 120; i++) p.update(1 / 60);
@@ -81,6 +94,20 @@ test('stopping settles into idle without advancing the next walking phase', () =
   p.update(1 / 60);
   assert.ok(Math.abs(p.anim - phase - 7 * (p.x - x) / BASE_SPEED) < 1e-9);
 }));
+
+test('a crypt strike struck while he steps out a stop plays the standing clip', () => {
+  for (const id of Object.keys(HEROES)) run(id, (g, p, w, spr) => {
+    const clip = strikeClip(spr);
+    if (!clip) return;
+    g.inCrypt = {};
+    p.face = 1; p.moving = false; p.walking = true;
+    p.strikeAng = 0;
+    for (let k = clip.from; k < spr.attack.length; k++) {
+      p.strikeAt = g.clock - (k - clip.from + .1) / spr.attackFps;
+      assert.equal(heroAttackPose(g, spr, 3)?.frame, spr.frames[spr.attack[k]], `${id}/${k}: planted, not striding`);
+    }
+  });
+});
 
 test('ice sliding and airborne leaps do not spin a ground walk', () => {
   for (const travel of ['slide', 'leap']) run('knight', (g, p) => {

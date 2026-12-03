@@ -3,10 +3,9 @@
 // still under it as under a chest's (state 'chest'). Four tabs: BUY, three pieces of gear for this
 // hero, potions and the Belt Pouch; SELL, what he wears, the stash every hero shares and the
 // night's undecided finds, as cells; GAMBLE, wrapped pieces whose slot is told and whose rarity is
-// not; SERVICES, the stall's four old wares. A pane beside or under the list shows the thing
+// not; SERVICES, the draught, upgrades, reroll and sealed casket. A pane beside or under the list shows the thing
 // chosen, and LEAVE ends the one visit. Everything is paid from the purse (tonight's gold and the
 // bank, Game.purse), and nothing is saved until the run ends (game/loot/kit.js).
-// (ui/trophy.js keeps the old one-card MERCHANT screen for the pages that still open it.)
 //
 // It holds no rule. What a tab lists, what the pane says, what a press would do and why it can't
 // be done are Loot's row, cell and sheet models (game/loot/loot.js), and every act goes through
@@ -34,6 +33,7 @@ import { fitText, priceTag, drawRow, itemCell, itemPane, nanniHead, Reveal, Item
 const TABS = ['BUY', 'SELL', 'GAMBLE', 'SERVICES'];
 const LISTS = ['buy', null, 'gamble', 'services']; // Loot.rows' name for each tab's list; SELL is cells (Loot.cells)
 const SELL = 1;
+const ROW_KEYS = ['one', 'two', 'three', 'four', 'five', 'six'];
 const SAID = 2.5; // s Nanni's word on an action stands before his greeting is back
 const CAPTION = '#8b9bb4', FAINT = '#5a6988', AMBER = '#feae34';
 const VEIL = 'rgba(8,6,16,0.45)';
@@ -44,9 +44,9 @@ const VEIL = 'rgba(8,6,16,0.45)';
 const HINT = {
   touch: 'Tap a thing to read it. Tap it again to trade.',
   mouse: 'Click a thing to read it. Click it again to trade.',
-  kb: 'The arrows choose a thing. Enter trades.',
+  kb: 'Arrows to inspect. Enter to trade.',
 };
-const hint = () => HINT[input.device] || `The stick chooses a thing. ${padKey('A')} trades.`;
+const hint = lists => lists && input.device === 'kb' ? '1–5 or arrows to inspect. Enter or the same number to trade.' : HINT[input.device] || `The stick chooses a thing. ${padKey('A')} trades.`;
 
 // A button armed by its first press: SURE? before its label, or SURE? alone where the two do not
 // fit a face w wide (TO STASH's, 80 px in the wide layout: "SURE? TO STASH" would be cut short).
@@ -73,8 +73,7 @@ function note(ctx, [x, y, w, h], text) {
 }
 
 export class ShopOverlay {
-  // entry: the stall's { title: 'MERCHANT', cards } (Game.takeStall). Its cards, the four old wares
-  // priced as the stall was touched, are not read: SERVICES asks Loot for them afresh at every press.
+  // entry: the stall's { title: 'MERCHANT', cards } (Game.takeStall). Its cards, priced as the stall was touched, are not read: SERVICES asks Loot for them afresh at every press.
   constructor(gs, entry) {
     this.gs = gs;
     this.g = gs.game;
@@ -163,6 +162,24 @@ export class ShopOverlay {
 
     // The body: what the tab holds, and of it the thing chosen, if it is still there.
     const things = this.things(loot, lay);
+    // Number shortcuts address the visible lists. SELL uses the inventory grid.
+    // Quick presses share activate() with Enter and the pointer, including the
+    // detailed sheet on small screens and the confirmation for a replacement.
+    if (this.tab !== SELL && !this.reveal && !leave && !ui.fired && ui.lockT <= 0) {
+      const shortcut = ROW_KEYS.findIndex(key => input.pressed(key));
+      const target = things[shortcut];
+      if (target) {
+        const selected = this.sel === target.m.key && ui.focused(target.id);
+        ui.focusId = target.id;
+        ui.focusSource = 'keys';
+        ui.fired = true;
+        if (!held) {
+          this.sel = target.m.key;
+          if (selected) act = { th: target };
+        }
+        sfx(selected && !held ? 'select' : 'ui');
+      }
+    }
     const chosen = () => things.find((th) => th.m.key === this.sel) || null;
     let cur = chosen();
     if (!cur) this.sel = null;
@@ -314,7 +331,7 @@ export class ShopOverlay {
   showPane(ctx, loot, rect, cur) {
     well(ctx, rect);
     if (!cur || !cur.m.pane) {
-      note(ctx, rect, cur ? 'Empty.' : hint());
+      note(ctx, rect, cur ? 'Empty.' : hint(this.tab !== SELL));
       return false;
     }
     const pays = cur.cell ? cur.m.price : null;
@@ -383,7 +400,7 @@ export class ShopOverlay {
     return false;
   }
 
-  // The visit is over: the run goes on, and the stall is gone as it is after a trophy's cards.
+  // The shop closes; its stock stays with the physical stall until it moves on.
   close() {
     this.g.loot.closeShop();
     this.g.state = this.g.playState;

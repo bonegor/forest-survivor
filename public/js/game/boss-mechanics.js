@@ -27,6 +27,8 @@ export const MECH = {
 // As a boss's warned blows grow with the night (bosses.js bossDamage).
 const bossDamage = (g, d) => d * (1 + (g.dmgScale - 1) * 0.6) * g.bossPower;
 const still = (e, id) => !e.dead && e.id === id;
+// And warned as much longer as the hero walks slower (bosses.js warnSlow): `wind` is Elite's.
+const warnSlow = (g) => 1 / (g.diff?.pace ?? 1);
 
 // Each frame of a boss with a mechanic of its own, after its kit: its clock, and the next one due.
 export function runMech(e, dt) {
@@ -55,7 +57,7 @@ const CAST = {
       const a = rand(TAU), r = i === 0 ? 0 : rand(m.spread * 0.6, m.spread);
       const x = p.x + Math.cos(a) * r, y = p.y + Math.sin(a) * r * 0.85;
       g.effects.push(new Telegraph(g, {
-        shape: 'circle', x, y, r: m.R, dur: m.wind, color: '#d77643',
+        shape: 'circle', x, y, r: m.R, dur: m.wind * warnSlow(g), color: '#d77643',
         onDone: () => { if (still(e, id)) addPatch(g, 'sand', x, y, m.R, m.last); },
       }));
     }
@@ -66,7 +68,7 @@ const CAST = {
     const g = e.g, p = g.player, id = e.id, x = p.x, y = p.y;
     const by = `${foeName(e)}'s frozen stamp`, boss = bossOf(e);
     g.effects.push(new Telegraph(g, {
-      shape: 'circle', x, y, r: m.R, dur: m.wind, color: '#2ce8f5',
+      shape: 'circle', x, y, r: m.R, dur: m.wind * warnSlow(g), color: '#2ce8f5',
       onDone: () => {
         if (!still(e, id)) return;
         g.effects.push(new Explosion(g, x, y, m.R, 'frost'));
@@ -87,7 +89,7 @@ const CAST = {
       const cx = p.x + Math.cos(a + Math.PI / 2) * off, cy = p.y + Math.sin(a + Math.PI / 2) * off;
       const x = cx - Math.cos(a) * m.len / 2, y = cy - Math.sin(a) * m.len / 2;
       g.effects.push(new Telegraph(g, {
-        shape: 'line', x, y, ang: a, len: m.len, w: m.w, dur: m.wind,
+        shape: 'line', x, y, ang: a, len: m.len, w: m.w, dur: m.wind * warnSlow(g),
         onDone: () => { if (still(e, id)) g.effects.push(new Hedge(g, e, x, y, a, m)); },
       }));
     }
@@ -98,7 +100,7 @@ const CAST = {
     const g = e.g, p = g.player, id = e.id, a = rand(TAU);
     const x = p.x - Math.cos(a) * m.len / 2, y = p.y - Math.sin(a) * m.len / 2;
     g.effects.push(new Telegraph(g, {
-      shape: 'line', x, y, ang: a, len: m.len, w: m.w, dur: m.wind,
+      shape: 'line', x, y, ang: a, len: m.len, w: m.w, dur: m.wind * warnSlow(g),
       onDone: () => {
         if (!still(e, id)) return;
         g.effects.push(new Fault(g, e, x, y, a, m));

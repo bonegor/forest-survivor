@@ -22,16 +22,41 @@ const FILE_LEVEL = 0.55;
 // near-silent lead-in and the two overlap for XF seconds, so the seam never gaps.
 const XF = 0.06, LEAD_IN = 0.03;
 
-// The music ducks under the biggest beats (the reward ladder's T4 and T5: an evolution, an Epic or
-// Legendary piece, a boss slain, a revive, a record, an unlock): DUCK.db for DUCK.secs, back
-// smoothly. The stingers that do it:
+// The music ducks under the biggest beats (the reward ladder's T4 and T5: an evolution or a fusion, an Epic or
+// Legendary piece, a boss slain, a night won, a revive, a record, an unlock): DUCK.db for DUCK.secs,
+// back smoothly. The stingers that do it:
 export const DUCK = { db: -8, secs: 1.2, down: 0.08, up: 0.4 };
-export const DUCKED = new Set(['evolve', 'epic', 'legendary', 'bossslain', 'revive', 'record', 'unlock']);
+export const DUCKED = new Set(['evolve', 'fuse', 'epic', 'legendary', 'bossslain', 'dawn', 'revive', 'record', 'unlock']);
+// A piece of gear landing in a run ducks it too, from Epic up (its rarity is the sound's size);
+// Common to Enchanted clinks do not.
+export const ducks = (name, size = 1) => DUCKED.has(name) || (name === 'gear' && size >= 3);
+
+// The fight's own sounds (blows, blasts, deaths) go through a bus of their own, which dips
+// COMBAT_DUCK.db under the cues that tell the player something: CUTS[name] seconds each (gear by
+// rarity, GEAR_CUT). Measured in a dense fight (Veteran Knight at 6:00, 150-450 foes, 22 November
+// 2026): the combat bed at -22 dB RMS at the effects bus, while the fury chime, a rare find, Enchanted
+// gear, a lord's waking, the level-up, the warnings and the hero's own hurt came to -36 to -21 dB over
+// their loudest 40 ms, under it or level with it. The ultimate's launch and the T4/T5 stingers are
+// 4-8 dB over it already and dip nothing. Gems, coins, enemy shots, chargers and slams stay out of the
+// bus: pips the player counts and tells he must hear. db: 0 turns the dip off.
+export const COMBAT = new Set(['hit', 'crit', 'slash', 'whoosh', 'reap', 'arrow', 'dagger', 'fireball', 'explode', 'bigexplode', 'zap', 'axe', 'shard', 'flask', 'burn', 'blade', 'aura', 'die', 'bones', 'goo', 'bigdie', 'wood', 'scald', 'combust', 'shatter']);
+export const COMBAT_DUCK = { db: -6, down: 0.03, up: 0.2 };
+// The hurt's dip outlasts the 0.22 s grace after a hit, so a hero hit over and over holds the bed
+// down (between about -6 and -3.5 dB) instead of fluttering it. The heartbeats (the hero's under 30%
+// health every 0.9 to 0.55 s, a boss's drum in its last tenth every 0.7 s) dip for less than a
+// beat, so the fight breathes with them. A champion's horn and the thief's coins (2026-11-22 pass)
+// dip like a lord's waking.
+export const CUTS = { furyready: 0.6, find: 0.5, treasure: 0.8, chestland: 0.4, levelup: 0.6, milestone: 1, lordsting: 0.6, champion: 0.8, thief: 0.8,
+  warnswarm: 0.9, warnring: 0.9, warnpack: 1, warnstand: 1.2, rumble: 1.6, boss: 1.4, hurt: 0.35, heartbeat: 0.3, bossbeat: 0.3 };
+export const GEAR_CUT = { rarity: 2, secs: 0.6 };
 
 const A = {
   ctx: null,
   master: null,
   sfxBus: null,
+  combatBus: null, // the fight's own sounds, into sfxBus: what duckCombat lowers
+  combatDuckEnd: 0,
+  hushed: false, // out of sight: hush() stopped the sound, wake() brings it back
   musicBus: null,
   backgroundMusicBus: null, // normal recordings can be quiet while a short preview uses the music bus
   preview: null,
@@ -84,8 +109,9 @@ function menuOverride() {
 
 export function initAudio() {
   if (A.ctx) {
-    // Suspended, or Safari's interrupted (a call, Siri), which only a resume brings back.
-    if (A.ctx.state !== 'running' && A.ctx.state !== 'closed') A.ctx.resume().catch(() => {});
+    // Suspended, or Safari's interrupted (a call, Siri), which only a resume brings back; and a
+    // piece a browser would not restart from the tab being shown again plays on at this gesture.
+    wake();
     return;
   }
   const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -108,6 +134,9 @@ export function initAudio() {
   A.duck = ctx.createGain();
   A.musicBus.connect(A.duck);
   A.duck.connect(A.comp);
+  // Made after the others, so their order stays as it was (test/music-playback.test.js counts them).
+  A.combatBus = ctx.createGain();
+  A.combatBus.connect(A.sfxBus);
   A.comp.connect(A.master);
   A.master.connect(ctx.destination);
   applyVolumes();
@@ -117,7 +146,7 @@ export function initAudio() {
   for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
   A.samplesReady = loadSamples();
   if (A.songName && !A.preview && !A.startingPreview) startPiece(A.songName);
-  globalThis.document?.addEventListener?.('visibilitychange', wake);
+  globalThis.document?.addEventListener?.('visibilitychange', () => (globalThis.document.hidden ? hush() : wake()));
 }
 
 // ------------------------------------------------------------- samples --
@@ -255,11 +284,15 @@ function env(g, t, vol, attack, dur, curve = 'exp') {
   else g.gain.linearRampToValueAtTime(0, t + dur);
 }
 
+// The bus the sound sfx() is making goes to (the combat bus for COMBAT names), set for its recipe.
+let BUS = null;
+
 function out(pan) {
-  if (!pan || !A.ctx.createStereoPanner) return A.sfxBus;
+  const bus = BUS || A.sfxBus;
+  if (!pan || !A.ctx.createStereoPanner) return bus;
   const p = A.ctx.createStereoPanner();
   p.pan.value = Math.max(-1, Math.min(1, pan));
-  p.connect(A.sfxBus);
+  p.connect(bus);
   return p;
 }
 
@@ -316,14 +349,36 @@ const LIMITS = {
   explode: [0.06, 4], zap: [0.06, 3], axe: [0.08, 3], shard: [0.1, 2], gem: [0.025, 5], coin: [0.04, 4],
   die: [0.03, 6], hurt: [0.15, 1], flask: [0.1, 2], burn: [0.15, 2], blade: [0.12, 2], aura: [0.3, 1],
   bigdie: [0.1, 2], wood: [0.05, 3], enemyshot: [0.12, 3], charge: [0.2, 2], ui: [0.03, 2], step: [0.2, 1],
-  furyready: [1, 1], tally: [0.05, 2], thunk: [0.3, 1], chestshake: [0.15, 1], reveal: [0.05, 2], evolve: [1, 1], gear: [0.08, 2], epic: [1, 1], legendary: [1, 1], milestone: [1, 1],
-  rumble: [1, 1], thunder: [0.8, 2], bigthunder: [4, 1], wetstep: [0.15, 2], lordsting: [0.5, 1], heartbeat: [0.3, 1], warnswarm: [1, 1], warnring: [1, 1], warnpack: [1, 1], warnstand: [1, 1],
-  levelup: [0.15, 1], chest: [0.3, 1], bossslain: [1, 1], lordslain: [0.6, 1], revive: [1, 1], record: [1, 1], unlock: [1, 1],
+  furyready: [1, 1], tally: [0.05, 2], thunk: [0.3, 1], chestshake: [0.15, 1], reveal: [0.05, 2], evolve: [1, 1], fuse: [1, 1], gear: [0.08, 2], milestone: [1, 1],
+  rumble: [1, 1], thunder: [0.8, 2], bigthunder: [4, 1], wetstep: [0.15, 2], lordsting: [0.5, 1], heartbeat: [0.3, 1], bossbeat: [0.3, 1], warnswarm: [1, 1], warnring: [1, 1], warnpack: [1, 1], warnstand: [1, 1],
+  // His armor ringing (Player.hurt, PLATE limits it on the game's clock too); a buff running out.
+  plate: [0.3, 1], buffout: [0.3, 1],
+  // A reaction's own sound (reactions.js), each kind on its own so one never swallows another.
+  scald: [0.4, 1], combust: [0.4, 1], shatter: [0.4, 1],
+  levelup: [0.15, 1], chest: [0.3, 1], bossslain: [1, 1], lordslain: [0.6, 1], champslain: [0.5, 1], revive: [1, 1], record: [1, 1], unlock: [1, 1], dawn: [2, 1],
+  thud: [0.12, 2], // a blow by hand landing in a crypt (Game.handLanded)
+  // The payouts' own (AU-7, 22 November 2026): a rich gem's bell, a gold pile's purse, a chest's lid by
+  // tier, a NEW thing a chest shows.
+  gemrich: [0.07, 2], purse: [0.06, 3], chestlid: [0.3, 1], revealnew: [0.05, 2],
   thaw: [0.5, 1], banish: [0.1, 1], find: [0.12, 2], treasure: [0.5, 1], chestland: [0.15, 2], coinland: [0.02, 6],
   stamp: [0.1, 2], // the results' gold formula, a beat (TALLY.beat) apart
   // Nanni's stall, the inventory and the belt (game/loot): one bell as the shop opens, one gamble
   // unwrapped and one potion drunk at a time; coins, climbs, hammer blows and clinks may overlap.
-  shopbell: [1, 1], buy: [0.05, 3], sell: [0.05, 3], wrap: [0.2, 1], tierup: [0.05, 3], forge: [0.1, 2], gulp: [0.3, 1], tuck: [0.08, 2],
+  shopbell: [1, 1], buy: [0.05, 3], sell: [0.05, 3], wrap: [0.2, 1], tierup: [0.05, 3], forge: [0.1, 2], drinkPotion: [0.3, 1], tuck: [0.08, 2],
+  // The spoils reels land 0.22 s apart (reward-reels GAP), so each Epic and Legendary on a page
+  // rings; one frame's (STOP REELS) still fold into one. At [1, 1] the second Epic on a page was mute.
+  epic: [0.15, 2], legendary: [0.15, 2],
+  // Deaths by kind, as 'die': a screen cleared at once is one rattle and one squelch a frame, not
+  // one per skeleton or slime (a skeleton ring made 360 audio nodes in a frame, a slime pack pulled
+  // the mix down 7 dB). The Necromancer's raise and the Gravebinder share 'bones', so its interval is
+  // under a frame: the next frame's launch still sounds (2026-11-22 pass).
+  bones: [0.012, 6], goo: [0.04, 4],
+  // One-shots a frame can ask for several times over: fury orbs drawn in together, a boss's circles
+  // ending at once, gusts, two Holy Relics in one magnet's pull.
+  pick: [0.05, 2], freeze: [0.3, 1], slam: [0.1, 2], teleport: [0.1, 2], boss: [0.4, 1], bell: [0.3, 2], shrine: [0.3, 1], relic: [0.5, 1], chestopen: [0.2, 1],
+  // Cues of their own (2026-11-22 pass): a Shaman's rally, the Gem Eater's gulp, a champion's horn,
+  // the thief's coins, a boss's boon taken, a level-up card flipping face up and the lucky fourth.
+  rally: [0.9, 1], gulp: [0.12, 2], champion: [0.5, 1], thief: [1, 1], boon: [0.5, 1], flip: [0.04, 4], lucky: [0.5, 1],
   // A combo's tiers: the game asks for one sting a frame at most and four a combo (Game.update),
   // so none is held back. Two tiers come to a few frames apart ring both, the second a step
   // higher; at 0.3 s apart the second was dropped while its word popped (28 October 2026).
@@ -333,8 +388,9 @@ const LIMITS = {
 // Level factors that keep the reward ladder in order as measured through the real chain (RMS over
 // a sound's first 1.5 s): the evolution 2 dB over the boss chest's opening, a record 3 dB over a
 // level-up, the boss's stir 3 dB under its fall; the swarm's and the pack's warnings within 3 dB
-// of the ring's.
-const LEVEL = { evolve: 1.6, chest3: 0.72, record: 1.8, rumble: 0.55, warnswarm: 5.5, warnpack: 4 };
+// of the ring's; the fury orb's chime between a level-up and a record.
+// A night won's fanfare (dawn) strikes between a boss's fall and an evolution.
+const LEVEL = { evolve: 1.6, chest3: 0.72, record: 1.8, rumble: 0.55, warnswarm: 5.5, warnpack: 4, furyready: 1.4, dawn: 1.2 };
 
 // The recorded weather's levels (the files are levelled to about -18 LUFS, the rain -20, the steps
 // peaking at -3 dBFS). The opening clap's echo: a repeat every `delay` seconds, each `feedback`
@@ -342,6 +398,22 @@ const LEVEL = { evolve: 1.6, chest3: 0.72, record: 1.8, rumble: 0.55, warnswarm:
 const THUNDER = { vol: 0.5, big: 0.6, echo: { delay: 0.42, feedback: 0.42, lp: 1400, wet: 0.55 } };
 const RAIN_LEVEL = 0.4;
 const WET_STEP = 0.15;
+
+// Each ultimate's chord in its launch (SFX.ult): the four notes, their wave and pace, at the
+// launch's level; the Whirlwind's as the one chord was.
+const ULT_VOICE = {
+  whirlwind: { notes: [262, 392, 523, 784], type: 'sawtooth', step: 0.06, vol: 0.06 },
+  arrowstorm: { notes: [523, 659, 784, 1047], type: 'triangle', step: 0.045, vol: 0.09 },
+  cataclysm: { notes: [196, 233, 294, 392], type: 'sawtooth', step: 0.07, vol: 0.06 },
+  liquidation: { notes: [659, 784, 1047, 1319], type: 'square', step: 0.05, vol: 0.04 },
+  shadowdance: { notes: [622, 523, 392, 311], type: 'triangle', step: 0.05, vol: 0.09 },
+  deadrise: { notes: [131, 156, 196, 262], type: 'sawtooth', step: 0.08, vol: 0.07 },
+  sanctum: { notes: [262, 330, 392, 523], type: 'triangle', step: 0.08, vol: 0.09 },
+  overgrowth: { notes: [196, 247, 294, 392], type: 'triangle', step: 0.07, vol: 0.09 },
+  frenzy: { notes: [220, 330, 220, 440], type: 'sawtooth', step: 0.04, vol: 0.06 },
+  purge: { notes: [294, 440, 587, 880], type: 'triangle', step: 0.06, vol: 0.09 },
+};
+export const ultVoices = () => Object.keys(ULT_VOICE);
 
 const SFX = {
   hit: (t, o) => {
@@ -434,6 +506,25 @@ const SFX = {
   // frames apart at 60 Hz, where the coin's 0.04 s dropped those two frames after the last (28
   // October 2026).
   coinland: (t, o) => SFX.coin(t, o),
+  // A red soul gem (o.size 2) or a gold one (3) picked up (Pickup.collect, AU-7): a ring over the gem's
+  // own two notes, the gold one's a fifth and an octave higher on; a name and a limit of its own so a
+  // stream of small gems never swallows it. No bass: late in the night gold gems are common.
+  gemrich: (t, o) => {
+    tone(t + 0.07, { type: 'triangle', f0: 2093 * o.p, dur: 0.14, vol: 0.045 });
+    if (o.size >= 3) {
+      tone(t + 0.11, { type: 'triangle', f0: 3136 * o.p, dur: 0.3, vol: 0.04 });
+      tone(t + 0.11, { type: 'sine', f0: 4186 * o.p, dur: 0.22, vol: 0.015 });
+    }
+  },
+  // A gold pile picked up (AU-7): a run of coins up to a ring, longer for a big pile (o.size 2: a
+  // boss's, the thief's, a lord's, the map's purse), over a soft thump and a jingle.
+  purse: (t, o) => {
+    const notes = o.size >= 2 ? [988, 1175, 1319, 1568, 1976] : [988, 1319, 1568];
+    notes.forEach((f, i) => tone(t + i * 0.045, { type: 'square', f0: f * o.p, dur: i === notes.length - 1 ? 0.22 : 0.07, vol: 0.055 }));
+    tone(t, { type: 'sine', f0: 180, f1: 110, dur: 0.1, vol: 0.1 });
+    noise(t, { filter: 'bandpass', f0: 5000, q: 2, dur: 0.12, vol: 0.05 });
+    if (o.size >= 2) tone(t + 0.2, { type: 'sine', f0: 3951 * o.p, dur: 0.35, vol: 0.02 });
+  },
   // An evolution: the longest and brightest - a low swell, a rising major arpeggio over two octaves
   // and a shimmering high chord ringing out.
   evolve: (t) => {
@@ -443,12 +534,19 @@ const SFX = {
     for (const [f, v] of [[1046, 0.07], [1318, 0.05], [1568, 0.05], [2093, 0.03]]) tone(t + 0.45, { type: 'triangle', f0: f, dur: 1.4, vol: v * k, attack: 0.01 });
     noise(t + 0.4, { filter: 'highpass', f0: 6000, f1: 11000, dur: 1.2, vol: 0.08 * k, attack: 0.05 });
   },
+  // A fusion (the chest's ceremony, ChestOverlay.fusion): a heavy hit, then the evolution's swell
+  // with its arpeggio answered a fifth up; built of the evolution's own pieces, a little over it.
+  fuse: (t) => {
+    tone(t, { type: 'sine', f0: 70, f1: 35, dur: 0.6, vol: 0.4 });
+    SFX.evolve(t + 0.1);
+    arp(t + 0.1275, [392, 494, 587, 784, 988, 1175, 1568, 1976], 0.055, { type: 'square', dur: 0.3, vol: 0.035 * LEVEL.evolve });
+  },
   // A piece of gear landing, by rarity (o.size): Common and Uncommon a soft clink; Rare a bright
   // ping; Epic a ringing chord; Legendary a deep thud under a struck bell chord.
   gear: (t, o) => {
     const r = o.size;
     if (r <= 1) {
-      tone(t, { type: 'triangle', f0: 1200 + r * 200, dur: 0.08, vol: 0.06, pan: o.pan });
+      tone(t, { type: 'triangle', f0: 1200 + r * 200, dur: 0.12, vol: 0.1, pan: o.pan });
       return;
     }
     if (r === 2) {
@@ -491,12 +589,19 @@ const SFX = {
     tone(t, { type: 'triangle', f0: 784 * o.p, dur: 0.22, vol: 0.09 });
     tone(t + 0.02, { type: 'square', f0: 1568 * o.p, dur: 0.12, vol: 0.03 });
   },
+  // A NEW weapon or relic a chest shows (AU-7): its reveal note answered a fifth up, in the chest's
+  // scale at every step.
+  revealnew: (t, o) => {
+    SFX.reveal(t, o);
+    tone(t + 0.07, { type: 'triangle', f0: 1175 * o.p, dur: 0.4, vol: 0.08 });
+    tone(t + 0.07, { type: 'sine', f0: 2349 * o.p, dur: 0.35, vol: 0.02 });
+  },
   // A rare find popping out of a broken box (Game.boxFind): a bright two-note chime, a fifth up,
   // synthesised (28 October 2026), the box's own recorded break under it as ever.
   find: (t, o) => {
-    tone(t, { type: 'triangle', f0: 1319 * o.p, dur: 0.22, vol: 0.08, pan: o.pan });
-    tone(t + 0.09, { type: 'triangle', f0: 1976 * o.p, dur: 0.45, vol: 0.07, pan: o.pan });
-    tone(t + 0.09, { type: 'sine', f0: 3951 * o.p, dur: 0.3, vol: 0.02, pan: o.pan });
+    tone(t, { type: 'triangle', f0: 1319 * o.p, dur: 0.22, vol: 0.128, pan: o.pan });
+    tone(t + 0.09, { type: 'triangle', f0: 1976 * o.p, dur: 0.45, vol: 0.112, pan: o.pan });
+    tone(t + 0.09, { type: 'sine', f0: 3951 * o.p, dur: 0.3, vol: 0.032, pan: o.pan });
   },
   // The rarest find (an elixir, a Holy Relic, a Treasure Map; a Cursed Skull lower): a soft thump
   // under a rising four-note run, a bell ringing on and a shimmer, well under a chest's opening.
@@ -586,7 +691,7 @@ const SFX = {
   // rise, the second lower, all of it under the heal's rising notes that Player.heal plays in the
   // same moment. Tones only, as 'tuck' below: noise() rolls a die for where it starts, and these
   // two sound on paths a seeded run takes.
-  gulp: (t) => {
+  drinkPotion: (t) => {
     tone(t, { type: 'sine', f0: 880, f1: 440, dur: 0.05, vol: 0.14 });
     tone(t, { type: 'triangle', f0: 1760, f1: 880, dur: 0.02, vol: 0.05 });
     for (const [d, k] of [[0.1, 1], [0.26, 0.86]]) {
@@ -596,7 +701,7 @@ const SFX = {
   },
   // A potion walked over at full health and tucked into the belt (Loot.tuck, out of
   // Pickup.collect): glass against glass, two high clinks, the second a third up, each with the
-  // brief bright edge of the knock. Tones only (see 'gulp').
+  // brief bright edge of the knock. Tones only (see 'drinkPotion').
   tuck: (t) => {
     for (const [d, f] of [[0, 2960], [0.07, 3729]]) {
       tone(t + d, { type: 'sine', f0: f, dur: 0.14, vol: 0.05, attack: 0.002 });
@@ -619,9 +724,21 @@ const SFX = {
     noise(t, { f0: 1000, f1: 80, dur: 0.45, vol: 0.3, pan: o.pan });
     tone(t, { type: 'sawtooth', f0: 160, f1: 40, dur: 0.4, vol: 0.12, lp: 800, pan: o.pan });
   },
-  hurt: (t) => {
-    tone(t, { type: 'square', f0: 180, f1: 70, dur: 0.18, vol: 0.18 });
-    noise(t, { f0: 1500, f1: 200, dur: 0.15, vol: 0.2 });
+  // A wound, as loud and as long as the blow was heavy (o.size 0.8-1.8, the share of his health it
+  // took: Player.hurt): a bite about as it always was, a blow of 15% of his health or more with a
+  // low thump under it.
+  hurt: (t, o) => {
+    const v = 0.14 + 0.1 * o.size;
+    tone(t, { type: 'square', f0: 180, f1: 70, dur: 0.18 * o.size, vol: v });
+    noise(t, { f0: 1500, f1: 200, dur: 0.15, vol: v });
+    tone(t, { type: 'sawtooth', f0: 420, f1: 160, dur: 0.12, vol: 0.1, lp: 1600 });
+    if (o.size >= 1.4) tone(t, { type: 'sine', f0: 90, f1: 40, dur: 0.3, vol: 0.3 });
+  },
+  // His armor turning much of a blow (Player.hurt, PLATE): a short ring of struck plate, quietly
+  // over the hurt, never in its place.
+  plate: (t) => {
+    noise(t, { filter: 'bandpass', f0: 3200, q: 3, dur: 0.06, vol: 0.08 });
+    tone(t, { type: 'triangle', f0: 1760, f1: 1480, dur: 0.1, vol: 0.05 });
   },
   heal: (t) => arp(t, [523, 659, 784, 1046], 0.05, { type: 'triangle', dur: 0.18, vol: 0.08 }),
   levelup: (t) => {
@@ -631,10 +748,34 @@ const SFX = {
   },
   // A card taken, a box ticked, a results row stamped NEW BEST: its pitch the caller's (the results'
   // NEW BEST rows step up, 28 October 2026; every other caller gives none and hears it as ever).
+  // Its size the card's (2026-11-22 pass): 1, every caller before, the two notes as ever; 2 a NEW
+  // weapon or relic, the octave ringing on; 3 the card that completes an evolution, a thump under
+  // it and a bell and a shimmer over it.
   pick: (t, o) => {
-    tone(t, { type: 'square', f0: 784 * o.p, dur: 0.06, vol: 0.06 });
-    tone(t + 0.07, { type: 'square', f0: 1175 * o.p, dur: 0.15, vol: 0.06 });
+    tone(t, { type: 'square', f0: 784 * o.p, dur: 0.06, vol: 0.09 });
+    tone(t + 0.07, { type: 'square', f0: 1175 * o.p, dur: 0.15, vol: 0.09 });
+    if (o.size >= 2) tone(t + 0.14, { type: 'triangle', f0: 1568 * o.p, dur: 0.3, vol: 0.05 });
+    if (o.size >= 3) {
+      tone(t, { type: 'sine', f0: 196, f1: 98, dur: 0.3, vol: 0.16 });
+      tone(t + 0.21, { type: 'sine', f0: 2349 * o.p, dur: 0.7, vol: 0.04, attack: 0.005 });
+      noise(t + 0.15, { filter: 'highpass', f0: 6000, f1: 10000, dur: 0.4, vol: 0.03, attack: 0.05 });
+    }
   },
+  // A level-up card turning face up: a papery snap and a soft note, its pitch the card's step up the
+  // scale (the caller's); its size what the card's back shows, 2 a NEW card with a glint over it, 3
+  // a gold one with two bells and a shimmer.
+  flip: (t, o) => {
+    noise(t, { filter: 'bandpass', f0: 2600, f1: 1400, q: 2, dur: 0.035, vol: 0.09 });
+    tone(t, { type: 'triangle', f0: 523 * o.p, dur: 0.07, vol: 0.05 });
+    if (o.size === 2) tone(t + 0.02, { type: 'sine', f0: 2093 * o.p, dur: 0.18, vol: 0.03, attack: 0.003 });
+    if (o.size >= 3) {
+      tone(t + 0.02, { type: 'sine', f0: 1568, dur: 0.5, vol: 0.07, attack: 0.003 });
+      tone(t + 0.1, { type: 'sine', f0: 2349, dur: 0.6, vol: 0.05, attack: 0.003 });
+      noise(t + 0.08, { filter: 'highpass', f0: 6000, f1: 10000, dur: 0.4, vol: 0.03, attack: 0.05 });
+    }
+  },
+  // The lucky fourth card dealt: a quick run of four high notes over its flip.
+  lucky: (t) => arp(t + 0.03, [1568, 2093, 2637, 3136], 0.04, { type: 'triangle', dur: 0.16, vol: 0.045 }),
   // A combo's new tier (Game.update, 28 October 2026): a rising sweep into a bright chord stab, a
   // step up the chord each tier (o.size 1-4: root, third, fifth, octave) and a shimmer growing with
   // it. Not the level-up's square arpeggio.
@@ -723,6 +864,17 @@ const SFX = {
     noise(t, { filter: 'lowpass', f0: 900, f1: 120, dur: 0.8, vol: 0.28 });
     for (const [f, v] of [[294, 0.12], [588, 0.06], [704, 0.04], [880, 0.03]]) tone(t + 0.12, { type: 'sine', f0: f, dur: 1.8, vol: v, attack: 0.004 });
   },
+  // A champion slain (Game.killEnemy, CHAMP_FALL): the lord's bell an octave up and half as long, no
+  // boom under it (its death's bigdie is the thud).
+  champslain: (t, o) => {
+    for (const [f, v] of [[588, 0.09], [1176, 0.045], [1408, 0.03], [1760, 0.02]]) tone(t + 0.04, { type: 'sine', f0: f, dur: 0.9, vol: v, attack: 0.004, pan: o.pan });
+  },
+  // A blow struck by hand landing in a crypt (Game.handLanded): a short low knock under the weapon's
+  // own sound, a little lower for a crit or a killing blow (o.p).
+  thud: (t, o) => {
+    tone(t, { type: 'sine', f0: 120 * o.p, f1: 48, dur: 0.1, vol: 0.2, pan: o.pan });
+    noise(t, { f0: 700, f1: 160, dur: 0.05, vol: 0.1, pan: o.pan });
+  },
   // Aldric's shield rim hits the ground. The low plate rings briefly after the initial scrape.
   shieldfall: (t) => {
     noise(t, { filter: 'bandpass', f0: 2600, f1: 850, q: 0.8, dur: 0.05, vol: 0.24 });
@@ -759,9 +911,34 @@ const SFX = {
     tone(t, { type: 'sawtooth', f0: 90, f1: 60, dur: 0.25, vol: 0.12, lp: 600 });
     arp(t + 0.1, [784, 988, 1175, 1568, 1976], 0.05, { type: 'triangle', dur: 0.4, vol: 0.08 });
   },
+  // A chest's lid flying up on its screen (ChestOverlay, AU-7), by tier (o.size 1 a champion's, 2 a
+  // lord's, 3 a boss's): the old lid's sweep over a wooden knock; a lord's two bells and a low chord
+  // under them, a boss's a deep boom and a long shimmer too, kept under the boss chest's own lead-in.
+  chestlid: (t, o) => {
+    const n = Math.max(1, Math.min(3, o.size || 1));
+    SFX.chestopen(t);
+    noise(t, { filter: 'lowpass', f0: 900, f1: 200, dur: 0.1, vol: 0.2 });
+    tone(t, { type: 'sine', f0: 150, f1: 70, dur: 0.16, vol: 0.18 });
+    if (n >= 2) {
+      arp(t + 0.35, [2349, 3136], 0.05, { type: 'triangle', dur: 0.5, vol: 0.06 });
+      for (const f of [392, 587]) tone(t + 0.1, { type: 'triangle', f0: f, dur: 0.6, vol: 0.05, attack: 0.02 });
+    }
+    if (n >= 3) {
+      tone(t, { type: 'sine', f0: 60, f1: 32, dur: 0.8, vol: 0.2 });
+      noise(t + 0.1, { filter: 'highpass', f0: 5000, f1: 11000, dur: 1, vol: 0.05, attack: 0.1 });
+    }
+  },
   shrine: (t) => {
     arp(t, [440, 554, 659, 880], 0.08, { type: 'triangle', dur: 0.6, vol: 0.08, attack: 0.04 });
     noise(t, { filter: 'bandpass', f0: 2000, f1: 6000, q: 2, dur: 1, vol: 0.06, attack: 0.3 });
+  },
+  // A boss's boon taken for the night (the trophy's card): a warm rising swell under a slow triangle
+  // chord and a bell, not the altar's shrine (heard when it is touched) or the level-up's square run;
+  // just under the level-up.
+  boon: (t) => {
+    tone(t, { type: 'sine', f0: 131, f1: 196, dur: 0.5, vol: 0.105, attack: 0.03 });
+    arp(t, [392, 494, 587, 784], 0.07, { type: 'triangle', dur: 0.5, vol: 0.052, attack: 0.01 });
+    tone(t + 0.28, { type: 'sine', f0: 1568, dur: 0.9, vol: 0.034, attack: 0.005 });
   },
   boss: (t) => {
     tone(t, { type: 'sawtooth', f0: 110, f1: 55, dur: 1.4, vol: 0.2, lp: 700, attack: 0.05 });
@@ -773,24 +950,94 @@ const SFX = {
       tone(t, { type: 'sine', f0: f, dur: 2.5, vol: v, attack: 0.005 });
     }
   },
+  // A night won (Game.victory, AU-4): the longest of them. A swell from below under two rising
+  // chords, the third held with the great bell struck on it (the old dawn bell's own notes, in A),
+  // a run up the top and a shimmer; placed between a boss's fall and an evolution by measurement.
+  dawn: (t) => {
+    const k = LEVEL.dawn;
+    tone(t, { type: 'sine', f0: 55, f1: 110, dur: 1.2, vol: 0.2, attack: 0.6 });
+    [[294, 370, 440], [330, 415, 494]].forEach((ch, i) => ch.forEach((f) => tone(t + 0.25 + i * 0.32, { type: 'sawtooth', f0: f, dur: 0.5, vol: 0.07 * k, attack: 0.03, lp: 2600 })));
+    for (const f of [440, 554, 659, 880]) tone(t + 0.89, { type: 'sawtooth', f0: f, dur: 2.6, vol: 0.05 * k, attack: 0.04, lp: 2600, curve: 'lin' });
+    tone(t + 0.89, { type: 'sine', f0: 110, f1: 55, dur: 0.6, vol: 0.3 * k });
+    for (const [f, v] of [[220, 0.26], [440, 0.13], [556, 0.078], [660, 0.065], [880, 0.039], [1320, 0.026]]) tone(t + 0.89, { type: 'sine', f0: f, dur: 3.4, vol: v * k, attack: 0.005 });
+    arp(t + 1.0, [880, 1109, 1319, 1760, 2217], 0.08, { type: 'triangle', dur: 0.7, vol: 0.045 * k });
+    noise(t + 0.89, { filter: 'highpass', f0: 5000, f1: 11000, dur: 2.2, vol: 0.06 * k, attack: 0.1 });
+  },
   // The fury orb full: a bright two-note chime over a soft low swell and a shimmer, rising.
   furyready: (t) => {
-    tone(t, { type: 'sine', f0: 220, f1: 440, dur: 0.5, vol: 0.12, attack: 0.04 });
-    tone(t, { type: 'triangle', f0: 1046, dur: 0.35, vol: 0.09, attack: 0.004 });
-    tone(t + 0.09, { type: 'triangle', f0: 1568, dur: 0.6, vol: 0.09, attack: 0.004 });
-    tone(t + 0.09, { type: 'sine', f0: 3136, dur: 0.4, vol: 0.025, attack: 0.004 });
-    noise(t + 0.05, { filter: 'highpass', f0: 5000, f1: 9000, dur: 0.5, vol: 0.05, attack: 0.08 });
+    const k = LEVEL.furyready;
+    tone(t, { type: 'sine', f0: 220, f1: 440, dur: 0.5, vol: 0.12 * k, attack: 0.04 });
+    tone(t, { type: 'triangle', f0: 1046, dur: 0.35, vol: 0.09 * k, attack: 0.004 });
+    tone(t + 0.09, { type: 'triangle', f0: 1568, dur: 0.6, vol: 0.09 * k, attack: 0.004 });
+    tone(t + 0.09, { type: 'sine', f0: 3136, dur: 0.4, vol: 0.025 * k, attack: 0.004 });
+    noise(t + 0.05, { filter: 'highpass', f0: 5000, f1: 9000, dur: 0.5, vol: 0.05 * k, attack: 0.08 });
   },
-  // The ultimate's launch: a rising rush and a chord, a low hit under it.
-  ult: (t) => {
+  // The ultimate's launch: a rising rush and a chord, a low hit under it; the chord each
+  // ultimate's own (ULT_VOICE, o.kind: Game.launchUlt), the rush, the hit and the level the same.
+  ult: (t, o) => {
+    const v = ULT_VOICE[o.kind] || ULT_VOICE.whirlwind;
     tone(t, { type: 'sine', f0: 75, f1: 38, dur: 0.35, vol: 0.4 });
     noise(t, { filter: 'lowpass', f0: 900, f1: 120, dur: 0.18, vol: 0.3 });
     noise(t, { f0: 300, f1: 5000, dur: 0.6, vol: 0.3, attack: 0.15 });
-    arp(t + 0.05, [262, 392, 523, 784], 0.06, { type: 'sawtooth', dur: 0.5, vol: 0.06, lp: 2500 });
+    arp(t + 0.05, v.notes, v.step, { type: v.type, dur: 0.5, vol: v.vol, lp: 2500 });
     tone(t + 0.15, { type: 'sine', f0: 60, f1: 120, dur: 0.6, vol: 0.25 });
   },
-  enemyshot: (t, o) => tone(t, { type: 'sawtooth', f0: 300, f1: 900, dur: 0.15, vol: 0.05, lp: 1800, pan: o.pan }),
-  charge: (t, o) => tone(t, { type: 'sawtooth', f0: 90, f1: 240, dur: 0.35, vol: 0.08, lp: 900, pan: o.pan }),
+  // A foe's shot: a rising zip and a short glint over it, so the threat is heard in a fight.
+  enemyshot: (t, o) => {
+    tone(t, { type: 'sawtooth', f0: 300, f1: 900, dur: 0.15, vol: 0.13, lp: 1800, pan: o.pan });
+    tone(t + 0.02, { type: 'square', f0: 900, f1: 600, dur: 0.06, vol: 0.05, pan: o.pan });
+  },
+  // A charger's dash, a swarm's batch, a champion come (enemies.js, spawner.js, bosses.js).
+  charge: (t, o) => tone(t, { type: 'sawtooth', f0: 90, f1: 240, dur: 0.35, vol: 0.16, lp: 900, pan: o.pan }),
+  // The reactions (reactions.js), each a short sound of its own as its word shows: Scald's steam
+  // hiss, Combust's whoomph catching (explode() brings its boom), Shatter's glass.
+  scald: (t, o) => {
+    noise(t, { filter: 'highpass', f0: 3000, f1: 7000, dur: 0.3, vol: 0.1, attack: 0.01, pan: o.pan });
+    tone(t, { type: 'triangle', f0: 880, f1: 1320, dur: 0.12, vol: 0.05, pan: o.pan });
+  },
+  combust: (t, o) => {
+    noise(t, { filter: 'bandpass', f0: 500, f1: 2400, q: 0.8, dur: 0.22, vol: 0.12, attack: 0.03, pan: o.pan });
+    tone(t, { type: 'sawtooth', f0: 220, f1: 660, dur: 0.16, vol: 0.05, lp: 2000, pan: o.pan });
+  },
+  shatter: (t, o) => {
+    for (let i = 0; i < 5; i++) tone(t + i * 0.012, { type: 'triangle', f0: 3200 - i * 380, f1: 1600, dur: 0.14, vol: 0.05, pan: o.pan });
+    noise(t, { filter: 'highpass', f0: 7000, dur: 0.1, vol: 0.1, pan: o.pan });
+  },
+  // A power-up or a shrine's blessing running out (Player.update): a soft falling chime; the Ward
+  // Bubble's a step higher a second before it goes (o.p 1.5), as its shell starts to flicker.
+  buffout: (t, o) => {
+    tone(t, { type: 'triangle', f0: 880 * o.p, f1: 440 * o.p, dur: 0.25, vol: 0.07 });
+    tone(t + 0.12, { type: 'triangle', f0: 660 * o.p, f1: 330 * o.p, dur: 0.3, vol: 0.06 });
+  },
+  // Cues that had borrowed the hero's own sounds (2026-11-22 pass), tones only, at or under their
+  // neighbours. A Shaman's rally (the horde round it quicker and hardier): two low grunts over two
+  // drum beats, not the hero's heal chime.
+  rally: (t, o) => {
+    for (const d of [0, 0.15]) {
+      tone(t + d, { type: 'sawtooth', f0: 185, f1: 139, dur: 0.12, vol: 0.06, lp: 1200, pan: o.pan });
+      tone(t + d, { type: 'sine', f0: 110, f1: 65, dur: 0.14, vol: 0.12, pan: o.pan });
+    }
+  },
+  // The Gem Eater swallowing a soul gem: a falling gulp, not the hero's gem ding.
+  gulp: (t, o) => {
+    tone(t, { type: 'sine', f0: 520, f1: 140, dur: 0.1, vol: 0.09, pan: o.pan });
+    tone(t + 0.07, { type: 'square', f0: 180, f1: 110, dur: 0.05, vol: 0.03, pan: o.pan });
+  },
+  // A champion come: a horn call, two short notes and a long one a fifth up over a low thump; it
+  // rises where a lord's waking (lordsting) falls, and is not a charger's dash. Level with that
+  // waking (measured at the effects bus: -30 dB over its loudest 40 ms, the waking's -31).
+  champion: (t) => {
+    for (const d of [0, 0.13]) tone(t + d, { type: 'sawtooth', f0: 165, dur: 0.11, vol: 0.06, lp: 1300 });
+    tone(t + 0.26, { type: 'sawtooth', f0: 247, dur: 0.5, vol: 0.066, lp: 1500, attack: 0.015 });
+    tone(t + 0.26, { type: 'sawtooth', f0: 249, dur: 0.5, vol: 0.042, lp: 1500, attack: 0.015 });
+    tone(t, { type: 'sine', f0: 82, f1: 55, dur: 0.3, vol: 0.12 });
+  },
+  // The Gilded Thief come: a run of coins up to a bell, not the one coin of every pickup.
+  thief: (t) => {
+    arp(t, [1319, 988, 1319, 1568, 1976], 0.06, { type: 'square', dur: 0.09, vol: 0.055 });
+    tone(t + 0.3, { type: 'triangle', f0: 2637, dur: 0.45, vol: 0.05, attack: 0.003 });
+    tone(t + 0.3, { type: 'sine', f0: 1319, dur: 0.45, vol: 0.04, attack: 0.003 });
+  },
   slam: (t) => {
     noise(t, { f0: 700, f1: 60, dur: 0.6, vol: 0.4 });
     tone(t, { type: 'sine', f0: 70, f1: 30, dur: 0.5, vol: 0.45 });
@@ -804,9 +1051,22 @@ const SFX = {
     noise(t, { filter: 'highpass', f0: 3000, dur: 1.2, vol: 0.12, attack: 0.05 });
     tone(t, { type: 'sine', f0: 80, f1: 40, dur: 0.8, vol: 0.3 });
   },
-  heartbeat: (t) => {
+  // The hero's heart near death (Player.update): two thumps, closer and harder as his health falls
+  // (o.size 1 at 30% to 2 at none); the triangle over each sub thump is what small speakers carry.
+  heartbeat: (t, o) => {
+    const u = o.size - 1, gap = 0.18 / o.size;
     tone(t, { type: 'sine', f0: 70, f1: 45, dur: 0.12, vol: 0.25 });
-    tone(t + 0.18, { type: 'sine', f0: 62, f1: 40, dur: 0.14, vol: 0.2 });
+    tone(t, { type: 'triangle', f0: 180, f1: 100, dur: 0.09, vol: 0.08 + 0.06 * u });
+    noise(t, { filter: 'lowpass', f0: 500, f1: 150, dur: 0.04, vol: 0.06 });
+    tone(t + gap, { type: 'sine', f0: 62, f1: 40, dur: 0.14, vol: 0.2 });
+    tone(t + gap, { type: 'triangle', f0: 160, f1: 90, dur: 0.1, vol: 0.06 + 0.05 * u });
+  },
+  // A boss nearly done (Game.update, under LOW_HP): a single slow drum of its own, against the
+  // hero's double thump, so the two never share one limit.
+  bossbeat: (t) => {
+    tone(t, { type: 'sine', f0: 55, f1: 36, dur: 0.25, vol: 0.28 });
+    tone(t, { type: 'sawtooth', f0: 98, f1: 49, dur: 0.22, vol: 0.12, lp: 500 });
+    noise(t, { filter: 'lowpass', f0: 700, f1: 120, dur: 0.08, vol: 0.1 });
   },
   ui: (t, o) => tone(t, { type: 'square', f0: 660 * o.p, dur: 0.04, vol: 0.04 }),
   select: (t) => {
@@ -818,7 +1078,12 @@ const SFX = {
     tone(t, { type: 'square', f0: 200, dur: 0.08, vol: 0.06 });
     tone(t + 0.09, { type: 'square', f0: 150, dur: 0.14, vol: 0.06 });
   },
-  step: (t) => noise(t, { f0: 400, f1: 200, dur: 0.05, vol: 0.05 }),
+  // Fresh snow underfoot (the Frostfell's, Player.update): two short crunches, a little under the
+  // wet step.
+  step: (t) => {
+    noise(t, { filter: 'bandpass', f0: 1800, f1: 900, q: 0.8, dur: 0.07, vol: 0.14 });
+    noise(t + 0.035, { filter: 'bandpass', f0: 1400, f1: 700, q: 0.8, dur: 0.05, vol: 0.08 });
+  },
   descend: (t) => {
     arp(t, [392, 330, 262, 196, 131], 0.12, { type: 'triangle', dur: 0.5, vol: 0.1 });
     noise(t, { f0: 400, f1: 100, dur: 1.5, vol: 0.2, attack: 0.3 });
@@ -835,7 +1100,7 @@ export function weaponSfx(w, name, opts) {
 }
 
 export function sfx(name, opts = {}) {
-  if (!A.ctx || A.muted || A.vol.sfx <= 0) return;
+  if (!A.ctx || A.muted || A.vol.sfx <= 0 || A.hushed) return;
   if (A.weaponAudition !== null && !opts.weaponId) return;
   const t = A.ctx.currentTime;
   const lim = LIMITS[name];
@@ -851,7 +1116,9 @@ export function sfx(name, opts = {}) {
   const fn = SFX[name];
   if (!fn) return;
   try {
-    const o = { p: opts.pitch ?? 1, pan: opts.pan ?? 0, size: opts.size ?? 1 };
+    const o = { p: opts.pitch ?? 1, pan: opts.pan ?? 0, size: opts.size ?? 1, kind: opts.kind };
+    // Nested recipes (thaw, banish) follow the outer name's bus.
+    BUS = COMBAT.has(name) ? A.combatBus : A.sfxBus;
     const rate = (1 + (o.p - 1) * RECORDED.pitch) / Math.pow(o.size, 0.25);
     const choice = opts.weaponId
       ? resolveWeaponSound(A.weaponAudition ?? weaponSoundChoice(opts.weaponId), opts.weaponId, opts.formId)
@@ -862,11 +1129,16 @@ export function sfx(name, opts = {}) {
       loading.catch(() => {});
     }
     const family = opts.weaponId ? weaponFamily[name] || name : name;
-    const alternative = opts.weaponSound !== false && scheduleWeaponSound(A.ctx, A.sfxBus, family, choice, opts, t + 0.005);
+    const alternative = opts.weaponSound !== false && scheduleWeaponSound(A.ctx, BUS, family, choice, opts, t + 0.005);
     if (!alternative && !(RECORDED.names.has(name) && sample(t + 0.005, name, { vol: RECORDED.vol, pan: o.pan, rate }))) fn(t + 0.005, o);
-    if (DUCKED.has(name)) duckMusic();
+    if (ducks(name, o.size)) duckMusic();
+    // After the limits above: a cue its limit swallowed dips nothing.
+    const cut = name === 'gear' ? (o.size >= GEAR_CUT.rarity ? GEAR_CUT.secs : 0) : CUTS[name];
+    if (cut) duckCombat(cut);
   } catch {
     /* audio graph errors should never break the game */
+  } finally {
+    BUS = null;
   }
 }
 
@@ -880,6 +1152,19 @@ export function duckMusic(secs = DUCK.secs, db = DUCK.db) {
   g.linearRampToValueAtTime(low, now + DUCK.down);
   g.setValueAtTime(low, now + Math.max(DUCK.down, secs - DUCK.up));
   g.linearRampToValueAtTime(1, now + secs);
+}
+
+// The fight's sounds lowered under a cue (CUTS), as duckMusic lowers the music. A dip never ends
+// sooner than one already running, so a short chime can't cut a warning's dip short.
+export function duckCombat(secs, db = COMBAT_DUCK.db) {
+  if (!A.ctx || !A.combatBus || !(secs > 0) || !db) return;
+  const g = A.combatBus.gain, now = A.ctx.currentTime, low = Math.pow(10, db / 20);
+  const end = A.combatDuckEnd = Math.max(now + secs, A.combatDuckEnd);
+  g.cancelScheduledValues(now);
+  g.setValueAtTime(g.value, now);
+  g.linearRampToValueAtTime(low, now + COMBAT_DUCK.down);
+  g.setValueAtTime(low, Math.max(now + COMBAT_DUCK.down, end - COMBAT_DUCK.up));
+  g.linearRampToValueAtTime(1, end);
 }
 
 // The weather's bed (game/weather.js): rain, the recorded shower looping under the sound effects'
@@ -1207,12 +1492,30 @@ function handOff(t) {
   t.cur = 1 - t.cur;
 }
 
+// Out of sight (another tab, a minimised window): the run has paused (input.js away), so the sound
+// stops with it, and the music picks up on the way back at the bar where it stopped. A piece still
+// loading is left alone, since pausing it would fail its start and drop it; the suspended context
+// keeps it silent. A music preview is left to its own timer too. Only a hidden page: a window
+// merely unfocused (an alt-tab) keeps its music under the PAUSED panel.
+function hush() {
+  if (!A.ctx) return;
+  A.hushed = true;
+  for (const t of A.tracks.values()) {
+    if (!t.playing || t.pendingStart) continue;
+    for (const v of t.voices) v.el.pause();
+  }
+  if (A.ctx.state === 'running') A.ctx.suspend?.()?.catch?.(() => {});
+}
+
 // Back in sight (a phone's app switch, a tab shown again): the browser may have suspended the sound
-// or stopped a piece's player meanwhile. The context wakes, and each piece playing plays on, or
-// hands on if its player ran out.
+// or stopped a piece's player meanwhile, or hush() did. The context wakes, and each piece playing
+// plays on, or hands on if its player ran out.
 function wake() {
   if (!A.ctx || globalThis.document?.hidden) return;
-  if (A.ctx.state !== 'running' && A.ctx.state !== 'closed') A.ctx.resume().catch(() => {}); // suspended, or Safari's interrupted
+  // Suspended, or Safari's interrupted; and a suspend asked for by hush() may not have landed yet
+  // (the state still 'running'), so after a hush it resumes regardless.
+  if ((A.hushed || A.ctx.state !== 'running') && A.ctx.state !== 'closed') A.ctx.resume().catch(() => {});
+  A.hushed = false;
   for (const t of A.tracks.values()) {
     if (!t.playing) continue;
     const el = t.voices[t.cur].el;
@@ -1315,6 +1618,23 @@ export function playMusic(name, o = {}) {
   if (piecePlaying(piece)) return;
   A.songName = piece;
   startPiece(piece, o.fade || 0.9);
+}
+
+// A piece about to be wanted (a boss stirring, a Dungeon Run's guardian asleep on its floor): its
+// file starts loading now, so the cut's slam lands on time on a hosted page. Nothing is heard and
+// nothing that plays is touched; a player already loading, loaded or still fading out is left be
+// (load() would start it over). A piece that is no fight's is loaded as it is made (track).
+export function primeMusic(name) {
+  if (!A.ctx || !A.files) return;
+  const piece = resolveMusic(name);
+  if (!A.files[piece] || piecePlaying(piece)) return;
+  const t = track(piece);
+  if (t.playing) return;
+  for (const v of t.voices) {
+    if (v.el.preload === 'auto' || !v.el.paused || v.el.readyState >= 2) continue;
+    v.el.preload = 'auto';
+    v.el.load();
+  }
 }
 
 // A boss's arrival: the music cut to silence for `gap` s, then the piece slams in at full.

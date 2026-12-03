@@ -142,6 +142,32 @@ test('a card that completes an evolution has the gold back; a NEW weapon the blu
   });
 });
 
+// CB-7 of the 22 November 2026 review: each card's note (audio.js flip, as big as its back) plays
+// once as it turns face up, the lucky fourth card's run once a deal; a card drawn in place of one
+// banished sounds as it turns in its turn, the lucky run not again.
+test('each card sounds once as it turns face up; one drawn in place of a banished card sounds again', () => {
+  screen((g, gs, p) => {
+    toLevel(sword(p), 8);
+    g.levelChoices = () => [relicCard('might'), { type: 'weapon', id: 'axe', level: 1, isNew: true }, relicCard('regen'), levelCard('sword', 8)];
+    g.state = 'levelup';
+    g.pendingLevels = 1;
+    const lv = new LevelUpOverlay(gs);
+    assert.deepEqual(lv.heard, [false, false, false, false]);
+    assert.equal(lv.luckyHeard, false);
+    lv.draw(ctx, 480, 270, 0.12); // the first card has turned (0.05 s, then half its flip)
+    assert.deepEqual(lv.heard, [true, false, false, false]);
+    lv.draw(ctx, 480, 270, cardsReadyAt(4));
+    assert.deepEqual(lv.heard, [true, true, true, true]);
+    assert.equal(lv.luckyHeard, true, 'four cards: the lucky run, once');
+    lv.draw(ctx, 480, 270, LEVELUP_DELAY);
+    assert.ok(lv.banishCard(1), 'banished');
+    assert.equal(lv.heard[1], false, 'its replacement sounds as it turns');
+    lv.draw(ctx, 480, 270, 0.5);
+    assert.equal(lv.heard[1], true);
+    assert.equal(lv.luckyHeard, true);
+  });
+});
+
 // Plays on until the level-up screen opens, after the beam's lead-in.
 function openScreen(gs) {
   for (let f = 0; f < 30 && !gs.overlay; f++) gs.frame(1 / 60);
@@ -423,7 +449,7 @@ test('after two level-up screens without his signature the next offers it, and a
 test('an upgrade card says its change in numbers, as this hero has it', () => {
   screen((g, gs, p) => {
     assert.equal(cardChange(g, levelCard('sword', 3)), 'Damage 42 → {44} (+5%)');
-    assert.equal(cardChange(g, relicCard('regen')), 'Health a second 0.3 → {0.9}', "the Knight's regeneration twice");
+    assert.equal(cardChange(g, relicCard('regen')), 'Health a second 0.3 → {0.8}', "the Knight's regeneration half again (0.75)");
     assert.equal(cardChange(g, relicCard('phoenix')), null, 'nothing to measure');
     assert.equal(cardChange(g, { type: 'weapon', id: 'axe', level: 1, isNew: true }), null, 'a NEW weapon');
     assert.equal(cardChange(g, g.filler('bless')), null, 'a filler');
@@ -435,7 +461,7 @@ test('an upgrade card says its change in numbers, as this hero has it', () => {
 // multiplies what the card gives.
 test("a card the hero's perk makes count for more says so, in his colour", () => {
   screen((g) => {
-    assert.deepEqual(cardSynergy(g, relicCard('regen')), { text: 'Synergy: Bulwark', color: g.player.hero.color }, "the Knight's regeneration doubled");
+    assert.deepEqual(cardSynergy(g, relicCard('regen')), { text: 'Synergy: Bulwark', color: g.player.hero.color }, "the Knight's regeneration half again");
     assert.equal(cardSynergy(g, relicCard('might')), null);
     assert.equal(cardSynergy(g, relicCard('fang')), null, 'no heal of his own multiplied');
     assert.equal(cardSynergy(g, g.filler('heal')), null);

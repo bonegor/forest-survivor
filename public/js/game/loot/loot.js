@@ -121,7 +121,7 @@ export class Loot {
     this.healed = p.heal(Math.round(p.maxHp * LOOT.potion.heal * p.potionMul), true);
     this.drinkAt = g.clock;
     this.stats.drunk++;
-    sfx('gulp');
+    sfx('drinkPotion');
     return true;
   }
 
@@ -133,11 +133,14 @@ export class Loot {
   // nothing, where there is room and a potion is of use.
   openShop() {
     const g = this.g, n = stallNo(g);
-    if (this.visit && this.visit.n === n) return this.visit;
+    if (this.lastShop?.n === n) {
+      this.visit = this.lastShop;
+      return this.visit;
+    }
     this.visits++;
     const v = rollVisit(g, n);
     v.line = opening(this);
-    this.visit = v;
+    this.visit = this.lastShop = v;
     if (this.visits === 1 && LOOT.potion.sample && !dry(g) && this.potions < this.potionCap) {
       this.potions++;
       this.seen = true;
@@ -147,13 +150,13 @@ export class Loot {
     return v;
   }
 
-  // The visit is over: one a stall, as ever.
+  // Leave the overlay. Reopening this stall keeps stock, jobs and gambles already taken.
   closeShop() {
     this.visit = null;
   }
 
   // A tab's rows, made anew from the hero as he stands: 'buy' (the stall's gear, the potions, the
-  // pouch), 'gamble' (the wrapped kinds), 'services' (his four old wares, Game.stallCards). SELL
+  // pouch), 'gamble' (the wrapped kinds), 'services' (Game.stallCards). SELL
   // has cells instead (cells). None without a shop open.
   rows(tab) {
     const v = this.visit;
@@ -497,6 +500,7 @@ function sundryBar(L, v, id) {
 function serviceBar(L, v, c) {
   const g = L.g, p = g.player;
   if (v.served >= LOOT.services) return say('oneJob');
+  if (c.id === 'heal' && dry(g)) return say(g.oath.famine ? 'famine' : 'pact');
   if (c.id === 'heal' && p.hp >= p.maxHp) return WHY.full;
   return g.purse() < c.price ? say('poor') : null;
 }
@@ -610,7 +614,7 @@ function serviceRow(L, v, c, info, done) {
     secondary: null,
   };
 }
-// Nanni's four old services as rows, in his wares' order (game/stall.js WARES, the order the game
+// Nanni's services as rows, in his wares' order (game/stall.js WARES, the order the game
 // deals them in): each from the card the game would deal now (Game.stallCards). A job taken at
 // this visit that the game deals no card for any more keeps the row it was taken from (Loot.serve),
 // so its DONE stays in its place and no other row moves up under the focus.

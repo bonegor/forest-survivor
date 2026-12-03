@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createHmac } from 'node:crypto';
 import { createServer } from '../server.js';
-import { encodeState, UPGRADES, PROGRESS } from '../public/js/shared/profile.js';
+import { encodeState, UPGRADES, PROGRESS, unlockGold, bountyOf } from '../public/js/shared/profile.js';
 
 const SECRET = 'test-secret-'.padEnd(40, 'x');
 
@@ -166,8 +166,11 @@ test('profile lives in an encrypted cookie and survives round trips', async () =
     res = await c.post('/api/run', { mode: 's15', diff: 'hard', victory: true, time: 900, gold: 300, kills: 2000, level: 35 });
     data = await res.json();
     assert.equal(res.status, 200);
-    // Elite's gold rate and victory bonus, and the wage for 15 minutes at its rate (shared/progress.js).
-    assert.equal(data.profile.gold, 300 * 1.5 + 200 * 2.5 + 900 * PROGRESS.wage * 1.5 + PROGRESS.armoryGrant);
+    // Elite's gold rate and victory bonus, and the wage for 15 minutes at its rate (shared/progress.js),
+    // and the bounty for what the night opened, each once (PROGRESS.bounty).
+    const bounty = unlockGold(data.reward);
+    assert.ok(bounty > 0 && bountyOf(data.reward) === bounty, 'the night opened things, and they paid');
+    assert.equal(data.profile.gold, 300 * 1.5 + 200 * 2.5 + 900 * PROGRESS.wage * 1.5 + bounty + PROGRESS.armoryGrant);
     assert.deepEqual(Object.keys(c.jar), ['fs_profile'], 'the profile is the one cookie');
     assert.ok(c.jar.fs_profile, 'profile cookie set');
     assert.match(c.jar.fs_profile, /^e1\.[A-Za-z0-9_-]+$/);
@@ -176,7 +179,7 @@ test('profile lives in an encrypted cookie and survives round trips', async () =
 
     res = await c.get('/api/state');
     data = await res.json();
-    const paid = 950 + 900 * PROGRESS.wage * 1.5 + PROGRESS.armoryGrant;
+    const paid = 950 + 900 * PROGRESS.wage * 1.5 + bounty + PROGRESS.armoryGrant;
     assert.equal(data.profile.gold, paid);
     assert.equal(data.profile.wins.s15[2], 1);
 
@@ -263,14 +266,18 @@ test('a run report is paid at its difficulty\'s rate, Veteran when it names none
     let data = await (await c.post('/api/run', { mode: 's15', victory: true, time: 900, gold: 300, kills: 2000, level: 35 })).json();
     assert.deepEqual([data.reward.collected, data.reward.bonus, data.reward.multiplier], [300, 200 * 1.5, 1]);
     // And the wage for the time on the clock (shared/progress.js), at the same rate.
+    // And the bounty for what a run opened (PROGRESS.bounty), never times the rate.
     const wage = (secs, rate) => Math.round(secs * PROGRESS.wage * rate);
-    assert.equal(data.profile.gold, 600 + wage(900, 1) + PROGRESS.armoryGrant);
+    const bounty = unlockGold(data.reward);
+    assert.ok(bounty > 0, 'the first night opened things');
+    assert.equal(data.profile.gold, 600 + wage(900, 1) + bounty + PROGRESS.armoryGrant);
     assert.equal(data.profile.wins.s15[1], 1, 'a Veteran win');
     data = await (await c.post('/api/run', { mode: 's15', diff: 'medium', victory: false, time: 500, gold: 100 })).json();
-    assert.equal(data.reward.total, 100 + wage(500, 1));
+    assert.equal(unlockGold(data.reward), PROGRESS.bounty.hero, 'the next recruit alone');
+    assert.equal(data.reward.total, 100 + wage(500, 1) + PROGRESS.bounty.hero);
     data = await (await c.post('/api/run', { mode: 's15', diff: 'hard', victory: false, time: 500, gold: 100 })).json();
-    assert.equal(data.reward.total, 150 + wage(500, 1.5));
-    assert.equal(data.profile.gold, 600 + 100 + 150 + wage(900, 1) + wage(500, 1) + wage(500, 1.5) + PROGRESS.armoryGrant);
+    assert.equal(data.reward.total, 150 + wage(500, 1.5) + PROGRESS.bounty.hero);
+    assert.equal(data.profile.gold, 600 + 100 + 150 + wage(900, 1) + wage(500, 1) + wage(500, 1.5) + bounty + PROGRESS.armoryGrant + 2 * PROGRESS.bounty.hero);
   });
 });
 
@@ -332,7 +339,7 @@ test('a maximal save of all heroes, eight equipment slots and a full inventory f
   const P = await import('../public/js/shared/profile.js');
   const I = await import('../public/js/shared/items.js');
   const { MAX_CLAIMS, packSpoils } = await import('../public/js/shared/spoils.js');
-  const { MAX_HEAT, oathGold } = await import('../public/js/data/oaths.js');
+  const { MAX_HEAT, OATH_IDS, oathGold } = await import('../public/js/data/oaths.js');
   assert.equal(P.HERO_ORDER.length, 23);
   assert.equal(P.HERO_ORDER.at(-1), 'eanasir');
   const p = P.defaultProfile();
@@ -380,7 +387,7 @@ test('a maximal save of all heroes, eight equipment slots and a full inventory f
   // gold rate (Elite Nightmare at full heat), the trade line of Nanni's stall (shared/trade.js tradeOf).
   p.gx = 999;
   const reward = {
-    gold: 1e9, collected: 1e9, wage: 1e9, bonus: 1e9, total: 1e9, multiplier: 2.25 * oathGold(MAX_HEAT), gearConflict: true,
+    gold: 1e9, collected: 1e9, wage: 1e9, bonus: 1e9, total: 1e9, multiplier: 2.25 * oathGold(OATH_IDS), gearConflict: true,
     heat: MAX_HEAT, heatBest: true, spoilsGold: 1e9, t: [1e9, 1e9, 999],
   };
   p.lastRun = { id: 'a0b1c2d3e4f5a0b1c2d3e4f5', from: p.runs - 1, hero: 'knight', pending: false, reward, spoils: '' };

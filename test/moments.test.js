@@ -17,6 +17,9 @@ import { rollItem } from '../public/js/shared/items.js';
 import { MOMENT } from '../public/js/game/game.js';
 import { CHEST_SETTLE } from '../public/js/game/pickups.js';
 import { BAR_FALL } from '../public/js/game/hud.js';
+import { ARRIVAL } from '../public/js/game/arrival.js';
+import { Beam, Ring } from '../public/js/game/effects.js';
+import { iconColor } from '../public/js/game/chests.js';
 
 const ctx = document.createElement('canvas').getContext('2d');
 Object.assign(view, { ctx, uctx: ctx, W: 480, H: 270, S: 1, pxW: 480, pxH: 270 });
@@ -106,6 +109,32 @@ test('a crypt lord and a revive hold the screens back too', () =>
     assert.equal(overlay(gs), 'LevelUpOverlay');
   }));
 
+test("a boss's stir and his name card are never played out unseen under a level-up's cards", () =>
+  run((gs, g) => {
+    frame(gs, 5);
+    const p = g.player;
+    g.bossStir('boneking');
+    g.pendingLevels = 1;
+    frame(gs, 60);
+    assert.equal(overlay(gs), null, 'nothing opens over the stir');
+    g.spawnBoss('boneking', p.x + 200, p.y);
+    frame(gs, Math.floor(ARRIVAL.hold * 60) - 2);
+    assert.equal(overlay(gs), null, 'nor over his name card until his bar has landed');
+    frame(gs, 6);
+    assert.equal(overlay(gs), 'LevelUpOverlay', 'then the level-up');
+  }));
+
+test('a stir whose boss never comes lets the screens go after a while', () =>
+  run((gs, g) => {
+    frame(gs, 5);
+    g.bossStir('boneking');
+    g.pendingLevels = 1;
+    frame(gs, Math.floor(ARRIVAL.stirMost * 60) - 2);
+    assert.equal(overlay(gs), null);
+    frame(gs, 6);
+    assert.equal(overlay(gs), 'LevelUpOverlay');
+  }));
+
 test('a dropped chest lies on the ground before it can be opened, even under the hero', () =>
   run((gs, g) => {
     assert.ok(CHEST_SETTLE >= 0.8, 'at least 0.8 s (the clock is real time)');
@@ -178,6 +207,71 @@ test('the HUD shows the build as it was until the chest reveals each thing, the 
     assert.ok(between, 'the counter takes the gold coin by coin');
     assert.equal(hud.held, null, 'the last coin in: the HUD shows the build as it is');
     assert.ok(!g.evoReady.includes(sword), 'EVOLVE READY no longer marks the sword it evolved');
+  }));
+
+// The review of 22 November 2026, CB-5 and CB-10: an evolution the save has never made is stamped
+// NEW DISCOVERY (once a run, never a fusion, never without the profile's list); and collected, it
+// lands on the hero as a beam and a ring in its colour.
+test("a save's first evolution is a discovery, once; collected, it lands on the hero in its colour", () =>
+  run((gs, g) => {
+    frame(gs, 5);
+    const sword = g.player.weapons[0];
+    while (sword.level < 8) sword.levelUp();
+    g.addPassive('might', 1);
+    assert.deepEqual(g.open.evos, [], 'a new save knows no evolution');
+    g.chestQueue.push('elite');
+    frame(gs);
+    const o = gs.overlay;
+    assert.equal(overlay(gs), 'ChestOverlay');
+    assert.equal(o.evo.id, 'excalibur');
+    assert.equal(o.discovery, true, 'NEW DISCOVERY');
+    assert.ok(g.discovered.has('excalibur'), 'told once this run: another chest of it would not be');
+    const beams = g.effects.filter((fx) => fx instanceof Beam).length;
+    for (let i = 0; i < 400 && !o.goldShown; i++) frame(gs);
+    o.t = 99;
+    frame(gs, 2);
+    input.virtual.add('back');
+    frame(gs, 2);
+    assert.equal(overlay(gs), null, 'collected');
+    const landed = g.effects.filter((fx) => fx instanceof Beam);
+    assert.equal(landed.length, beams + 1, 'one beam on the hero');
+    assert.equal(landed.at(-1).color, iconColor('i_excalibur'), "in Excalibur's colour");
+    assert.ok(g.effects.some((fx) => fx instanceof Ring && fx.color === iconColor('i_excalibur') && fx.follow));
+    // A chest with no evolution lands nothing on him.
+    const n = g.effects.length;
+    g.chestQueue.push('elite');
+    frame(gs);
+    assert.equal(gs.overlay.evo, null);
+    gs.overlay.t = 99;
+    frame(gs, 2);
+    input.virtual.add('back');
+    frame(gs, 2);
+    assert.ok(!g.effects.slice(n).some((fx) => fx instanceof Beam || (fx instanceof Ring && fx.r1 === 80)));
+  }));
+
+test('no discovery for an evolution the save has made, without a profile, or for a fusion', () =>
+  run((gs, g) => {
+    frame(gs, 5);
+    const sword = g.player.weapons[0];
+    while (sword.level < 8) sword.levelUp();
+    g.addPassive('might', 1);
+    g.open = { ...g.open, evos: ['excalibur'] };
+    g.chestQueue.push('elite');
+    frame(gs);
+    assert.equal(gs.overlay.discovery, false, 'known already');
+    gs.overlay.t = 99;
+    frame(gs, 2);
+    input.virtual.add('back');
+    frame(gs, 2);
+    g.open = null;
+    g.addWeapon('frozenheart');
+    g.addWeapon('hellfire');
+    g.chestQueue.push('boss');
+    frame(gs);
+    const o = gs.overlay;
+    assert.ok(o.fusion, 'a fusion');
+    assert.equal(o.discovery, false);
+    for (let i = 0; i < 30; i++) frame(gs); // its ceremony draws (the parents meeting, then FUSION!)
   }));
 
 test("a chest's purses are counted with its gold and reach the counter on its coins, not before", () =>

@@ -154,7 +154,11 @@ test('applyRun pays gold, records wins and clamps impossible reports', () => {
   assert.equal(r.reward.collected, 600); // 400 * 1.5 on hard
   assert.equal(r.reward.bonus, 500); // 200 * 2.5
   assert.equal(r.reward.wage, 675); // 900 s * 0.5 * 1.5 (shared/progress.js wage)
-  assert.equal(r.profile.gold, 1775 + P.PROGRESS.armoryGrant);
+  const bounty = P.unlockGold(r.reward);
+  assert.equal(bounty, 900);
+  assert.equal(P.bountyOf(r.reward), bounty);
+  assert.equal(r.reward.total, 1775 + bounty + P.PROGRESS.armoryGrant);
+  assert.equal(r.profile.gold, 1775 + bounty + P.PROGRESS.armoryGrant);
   assert.equal(r.profile.wins.s15[2], 1);
   assert.equal(r.profile.best.s15, 900);
 
@@ -162,7 +166,7 @@ test('applyRun pays gold, records wins and clamps impossible reports', () => {
   const tenSeconds = P.goldCap({ mode: 's15', time: 10, realTime: 10, found: 0 }, 1);
   assert.ok(tenSeconds < 2000, `ten seconds could pick up ${tenSeconds}`);
   assert.equal(cheat.reward.armoryGrant, P.PROGRESS.armoryGrant);
-  assert.ok(cheat.profile.gold - cheat.reward.armoryGrant <= Math.round(tenSeconds * P.DIFF_GOLD.easy) + Math.round(10 * P.PROGRESS.wage * P.DIFF_GOLD.easy), 'gold earned in play is capped by run time');
+  assert.ok(cheat.profile.gold - cheat.reward.armoryGrant - P.bountyOf(cheat.reward) <= Math.round(tenSeconds * P.DIFF_GOLD.easy) + Math.round(10 * P.PROGRESS.wage * P.DIFF_GOLD.easy), 'gold earned in play is capped by run time');
   assert.ok(cheat.profile.kills <= 50 + 10 * 240);
   assert.ok(cheat.profile.effort <= 50 + 10 * 240, "and they count as no more than Veteran's horde could give");
   assert.equal(P.sanitizeRun({ mode: 's15', time: 900, realTime: 900, gold: 30000 }).gold, 30000, 'a greedy night keeps its gold');
@@ -179,6 +183,66 @@ test('a victory only counts when the run was long enough', () => {
   const real = P.applyRun(p, { mode: 's15', diff: 'hard', victory: true, time: 900, gold: 10 });
   assert.equal(real.profile.wins.s15[2], 1);
   assert.ok(P.hasFeat(real.profile, 'knight', P.FEAT.survivalHard), 'any night won counts');
+});
+
+// ME-1 (22 November 2026): each thing a run opens pays a bounty once (PROGRESS.bounty), on top of
+// its gold and never times its rate: a weapon or relic, an ultimate, a hero, a map, a mode. A relic
+// only put up for sale pays nothing, nor a Dungeon hero or an achievement.
+test('each thing a run opens pays its bounty once, on top of the gold, never times the rate', () => {
+  const B = P.PROGRESS.bounty;
+  assert.equal(P.unlockGold({
+    unlocked: [{ type: 'weapon', id: 'frost' }, { type: 'relic', id: 'area' }, { type: 'ult', id: 'knight' }, { type: 'relic', id: 'phoenix', buy: true }],
+    unlocks: ['hero:archer', 'map:frozen', 'mode:ranked', 'dungeon:archer', 'achievement:quartermaster'],
+  }), B.weapon + B.relic + B.ult + B.hero + B.map + B.mode);
+  assert.equal(P.unlockGold({}), 0);
+  // On Normal (its rate 0.75): a minute on the clock opens Frost Nova; two the Knight's ultimate too;
+  // three the War Drum; five two relics more (4:00 and 5:00) and the Ranger.
+  const runAt = (time, o = {}) => P.applyRun(P.defaultProfile(), { mode: 's15', hero: 'knight', diff: 'easy', time, gold: 0, ...o });
+  assert.equal(P.bountyOf(runAt(61).reward), B.weapon);
+  assert.equal(P.bountyOf(runAt(125).reward), B.weapon + B.ult);
+  assert.equal(P.bountyOf(runAt(185).reward), B.weapon + B.relic + B.ult);
+  const r = runAt(305);
+  assert.equal(P.bountyOf(r.reward), B.weapon + 3 * B.relic + B.ult + B.hero);
+  assert.equal(r.reward.total, r.reward.collected + r.reward.wage + B.weapon + 3 * B.relic + B.ult + B.hero, 'not times the rate');
+  assert.equal(r.profile.gold, r.reward.total);
+  // A second five-minute night recruits the next hero but pays no repeat milestone bounties.
+  const second = P.applyRun(r.profile, { mode: 's15', hero: 'knight', diff: 'easy', time: 305, gold: 0 });
+  assert.deepEqual(second.reward.unlocked, []);
+  assert.equal(P.bountyOf(second.reward), B.hero);
+  // The Longsword evolved puts the Phoenix Heart up for sale: told, but it pays nothing.
+  const sale = runAt(305, { evolved: true, evos: ['excalibur'] });
+  assert.ok(sale.reward.unlocked.some((u) => u.id === 'phoenix' && u.buy));
+  assert.equal(P.bountyOf(sale.reward), B.weapon + 3 * B.relic + B.ult + B.hero);
+  // A night won on the desert opens the Frostfell: its bounty among the rest.
+  const won = runAt(900, { map: 'desert', victory: true });
+  assert.ok(won.reward.unlocks.includes('map:frozen'));
+  assert.ok(P.bountyOf(won.reward) >= B.map + B.hero);
+  assert.equal(P.bountyOf(won.reward), P.unlockGold(won.reward));
+});
+
+test('a settled run keeps its bounty through the save, and a retry of it pays nothing twice', () => {
+  const run = { runId: '0123456789abcdefabcdef01', runFrom: 0, mode: 's15', hero: 'knight', diff: 'easy', time: 185, gold: 10 };
+  const r = P.applyRun(P.defaultProfile(), run);
+  assert.ok(r.ok);
+  const bounty = P.bountyOf(r.reward);
+  assert.ok(bounty > 0);
+  const back = P.sanitizeProfile(P.decodeState(P.encodeState(P.packProfile(r.profile))));
+  assert.equal(P.bountyOf(back.lastRun.reward), bounty, 'the receipt tells it without a field of its own');
+  const again = P.applyRun(back, run);
+  assert.ok(again.ok && again.repeated);
+  assert.equal(again.profile.gold, r.profile.gold, 'nothing paid twice');
+});
+
+test('the bounties come to about a tenth of the Armory over a whole save', () => {
+  const B = P.PROGRESS.bounty;
+  const locks = P.PROGRESS.locks.filter((l) => !l.retired && !l.buy);
+  const heroes = P.HERO_ORDER.length;
+  const life = locks.reduce((n, l) => n + B[l.type], 0) + B.ult * heroes + B.hero * (heroes - 1) + B.map * (P.PROGRESS.mapLadder.length - 1) + B.mode * P.MODES.filter((m) => m !== 's15').length;
+  const armory = P.UPGRADES.reduce((s, u) => s + Array.from({ length: u.max }, (_, k) => P.upgradeCost(u.id, k)).reduce((a, b) => a + b, 0), 0);
+  assert.ok(life / armory < 0.12, `${life} of ${armory}`);
+  // A hero recruited pays on its own for the cheapest first rank.
+  const cheapest = Math.min(...P.UPGRADES.filter((u) => !u.lock).map((u) => P.upgradeCost(u.id, 0)));
+  assert.ok(B.hero >= cheapest, `cheapest first rank ${cheapest}`);
 });
 
 // A profile with every hero bought and the Dungeon open.
@@ -573,4 +637,34 @@ test("a map's caps allow its horde: the Abyss's more kills and gold, the others'
   const shut = P.applyRun(P.defaultProfile(), forged), open = P.applyRun(P.openEverything(P.defaultProfile()), forged);
   assert.deepEqual([shut.run.gold, shut.run.kills, shut.profile.effort], [base, slain(), counted()], "shut: the Darkwood's");
   assert.deepEqual([open.run.gold, open.run.kills, open.profile.effort], [P.goldCap({ ...run, map: 'hell' }, 1), slain('hell'), counted('hell')], "open: the Abyss's");
+});
+
+// ME-6 (22 November 2026): the first night won on each map on each difficulty pays FIRST_WIN once,
+// in the reward's bonus (no receipt key of its own, total = collected + wage + bonus + bounty still);
+// a Nightmare is Elite's cell; a run with no map, or on a map still shut, pays the plain bonus.
+test('a first win on a map and difficulty pays its bounty once, in the bonus', () => {
+  const night = (p, diff, o = {}) => P.applyRun(p, { mode: 's15', hero: 'knight', map: 'desert', diff, victory: true, time: 900, gold: 0, ...o });
+  let p = P.defaultProfile();
+  assert.equal(P.mapWins(p), 0);
+  let r = night(p, 'easy');
+  assert.equal(r.reward.bonus, 200 + P.FIRST_WIN.easy, 'Normal: 200 and its first win');
+  assert.equal(r.reward.total, r.reward.collected + r.reward.wage + r.reward.bonus + P.bountyOf(r.reward));
+  p = r.profile;
+  assert.ok(P.mapWonOn(p, 'desert', 0) && !P.mapWonOn(p, 'desert', 1));
+  assert.equal(P.mapWins(p), 1);
+  assert.equal(night(p, 'easy').reward.bonus, 200, 'the same cell again: the plain bonus');
+  r = night(p, 'medium');
+  assert.equal(r.reward.bonus, 300 + P.FIRST_WIN.medium);
+  p = r.profile;
+  r = night(p, 'hard', { nightmare: true });
+  assert.equal(r.reward.bonus, 500 + P.FIRST_WIN.hard, "a Nightmare fills Elite's cell");
+  p = r.profile;
+  assert.ok(P.mapWonOn(p, 'desert', 2));
+  assert.equal(P.mapWins(p), 3);
+  assert.equal(night(p, 'hard').reward.bonus, 500, 'once');
+  assert.equal(night(P.defaultProfile(), 'easy', { map: undefined }).reward.bonus, 200, 'no map: the plain bonus');
+  assert.equal(night(P.defaultProfile(), 'easy', { map: 'hell' }).reward.bonus, 200, 'a map still shut: the plain bonus');
+  assert.equal(P.firstWin(P.defaultProfile(), { mode: 's15', map: 'desert', diff: 'easy', victory: false }), 0, 'a fall pays none');
+  const back = P.sanitizeProfile(P.decodeState(P.encodeState(P.packProfile(p))));
+  assert.equal(P.mapWins(back), 3, 'kept in the save as it was (mw)');
 });

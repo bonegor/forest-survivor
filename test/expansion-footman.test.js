@@ -39,21 +39,27 @@ function tickEffects(g, dt) {
 
 test('Linebreaker drives the first hit through a bounded rank after its impact delay', () => combat((g, p, w) => {
   const lead = foe(g, 19, 0), rear = foe(g, -12, 0), beside = foe(g, 20, 26);
-  const rank = [[28, 0], [32, 2], [36, 0], [42, 0], [44, -1]].map(([x, y]) => foe(g, x, y));
+  const rank = [[28, 0], [32, 2], [36, 0], [42, 0], [44, -1], [48, 1], [52, 0]].map(([x, y]) => foe(g, x, y));
   g.grid.rebuild(g.enemies, p.x, p.y);
   w.update(0);
   assert.ok(lead.hp < lead.maxHp);
   assert.equal(lead.stunT, w.s.dur);
   assert.equal(w.cd, w.s.cd);
   assert.equal(p.heroAttack.weapon, w);
-  assert.ok(rank.every((e) => e.hp === e.maxHp));
+  // The cut's arc strikes the foes beside the lead, nearest first, up to its amount (one) of those
+  // left standing; the rest of the rank waits for the shock.
+  const sweptOnly = [true, false, false, false, false, false, false];
+  assert.deepEqual(rank.map((e) => e.hp < e.maxHp), sweptOnly);
+  assert.equal(rank[0].stunT, 0, 'only the lead staggers');
   const leadAfterCut = lead.hp;
   tickEffects(g, 0.08);
-  assert.ok(rank.every((e) => e.hp === e.maxHp));
+  assert.deepEqual(rank.map((e) => e.hp < e.maxHp), sweptOnly);
   tickEffects(g, 0.04);
-  assert.deepEqual(rank.map((e) => e.hp < e.maxHp), [true, true, true, false, false]);
+  // Its amount and four more of the rank, nearest first, while they live on.
+  assert.deepEqual(rank.map((e) => e.hp < e.maxHp), [true, true, true, true, true, false, false]);
   assert.equal(lead.hp, leadAfterCut);
-  assert.equal(rear.hp, rear.maxHp);
+  assert.ok(rear.hp < rear.maxHp && rear.stunT > 0, 'the back cut strikes the nearest foe behind him');
+  assert.equal(p.face, 1, 'and he does not turn to it');
   assert.equal(beside.hp, beside.maxHp);
   const recorded = w.dmgDealt;
   tickEffects(g, 0.07);

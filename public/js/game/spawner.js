@@ -9,6 +9,7 @@ import { ENEMIES, CRYPT_LORD, CHAMPION_PREFIX, CHAMPION_SUFFIX, CHAMPION_MODS } 
 import { rand, randi, pick, weighted, TAU, chance } from '../engine/util.js';
 import { sfx } from '../engine/audio.js';
 import { NIGHTMARE } from '../data/difficulty.js';
+import { foeAt } from '../data/maps.js';
 import { steadyRate, minuteMore, lateMore } from '../shared/population.js';
 import { PACE_OF } from './enemies.js';
 
@@ -31,8 +32,9 @@ export { PER_MINUTE, minuteMore } from '../shared/population.js';
 export const hordeMore = (g, phase) => minuteMore(phase) * lateMore(g.diff, phase) * runMore(g);
 const nightmareLateFactor = (g) => g.nightmare && g.time >= NIGHTMARE.doubleAt ? 2 : 1;
 // Nightmare, Cursed Skulls, the Oath of the Horde (data/oaths.js: a quarter more, as a skull's) and
-// the map multiply the steady rate after its soft cap.
-export const runMore = (g) => (g.nightmare ? NIGHTMARE.more : 1) * (1 + 0.25 * (g.skulls || 0)) * (g.oath?.horde ? 1.25 : 1) * (g.map?.foe.horde ?? 1) * nightmareLateFactor(g);
+// the map (as it stands at the night's clock: data/maps.js foeAt) multiply the steady rate after its
+// soft cap.
+export const runMore = (g) => (g.nightmare ? NIGHTMARE.more : 1) * (1 + 0.25 * (g.skulls || 0)) * (g.oath?.horde ? 1.25 : 1) * foeAt(g, 'horde') * nightmareLateFactor(g);
 
 // "make it more wave like, the generation of monsters ... it is too constant", then "not full on
 // waves, just occasionally ... base line, + wave every once in a while" (21 October 2026): the
@@ -81,11 +83,19 @@ export function timedHordeCount(g, ev, phase) {
 export const JOLT = { every: [30, 90], count: 6, spread: 0.45, pace: ['swift', 'quick'] };
 // The first champion follows the opening swarm and the arrival of its first eligible kind.
 export const CHAMPION = { first: 140, every: [105, 140] };
-// What a jolt never is: the shooters (Cultists, Skeleton Archers) and any kind not of JOLT.pace.
-const JOLT_NOT = Object.keys(ENEMIES).filter((type) => ENEMIES[type].shot || !JOLT.pace.includes(PACE_OF[type]));
+// What a jolt never is: the shooters (Cultists, Skeleton Archers), any kind not of JOLT.pace, and the
+// pressure kinds (game/pressure.js), which come a few at a time: a jolt of the quick Gem Eater was a
+// silent stream of dozens hoovering the field's gems (BW-9, 22 November 2026).
+const pressureKind = (d) => !!(d.eats || d.rally || d.burst || d.shield);
+export const JOLT_NOT = Object.keys(ENEMIES).filter((type) => ENEMIES[type].shot || !JOLT.pace.includes(PACE_OF[type]) || pressureKind(ENEMIES[type]));
 // What is never a champion: the small fry (data/enemies.js fry: bats, rats, slimelets and their like
 // on the new maps).
 const FRY = Object.keys(ENEMIES).filter((type) => ENEMIES[type].fry);
+// A pocket's kinds drawn by their weight (the horde's), or a champion's by weight times health
+// (PD-8, 22 November 2026): drawn as the horde is, a late champion was as often a Goblin or a
+// Skeleton as an Ogre, x13 of 12 or 16 health, and died inside its own name's banner. One die as ever.
+const byWeight = (row) => row[1];
+export const CHAMPION_BY = ([type, w]) => w * ENEMIES[type].hp;
 
 // n kinds by weight ([kind, weight] rows), spread evenly: each slot goes to the kind furthest behind
 // its share so far (a smooth weighted round-robin), so each comes within one of n times its share of
@@ -101,7 +111,13 @@ export function spreadKinds(rows, n) {
   return out;
 }
 
-export const WAVE = { first: 45, every: 75, length: 15, peak: 1.5 };
+// The waves run on a clock of the Spawner's own (waveClock, PD-4 of 22 November 2026), which stands
+// still while a set piece is on and no wave is already swelling: a swarm, ring or pack told and
+// coming (Game.warnings) and `after` s past its coming, or a night boss from his stir to `boss` s past
+// his arrival. On the night's clock a wave landed in the first bat batch, on the first boss's arrival,
+// in the imp batch and on the Wraith ring, harsher moments made harsher and the stretches between
+// them flat; now each comes in a lull, a beat of its own.
+export const WAVE = { first: 45, every: 75, length: 15, peak: 1.5, after: 12, boss: 30 };
 export function waveAt(t) {
   const s = t - WAVE.first;
   if (s < 0) return 1;
@@ -121,10 +137,24 @@ export class Spawner {
     this.propT = 4;
     this.joltT = null; // the next jolt, rolled at the first update (so a new Game draws no random number for it)
     this.bossIdx = 0;
+    // Ranked: no lord before this on the clock, a breather after one that outstayed its turn fell
+    // (Game.bossDefeated: RANKED_LORD_REST).
+    this.lordRest = 0;
     this.loopAt = 0; // Ranked: next looping event, in phase minutes (put in events when near)
     this.warnIdx = 0; // the next of events to announce (warn)
     this.warned = new Map(); // events index -> the announced copy, its side rolled
     this._events = null;
+    this.waveClock = 0; // the waves' own clock (WAVE, waveAt): it stands while a set piece is on
+    this.pieceUntil = 0; // the night's clock until which the last event or boss arrival holds it
+  }
+
+  // Whether a set piece holds the waves' clock (WAVE): an event told and coming, or come less than
+  // WAVE.after s ago, or a night boss stirring or come less than WAVE.boss s ago. No dice.
+  setPiece() {
+    const g = this.g;
+    if (g.warnings.length || g.time < this.pieceUntil) return true;
+    const next = g.mode === 's15' ? g.map.bosses?.[this.bossIdx] : null;
+    return !!next && g.time >= next.at - ARRIVAL.stir * g.pace;
   }
 
   get pockets() {
@@ -194,22 +224,24 @@ export class Spawner {
   // when exclusions empty the pocket. Where the
   // rules send fewer of those that shoot or lunge, one picked comes only that often (few); otherwise
   // another kind comes in its place, so the horde is as big and they are that many times fewer.
-  pickType(phase, exclude) {
+  // by: what a [kind, weight] row weighs in the draw (a champion's: CHAMPION_BY).
+  pickType(phase, exclude, by = byWeight) {
     const rows = Object.entries(pocketAt(minuteOf(phase), this.pockets).spawn).filter(([type]) => !exclude || !exclude.includes(type));
-    let r = weighted(rows, (row) => row[1]);
+    let r = weighted(rows, by);
     const few = this.g.diff.few;
     if (r && few < 1 && isFew(r[0]) && Math.random() >= few) {
       const rest = rows.filter(([type]) => !isFew(type));
-      if (rest.length) r = weighted(rest, (row) => row[1]);
+      if (rest.length) r = weighted(rest, by);
     }
     return r ? r[0] : this.g.map.fallback;
   }
 
   // The horde's health at a phase: the night's growth, the difficulty's and its map's (data/maps.js
-  // foe hp, last; 28 October 2026). Champions and a crypt's packs take it too.
+  // foe hp, last, as it stands at the night's clock: foeAt; 28 October 2026). Champions and a crypt's
+  // packs take it too.
   stats(phase) {
     const d = this.g.diff;
-    return { hpMul: monsterHp(phase, this.g.mode) * d.hp * this.g.map.foe.hp, dmgMul: 1 };
+    return { hpMul: monsterHp(phase, this.g.mode) * d.hp * foeAt(this.g, 'hp'), dmgMul: 1 };
   }
 
   // How many monsters a second the steady horde sends at a phase (data/waves.js hordeRate), however
@@ -224,9 +256,9 @@ export class Spawner {
     return steadyRate(phase, this.g.diff, this.g.mode) * runMore(this.g);
   }
 
-  // The rate right now: rate, and more while a wave is on (waveAt).
+  // The rate right now: rate, and more while a wave is on (waveAt, on the waves' own clock).
   waveRate(phase) {
-    return this.rate(phase) * waveAt(this.g.time);
+    return this.rate(phase) * waveAt(this.waveClock);
   }
 
   // Used by the live spawner and the pressure calculator, including floors that start late.
@@ -269,6 +301,8 @@ export class Spawner {
       return;
     }
     const phase = g.phase;
+    // The waves' clock runs, unless a set piece holds it before a wave has begun to swell (WAVE).
+    if (waveAt(this.waveClock) > 1 || !this.setPiece()) this.waveClock += dt;
 
     // Steady horde, in waves: waveRate a second, never minding how many stand (the owner's of 26
     // October 2026, data/waves.js HORDE_RATE). Due monsters gather in owed, fractions too; each
@@ -339,6 +373,7 @@ export class Spawner {
       const i = this.eventIdx++;
       this.fire(this.warned.get(i) || events[i], phase);
       this.warned.delete(i);
+      this.pieceUntil = g.time + WAVE.after; // it holds the waves a while (setPiece)
     }
 
     // Jolts, from where the hero is headed.
@@ -374,17 +409,24 @@ export class Spawner {
         if (g.propCount >= PROP_SITES.most) g.propCount -= this.letPropsGo(g.propCount - PROP_SITES.most + PROP_SITES.boxes[1]);
         if (g.propCount < PROP_SITES.most) this.spawnProps();
       }
-      if (g.mode === 'ranked') {
-        // One lord at a time; the next waits until the last has fallen.
-        // A boss that can't be placed this frame is tried again the next, not skipped.
-        if (g.time >= (this.bossIdx + 1) * RANKED_BOSS_EVERY && (!g.boss || g.boss.dead)) {
-          const pt = g.world.spawnPoint(g, 30);
-          if (pt && g.spawnBoss(RANKED_BOSSES[this.bossIdx % RANKED_BOSSES.length], pt.x, pt.y)) this.bossIdx++;
-        }
-      }
+      if (g.mode === 'ranked') this.rankedLord();
       // Survival's night brings its map's three (data/maps.js bosses; the Darkwood's are data/waves.js
       // SURVIVAL_BOSSES.s15). Something stirs in the dark ARRIVAL.stir real seconds before each comes.
       this.survivalBosses();
+    }
+  }
+
+  // Ranked's lords in their rotation, every RANKED_BOSS_EVERY s. One lord at a time; the next waits
+  // until the last has fallen, and then its breather (lordRest), so a lord overdue never lands over
+  // the last one's fall. A boss that can't be placed this frame is tried again the next, not skipped.
+  rankedLord() {
+    const g = this.g;
+    if (g.time >= (this.bossIdx + 1) * RANKED_BOSS_EVERY && g.time >= this.lordRest && (!g.boss || g.boss.dead)) {
+      const pt = g.world.spawnPoint(g, 30);
+      if (pt && g.spawnBoss(RANKED_BOSSES[this.bossIdx % RANKED_BOSSES.length], pt.x, pt.y)) {
+        this.bossIdx++;
+        this.pieceUntil = g.time + WAVE.boss; // he holds the waves a while (setPiece)
+      }
     }
   }
 
@@ -394,11 +436,14 @@ export class Spawner {
     const next = bosses[this.bossIdx];
     if (g.stirFor !== this.bossIdx && g.time >= next.at - ARRIVAL.stir * g.pace) {
       g.stirFor = this.bossIdx;
-      g.bossStir(next.id);
+      g.bossStir(next.id, this.bossIdx === bosses.length - 1); // the night's last: told as the final one
     }
     if (g.time >= next.at) {
       const pt = g.world.spawnPoint(g, 30);
-      if (pt && g.spawnBoss(next.id, pt.x, pt.y)) this.bossIdx++;
+      if (pt && g.spawnBoss(next.id, pt.x, pt.y)) {
+        this.bossIdx++;
+        this.pieceUntil = g.time + WAVE.boss; // he holds the waves a while (setPiece)
+      }
     }
   }
 
@@ -512,7 +557,7 @@ export class Spawner {
   // pack (the night's last stand, LAST_STAND).
   spawnElite(phase, at = null, quiet = false) {
     const g = this.g;
-    const type = this.pickType(phase, FRY);
+    const type = this.pickType(phase, FRY, CHAMPION_BY);
     const pt = at || g.world.spawnPoint(g, 20);
     if (!pt) return null;
     const mod = pick(CHAMPION_MODS);
@@ -531,7 +576,7 @@ export class Spawner {
       e.xp *= 8;
       if (!quiet) {
         g.banner(name, '', mod.color, 2.2);
-        sfx('charge');
+        sfx('champion'); // its own horn call (audio.js), not a charger's dash
       }
     }
     return e;
@@ -574,12 +619,12 @@ export class Spawner {
     const x = p.x + Math.cos(a) * 120, y = p.y + Math.sin(a) * 100;
     const spot = g.world.landSpot ? g.world.landSpot(x, y) : g.world.freeSpot(x, y);
     if (!spot) return;
-    const e = g.spawnEnemy('thief', spot.x, spot.y, { hpMul: monsterHp(phase, g.mode) * g.diff.hp * g.map.foe.hp, instant: true, sent: true });
+    const e = g.spawnEnemy('thief', spot.x, spot.y, { hpMul: monsterHp(phase, g.mode) * g.diff.hp * foeAt(g, 'hp'), instant: true, sent: true });
     if (e) {
       // One with a chest says so (Enemy.init rolls it as it comes; the 27 October 2026 review, C10),
       // for the default 2.4 s as its escape's line has (Game.escape), so the longer line can be read.
       g.banner('A Gilded Thief!', e.chest ? 'It carries a chest! Catch it before it escapes' : 'Catch it before it escapes!', '#feae34', e.chest ? 2.4 : 2);
-      sfx('coin');
+      sfx('thief'); // a run of coins up to a bell (audio.js), not the one coin of every pickup
     }
   }
 

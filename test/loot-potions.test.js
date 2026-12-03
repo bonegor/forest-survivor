@@ -73,7 +73,7 @@ function walkOver(g, tucked = true) {
 // Shop at a stall of the night (1 is STALL.first's), any shop open before closed.
 function at(g, n) {
   g.loot.closeShop();
-  g.time = STALL.first + (n - 1) * STALL.every;
+  g.time = STALL.night[n - 1];
   return g.loot.openShop();
 }
 // A boon of a boss's trophy (data/boons.js), as the trophy gives it.

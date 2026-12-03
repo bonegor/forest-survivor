@@ -352,6 +352,47 @@ test('when: nothing after 14:00, nothing standing, and each banner once', () => 
   });
 });
 
+// Past 14:00 the thread stays while the Thorn Queen stands (a loop round her dazes her, her fight's
+// answer), overtime too; with her fallen, or another boss up, it ends at 14:00 as ever.
+test('past 14:00 the thread stays while the Thorn Queen stands, and only then', () => {
+  for (const time of [841, 905]) {
+    game(
+      (g, p, court) => {
+        const queen = g.spawnEnemy('thornqueen', ...IN, { instant: true, always: true });
+        g.boss = queen;
+        walk(g, [[40, 160], [40, 100]]);
+        assert.ok(court.thread.n > 0, `the thread is spun at ${time} s with her up`);
+        walk(g, SQ);
+        assert.equal(court.circles.length, 1, `a loop is sown at ${time} s`);
+        assert.ok(queen.data.dazedT > 0, 'and dazes her');
+      },
+      { time },
+    );
+  }
+  game(
+    (g, p, court) => {
+      const queen = g.spawnEnemy('thornqueen', ...IN, { instant: true, always: true });
+      g.boss = queen;
+      walk(g, [[40, 160], [40, 100]]);
+      assert.ok(court.thread.n > 0);
+      queen.dead = true;
+      walk(g, [[40, 100], [40, 90]]);
+      assert.equal(court.thread.n, 0, 'she falls: the thread is gone');
+      walk(g, SQ);
+      assert.equal(court.circles.length, 0, 'and nothing is sown');
+    },
+    { time: 841 },
+  );
+  game(
+    (g, p, court) => {
+      g.boss = g.spawnEnemy('butcher', ...OUT, { instant: true, always: true });
+      walk(g, SQ);
+      assert.equal(court.thread.n + court.circles.length, 0, 'another boss keeps no thread past 14:00');
+    },
+    { time: 841 },
+  );
+});
+
 test('the Darkwood has none of it', () => {
   assert.equal(BIOMES.forest.fae, undefined);
   assert.equal(BIOMES.meadow.fae, THREAD);

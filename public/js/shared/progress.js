@@ -30,6 +30,13 @@ export const PROGRESS = {
   wage: 0.5,
   // The first rank of every Armory upgrade costs this share of its price (upgradeCost).
   firstRank: 0.5,
+  // Gold paid once for each thing a run opens (the review of 22 November 2026, ME-1: the results'
+  // UNLOCKED chips rang without paying, and a new save's first runs bought nothing): a weapon or a
+  // relic, a hero's ultimate, a hero, a Survival map, a mode. On top of the run's own gold, never
+  // times its rate (shared/profile.js applyRun, unlockGold); a relic only put up for sale (`buy`)
+  // pays nothing. In all about 7,000 gold over a save, a tenth of the Armory, most of it early.
+  // Zero them to pay none.
+  bounty: { weapon: 25, relic: 25, ult: 50, hero: 150, map: 300, mode: 300 },
   // A hero's ultimate opens once a run with him lasts this long on the clock (any mode).
   ultTime: 2 * 60,
   // Each weapon exclusion slot opens at its own total of kills counted as Veteran's (effort, below),

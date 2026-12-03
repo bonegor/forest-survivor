@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
 import { EVENTS, SWARM_BATCH, LAST_STAND, kindsBy, kindWeightsBy, SURVIVAL_BOSSES } from '../public/js/data/waves.js';
-import { minuteMore, RING } from '../public/js/game/spawner.js';
+import { minuteMore, RING, JOLT_NOT, Spawner, WAVE, waveAt } from '../public/js/game/spawner.js';
+import { MAPS } from '../public/js/data/maps.js';
 import { ELITE } from '../public/js/data/difficulty.js';
 import { ENEMIES } from '../public/js/data/enemies.js';
 import { WARN, sideWord, eventWords, LOCK_GAP } from '../public/js/game/events.js';
@@ -253,7 +254,8 @@ test('every swarm comes as a batch of 2 to 5, each three times as big, 7 s apart
 
 // The 27 October 2026 review (D14): the imp batch landed on the Butcher's heels (9:39) and the Wraith
 // ring nine seconds before the Lich (12:51). They moved; the horde still comes at its rate under a
-// boss (the owner's of 26 October 2026). The Bone King's bats at 5:00 are the closest, 30 s after him.
+// boss (the owner's of 26 October 2026). The wolves at 5:00 are the closest, 30 s after the Bone King
+// (PD-4, 22 November 2026: they changed places with the bat batch, which came in his fight).
 test('no timed event of the night comes less than 30 s from a night boss\'s arrival', () => {
   for (let seed = 1; seed <= 5; seed++) {
     game((g) => {
@@ -348,5 +350,51 @@ test('the timer never burns away the final boss; victory waits for its actual de
     assert.equal(g.state, 'dawn');
     assert.equal(g.finalBossDefeated, true);
     assert.ok(g.pickups.some(pk => pk.kind === 'chest'), 'the boss leaves its real loot');
+  });
+});
+
+// BW-9 (22 November 2026): a jolt of the quick Gem Eater was a silent stream of dozens hoovering the
+// field's gems; the pressure kinds (game/pressure.js) come a few at a time and are never a jolt.
+test('a jolt is never one of the pressure kinds, on any map, at any minute', () => {
+  const pressure = Object.keys(ENEMIES).filter((k) => ENEMIES[k].eats || ENEMIES[k].rally || ENEMIES[k].burst || ENEMIES[k].shield);
+  assert.ok(pressure.includes('gemeater') && pressure.length >= 4);
+  for (const k of pressure) assert.ok(JOLT_NOT.includes(k), `${k} is no jolt`);
+  for (const map of Object.values(MAPS)) {
+    for (const few of [1, ELITE.few, 0.34]) {
+      const sp = new Spawner({ mode: 's15', map, diff: { few } });
+      for (let m = 0; m < 15; m += 0.5) {
+        for (let i = 0; i < 30; i++) assert.ok(!pressure.includes(sp.pickType(m * 1.4, JOLT_NOT)), `${map.id} ${m} min`);
+      }
+    }
+  }
+});
+
+// PD-4 (22 November 2026): on the night's clock a wave landed in the first bat batch, on the first
+// boss's arrival, in the imp batch and on the Wraith ring. The waves run on a clock of their own
+// (Spawner.waveClock) that stands while a set piece is on, so each comes in a lull.
+test('a wave never starts while a swarm, ring or pack is told or just come, nor about a boss\'s arrival', () => {
+  game((g) => {
+    const sp = g.spawner;
+    g.spawnEnemy = () => ({ spd: 1, xp: 1 });
+    g.spawnBoss = () => ({});
+    sp.eliteT = sp.thiefT = sp.joltT = Infinity;
+    const starts = [], came = [];
+    let was = 1, idx = sp.eventIdx;
+    for (let t = 1; t < 14.5 * 60; t += 0.25) {
+      g.time = t;
+      sp.update(0.25);
+      for (; idx < sp.eventIdx; idx++) came.push(t);
+      const w = waveAt(sp.waveClock);
+      if (w > 1 && was <= 1) starts.push(t);
+      was = w;
+    }
+    assert.ok(came.length >= EVENTS.filter((e) => e.at < 20.3).length, `${came.length} events came`);
+    for (const t of starts) {
+      for (const at of came) assert.ok(t < at - WARN.lead * g.pace - 0.25 || t >= at + WAVE.after, `a wave at ${t} s, an event at ${at} s`);
+      for (const b of g.map.bosses) assert.ok(t < b.at - 2 || t >= b.at + WAVE.boss, `a wave at ${t} s, ${b.id} at ${b.at} s`);
+    }
+    assert.ok(Math.abs(starts[0] - WAVE.first) <= 1, 'the first at 0:45, before any');
+    assert.ok(starts.length >= 7 && starts.length <= 10, `${starts.length} waves: ${starts.join(', ')}`);
+    for (let i = 1; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= WAVE.every, 'never closer than WAVE.every');
   });
 });

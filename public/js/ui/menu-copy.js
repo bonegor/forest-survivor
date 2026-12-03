@@ -8,6 +8,8 @@ import { reactionLine } from '../data/reactions.js';
 import { COPPER_IDS } from '../data/copper.js';
 import { demoHeroAllowed } from '../shared/demo.js';
 import { input, padKey } from '../engine/input.js';
+import { fusionWith } from '../data/fusions.js';
+import { knownFusions } from '../shared/history.js';
 
 export const IDENTIFICATION_RULE = `Account-wide price · +${IDENTIFICATION_STEP} gold each time`;
 
@@ -25,8 +27,8 @@ const RELIC_SUMMARY = {
   might: '+10% damage', armor: '+1 armor', vitality: '+15% health', regen: '+0.3 health each second',
   cooldown: '-7% cooldowns', area: '+10% area', projspeed: '+12% projectile speed',
   duration: '+12% duration', movespeed: '+8% move speed', magnet: '+30% pickup range',
-  luck: '+10% luck, +2% crit', hunter: '+8% boss and elite damage', torc: 'Low-health damage bonus',
-  thornmail: '8 retaliation damage', cloak: '4% dodge chance', ember: '5% burn chance',
+  luck: '+10% luck, +2% crit', hunter: '+8% boss and elite damage', torc: '+4% damage, up to +10% at low health',
+  thornmail: 'Struck: spikes hit foes close by', cloak: '4% dodge chance', ember: '5% burn chance',
   ramhorn: '+15% knockback', fang: '0.4% damage as healing', rime: 'Freeze foes when hit',
   amount: '+1 projectile', growth: '+7% experience', phoenix: 'Revive + evolution aid',
 };
@@ -203,4 +205,15 @@ export function controlLines(device = input.device) {
     `Menus: arrows to browse · ${keys('confirm')} to choose · ${keys('back')} to go back · ${keys('tabPrev')} / ${keys('tabNext')} tabs · ${keys('pageUp')} / ${keys('pageDown')} a page`,
     `Level-up: 1–${n} take a card · ${keys('always')} + number takes it at every level-up (ALWAYS) · ${keys('reroll')} reroll · ${keys('banish')} banish`,
     note('A gamepad\'s or touch controls show here once one is used.')];
+
+}
+
+// A weapon's fusion as the Codex tells it (WB-8 of the 22 November 2026 review): that it can fuse,
+// never with what, until a run in this browser has made that fusion (shared/history.js knownFusions);
+// then the recipe. Null for a weapon in none.
+export function fusionRecipe(e, known = knownFusions()) {
+  if (e.hidden || e.type !== 'weapon') return null;
+  const into = WEAPONS[e.id].evo?.into, f = into ? fusionWith(into) : null;
+  if (!f) return null;
+  return known.includes(f.id) ? `${WEAPONS[into].name} + ${WEAPONS[f.partner].name} + chest → ${WEAPONS[f.id].name}` : 'Evolved + unknown evolved weapon + chest → ???';
 }

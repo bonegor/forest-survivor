@@ -63,14 +63,14 @@ test('a seeded kiting Knight replays exactly, and the same with the belt taking 
 });
 
 test('a seeded autopilot Knight on Normal walks past the first stall and replays exactly, tucked or not (rule A4)', () => {
-  // Normal, and a thousand times his health, so that nothing the horde or a boss deals in 200 s can
-  // fell him: he lives the whole of it, so the 2:30 stall stood and was walked over or passed
+  // Normal, and a thousand times his health, so that nothing the horde or a boss deals in 265 s can
+  // fell him: he lives the whole of it, so the 3:35 stall stood and was walked over or passed
   // (without diff playGame plays Elite, tools/headless.mjs). Thirty times, the kiting run's buff,
-  // was never measured on this run, and a fall before 3:15 would leave the stall untested.
-  const play = () => strip(playGame({ bot: 'autopilot', hero: 'knight', diff: 'easy', seed: 2, max: 200, buff: { life: 99900 } }));
+  // was never measured on this run, and a fall before 4:20 would leave the stall untested.
+  const play = () => strip(playGame({ bot: 'autopilot', hero: 'knight', diff: 'easy', seed: 2, max: 265, buff: { life: 99900 } }));
   const a = play();
-  assert.equal(a.time, 200);
-  assert.ok(a.time > STALL.first + STALL.stay, 'past the first stall');
+  assert.equal(a.time, 265);
+  assert.ok(a.time > STALL.night[0] + STALL.stay, 'past the first stall');
   assert.deepEqual(play(), a, 'the same seed, the same night');
   assert.deepEqual(untucked(play), a, 'and the same where no potion is ever tucked');
 });
@@ -151,7 +151,7 @@ test("a night at Nanni's stall played through the game screen, its report, and t
       g.stats.gold = 1000; // found, as every pickup counts it
       let cookies = spy.names.length;
       // At the stall's own time (SPEC2 8's rule), so that the save finds the stall reached.
-      g.time = STALL.first;
+      g.time = STALL.night[0];
       g.takeStall();
       frame(gs);
       assert.equal(overlay(gs), 'ShopOverlay', 'the stall\'s entry opens the shop');
@@ -291,7 +291,7 @@ test("a night at Nanni's stall played through the game screen, its report, and t
 
       // A second stall, later in the night: its own visit, and no second gift.
       const potions = L.potions;
-      g.time = STALL.first + STALL.every + 1;
+      g.time = STALL.night[1] + 1;
       cookies = spy.names.length;
       g.takeStall();
       frame(gs);
@@ -322,10 +322,10 @@ test("a night at Nanni's stall played through the game screen, its report, and t
         assert.equal(safe[key], report[key], `${key} kept as reported`);
       }
       assert.ok(safe.picked >= safe.gold);
-      assert.ok(report.time >= STALL.first, 'the stall reached on the report\'s clock');
+      assert.ok(report.time >= STALL.night[0], 'the stall reached on the report\'s clock');
       const { trade } = report;
       assert.ok(trade, 'the kit was used');
-      assert.equal(trade.v, 1);
+      assert.equal(trade.v, 2);
       assert.deepEqual(trade.deals, deals);
       assert.equal(trade.drawn, paid);
       assert.equal(trade.stash0, packSpoils([]));

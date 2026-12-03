@@ -21,11 +21,12 @@ import { fileURLToPath } from 'node:url';
 
 await import('./headless.mjs');
 const { Game } = await import('../public/js/game/game.js');
-const { isFew, timedHordeCount, waveAt, RING, JOLT, CHAMPION } = await import('../public/js/game/spawner.js');
+const { isFew, timedHordeCount, waveAt, WAVE, RING, JOLT, JOLT_NOT, CHAMPION } = await import('../public/js/game/spawner.js');
+const { WARN } = await import('../public/js/game/events.js');
+const { ARRIVAL } = await import('../public/js/game/arrival.js');
 const { ENEMIES, CHAMPION_MODS } = await import('../public/js/data/enemies.js');
-const { SWARM_BATCH, HORDE_RATE, RANKED_BOSSES, RANKED_BOSS_EVERY, kindWeightsBy, minuteOf, pocketAt } = await import('../public/js/data/waves.js');
-const { MAPS } = await import('../public/js/data/maps.js');
-const { PACE_OF } = await import('../public/js/game/enemies.js');
+const { SWARM_BATCH, HORDE_RATE, RANKED_BOSSES, RANKED_BOSS_EVERY, DAWN_PHASE, kindWeightsBy, minuteOf, pocketAt } = await import('../public/js/data/waves.js');
+const { MAPS, foeAt } = await import('../public/js/data/maps.js');
 const { defaultProfile, metaBonuses } = await import('../public/js/shared/profile.js');
 
 const OUT = resolve('tools/out/pressure');
@@ -51,7 +52,7 @@ export function pressureTable({ mode = 's15', diff = 'hard', map = 'forest', nig
     const d = ENEMIES[type];
     return Math.max(1, d.hp * mul) + (d.split ? d.splitN * Math.max(1, ENEMIES[d.split].hp * mul) : 0);
   };
-  const touchMul = () => g.dmgScale * D.dmg * (g.map.foe.dmg ?? 1) * D.hurt;
+  const touchMul = () => g.dmgScale * D.dmg * foeAt(g, 'dmg') * D.hurt; // the map's as it stands then (foeAt)
 
   // The steady horde's mix at a phase: each kind's share of the monsters (pickType: the few cut and
   // replaced by the rest; a group kind brings its group and owes as many).
@@ -89,12 +90,28 @@ export function pressureTable({ mode = 's15', diff = 'hard', map = 'forest', nig
     }
   }
 
+  // The waves' own clock (Spawner.setPiece, WAVE): it stands while an event is told and coming and
+  // WAVE.after s past it (a batch of swarms as long as an average one), and from a night boss's stir to
+  // WAVE.boss s past his arrival, unless a wave is already swelling. Ranked's later events and lords
+  // are left out: its waves are reckoned on the night's clock past them.
+  const pieces = [];
+  const gap = at(SWARM_BATCH.gap) - at(0);
+  for (const ev of mode === 's15' && g.map.lastStand ? [...g.map.events, g.map.lastStand] : g.map.events) {
+    if (ev.at > DAWN_PHASE) continue;
+    const last = ev.type === 'swarm' ? ev.at + 2.5 * gap : ev.at;
+    pieces.push([timeOf(ev.at) - WARN.lead * g.pace, timeOf(last) + WAVE.after]);
+  }
+  if (mode === 's15') for (const b of g.map.bosses) pieces.push([b.at - ARRIVAL.stir * g.pace, b.at + WAVE.boss]);
+  const held = (t) => pieces.some(([a, b]) => t >= a && t < b);
+  let clock = 0;
+
   // The steady horde, integrated in at most one-second steps after the live spawner's delay.
   for (let s = 0; s < minutes * 60; s++) {
+    if (waveAt(clock) > 1 || !held(s)) clock++;
     const from = Math.max(s, HORDE_RATE.delay), dt = s + 1 - from;
     if (dt <= 0) continue;
     const t = from + dt / 2, ph = at(t);
-    arrive(t, sp.rate(ph) * waveAt(t) * dt, mix(ph), { steady: true });
+    arrive(t, sp.rate(ph) * waveAt(clock - dt / 2) * dt, mix(ph), { steady: true });
   }
   const start = HORDE_RATE.delay, headStart = sp.initialOwed(at(start));
   if (headStart > 0) {
@@ -111,12 +128,19 @@ export function pressureTable({ mode = 's15', diff = 'hard', map = 'forest', nig
   const sizes = [];
   for (let n = SWARM_BATCH.min; n <= SWARM_BATCH.max; n++) sizes.push(n);
   const champHp = (ph) => {
-    const mx = mix(ph, Object.keys(ENEMIES).filter((k) => ENEMIES[k].fry));
+    // One at a time (no group), drawn by weight times health as Spawner.spawnElite draws them (CHAMPION_BY).
+    const by = Object.entries(mix(ph, Object.keys(ENEMIES).filter((k) => ENEMIES[k].fry))).map(([k, s]) => [k, (s / (ENEMIES[k].group || 1)) * ENEMIES[k].hp]);
+    const W = by.reduce((s, [, x]) => s + x, 0), mx = Object.fromEntries(by.map(([k, x]) => [k, x / W]));
     return { mx, x: 13 * (1 + 0.4 / CHAMPION_MODS.length) }; // a Stoneskin's 1.4, as often as any mod
   };
+  // A batch's swarms come SWARM_BATCH.gap game seconds apart at the pace the night's events are rolled
+  // with, at its start (Spawner.batch): 1.4 phases a minute, in Ranked past dawn too. Survival's clock
+  // stops at dawn, so it never fires Ranked's later events; reckoned from that stopped clock, the imp
+  // batch at phase 27 used to be booked backwards, into 2:00, 6:00 and 10:00.
+  const gapPh = at(SWARM_BATCH.gap) - at(0);
   for (const ev of events) {
+    if (mode === 's15' && ev.at > DAWN_PHASE) continue;
     if (ev.type === 'swarm') {
-      const gapPh = at(timeOf(ev.at) + SWARM_BATCH.gap) - ev.at;
       for (let i = 0; i < SWARM_BATCH.max; i++) {
         const p = sizes.filter((n) => n > i).length / sizes.length, ph = ev.at + i * gapPh, t = timeOf(ph);
         arrive(t, p * evCount({ ...ev, count: ev.count * SWARM_BATCH.more }, ph), ev.enemy);
@@ -147,10 +171,10 @@ export function pressureTable({ mode = 's15', diff = 'hard', map = 'forest', nig
     }
   }
 
-  // Jolts, one a minute on average from JOLT.every: six of the night's swift and quick, as a swarm.
-  const joltNot = Object.keys(ENEMIES).filter((k) => ENEMIES[k].shot || !JOLT.pace.includes(PACE_OF[k]));
+  // Jolts, one a minute on average from JOLT.every: six of the night's swift and quick, as a swarm
+  // (never the kinds the Spawner bars from one: JOLT_NOT).
   for (let m = 1; m < minutes; m++) {
-    const t = m * 60, ph = at(t), mx = mix(ph, joltNot);
+    const t = m * 60, ph = at(t), mx = mix(ph, JOLT_NOT);
     for (const [k, share] of Object.entries(mx)) arrive(t, share * evCount({ type: 'swarm', enemy: k, count: JOLT.count, picked: true }, ph), k);
   }
 

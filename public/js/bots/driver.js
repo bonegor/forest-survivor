@@ -34,7 +34,7 @@ export class Driver {
       const dmg = hurt.call(p, amount, src, ...details);
       if (dmg > 0) {
         this.hits++;
-        if (p.dead) this.cause = this.blame(src, p.lastBlow);
+        if (p.dead) this.cause = this.blame(src, p.lastBlow || details[0], details[1]);
       }
       return dmg;
     };
@@ -135,14 +135,16 @@ export class Driver {
     return ok(i) ? i : 0;
   }
 
-  // Who to blame for a blow: the foe that struck, the missile that landed, or
-  // a blast (boss slams and other explosions).
-  blame(src, by) {
+  // Who to blame for a blow: the foe that struck, the missile that landed, what
+  // the blow names itself by (a Bloater's gas, a boss's fault; a boss's own
+  // blast by its name), or a blast.
+  blame(src, by, boss) {
     if (src) return src.elite && !src.boss ? 'elite ' + src.type : src.type;
-    if (by) return by;
+    if (by && by !== boss) return by;
     const p = this.g.player;
     for (const s of this.g.eshots) if ((s.x - p.x) ** 2 + (s.y - p.y) ** 2 < (s.r + p.r) ** 2) return s.kind;
-    return 'blast';
+    if (typeof by !== 'string' || !by) return 'blast';
+    return by === boss ? `${by}'s blast` : by;
   }
 
   // How the run went (so far).
@@ -180,6 +182,26 @@ function cardInfo(c) {
 }
 
 const byDist = (a, b) => a.d - b.d;
+
+// A map boss's hedge of thorns or burning fault (game/boss-mechanics.js Hedge, Fault, which it keeps
+// to itself): a strip from (x, y) along a for m.len px, m.w wide, hurting whoever stands in it. Known
+// by its fields (by: the blow's name), so test/bot-tactician.test.js lays one of each.
+const lyingLine = (fx) => typeof fx.by === 'string' && !!fx.m && fx.m.len > 0 && fx.m.w > 0 && typeof fx.a === 'number';
+
+// Points hazard h from the hero p (dx, dy, d: to a circle's centre, or the nearest point of a
+// line) and returns d.
+function reach(h, p) {
+  let cx = h.x, cy = h.y;
+  if (h.shape === 'line') {
+    const ux = Math.cos(h.ang), uy = Math.sin(h.ang);
+    const k = Math.max(0, Math.min(h.len, (p.x - h.x) * ux + (p.y - h.y) * uy));
+    cx = h.x + ux * k;
+    cy = h.y + uy * k;
+  }
+  h.dx = cx - p.x;
+  h.dy = cy - p.y;
+  return (h.d = Math.hypot(h.dx, h.dy));
+}
 
 // What a bot sees. Positions are world pixels; dx, dy point from the hero to
 // the thing and d is that distance. Every query returns fresh plain objects,
@@ -275,27 +297,30 @@ class BotView {
   }
 
   // Telegraphed strikes that haven't landed yet, from their warning marks,
-  // nearest first; left is the seconds until they do.
+  // nearest first; left is the seconds until they do. What already lies on
+  // the ground and hurts or hinders comes with left 0 (now, for as long as it
+  // lies): a Bloater's gas, a map boss's quicksand or ice, hedge of thorns or fault.
   //   { shape: 'circle', x, y, r, ... } or { shape: 'line', x, y, ang, len, w, ... }
   // with d the distance to the circle's centre or to the line.
   hazards(r = Infinity) {
     const p = this.g.player, out = [];
     for (const fx of this.g.effects) {
-      const o = fx.o;
-      if (!o || !o.shape) continue;
-      const h = { shape: o.shape, x: o.x, y: o.y, left: o.dur - fx.t };
-      let cx = o.x, cy = o.y;
-      if (o.shape === 'line') {
-        Object.assign(h, { ang: o.ang, len: o.len, w: o.w });
-        const ux = Math.cos(o.ang), uy = Math.sin(o.ang);
-        const k = Math.max(0, Math.min(o.len, (p.x - o.x) * ux + (p.y - o.y) * uy));
-        cx = o.x + ux * k;
-        cy = o.y + uy * k;
-      } else h.r = o.r;
-      h.dx = cx - p.x;
-      h.dy = cy - p.y;
-      h.d = Math.hypot(h.dx, h.dy);
-      if (h.d <= r) out.push(h);
+      let h;
+      if (lyingLine(fx)) h = { shape: 'line', x: fx.x, y: fx.y, ang: fx.a, len: fx.m.len, w: fx.m.w, left: 0 };
+      else {
+        const o = fx.o;
+        if (!o || !o.shape) continue;
+        h = { shape: o.shape, x: o.x, y: o.y, left: Math.max(0, o.dur - fx.t) };
+        if (o.shape === 'line') Object.assign(h, { ang: o.ang, len: o.len, w: o.w });
+        else h.r = o.r;
+      }
+      if (reach(h, p) <= r) out.push(h);
+    }
+    // A map boss's quicksand or ice (game/boss-mechanics.js): no bite, but it slows or slides him; a squat
+    // disc too. Its Patch is in g.effects as well, matched by neither test above.
+    for (const bp of this.g.bossPatches) {
+      const h = { shape: 'circle', x: bp.x, y: bp.y, r: bp.r, left: 0 };
+      if (reach(h, p) <= r) out.push(h);
     }
     return out.sort(byDist);
   }
@@ -315,8 +340,9 @@ class BotView {
   }
 }
 
-// The map, for bots that need to find their way: the forest is open ground,
-// the dungeon has walls, a sealed guardian and, once it falls, stairs.
+// The map, for bots that need to find their way: the Darkwood is open ground,
+// the other Survival maps have mountains, cliffs, lava or the void, the
+// dungeon has walls, a sealed guardian and, once it falls, stairs.
 class WorldView {
   constructor(g) {
     this.g = g;
@@ -337,8 +363,12 @@ class WorldView {
     return this.g.objective;
   }
 
+  // What stops the hero at (x, y): a wall, and on a Survival map's own ground (game/topology) the
+  // mountains, cliffs, water, lava and void the world's free() holds him out of (its solid() only
+  // answers for walls).
   solid(x, y) {
-    return this.g.world.solid(x, y);
+    const w = this.g.world;
+    return w.solid(x, y) || (!!w.topo && !w.free(x, y));
   }
 
   sight(x0, y0, x1, y1) {

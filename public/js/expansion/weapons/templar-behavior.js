@@ -20,10 +20,13 @@ function wardEnd(world, x, y, dx, dy, distance) {
   return [x, y];
 }
 
+// The nearest foe in reach on the side the hero faces, else on either side (the ward is carved
+// toward it; he never turns to it, rule 4), else a box ahead of him.
 function targetAhead(w) {
   const p = w.g.player;
   return w.g.nearestEnemy(p.x, p.y, REACH * w.s.area, e =>
     (e.x - p.x) * p.face >= 0 && openLine(w.g.world, p.x, p.y, e.x, e.y)) ||
+    w.g.nearestEnemy(p.x, p.y, REACH * w.s.area, e => openLine(w.g.world, p.x, p.y, e.x, e.y)) ||
     nearbyWeaponProp(w, REACH * w.s.area, e => (e.x - p.x) * p.face >= 0);
 }
 
@@ -35,7 +38,7 @@ class VotiveWard {
     this.world = g.world;
     this.x = x;
     this.y = y;
-    this.width = HALF_WIDTH * s.area;
+    this.width = HALF_WIDTH * s.area * s.ward;
     this.a = wardEnd(this.world, x, y, sideX, sideY, this.width);
     this.b = wardEnd(this.world, x, y, -sideX, -sideY, this.width);
     this.thick = THICKNESS * s.area;
@@ -65,9 +68,9 @@ class VotiveWard {
       if (!this.charges) break;
       if (e.dead) continue;
       this.hit.add(e.id);
-      if (!e.prop) this.charges--;
       const slow = e.boss || e.lord || e.elite ? 0 : this.slow;
       w.g.hitEnemy(e, this.damage, { w, type: 'holy', slow, slowT: 0.7, kb: 0 });
+      if (!e.prop && !e.dead) this.charges--; // a foe the ward kills does not use up a charge
     }
   }
 

@@ -93,6 +93,9 @@ export class Projectile {
     this.dmg = o.dmg ?? 0;
     this.damageAt = o.damageAt || null;
     this.pierce = o.pierce ?? 0;
+    // A shot that carries on through a foe it kills without spending pierce on it (the Marksman's
+    // splinters); every other shot spends one on each foe it strikes.
+    this.carry = !!o.carry;
     this.kb = o.kb ?? 1;
     this.w = o.w || null;
     this.type = o.type || 'normal';
@@ -323,7 +326,7 @@ export class Projectile {
             g.nextPierceWord = g.clock + 1;
           }
         }
-        if (--this.pierce < 0) {
+        if (!(this.carry && e.dead) && --this.pierce < 0) {
           if (this.farshot && !this.extraPierce &&
               Math.hypot(e.x - this.forwardFrom[0], e.y - this.forwardFrom[1]) >= 80) {
             this.extraPierce = true;
@@ -433,7 +436,7 @@ const SHOT_GROW = 1.25;
 // The least of its size a shot of a boss's volley is drawn at, leaving his chest (EnemyShot.bloom).
 const BLOOM_LEAST = 0.4;
 const SHOT_BURST = [PC.P, PC.i, PC.p];
-const SHOT_LOOK = {
+export const SHOT_LOOK = {
   // The Cultist's: a big, slow orb, easy to see coming.
   darkbolt: { sprite: 'darkbolt', glow: '#b55088', light: 'purple', scale: 1.5, upright: true, cuttable: true },
   // The Bone King's: tumbling bones with burning gold at the knobs, so they can't hide in the
@@ -497,6 +500,10 @@ export class EnemyShot {
     this.by = opts.by || null; // its shooter's, as the results name it (names.js shotName)
     this.boss = opts.boss || null; // a boss's name alone, for the results' wounds (names.js bossOf)
     this.swept = opts.swept === true; // fast crypt shots test the space crossed, not only the endpoint
+    // A crypt lord's shot (Enemy.caster): it tells its shooter, while it is still that foe, when a
+    // wall took it (wallShots up one) or when it struck or flew past the hero (back to none).
+    this.shooter = opts.shooter || null;
+    this.shooterId = this.shooter ? this.shooter.id : 0;
     // A boss's volley (bosses.js ring and fan): the turn from one shot to the next, and how far
     // out from his chest it set off, for how big it is drawn as the volley spreads (bloom).
     this.gap = opts.gap || 0;
@@ -523,17 +530,27 @@ export class EnemyShot {
     }
     this.rot += (this.look.spin || 0) * dt;
     const steps = this.swept ? Math.max(1, Math.ceil(Math.hypot(this.vx, this.vy) * dt / 4)) : 1;
+    const S = this.shooter && this.shooter.id === this.shooterId ? this.shooter : null;
     for (let i = 0; i < steps; i++) {
       this.x += this.vx * dt / steps;
       this.y += this.vy * dt / steps;
-      if (g.world.solid(this.x, this.y) && !this.look.through) this.dead = true;
+      if (g.world.solid(this.x, this.y) && !this.look.through) {
+        this.dead = true;
+        // Short of him, a wall took it; past him, it was a clean miss.
+        if (S) {
+          const ax = p.x - this.x0, ay = p.y - this.y0;
+          S.wallShots = (this.x - this.x0) * ax + (this.y - this.y0) * ay >= ax * ax + ay * ay ? 0 : S.wallShots + 1;
+        }
+      }
       if (!this.dead && this.touches(p)) {
         const damage = p.hurt(this.dmg, null, this.by, this.boss, 'projectile');
         if (damage > 0 && this.kind === 'pqc') g.infestCopper();
         if (damage > 0 || !p.untouchable) this.dead = true;
+        if (S) S.wallShots = 0;
       }
       if (this.dead) break;
     }
+    if (S && !this.dead && this.life <= 0) S.wallShots = 0; // a clean miss past him
     if (this.dead || this.life <= 0) {
       g.particles.burst(this.x, this.y, this.z, 6, this.look.burst || SHOT_BURST, 40, 0.3, 1, P.FADE | P.GLOW, {});
       return false;

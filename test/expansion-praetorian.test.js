@@ -53,7 +53,7 @@ test('Shieldward Blade cuts only its limited front rank and senses incoming bolt
   assert.equal(p.heroAttack.weapon, w);
   assert.equal(w.cd, w.s.cd);
   assert.deepEqual(front.map(e => e.hp < e.maxHp), [true, true, false, false]);
-  assert.equal(rear.hp, rear.maxHp);
+  assert.ok(rear.hp < rear.maxHp, 'the backcut takes the nearest foe behind him');
   assert.equal(flank.hp, flank.maxHp);
   assert.ok(!first.dead && !second.dead, 'both shots are outside the shield when the stroke lands');
   first.update(0.1);
@@ -76,14 +76,15 @@ test('one sensed shot arms only the next cut and never multihits a lord', () => 
   w.update(0);
   assert.ok(!first.dead && !second.dead);
   assert.equal(w.shieldward.guard.seen.size, 1);
-  assert.equal(w.dmgDealt, 206);
+  const cut = blueprint.weapon.base.dmg, reprisal = Math.round(cut * (1 + blueprint.weapon.base.reprisal));
+  assert.equal(w.dmgDealt, cut);
   g.eshots.length = 0;
   g.time = w.s.cd;
   w.update(w.s.cd);
-  assert.equal(w.dmgDealt, 206 + Math.round(206 * 1.28));
+  assert.equal(w.dmgDealt, cut + reprisal);
   g.time += w.s.cd;
   w.update(w.s.cd);
-  assert.equal(w.dmgDealt, 412 + Math.round(206 * 1.28));
+  assert.equal(w.dmgDealt, 2 * cut + reprisal);
   assert.equal(lord.maxHp - lord.hp, w.dmgDealt);
   assert.equal(lord.stunT, 0);
   assert.equal(lord.slowT, 0);

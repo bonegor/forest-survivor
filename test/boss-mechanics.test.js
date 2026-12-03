@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
-import { Telegraph } from '../public/js/game/effects.js';
+import { Ring, Telegraph } from '../public/js/game/effects.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
@@ -47,7 +47,9 @@ test('a distant map boss closes the gap before casting hazards at the hero', () 
     const effects = g.effects.length, shots = g.eshots.length;
     const motion = e.ai(e, 1 / 60);
     assert.equal(motion[2], 1.3, 'the wounded pharaoh pursues at his enraged pace');
-    assert.equal(g.effects.length, effects);
+    const phaseEffects = g.effects.slice(effects);
+    assert.equal(phaseEffects.length, 1, 'only his phase change is announced');
+    assert.ok(phaseEffects[0] instanceof Ring && phaseEffects[0].x === e.x, 'the ring stays with the distant boss');
     assert.equal(g.eshots.length, shots);
     e.x = p.x + 110;
     e.ai(e, 1 / 60);
@@ -89,6 +91,17 @@ test("Hrimgar's stamp blasts where the hero stood and leaves ice he slides on", 
   p.y = t.o.y;
   p.groundUnder(g, false, 1 / 60);
   assert.ok(p.onIce || p.slide, 'on the ice');
+}));
+
+test("a boss's quicksand or ice does not outlast a crypt's visit, unseen by its door", () => fight('desert', 'pharaoh', (g, p, e) => {
+  p.devGod = true;
+  cast(g, e);
+  wait(g, MECH.sands.wind + 0.05);
+  assert.equal(g.bossPatches.length, MECH.sands.n);
+  assert.ok(bossPatchAt(g, p.x, p.y), 'a patch under him');
+  g.clearTransient(); // as a crypt's door clears the world's passing things, either way
+  assert.equal(g.bossPatches.length, 0);
+  assert.equal(bossPatchAt(g, p.x, p.y), null, 'no ground of it left');
 }));
 
 test("Sylvaine's briars hurt the hero passing through; a loop of the Fae Thread round her dazes her", () => fight('meadow', 'thornqueen', (g, p, e) => {

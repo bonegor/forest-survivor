@@ -258,7 +258,7 @@ test('the report is null until the kit is used; a service from tonight\'s gold l
     assert.equal(kit.report(), null, 'a service from tonight with no bank: no trade');
     assert.ok(!('trade' in g.runReport()));
     // A gamble paid wholly from tonight's gold is a deal all the same.
-    g.time = STALL.first;
+    g.time = STALL.night[0];
     const v = g.loot.openShop(), won = g.loot.act({ kind: 0 }, 'gamble');
     assert.equal(won.ok, true);
     assert.equal(kit.drawn, 0, 'none of it from the bank');
@@ -266,7 +266,7 @@ test('the report is null until the kit is used; a service from tonight\'s gold l
     assert.ok(r, 'the deal is reported');
     assert.deepEqual(r.deals, [[1, 0, v.kinds[0].k]]);
     assert.equal(r.drawn, 0);
-    assert.equal(r.v, 1);
+    assert.equal(r.v, 2);
     assert.equal(r.stash0, packSpoils([]));
     assert.deepEqual(unpackSpoils(r.stash).map((e) => e.item), [sanitizeItem(won.item)], 'the piece in the stash');
     assert.deepEqual(g.runReport().trade, r);

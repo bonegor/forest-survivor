@@ -42,7 +42,9 @@ export class OathPicker {
   drawMenu(ctx, ui, W, H, oaths, best, onChange) {
     if (!this.open) return;
     const w = Math.min(300, W - 12), rows = OATHS.length;
-    const row = Math.min(ROW, Math.max(13, Math.floor((H - 8 - PAD * 2 - HEAD - FOOT) / rows)));
+    // On a touch screen, where the panel has the room, rows 17 high at a 19 pitch: a thumb's.
+    const tall = input.device === 'touch' && PAD * 2 + HEAD + rows * 19 + FOOT <= H - 8;
+    const row = tall ? 19 : Math.min(ROW, Math.max(13, Math.floor((H - 8 - PAD * 2 - HEAD - FOOT) / rows))), bh = tall ? 17 : 13;
     const h = Math.min(H - 8, PAD * 2 + HEAD + rows * row + FOOT);
     const x = Math.round((W - w) / 2), y = Math.round((H - h) / 2);
     if (input.pressed('back') || (input.mouse.clicked && !inside(input.mouse, { x, y, w, h }))) {
@@ -52,16 +54,16 @@ export class OathPicker {
     dim(ctx, W, H, 0.55);
     panel(ctx, x, y, w, h, { fill: '#15131f', trim: [ON, '#733e39'], rivets: false });
     const heat = heatOf(oaths);
-    drawText(ctx, `OATHS · HEAT ${heat} · GOLD ×${oathGold(heat).toFixed(1)}`, W / 2, y + PAD, { align: 'center', color: heat ? ON : '#ead4aa' });
+    drawText(ctx, `OATHS · HEAT ${heat} · GOLD ×${oathGold(oaths).toFixed(1)}`, W / 2, y + PAD, { align: 'center', color: heat ? ON : '#ead4aa' });
     for (let i = 0; i < rows; i++) {
       const o = OATHS[i], on = oaths.includes(o.id), ry = y + PAD + HEAD + i * row;
-      if (checkbox(ctx, ui, optionId(o.id), x + PAD, ry, o.name, on, { color: ON, w: w - PAD * 2 - PIPS })) {
+      if (checkbox(ctx, ui, optionId(o.id), x + PAD, ry, o.name, on, { color: ON, w: w - PAD * 2 - PIPS, h: bh })) {
         onChange(on ? oaths.filter((id) => id !== o.id) : [...oaths, o.id]);
       }
       // Its heat, a pip a point.
       for (let k = 0; k < o.heat; k++) {
         ctx.fillStyle = on ? ON : '#5d4a52';
-        ctx.fillRect(x + w - PAD - 6 - k * 7, ry + 4, 5, 5);
+        ctx.fillRect(x + w - PAD - 6 - k * 7, ry + (bh - 5) / 2, 5, 5);
       }
     }
     // The rule of the oath in focus, and what the hero has won under.

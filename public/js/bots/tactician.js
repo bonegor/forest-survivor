@@ -47,6 +47,8 @@ export const TACTICIAN = {
             const gap = Math.hypot(s.dx + s.vx * seconds - hx * travel, s.dy + s.vy * seconds - hy * travel) - s.r - p.r;
             if (gap < 10) score -= (10 - gap) * .7;
           }
+          // A strike due by then (left: its warning's seconds to go), or what already lies
+          // there (left 0: a Bloater's gas, a boss's quicksand or fault), weighing on every step ahead.
           for (const h of hazards) {
             if (h.left > seconds + .3) continue;
             let gap;

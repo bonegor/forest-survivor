@@ -184,12 +184,15 @@ test('stall and village gambles are never Common, and the kind chosen never chan
 test('the stall clock matches the stall and counts the visits a run could reach', () => {
   assert.equal(STALL_CLOCK.first, STALL.first);
   assert.equal(STALL_CLOCK.every, STALL.every);
-  assert.equal(stallVisits('s15', 900), 5);
-  assert.equal(stallVisits('s15', 1050), 6, 'the final boss\'s overtime');
+  assert.deepEqual(STALL_CLOCK.night, STALL.night);
+  assert.equal(stallVisits('s15', 900), 4);
+  assert.equal(stallVisits('s15', 1050), 4, 'the final boss\'s overtime');
   assert.equal(stallVisits('s15', 149), 0);
-  assert.equal(stallVisits('s15', 150), 1);
+  assert.equal(stallVisits('s15', 150), 0);
   assert.equal(stallVisits('s15', 329), 1);
-  assert.equal(stallVisits('s15', 330), 2);
+  assert.equal(stallVisits('s15', 349), 1);
+  assert.equal(stallVisits('s15', 350), 2);
+  assert.equal(stallVisits('s15', 150, 1), 1);
   assert.equal(stallVisits('ranked', 149), 0);
   assert.equal(stallVisits('ranked', 1500), 8);
   assert.equal(stallVisits('dungeon', 900), 0);

@@ -52,7 +52,7 @@ function effects(g, dt) {
   g.effects = g.effects.filter(effect => effect.update(dt));
 }
 
-test('Wayline Bow shoots once on cooldown and trips only the nearest three other contacts', () => encounter((g, p, w) => {
+test('Wayline Bow shoots once on cooldown and trips only the nearest four other contacts', () => encounter((g, p, w) => {
   const pin = foe(g, 94, 0);
   g.grid.rebuild(g.enemies, p.x, p.y);
   assert.equal(w.previewTarget(), pin);
@@ -72,7 +72,7 @@ test('Wayline Bow shoots once on cooldown and trips only the nearest three other
   effects(g, 0.05);
   assert.ok(contacts.every(e => e.hp === e.maxHp));
   effects(g, 0.04);
-  assert.deepEqual(contacts.map(e => e.hp < e.maxHp), [true, true, true, false, false]);
+  assert.deepEqual(contacts.map(e => e.hp < e.maxHp), [true, true, true, true, false]);
   assert.equal(contacts[0].slowF, 0.2);
   assert.equal(pin.hp, pinHp);
   assert.equal(outside.hp, outside.maxHp);
@@ -82,7 +82,7 @@ test('Wayline Bow shoots once on cooldown and trips only the nearest three other
   assert.equal(w.dmgDealt, g.stats.damage);
 }));
 
-test('Runewire scales, caps Echo at seven contacts, and never multiplies boss damage', () => encounter((g, p, w) => {
+test('Runewire scales, caps Echo at nine contacts, and never multiplies boss damage', () => encounter((g, p, w) => {
   p.amount = 6;
   for (let rank = 1; rank < 8; rank++) w.levelUp();
   const rankEight = w.s;
@@ -95,9 +95,9 @@ test('Runewire scales, caps Echo at seven contacts, and never multiplies boss da
   assert.ok(pin.hp < pin.maxHp);
   const pinHp = pin.hp;
   const lord = foe(g, 47, 0, { lord: true });
-  const contacts = Array.from({ length: 9 }, (_, i) => foe(g, 17 + i * 8, 3));
+  const contacts = Array.from({ length: 11 }, (_, i) => foe(g, 17 + i * 8, 3));
   effects(g, 0.08);
-  assert.equal(contacts.filter(e => e.hp < e.maxHp).length, 7);
+  assert.equal(contacts.filter(e => e.hp < e.maxHp).length, 9);
   assert.equal(lord.hp, lord.maxHp);
   assert.equal(lord.slowT, 0);
   assert.equal(pin.hp, pinHp);

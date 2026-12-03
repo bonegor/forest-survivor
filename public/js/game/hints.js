@@ -94,6 +94,7 @@ export class Hints {
     this.out = new Map(); // id -> its banner, shown but not yet played out
     this.seen = []; // the reactions, hazards and foes seen this run (saw), to be told once each
     this.scanAt = 0; // the run's clock at the horde's next look-over (SCAN)
+    this.aim = null; // [title, line]: how this hero's weapon aims, on the first run with him (GameScreen); never kept in the settings
   }
 
   // A reaction set off (game/reactions.js), a hazard met or a foe at its work, to tell the first time.
@@ -116,13 +117,19 @@ export class Hints {
     this.marked = true; // for done() to keep
   }
 
+  // A banner played out in full: said. The aim's is done for this run only, nothing written.
+  count(id) {
+    if (id === 'aim') this.aim = null;
+    else this.mark(id);
+  }
+
   // Its banner, to be counted once it has played out (update). Only into free room (Game.bannerRoom):
   // a hint pushed off and said again must not push the game's own banners off in turn (27 October
   // 2026: two hints up cut every new one within two frames). One that never finds room comes in a
   // later run.
   say(id) {
     if (this.said(id) || this.out.has(id) || !this.g.bannerRoom) return;
-    const [title, sub] = words(id, this.g, this.firstChoice);
+    const [title, sub] = id === 'aim' ? this.aim : words(id, this.g, this.firstChoice);
     const b = this.g.banner(title, sub, COLOR, DUR);
     if (!b) return;
     b.hint = true; // held back, not drawn or run down, while the screen is another's (Game.hintsHeld)
@@ -135,7 +142,7 @@ export class Hints {
     // A banner played out in full is said; one gone before (pushed off, or a twin's) is not.
     for (const [id, b] of this.out) {
       if (b.t >= b.dur) {
-        this.mark(id);
+        this.count(id);
         this.out.delete(id);
       } else if (!g.banners.includes(b)) this.out.delete(id);
     }
@@ -158,6 +165,8 @@ export class Hints {
     // A Dungeon Run floor's guardian sealed (J6-01), once the floor's own banner has had its say.
     if (g.mode === 'dungeon' && g.world.sealed && g.floorTime > 6) this.saw('seal');
     for (let i = 0; i < this.seen.length; i++) this.say(this.seen[i]);
+    // Last, so the others keep first call on the banners' room.
+    if (this.aim && g.clock > 4) this.say('aim');
   }
 
   // The map's hazards as they first bite (the 29 November 2026 review, L6-04): wading deep in
@@ -199,7 +208,7 @@ export class Hints {
   // remembers what is new. A hint never shown (a crypt's in a run that met none, the ultimate's
   // while it is locked) comes in a later run.
   done() {
-    for (const [id, b] of this.out) if (b.t >= b.dur) this.mark(id);
+    for (const [id, b] of this.out) if (b.t >= b.dur) this.count(id);
     this.out.clear();
     if (this.marked) this.save();
   }

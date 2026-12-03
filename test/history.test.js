@@ -7,7 +7,7 @@ import { Game } from '../public/js/game/game.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
-import { RECENT, HISTORY_MOST, lastMoments, momentsLine, recordRun, historyRow, loadHistory, saveHistory } from '../public/js/shared/history.js';
+import { RECENT, HISTORY_MOST, lastMoments, momentsLine, recordRun, historyRow, loadHistory, saveHistory, lastHero, knownFusions, recordFusions, FUSIONS_KEY } from '../public/js/shared/history.js';
 
 test('the last moments: the blows of the last seconds by who struck them, the hardest first', () => {
   const recent = [
@@ -56,4 +56,26 @@ test('the history keeps the last runs, the latest first, and tells each in a row
   // Kept in this browser alone, never in a cookie: read back as written, and nothing where storage fails.
   saveHistory(list);
   assert.deepEqual(loadHistory(), typeof globalThis.localStorage?.setItem === 'function' ? list : []);
+});
+
+// MX-4 of the 22 November 2026 review: a session begins with the hero of the latest run kept
+// (main.js boot), where the save still has him; else the Knight, as before.
+test('the hero last played: the latest run\'s, if the save still has him', () => {
+  const list = recordRun(recordRun([], { hero: 'knight', mode: 's15', time: 60 }), { hero: 'mage', mode: 's15', time: 90 });
+  assert.equal(lastHero(list, ['knight', 'mage']), 'mage');
+  assert.equal(lastHero(list, ['knight']), null, 'a hero the save no longer has (a reset since)');
+  assert.equal(lastHero([], ['knight']), null);
+  assert.equal(lastHero(null, ['knight']), null);
+});
+
+// WB-8 (22 November 2026): the fusions a run has made are kept in this browser (never a cookie), so
+// their recipes are told from the next run on; each is new once.
+test('a fusion made is kept, new once', () => {
+  const before = knownFusions().length;
+  assert.deepEqual(recordFusions(['steamvent', 'excalibur', 'frozenheart']), ['steamvent'], 'only a fusion, and only new');
+  assert.ok(knownFusions().includes('steamvent'));
+  assert.equal(knownFusions().length, before + 1);
+  assert.deepEqual(recordFusions(['steamvent']), [], 'known already');
+  assert.deepEqual(recordFusions(undefined), []);
+  assert.equal(FUSIONS_KEY, 'fs_fusions');
 });

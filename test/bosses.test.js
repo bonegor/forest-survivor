@@ -212,3 +212,150 @@ test('the Lich is drawn as big as the Bone King, his shots and words where his b
   assert.ok(shots.every((s) => Math.abs(s.y - chest) < 1e-9 && Math.abs(s.x - lich.x) < 1e-9), 'from his chest');
   assert.ok(chest > top && chest < lich.y, 'his chest within his drawn body');
 }));
+
+// The fans that flew unwarned (the 22 November 2026 review): Azgaroth's and, in their second phase,
+// Neferkhet's and Belzakor's. Each bolt's lane shows red first (bosses.js warnFan), aimed where the
+// hero stood and held there however he moves, and the bolts fly down them as the warning ends.
+const lanesOf = (g, boss) => g.effects.filter((f) => f.o?.shape === 'line' && f.o.follow === boss);
+const firebolts = (g) => g.eshots.filter((s) => s.kind === 'firebolt');
+// Step until his bolts fly; how long that took.
+function untilBolts(g, most = 2) {
+  for (let i = 0; i < most * 60; i++) {
+    if (firebolts(g).length) return i / 60;
+    step(g, 1);
+  }
+  return Infinity;
+}
+
+test('Azgaroth’s fan is warned in a lane a bolt, then flies down the lanes at the aim he took', () => gameCase((g) => {
+  step(g, 2);
+  const p = g.player;
+  p.devGod = true;
+  for (const w of p.weapons) w.update = () => {};
+  g.spawner.update = () => {};
+  for (const [hp, n] of [[1, 5], [0.5, 7], [0.2, 9]]) {
+    g.eshots.length = 0;
+    for (const e of g.enemies) e.dead = true;
+    step(g, 1);
+    const lord = g.spawnBoss('demonlord', p.x + 90, p.y);
+    Object.assign(lord, { spawnT: 0, cdT: 0, cd2: 99, cd3: 99 });
+    lord.hp = lord.maxHp * hp;
+    lord.data.cd4 = 99;
+    step(g, 1);
+    const lanes = lanesOf(g, lord);
+    assert.equal(lanes.length, n, `${n} lanes at ${hp * 100}% health`);
+    assert.equal(firebolts(g).length, 0, 'nothing flies while they warn');
+    assert.equal(lord.pose, 'fanWind');
+    const aim = lanes[(n - 1) / 2].o.ang;
+    // The lanes leave his chest, where the bolts will.
+    assert.ok(Math.abs(lanes[0].o.y - (lord.y - 10 * lord.scale)) < 1e-9, 'from his chest');
+    p.y += 40; // he steps aside: the aim holds
+    const took = untilBolts(g);
+    assert.ok(took > 0.4 && took < 0.5, `the bolts fly as the warning ends (${took.toFixed(2)} s)`);
+    const bolts = firebolts(g);
+    assert.equal(bolts.length, n);
+    assert.ok(Math.abs(bolts[(n - 1) / 2].ang - aim) < 1e-9, 'the middle bolt down the middle lane');
+    assert.equal(lord.pose, 'volley');
+    p.y -= 40;
+  }
+}));
+
+test('a Demon Lord killed mid-warning looses nothing, even from the monster that reuses his body', () => gameCase((g) => {
+  step(g, 2);
+  const p = g.player;
+  p.devGod = true;
+  for (const w of p.weapons) w.update = () => {};
+  g.spawner.update = () => {};
+  const lord = g.spawnBoss('demonlord', p.x + 90, p.y);
+  Object.assign(lord, { spawnT: 0, cdT: 0, cd2: 99, cd3: 99 });
+  lord.data.cd4 = 99;
+  step(g, 1);
+  assert.equal(lanesOf(g, lord).length, 5);
+  const id = lord.id;
+  g.killEnemy(lord);
+  step(g, 1);
+  const fresh = g.spawnEnemy('skeleton', p.x + 400, p.y + 300, {instant: true});
+  assert.ok(fresh === lord && fresh.id !== id, 'the pool handed his body on');
+  g.eshots.length = 0;
+  step(g, 120);
+  assert.equal(firebolts(g).length, 0, 'no firebolts');
+  assert.equal(g.effects.filter((f) => f.o?.shape === 'line').length, 0, 'the lanes went with him');
+}));
+
+test('the warned fans come as often as before: Azgaroth’s every 4 s, the Pit Lord’s four in 15 s', () => gameCase((g) => {
+  step(g, 2);
+  const p = g.player;
+  p.devGod = true;
+  for (const w of p.weapons) w.update = () => {};
+  g.spawner.update = () => {};
+  const lord = g.spawnBoss('demonlord', p.x + 90, p.y);
+  Object.assign(lord, { spawnT: 0, cdT: 0, cd2: 99, cd3: 99 });
+  lord.data.cd4 = 99;
+  const starts = [];
+  for (let i = 0; i < 12 * 60; i++) {
+    const was = lord.pose;
+    step(g, 1);
+    if (lord.pose === 'fanWind' && was !== 'fanWind') starts.push(lord.poseAt);
+  }
+  assert.equal(starts.length, 3, `three volleys in 12 s (${starts.map((t) => t.toFixed(2))})`);
+  assert.ok(Math.abs(starts[1] - starts[0] - 4) < 2 / 60 && Math.abs(starts[2] - starts[1] - 4) < 2 / 60, 'one every 4 s, as before');
+  lord.dead = true;
+  step(g, 1);
+
+  const pit = g.spawnBoss('pitlord', p.x + 90, p.y);
+  Object.assign(pit, { spawnT: 0, cdT: 99, cd2: 99, cd3: 0 });
+  pit.hp = pit.maxHp * 0.4;
+  pit.data.mechT = 99;
+  g.eshots.length = 0;
+  step(g, 1);
+  assert.equal(lanesOf(g, pit).length, 5, 'five lanes');
+  assert.equal(firebolts(g).length, 0);
+  let fans = 0, lanes = 0;
+  const push = g.eshots.push.bind(g.eshots);
+  g.eshots.push = (...shots) => {
+    fans += shots.filter((s) => s.kind === 'firebolt').length;
+    return push(...shots);
+  };
+  for (let i = 0; i < 15 * 60; i++) {
+    const before = lanesOf(g, pit).length;
+    step(g, 1);
+    if (!before && lanesOf(g, pit).length) lanes++;
+  }
+  assert.equal(fans, 4 * 5, `four fans of five in 15 s (${fans} bolts)`);
+  assert.ok(lanes >= 3, 'each warned');
+}));
+
+// Every boss tells his change of phase (the review of 22 November 2026; five of the eight turned in
+// silence): his line, the horn, a shake and a ring in his colour, once, rolling no die; just over
+// his kit's line he is still in his first phase (bosses.js PHASE_AT).
+test('every boss tells his change of phase once, with a ring in his colour and no dice', async () => {
+  const {PHASE_AT} = await mod('public/js/game/bosses.js');
+  const {Ring} = await mod('public/js/game/effects.js');
+  const {ENEMIES} = await mod('public/js/data/enemies.js');
+  const said = { boneking: 'THE CROWN DOES NOT FALL!', lich: 'DEATH HAS MORE TO SHOW YOU.', butcher: 'NOW I AM ANGRY!' };
+  for (const type of ['boneking', 'pharaoh', 'pitlord', 'lich', 'thornqueen', 'butcher', 'frostgiant']) gameCase((g) => {
+    step(g, 2);
+    const p = g.player, def = ENEMIES[type], kit = def.kit ?? type;
+    const e = g.spawnBoss(type, p.x + 150, p.y);
+    const hold = () => { e.cdT = e.cd2 = e.cd3 = 99; e.state = 'move'; };
+    hold();
+    e.hp = e.maxHp * (PHASE_AT[kit][0] + 0.01);
+    e.ai(e, 1/60);
+    assert.equal(e.phase, 0, `${type}: over the line, the first phase`);
+    const rings = () => g.effects.filter((x) => x instanceof Ring && x.color === def.color).length;
+    const count = (fn) => { const r = Math.random; let n = 0; Math.random = () => (n++, r()); try { fn(); } finally { Math.random = r; } return n; };
+    hold();
+    e.hp = e.maxHp * (PHASE_AT[kit][0] - 0.01);
+    const before = rings(), trauma = g.trauma;
+    const turning = count(() => e.ai(e, 1/60));
+    assert.equal(e.phase, 1, `${type}: under it, the second`);
+    assert.ok(e.data.enraged, type);
+    assert.equal(rings(), before + 1, `${type}: one ring in his colour`);
+    assert.equal(e.speech?.text, def.lines?.enrage ?? said[kit], `${type}: his line`);
+    assert.ok(g.trauma > trauma, `${type}: a shake`);
+    hold();
+    const next = count(() => e.ai(e, 1/60));
+    assert.equal(rings(), before + 1, `${type}: once`);
+    assert.equal(turning, next, `${type}: the turn rolls no die of its own`);
+  });
+});

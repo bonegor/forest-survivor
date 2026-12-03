@@ -29,13 +29,15 @@ export function heroAttackPose(g, spr, step) {
   if (p.strikeAt == null || g.clock < p.strikeAt) return null;
   const k = (preview ? 0 : clip.from) + Math.floor((g.clock - p.strikeAt) * spr.attackFps + 1e-6);
   const ang = p.strikeAng;
-  // A moving attack keeps the current leg phase underneath its arms/equipment.
+  // A steered attack keeps the current leg phase underneath its arms/equipment;
+  // one struck as he steps out a stop plants him in the standing clip.
+  const striding = p.walking && p.moving !== false;
   // Older optional sheets without a moving clip retain their ordinary gait.
-  if (p.walking && !spr.attackWalk && !spr.floating) return null;
+  if (striding && !spr.attackWalk && !spr.floating) return null;
   if (k < 0 || k >= spr.attack.length) return null;
   const face = faceAlong(p.face, Math.cos(ang), Math.sin(ang));
   if (face !== p.face) return null;
-  const index = p.walking && spr.attackWalk ? spr.attackWalk[k][step % spr.walk.length] : spr.attack[k];
+  const index = striding && spr.attackWalk ? spr.attackWalk[k][step % spr.walk.length] : spr.attack[k];
   const drawing = p.shieldBash ? spr.bashFrames?.[index] ?? index : index;
   return { frame: spr.frames[drawing], flip: p.face < 0 };
 }

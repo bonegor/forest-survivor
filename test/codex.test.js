@@ -15,9 +15,9 @@ import { codexEntries, codexRecord, nearestLocks } from '../public/js/ui/ladder.
 import { UI } from '../public/js/ui/ui.js';
 import { buildSprites, SPR } from '../public/js/engine/sprites.js';
 import { input } from '../public/js/engine/input.js';
-import { mulberry32 } from '../public/js/engine/util.js';
+import { mulberry32, fmtTime } from '../public/js/engine/util.js';
 import { MAX_WEAPONS, MAX_RELICS, WEAPONS } from '../public/js/data/weapons.js';
-import { defaultProfile, metaBonuses, openFor, openEverything, HERO_ORDER } from '../public/js/shared/profile.js';
+import { defaultProfile, metaBonuses, openFor, openEverything, HERO_ORDER, runLocks } from '../public/js/shared/profile.js';
 
 if (!SPR.i_might) buildSprites();
 const ctx = document.createElement('canvas').getContext('2d');
@@ -140,6 +140,44 @@ test('the HUD draws the slots a run hasn\'t opened and a shut ultimate locked', 
     const before = g.hud.comets?.length || 0;
     g.hud.comet(g.player.x + 40, g.player.y, 0);
     assert.equal(g.hud.comets?.length || 0, before, 'no fury comet flies to a locked orb');
+  } finally {
+    input.bot = oldBot;
+    Math.random = oldRandom;
+  }
+});
+
+// The locked orb names the ultimate this run opens and counts down to it, then says NEXT RUN (the
+// review of 22 November 2026, FH-7); a run that opens nothing, nothing.
+test('a locked fury orb counts down to the ultimate its run opens', () => {
+  const oldRandom = Math.random, oldBot = input.bot;
+  Math.random = mulberry32(3);
+  try {
+    input.bot = { x: 0, y: 0 };
+    const prof = defaultProfile();
+    const make = (locks) => {
+      const g = new Game({ hero: 'knight', mode: 's15', meta: metaBonuses(prof), open: openFor(prof, 'knight'), locks, settings: { numbers: false } });
+      g.player.devGod = true;
+      g.spawner.update = () => {};
+      return g;
+    };
+    const g = make(runLocks(prof, 'knight'));
+    assert.ok(g.player.ultLocked && g.ultAt === PROGRESS.ultTime, 'his ultimate opens at its time');
+    const name = g.player.hero.ultName.toUpperCase();
+    g.time = 1;
+    assert.equal(g.hud.lockLabel(480), `${name} ${fmtTime(PROGRESS.ultTime - 1)}`);
+    g.time = PROGRESS.ultTime + 1;
+    assert.equal(g.hud.lockLabel(480), `${name} · NEXT RUN`);
+    const drawn = (game) => {
+      let n = 0;
+      const rec = new Proxy({}, { get: (t, k) => (k === 'drawImage' ? () => n++ : () => {}), set: () => true });
+      game.hud.drawOrbs(rec, 480, 270, game.player, 0.1);
+      return n;
+    };
+    const plain = make(undefined);
+    plain.player.ultLocked = true;
+    assert.equal(plain.ultAt, 0);
+    assert.equal(plain.hud.lockLabel(480), '', 'a run that opens nothing says nothing');
+    assert.ok(drawn(g) > drawn(plain), 'the countdown is drawn over the orb');
   } finally {
     input.bot = oldBot;
     Math.random = oldRandom;

@@ -7,20 +7,23 @@ import { view } from '../engine/view.js';
 import { SPR } from '../engine/sprites.js';
 import { fmtTime, fmtNum, clamp, ease, rand, TAU, makeCanvas, ctx2d } from '../engine/util.js';
 import { Game, MILESTONES, isFiller, FLASH_SOFT, POWER_UPS } from '../game/game.js';
-import { tierOf, chestFrame, chestTease, revealOrder, chestSlots, chestTimeline, CHEST_TIME, CEREMONY, evolvedFrom, evolveLines, iconColor } from '../game/chests.js';
+import { tierOf, chestFrame, chestOpenFrame, chestTease, revealOrder, chestSlots, chestTop, slotLevels, chestTimeline, CHEST_TIME, CEREMONY, evolvedFrom, evolveLines, iconColor } from '../game/chests.js';
 import { clockCountsDown, clockTime, heldBuild, revealOn, SHRINE_INFO, SLOT_LIT } from '../game/hud.js';
 import { drawLoadout, loadoutItems } from '../game/loadout.js';
+import { takenFlyer, drawTaken } from './taken.js';
 import { levelBonus } from '../game/player.js';
 import { heroStats } from '../game/weapons.js';
 import { WEAPONS, MAX_WEAPON_LEVEL, RANDOM_EVOLUTION } from '../data/weapons.js';
 import { PASSIVES, FILLERS, BLESSING, OVERCHARGE, overDamage } from '../data/passives.js';
 import { HEROES } from '../data/heroes.js';
-import { MODES, NIGHTMARE } from '../data/difficulty.js';
+import { MODES, NIGHTMARE, DIFFS, blessingFor } from '../data/difficulty.js';
 import { MAPS } from '../data/maps.js';
 import { BIOMES } from '../game/biomes.js';
-import { metaBonuses, openFor, rankTitle, nextHeroUnlock, heroUnlockTime, nextGoal, UPGRADES, upgradeCost, upgradeOpen, PROGRESS, needText, runLocks } from '../shared/profile.js';
+import { metaBonuses, openFor, rankTitle, nextHeroUnlock, heroUnlockTime, nextGoal, UPGRADES, upgradeCost, upgradeOpen, PROGRESS, needText, runLocks, unlocksNext, bountyOf, firstWin } from '../shared/profile.js';
 import { rankGrantName, itemIdentified, canEquipItem, CRYPT_ARMS } from '../shared/items.js';
 import { unlockText, goalText, nearestLocks, codexName, codexRecord, codexIcon } from './ladder.js';
+import { UnlockReveal, unlockCards } from './recruit.js';
+import { FIELD_TARGETING } from './hero-selection.js';
 import { panel, button, dim, drawText, drawRich, wrapText, textWidth, textCanvas, logo } from './ui.js';
 import { buttonFace } from './skin.js';
 import { OptionsScreen, codexBar } from './screens.js';
@@ -38,7 +41,19 @@ import { demoChoice } from '../shared/demo.js';
 import { cardReaction } from '../data/reactions.js';
 import { heatOf, OATH_OF } from '../data/oaths.js';
 import { recordDaily } from '../data/daily.js';
-import { recordRun, momentsLine, loadHistory, saveHistory } from '../shared/history.js';
+import { recordRun, momentsLine, loadHistory, saveHistory, knownFusions, recordFusions } from '../shared/history.js';
+import { drawWorld } from './world-hold.js';
+import { loopFrame } from '../engine/sprites.js';
+import { glint } from '../game/fxsprites.js';
+import { CHEST_SETTLE } from '../game/pickups.js';
+
+// A run opens out of black over START_VEIL s (GameScreen.frame; drawn only), and a screen's dim
+// comes up over DIM_IN s rather than on at once (the level-up's, a chest's, the pause's).
+const START_VEIL = 0.45;
+const DIM_IN = 0.12;
+// A strongbox by the camp on a save's first runs: the first champion's chest comes at 2:20
+// (spawner.js CHAMPION) and a new hero falls before it, so the chest screen was never seen.
+export const STRONGBOX = { runs: 3, dx: 36, dy: 0 };
 
 export class GameScreen {
   enter(app) {
@@ -61,6 +76,7 @@ export class GameScreen {
       // Begin Adventure supplies the first Survival map; later runs use the trial screen's choice.
       map: daily ? daily.map : app.choice.map,
       diff: daily ? daily.diff : app.choice.diff || 'easy', // Normal, Veteran or Elite: Normal unless chosen, as the trial screen shows
+      blessing: daily ? 0 : blessingFor(app.store.profile.runs, app.choice.diff || 'easy', mode), // a new save's first nights on Normal (FH-11)
       nightmare: !daily && app.choice.nightmare === true, // three times the monsters, if ticked there (Elite only, never on Ranked)
       oaths: daily ? daily.oaths : app.choice.oaths || [], // the oaths sworn on the trial screen (data/oaths.js; Survival only, Game)
       seed: daily?.seed, // a Daily Night's own (its weather, its crypts, an Abyss's lava or void)
@@ -74,6 +90,7 @@ export class GameScreen {
       locks: runLocks(app.store.profile, hero).map((l) => ({ ...l, name: codexName(l) })),
       meta: metaBonuses(app.store.profile),
       open: openFor(app.store.profile, hero), // the weapons, relics and ultimate opened so far
+      fusions: knownFusions(), // the fusions this browser has seen made, whose recipes are told (Game.fuseState)
       gear: this.gearStart, // this hero's own
       sealedGear: true,
       // The shared stash and the bank as the run begins: the run's kit (game/loot/kit.js) works on
@@ -84,8 +101,21 @@ export class GameScreen {
       unlocks: nextHeroUnlock(app.store.profile), // a run with any hero brings the next in (applyRun)
       settings: app.settings,
       hints: true,
+      feel: true, // a champion's fall and a blow by hand hold the world a blink (Game.impact, handLanded): the real screen's only
       saveSettings: () => saveSettings(app.settings),
     });
+    // The first run with this hero (no time of his kept yet: profile bt): how his weapon aims (hints.js 'aim').
+    if (this.game.hints && !app.store.profile.bt?.[hero] && FIELD_TARGETING[hero]) this.game.hints.aim = [this.game.player.weapons[0].def.name, FIELD_TARGETING[hero]];
+    if (this.runFrom < STRONGBOX.runs && this.game.mode === 's15' && !daily) {
+      const g = this.game, p = g.player;
+      const at = g.world.freeSpot ? g.world.freeSpot(p.x + STRONGBOX.dx, p.y + STRONGBOX.dy) : { x: p.x + STRONGBOX.dx, y: p.y + STRONGBOX.dy };
+      // t: 0, lying still: the pickup draws no random number (Pickup), so seeded runs keep their dice.
+      // Settled already (CHEST_SETTLE is for a chest that has just dropped): the hero setting off
+      // past it at once opens it, rather than walking through it before it would open.
+      g.addPickup('chest', at.x, at.y, 0, { kind: 'elite', pop: false, t: 0 }).age = CHEST_SETTLE;
+      // Told from the second run on: the first run's opening hints keep the banners' room (hints.js).
+      if (this.runFrom > 0) g.banner("The caravan's strongbox", `${this.runFrom + 1} of ${STRONGBOX.runs} · walk over it`, '#feae34', 2);
+    }
     // Nothing of the run is saved while it lasts: its results reach the save when it ends
     // (ResultsOverlay), by death, Quit Run or victory.
     // The seen list as the run began (engine/storage.js seenBox), for the level-up's FIRST FIND; the
@@ -96,13 +126,14 @@ export class GameScreen {
     this.finishShown = false;
     this.finishRect = null;
     this.away = false; // the game was left; the run pauses once it is back in play (frame)
+    this.veilT = 0; // real seconds on this screen, for the opening veil (frame)
     // The touch buttons in play: pause, map underground, and the fury orb (touchFor).
     this.regions = (x, y) => {
       const r = this.finishRect;
       if (this.game.state === 'cleared' && r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return 'finish-level';
       const W = view.W, H = view.H - view.safe.bottom;
       if (y >= H) return null;
-      if (x > W / 2 - 14 && x < W / 2 + 14 && y > H - 22) return 'pause';
+      if (x > W / 2 - 18 && x < W / 2 + 18 && y > H - 25) return 'pause';
       if ((this.game.inCrypt || this.game.mode === 'dungeon') && x >= W / 2 + 19 && x < W / 2 + 51 && y >= H - 20) return 'map';
       if (potionRegion(this.game, x, y, W, H)) return 'potion'; // the flask button, there only while a potion is held
       if (x > W - view.safe.right - 56 && x < W - view.safe.right && y > H - 56) return 'ult';
@@ -195,8 +226,20 @@ export class GameScreen {
       // Under the cards the run stands still, but its flashes, shake and slow motion run out.
       g.fadeReal(dt);
     }
-    // World.
-    g.draw(view.ctx);
+    // World: kept, not drawn anew, while a screen holds the run still (ui/world-hold.js).
+    drawWorld(this, g, view);
+    if (this.veilT < START_VEIL) {
+      this.veilT += dt;
+      // By the screen's own seconds or the run's clock, whichever is further: a bot's __fs.sim jumps the clock.
+      const k = Math.max(this.veilT, g.clock) / START_VEIL;
+      if (k < 1) {
+        const c = view.ctx;
+        c.globalAlpha = 1 - ease.outCubic(k);
+        c.fillStyle = '#000000';
+        c.fillRect(0, 0, view.pxW, view.pxH);
+        c.globalAlpha = 1;
+      }
+    }
     // HUD + overlay on the UI canvas.
     const ctx = view.uctx, W = view.W, H = view.H;
     ctx.clearRect(0, 0, W, H);
@@ -212,6 +255,9 @@ export class GameScreen {
         this.touchFor(null);
       }
     }
+    // A level-up card taken flying to its cell (ui/taken.js): over the next cards of a chain and the
+    // run resumed; a chest, a trophy, the pause or the results opening drops it.
+    if (this.took && ((this.overlay && !(this.overlay instanceof LevelUpOverlay)) || !drawTaken(ctx, W, H, dt, this.took, ChestOverlay.prototype.litCell))) this.took = null;
   }
 
   drawFinish(ctx, W, H, dt) {
@@ -390,6 +436,15 @@ export function cardReactionLine(g, c) {
   return cardReaction(c.id, held);
 }
 
+// WB-8 (22 November 2026): a weapon card of one that can fuse says so on the same free line (after a
+// reaction's): "Fuses: ???" until a run in this browser has made that fusion (Game.fuseState, held
+// or not, so nothing is given away), then its partner, bright while he holds it.
+export function cardFusionLine(g, c) {
+  if (c.type !== 'weapon') return null;
+  const s = g.fuseState(c.id);
+  return s && { text: `Fuses: ${s.state === 'unknown' ? UNTOLD : s.name}`, color: s.held ? '#fee761' : '#8b9bb4' };
+}
+
 // What a card shows: its name, icon and text; its tag (a NEW weapon or relic, or the level it
 // brings) and colour; what it evolves with (evoHint); its change in numbers (cardChange); its
 // synergy with the hero's perk (cardSynergy) or a reaction with what he holds (cardReactionLine);
@@ -413,13 +468,13 @@ function choiceInfo(g, c) {
     const { from, to } = cardRanks(g, c);
     const desc = c.isNew ? def.desc : to === from ? `Your gear already fights it at rank ${c.level}. Learning this rank lets it evolve.` : def.levels[to - 2]?.text || def.desc;
     const hint = def.evo ? evoHint(g, c.id) : null;
-    return { name: def.name, icon: def.icon, desc, isNew: !!c.isNew, tag: last ? 'LAST WEAPON SLOT' : c.isNew ? 'NEW WEAPON' : `LV ${c.level}`, short: last ? 'LAST SLOT' : null, last: !!last, color: c.isNew ? '#0099db' : '#c0cbdc', hint, change: cardChange(g, c), synergy: cardReactionLine(g, c), max: MAX_WEAPON_LEVEL };
+    return { name: def.name, icon: def.icon, desc, isNew: !!c.isNew, tag: last ? 'LAST WEAPON SLOT' : c.isNew ? 'NEW WEAPON' : `LV ${c.level}`, short: last ? 'LAST SLOT' : null, last: !!last, color: c.isNew ? '#0099db' : '#c0cbdc', hint, change: cardChange(g, c), synergy: cardReactionLine(g, c) || cardFusionLine(g, c), max: MAX_WEAPON_LEVEL };
   }
   if (c.type === 'passive') {
     const def = PASSIVES[c.id];
     let hint = null;
     // The weapon it evolves, only once that evolution is known (Game.evoKnown).
-    for (const w of p.weapons) if (!w.evolved && w.def.evo && w.def.evo.with === c.id && g.evoKnown(w.id)) hint = { name: w.def.name, icon: w.def.icon, owned: true, word: 'evolves', line2: 'Evolves it', color: '#feae34' };
+    for (const w of p.weapons) if (!p.noEvolve && !w.evolved && w.def.evo && w.def.evo.with === c.id && g.evoKnown(w.id)) hint = { name: w.def.name, icon: w.def.icon, owned: true, word: 'evolves', line2: 'Evolves it', color: '#feae34' };
     return { name: def.name, icon: def.icon, desc: def.desc, isNew: !!c.isNew, tag: last ? 'LAST RELIC SLOT' : c.isNew ? 'NEW RELIC' : `LV ${c.level}`, short: last ? 'LAST SLOT' : null, last: !!last, color: c.isNew ? '#63c74d' : '#9ee562', hint, change: cardChange(g, c), synergy: cardSynergy(g, c) || cardReactionLine(g, c), max: def.max };
   }
   const { name, icon } = FILLERS[c.type], B = BLESSING;
@@ -427,7 +482,7 @@ function choiceInfo(g, c) {
   if (c.type === 'over') {
     const w = p.weapons.find((x) => x.id === c.id) || g.overTarget(), r = (w?.over || 0) + 1;
     const area = Math.round(Math.min(OVERCHARGE.areaMost, OVERCHARGE.area * r) * 100);
-    return { name, icon: w ? w.def.icon : icon, desc: `${w ? w.def.name : 'Your best weapon'}: damage {+${Math.round(overDamage(r) * 100)}%}, area {+${area}%} in all.`, tag: `x${r}`, color: '#f77622', max: 0 };
+    return { name, icon: w ? w.def.icon : icon, desc: `${w ? w.def.name : 'Your best weapon'}: damage {+${Math.round(overDamage(r) * 100)}%}, area {+${area}%} in all.`, tag: `x${r}`, color: '#f77622', synergy: g.overRiderLine(w), max: 0 };
   }
   // The three Blessings (the owner's, 27 October 2026), each counted on its tag.
   if (c.type === 'bless') return { name, icon, desc: `Might {+${B.might * 100}%}, health {+${B.maxHp * 100}%}. Stacks.`, tag: `x${p.blessings + 1}`, color: '#fee761', max: 0 };
@@ -508,6 +563,9 @@ const BACKS = {
   gold: ['#be4a2f', '#fee761', '#feae34'],
 };
 const backOf = (c, completes) => (completes ? 'gold' : c.isNew ? (c.type === 'weapon' ? 'weapon' : 'relic') : 'plain');
+// How big a card sounds as it flips up and as it is taken (audio.js flip, pick): 1 an upgrade, 2
+// NEW, 3 gold. By its back, so the ear is told no more than the eye (an untold pairing stays untold).
+const backSize = (b) => (b === 'gold' ? 3 : b === 'plain' ? 1 : 2);
 // A chain of levels gained at once (the 27 October 2026 review, C3; 28 October 2026): its first
 // screen stamped "×3" beside the title, the next "2 of 3", as a batch of swarms says which it is
 // (Game.eventWarning, the owner's "N of M"). Nothing for a level alone. ({ at, of }:
@@ -552,6 +610,7 @@ export class LevelUpOverlay {
     this.gs = gs;
     this.g = gs.game;
     this.t = 0;
+    this.age = 0; // seconds up; roll() zeroes t on a reroll and the next level, this never: the dim's ramp
     this.roll();
     // The second screen of a chain (more levels waiting) or a reroll comes when the player is already
     // choosing, so only the flips hold it; the first waits the full LEVELUP_DELAY.
@@ -578,6 +637,8 @@ export class LevelUpOverlay {
     this.backs = this.choices.map((c, i) => backOf(c, this.completes[i]));
     this.first = this.choices.map((c) => this.markFirst(c)); // FIRST FIND, in place of NEW
     this.flips = this.choices.map((c, i) => flipAt(i));
+    this.heard = this.choices.map(() => false); // each card's note, played as it turns face up (draw)
+    this.luckyHeard = false; // the lucky fourth card's run of notes, once a deal
     this.readyAt = cardsReadyAt(this.choices.length);
     // Nothing but the fillers (the whole build maxed, which lasts unless a Phoenix Heart is
     // spent): each card offers ALWAYS, and no reroll or banish is spent on them.
@@ -631,8 +692,12 @@ export class LevelUpOverlay {
   // unseen, and so do any levels still waiting.
   choose(i, always = this.always === i) {
     const g = this.g, c = this.choices[i];
+    // The card as drawn (none: taken with no frame drawn, as the tests do), read before it is given
+    // (an Overcharge's icon is its weapon's) and before roll() deals the next.
+    const rect = this.rects?.[i], info = rect ? choiceInfo(g, c) : null, gold = this.backs[i] === 'gold';
     if (always && this.fillersOnly) g.autoPick = c.type;
     g.applyChoice(c);
+    this.gs.took = info ? takenFlyer(g, c, rect, info, gold) : null; // it flies to its cell (ui/taken.js)
     if (this.teach) {
       const def = c.type === 'weapon' ? WEAPONS[c.id] : c.type === 'passive' ? PASSIVES[c.id] : null;
       if (def) g.hints.firstChoice = c.isNew ? `${def.name} learned` : `${def.name} reached rank ${c.level}`;
@@ -641,10 +706,13 @@ export class LevelUpOverlay {
     }
     g.pendingLevels = Math.max(0, g.pendingLevels - 1); // never below none (draw: levels taken elsewhere)
     this.taken++;
-    sfx('pick');
+    sfx('pick', { size: backSize(this.backs[i]) });
     g.state = g.playState;
     if (g.hints) g.hints.levelClosed = true; // the first-run hint on weapons and gems comes next
-    if (g.resolveAutoLevels()) return 'close';
+    if (g.resolveAutoLevels()) {
+      if (info) g.cardTaken(gold ? '#fee761' : info.color); // a beam and a ring on the hero as play resumes
+      return 'close';
+    }
     g.state = 'levelup';
     this.roll(); // the next level's cards, held until they are up (no lock on the keys: browsing goes on)
     return null;
@@ -669,8 +737,9 @@ export class LevelUpOverlay {
       this.backs[i] = backOf(next, this.completes[i]);
       this.first[i] = this.markFirst(next);
       this.flips[i] = this.t + BANISH_GO;
+      this.heard[i] = false; // its note as it flips up in place
     } else {
-      for (const a of [this.choices, this.completes, this.backs, this.flips, this.first]) a.splice(i, 1);
+      for (const a of [this.choices, this.completes, this.backs, this.flips, this.first, this.heard]) a.splice(i, 1);
       this.fillersOnly = g.fillersOnly();
     }
     this.rerollable = g.hasRerollAlternative(this.choices);
@@ -698,10 +767,11 @@ export class LevelUpOverlay {
       return 'close';
     }
     this.t += dt;
+    this.age += dt || 0;
     // The level this screen is for; a milestone (10, 25, 50, 100) is told in gold, its stinger once.
     const lvl = g.player.level - g.pendingLevels + 1, mile = MILESTONES.includes(lvl);
     if (mile) g.milestoneDue(lvl);
-    dim(ctx, W, H, 0.6);
+    dim(ctx, W, H, 0.6 * Math.min(1, this.age / DIM_IN));
     const L = mile ? logo(`LEVEL ${lvl}!`) : logo('LEVEL UP!', ['#ffffff', '#c0f8ff', '#2ce8f5', '#0099db', '#124e89']);
     // A shade behind the title, so the HUD's clock under it doesn't show through its letters.
     ctx.save();
@@ -802,7 +872,7 @@ export class LevelUpOverlay {
       if (result || this.choices !== shown) break; // a card was taken: the next level's cards come next frame
       const c = this.choices[i], info = choiceInfo(g, c);
       const [x, y] = at(i);
-      this.rects[i] = { x, y, w, h };
+      this.rects[i] = { x, y, w, h, ix: vertical ? x + 22 : Math.round(x + w / 2), iy: vertical ? y + Math.min(21, h >> 1) : y + 24 }; // ix, iy: its icon's middle (ui/taken.js)
       const id = 'c' + i, held = this.heldCard(i);
       // Touch: a finger held on a card banishes it (BANISH_HOLD), its fill told on the card.
       const m = input.mouse, under = m.x >= x && m.x < x + w && m.y >= y && m.y < y + h;
@@ -854,6 +924,19 @@ export class LevelUpOverlay {
       if (this.gone && this.t < this.flips[i]) continue;
       // Face down, then flipping up (half its width gone, back to the front).
       const fk = clamp((this.t - this.flips[i]) / FLIP.dur, 0, 1), face = fk >= 0.5;
+      // Its note as it turns face up, a step up the chest's scale a card (SCALE), as big as its back
+      // (backSize: NEW rings, gold chimes); the lucky fourth card dealt a run of notes over it. A
+      // maxed build's fillers turn in silence: the same five every level.
+      if (face && this.heard && !this.heard[i]) {
+        this.heard[i] = true;
+        if (!this.fillersOnly) {
+          sfx('flip', { pitch: SCALE[Math.min(SCALE.length - 1, i)], size: backSize(this.backs[i]) });
+          if (i === 3 && n === 4 && !this.luckyHeard) {
+            this.luckyHeard = true;
+            sfx('lucky');
+          }
+        }
+      }
       ctx.save();
       ctx.translate(x + w / 2, 0);
       ctx.scale(Math.max(0.05, face ? fk * 2 - 1 : 1 - fk * 2), 1);
@@ -1096,8 +1179,9 @@ export class LevelUpOverlay {
     for (let i = 0; i < n && !result && act === null && this.choices === shown; i++) {
       if (!input.pressed(keys[i]) || i >= this.choices.length) continue;
       if (this.heldCard(i)) {
-        // Held: the number moves the focus there, and takes nothing, now or later.
-        if (ui.focusId !== 'c' + i) sfx('ui');
+        // Held: the number moves the focus there, and takes nothing, now or later (on the card
+        // already in focus, a low blip: the press was heard, and dropped).
+        sfx('ui', { pitch: ui.focusId !== 'c' + i ? 1 : 0.7 });
         ui.focusId = 'c' + i;
       } else if (this.banishing) act = i;
       else result = this.choose(i, this.always === i || shift);
@@ -1158,7 +1242,13 @@ export class ChestOverlay {
     // 27 October 2026 review, C13), all of it carried to the HUD's counter by its coins (drawFlyers).
     this.goldTotal = this.roll.gold + this.roll.items.reduce((sum, it) => sum + (it.type === 'gold' ? it.value : 0), 0);
     this.items = revealOrder(this.roll.items); // least first, an evolution last
-    this.slots = chestSlots(this.items); // the places they take on the screen: fillers alike share one
+    this.slots = chestSlots(this.items); // the places they take on the screen: things alike share one
+    // Each place's things shown so far, and its change in numbers (chestChange) as of then: worked
+    // out as a thing lands, not every frame. The weapons the chest has left ready to evolve (the
+    // build is as the chest left it), their place topped with EVOLVE READY once all is shown.
+    this.shown = [];
+    this.change = [];
+    this.ready = new Set(this.g.evolvable().map((w) => w.id));
     this.tease = chestTease(this.roll.items);
     this.tl = chestTimeline(kind, this.items.length);
     // An evolution, shown last, has its ceremony (drawCeremony): the gold waits for it.
@@ -1168,6 +1258,14 @@ export class ChestOverlay {
       this.evoAt = this.tl.at[this.items.length - 1];
       this.evoLines = evolveLines(this.evoFrom, this.evo.id);
       this.signature = this.g.player.hero.unique.includes(this.evoFrom);
+      // A fusion (Game.fuse) is told as one: its two parents meet in the ceremony (evoParts).
+      this.fusion = !!this.evo.fusion;
+      this.evoParts = this.fusion ? WEAPONS[this.evo.id].of : null;
+      // An evolution this save has never made (open.evos, rule 19's own list) is stamped NEW DISCOVERY,
+      // once a run. Never a fusion (the save keeps none), never without a profile's list (tests, bots).
+      const known = this.g.open?.evos, told = (this.g.discovered ??= new Set());
+      this.discovery = !!known && !this.fusion && PROGRESS.evolutions.includes(this.evo.id) && !known.includes(this.evo.id) && !told.has(this.evo.id);
+      if (this.discovery) told.add(this.evo.id);
       this.tl.gold += CEREMONY.dur;
       this.tl.end += CEREMONY.dur;
     }
@@ -1184,8 +1282,16 @@ export class ChestOverlay {
     sfx('chest', { size: this.kind === 'boss' ? 3 : this.kind === 'lord' ? 2 : 1 });
   }
 
-  // Everything shown at once (a first press): every thing revealed, the gold landed.
+  // Everything shown at once (a first press): every thing revealed, the gold landed. An evolution
+  // not yet broken is not passed over: that press lands on its flash (its stinger, the music's
+  // duck, the new weapon and its name), held for the flash; the next press shows the rest.
   skip() {
+    const flashAt = this.evo ? this.evoAt + CEREMONY.crack : 0;
+    if (this.evo && !this.stung && this.t < flashAt) {
+      this.t = flashAt;
+      this.lockTime = flashAt + CEREMONY.flash;
+      return;
+    }
     this.t = Math.max(this.t, this.tl.end);
   }
 
@@ -1193,13 +1299,14 @@ export class ChestOverlay {
     const ui = this.gs.app.ui, g = this.g, T = this.tier, tl = this.tl;
     this.t += dt;
     const t = this.t;
-    dim(ctx, W, H, 0.7);
+    dim(ctx, W, H, 0.7 * Math.min(1, t / DIM_IN));
     const lay = chestLayout(W, H, this.slots.length, T.scale), cx = W / 2, cy = lay.cy;
     const opened = t >= tl.open;
     const k = opened ? clamp((t - tl.open) / 0.4, 0, 1) : 0;
+    const rich = this.tease.rich; // a three-draw roll 1, a five-draw 2 (chestTease): a wider light, stronger rays
     // The room lit in the tier's colour once it is open, its rays turning slowly.
     if (opened) {
-      const gl = ctx.createRadialGradient(cx, cy, 2, cx, cy, (70 + 30 * T.scale) * k + 10);
+      const gl = ctx.createRadialGradient(cx, cy, 2, cx, cy, (70 + 30 * T.scale + 16 * rich) * k + 10);
       gl.addColorStop(0, `rgba(${T.room},0.6)`);
       gl.addColorStop(1, `rgba(${T.room},0)`);
       ctx.fillStyle = gl;
@@ -1207,7 +1314,7 @@ export class ChestOverlay {
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(t * 0.4);
-      ctx.globalAlpha = 0.16 * k * (0.7 + 0.3 * T.scale);
+      ctx.globalAlpha = 0.16 * k * (0.7 + 0.3 * T.scale) * (1 + 0.2 * rich);
       ctx.fillStyle = T.ray;
       for (let i = 0; i < T.rays; i++) {
         ctx.rotate(TAU / T.rays);
@@ -1222,7 +1329,7 @@ export class ChestOverlay {
     }
     // An evolution's ceremony (drawCeremony), and EVOLUTION! over the screen's top once it is over.
     const ceremony = this.evo && t >= this.evoAt && t < this.evoAt + CEREMONY.dur;
-    const evoLogo = this.evo && t >= this.evoAt + CEREMONY.dur ? evolutionLogo(W) : null;
+    const evoLogo = this.evo && t >= this.evoAt + CEREMONY.dur ? evolutionLogo(W, this.fusion) : null;
     // What the chest gives lands on the build as the HUD shows it (28 October 2026): each cell of
     // the WEAPONS and POWERS plates it raises comes up out of the dim in full light for a moment
     // (SLOT_LIT), framed and washed in white, fading back as the next comes (litCell; until the
@@ -1244,8 +1351,13 @@ export class ChestOverlay {
     }
     // Shut, it shakes in sets (a champion's one, a lord's two, a boss's three), each stronger and a
     // step higher, light leaking from the crack: a beam for each thing inside, one orange for an
-    // evolution (chestTease: always true).
-    const fr = chestFrame(this.kind, opened), s = CHEST_SCALE * T.scale;
+    // evolution (chestTease: always true); a rich roll's shake and beams a little stronger. A
+    // champion's one set shakes 2 px at least, so it reads. Then it squats, and the lid flies up
+    // over three frames (chestOpenFrame, CHEST_OPEN s each) as it springs up tall and settles over
+    // the lid's moment (CHEST_TIME.lid), its feet where they stood; open, a glint steps across its
+    // gold every 1.2 s. All of it by the screen's clock alone (a press's skip lands on it open).
+    const shut = chestFrame(this.kind), s = CHEST_SCALE * T.scale, u = t - tl.open;
+    const fr = opened ? chestOpenFrame(this.kind, Math.floor(u / CHEST_OPEN)) : shut;
     const per = CHEST_TIME.set + CHEST_TIME.setGap, set = Math.floor(t / per), inSet = t - set * per;
     let shake = 0;
     if (!opened) {
@@ -1253,31 +1365,63 @@ export class ChestOverlay {
         this.sets = set + 1;
         sfx('chestshake', { pitch: 1 + set * 0.15 });
       }
-      if (inSet < CHEST_TIME.set) shake = Math.sin(t * 60) * (1 + set) * 1.4;
+      if (inSet < CHEST_TIME.set) shake = Math.sin(t * 60) * Math.max(2, (1 + set) * 1.4) * (1 + 0.2 * rich);
     }
-    ctx.drawImage(fr, Math.round(cx - (fr.width * s) / 2 + shake), Math.round(cy - (fr.height * s) / 2), fr.width * s, fr.height * s);
+    let sx = 1, sy = 1;
+    if (!opened && u > -0.08) {
+      const a = 1 + u / 0.08;
+      sx = 1 + 0.08 * a;
+      sy = 1 - 0.12 * a;
+    } else if (opened && u < CHEST_TIME.lid) {
+      const e = ease.outBack(u / CHEST_TIME.lid);
+      sx = 0.9 + 0.1 * e;
+      sy = 1.18 - 0.18 * e;
+    }
+    const cw = Math.round(fr.width * s * sx), ch = Math.round(fr.height * s * sy), foot = Math.round(cy + (shut.height * s) / 2);
+    const left = Math.round(cx - cw / 2 + shake), top = foot - ch;
+    // Not under an evolution's ceremony: its icon stands where the chest does (it comes back after).
+    if (!ceremony) ctx.drawImage(fr, left, top, cw, ch);
+    if (opened && u >= CHEST_TIME.lid && !ceremony) {
+      const gi = Math.floor((u % 1.2) / 0.1);
+      if (gi < CHEST_GLINT.length) {
+        const [gx, gy] = CHEST_GLINT[gi];
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(Math.round(left + (gx + 1) * s), Math.round(top + (gy + 1) * s), Math.ceil(s), Math.ceil(s));
+      }
+    }
     // The light from the crack, over the shut chest.
     if (!opened) {
-      const n = this.tease.beams, crackY = cy - (fr.height * s) / 2 + 3 * s;
+      const n = this.tease.beams, crackY = top + 3 * s * sy;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       for (let i = 0; i < n; i++) {
         const a = -Math.PI / 2 + (n > 1 ? (i / (n - 1) - 0.5) * 1.6 : 0);
-        const len = (26 + 14 * set) * (0.8 + 0.2 * Math.sin(t * 20 + i));
+        const len = (26 + 14 * set + 6 * rich) * (0.8 + 0.2 * Math.sin(t * 20 + i));
         ctx.globalAlpha = 0.55 + 0.35 * Math.sin(t * 13 + i * 2);
-        ctx.strokeStyle = this.tease.orange && i === Math.floor(n / 2) ? '#f77622' : T.ray;
-        ctx.lineWidth = 2;
+        const evoBeam = this.tease.orange && i === Math.floor(n / 2);
+        ctx.strokeStyle = evoBeam ? '#f77622' : T.ray;
+        ctx.lineWidth = evoBeam && this.tease.fused ? 4 : rich === 2 ? 3 : 2; // a fusion's heavier, white-hot at its core
         ctx.beginPath();
         ctx.moveTo(cx + shake, crackY);
         ctx.lineTo(cx + shake + Math.cos(a) * len, crackY + Math.sin(a) * len);
         ctx.stroke();
+        if (evoBeam && this.tease.fused) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
       }
       ctx.restore();
     }
     if (opened && !this.burst) {
       this.burst = true;
-      sfx('chestopen');
+      sfx('chestlid', { size: T.shakes }); // the lid by tier (AU-7)
       for (let i = 0; i < 24 + 16 * T.shakes; i++) this.coins.push({ x: cx, y: cy - 6, vx: rand(-90, 90), vy: rand(-160, -60), life: rand(0.8, 1.6) });
+      // A rich roll (chestTease): a chime over the lid for three draws, a sting for five, and more
+      // coins, thrown without dice (their index's golden angle), so no roll moves.
+      if (rich === 2) sfx('treasure');
+      else if (rich) sfx('find');
+      for (let j = 0, m = 14 * rich; j < m; j++) this.coins.push({ x: cx, y: cy - 6, vx: Math.sin(j * 2.399) * 110, vy: -80 - 110 * ((j * 0.618) % 1), life: 0.9 + 0.8 * ((j * 0.382) % 1) });
     }
     for (let i = this.coins.length - 1; i >= 0; i--) {
       const c = this.coins[i];
@@ -1289,45 +1433,106 @@ export class ChestOverlay {
       c.vy += 260 * dt;
       c.x += c.vx * dt;
       c.y += c.vy * dt;
-      ctx.drawImage(SPR.coin.frames[Math.floor((c.life * 12) % 4)].c, Math.round(c.x), Math.round(c.y));
+      if (!ceremony) ctx.drawImage(SPR.coin.frames[Math.floor((c.life * 12) % 4)].c, Math.round(c.x), Math.round(c.y));
     }
-    // The things, least first, the gaps growing toward the last; each a note a step up.
+    // A five-draw roll (chestTease rich 2): HOARD! stamped beside the chest as the lid goes, as
+    // LUCKY! is beside the level-up's title (at the lid's height where the screen is narrow).
+    if (rich === 2 && opened && !ceremony) {
+      const c = tiltedStamp(HOARD, ['#ffffff', '#fee761', '#feae34'], true);
+      const pk = u < 0.25 ? 2.2 - 1.2 * ease.outBack(u / 0.25) : 1;
+      const right = cx + (shut.width * s) / 2 + 8, fits = right + c.width * 2 <= W - 2, sz = fits ? 2 : 1;
+      const sw = c.width * sz * pk, sh = c.height * sz * pk;
+      const hx = fits ? right + sw / 2 : Math.min(right + sw / 2, W - 4 - sw / 2), hy = fits ? cy : top;
+      ctx.drawImage(c, Math.round(hx - sw / 2), Math.round(hy - sh / 2), Math.round(sw), Math.round(sh));
+    }
+    // The things, least first, the gaps growing toward the last; each a note a step up, a chime over
+    // one that tops its weapon or relic (MAX!).
     const items = this.items;
     const iy = lay.iy;
     while (this.revealed < items.length && t >= tl.at[this.revealed]) {
       const it = items[this.revealed++];
       const raised = g.hud.held ? revealOn(g.hud.held, it, g) : null;
+      // A fusion took a cell away (revealOn's gone): the cells lit after it are one to the left now.
+      if (raised?.gone != null) for (const l of this.lit) if (l.row === 'w' && l.i > raised.gone) l.i--;
       // The slot it raised lights up; an evolution's once its ceremony is over.
       if (raised) this.lit.push({ ...raised, at: it.type === 'evolve' ? Math.max(t, this.evoAt + CEREMONY.dur) : t });
       // An evolution's sound and flash are its ceremony's.
-      if (it.type !== 'evolve') sfx('reveal', { pitch: SCALE[Math.min(SCALE.length - 1, this.revealed - 1)] });
+      if (it.type === 'evolve') continue;
+      sfx(it.isNew ? 'revealnew' : 'reveal', { pitch: SCALE[Math.min(SCALE.length - 1, this.revealed - 1)] });
+      // The last of a five-draw roll's things: its sting again, higher, and a fountain of coins (no
+      // dice). An evolution last has its ceremony, which owns that moment.
+      if (rich === 2 && this.revealed === items.length) {
+        sfx('treasure', { pitch: 1.5 });
+        for (let j = 0; j < 20; j++) this.coins.push({ x: cx, y: cy - 6, vx: Math.sin(j * 2.399 + 1) * 120, vy: -90 - 100 * ((j * 0.618) % 1), life: 0.8 + 0.7 * ((j * 0.382) % 1) });
+      } else if (chestTop(it)) sfx('find');
     }
     if (ceremony) this.drawCeremony(ctx, W, H, t - this.evoAt);
     else {
       // At twice the size where they fit (chestLayout), today's where they don't (phones). Each
-      // place (chestSlots) shows its last thing shown; fillers alike share one, whose count climbs.
-      const k = lay.k, slots = this.slots;
+      // place (chestSlots) shows its last thing shown; things alike share one, whose count climbs. A
+      // weapon's or relic's place tells its climb (slotLevels): its pips in the reel's foot, "LV 4 → 6"
+      // or MAX! at its top (EVOLVE READY, once all is shown, for a weapon now ready to evolve), and
+      // what changed in numbers (chestChange) under it. Each reel lands with a kick (drawRewardReel:
+      // landedFor), an evolution's as its ceremony ends.
+      const k = lay.k, slots = this.slots, soft = g.settings.softFlash === true;
       const slot = Math.min(84 * k, Math.floor((W - 16) / Math.max(1, slots.length)));
       const rowW = slot * slots.length;
       slots.forEach((ix, si) => {
         const n = ix.filter((j) => j < this.revealed).length; // shown so far (they are shown in order)
-        const last = ix[Math.max(0, n - 1)], it = items[last];
+        const last = ix[Math.max(0, n - 1)], it = items[last], first = items[ix[0]];
         const x = Math.round(W / 2 - rowW / 2 + (si + 0.5) * slot);
-        const info = chestItemInfo(g, it);
+        const L = slotLevels(items, ix, n);
+        const info = chestItemInfo(g, L?.isNew ? first : it);
+        const ready = !!L?.top && it.type === 'weapon' && this.ready.has(it.id) && this.revealed >= items.length;
+        if (n !== (this.shown[si] || 0)) {
+          this.shown[si] = n;
+          this.change[si] = n ? chestChange(g, first, it) : null;
+        }
         const reelW = Math.min(slot - 4, 52 * k);
         const progress = n ? 1 : reelProgress(t, 0, tl.at[last]);
-        drawRewardReel(ctx, { x: x - reelW / 2, y: iy, w: reelW, h: 31 * k, progress, icon: info.icon, color: info.color, seed: si });
+        const landAt = it.type === 'evolve' ? this.evoAt + CEREMONY.dur : tl.at[last];
+        drawRewardReel(ctx, { x: x - reelW / 2, y: iy, w: reelW, h: 31 * k, progress, icon: info.icon, color: ready ? '#f77622' : L?.top ? '#fee761' : info.color, seed: si, landedFor: n ? t - landAt : -1, soft, glint: it.type === 'evolve' || !!first.isNew || !!L?.top });
         if (!n) return;
         // Purses together: their gold added up (counted with the chest's own, goldTotal).
         if (it.type === 'gold' && n > 1) info.sub = `+${ix.slice(0, n).reduce((sum, j) => sum + items[j].value, 0)}`;
-        const { name, sub, color } = info;
+        const { name, color } = info;
+        let sub = info.sub, subColor = it.type === 'evolve' || it.isNew ? '#fee761' : '#8b9bb4';
+        if (it.type === 'evolve' && this.discovery) {
+          // Kept after the ceremony, which a press skips: the save's first of it.
+          sub = textWidth('NEW DISCOVERY') * k <= slot - 4 ? 'NEW DISCOVERY' : 'NEW!';
+          subColor = '#9ee562';
+        }
+        if (L) {
+          const forms = ready ? ['EVOLVE READY', 'MAX!'] : L.top ? ['MAX!'] : L.isNew && n === 1 ? ['NEW!'] : L.isNew ? [`NEW! LV ${L.to}`, `LV ${L.to}`] : [`LV ${L.from} → ${L.to}`, `LV ${L.to}`];
+          sub = forms.find((f) => textWidth(f) * k <= slot - 4) || forms[forms.length - 1];
+          subColor = ready ? '#f77622' : L.top || L.isNew ? '#fee761' : '#c0cbdc';
+        }
         const lines = wrapText(name, Math.floor((slot - 6) / k));
         lines.forEach((ln, j) => drawScaled(ctx, ln, x, iy + 34 * k + j * 9 * k, k, color));
-        drawScaled(ctx, sub, x, iy + 34 * k + lines.length * 9 * k, k, it.type === 'evolve' || it.isNew ? '#fee761' : '#8b9bb4');
-        // A shared place: how many of them so far, on the icon's lower right.
+        drawScaled(ctx, sub, x, iy + 34 * k + lines.length * 9 * k, k, subColor);
+        // Its pips in the reel's foot, at the things' scale: the levels it had in orange, those this
+        // chest gave in gold, the last of them blinking (steady under FLASHES: SOFT), the rest dark.
+        const pips = L && L.max > 1;
+        if (pips) {
+          const pw = L.max > 5 ? 3 : 4, total = L.max * pw + L.max - 1;
+          const x0 = Math.round(x - (total * k) / 2), py = iy + 28 * k - 4;
+          ctx.fillStyle = '#0d0b14';
+          ctx.fillRect(x0 - 1, py - 1, total * k + 2, 3 * k + 2);
+          for (let i = 0; i < L.max; i++) {
+            ctx.fillStyle = i < L.from ? '#feae34' : i < L.to - 1 ? '#fee761' : i === L.to - 1 ? (!soft && Math.floor(t * 4) % 2 ? '#ffffff' : '#fee761') : '#3a4466';
+            ctx.fillRect(x0 + i * (pw + 1) * k, py, pw * k, 3 * k);
+          }
+        }
+        // A shared place: how many of them so far, on the icon's lower right (its upper right over pips).
         if (ix.length > 1) {
           const c = textCanvas(`×${n}`, ['#ffffff', '#fee761', '#feae34'], '#181425');
-          ctx.drawImage(c, Math.round(x + reelW / 2 - c.width * k - 3), iy + 29 * k - c.height * k, c.width * k, c.height * k);
+          ctx.drawImage(c, Math.round(x + reelW / 2 - c.width * k - 3), pips ? iy + 2 * k : iy + 29 * k - c.height * k, c.width * k, c.height * k);
+        }
+        // What it changed, in green under its level, where its name took one line and it fits.
+        const delta = this.change[si];
+        if (delta && lines.length === 1) {
+          const line = [delta.text + delta.pct, delta.text].find((s) => textWidth(s) <= slot - 4);
+          if (line) drawText(ctx, line, x, iy + 34 * k + 18 * k + (k === 2 ? 3 : 0), { align: 'center', color: '#9ee562' });
         }
       });
       if (evoLogo) ctx.drawImage(evoLogo.L, evoLogo.x, evoLogo.y, evoLogo.w, evoLogo.h);
@@ -1361,10 +1566,11 @@ export class ChestOverlay {
       if (button(ctx, ui, 'take', Math.round(W / 2 - 40), H - 22, 80, 14, 'COLLECT') || input.pressed('back')) {
         this.g.state = this.g.playState;
         g.hud.held = null;
+        if (this.evo) g.evolutionLanded(iconColor(WEAPONS[this.evo.id].icon)); // it lands on the hero
         res = 'close';
       }
     } else if (t > this.lockTime && (input.pressed('select') || input.pressed('back') || input.mouse.clicked)) {
-      // A first press shows it all; the next collects.
+      // A first press shows it all (an evolution's flash first: skip); the next collects.
       this.skip();
       ui.lock(0.2);
     }
@@ -1405,11 +1611,50 @@ export class ChestOverlay {
   // The evolution's ceremony, u seconds in (CEREMONY): the room darker still; the old icon at 3x
   // trembling as cracks run through it; one flash; the new icon at 4x with rays in its colour, its
   // name in the logo's letters and what changed; for the hero's own weapon, him beside it and the
-  // word SIGNATURE. Its own stinger as it breaks.
+  // word SIGNATURE. Its own stinger as it breaks. Then the icon floats and twinkles and the hero
+  // breathes until it ends, rather than a still picture for its last second. A fusion's two parents
+  // are drawn together and meet instead of one cracking, under its own heavier stinger, its rays in
+  // both parents' colours and TWO BECOME ONE over it.
   drawCeremony(ctx, W, H, u) {
     const C = CEREMONY, from = WEAPONS[this.evoFrom], to = WEAPONS[this.evo.id];
     dim(ctx, W, H, 0.55);
     const cx = Math.round(W / 2), cy = Math.round(H * 0.4);
+    // A dark pool under the icon (the chest and its coins are not drawn meanwhile): the room's glow
+    // is most icons' own gold.
+    const pool = ctx.createRadialGradient(cx, cy, 4, cx, cy, 44);
+    pool.addColorStop(0, 'rgba(13,11,20,0.8)');
+    pool.addColorStop(1, 'rgba(13,11,20,0)');
+    ctx.fillStyle = pool;
+    ctx.fillRect(cx - 44, cy - 44, 88, 88);
+    if (u < C.crack && this.fusion) {
+      // A fusion: its two parents side by side at 3x, trembling (without dice), an arc leaping
+      // between them as they are drawn together, and a white glow where they meet; the flash then
+      // covers the meeting.
+      const k = u / C.crack, gap = Math.round(44 * (1 - ease.inCubic(k)));
+      for (let n = 0; n < 2; n++) {
+        const img = SPR[WEAPONS[this.evoParts[n]].icon].frames[0].c, w = img.width * 3, h = img.height * 3;
+        const jx = Math.round(Math.sin(u * 91 + n * 2) * 2 * k), jy = Math.round(Math.cos(u * 77 + n * 2) * 1.5 * k);
+        ctx.drawImage(img, Math.round(cx + (n ? gap : -gap) - w / 2) + jx, Math.round(cy - h / 2) + jy, w, h);
+      }
+      ctx.globalAlpha = 0.5 + 0.5 * k;
+      if (gap > 24) {
+        const x0 = cx - gap + 24, x1 = cx + gap - 24;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x0, cy);
+        for (let j = 1; j <= 3; j++) ctx.lineTo(Math.round(x0 + ((x1 - x0) * j) / 3), cy + (j < 3 ? Math.round(Math.sin(u * 60 + j * 2) * 3) : 0));
+        ctx.stroke();
+      } else {
+        ctx.globalAlpha = 0.6 * k;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 4 + 10 * k, 0, TAU);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      return;
+    }
     if (u < C.crack) {
       const k = u / C.crack, img = SPR[from.icon].frames[0].c, s = 3;
       const jx = Math.round(Math.sin(u * 91) * 2 * k), jy = Math.round(Math.cos(u * 77) * 1.5 * k); // trembling, without dice
@@ -1437,16 +1682,18 @@ export class ChestOverlay {
     const v = u - C.crack;
     if (!this.stung) {
       this.stung = true;
-      sfx('evolve');
+      sfx(this.fusion ? 'fuse' : 'evolve');
     }
-    // The new weapon, rays in its colour turning behind it.
+    // The new weapon, rays in its colour turning behind it (a fusion's in its two parents' by turns).
     const color = iconColor(to.icon);
+    const cA = this.fusion ? iconColor(WEAPONS[this.evoParts[0]].icon) : color, cB = this.fusion ? iconColor(WEAPONS[this.evoParts[1]].icon) : color;
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(v * 0.6);
     ctx.globalAlpha = 0.28 * Math.min(1, v / 0.3);
     ctx.fillStyle = color;
     for (let i = 0; i < 16; i++) {
+      if (this.fusion) ctx.fillStyle = i % 2 ? cB : cA;
       ctx.rotate(TAU / 16);
       ctx.beginPath();
       ctx.moveTo(0, 0);
@@ -1456,26 +1703,63 @@ export class ChestOverlay {
     }
     ctx.restore();
     ctx.globalAlpha = 1;
+    // Once popped in it floats (2 px up and down), a glint crossing its face, six twinkles circling
+    // it; its name comes in just after it with the LEVEL UP title's pop, the lines under it after
+    // that. The motion is round the icon: the name and what changed stand still to be read.
     const img = SPR[to.icon].frames[0].c, pop = v < 0.3 ? 1 + 0.5 * (1 - ease.outBack(v / 0.3)) : 1, s = 4 * pop;
-    ctx.drawImage(img, Math.round(cx - (img.width * s) / 2), Math.round(cy - (img.height * s) / 2), Math.round(img.width * s), Math.round(img.height * s));
+    const fy = v > 0.3 ? Math.round(Math.sin((v - 0.3) * 4.5) * 2) : 0;
+    ctx.drawImage(img, Math.round(cx - (img.width * s) / 2), Math.round(cy + fy - (img.height * s) / 2), Math.round(img.width * s), Math.round(img.height * s));
+    const ph0 = ((v - 0.3) % 0.7) / 0.3;
+    if (v > 0.3 && ph0 < 1) {
+      const a = Math.sin(ph0 * Math.PI);
+      ctx.globalAlpha = a;
+      glint(ctx, cx - 10, cy + fy - 12, 2 + 5 * a, 2, '#ffffff');
+    }
+    const tk = Math.min(1, v / 0.3);
+    for (let i = 0; i < 6; i++) {
+      const a = v * 1.6 + (i * TAU) / 6, tw = Math.abs(Math.sin(v * 7 + i * 1.7));
+      ctx.globalAlpha = (0.35 + 0.65 * tw) * tk;
+      glint(ctx, cx + Math.cos(a) * 44, cy + Math.sin(a) * 30, 1 + 2 * tw, 1, i % 2 ? '#ffffff' : color);
+    }
+    ctx.globalAlpha = 1;
     const L = logo(to.name.toUpperCase(), ['#ffffff', '#fee761', '#feae34', '#f77622', '#be4a2f']);
     const ls = Math.min(1, (W - 20) / L.width);
-    const ly = cy + 40;
-    ctx.drawImage(L, Math.round(cx - (L.width * ls) / 2), ly, Math.round(L.width * ls), Math.round(L.height * ls));
+    const ly = cy + 40, nv = v - 0.12;
+    if (nv >= 0) {
+      const np = nv < 0.2 ? 1.4 - 0.4 * ease.outBack(nv / 0.2) : 1, nk = ls * np;
+      ctx.drawImage(L, Math.round(cx - (L.width * nk) / 2), Math.round(ly - (L.height * (nk - ls)) / 2), Math.round(L.width * nk), Math.round(L.height * nk));
+    }
     let ty = ly + Math.round(L.height * ls) + 4;
-    drawText(ctx, fitText(to.desc, W - 16), cx, ty, { align: 'center', color: '#c0cbdc' });
+    if (v >= 0.3) drawText(ctx, fitText(to.desc, W - 16), cx, ty, { align: 'center', color: '#c0cbdc' });
     ty += 11;
-    if (this.evoLines.length) drawText(ctx, fitText(this.evoLines.join(' · '), W - 16), cx, ty, { align: 'center', color: '#9ee562' });
-    if (this.signature) {
+    if (this.evoLines.length && v >= 0.42) drawText(ctx, fitText(this.evoLines.join(' · '), W - 16), cx, ty, { align: 'center', color: '#9ee562' });
+    if (this.fusion) {
+      // A fusion's word over it, where a signature's would be.
+      const c = textCanvas('TWO BECOME ONE', ['#ffffff', '#fee761', '#feae34'], '#181425'), k2 = c.width * 2 <= W - 8 ? 2 : 1;
+      ctx.drawImage(c, Math.round(cx - (c.width * k2) / 2), cy - 52, c.width * k2, c.height * k2);
+    } else if (this.signature) {
       // The hero beside his own weapon, and the word.
       const pose = SPR[this.g.player.hero.pose] || SPR[this.g.player.hero.sprite];
       // At twice his size, every hero alike: a whole scale, as 64 px over his height (1.39-1.94
       // for most) drew some of his rows one pixel tall and others two. His feet kept clear of the
-      // weapon's name under him (at cy + 40), a tall pose standing higher.
-      const pf = pose.frames[0].c, ps = 2, pw = pf.width * ps, ph = pf.height * ps;
+      // weapon's name under him (at cy + 40), a tall pose standing higher. He breathes: his pose's
+      // own loop (loopFrame), its frames one size, so his feet never shift.
+      const pf = loopFrame(pose, v).c, ps = 2, pw = pf.width * ps, ph = pf.height * ps;
       ctx.drawImage(pf, Math.max(2, Math.round(cx - 64 - pw)), Math.round(Math.min(cy - ph / 2, cy + 38 - ph)), pw, ph);
       const c = textCanvas('SIGNATURE', ['#ffffff', '#fee761', '#feae34'], '#181425');
       ctx.drawImage(c, Math.round(cx - c.width), cy - 52, c.width * 2, c.height * 2);
+    }
+    if (this.discovery && v >= 0.45) {
+      // The save's first of it (constructor): NEW DISCOVERY stamped in green over it all, popping as
+      // LUCKY! does, with a note on the stinger's own chord (C6 then G6).
+      if (!this.discSaid) {
+        this.discSaid = true;
+        sfx('pick', { pitch: 4 / 3 });
+      }
+      const c = tiltedStamp('NEW DISCOVERY', ['#ffffff', '#9ee562', '#63c74d'], true), sc = c.width * 2 <= W - 8 ? 2 : 1;
+      const w = v - 0.45, pk = w < 0.25 ? 2.2 - 1.2 * ease.outBack(w / 0.25) : 1, dw = c.width * sc * pk, dh = c.height * sc * pk;
+      const top = Math.max(2, cy - (this.signature ? 56 : 38) - c.height * sc);
+      ctx.drawImage(c, Math.round(cx - dw / 2), Math.round(top + (c.height * sc) / 2 - dh / 2), Math.round(dw), Math.round(dh));
     }
     // One flash as it breaks (≤0.6, FLASHES: SOFT's FLASH_SOFT), fading.
     if (v < C.flash) {
@@ -1519,6 +1803,13 @@ export class ChestOverlay {
 
 // A note a step up for each thing a chest shows (a major pentatonic run).
 const SCALE = [1, 1.122, 1.26, 1.498, 1.682, 2, 2.245];
+// The chest's lid: seconds a frame as it flies up (chestOpenFrame), and the cells of its open
+// frame's heap of gold a glint steps across while it stands open ([x, y] in art pixels).
+const CHEST_OPEN = 0.04;
+const CHEST_GLINT = [[3, 6], [5, 5], [7, 4], [9, 6], [11, 5]];
+// The word stamped beside a chest that rolled five draws (chestTease rich 2), as LUCKY! is beside
+// four level-up cards.
+const HOARD = 'HOARD!';
 
 // How a chest's screen shows one thing it gave.
 // The chest's things at twice today's size when each gets CHEST_ITEMS.big of the width, else today's.
@@ -1544,10 +1835,10 @@ export function chestLayout(W, H, n, scale) {
   }
 }
 
-// EVOLUTION! over a chest's screen once its ceremony is over: centred at the HUD's height, at
-// most half the screen wide (above CHEST_TOP), drawn at x, y, w by h.
-function evolutionLogo(W) {
-  const L = logo('EVOLUTION!', ['#ffffff', '#fee761', '#feae34', '#f77622', '#be4a2f']);
+// EVOLUTION! (FUSION! for a fusion) over a chest's screen once its ceremony is over: centred at the
+// HUD's height, at most half the screen wide (above CHEST_TOP), drawn at x, y, w by h.
+function evolutionLogo(W, fusion) {
+  const L = logo(fusion ? 'FUSION!' : 'EVOLUTION!', ['#ffffff', '#fee761', '#feae34', '#f77622', '#be4a2f']);
   const kk = Math.min(1, W / 2 / L.width);
   return { L, x: Math.round(W / 2 - (L.width * kk) / 2), y: 10, w: Math.round(L.width * kk), h: Math.round(L.height * kk) };
 }
@@ -1562,7 +1853,7 @@ function drawScaled(ctx, s, x, y, k, color) {
 function chestItemInfo(g, it) {
   if (it.type === 'evolve') {
     const d = WEAPONS[it.id];
-    return { icon: d.icon, name: d.name, sub: 'EVOLVED!', color: '#f77622' };
+    return { icon: d.icon, name: d.name, sub: d.fusion ? 'FUSED!' : 'EVOLVED!', color: '#f77622' };
   }
   if (it.type === 'weapon' || it.type === 'passive') {
     const d = (it.type === 'weapon' ? WEAPONS : PASSIVES)[it.id];
@@ -1572,6 +1863,34 @@ function chestItemInfo(g, it) {
   // A filler, once the whole build is maxed: the run's auto-pick, else a Blessing.
   const { icon, name, color } = choiceInfo(g, it);
   return { icon, name, color, sub: FILLERS[it.type]?.count ? `x${it.level}` : it.type === 'gold' ? `+${it.value}` : `+${Math.round(it.value * 100)}%` };
+}
+
+// What a chest's draws of one weapon or relic changed, from before its first to its last shown (the
+// review of 22 November 2026, CB-1), as a level-up card tells one rank (cardChange): the first of
+// the weapon's stats they move, or the relic's own stat, as this hero has it. Null for a NEW weapon
+// drawn once, a filler, an evolution or a relic with nothing to measure. { text, pct }: pct the
+// damage's rise, dropped where the line would not fit.
+function chestChange(g, first, last) {
+  const p = g.player;
+  if (first.type === 'weapon') {
+    const from = first.isNew ? 1 : first.level - 1, to = last.level;
+    if (to <= from) return null;
+    const def = WEAPONS[first.id], w = p.weapons.find((x) => x.id === first.id);
+    const a = heroStats(def, w?.effectiveRank(from) ?? from, p), b = heroStats(def, w?.effectiveRank(to) ?? to, p);
+    const row = WEAPON_LINE.find(([key, , as]) => a[key] !== undefined && b[key] !== undefined && Math.abs(as(a[key], p) - as(b[key], p)) > 1e-9);
+    if (!row) return null;
+    const [key, label, as, fmt] = row, va = as(a[key], p), vb = as(b[key], p);
+    return { text: `${label} ${fmt(va)} → ${fmt(vb)}`, pct: key === 'dmg' && va > 0 ? ` (+${Math.round((vb / va - 1) * 100)}%)` : '' };
+  }
+  if (first.type === 'passive') {
+    const row = RELIC_LINE[Object.keys(PASSIVES[first.id].stat)[0]];
+    if (!row) return null;
+    const [label, of, fmt] = row, before = new Map(p.passives), after = new Map(p.passives).set(first.id, last.level);
+    if (first.isNew) before.delete(first.id);
+    else before.set(first.id, first.level - 1);
+    return { text: `${label} ${fmt(of(p.derived(before), p))} → ${fmt(of(p.derived(after), p))}`, pct: '' };
+  }
+  return null;
 }
 
 // Text cut to fit a width, with an ellipsis.
@@ -1595,6 +1914,7 @@ export class PauseOverlay {
     this.musicMenu = null;
     this.confirm = false;
     this.bag = null; // the inventory while it is up (ui/bag.js)
+    this.t = 0; // seconds up, for its dim's ramp (DIM_IN)
     gs.app.ui.focusId = 'resume';
   }
 
@@ -1649,7 +1969,8 @@ export class PauseOverlay {
       }
       return null;
     }
-    dim(ctx, W, H, 0.6);
+    this.t += dt || 0;
+    dim(ctx, W, H, 0.6 * Math.min(1, this.t / DIM_IN));
     const p = g.player, auto = FILLERS[g.autoPick]?.short;
     const powers = loadoutItems(g).powers.map(item => {
       const name = item.name || (SHRINE_INFO[item.buff] || POWER_UPS[item.buff])[0];
@@ -1667,13 +1988,14 @@ export class PauseOverlay {
     const relicRows = powers.slice(0, p.passives.size + gearRelics), otherRows = powers.slice(relicRows.length);
     const rightRows = otherRows.length ? [...(relicRows.length ? relicRows : [NONE_ROW]), POWERS_ROW, ...otherRows] : relicRows;
     const belt = g.hud.loadout(W, H), above = belt.y - 6 - 14;
-    const rowsIn = (room) => Math.floor((room - 122 - (auto ? 18 : 0)) / 15);
+    const tall = input.device === 'touch' ? 22 : 0; // on a touch screen the four buttons 17 high at a 24 pitch: room for a thumb
+    const rowsIn = (room) => Math.floor((room - 122 - tall - (auto ? 18 : 0)) / 15);
     const clear = Math.max(1, p.weapons.length) <= rowsIn(above);
     const visiblePowers = Math.max(1, Math.min(6, rowsIn(clear ? above : H - 22)));
     const shownRows = rightRows.slice(0, visiblePowers);
     if (shownRows[shownRows.length - 1] === POWERS_ROW) shownRows.pop(); // a heading with nothing under it
     const listed = Math.max(1, p.weapons.length, shownRows.length);
-    const pw = Math.min(W - 16, 320), ph = Math.min(H - 20, 26 + 12 + listed * 15 + 8 + 76 + (auto ? 18 : 0));
+    const pw = Math.min(W - 16, 320), ph = Math.min(H - 20, 26 + 12 + listed * 15 + 8 + 76 + tall + (auto ? 18 : 0));
     const centred = Math.round(H / 2 - ph / 2) + 4;
     const x = Math.round(W / 2 - pw / 2), y = Math.max(14, clear ? Math.min(centred, belt.y - 6 - ph) : belt.y + belt.h - ph);
     panel(ctx, x, y, pw, ph, { title: 'PAUSED' });
@@ -1686,7 +2008,8 @@ export class PauseOverlay {
     // The build in two columns, a rule between: weapons and their levels, relics and their ranks.
     // The owner's (27 October 2026): after each weapon not yet evolved, its partner relic
     // (Game.evoState): its icon full if owned, dimmed if it may still come, dimmed under a red ×
-    // if blocked this run; a ? while its evolution isn't known yet; and "LV n/8".
+    // if blocked this run; a ? while its evolution isn't known yet; and "LV n/8". After an evolved
+    // one that can fuse, its partner (Game.fuseState, WB-8), or a ? while that fusion is unknown.
     const mid = x + Math.round(pw / 2), top = y + 26;
     const column = (cx, right, title, rows) => {
       drawText(ctx, title, cx, top, { color: '#8b9bb4' });
@@ -1707,7 +2030,7 @@ export class PauseOverlay {
         if (mark?.state === 'unknown') drawText(ctx, '?', mx + 6, ry + 1, { color: '#8b9bb4' });
         else if (mark) {
           ctx.globalAlpha = mark.state === 'owned' ? 1 : 0.35;
-          ctx.drawImage(SPR[PASSIVES[mark.relic].icon].frames[0].c, mx, ry - 3);
+          ctx.drawImage(SPR[mark.icon || PASSIVES[mark.relic].icon].frames[0].c, mx, ry - 3); // a fusion's partner's own icon (fuseState)
           ctx.globalAlpha = 1;
           if (mark.state === 'locked' || mark.state === 'banished' || mark.state === 'full') drawText(ctx, '×', mx + 6, ry + 1, { color: '#e43b44' });
         }
@@ -1715,7 +2038,7 @@ export class PauseOverlay {
       }
       return ry;
     };
-    const wy = column(x + 10, mid - 8, 'WEAPONS', p.weapons.map((w) => [w.def.icon, w.def.name, w.evolved ? 'MAX' : `LV ${w.level}/${MAX_WEAPON_LEVEL}`, w.evolved ? '#f77622' : '#c0cbdc', w.evolved ? null : g.evoState(w.id)]));
+    const wy = column(x + 10, mid - 8, 'WEAPONS', p.weapons.map((w) => [w.def.icon, w.def.name, w.evolved ? 'MAX' : `LV ${w.level}/${MAX_WEAPON_LEVEL}`, w.evolved ? '#f77622' : '#c0cbdc', w.evolved ? g.fuseState(w.id) : g.evoState(w.id)]));
     // Its heading clear of DETAILS: on the narrowest screens the count alone.
     const slots = `${p.passives.size}/${g.maxRelics}`, relicsTitle = mid + 8 + textWidth(`RELICS ${slots}`) <= x + pw - 65 ? `RELICS ${slots}` : slots;
     const ry = column(mid + 8, x + pw - 10, relicsTitle, shownRows);
@@ -1750,7 +2073,7 @@ export class PauseOverlay {
     if (bag || (input.pressed('bag') && ui.lockT <= 0)) this.openBag();
     // RESUME, MUSIC, OPTIONS and QUIT RUN one under another at the foot (the owner's, 23 October 2026:
     // menus that "respect left, right, up, down"), the way out last.
-    const bw = 110, bx = Math.round(W / 2 - bw / 2), row = (k) => y + ph - 20 - (3 - k) * 18;
+    const bw = 110, bx = Math.round(W / 2 - bw / 2), row = (k) => y + ph - 20 - (tall ? 4 : 0) - (3 - k) * (tall ? 24 : 18);
     // The filler every level-up takes since the player ticked ALWAYS on it, and the way back to
     // being asked (Game.autoPick).
     if (auto) {
@@ -1769,14 +2092,14 @@ export class PauseOverlay {
       ui.focus('quit');
       return null;
     }
-    if (button(ctx, ui, 'resume', bx, row(0), bw, 13, 'RESUME') || back) {
+    if (button(ctx, ui, 'resume', bx, row(0), bw, tall ? 17 : 13, 'RESUME') || back) {
       g.state = g.playState;
       return 'close';
     }
-    if (button(ctx, ui, 'music', bx, row(1), bw, 13, 'MUSIC')) this.musicMenu = new MusicMenu(app);
+    if (button(ctx, ui, 'music', bx, row(1), bw, tall ? 17 : 13, 'MUSIC')) this.musicMenu = new MusicMenu(app);
     const grants = [...new Set(Object.values(g.gear || {}).filter(it => itemIdentified(it) && canEquipItem(it, g.player.id)).map(it => it.grant).filter(Boolean))];
     const gearX = x + pw - 71, optsX = grants.length ? Math.min(bx, gearX - bw - 5) : bx;
-    if (button(ctx, ui, 'opts', optsX, row(2), bw, 13, 'OPTIONS')) {
+    if (button(ctx, ui, 'opts', optsX, row(2), bw, tall ? 17 : 13, 'OPTIONS')) {
       this.options = new OptionsScreen();
       this.options.enter(app, { back: null });
     }
@@ -1789,7 +2112,7 @@ export class PauseOverlay {
     }
     // One way out of a run: it ends, with its results and gold. (A run is never saved to pick
     // up again.)
-    if (button(ctx, ui, 'quit', bx, row(3), bw, 13, g.levelComplete ? 'FINISH LEVEL' : this.confirm ? 'SURE? QUIT RUN' : 'QUIT RUN', { color: g.levelComplete ? '#fee761' : '#e43b44' })) {
+    if (button(ctx, ui, 'quit', bx, row(3), bw, tall ? 17 : 13, g.levelComplete ? 'FINISH LEVEL' : this.confirm ? 'SURE? QUIT RUN' : 'QUIT RUN', { color: g.levelComplete ? '#fee761' : '#e43b44' })) {
       if (g.levelComplete) {
         g.state = g.playState;
         if (!g.finishLevel()) return 'close';
@@ -1821,20 +2144,37 @@ export class PauseOverlay {
 // `page` seconds where there are more than fit (chipView). Any key, click or tap shows it all at
 // once; only then does RETURN TO VILLAGE take a press.
 export const TALLY = { rows: 0.6, row: 0.16, weapon: 0.08, gap: 0.3, goldMin: 1.5, goldMax: 2.5, beat: 0.35, countMin: 0.6, page: 2.4 };
+// The payout's show (CB-11 of the 22 November 2026 review), all within the tally's own time: a won
+// night's title slams in (slam s) with a fanfare, coins fall while its gold counts (one every
+// `every` s, at the fixed places RAIN_X) and the hero stands beside the panel; on any run the
+// total pops as it lands (pop s) and throws a ring of `coins` coins (ring s). A new hero's card or
+// the spoils cover the panel only `reveal` s after the gold lands, or at the next press once the
+// ring is out: they had come as the ring ended, and the total was never read.
+export const PAYOUT = { slam: 0.25, pop: 0.12, ring: 0.5, coins: 12, every: 0.09, reveal: 1.6 };
+const RAIN_X = [0.03, 0.97, 0.09, 0.91, 0.14, 0.86, 0.06, 0.94, 0.3, 0.7, 0.11, 0.89, 0.5, 0.02];
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 
-function cheapestArmoryRank(p) {
-  let cheapest = null;
-  for (const u of UPGRADES) {
-    const rank = p.up[u.id] || 0;
-    if (rank >= u.max || !upgradeOpen(p, u)) continue;
-    const cost = upgradeCost(u.id, rank);
-    if (!cheapest || cost < cheapest.cost) cheapest = { id: u.id, cost, name: `${u.name} ${ROMAN[rank] || rank + 1}`, desc: u.desc };
+// The Armory rank the results name and UPGRADES opens on (the 22 November 2026 review, ME-2 and
+// FH-10: the cheapest named Magnetism under a tip for Armor and Vitality): the first in this order
+// the gold buys, a fall's own ranks first (WOUND_RANKS, the ones its tip names); where the gold
+// buys none, the nearest of the first five, and how far it is. An upgrade added later is named last.
+const ARMORY_ORDER = ['arsenal', 'vitality', 'might', 'armor', 'reroll', 'swiftness', 'reliquary', 'recovery', 'haste', 'reach', 'banish', 'wisdom', 'greed', 'magnet', 'fortune', 'endurance', 'velocity', 'revival', 'echo', 'phoenix'];
+export const WOUND_RANKS = { mobs: ['armor', 'vitality', 'recovery'], boss: ['swiftness', 'vitality'], shots: ['swiftness', 'vitality'] };
+export function recommendedArmoryRank(p, res) {
+  const front = WOUND_RANKS[worstWound(res)] || [];
+  const ids = [...front, ...ARMORY_ORDER.filter((id) => !front.includes(id)), ...UPGRADES.map((u) => u.id).filter((id) => !ARMORY_ORDER.includes(id))];
+  let near = null, seen = 0;
+  for (const id of ids) {
+    const u = UPGRADES.find((x) => x.id === id), rank = u ? p.up[id] || 0 : 0;
+    if (!u || rank >= u.max || !upgradeOpen(p, u)) continue;
+    const cost = upgradeCost(id, rank), pick = { id, cost, name: `${u.name} ${ROMAN[rank] || rank + 1}`, desc: u.desc };
+    if (cost <= p.gold) return pick;
+    if (seen++ < 5 && (!near || cost < near.cost)) near = pick;
   }
-  return cheapest;
+  return near;
 }
 
-export function armoryLine(p, next = cheapestArmoryRank(p)) {
+export function armoryLine(p, next = recommendedArmoryRank(p)) {
   if (!next) return 'The Armory is complete';
   if (next.cost > p.gold) return `+${fmtNum(next.cost - p.gold)} gold to ${next.name}`;
   return `${next.name} · ${fmtNum(next.cost)} gold · ${next.desc}`;
@@ -1861,19 +2201,26 @@ export function heroGoalBar(goal, res, w = Infinity) {
 // up, then a beat apart each step is stamped in, the total stepping up to it: the difficulty's rate
 // (a Nightmare's in it) where it is above 1, the wage for the time on the clock, a win's bonus. A rate
 // of 1 or under (Normal's 0.75) is no stamp, never told as a step down: the count is of the gold at
-// that rate already, the formula saying "× 0.75" beside it from the start. All in about the span the
-// single count took (goldFor). What is paid is runReward's, as ever.
-//   { count: its seconds, countTo, stamps: [{ key: 'mult' | 'wage' | 'bonus', to, at }], end }
+// that rate already, the formula saying "× 0.75" beside it from the start. Last the unlock bounty,
+// what the things the run opened paid (shared/profile.js bountyOf). All in about the span the
+// single count took (goldFor). What is paid is runReward's and the bounty, as ever.
+// A first win on a map and difficulty (ME-6: r.first, shared/profile.js firstWin) is paid in the
+// bonus: told as a stamp of its own after the victory bonus, where the bonus holds it (an older
+// server's bonus may not).
+//   { count: its seconds, countTo, stamps: [{ key: 'mult' | 'wage' | 'bonus' | 'first' | 'bounty', to, at }], end, first }
 export function goldSteps(r, span) {
-  const up = r.multiplier > 1 && r.gold > 0, wage = r.wage || 0, bonus = r.bonus || 0, stamps = [];
+  const up = r.multiplier > 1 && r.gold > 0, wage = r.wage || 0, bonus = r.bonus || 0, bounty = bountyOf(r), stamps = [];
+  const first = r.first && bonus > r.first ? r.first : 0, vb = bonus - first;
   if (up) stamps.push({ key: 'mult', to: r.collected });
   if (wage) stamps.push({ key: 'wage', to: r.collected + wage });
-  if (bonus) stamps.push({ key: 'bonus', to: r.collected + wage + bonus });
+  if (vb) stamps.push({ key: 'bonus', to: r.collected + wage + vb });
+  if (first) stamps.push({ key: 'first', to: r.collected + wage + bonus });
+  if (bounty) stamps.push({ key: 'bounty', to: r.collected + wage + bonus + bounty });
   if (r.armoryGrant) stamps.push({ key: 'armory', to: r.total });
   const countTo = up ? r.gold : r.collected;
   const count = countTo > 0 ? Math.max(TALLY.countMin, span - stamps.length * TALLY.beat) : 0;
   stamps.forEach((st, i) => (st.at = count + (i + 1) * TALLY.beat));
-  return { count, countTo, stamps, end: stamps.length ? stamps[stamps.length - 1].at : count };
+  return { count, countTo, stamps, end: stamps.length ? stamps[stamps.length - 1].at : count, first };
 }
 // The formula's parts, in the longest of its three forms whose whole line fits w: the gold found
 // (with its rate, where that is no stamp of its own), then one part for each stamp.
@@ -1883,7 +2230,7 @@ export function goldParts(r, gold, time, plan, w) {
   // paid is still the kept rate's (runReward), which the receipt's check matches as it is.
   const m = +Number(r.multiplier).toFixed(3), own = plan.stamps.some((st) => st.key === 'mult');
   const forms = [0, 1, 2].map((form) => {
-    const part = { mult: ` × ${m}`, wage: ` + ${r.wage} ${form === 0 ? `wage for ${fmtTime(time)}` : 'wage'}`, bonus: ` + ${r.bonus} ${form < 2 ? 'victory bonus' : 'bonus'}`, armory: ` + ${r.armoryGrant} ${form < 2 ? 'Armory grant' : 'grant'}` };
+    const part = { mult: ` × ${m}`, wage: ` + ${r.wage} ${form === 0 ? `wage for ${fmtTime(time)}` : 'wage'}`, bonus: ` + ${r.bonus - (plan.first || 0)} ${form < 2 ? 'victory bonus' : 'bonus'}`, first: ` + ${plan.first} first win`, armory: ` + ${r.armoryGrant} ${form < 2 ? 'Armory grant' : 'grant'}`, bounty: ` + ${bountyOf(r)} ${form < 2 ? 'unlock bounty' : 'bounty'}` };
     return [`${form < 2 ? 'Collected' : 'Gold'} ${gold}${own ? '' : ` × ${m}`}`, ...plan.stamps.map((st) => part[st.key])];
   });
   return forms.find((p) => textWidth(p.join('')) <= w) || forms[2];
@@ -1973,14 +2320,20 @@ function nearLines(list, w) {
 // A boss's share is all his blows, his touch, slams and shots (Player.hurt), and his tip is for both.
 export const WOUND_TIPS = {
   boss: "Tip: keep a boss at arm's length, out of the ground he marks",
-  mobs: "Tip: the Armory's Armor and Vitality hold the horde off longer",
+  mobs: 'Tip: Armor, Vitality and Recovery hold the horde off longer', // the ranks the Armory line names after it (WOUND_RANKS)
   shots: 'Tip: bolts and blasts are aimed where you stand: keep moving',
 };
+// The kind that dealt a fall most of its wounds ('boss', 'mobs' or 'shots'); null for a win or a quit.
+export function worstWound(res) {
+  const st = res?.stats;
+  if (!res?.died || !st?.damageTaken || !st.wounds) return null;
+  return [['boss', st.fromBoss], ['mobs', st.fromMobs], ['shots', st.fromShots]].sort((a, b) => b[1] - a[1])[0][0];
+}
 export function woundLines(res) {
   const st = res.stats, all = st?.damageTaken;
   if (!res.died || !all || !st.wounds) return [];
   const top = Object.entries(st.wounds).sort((a, b) => b[1] - a[1]).slice(0, 3);
-  const worst = [['boss', st.fromBoss], ['mobs', st.fromMobs], ['shots', st.fromShots]].sort((a, b) => b[1] - a[1])[0][0];
+  const worst = worstWound(res);
   return [
     ['Wounds: ' + top.map(([who, d]) => `${who} ${Math.round((100 * d) / all)}%`).join(' · '), '#c0cbdc'],
     [WOUND_TIPS[worst], '#8b9bb4'],
@@ -2039,15 +2392,18 @@ class ResultsOverlay {
     this.wounds = woundLines(res);
     if (res.died && res.lastBlows?.length) this.wounds.push([momentsLine(res.lastBlows), '#f6757a']);
     saveHistory(recordRun(loadHistory(), res));
+    recordFusions(res.evos); // a fusion made: its recipe told from the next run on (WB-8)
     // Quit Run: no win and no fall (Game.finish's died). Its own neutral title, and the title piece.
     this.quit = !res.victory && !res.died;
     // The records as they stood before this run: a row beating one is stamped NEW BEST. All read
     // before submit, which the browser's own store applies at once.
     const prof = gs.app.store.profile;
     this.before = { ...prof.best };
+    this.evosBefore = new Set(openFor(prof, res.hero).evos); // the recipes known before it (RECIPE LEARNED)
     this.btBefore = prof.bt?.[res.hero] || 0; // his longest run before this one (the NEXT bar's tick)
     // The first night won shows the second circle (shared/profile.js hiddenLock): the results say so.
     this.firstNight = res.victory && res.mode === 's15' && !(prof.wins?.s15 || []).some((n) => n > 0);
+    this.first = firstWin(prof, res); // a first win on this map and difficulty: its bounty (ME-6), read before the save marks it
     this.rows = this.tally();
     this.ticked = 0; // rows that have ticked in
     this.goldAt = null; // when the gold began to count (this.t)
@@ -2057,12 +2413,14 @@ class ResultsOverlay {
     this.chipsAt = null; // when the UNLOCKED chips began to come in (this.t), and how many were heard
     this.chipsHeard = 0;
     this.landed = false; // the count is done (or skipped): RETURN TO VILLAGE takes a press
+    this.landedAt = null; // when the gold landed (this.t): its pop and ring of coins (PAYOUT)
     // The level-ups' FIRST FINDs of this run, kept now it is over (by a fall, Quit Run or a win).
     if (gs.offeredNew?.length) seenBox.add('offered', gs.offeredNew);
     this.submit();
     // The echo-guitar piece continues throughout a win or loss's results. Returning to the village
     // selects the menu music; quitting a living run also returns to that piece.
     playMusic(res.victory || this.g.player.dead ? 'results' : 'title');
+    if (res.victory) sfx('milestone'); // a won night's title slams in with a fanfare (PAYOUT.slam)
     gs.app.ui.focusId = 'camp';
   }
 
@@ -2103,6 +2461,9 @@ class ResultsOverlay {
     // SAVE AGAIN starts the gold's count afresh: the unsaved line had marked it landed, and a save
     // that then went through showed +0 GOLD.
     this.landed = false;
+    this.landedAt = null;
+    this.unlockReveal = undefined; // an unsaved run showed no cards: a save that goes through shows them
+    this.hurried = false; // a press since the gold landed: the cards and the spoils come once the ring is out
     this.shown = 0;
     this.goldAt = null;
     this.plan = null;
@@ -2155,7 +2516,13 @@ class ResultsOverlay {
   land() {
     if (this.landed) return;
     this.landed = true;
-    if (this.reward && this.reward.total > 0) sfx('thunk');
+    // A new hero, land or trial: its card (UnlockReveal) rings the unlock's bell as it comes
+    // (PAYOUT.reveal), not the notes or the chips as they show now.
+    if (unlockCards(this.reward?.unlocks).length && !this.reward.ranked?.personalBest) this.announced = true;
+    if (this.reward && this.reward.total > 0) {
+      sfx('thunk');
+      this.landedAt = this.t; // the total's pop and ring of coins (burst)
+    }
   }
 
   // A win's backdrop: a sunrise (a warm sky, slow rays from the sun under the panel). A fall's
@@ -2191,6 +2558,50 @@ class ResultsOverlay {
     ctx.globalAlpha = 1;
   }
 
+  // The gold landed: a ring of coins thrown out from the total, falling as they fade (PAYOUT.ring).
+  burst(ctx, cx, cy) {
+    if (this.landedAt == null) return;
+    const k = (this.t - this.landedAt) / PAYOUT.ring;
+    if (k >= 1) return;
+    const e = ease.outCubic(k), frames = SPR.coin.frames;
+    ctx.globalAlpha = 1 - k * k;
+    for (let i = 0; i < PAYOUT.coins; i++) {
+      const a = (i * TAU) / PAYOUT.coins + 0.26;
+      const x = cx + Math.cos(a) * (20 + 50 * e), y = cy + Math.sin(a) * (8 + 22 * e) + 10 * k * k;
+      ctx.drawImage(frames[(i + Math.floor(this.t * 12)) % frames.length].c, Math.round(x - 3), Math.round(y - 3));
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // A won night's gold counting: coins falling behind the panel, one every PAYOUT.every s at fixed
+  // places, none new once it has landed (those in the air fall on out).
+  rain(ctx, W, H) {
+    if (this.goldAt == null) return;
+    const at = this.t - this.goldAt, frames = SPR.coin.frames;
+    const last = Math.min(Math.floor(((this.landedAt ?? this.t) - this.goldAt) / PAYOUT.every), Math.floor(at / PAYOUT.every));
+    for (let n = Math.max(0, Math.floor((at - (H + 14) / 110) / PAYOUT.every)); n <= last; n++) {
+      const v = 110 + 5 * ((n * 5) % 7), y = (at - n * PAYOUT.every) * v - 7;
+      if (y > H) continue;
+      ctx.drawImage(frames[(n + Math.floor(this.t * 10)) % frames.length].c, Math.round(W * RAIN_X[n % RAIN_X.length]) - 3, Math.round(y));
+    }
+  }
+
+  // A won night's hero on the stage beside the panel (its left edge m), his final look at a whole
+  // scale where the margin holds him (none on a narrow screen), coming in with the rows.
+  stage(ctx, m, y, cap) {
+    const h = this.g.player.hero, pose = SPR[h.pose] || SPR[h.sprite];
+    const pf = pose.frames[pose.fps ? Math.floor(this.t * pose.fps) % pose.frames.length : 0].c;
+    const ps = pf.width * 2 + 6 <= m ? 2 : pf.width + 6 <= m ? 1 : 0;
+    if (!ps) return;
+    const feet = y + Math.min(104, cap - 6), hx = Math.round((m - pf.width * ps) / 2);
+    ctx.globalAlpha = clamp((this.t - (TALLY.rows - 0.2)) * 5, 0, 1);
+    ctx.fillStyle = 'rgba(24,20,37,0.4)';
+    ctx.fillRect(hx + 2 * ps, feet - ps, (pf.width - 4) * ps, 2 * ps);
+    ctx.fillRect(hx + 4 * ps, feet + ps, (pf.width - 8) * ps, ps);
+    ctx.drawImage(pf, hx, feet - pf.height * ps, pf.width * ps, pf.height * ps);
+    ctx.globalAlpha = 1;
+  }
+
   draw(ctx, W, H, dt) {
     const ui = this.gs.app.ui, app = this.gs.app, res = this.res;
     if (this.selection) {
@@ -2198,7 +2609,24 @@ class ResultsOverlay {
       this.selection.draw(ctx, W, H, dt);
       return null;
     }
-    const pending = !this.reveal && this.landed ? app.store.pendingReveal : null;
+    // A new hero, land or trial gets a card of its own (ui/recruit.js) once the gold has landed and
+    // stood PAYOUT.reveal s (once its ring of coins is out, after a press), before the spoils (which
+    // wait as long); its note line stays among the others; the card rings its own bell (land).
+    const settled = this.landed && (this.landedAt == null || this.t - this.landedAt >= (this.hurried ? PAYOUT.ring : PAYOUT.reveal));
+    if (settled && this.unlockReveal === undefined) {
+      const cards = this.reward?.unsaved ? [] : unlockCards(this.reward?.unlocks);
+      this.unlockReveal = cards.length ? new UnlockReveal(app, cards) : null;
+    }
+    if (this.unlockReveal && !this.unlockReveal.done) {
+      this.backdrop(ctx, W, H);
+      this.unlockReveal.draw(ctx, W, H, dt);
+      if (this.unlockReveal.done) {
+        ui.focus('camp');
+        ui.lock(0.3);
+      }
+      return null;
+    }
+    const pending = !this.reveal && settled ? app.store.pendingReveal : null;
     if (pending && pending.id === this.gs.runId) {
       this.reveal = new SpoilsReveal(app, pending);
     }
@@ -2217,16 +2645,19 @@ class ResultsOverlay {
       this.skip();
       input.mouse.clicked = false;
       ui.lock(Math.max(ui.lockT, 0.25)); // never cutting short the second the results open with
-    }
+    } else if (this.landed && ui.lockT <= 0 && (input.anyKey || input.mouse.clicked)) this.hurried = true;
     this.backdrop(ctx, W, H);
+    if (res.victory) this.rain(ctx, W, H);
     // A Survival win on a map spent in the sun (its look's sun, 28 October 2026) saw no dawn: a victory, as the Dungeon's.
     const sunlit = res.mode === 's15' && BIOMES[MAPS[res.map]?.look]?.sun;
     const title = res.victory ? (res.mode === 'dungeon' || sunlit ? 'VICTORY' : 'DAWN BREAKS') : this.quit ? 'RUN ENDED' : 'YOU HAVE FALLEN';
     const cols = res.victory ? ['#ffffff', '#fee761', '#feae34', '#f77622', '#be4a2f'] : this.quit ? ['#ffffff', '#e8eef6', '#c0cbdc', '#8b9bb4', '#5a6988'] : ['#f6757a', '#e43b44', '#a22633', '#5c0f1c', '#3e2731'];
     const L = logo(title, cols);
     const s = Math.min(1, (W - 20) / L.width);
-    ctx.globalAlpha = clamp(this.t * 2, 0, 1);
-    ctx.drawImage(L, Math.round(W / 2 - (L.width * s) / 2), 8, Math.round(L.width * s), Math.round(L.height * s));
+    // A win's title slams in from larger (PAYOUT.slam); a fall's or a quit's fades in.
+    const pop = res.victory && this.t < PAYOUT.slam ? 1.6 - 0.6 * ease.outBack(this.t / PAYOUT.slam) : 1, ts = s * pop;
+    ctx.globalAlpha = clamp(this.t * (res.victory ? 8 : 2), 0, 1);
+    ctx.drawImage(L, Math.round(W / 2 - (L.width * ts) / 2), Math.round(8 + (L.height * (s - ts)) / 2), Math.round(L.width * ts), Math.round(L.height * ts));
     ctx.globalAlpha = 1;
     const ranked = res.mode === 'ranked';
     // In Survival the map the night was spent on ('Sir Aldric · The Frostfell'; data/maps.js, 28
@@ -2249,7 +2680,17 @@ class ResultsOverlay {
       if (this.daily) notes.push([this.daily.counted ? `DAILY NIGHT · day ${this.daily.streak} in a row · share it from RECORDS` : 'DAILY NIGHT · practice: the first try today counted', '#8fb8ff']);
       // A night won under more heat of oaths than this hero had won under (shared/profile.js oh).
       if (this.reward.heatBest) notes.push([`★ OATHS ${this.reward.heat} · ${HEROES[res.hero].name.toUpperCase()}'S BEST ★`, '#f6757a']);
+      // A first win on this map and difficulty (ME-6), where the store paid it.
+      const firstWon = this.first && this.reward.bonus > this.first && !this.reward.unsaved;
+      if (firstWon) notes.push([`FIRST WIN · ${MAPS[res.map].name.toUpperCase()} · ${DIFFS[res.diff].name.toUpperCase()} · +${fmtNum(this.first)} GOLD`, '#fee761']);
       for (const k of this.reward.unlocks || []) notes.push([unlockText(k), '#fee761']);
+      if (!this.reward.unsaved) {
+        // The evolutions this run made for the first time (read after the save, as this.near is):
+        // their relics are named on the cards from now on (rule 19). One line, however many.
+        this.learned ??= openFor(this.gs.app.store.profile, res.hero).evos.filter((id) => !this.evosBefore.has(id));
+        const n = this.learned.length;
+        if (n) notes.push([n === 1 ? `RECIPE LEARNED · ${WEAPONS[this.learned[0]].name} · its relic is named from now on` : `${n} RECIPES LEARNED · their relics are named from now on`, '#9ee562']);
+      }
       if (this.reward.gearConflict) notes.push(['Gear moved during the run. Current slots kept.', '#c28569']);
       if (this.reward.spoilsGold) notes.push([`Excess gear sold · +${fmtNum(this.reward.spoilsGold)} gold`, '#feae34']);
       const t = tradeOf(this.reward);
@@ -2258,7 +2699,7 @@ class ResultsOverlay {
       // its weapons marked NEW in the Codex (ui/ladder.js isNewEntry).
       const circle = this.firstNight && !this.reward.unsaved;
       if (circle) notes.push([`THE SECOND CIRCLE STIRS · ${SECOND_CIRCLE} weapons revealed`, '#fee761']);
-      if (this.landed && !this.announced && (this.reward.unlocks?.length || rk?.personalBest || circle)) {
+      if (this.landed && !this.announced && (this.reward.unlocks?.length || rk?.personalBest || circle || this.learned?.length || firstWon)) {
         this.announced = true;
         sfx(rk?.personalBest ? 'record' : 'unlock');
       }
@@ -2321,6 +2762,7 @@ class ResultsOverlay {
     const ph = Math.min(cap, Math.max(base, tight + unH + nNear * 10));
     const x = Math.round(W / 2 - pw / 2), y = Math.round(24 + L.height * s);
     panel(ctx, x, y, pw, ph, res.victory ? { trim: ['#fee761', '#be4a2f'], rivets: true } : {});
+    if (res.victory) this.stage(ctx, x, y, cap);
     // The rows, one by one, each with a tick; a record broken stamped NEW BEST.
     const due = Math.min(this.rows.length, Math.floor((this.t - TALLY.rows) / TALLY.row) + 1);
     while (this.ticked < due) {
@@ -2395,7 +2837,7 @@ class ResultsOverlay {
       // with gear sold), so the line adds up; an older server's reward says only what was picked up.
       const r = this.reward, total = r.total, gold = r.gold ?? res.gold;
       this.goldAt ??= this.t;
-      const plan = (this.plan ??= goldSteps({ ...r, gold }, this.goldFor(total))), at = this.t - this.goldAt;
+      const plan = (this.plan ??= goldSteps({ ...r, gold, first: this.first }, this.goldFor(total))), at = this.t - this.goldAt;
       if (!total) this.land(); // nothing to count
       if (!this.landed) {
         if (!this.stamped) {
@@ -2429,10 +2871,19 @@ class ResultsOverlay {
       // The total flashes white as a stamp lands (held gold with FLASHES: SOFT).
       const hot = !this.g.settings?.softFlash && this.stampAt != null && this.t - this.stampAt < 0.12;
       const c = textCanvas(`+${fmtNum(Math.floor(this.shown))} GOLD`, hot ? ['#ffffff', '#ffffff', '#fee761'] : ['#fff3a8', '#fee761', '#feae34'], '#181425');
-      ctx.drawImage(c, Math.round(W / 2 - c.width), gy + 9, c.width * 2, c.height * 2);
+      // And pops to three times as it lands (PAYOUT.pop), where the panel is wide enough.
+      const big = this.landedAt != null && this.t - this.landedAt < PAYOUT.pop && c.width * 3 <= pw - 8 ? 3 : 2;
+      ctx.drawImage(c, Math.round(W / 2 - (c.width * big) / 2), gy + 9 - Math.round((c.height * (big - 2)) / 2), c.width * big, c.height * big);
     } else if (!this.reward) drawText(ctx, 'Counting your spoils…', W / 2, gy + 6, { align: 'center', color: '#8b9bb4' });
     const prof = app.store.profile;
-    const armoryRank = this.landed && this.reward ? cheapestArmoryRank(prof) : null;
+    // The rank the Armory line names and UPGRADES opens on (recommendedArmoryRank: a fall's own first),
+    // worked out once for each answer of the store.
+    if (this.landed && this.reward && (this.pickFor !== this.reward || this.pickProf !== prof)) {
+      this.pickFor = this.reward;
+      this.pickProf = prof;
+      this.pick = recommendedArmoryRank(prof, res);
+    }
+    const armoryRank = this.landed && this.reward ? this.pick : null;
     if (this.landed && this.reward) {
       // What next: the next goal, and what the gold buys.
       nearLines(near.slice(0, nNear), pw - 12).forEach((line, i) => drawText(ctx, line, W / 2, y + ph - 24 - (nNear - i) * 10, { align: 'center', color: '#c28569' }));
@@ -2451,20 +2902,23 @@ class ResultsOverlay {
       } else drawText(ctx, fitText('NEXT: ' + goalText(goal), pw - 12), W / 2, ny, { align: 'center', color: '#feae34' });
       drawText(ctx, fitText(this.reward.volatile ? 'Progress kept for this session only' : armoryLine(prof, armoryRank), pw - 12), W / 2, y + ph - 14, { align: 'center', color: '#c0cbdc' });
     }
+    this.burst(ctx, W / 2, gy + 18);
     ui.begin(dt);
     if (unsaved && this.reward.down && button(ctx, ui, 'resubmit', Math.round(W / 2 - 50), gy + 10, 100, 13, 'SAVE AGAIN')) this.submit();
     const by = Math.min(H - 20, y + ph + 6);
     const beforeSpoils = this.landed && !this.reveal && !!this.gs.runId && app.store.pendingReveal?.id === this.gs.runId;
+    // A new hero's card still to come (settled, above): a press brings it on, never leaves it unseen.
+    const beforeCards = this.landed && this.unlockReveal === undefined && !unsaved && unlockCards(this.reward?.unlocks).length > 0;
     // Return to this hero or spend the spoils. Before the tally lands, a press only reveals it.
     if (button(ctx, ui, 'camp', Math.round(W / 2 - 106), by, 100, 14, this.landed ? 'RETURN TO VILLAGE' : 'SHOW RESULTS', { color: this.landed ? '#fee761' : '#8b9bb4', disabled: beforeSpoils })) {
-      if (this.landed) {
+      if (this.landed && !beforeCards) {
         app.choice.hero = res.hero;
         app.go('village', { again: true, atGate: true }); // home through the gate, the run's hero
-      } else this.skip();
+      } else if (!this.landed) this.skip();
     }
-    if (button(ctx, ui, 'upgrades', Math.round(W / 2 + 6), by, 100, 14, 'UPGRADES', { disabled: !this.landed || !this.reward || unsaved || beforeSpoils })) {
+    if (button(ctx, ui, 'upgrades', Math.round(W / 2 + 6), by, 100, 14, 'UPGRADES', { disabled: !this.landed || !this.reward || unsaved || beforeSpoils }) && !beforeCards) {
       app.choice.hero = res.hero;
-      app.go('armory', { afterRun: true, focus: armoryRank?.cost <= prof.gold ? armoryRank.id : undefined });
+      app.go('armory', { afterRun: true, focus: armoryRank?.id });
     }
     ui.end();
     return null;

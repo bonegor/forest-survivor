@@ -1,0 +1,130 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import '../tools/headless.mjs';
+import { HeroScreen } from '../public/js/ui/hero-selection.js';
+import { MenuDialog } from '../public/js/ui/menu-dialog.js';
+import { input } from '../public/js/engine/input.js';
+import { UI } from '../public/js/ui/ui.js';
+import { mulberry32 } from '../public/js/engine/util.js';
+import { SLOTS, rollItem } from '../public/js/shared/items.js';
+import { defaultProfile, MAX_STASH } from '../public/js/shared/profile.js';
+
+const ctx = document.createElement('canvas').getContext('2d');
+const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+function camp({ worn = {}, stash = 0 } = {}) {
+  const profile = defaultProfile();
+  profile.heroes = ['knight', 'archer'];
+  profile.gold = 200;
+  profile.gear.knight = worn;
+  for (let i = 0; i < stash; i++) profile.stash.push(rollItem(mulberry32(100 + i), { slot: SLOTS[i % SLOTS.length], hero: 'knight' }));
+  const ui = new UI(), app = { ui, store: { profile }, settings: {}, choice: { hero: 'knight' }, scene: { draw() {} } };
+  const screen = new HeroScreen();
+  screen.enter(app);
+  ui.focusId = 'h_knight';
+  return { screen, ui, profile };
+}
+function frame(screen, W = 640, H = 360, key) {
+  if (key) input.justDown.add(key);
+  try { screen.draw(ctx, W, H, 0.3); } finally { input.endFrame(); }
+}
+const twoWorn = () => ({ helm: rollItem(mulberry32(1), { slot: 'helm' }), ring: rollItem(mulberry32(49), { slot: 'ring' }) });
+
+test('Equipment and Inventory lay their item cells and buttons out on screen, apart, from desktop to the smallest phone', () => {
+  input.mouse.x = input.mouse.y = -1;
+  for (const [W, H] of [[640, 360], [480, 270], [320, 240], [240, 210]]) {
+    const { screen, ui } = camp({ worn: twoWorn(), stash: MAX_STASH });
+    for (const open of [() => screen.equipment('knight'), () => screen.inventory('knight')]) {
+      open();
+      frame(screen, W, H);
+      frame(screen, W, H);
+      assert.ok(ui.items.length > 2);
+      for (const [i, a] of ui.items.entries()) {
+        assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.w <= W && a.y + a.h <= H, `${W}x${H} ${screen.dialog.title}: ${a.id} on screen`);
+        for (const b of ui.items.slice(i + 1)) assert.equal(overlap(a, b), false, `${W}x${H} ${screen.dialog.title}: ${a.id} and ${b.id} apart`);
+      }
+    }
+  }
+});
+
+test('a full inventory shows all twelve items in one dialog, with no paging', () => {
+  const { screen, ui } = camp({ stash: MAX_STASH });
+  screen.inventory('knight');
+  frame(screen);
+  frame(screen);
+  const ids = ui.items.map(item => item.id);
+  assert.deepEqual(ids.filter(id => /^detail_\d+$/.test(id)), Array.from({ length: MAX_STASH }, (_, i) => `detail_${i}`));
+  assert.ok(!ids.includes('detail_page'));
+  assert.equal(ui.focusId, 'detail_0', 'opens on the first item, not BACK');
+  // The focused cell's lines lead the text.
+  ui.focusId = 'detail_3';
+  frame(screen);
+  assert.equal(screen.dialog.cell.id, '3');
+});
+
+test('gear dialogs open on the useful button, and never on a spend, a sale or just after a reveal', async () => {
+  const empty = camp({ stash: 1 });
+  empty.screen.equipment('knight');
+  assert.equal(empty.ui.pending, 'detail_inventory', 'nothing worn: the inventory');
+  const worn = camp({ worn: { ring: rollItem(mulberry32(49), { slot: 'ring' }), boots: rollItem(mulberry32(4), { slot: 'boots' }) }, stash: 3 });
+  const { screen, ui, profile } = worn;
+  screen.equipment('knight');
+  assert.equal(ui.pending, 'detail_boots', 'the first worn slot');
+  screen.inspectOwned('knight', 'stash', { item: profile.stash[0], index: 0 }, 0);
+  assert.equal(ui.pending, 'detail_equip');
+  screen.inspectOwned('knight', 'gear', { item: profile.gear.knight.ring, slot: 'ring' }, 0);
+  assert.equal(ui.pending, 'detail_compare', 'a worn item: its stats, never MOVE TO INVENTORY');
+  screen.equipment('knight');
+  assert.equal(ui.pending, 'detail_ring', 'back in Equipment, on the slot last looked at');
+  screen.inspectOwned('knight', 'stash', { item: profile.stash[0], index: 0 }, 0, { revealed: true });
+  assert.equal(ui.pending, 'detail_close', 'a fast second Enter after a reveal does nothing');
+  screen.inspectOwned('knight', 'stash', { item: profile.stash[0], index: 0 }, 0, { error: 'Inventory changed.' });
+  assert.equal(ui.pending, 'detail_close');
+  const bow = rollItem(mulberry32(7), { slot: 'weapon', hero: 'archer' });
+  screen.inspectOwned('knight', 'stash', { item: bow, index: 0 }, 0);
+  assert.equal(ui.pending, 'detail_close', 'a weapon of the other style offers no EQUIP');
+  // Transfers: the choosing steps open on the first choice, the step that moves the item on BACK.
+  profile.feats = { knight: 2 };
+  screen.transferSlots('knight');
+  assert.equal(ui.pending, 'detail_boots');
+  screen.transferRecipients('knight', 'ring');
+  assert.equal(ui.pending, 'detail_archer');
+  screen.confirmTransfer('knight', 'archer', 'ring');
+  assert.equal(screen.dialog.title, 'Confirm transfer');
+  assert.equal(ui.pending, 'detail_close', 'a transfer is never confirmed by default');
+});
+
+test('a slot cell opens the item, and BACK from it returns to the slots', () => {
+  input.mouse.x = input.mouse.y = -1;
+  const { screen, ui } = camp({ worn: twoWorn() });
+  screen.equipment('knight');
+  frame(screen);
+  assert.equal(screen.dialog.title, 'Equipment');
+  assert.equal(ui.focusId, 'detail_helm');
+  assert.equal(screen.dialog.cell.id, 'helm');
+  frame(screen, 640, 360, 'Enter');
+  assert.equal(screen.dialog.title, 'Inspect item');
+  frame(screen, 640, 360, 'Escape');
+  assert.equal(screen.dialog.title, 'Equipment');
+  frame(screen);
+  assert.equal(ui.focusId, 'detail_helm');
+  // An empty slot with nothing stored for it does nothing.
+  assert.ok(ui.items.find(item => item.id === 'detail_boots').disabled);
+  frame(screen, 640, 360, 'Escape');
+  assert.equal(screen.dialog, null);
+  frame(screen);
+  assert.equal(ui.focusId, 'equipment', 'back on the GEAR button');
+});
+
+test('a dialog without options lays its lines out as before, a blank row after each', () => {
+  const lines = Array.from({ length: 8 }, (_, i) => `Line ${i + 1}`);
+  const closeY = dialog => {
+    const ui = new UI();
+    dialog.draw(ctx, ui, 640, 360, 1);
+    return ui.items.find(item => item.id === 'detail_close').y;
+  };
+  // 16 rows of 10, BACK's foot 33 and 22 more: 215 high, centred at 73, BACK at 73 + 215 - 33 + 3.
+  assert.equal(closeY(new MenuDialog('Plain', lines)), 258);
+  // Compact: 8 rows, 135 high, centred at 113.
+  assert.equal(closeY(new MenuDialog('Compact', lines, [], { compact: true })), 218);
+});

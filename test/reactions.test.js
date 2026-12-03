@@ -11,7 +11,8 @@ import { mulberry32 } from '../public/js/engine/util.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
 import { REACT, EXPOSED, HEAVY, reactionOf, cardReaction, reactionLine } from '../public/js/data/reactions.js';
 import { exposed } from '../public/js/game/reactions.js';
-import { Pool } from '../public/js/game/effects.js';
+import { Pool, sporePuff, SPORE_POISON } from '../public/js/game/effects.js';
+import { cardFusionLine, cardReactionLine } from '../public/js/ui/gamescreen.js';
 
 // A seeded game with no horde of its own; once it stands, every die at its middle: no crit (the
 // Knight's 5%, and a held foe's 25% more, under 0.5) and every blow at its own strength
@@ -130,6 +131,11 @@ test('the cards and the Codex tell what reacts with what', () => {
   assert.equal(cardReaction('glaive', [{ id: 'sword', name: 'Longsword' }]), null);
   assert.match(reactionLine('frost'), /Shatter/);
   assert.equal(reactionLine('glaive'), '');
+  // WB-9 (22 November 2026): the Puffcap Spores poison too, so Combust is open to every hero.
+  assert.equal(reactionOf('spores', 'flask'), 'combust');
+  assert.equal(reactionOf('fireball', 'fairyring'), 'combust', 'its evolution too');
+  assert.equal(cardReaction('spores', [{ id: 'lantern', name: 'Lighthouse Lantern' }]).text, 'Combust: Lighthouse Lantern');
+  assert.match(reactionLine('spores'), /Poisons/);
 });
 
 // Hellfire's blue pools are fire under frost-blue numbers: typed by their colour they never Scalded
@@ -143,4 +149,76 @@ test("Hellfire's pool scalds a frozen foe: its blows are fire", () => gameCase((
   pool.update(1 / 60);
   assert.ok(a.hp < a.maxHp, 'the pool struck it');
   assert.equal(a.freezeT, 0, 'and scalded it free of the ice');
+}));
+
+// WB-5 (22 November 2026): Frost Nova froze nothing before level 6, so the Shatter and Scald its
+// card promised never came. Every tenth shard now freezes for sure: no die is rolled for it.
+test('Frost Nova freezes with every tenth shard from level 1, by count and not by dice', () => gameCase((g) => {
+  const w = g.addWeapon('frost');
+  foe(g, 200);
+  rebuild(g);
+  const made = [];
+  const cast = () => {
+    const before = new Set(g.projectiles);
+    w.cd = 0;
+    w.update(1 / 60);
+    made.push(...g.projectiles.filter((pr) => pr.kind === 'shard' && !before.has(pr)));
+  };
+  for (let i = 0; i < 5; i++) cast();
+  assert.equal(made.length, 30, 'six shards a cast at level 1');
+  assert.deepEqual(made.flatMap((pr, i) => (pr.freeze ? [i + 1] : [])), [10, 20, 30], 'the tenth, the twentieth, the thirtieth');
+  assert.ok(made.every((pr) => pr.freeze === 0 || pr.freeze === 1), 'sure or not at all');
+  // A sure freeze holds the foe whatever the dice say.
+  const a = foe(g, 0, 70);
+  Math.random = () => 0.99;
+  g.hitEnemy(a, 10, { w, type: 'frost', kb: 0, freeze: made[9].freeze });
+  assert.ok(a.freezeT > 0, 'frozen solid');
+  // And it draws no die, so seeded runs keep theirs: a blow with it takes as many as one with no
+  // freeze, a chance one more (each on a foe already frozen, so no frost sparks either).
+  const draws = (freeze) => {
+    const e = foe(g, 0, -70);
+    e.freezeT = 1;
+    let n = 0;
+    Math.random = () => (n++, 0.5);
+    g.hitEnemy(e, 10, { w, type: 'frost', kb: 0, freeze });
+    return n;
+  };
+  assert.equal(draws(1), draws(0), 'no die for a sure freeze');
+  assert.equal(draws(0.12), draws(0) + 1, 'one for a chance');
+  // With a chance of its own (level 6), every shard rolls that instead.
+  while (w.level < 6) w.levelUp();
+  made.length = 0;
+  cast();
+  assert.ok(made.length > 0 && made.every((pr) => pr.freeze === w.s.freeze && w.s.freeze > 0 && w.s.freeze < 1));
+}));
+
+// WB-9 (22 November 2026): a puff poisons all it strikes and leaves alive, so fire makes it Combust.
+test('a Puffcap Spores puff poisons what it strikes, and fire on it then combusts', () => gameCase((g) => {
+  const spores = g.addWeapon('spores'), fireball = g.addWeapon('fireball');
+  const a = foe(g, 60), far = foe(g, 160);
+  rebuild(g);
+  const hp = a.hp;
+  sporePuff(g, spores, a.x, a.y);
+  assert.ok(a.hp < hp, 'struck');
+  assert.ok(a.dots.poison.t >= SPORE_POISON.t - 1e-9, 'and poisoned');
+  assert.equal(a.dots.poison.dps, spores.s.dmg * SPORE_POISON.share);
+  assert.equal(a.dots.poison.w, spores, "the poison counts as the spores'");
+  assert.equal(far.dots.poison.t, 0, 'none past the puff');
+  g.hitEnemy(a, 100, { w: fireball, type: 'fire', kb: 0 });
+  assert.equal(a.dots.poison.t, 0, 'Combust: the poison burnt up at once');
+}));
+
+// WB-8 (22 November 2026): a weapon card of one that can fuse says so on the free line, after a
+// reaction's: "Fuses: ???" until the fusion is known, then its partner, bright while held.
+test("a fusable weapon's card says it fuses: unknown, then its partner, bright once held; a reaction goes first", () => gameCase((g) => {
+  const frost = { type: 'weapon', id: 'frost', level: 1, isNew: true };
+  g.fusions = [];
+  assert.deepEqual(cardFusionLine(g, frost), { text: 'Fuses: ???', color: '#8b9bb4' });
+  g.fusions = ['steamvent'];
+  assert.deepEqual(cardFusionLine(g, frost), { text: 'Fuses: Firebomb Flask', color: '#8b9bb4' }, 'the base weapon he must find');
+  g.addWeapon('flask');
+  assert.deepEqual(cardFusionLine(g, frost), { text: 'Fuses: Firebomb Flask', color: '#fee761' }, 'bright while held');
+  assert.ok(cardReactionLine(g, frost), "a NEW Frost Nova reacts with what he holds: that line goes first on its card (choiceInfo)");
+  assert.equal(cardFusionLine(g, { type: 'weapon', id: 'sword', level: 2 }), null, 'a weapon in no recipe');
+  assert.equal(cardFusionLine(g, { type: 'passive', id: 'might', level: 1 }), null);
 }));

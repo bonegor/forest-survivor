@@ -118,7 +118,7 @@ test('haste can begin the next swing while a previous wing is still travelling',
   p.addBuff('haste', 4);
   w.recompute();
   w.cd = 0;
-  const flank = enemy(g, 108, 45);
+  const flank = enemy(g, 106, 63); // where the evolved wings, spread wider, end their sweep
   rebuild(g);
   const dt = 1 / 120;
   for (let frame = 0; frame < 120; frame++) {

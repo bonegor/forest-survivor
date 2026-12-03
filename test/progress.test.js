@@ -324,6 +324,9 @@ test('progressList measures how far each lock is', () => {
   assert.equal(at('luck').progress, 0.2);
   assert.equal(at('phoenix').progress, 0);
   assert.deepEqual(Object.keys(at('frost')).sort(), ['id', 'need', 'open', 'progress', 'type']);
+  // The gold picked up in a run, for Starfall, once a night is won (the second circle).
+  const won = P.applyRun(p, { ...RUN, victory: true, time: 900, realTime: 900, gold: 300 }).profile;
+  assert.equal(P.progressList(won).find((l) => l.id === 'starfall').progress, 300 / 1500);
 });
 
 test('a weapon left at home is never offered, and comes along again when asked', () => {

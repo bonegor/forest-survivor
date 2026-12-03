@@ -55,10 +55,13 @@ test('scalp, beard and cylinder use one muted stone ramp while game equipment ke
  }
 });
 
-test('sixteen merchant phases preserve cadence and every attack keeps the connected travel cycle',()=>{
+test('sixteen merchant phases step at the grounded heroes\' rate, keep idle and attack cadence, and every attack keeps the connected travel cycle',()=>{
  const before=beforeHero.eanasir;
  assert.equal(data.idle.length,16);assert.equal(data.walk.length,16);
- assert.equal(data.walk.length/data.motionRate,before.walk.length/before.motionRate);
+ // 16 poses at motionRate 4, the grounded heroes' step rate (3.5-4.4): the first sprite's 8-unit
+ // cycle (motionRate 2 over 16 poses) let his feet skate 57 px a cycle, hero and crypt merchant both.
+ assert.equal(data.walk.length/data.motionRate,4);
+ assert.ok(Math.abs(data.walkFps-7*1.4*data.motionRate)<1e-9,'the stated walk rate follows the cadence');
  assert.ok(Math.abs(data.idle.length/data.idleRate-before.idle.length/before.idleRate)<1e-12);
  for(const key of ['attackFps','attackRelease','manualDelay'])assert.equal(data[key],before[key]);
  assert.equal(data.attack.length,5);assert.equal(data.attackWalk.length,5);

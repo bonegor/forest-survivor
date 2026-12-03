@@ -87,6 +87,7 @@ export class Weapon {
     this.gap = 0.1;
     this.shot = 0;
     this.volley = 0;
+    this.chill = 0; // Frost Nova's shards so far: every tenth freezes (KINDS.frost)
     this.dmgDealt = 0;
     this.kills = 0;
     this.since = g.time;
@@ -200,6 +201,7 @@ export class Weapon {
         const r = K.fire(this);
         this.hand = false;
         if (typeof r === 'number') this.cd = r;
+        else if (r === false) this.cd = Math.min(this.cd, WHIFF);
       }
       this.handTarget = null;
       this.handTargetId = null;
@@ -320,11 +322,20 @@ function hexCurse(g, w, e) {
 
 // ------------------------------------------ the four of 20 October 2026 --
 
+// A blow struck by hand that found no foe (Smite, the Roots, the Gravebinder's raven with none in
+// reach) is ready again once its swing has played, not after the weapon's whole cooldown: the
+// Paladin's strike pose, the longest of the three, takes 0.42 s, so a held key swings whole blows.
+const WHIFF = 0.45;
+// Whether the hero at (x, y) sees foe e: no crypt wall between them (Dungeon.lineOfSight).
+const inSight = (g, x, y) => (e) => g.world.lineOfSight(x, y, e.x, e.y);
+
 // Who Smite strikes first: up to n foes within R of (x, y), the mightiest first (a boss, a crypt's
 // lord, a champion, then the one with the most health); `first`, a foe struck at by hand, ahead.
 const MIGHT = (e) => (e.boss ? 3 : e.lord ? 2 : e.elite ? 1 : 0);
-export function mightiest(g, x, y, R, n, first = null) {
-  const all = g.nearestEnemies(x, y, Infinity, R);
+// `seen`: in a crypt (world.vision) only foes the hero sees, none behind a wall (as strikeAim's).
+export function mightiest(g, x, y, R, n, first = null, seen = false) {
+  let all = g.nearestEnemies(x, y, Infinity, R);
+  if (seen && g.world.vision) all = all.filter(inSight(g, x, y));
   all.sort((a, b) => MIGHT(b) - MIGHT(a) || b.hp - a.hp);
   const i = first && !first.dead ? all.indexOf(first) : -1;
   if (i > 0) all.unshift(...all.splice(i, 1));
@@ -397,6 +408,15 @@ function chops(w) {
 // 2.4 radians, some 137°, before).
 export const sideways = (p) => (p.face < 0 ? Math.PI : 0);
 export const SWORD_ARC = Math.PI / 4;
+// Its cut's reach at area 1 (KINDS.sword; the crypt's aim asks it too: Game.strikeAim).
+export const SWORD_R = 30;
+// The i-th swing of a burst from `ang`: the second behind him, the third and on a little off the
+// first two, by turns (KINDS.sword, Game.strikeAim).
+export function swingAngle(ang, i) {
+  if (i % 2 === 1) ang += Math.PI;
+  if (i >= 2) ang += i % 4 < 2 ? 0.55 : -0.55;
+  return ang;
+}
 
 export const KINDS = {
   ...EXPANSION_BEHAVIORS,
@@ -424,13 +444,11 @@ export const KINDS = {
     },
     shoot(w, i) {
       const g = w.g, p = g.player;
-      let ang = w.aimAng ?? sideways(p);
-      if (i % 2 === 1) ang += Math.PI;
-      if (i >= 2) ang += i % 4 < 2 ? 0.55 : -0.55;
+      const ang = swingAngle(w.aimAng ?? sideways(p), i);
       const holy = !!w.s.wave;
       // Record the combat gesture before the impact can kill the final target.
       recordHeroAttack(w, ang);
-      g.effects.push(new Slash(g, w, ang, 30 * w.s.area, SWORD_ARC, w.s.dmg, holy));
+      g.effects.push(new Slash(g, w, ang, SWORD_R * w.s.area, SWORD_ARC, w.s.dmg, holy));
       // No slash turns him, not even one at a foe behind him (facing.js).
       p.swing(ang);
       if (holy) {
@@ -785,8 +803,8 @@ export const KINDS = {
     },
   },
 
-  // Hex Hourglass: curses the toughest foes near him (Enemy.curse); Doom's curse leaps to others
-  // when the cursed foe falls.
+  // Hex Hourglass: curses the toughest foes near him (Enemy.curse); a cursed foe's payoff bursts on
+  // those about it as the curse ends or it falls (Game.hexBurst), and Doom's curse leaps to others then.
   hex: {
     reach: 150,
     fire(w) {
@@ -796,9 +814,17 @@ export const KINDS = {
       for (const e of foes) hexCurse(g, w, e);
       weaponSfx(w, 'zap', { pitch: 0.55, pan: panOf(g, foes[0].x) });
     },
+    // A cursed foe that falls bursts first (Game.hexBurst: the share of all it suffered, the killing
+    // blow too, on those about it), Hex's and Doom's alike; then Doom's curse leaps to `spread` more.
     death(w, e) {
-      if (!w.s.spread || e.curseT <= 0 || e.curseW !== w) return;
+      if (e.curseT <= 0 || e.curseW !== w) return;
       const g = w.g;
+      if (e.curseRec > 0) {
+        const pay = e.curseRec * e.curseShare;
+        e.curseRec = 0;
+        g.hexBurst(e, pay, w);
+      }
+      if (!w.s.spread) return;
       let n = w.s.spread;
       for (const o of g.nearestEnemies(e.x, e.y, 8, 90)) {
         if (n <= 0) break;
@@ -877,6 +903,9 @@ export const KINDS = {
     },
   },
 
+  // Frost Nova (WB-5, 22 November 2026): every tenth shard freezes what it strikes, from level 1,
+  // by count, not dice (a freeze of 1 rolls nothing in Game.hitEnemy), so Shatter and Scald happen
+  // early; once the weapon has a freeze chance of its own (level 6), that chance rolls instead.
   frost: {
     fire(w) {
       const g = w.g, p = g.player;
@@ -887,7 +916,7 @@ export const KINDS = {
         spawnProjectile(g, {
           kind: 'shard', sprite: 'shard', x: p.x, y: p.y - 1, z: 6, ang, speed: 140 * w.s.speed, life: 0.95, r: 3,
           dmg: w.s.dmg, pierce: w.s.pierce, kb: w.s.kb, w, type: 'frost', slow: w.s.slow, slowT: 1.8,
-          freeze: w.s.freeze, shatter: w.s.shatter,
+          freeze: w.s.freeze || (++w.chill % 10 === 0 ? 1 : 0), shatter: w.s.shatter,
         });
       }
       g.effects.push(new Ring(g, p.x, p.y, 4, 30 * w.s.area, 0.3, '#2ce8f5', true));
@@ -1011,12 +1040,13 @@ export const KINDS = {
     },
   },
   // Smite and Judgement (the Paladin's): a pillar on each of the mightiest foes in reach, one
-  // after another (a foe struck at by hand first). None in reach: it waits.
+  // after another (a foe struck at by hand first). None in reach: it waits. In a crypt, none behind
+  // a wall.
   smite: {
     reach: 170,
     fire(w) {
       const g = w.g, p = g.player;
-      const foes = mightiest(g, p.x, p.y, w.reach, w.s.amount, w.handTarget);
+      const foes = mightiest(g, p.x, p.y, w.reach, w.s.amount, w.handTarget, true);
       if (!foes.length) { const prop = nearbyWeaponProp(w); if (prop) foes.push(prop); }
       if (!foes.length) return false;
       foes.forEach((e, i) => g.effects.push(new Pillar(g, w, e, i * 0.08)));
@@ -1026,11 +1056,14 @@ export const KINDS = {
 
   // Snaring Roots and World Root (the Druid's): a root tunnels to each of the nearest foes (a
   // foe struck at by hand first) and grips all round it where it surfaces. None in reach: it waits.
+  // In a crypt, none behind a wall.
   roots: {
     reach: 170,
     fire(w) {
       const g = w.g, p = g.player;
-      const foes = g.nearestEnemies(p.x, p.y, w.s.amount, w.reach);
+      const foes = g.world.vision
+        ? g.nearestEnemies(p.x, p.y, Infinity, w.reach).filter(inSight(g, p.x, p.y)).slice(0, w.s.amount)
+        : g.nearestEnemies(p.x, p.y, w.s.amount, w.reach);
       const t = w.handTarget;
       if (t && !t.dead && !foes.includes(t)) foes.unshift(t);
       if (!foes.length) { const prop = nearbyWeaponProp(w); if (prop) foes.push(prop); }

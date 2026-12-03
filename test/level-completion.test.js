@@ -263,3 +263,83 @@ test('Enter and gamepad A finish only after the completion prompt is ready', () 
     }
   }
 });
+
+// BS-3 (22 November 2026): at the win the dawn's light sweeps the screen from the east and each
+// monster burns as it reaches it, by where it stands, not by dice; the banner counts them.
+test('the sunrise crosses the field from the east: a foe burns when the light reaches it', () => {
+  const fell = [];
+  for (const dice of [null, () => 0.5]) {
+    const random = Math.random;
+    if (dice) Math.random = dice;
+    try {
+      const g = make();
+      g.player.devGod = true;
+      const p = g.player;
+      g.syncCam();
+      g.cam.x = p.x - g.cam.W / 2;
+      g.cam.y = p.y - g.cam.H / 2;
+      const foes = [100, 0, -100].map((dx) => g.spawnEnemy('skeleton', p.x + dx, p.y + 30, { instant: true }));
+      for (let i = 0; i < 12; i++) g.spawnEnemy('bat', p.x + 300, p.y, { instant: true }); // off the screen to the east: at once
+      complete(g);
+      assert.equal(g.state, 'dawn');
+      const at = foes.map(() => null);
+      for (let f = 0; f < 120; f++) {
+        g.update(1 / 60);
+        foes.forEach((e, i) => { if (e.dead && at[i] === null) at[i] = f; });
+      }
+      assert.ok(at.every((f) => f !== null), 'all three burned');
+      assert.ok(at[0] < at[1] && at[1] < at[2], `east first, west last (${at})`);
+      assert.equal(g.dawnBurned, 15, 'every foe counted');
+      assert.match(g.dawnBanner.sub, /You survived the night · 15 burned away/);
+      assert.ok(g.dawnBanner.logo, 'the banner in the logo letters');
+      fell.push(at.join());
+      step(g, 6);
+      assert.equal(g.state, 'cleared', 'the dawn ends as ever');
+    } finally {
+      Math.random = random;
+    }
+  }
+  assert.equal(fell[0], fell[1], 'the same frames whatever the dice');
+});
+
+// BS-10 (22 November 2026): with the night's last boss slain, its last ten seconds tick, one a second.
+test("a won night's last ten seconds tick, only once its last boss is slain", () => {
+  const ticks = (slain) => {
+    const g = make();
+    g.player.devGod = true;
+    g.finalBossDefeated = slain;
+    g.time = g.duration - 10.5;
+    const seen = [];
+    for (let f = 0; f < 700 && g.state === 'play'; f++) {
+      g.update(1 / 60);
+      if (g.dawnTick >= 1 && g.dawnTick <= 10 && seen.at(-1) !== g.dawnTick) seen.push(g.dawnTick);
+    }
+    return { seen, g };
+  };
+  const won = ticks(true);
+  assert.deepEqual(won.seen, [10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+  assert.equal(won.g.state, 'dawn');
+  const not = ticks(false);
+  assert.deepEqual(not.seen, [], 'the boss still to come: no tick');
+});
+
+// AU-4 (22 November 2026): a night won by the final boss's last blow waits out his fall before its
+// fanfare, so the two are heard in turn.
+test("the dawn's fanfare waits out the final boss's fall when his is the blow that won the night", () => {
+  const g = make();
+  g.player.devGod = true;
+  complete(g);
+  assert.equal(g.state, 'dawn');
+  assert.ok(g.dawnSting > 0, 'it waits');
+  step(g, g.dawnSting + 0.1);
+  assert.equal(g.dawnSting, 0, 'then it is heard');
+  const early = make();
+  early.player.devGod = true;
+  early.time = 800;
+  early.killEnemy(early.spawnBoss(early.map.bosses.at(-1).id, early.player.x + 120, early.player.y));
+  step(early, 2);
+  early.time = early.duration;
+  step(early, 0.1);
+  assert.equal(early.state, 'dawn');
+  assert.equal(early.dawnSting, 0, 'the boss long fallen: at once');
+});

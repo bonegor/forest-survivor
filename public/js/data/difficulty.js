@@ -59,7 +59,9 @@ export const ELITE = {
   health: HARDER,
   late: null,
   xp: 1,
-  desc: `The night at full strength. Gold x${DIFF_GOLD.hard}.`,
+  // Each line says how it differs from the button before it, NORMAL, VETERAN, ELITE (FH-9 of the 22
+  // November 2026 review: Veteran's, written against Elite's, read as easier than Normal's).
+  desc: `The night at full strength: a bigger, faster horde that hits twice as hard and has over three times the health. Gold x${DIFF_GOLD.hard}.`,
 };
 
 // Veteran (Normal until 23 October 2026, the owner's: "the current normal difficulty will actually
@@ -92,7 +94,7 @@ export const VETERAN = {
   // "on normal, reduce the speed of monsters by 10%" (21 October 2026): every monster, bosses too,
   // walks 10% slower on Veteran (Enemy.update); the hero as before.
   foePace: 0.9,
-  desc: `Monsters have 70% less health and hit half as hard; fewer shoot or charge, more come late. Gold x${DIFF_GOLD.medium}.`,
+  desc: `Normal's monsters in a much bigger horde, and everyone moves faster. Gold x${DIFF_GOLD.medium}.`,
 };
 
 // Normal, the easiest, the owner's (23 October 2026): "there's going to be an easier difficulty
@@ -124,6 +126,15 @@ export const NORMAL = {
   xp: NORMAL_XP, // its horde's experience (above)
   desc: `A steady stream with smaller swarms; everyone moves 15% slower, the monsters slower still. Gold x${DIFF_GOLD.easy}.`,
 };
+
+// A new save's first nights on Normal open under the caravan's blessing (FH-11 of the 22 November
+// 2026 review): a Protection shrine's buff (half damage, regeneration) for the first `seconds`, on
+// a Survival night among the save's first `runs` runs (its profile runs). The hero without an
+// Armory still falls (the grind is by design); he just doesn't fall before he has played. runs: 0
+// switches it off.
+export const BLESSING = { runs: 3, seconds: 60 };
+// Its seconds for a run (0: none): Survival on Normal only, as the save stands (runs ended so far).
+export const blessingFor = (runs, diffId, mode) => (diffId === 'easy' && mode === 's15' && runs < BLESSING.runs ? BLESSING.seconds : 0);
 
 // By id, as a run report and the profile's wins keep it.
 export const DIFFS = { easy: NORMAL, medium: VETERAN, hard: ELITE };
@@ -165,7 +176,7 @@ export const MODES = {
   // Survival's night is spent on one of the maps since 28 October 2026 (data/maps.js), each telling
   // its own under the trials (ui/screens.js ModeScreen); the mode's own words name none of them.
   s15: { id: 's15', name: 'Survival', sub: '15 minutes', minutes: 15, desc: 'Survive fifteen minutes and defeat the final boss.' },
-  dungeon: { id: 'dungeon', name: 'Dungeon Run', sub: '3 floors', desc: 'Slay each floor\'s guardian and descend. Defeat the Demon Lord.' },
+  dungeon: { id: 'dungeon', name: 'Dungeon Run', sub: '3 floors', desc: 'Slay each floor\'s guardian and descend. Defeat the Lord of Cinders.' },
   // Ranked, as the owner named it: shown as Endless for a day (the 27 October 2026 review, D10, as a
   // player reading "Ranked" might look for a leaderboard), its name back on 28 October 2026. Its
   // records say they are personal, not a shared leaderboard (RecordsScreen), and its first choosing

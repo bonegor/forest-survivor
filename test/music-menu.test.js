@@ -203,6 +203,41 @@ test('Options exposes music and the Bone King style, with separate controls in c
   }
 });
 
+// MX-10 of the 22 November 2026 review: the arrows walked past FULLSCREEN and EFFECTS PRESETS (the
+// Bone King's row went on to RESET), and Right from FULLSCREEN left the pair. Now down from the
+// Bone King lands on the pair, Left and Right keep to it, up goes back, and down goes on to RESET
+// on the title, to CONTROLS or CREDITS under it in the pause.
+test('Options walks onto FULLSCREEN and EFFECTS PRESETS, and keeps to the pair sideways', () => {
+  for (const [W, H] of [[480, 270], [427, 240], [406, 228], [293, 633]]) {
+    for (const embedded of [false, true]) {
+      reset(W, H); const a = app(), options = new OptionsScreen(); options.enter(a);
+      const h = harness((c, w, height, dt) => options.draw(c, w, height, dt, embedded), W, H);
+      h.frame(.3);
+      a.ui.focusId = 'o_bone_king'; h.frame();
+      const at = (key, want, why) => { h.press(key); assert.equal(a.ui.focusId, want, `${W}x${H}${embedded ? ' pause' : ''}: ${key} ${why || ''}`); };
+      at('ArrowDown', 'o_full');
+      at('ArrowRight', 'o_effects');
+      at('ArrowRight', 'o_effects', 'stays');
+      at('ArrowLeft', 'o_full');
+      at('ArrowLeft', 'o_full', 'stays');
+      at('ArrowUp', 'o_bone_king');
+      at('ArrowDown', 'o_full');
+      at('ArrowRight', 'o_effects');
+      if (!embedded) {
+        at('ArrowDown', 'o_reset');
+        at('ArrowUp', 'o_full');
+        at('ArrowDown', 'o_reset');
+      } else {
+        at('ArrowDown', 'credits');
+        a.ui.focusId = 'o_full'; h.frame();
+        at('ArrowDown', 'controls');
+      }
+      a.ui.focusId = 'o_effects'; h.frame();
+      h.press('Enter'); assert.ok(options.dialog, 'EFFECTS PRESETS opens its choice');
+    }
+  }
+});
+
 for (const completed of [false, true]) test(`Pause MUSIC keeps ${completed ? 'loot collection' : 'the run'} paused through selection and back, and only RESUME continues it`, () => {
   reset(); const a = app(); a.settings.combatMusic = a.settings.musicTracks.battle = 'neon-motor';
   const g = new Game({ hero: 'knight', mode: 's15', diff: 'easy', meta: metaBonuses(a.store.profile), settings: a.settings, headless: true });

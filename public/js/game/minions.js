@@ -29,12 +29,22 @@ const SHARE = 40; // px a foe seems farther for each other minion on it
 const STICK = 10; // px nearer the foe it is on seems, so it doesn't dither between two
 const IN_ROCK = 1e6; // px a foe standing in the rock (a Dungeon Run floor's: throughWalls) seems farther, so a minion takes one only with none in the open
 const SPACE = 10; // px minions keep between them
+// px from the master within which a foe is taken before any other, so the raised dead guard him
+// (the second balance round, 23 November 2026: they fought up to 230 px off while piles of Bog
+// Slimes reached the Necromancer on Elite, Legion of the Damned or not). The raised dead's alone,
+// not the Army of the Dead's knights since the third round: ten knights that cleave all in reach
+// held every foe off the master for their whole call, and the Gravebinder, whose ultimate it is
+// too, outlived every other hero on Normal without the Armory (1.50 times the roster's median
+// over 24 seeds; 1.09 without, the very runs she played before the second round).
+const GUARD = 36;
 const PUSH = 50; // px/s a standing one edges away at most: slower than any of them walks
 const RING = 1; // px within reach a minion stands from its foe
 const STEER = 4; // how hard a walking one turns from the others: head on, it stops at 3/4 SPACE
 // A blow's swing: centred SWING_AHEAD px ahead of the minion, reaching SWING px about that point
 // and the body of what it strikes.
 const SWING_AHEAD = 8, SWING = 13;
+// How many foes beside its own a skeleton's swing strikes, and the share of its blow they take.
+export const SKELETON_CLEAVE = { most: 1, share: 0.5 };
 const near = []; // the grid query's list for picks (nothing in a pick queries again)
 let tick = 0; // stamps the tally: a foe's count is good only for this frame's tick
 
@@ -163,8 +173,9 @@ export class Minion {
     const p = this.g.player, old = this.target;
     if (old && !old.dead) claim(old, -1);
     this.retarget = rand(0.3, 0.5);
-    // Fight close to the master rather than wandering off.
-    this.target = this.best(this.x, this.y, 130, 230) || this.best(p.x, p.y, 170, Infinity);
+    // A foe at the master's feet first (GUARD; not an ultimate's knight), then fight close to him
+    // rather than wandering off.
+    this.target = (!this.ult && this.best(p.x, p.y, GUARD, GUARD)) || this.best(this.x, this.y, 130, 230) || this.best(p.x, p.y, 170, Infinity);
     if (this.target) claim(this.target, 1);
   }
 
@@ -226,14 +237,23 @@ export class Minion {
     this.atk = this.look.atk;
     this.swing = 0.15;
     this.face = faceAttack(this.face, false, nx, ny);
-    // Death knights cleave everything in their swing; a skeleton strikes its own foe. Either breaks
-    // any box (barrel, crate, urn, lantern) in the swing as well, as the hero's blows do: only in
-    // passing, as it strikes a foe. It never goes for one (best passes them by), and none stops
-    // it, as nothing but a wall does (the user's call, 16 October 2026).
+    // Death knights cleave everything in their swing; a skeleton strikes its own foe, and since the
+    // second balance round (23 November 2026) SKELETON_CLEAVE more in its swing for a share of the
+    // blow (it struck its foe alone, and the skeletons did under two thirds of the anchors' damage
+    // on the horde). Either breaks any box (barrel, crate, urn, lantern) in the swing as well, as the
+    // hero's blows do: only in passing, as it strikes a foe. It never goes for one (best passes
+    // them by), and none stops it, as nothing but a wall does (the user's call, 16 October 2026).
     if (!this.knight) g.hitEnemy(tgt, this.dmg, { w: this.w, kb: this.kb, kx: nx, ky: ny, ult: this.ult });
     const cx = this.x + nx * SWING_AHEAD, cy = this.y + ny * SWING_AHEAD;
+    let more = SKELETON_CLEAVE.most;
     for (const e of g.grid.query(cx, cy, 24)) {
-      if (e.dead || (!this.knight && !e.prop) || Math.hypot(e.x - cx, e.y - cy) > SWING + e.r) continue;
+      if (e.dead || (!this.knight && e === tgt) || Math.hypot(e.x - cx, e.y - cy) > SWING + e.r) continue;
+      if (!this.knight && !e.prop) {
+        if (!more) continue;
+        more--;
+        g.hitEnemy(e, this.dmg * SKELETON_CLEAVE.share, { w: this.w, kb: this.kb, kx: nx, ky: ny, ult: this.ult });
+        continue;
+      }
       g.hitEnemy(e, this.dmg, { w: this.w, kb: this.kb, kx: nx, ky: ny, ult: this.ult });
     }
     g.particles.burst(tgt.x, tgt.y - 4, 4, 3, [this.look.dust[2], PC.w], 40, 0.2, 1, P.GLOW | P.FADE, {});

@@ -38,7 +38,7 @@
 import { RARITIES, LEGENDARY, MAX_LORDS, SLOTS, POOLS, sanitizeGear, sanitizeItem, packGear, sameItem, itemPrice, powerWorn, statRange, itemIdentified, canEquipItem } from './items.js';
 import { FLOORS } from '../data/waves.js';
 import { PASSIVES } from '../data/passives.js';
-import { MAX_HEAT, heatOf, oathGold, validOaths } from '../data/oaths.js';
+import { MAX_HEAT, OATH_GOLDS, heatOf, oathGold, validOaths } from '../data/oaths.js';
 import { PROGRESS, needText } from './progress.js';
 import { killCredit } from './population.js';
 import { MAX_CLAIMS, packSpoils, partitionRunSpoils, settledSpoils, unpackSpoils, validClaimIndices, validRunId } from './spoils.js';
@@ -132,6 +132,9 @@ export const DIFF_GOLD = { easy: 0.75, medium: 1, hard: 1.5 };
 export const NIGHTMARE_GOLD = 1.5;
 const VICTORY_BONUS = { s15: 200, dungeon: 400 };
 const DIFF_BONUS = { easy: 1, medium: 1.5, hard: 2.5 };
+// The first night won on each Survival map on each difficulty pays this once more (firstWin, ME-6 of
+// the 22 November 2026 review): a Nightmare counts as Elite; no oath raises it.
+export const FIRST_WIN = { easy: 250, medium: 500, hard: 1000 };
 // Upper bounds used to reject absurd run reports.
 const MAX_TIME = { s15: 16 * 60, dungeon: 3 * 60 * 60, ranked: 4 * 60 * 60 };
 // A run's time played, crypts included (the night's clock stands still in them): the
@@ -394,6 +397,13 @@ const ALL_MAPS = 2 ** MAP_IDS.length - 1, ALL_MAP_WINS = 2 ** (3 * MAP_IDS.lengt
 // difficulty): the trial screen's map row, the run's credit (applyRun).
 export const mapOpen = (p, m) => demoMapAllowed(m) && mapI(m) >= 0 && hasBit(p?.mo, mapI(m));
 export const mapWon = (p, m) => mapI(m) >= 0 && [0, 1, 2].some((d) => hasBit(p?.mw, winBit(m, d)));
+// And on one difficulty (d: DIFFICULTIES' index; a Nightmare is Elite's), and how many of the grid's
+// cells (maps times difficulties) are won: the trial screen's pips, the Records (ME-6).
+export const mapWonOn = (p, m, d) => mapI(m) >= 0 && d >= 0 && d < 3 && hasBit(p?.mw, winBit(m, d));
+export const mapWins = (p) => MAP_ORDER.reduce((n, m) => n + [0, 1, 2].filter((d) => mapWonOn(p, m, d)).length, 0);
+// A night won on an open map on a difficulty it was never won on before pays FIRST_WIN once (ME-6),
+// flat (no oath or Nightmare raises it), in the reward's bonus: 0 for any other run.
+export const firstWin = (p, run) => (run?.victory && run.mode === 's15' && mapOpen(p, run.map) && !mapWonOn(p, run.map, DIFFICULTIES.indexOf(run.diff)) ? FIRST_WIN[run.diff] || 0 : 0);
 // The maps a profile's nights have earned, on top of those open: the ladder's first, and every one
 // after a map with a night won on it.
 const mapsEarned = (p) => DEMO ? 2 ** mapI(DEMO_MAPS[0])
@@ -628,10 +638,15 @@ export const hasFeat = (p, hero, bit) => ((p.feats?.[hero] || 0) & bit) !== 0;
 export const TRANSFER_ACHIEVEMENT = 'Quartermaster · Clear the Dungeon with any hero';
 export const transferUnlocked = (p) => HERO_ORDER.some(h => hasFeat(p, h, FEAT.dungeon));
 export const gearRevision = (p, hero) => p.gearRev?.[hero] || 0;
+// What a transfer costs, in sale prices. Nothing: the shared stash already moves worn gear between
+// heroes for free (manageInventory), so a fee here was a trap (the review of 22 November 2026,
+// ME-8; 10 until then). Raise it and the transfer dialogs in ui/hero-selection.js must name the
+// price again.
+export const TRANSFER_FEE = 0;
 
 export function transferQuote(p, from, to, slot) {
   const item = p.gear[from]?.[slot];
-  const cost = item && SLOTS.includes(slot) ? 10 * itemPrice(item) : 0;
+  const cost = item && SLOTS.includes(slot) ? TRANSFER_FEE * itemPrice(item) : 0;
   let error = null;
   if (!transferUnlocked(p)) error = 'Earn Quartermaster to transfer gear';
   else if (from === to) error = 'Choose a different hero';
@@ -875,7 +890,7 @@ export function sanitizeRun(raw, armoryGreed = TOP_GREED) {
     time,
     // Selling what the crypts gave pays too; applyRun adds what selling worn gear paid.
     gold,
-    picked: int(raw.picked, gold, cap),
+    picked: int(raw.picked ?? gold + int(raw.spent, 0, 1e9), gold, cap),
     claim: int(raw.gold, 0, 1e9),
     kills,
     effort: countedKills(kills, time, diff, nightmare, map, raw.effort, raw.mode),
@@ -900,8 +915,8 @@ export function sanitizeRun(raw, armoryGreed = TOP_GREED) {
 }
 
 export function runReward(run) {
-  // The oaths' heat raises it all, a tenth a point (data/oaths.js oathGold).
-  const oath = oathGold(heatOf(run.oaths || []));
+  // Famine doubles run earnings; other vows add a tenth per heat point.
+  const oath = oathGold(run.oaths || []);
   const multiplier = DIFF_GOLD[run.diff] * (run.nightmare ? NIGHTMARE_GOLD : 1) * oath;
   const collected = Math.round(run.gold * multiplier);
   // A wage for the time on the clock (PROGRESS.wage a second), at the same rate as the gold.
@@ -911,6 +926,16 @@ export function runReward(run) {
   // (applyRun), for the results line to print what was paid for, not what was claimed.
   return { gold: run.gold, collected, wage, bonus, total: collected + wage + bonus, multiplier };
 }
+
+// The unlock bounty (PROGRESS.bounty) a settled reward earns: for each milestone it reached (its
+// `unlocked`: a weapon, a relic, an ultimate; nothing for a relic only put up for sale) and each
+// hero, map and mode it opened (its `unlocks`; nothing for a Dungeon hero or an achievement).
+const bountyFor = (type) => (Object.hasOwn(PROGRESS.bounty, type) ? PROGRESS.bounty[type] : 0);
+export const unlockGold = (r) =>
+  (r.unlocked || []).reduce((n, e) => n + (e.buy ? 0 : bountyFor(e.type)), 0) + (r.unlocks || []).reduce((n, k) => n + bountyFor(k.split(':')[0]), 0);
+// What of a settled reward's total is its bounty: all of it past the gold, the wage and the bonus
+// (the receipt keeps no field of its own for it). 0 for an older reward.
+export const bountyOf = (r) => Math.max(0, (r.total || 0) - (r.collected || 0) - (r.wage || 0) - (r.bonus || 0) - (r.armoryGrant || 0));
 
 // Modern runs accumulate credit at each kill, so a changing rate never takes back progress.
 // Older reports without that total use the end-of-run rate. Both are bounded by the nominal
@@ -924,7 +949,7 @@ const effortFor = (run) => run.effort;
 
 // The gold multipliers a run's reward can have (runReward): its difficulty's rate, a Nightmare's,
 // and since 21 November 2026 its oaths' heat (data/oaths.js oathGold).
-const RECEIPT_MULTIPLIERS = [0.75, 1, 1.5, 2.25].flatMap((m) => Array.from({ length: MAX_HEAT + 1 }, (_, h) => m * oathGold(h)));
+const RECEIPT_MULTIPLIERS = [0.75, 1, 1.5, 2.25].flatMap((m) => OATH_GOLDS.map(g => m * g));
 
 function sanitizeReceipt(raw, runs) {
   if (!validRunId(raw?.id) || !HERO_ORDER.includes(raw.hero) || !Number.isInteger(raw.from) ||
@@ -1211,7 +1236,7 @@ function settleTrades(p, run, raw, earned) {
   // Earlier reports did not record surface overtime separately from time underground.
   const surfaceTime = run.mode === 's15' && run.time >= 15 * 60
     ? int(trade.surfaceTime ?? run.realTime, run.time, run.realTime) : run.time;
-  const visits = stallVisits(run.mode, surfaceTime);
+  const visits = stallVisits(run.mode, surfaceTime, trade.v);
   const claimed = Array.isArray(trade.deals) ? trade.deals.slice(0, visits * (STALL_SHELF + STALL_GAMBLES)) : [];
   const B = [], shelved = new Set(), thrown = new Map();
   for (const d of claimed) {
@@ -1355,6 +1380,12 @@ export function applyRun(profile, rawRun) {
   const reward = runReward(run);
   if (next && run.time >= heroUnlockTime(next)) p.heroes.push(next);
   if (run.copperVictory && demoHeroAllowed('eanasir') && !p.heroes.includes('eanasir')) p.heroes.push('eanasir');
+  // A first win on this map and difficulty (firstWin): in the bonus, read before the win marks it.
+  const first = firstWin(p, run);
+  if (first) {
+    reward.bonus += first;
+    reward.total += first;
+  }
   p.runs = int(p.runs + 1, 0, 1e7);
   p.gx = 0; // the seeds moved with the runs; the count starts again (shared/trade.js villageGambleItem)
   p.kills = int(p.kills + run.kills, 0, 1e12);
@@ -1366,7 +1397,7 @@ export function applyRun(profile, rawRun) {
   }
   // Trade settlement credits the whole reward once, including a newly earned Armory grant
   // and any finds beyond the claim limit. It also reconciles sales and spending against the bank.
-  const traded = sealed && rawRun.trade?.v === 1 ? settleTrades(p, run, rawRun, reward.total + sealedSpoils.overflowGold) : null;
+  const traded = sealed && [1, 2].includes(rawRun.trade?.v) ? settleTrades(p, run, rawRun, reward.total + sealedSpoils.overflowGold) : null;
   if (gearConflict || traded?.gearConflict) reward.gearConflict = true;
   if (traded && traded.trade.some(Boolean)) reward.t = traded.trade;
   if (!traded) p.gold = int(p.gold + reward.total, 0, 1e9);
@@ -1427,6 +1458,10 @@ export function applyRun(profile, rawRun) {
     if (lockOpen(p, i) && !hasBit(ul0, i)) reward.unlocked.push({ type: l.type, id: l.id, need: needText(l), ...(l.buy ? { buy: true } : {}) }); // buy: only put up for sale (the results say so)
   });
   if ((p.uu & ~uu0) !== 0) reward.unlocked.push({ type: 'ult', id: run.hero, need: needText({ need: 'time', at: PROGRESS.ultTime }) + ' with this hero' });
+  // Each opened pays its bounty once (unlockGold): told only as it opens, so nothing pays twice.
+  const bounty = unlockGold(reward);
+  reward.total += bounty;
+  p.gold = int(p.gold + bounty, 0, 1e9);
   if (run.mode === 'ranked') reward.ranked = { time: run.time, best: p.ranked[run.hero] || 0, personalBest, title: rankTitle(run.time) };
   if (modern) {
     const { claims, history, overflowGold } = sealed

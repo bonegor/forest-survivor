@@ -46,7 +46,8 @@ test('Splitpin stops on the first body, then pierces across the crowd', () => {
   assert.equal(g.projectiles.length, 1);
   assert.equal(p.heroAttack.weapon, w);
   fly(g);
-  assert.ok(hp - impact.hp >= 89 && hp - impact.hp <= 115, 'the primary takes exactly one full hit');
+  const full = data.weapon.base.dmg;
+  assert.ok(hp - impact.hp >= full * 0.87 && hp - impact.hp <= full * 1.13, 'the primary takes exactly one full hit');
   assert.equal(behind.hp, behind.maxHp, 'the pin never pierces forward');
   for (const e of side) assert.ok(e.hp < e.maxHp, 'both splinters pierce a second foe');
 });
@@ -68,7 +69,7 @@ test('Splinterline caps a packed fan at eight shards and one hit per nearby body
   assert.equal(g.projectiles.filter((shot) => shot.kind === 'splitpinShard').length, 8);
   fly(g);
   assert.deepEqual(hits.filter(([e]) => e === impact), [[impact, w.s.dmg]]);
-  assert.deepEqual(hits.filter(([e]) => e === neighbor), [[neighbor, w.s.dmg * 0.48]]);
+  assert.deepEqual(hits.filter(([e]) => e === neighbor), [[neighbor, w.s.dmg * 0.7]]);
 });
 
 test('automatic fire waits for a target and a manual release can aim through empty space', () => {

@@ -40,6 +40,17 @@ export function fusionOf(a, b) {
   return null;
 }
 
+// The fusion an evolution is in, and its partner there: { id, partner }, or null (each evolution is
+// in one recipe at most).
+export function fusionWith(evoId) {
+  for (const id of FUSION_IDS) {
+    const [x, y] = FUSION_WEAPONS[id].of;
+    if (x === evoId) return { id, partner: y };
+    if (y === evoId) return { id, partner: x };
+  }
+  return null;
+}
+
 // What a part's blows carry: its partner's mark (null for none).
 export const infuseOf = (partnerId) => MARK[partnerId] || null;
 

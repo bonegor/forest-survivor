@@ -51,7 +51,7 @@ export const GX_MAX = 999;
 // A stall visit's gear rows, its gambles and the gamble kinds that rotate beside his weapon's.
 export const STALL_SHELF = 3, STALL_GAMBLES = 3, STALL_KINDS = 4;
 // When the stall appears in a run: the same numbers as game/stall.js STALL, kept equal by a test.
-export const STALL_CLOCK = { first: 150, every: 180 };
+export const STALL_CLOCK = { first: 150, every: 180, night: [215, 350, 490, 730] };
 
 // The minute each roll is made at, which sets its rarity odds, from numbers the save already has.
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -64,7 +64,8 @@ export const stallMinute = (n) => (STALL_CLOCK.first + STALL_CLOCK.every * (n - 
 // The stall's gamble: 4.7% legendary at the first stall, up to 11.1%.
 export const stallGambleMinute = (n) => clamp(stallMinute(n), 5, 15);
 // How many stalls a run could have reached by `time` (its real seconds, overtime included).
-export function stallVisits(mode, time) {
+export function stallVisits(mode, time, version = 2) {
+  if (mode === 's15' && version >= 2) return STALL_CLOCK.night.filter(at => time >= at).length;
   if (mode !== 's15' && mode !== 'ranked') return 0;
   return time >= STALL_CLOCK.first ? Math.floor((time - STALL_CLOCK.first) / STALL_CLOCK.every) + 1 : 0;
 }

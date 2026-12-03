@@ -53,7 +53,7 @@ function save(gold = 5000) {
 // The night's n-th stall, any shop open before closed, at its own time (SPEC2 8's rule).
 function at(g, n) {
   g.loot.closeShop();
-  g.time = STALL.first + (n - 1) * STALL.every;
+  g.time = STALL.night[n - 1];
   return g.loot.openShop();
 }
 const piece = (k, slot) => rollItem(mulberry32(k), { slot, hero: 'knight' });
@@ -83,7 +83,7 @@ test('a fresh Knight who spends his first run gold at the stall receives the Arm
   assert.ok(paid.ok, paid.error);
   assert.equal(paid.reward.armoryGrant, 75);
   assert.equal(paid.reward.collected, 0);
-  assert.equal(paid.profile.gold, paid.reward.wage + 75);
+  assert.equal(paid.profile.gold, paid.reward.wage + 75 + P.unlockGold(paid.reward));
   const reloaded = P.sanitizeProfile(P.packProfile(paid.profile));
   assert.deepEqual(reloaded.stash, [ware.item]);
   const retry = P.applyRun(reloaded, report);
@@ -189,10 +189,10 @@ test('buy to wear, buy to the stash, three throws and sales, all through act; re
   const why = 'Three throws a visit.';
   assert.deepEqual(L.act({ kind: 3 }, 'gamble'), { ok: false, why, said: why });
   assert.ok(L.rows('gamble').every((r) => r.disabled && r.why === why), 'every gamble row says so');
-  // Opened again on the same ordinal: a new visit, the same stock, its purchases SOLD, its throws made.
+  // Opened again on the same ordinal: the same visit and stock, its purchases SOLD, its throws made.
   L.closeShop();
   const again = L.openShop();
-  assert.notEqual(again, v);
+  assert.equal(again, v);
   assert.equal(again.n, 1);
   assert.deepEqual(again.gear.map((w) => w.sold), [true, true, false]);
   assert.equal(again.gambled, STALL_GAMBLES);
@@ -251,7 +251,7 @@ test("a night's trades at two stalls, reported and settled by the save: every de
   const report = {
     ...g.runReport(), runId: makeRunId(), runFrom: g.runFrom, gearRev: 0, gearStart: profile.gear.knight, selectSpoils: true,
   };
-  assert.ok(report.time >= STALL.first + STALL.every, 'both stalls reached on the report\'s clock');
+  assert.ok(report.time >= STALL.night[1], 'both stalls reached on the report\'s clock');
   assert.ok(report.trade && report.sealedGear);
   const r = P.applyRun(profile, report);
   assert.ok(r.ok, r.error);

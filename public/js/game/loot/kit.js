@@ -261,6 +261,6 @@ export class Kit {
   report() {
     if (!this.touched && !this.drawn) return null;
     const pack = (items) => packSpoils(items.map((item) => ({ item, state: 'found' })));
-    return { v: 1, stash0: pack(this.stash0), stash: pack(this.stash), deals: this.deals.map((d) => [...d]), drawn: this.drawn };
+    return { v: 2, stash0: pack(this.stash0), stash: pack(this.stash), deals: this.deals.map((d) => [...d]), drawn: this.drawn };
   }
 }

@@ -55,6 +55,9 @@ function foe(g, dx, dy = 0, extra = {}) {
   return g.spawnEnemy('zombie', p.x + dx, p.y + dy, { instant: true, hpMul: 100, ...extra });
 }
 
+// The blade's blow at level 1, and its charged outer edge's.
+const CUT = blueprint.weapon.base.dmg, EDGE = Math.round(CUT * (1 + blueprint.weapon.base.edge));
+
 test('actual stride powers one longer cut with a bounded crowd budget and heavier tip', () => combat((g, p, w) => {
   move(g, p, w, 42, 1);
   const front = [16, 24, 40, 46, 49, 53].map(x => foe(g, x));
@@ -64,16 +67,19 @@ test('actual stride powers one longer cut with a bounded crowd budget and heavie
   w.update(0);
   assert.equal(p.heroAttack.weapon, w);
   assert.equal(w.cd, w.s.cd);
-  assert.equal(g.effects.at(-1).charged, true);
-  assert.deepEqual(front.map(e => e.maxHp - e.hp), [295, 295, 360, 360, 0, 0]);
-  assert.equal(back.hp, back.maxHp);
+  // The charged cut along the stride, then the plain backswing at the foe behind him.
+  assert.deepEqual(g.effects.slice(-2).map(fx => fx.charged), [true, false]);
+  assert.deepEqual(front.map(e => e.maxHp - e.hp), [CUT, CUT, EDGE, EDGE, 0, 0]);
+  assert.equal(back.maxHp - back.hp, CUT, 'the backswing cuts the foe behind him');
+  assert.equal(p.face, 1, 'and he does not turn to it');
   assert.equal(side.hp, side.maxHp);
   w.update(0.2);
-  assert.equal(w.dmgDealt, 1310, 'no extra hits before the cooldown');
+  assert.equal(w.dmgDealt, 3 * CUT + 2 * EDGE, 'no extra hits before the cooldown');
   g.time += w.s.cd;
   w.update(w.s.cd);
-  assert.equal(g.effects.at(-1).charged, false);
-  assert.deepEqual(front.map(e => e.maxHp - e.hp), [590, 590, 360, 360, 0, 0]);
+  assert.deepEqual(g.effects.slice(-2).map(fx => fx.charged), [false, false]);
+  assert.deepEqual(front.map(e => e.maxHp - e.hp), [2 * CUT, 2 * CUT, EDGE, EDGE, 0, 0]);
+  assert.equal(back.maxHp - back.hp, 2 * CUT);
 }));
 
 test('turning or running against a wall does not carry charge into the next cut', () => combat((g, p, w) => {
@@ -84,14 +90,14 @@ test('turning or running against a wall does not carry charge into the next cut'
   w.cd = 0;
   w.update(0);
   assert.equal(g.effects.at(-1).charged, false);
-  assert.equal(rear.maxHp - rear.hp, 295);
+  assert.equal(rear.maxHp - rear.hp, CUT);
   const { x, y } = p;
   g.world.collide = entity => Object.assign(entity, { x, y });
   move(g, p, w, 75, -1);
   w.cd = 0;
   w.update(0);
   assert.equal(g.effects.at(-1).charged, false);
-  assert.equal(rear.maxHp - rear.hp, 590, 'the lord takes one ordinary hit per swing');
+  assert.equal(rear.maxHp - rear.hp, 2 * CUT, 'the lord takes one ordinary hit per swing');
   assert.equal(rear.stunT, 0);
 }));
 
@@ -106,7 +112,7 @@ test('crypt damage follows the approved release, respects a wall and scales thro
   w.cd = 0;
   assert.ok(g.strike());
   w.update(0, true);
-  assert.equal(near.maxHp - near.hp, 295);
+  assert.equal(near.maxHp - near.hp, CUT);
   assert.equal(hidden.hp, hidden.maxHp);
   for (let rank = 1; rank < 8; rank++) w.levelUp();
   const capped = w.s;

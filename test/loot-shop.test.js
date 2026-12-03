@@ -50,8 +50,8 @@ function shopAt(g, t) {
   g.time = t;
   return g.loot.openShop();
 }
-// At the night's n-th stall (1 is STALL.first's, 5 the 14:30 one).
-const at = (g, n) => shopAt(g, STALL.first + (n - 1) * STALL.every);
+// Open exactly at the n-th stall for this mode.
+const at = (g, n) => shopAt(g, g.mode === 'ranked' ? STALL.first + (n - 1) * STALL.every : STALL.night[n - 1]);
 // A visit's gear pieces.
 const gearOf = (v) => v.gear.map((w) => w.item);
 // A piece of gear for a slot, the same every time for a k.
@@ -75,7 +75,7 @@ test('the same runFrom, stall and hero give the same gear stock; another stall o
 }));
 
 test("the shop rolls none of the game's dice: opening, every row, cell and sheet, buying to wear and to the stash, gambling, selling worn, stashed and found, wearing and putting away", () => gameCase((g, p, L) => {
-  g.time = STALL.first;
+  g.time = STALL.night[0];
   g.gold = 100000;
   g.queueItem(piece(31, 'gloves'));
   g.queueItem(piece(32, 'boots'));
@@ -240,10 +240,10 @@ test('a purchase refused leaves the purse as it was: too poor, no place for it, 
   }, { bank: 5000 });
 });
 
-test('one of the four old services a visit, by its id, through takeCard; the rows are the stall\'s wares in their order', () => gameCase((g, p, L) => {
+test('one of the stall services a visit, by its id, through takeCard; the rows are the stall\'s wares in their order', () => gameCase((g, p, L) => {
   g.addPassive('might');
   g.gold = 5000;
-  const v = at(g, 1), ids = ['heal', 'whet', 'polish', 'reroll'];
+  const v = at(g, 1), ids = ['heal', 'whet', 'polish', 'reroll', 'casket'];
   assert.deepEqual(g.stallCards().map((c) => c.id), ids);
   assert.deepEqual(L.rows('services').map((r) => r.id), ids);
   const taken = [];
@@ -312,7 +312,7 @@ test('a service whose card is gone once taken keeps its DONE row: the Relic Poli
   assert.equal(p.passives.get('might'), top);
   assert.equal(g.stallCards().some((c) => c.id === 'polish'), false, 'the game deals no polish now');
   const rows = L.rows('services');
-  assert.deepEqual(rows.map((r) => r.id), ['heal', 'whet', 'polish', 'reroll'], 'no row moves up');
+  assert.deepEqual(rows.map((r) => r.id), ['heal', 'whet', 'polish', 'reroll', 'casket'], 'no row moves up');
   const row = rows.find((r) => r.id === 'polish');
   assert.equal(row.key, 'svc_polish');
   assert.equal(row.tag, 'DONE');
@@ -383,4 +383,4 @@ test('a gamble sold back from its reveal pays less than it cost but for a legend
   assert.equal(g.kit.bank, 1e6 - paid + sold);
   assert.deepEqual([g.gold, g.stats.gold], [0, found], 'gold found never moves');
   assert.equal(g.stats.sold, sold);
-}, { bank: 1e6 }));
+}, { bank: 1e6, mode: 'ranked' }));
