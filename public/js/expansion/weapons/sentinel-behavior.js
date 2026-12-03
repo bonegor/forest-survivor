@@ -26,36 +26,62 @@ function stroke(w, angle, reach, bash) {
   };
 }
 
+// The brass spark stays on her shield while the next bash is banked, even after a miss.
+function readyShield(w) {
+  const p = w.g.player;
+  return {
+    update() { return !p.dead && p.weapons.includes(w) && watchbladeBashReady(w); },
+    draw(ctx, cam) {
+      const x = Math.round((p.x + p.face * 7 - cam.x) * cam.S);
+      const y = Math.round((p.y - 12 - cam.y) * cam.S);
+      const size = cam.S;
+      ctx.fillStyle = BRASS[2];
+      ctx.fillRect(x - size, y, 3 * size, size);
+      ctx.fillRect(x, y - size, size, 3 * size);
+      ctx.fillStyle = BRASS[3];
+      ctx.fillRect(x, y, size, size);
+    },
+  };
+}
+
 export default {
   fire(w) {
     const { g, s } = w, p = g.player;
     const angle = w.hand ? p.strikeAng : p.face < 0 ? Math.PI : 0;
     const dx = Math.cos(angle), dy = Math.sin(angle);
     const cuts = w.watchbladeCuts || 0, bash = watchbladeBashReady(w);
-    const reach = (bash ? 26 : 32) * s.area, width = (bash ? 14 : 7) * s.area;
+    const reach = (bash ? 51 : 38) * s.area, width = (bash ? 18 : 10) * s.area;
     const tipX = p.x + dx * reach, tipY = p.y + dy * reach;
     const targets = g.grid.foes(p.x, p.y, reach + width).filter(e =>
       !e.dead && e.spawnT <= 0.3 && (e.x - p.x) * dx + (e.y - p.y) * dy >= 0 &&
       (reachesFeet(e, p.x, p.y, tipX, tipY, width) ||
        reachesBody(e, p.x, p.y - HEIGHT, tipX, tipY - HEIGHT, width)) &&
       g.world.lineOfSight(p.x, p.y, e.x, e.y));
+    if (!w.hand && !targets.length) return false; // Hold the guard until a foe or breakable enters the lane.
     targets.sort((a, b) => dist2(a.x, a.y, p.x, p.y) - dist2(b.x, b.y, p.x, p.y));
     recordHeroAttack(w, angle);
     p.swing(angle);
     g.effects.push(stroke(w, angle, reach, bash));
     weaponSfx(w, bash ? 'hit' : 'slash', { pitch: bash ? 0.72 : 0.95, pan: dx * 0.2 });
-    let struck = 0;
+    let connected = false, standing = 0;
     const limit = s.amount + (bash ? 2 : 0);
     for (const e of targets) {
-      if (e.dead || (!e.prop && struck >= limit)) continue;
+      if (e.dead || (!e.prop && standing >= limit)) continue;
       const ordinary = !e.boss && !e.lord && !e.elite;
       const damage = g.hitEnemy(e, s.dmg * (bash ? 1.35 : 1), {
         w, kb: ordinary ? s.kb * (bash ? 1.7 : 1) : 0, kx: dx, ky: dy,
       });
       if (!damage || e.prop) continue;
-      struck++;
-      if (bash && ordinary) stunFoe(e, s.dur);
+      connected = true;
+      // Fallen foes leave the lane open. Only a foe still standing can stop the cut.
+      if (!e.dead) {
+        standing++;
+        if (bash && ordinary) stunFoe(e, s.dur);
+      }
     }
-    if (struck) w.watchbladeCuts = bash ? 0 : cuts + 1;
+    if (connected) {
+      w.watchbladeCuts = bash ? 0 : cuts + 1;
+      if (!bash && watchbladeBashReady(w)) g.effects.push(readyShield(w));
+    }
   },
 };

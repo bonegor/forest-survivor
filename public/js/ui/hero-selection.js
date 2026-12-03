@@ -82,7 +82,7 @@ export const FIELD_TARGETING = {
   seraph: 'Cleaves the nearest foe, ahead first; sweeps the flanks',
   boltguard: 'Bolts at a foe and one behind grow through lesser foes',
   swordbearer: 'Walk to charge a longer cut; a backswing cuts behind you',
-  sentinel: 'Land two cuts to ready a shield bash that staggers foes',
+  sentinel: 'Land two cuts. When your shield glints, face a packed lane to bash and stagger it',
 };
 
 const PERK_COPY = {

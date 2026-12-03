@@ -6,6 +6,28 @@ import { SPR } from '../public/js/engine/sprites.js';
 import { Game, strikeClip } from '../public/js/game/game.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
 
+test('the Watchblade carries a cut through fallen foes and the earned bash reaches the next rank', () => {
+  const g = new Game({ hero: 'sentinel', mode: 's15', meta: metaBonuses(defaultProfile()), crypts: false });
+  const p = g.player, blade = g.mainWeapon();
+  p.face = 1;
+  g.world.lineOfSight = () => true;
+  const foe = (x, y, tough) => g.spawnEnemy('zombie', p.x + x, p.y + y, { instant: true, always: true, hpMul: tough ? 1000 : 0.1 });
+  const firstRank = [foe(14, -3), foe(20, 1), foe(25, 4), foe(30, 0)];
+  const shield = foe(35, 0, true), second = foe(62, 0, true), rear = foe(-16, 0, true);
+  const cut = () => { g.grid.rebuild(g.enemies, p.x, p.y); blade.cd = 0; blade.update(0); };
+  cut();
+  assert.ok(firstRank.every(e => e.dead), 'kills do not fill the target cap');
+  assert.equal(blade.watchbladeCuts, 1, 'one cut connects, regardless of how many it hits');
+  cut();
+  assert.equal(second.hp, second.maxHp, 'the second rank is outside the sword reach');
+  cut();
+  assert.ok(second.hp < second.maxHp);
+  assert.equal(second.stunT, blade.s.dur);
+  assert.equal(blade.watchbladeCuts, 0);
+  assert.equal(rear.hp, rear.maxHp, 'the bash only opens the lane she faced');
+  assert.ok(shield.hp < shield.maxHp);
+});
+
 test('the Sentinel earns shield bashes from connected Watchblade cuts and keeps manual crypt timing', () => {
   const g = new Game({ hero: 'sentinel', mode: 's15', meta: metaBonuses(defaultProfile()), crypts: false });
   const p = g.player, blade = g.mainWeapon();
