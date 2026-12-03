@@ -1710,12 +1710,8 @@ export class Hud {
     return span.top - h - 4 >= top ? span.top - h - 4 : Math.min(span.bottom + 4, H - h - 18);
   }
 
-  // A small sign anchored to the ground. Keep its lettering on the screen even
-  // when the road bends close to a cliff or the player turns a phone sideways.
-  cryptSign(ctx, W, H, at, lines, color, progress, deciding = false) {
+  cryptSignPosition(W, H, at, w, h, deciding) {
     const cam = this.g.cam, z = cam.S / view.S;
-    const w = Math.min(W - 6, Math.max(...lines.map(s => textWidth(s))) + 12);
-    const h = lines.length * 10 + 3 + (progress != null ? 4 : 0);
     const sx = (at.x - cam.x) * z, sy = (at.y - cam.y) * z;
     let left = sx - w / 2, top = sy - h - 9;
     if (deciding) {
@@ -1728,7 +1724,14 @@ export class Hud {
       else top = Math.max(py, sy) + 23;
     }
     const x = Math.round(clamp(left, 3, W - w - 3));
-    const y = this.cryptSignY(x, top, w, h, H);
+    return [x, this.cryptSignY(x, top, w, h, H)];
+  }
+
+  // Signs stay on screen as the road bends and the player turns a phone sideways.
+  cryptSign(ctx, W, H, at, lines, color, progress, deciding = false) {
+    const w = Math.min(W - 6, Math.max(...lines.map(s => textWidth(s))) + 12);
+    const h = lines.length * 10 + 3 + (progress != null ? 4 : 0);
+    const [x, y] = this.cryptSignPosition(W, H, at, w, h, deciding);
     ctx.fillStyle = '#181425';
     ctx.fillRect(x, y, w, h);
     ctx.fillStyle = color;
@@ -1784,15 +1787,14 @@ export class Hud {
       this.cryptSign(ctx, W, H, post, lines, '#ecd59b');
       return;
     }
-    const cam = g.cam, z = cam.S / view.S, info = g.doorInfo(d);
+    const info = g.doorInfo(d);
     const sub = `Time stands still · ${info.lords} lord${info.lords === 1 ? '' : 's'} below`;
     const odds = info.huntOdds || info.gearOdds;
     const loot = `${info.hunt ? 'Weapon' : 'Gear'} rolls · ${Math.round(odds[2] * 100)}% enchanted · ${Math.round(odds[4] * 100)}% legendary`;
     const key = !g.cryptDoor ? 'APPROACH THE STEPS' : input.device === 'touch' ? 'PUSH UP TO ENTER' : 'HOLD UP TO ENTER';
     const hunt = info.hunt && `Deepest lord · 75% ${info.hunt.name}`;
     const w = Math.min(W - 4, Math.max(...[info.name, sub, loot, key, hunt || ''].map(s => textWidth(s))) + 12), h = hunt ? 60 : 50;
-    const x = Math.round(clamp((d.x - cam.x) * z - w / 2, 2, W - w - 2));
-    const y = this.cryptSignY(x, (d.y - 36 - cam.y) * z - h, w, h, H);
+    const [x, y] = this.cryptSignPosition(W, H, d, w, h, true);
     ctx.globalAlpha = 0.88;
     ctx.fillStyle = '#181425';
     ctx.fillRect(x, y, w, h);
