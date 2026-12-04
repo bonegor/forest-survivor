@@ -714,7 +714,8 @@ export class SpoilsScreen {
     }
     dim(ctx, W, H, 0.8);
     const center = Math.round(W / 2), y = Math.round(H / 2);
-    drawText(ctx, this.saving ? 'Saving your spoils…' : 'The last run could not be saved.', center, y - 24, { align: 'center', color: '#fee761' });
+    const notice = this.error?.tradeUpdate ? this.error.error : 'The last run could not be saved.';
+    drawText(ctx, this.saving ? 'Saving your spoils…' : notice, center, y - 24, { align: 'center', color: '#fee761' });
     ui.begin(dt);
     if (this.error?.down && !this.saving && button(ctx, ui, 'resume_run', center - 48, y - 7, 96, 15, 'SAVE AGAIN')) this.resume();
     if (!this.saving && button(ctx, ui, 'back', center - 48, y + 13, 96, 15, 'BACK TO CAMP')) app.go('title');

@@ -28,6 +28,11 @@ const mix = (h, k) => { h = Math.imul(h ^ (k >>> 0), 0x85ebca6b); h ^= h >>> 13;
 export const tradeRng = (...keys) => mulberry(keys.reduce(mix, 0x4e414e49));
 // The first key of every stream, so the four kinds of roll never share dice. Append-only.
 export const TRADE = { village: 1, villageGamble: 2, stall: 3, stallGamble: 4 };
+// The gear report carried by a sealed run. A save server advertises the newest
+// version it can settle before the browser sends a run that could spend it.
+export const TRADE_REPORT_VERSION = 2;
+export const supportsTradeReport = (version, max = TRADE_REPORT_VERSION) =>
+  Number.isSafeInteger(version) && version >= 1 && Number.isSafeInteger(max) && version <= max;
 
 // What can be bought or gambled, by kind number. Reports carry the number, so the list is
 // append-only. The two weapon kinds fix the weapon type through a hero of that class.

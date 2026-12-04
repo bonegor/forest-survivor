@@ -9,6 +9,7 @@
 // sounds are Loot's (game/loot/loot.js), so each act here is plain bookkeeping.
 
 import { MAX_STASH } from '../../shared/profile.js';
+import { TRADE_REPORT_VERSION } from '../../shared/trade.js';
 import { sanitizeItem, canEquipItem, powerWorn, itemIdentified, SLOTS } from '../../shared/items.js';
 import { packSpoils } from '../../shared/spoils.js';
 import { LOOT } from '../../data/loot.js';
@@ -261,6 +262,6 @@ export class Kit {
   report() {
     if (!this.touched && !this.drawn) return null;
     const pack = (items) => packSpoils(items.map((item) => ({ item, state: 'found' })));
-    return { v: 2, stash0: pack(this.stash0), stash: pack(this.stash), deals: this.deals.map((d) => [...d]), drawn: this.drawn };
+    return { v: TRADE_REPORT_VERSION, stash0: pack(this.stash0), stash: pack(this.stash), deals: this.deals.map((d) => [...d]), drawn: this.drawn };
   }
 }

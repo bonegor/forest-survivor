@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { store, saveBox, withProfileLock, onThisMachine } from '../public/js/engine/storage.js';
-import { defaultProfile, packProfile, encodeState } from '../public/js/shared/profile.js';
+import { applyRun, defaultProfile, packProfile, encodeState } from '../public/js/shared/profile.js';
+import { buyPrice, stallWare, TRADE_REPORT_VERSION } from '../public/js/shared/trade.js';
 
 test('the published static game has no developer mode; on this machine it has', async () => {
   for (const host of ['localhost', 'game.localhost', '127.0.0.1', '127.1.2.3', '[::1]']) assert.ok(onThisMachine(host), host);
@@ -84,6 +85,58 @@ test('incomplete server responses preserve the adventure and report failed mutat
     assert.equal(store.profile.gold, 740);
     assert.deepEqual(store.runOutbox, waiting);
   }
+});
+
+test('a roadside purchase waits for a compatible server, then banks the same receipt and item once', async (t) => {
+  const { mode, profile, runOutbox, lastReward } = store;
+  t.after(() => Object.assign(store, { mode, profile, runOutbox, lastReward }));
+  const disk = new Map();
+  t.mock.method(saveBox, 'write', (key, value) => disk.set(key, value));
+  t.mock.method(saveBox, 'read', key => disk.get(key) ?? null);
+  let saved = { ...defaultProfile(), gold: 1000 };
+  Object.assign(store, { mode: 'server', profile: saved, runOutbox: null });
+  const item = stallWare(0, 1, 0, 'knight'), price = buyPrice(item);
+  const run = {
+    runId: '0123456789abcdef01234567', runFrom: 0, hero: 'knight', mode: 's15', diff: 'easy',
+    time: 215, realTime: 215, kills: 12, level: 2, gold: 0, picked: 0,
+    sealedGear: true, found: 0, spoils: '', gearStart: {}, gearRev: 0, gear: { [item.slot]: item },
+    trade: { v: TRADE_REPORT_VERSION, stash0: '', stash: '', deals: [[1, 0]], drawn: price },
+  };
+  let supportsTrade = false, restarted = false, bankRequests = 0;
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    if (path === '/api/state') {
+      return Response.json({ profile: saved, server: true, ...(supportsTrade && { tradeReportVersion: TRADE_REPORT_VERSION }) });
+    }
+    assert.equal(path, '/api/run/trades');
+    assert.ok(supportsTrade, 'never hand an old server a report it would bank without the gear');
+    if (restarted) return Response.json({ error: 'Unknown endpoint' }, { status: 404 });
+    bankRequests++;
+    const r = applyRun(saved, JSON.parse(options.body));
+    assert.ok(r.ok);
+    saved = r.profile;
+    return Response.json({ profile: saved, reward: r.reward });
+  });
+  const waiting = await store.submitRun(run);
+  assert.ok(waiting.unsaved && waiting.down && waiting.tradeUpdate);
+  assert.equal(bankRequests, 0);
+  assert.equal(saved.runs, 0);
+  store.runOutbox = null; // read back the durable copy, as on return to the game
+  assert.deepEqual(store.pendingRun, run);
+  supportsTrade = true;
+  restarted = true;
+  assert.ok((await store.resumeRun()).tradeUpdate, 'an older server handled the write after the capability check');
+  assert.equal(bankRequests, 0);
+  assert.deepEqual(store.pendingRun, run);
+  restarted = false;
+  const reward = await store.resumeRun();
+  assert.deepEqual(reward.t, [price, 0, 1]);
+  assert.equal(bankRequests, 1);
+  assert.equal(saved.runs, 1);
+  assert.equal(saved.gold, 1000 + reward.total - price);
+  assert.deepEqual(saved.gear.knight[item.slot], item);
+  assert.equal(store.waitingReport(), null);
+  assert.equal(await store.resumeRun(), null);
+  assert.equal(bankRequests, 1);
 });
 
 test('an unsuccessful import or reset preserves the profile, recovery report and NEW marks', async (t) => {

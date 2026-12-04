@@ -15,6 +15,7 @@
 // Never in a release.
 
 import * as P from '../shared/profile.js';
+import { supportsTradeReport } from '../shared/trade.js';
 import { DEBUG_FLAG } from './debugflag.js';
 import { RELEASE, DEMO, STATIC } from './build.js';
 import { DEFAULT_COMBAT_MUSIC, normalizeMusicTracks } from './combat-music.js';
@@ -295,6 +296,7 @@ async function profileApi(path, body) {
 const serverDown = (e) => (e.status ? e.status >= 500 : e instanceof TypeError);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const unsavedRun = (error, down = false) => ({ collected: 0, bonus: 0, total: 0, multiplier: 1, unsaved: true, down, error });
+const waitingForTradeUpdate = (error = 'Update the server to save this trade.') => ({ ...unsavedRun(error, true), tradeUpdate: true });
 
 function savedReport() {
   const raw = saveBox.read(RUN_OUTBOX);
@@ -460,8 +462,21 @@ export const store = {
       }
     }
     if (this.mode === 'server') {
+      const needsTradeServer = modern && run.sealedGear === true && run.trade != null && run.trade.v !== 1;
+      if (needsTradeServer) {
+        // Old servers bank the run and silently skip an unknown trade. Check the
+        // running server on every attempt, including a retry after it restarts.
+        try {
+          const state = await profileApi('state');
+          if (!state.server || !supportsTradeReport(run.trade.v, state.tradeReportVersion ?? 0)) return waitingForTradeUpdate();
+        } catch (e) {
+          return unsavedRun(e.message, true);
+        }
+      }
       try {
-        const data = await profileApi('run', run);
+        // A server restarted between the check and the write must refuse the
+        // trade. The old /run endpoint would accept it but discard the gear.
+        const data = await profileApi(needsTradeServer ? 'run/trades' : 'run', run);
         if (!data.reward || modern && data.profile.lastRun?.id !== run.runId) {
           throw new TypeError('The run receipt was interrupted');
         }
@@ -470,6 +485,7 @@ export const store = {
         if (modern && !this.profile.lastRun?.pending) this.clearReport(run.runId);
         return data.reward;
       } catch (e) {
+        if (e.data?.tradeUpdate || (needsTradeServer && e.status === 404)) return waitingForTradeUpdate();
         const down = serverDown(e);
         if (modern && !down) this.clearReport(run.runId);
         return unsavedRun(e.message, down);
@@ -477,6 +493,7 @@ export const store = {
     }
     const r = P.applyRun(this.profile, run);
     if (!r.ok) {
+      if (r.tradeUpdate) return waitingForTradeUpdate(r.error);
       if (modern) this.clearReport(run.runId);
       return unsavedRun(r.error);
     }

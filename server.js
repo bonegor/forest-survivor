@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import * as P from './public/js/shared/profile.js';
+import { TRADE_REPORT_VERSION } from './public/js/shared/trade.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
@@ -309,7 +310,7 @@ export function createServer({ secret = loadSecret(ROOT), publicDir = PUBLIC, de
     if (req.method === 'GET' && route === 'state') {
       const prof = openCookie(req, PROFILE_COOKIE);
       const profile = P.sanitizeProfile(prof.data);
-      const out = { profile, server: true };
+      const out = { profile, server: true, tradeReportVersion: TRADE_REPORT_VERSION };
       // A save that can't be decrypted (wrong key, corruption, tampering) is
       // reported, not silently replaced: the player is offered a fresh start,
       // and the cookie stays untouched until they accept it.
@@ -351,8 +352,10 @@ export function createServer({ secret = loadSecret(ROOT), publicDir = PUBLIC, de
     }
 
     switch (route) {
+      case 'run/trades':
       case 'run': {
         const r = P.applyRun(profile, body);
+        if (r.tradeUpdate) return sendJson(res, 409, { error: r.error, tradeUpdate: true });
         if (!r.ok) return sendJson(res, 400, { error: r.error });
         return sendJson(res, 200, { profile: r.profile, reward: r.reward }, [profileCookie(req, r.profile)]);
       }

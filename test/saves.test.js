@@ -223,7 +223,7 @@ test('the server has no run to give or take: /api/checkpoint is gone, /api/state
     }
     const res = await realFetch(base + '/api/state', { headers: { cookie: 'fs_run=e1.AAAA' } });
     const data = await res.json();
-    assert.deepEqual(Object.keys(data).sort(), ['profile', 'server'], 'no run, no checkpoint, nothing unreadable');
+    assert.deepEqual(Object.keys(data).sort(), ['profile', 'server', 'tradeReportVersion'], 'no run, no checkpoint, nothing unreadable');
     assert.deepEqual(res.headers.getSetCookie().map((c) => c.split(';')[0]), ['fs_run='], 'the stale one is deleted');
     assert.match(res.headers.getSetCookie()[0], /Max-Age=0/);
   });

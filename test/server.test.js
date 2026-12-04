@@ -161,7 +161,8 @@ test('profile lives in an encrypted cookie and survives round trips', async () =
     let res = await c.get('/api/state');
     let data = await res.json();
     assert.equal(data.profile.gold, 0);
-    assert.deepEqual(Object.keys(data).sort(), ['profile', 'server'], 'the profile, and no run');
+    assert.deepEqual(Object.keys(data).sort(), ['profile', 'server', 'tradeReportVersion']);
+    assert.equal(data.tradeReportVersion, 2, 'accepts the current roadside gear ledger');
 
     res = await c.post('/api/run', { mode: 's15', diff: 'hard', victory: true, time: 900, gold: 300, kills: 2000, level: 35 });
     data = await res.json();

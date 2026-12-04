@@ -280,7 +280,7 @@ test('a settled night sent again changes nothing and answers with its own receip
   assert.equal(again.reward.total, first.reward.total);
 });
 
-test('a report without a trade, or with one of an unknown version, settles exactly as before', () => {
+test('a report without a trade settles, while an unknown trade leaves the run unbanked', () => {
   const H = piece(51, 'helm'), A = piece(52, 'armor');
   const p = profile({ gold: 250, runs: 6, gear: { knight: { helm: H } }, stash: [A] });
   const finds = Array.from({ length: 14 }, (_, i) => piece(60 + i, SLOTS[i % 6]));
@@ -294,7 +294,9 @@ test('a report without a trade, or with one of an unknown version, settles exact
   const a = P.applyRun(p, old);
   const b = P.applyRun(p, { ...old, trade: { v: 99, stash: pack([piece(70, 'boots')]), deals: [[1, 0]], drawn: 1e9 } });
   assert.ok(a.ok, a.error);
-  assert.deepEqual(b, a, 'an unknown version is ignored');
+  assert.equal(b.ok, false);
+  assert.equal(b.tradeUpdate, true);
+  assert.deepEqual(b.profile, p, 'the same run can still be submitted after an update');
   const claims = unpackSpoils(a.profile.lastRun.claims, MAX_CLAIMS);
   assert.equal(claims.length, unpackSpoils(partitionRunSpoils(spoils, finds.length, claimIndices, true).claims, MAX_CLAIMS).length);
   assert.equal(claims.length, MAX_CLAIMS);

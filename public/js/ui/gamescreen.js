@@ -2829,7 +2829,8 @@ class ResultsOverlay {
     const counting = this.reward && !unsaved && this.t >= this.rowsEnd + TALLY.gap;
     if (unsaved) {
       const why = this.reward.down ? 'the game server can\'t be reached' : this.reward.error;
-      drawText(ctx, fitText(`This run's gold isn't saved${why ? `: ${why}` : ''}`, pw - 12), W / 2, gy, { align: 'center', color: '#e43b44' });
+      const notice = this.reward.tradeUpdate ? this.reward.error : `This run's gold isn't saved${why ? `: ${why}` : ''}`;
+      drawText(ctx, fitText(notice, pw - 12), W / 2, gy, { align: 'center', color: '#e43b44' });
       this.landed = true;
     } else if (counting) {
       // The gold picked up, the wage for the time on the clock (shared/progress.js wage) and a

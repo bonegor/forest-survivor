@@ -42,7 +42,7 @@ import { MAX_HEAT, OATH_GOLDS, heatOf, oathGold, validOaths } from '../data/oath
 import { PROGRESS, needText } from './progress.js';
 import { killCredit } from './population.js';
 import { MAX_CLAIMS, packSpoils, partitionRunSpoils, settledSpoils, unpackSpoils, validClaimIndices, validRunId } from './spoils.js';
-import { KINDS, GX_MAX, villageShelf, villageGambleItem, gamblePrice, stallVisits, stallWare, stallGambleItem, stallGambleKinds, buyPrice, STALL_SHELF, STALL_GAMBLES } from './trade.js';
+import { KINDS, GX_MAX, villageShelf, villageGambleItem, gamblePrice, stallVisits, stallWare, stallGambleItem, stallGambleKinds, buyPrice, STALL_SHELF, STALL_GAMBLES, supportsTradeReport } from './trade.js';
 import { RECRUITS } from '../expansion/roster.js';
 import { COPPER_IDS, COPPER_WEAPONS } from '../data/copper.js';
 import { DEMO } from '../engine/build.js';
@@ -1357,6 +1357,10 @@ export function applyRun(profile, rawRun) {
     if (p.runs !== runFrom || p.runs >= 1e7) return { ok: false, profile: p, error: 'Progress changed before this run could be saved' };
     if (p.lastRun?.pending) return { ok: false, profile: p, error: 'Reveal the previous run spoils first' };
   }
+  const sealed = modern && rawRun.sealedGear === true;
+  if (sealed && rawRun.trade != null && !supportsTradeReport(rawRun.trade.v)) {
+    return { ok: false, profile: p, tradeUpdate: true, error: 'Update the game to save this trade.' };
+  }
   // The caps at this save's own Armory Greed, and at its map's horde (MAP_MORE) only where that map is
   // open to it: a report from one still shut, which marks no map (below), is held to the Darkwood's,
   // as no night this save could have played sent more (the review of 28 October 2026).
@@ -1369,7 +1373,6 @@ export function applyRun(profile, rawRun) {
   // The gear the hero wears at the end is theirs to keep, as long as no more of it is new than
   // the run found; whatever they wore coming in that is gone was sold, and its price may be in
   // the gold. Other heroes' gear is theirs alone.
-  const sealed = modern && rawRun.sealedGear === true;
   const sealedSpoils = sealed && partitionRunSpoils(rawRun.spoils, run.found, rawRun.claimIndices, rawRun.selectSpoils === true);
   if (sealed && !sealedSpoils) return { ok: false, profile: p, error: 'Choose which collected items to keep first' };
   const { gearConflict, soldOnConflict } = sealed ? {} : settleRunGear(p, run, rawRun);
@@ -1397,7 +1400,7 @@ export function applyRun(profile, rawRun) {
   }
   // Trade settlement credits the whole reward once, including a newly earned Armory grant
   // and any finds beyond the claim limit. It also reconciles sales and spending against the bank.
-  const traded = sealed && [1, 2].includes(rawRun.trade?.v) ? settleTrades(p, run, rawRun, reward.total + sealedSpoils.overflowGold) : null;
+  const traded = sealed && rawRun.trade ? settleTrades(p, run, rawRun, reward.total + sealedSpoils.overflowGold) : null;
   if (gearConflict || traded?.gearConflict) reward.gearConflict = true;
   if (traded && traded.trade.some(Boolean)) reward.t = traded.trade;
   if (!traded) p.gold = int(p.gold + reward.total, 0, 1e9);
