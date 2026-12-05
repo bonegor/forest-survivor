@@ -1,48 +1,27 @@
-// The Sunscorch's ranges in dry stone (29 October 2026). The owner's words that day: "the mountain ridge
-// looks kind of bad. It doesn't really look like a mountain. I provided you with example of what it could
-// look like. I mean the edge of the walking surface at least, keep in mind that the top of the mountain
-// ridge is not walkable so the provided pic is only applicable for the cliff part."
+// The Sunscorch's sandstone ranges. The 3/4-view height field keeps its original
+// terraces, gullies, cave mouths and collision boundary. Warm sediment beds and
+// wind-worn fractures now connect the faces into natural rock; broad pale shelves
+// replace the rows of individually outlined stones. Boulders catch the same sun,
+// with mineral ribbons and fallen scree on the terraces below them.
 //
-// So the ranges are drawn as the game's 3/4 view sees raised ground. Every point of the rock has a height.
-// The top range: the band's own cliff (FACE0 px), then tiers stepping up and back behind it. The bottom
-// range: high ground whose rim is the band's edge (its wall faces away from the viewer, so only its cap
-// and a thin dark lip show there), a ledge, then a step up to its crest (only its rim seen, its riser
-// facing away too), and past the crest stepping down and away in tiers. Their edges wander into bays
-// and spurs and are broken into jags, each tier stands taller in one place and lower in the next,
-// gullies cut flat-floored bays back through their walls here and there (their floors a cleft in
-// shade), and outcrops and boulders sit on them (drawn over the march, paintDomes). Each column of the chunk is
-// walked from the viewer (the south) into the range and every point drawn where its height lifts it
-// (y - z), the nearer rock hiding what lies behind it. Where the ground steps up toward the viewer a wall
-// shows, built of rounded stones in staggered courses as on the owner's picture (bigger higher up): each
-// stone outlined dark, lit on its top left, shaded along its bottom and right, its rounded bottom
-// dropping over the course below; the wall lightest at its top and darkest at its foot, a little lighter
-// where it turns toward the light; turned more than 60 degrees from the viewer (a gully's sides), seen
-// edge-on as long stripes along its edge, pale looking west, dark looking east. A cap of flat pale
-// cobbles runs along every edge, the flat tops of its wall's top course (ragged higher up), and a rim of
-// smaller cobbles along the bottom range's rim and its crest's; a warm shade lies on the sand at the band's wall, a
-// darker one on every tier at a wall's foot, and loose stones gather there. The tops are varnished red
-// rock strewn with rubble, always darker than any sand, a tone lighter higher up. The outcrops and
-// boulders are rounded stones of a rosier rock, outlined, lit from the top left, each casting its shadow
-// to its lower right. The cave mouths are arches of pale voussoirs on jambs of stone, cut into the band's
-// wall round a dark recess, the wall's shade on the sand round the door's foot. The spires (corridor.js ridge) stand on the ledges (spireFoot). Past what the
-// camera can ever show (VIS px from a face) a range is drawn flat, cheaply. (The ramps and the recipe: the
-// style study of the owner's picture, 29 October 2026, and its judging the same day.)
-//
-// Pure: every pixel is a function of its world position (the faces as the lattice holds them, slow noise
-// on the world's 8 px grid, outcrops and boulders laid one per cell of the world), so chunks painted apart
-// meet without a seam. The Sunscorch only (its look.terrain.style): the Frostfell keeps paint.js's cliffs.
-// Under the rock it paints whole, no ground is painted at all (groundRows, darkwood.js paintChunk's rows).
+// Everything is anchored to world coordinates, including folds and fractures.
+// Chunks painted separately, in any order, meet without seams. The expensive
+// height/noise work is shared on an 8 px grid and the finished chunks stay cached.
+// Beyond the visible range the painter keeps its cheap flat rock path. Ground
+// underneath fully opaque rock is skipped (groundRows).
 
 import { fbm, hash2 } from '../../engine/util.js';
 import { TCHUNK } from './terrain.js';
 
 const CH = TCHUNK, GX = CH / 8 + 2;
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => v / 16 - 0.5);
+// Broad shelves leave room for distinct outcrops; fine wobble is kept small so the
+// range does not become parallel wavy ribbons. The band's own cliff is unchanged.
 // The top range: the band's cliff, the plateau over it, then a tier every TW px deeper (its edge
 // wandering TA px either way, and jagged JA px): ZT the heights of tiers 0 to 3, the band's wall ZT[0] px
 // high (the cave's door, 29 px, stands in it). (A tier's top is drawn its height above where it lies, so
 // from the band the hero sees the wall and two tiers over it, the third's wall at the edge of the view.)
-const TA = 30, TF0 = 46, TW = 38, ZT = [28, 52, 76, 104], JA = 7;
+const TA = 20, TF0 = 52, TW = 55, ZT = [28, 52, 76, 104], JA = 3;
 export const FACE0 = ZT[0];
 // The bottom range (style.md 4.4, and its judging, 29 October 2026: stepping down from its rim at once,
 // 25 to 45 px behind it, "the range reads as terraces falling away from the band, like a canyon edge,
@@ -51,7 +30,7 @@ export const FACE0 = ZT[0];
 // only its rim shows, RIM2W px of cobbles), and past the crest down a step at every tier (ZB), the
 // crest's south face the first wall seen, 70 px or so behind the rim (BF0 + BW of F). Its edges wander
 // BA px either way.
-const BA = 18, BF0 = 40, BW = 38, ZB = [0, 16, -8, -32, -56], RIM2W = 5;
+const BA = 14, BF0 = 46, BW = 54, ZB = [0, 16, -8, -32, -56], RIM2W = 5;
 // Each range's last tier (side 0 the top range, 1 the bottom).
 const LAST = [ZT.length - 1, ZB.length - 1];
 // What the camera can show (Game.update: it follows the hero, his feet 8 px under its middle, shaken
@@ -61,15 +40,15 @@ const LAST = [ZT.length - 1, ZB.length - 1];
 // edge are drawn as its last tier's flat top, straight from its texture: cheap, and never in view.
 const VIS = 250;
 // Gullies: here and there (in one cell of GCELL px along a range in two) every tier's edge is cut back
-// GD px of F along a stretch of 40 to 70 px of it, a flat-floored bay whose sides ease in (a plateau,
-// smoothstep on how far in from its ends), so a cleft runs up through all its walls, its floor in shade
+// GD px of F along a stretch of 60 to 110 px. Angled shoulders meet a broad flat floor,
+// so a few distinct clefts break up the range instead of repeating rounded scallops
 // (never the band's own wall or rim). The tiers' jags are smoothed out within one.
-const GCELL = 128, GD = 17;
+const GCELL = 224, GD = 25;
 // Every tier but the band's own wall, the bottom range's rim and each range's last is lifted or sunk up
 // to OFF px along its length (a slow noise of x), so its wall stands taller in one
 // place and lower in the next.
-const OFF = 7;
-// The caps: RIM px of flat cobbles along the top of every wall, RIMB along the bottom range's rim at the
+const OFF = 4;
+// The caps: RIM px of worn sandstone along the top of every wall, RIMB along the bottom range's rim at the
 // band (its wall unseen, the cap and its dark lip all that shows there).
 const RIM = 6, RIMB = 8;
 // Outcrops (a cluster of rounded stones, one in a cell of 60 x 46 px of the world, or none) and
@@ -139,16 +118,16 @@ function tierOf(d, w, side) {
 }
 
 // How deep a gully cuts a range's edges back at x (world), 0 to 1 (side 0 the top range, 1 the bottom):
-// its cell's, if it has one, 20 to 35 px either side of its middle (always inside the cell), 1 across
-// its floor and easing out over the last 45% of the way to its ends: a flat-floored bay, not a slit.
+// its cell's, if it has one, 30 to 55 px either side of its middle (always inside the cell), 1 across
+// its floor and a straight slope over the last 45% of the way to its ends.
 function gully(wx, side) {
   const q = Math.floor(wx / GCELL);
   if (hash2(q, side, 76) > 0.5) return 0;
-  const hw = 20 + hash2(q, side, 78) * 15, m = q * GCELL + hw + 2 + hash2(q, side, 77) * (GCELL - 2 * hw - 4);
+  const hw = 30 + hash2(q, side, 78) * 25, m = q * GCELL + hw + 2 + hash2(q, side, 77) * (GCELL - 2 * hw - 4);
   const p = 1 - Math.abs(wx - m) / hw;
   if (p <= 0) return 0;
   const s = p >= 0.45 ? 1 : p / 0.45;
-  return s * s * (3 - 2 * s);
+  return s;
 }
 // The edges moved by a gully at depth d (px of F): back into the range, away from the band (the bottom
 // range's only past its crest's rim, so its rim tier always meets the band and the gully cuts back into
@@ -435,22 +414,11 @@ function stoneAt(xs, pw, cs) {
   SB = b;
 }
 
-// A wall's run down column x, rows ys0 to ys1 - 1 (tp its top's row, so k = ys - tp - 1 px down it): S
-// the stone tones (the outline, then dark to light: R0 to R5 of the style, with a half step between
-// each of the darker ones), fh the wall's height, key the wall's own (so the walls of two tiers never
-// line up), lit its turn toward the light (-1 to 2 tones), sz its stones' size (0 the band's wall; 1 and 2
-// higher up, bigger and rougher). Each course is staggered on the one above, and each stone's rounded
-// bottom drops 0 to 2 px (more higher up) over the course below, so no joint runs straight.
-let AX = 0, AA = 0, AB = 0, AY = 0, AH = 0, AS = 0, UX = 0, UA = 0, UB = 0, UY = 0, UH = 0, US = 0, UD = 0;
-// Each wall's courses' extra height (0 to 2 px over 7 + sz), by its key and course, hashed once: COURSE
-// (CKEYS keys of CN courses; a course past them, never on a wall, hashed as it comes).
-const CKEYS = 48, CN = 12, COURSE = new Uint8Array(CKEYS * CN);
-for (let i = 0; i < COURSE.length; i++) COURSE[i] = (hash2(i % CN, (i / CN) | 0, 60) * 3) | 0;
-const courseH = (ci, key) => (ci < CN && key < CKEYS ? COURSE[key * CN + ci] : (hash2(ci, key, 60) * 3) | 0);
 // The stone of course ci of wall key under column wx (pw its stones' pitch): SX its column along the
 // course (each course staggered by its own hash), SI, SA, SB as stoneAt, S63 its tone's hash and S64
 // its drop's. The last asked of each course of each wall is kept (SLOT: SA, SB, SI; SLOTH the two
 // hashes), so the columns along a stone ask for it once.
+const CKEYS = 48, CN = 12;
 const SOFF = new Float64Array(CKEYS * CN), SLOT = new Int32Array(CKEYS * CN * 3), SLOTH = new Float64Array(CKEYS * CN * 2);
 for (let i = 0; i < SOFF.length; i++) {
   SOFF[i] = hash2(i % CN, (i / CN) | 0, 61);
@@ -483,75 +451,30 @@ function courseStone(ci, key, wx, pw) {
   S63 = SLOTH[n * 2];
   S64 = SLOTH[n * 2 + 1];
 }
+// Sandstone beds, worn into broad faces instead of outlined masonry. The folds and
+// fissures use world coordinates: separately painted chunks share the same strata.
 function wallRun(px, x, wx, ys0, ys1, tp, fh, key, lit, sz, S) {
-  const c7 = 7 + sz, pw = 12 + 2 * sz, dmax = sz ? 4 : 3;
-  let k = ys0 - tp - 1, ci = 0, c0 = 0, ch = c7 + courseH(0, key), pch = 0, cur = -1;
-  while (k >= c0 + ch) {
-    c0 += ch;
-    ci++;
-    pch = ch;
-    ch = c7 + courseH(ci, key);
-  }
-  for (let ys = ys0; ys < ys1; ys++, k++) {
-    if (k >= c0 + ch) {
-      c0 += ch;
-      ci++;
-      pch = ch;
-      ch = c7 + courseH(ci, key);
-    }
-    if (cur !== ci) {
-      // This course's stone at the column, and the one above it (whose bottom may drop over this one).
-      cur = ci;
-      courseStone(ci, key, wx, pw);
-      AX = SX;
-      AA = SA;
-      AB = SB;
-      AY = c0;
-      AS = S63;
-      AH = ch - 1 + ((S64 * dmax) | 0);
-      UD = 0;
-      if (ci > 0) {
-        courseStone(ci - 1, key, wx, pw);
-        UX = SX;
-        UA = SA;
-        UB = SB;
-        UY = c0 - pch;
-        US = S63;
-        UD = UX - UA - 1 >= 0 ? (S64 * dmax) | 0 : 0;
-        UH = pch - 1 + UD;
-      }
-    }
-    // The pixel's stone: the one above where its bottom drops this far, else this course's.
-    const up = k - c0 < UD, ix = up ? UX - UA - 1 : AX - AA - 1, w = up ? UB - UA - 1 : AB - AA - 1;
-    const iy = up ? k - UY - 1 : k - AY - 1, h = up ? UH : AH, hs = up ? US : AS, q = ys * CH + x;
-    // The joints: the outline of the stones above and to the left (a tone lighter in the top course).
-    // Over the top course, where the cap's flat tops turn down into its stones' fronts, a 1 px contact
-    // line of R2 (its judging, 29 October 2026: a dark slit there, ticked by the joints, "makes the cap
-    // read as coping sitting on posts"; on the owner's picture the cap is the top course's own tops).
-    if (ix < 0 || iy < 0) {
-      px[q] = c0 === 0 && !up ? (iy < 0 ? S[4] : S[1]) : S[0];
-      continue;
-    }
-    // Its corners rounded off (the bigger stones more): outside them, the joint (at the top course's
-    // top, the contact line).
-    const r = w > 11 ? 3 : 2, jx = w - 1 - ix, jy = h - 1 - iy;
-    if (ix + iy < r || jx + iy < r || ix + jy < r || jx + jy < r + 1) {
-      px[q] = c0 === 0 && !up && iy === 0 ? S[4] : S[0];
-      continue;
-    }
-    // Its tone (R2, the half step under R3, ...): its own (three in ten a tone lighter, two darker), the
-    // wall's turn toward the light, the top course a tone lighter, the foot's two darker.
-    const top = up ? UY === 0 : AY === 0;
-    const body = 4 + (hs < 0.2 ? -1 : hs > 0.7 ? 1 : 0) + lit + (top ? 1 : 0) - (k >= fh - 4 ? 2 : k >= fh - 10 ? 1 : 0);
-    let t;
-    if (jy === 0 || jx === 0) t = body - 1; // its shaded bottom and right
-    else if (ix === 0) t = body - 1; // a soft outline on its lit left
-    else if (iy === 0) t = jx < 2 ? body : body + 1;
-    else if (iy <= 2 && ix + iy <= w >> 1) t = body + 2; // the light gathered at its top left
-    else if (ix === 1 || iy === 1) t = body + 1;
-    else if (jy === 1 || jx === 1) t = body - 1;
-    else t = body;
-    px[q] = S[t < 1 ? 1 : t > 7 ? 7 : t];
+  const fold = Math.sin(wx / 53 + key * 1.7) * 2.2 + Math.sin(wx / 19 + key) * 0.65;
+  const pitch = 38 + sz * 7, cell = Math.floor(wx / pitch);
+  const fissure = cell * pitch + 6 + hash2(cell, key, 282) * (pitch - 12);
+  const facet = hash2(cell, key, 283), band = 10 + sz * 2;
+  for (let ys = ys0; ys < ys1; ys++) {
+    const k = ys - tp - 1, depth = k / Math.max(1, fh);
+    const bed = k + fold, seam = ((bed % band) + band) % band;
+    const base = 5 + lit - (depth > 0.82 ? 2 : depth > 0.46 ? 1 : 0);
+    let t = base + (facet > 0.75 ? 1 : facet < 0.2 ? -1 : 0);
+    // A soft recess under each pale sediment seam; many beds taper back into the face.
+    if (seam < 1 && facet < 0.82) t--;
+    else if (seam >= 1 && seam < 2 && facet > 0.18) t++;
+    // Sparse vertical fractures wander down the face, one lit edge against their recess.
+    const crack = wx - fissure - Math.floor((k + key) / 7) % 3;
+    if (k > 3 + facet * 8 && crack >= 0 && crack < 1) t -= 2;
+    else if (k > 4 + facet * 8 && crack >= -1 && crack < 0) t++;
+    // Wind scours small pockets in the softer bed, leaving the broad faces calm.
+    const grain = TILE[(((ys + key * 3) & 127) << 7) | (wx & 127)];
+    if (seam > 6 && grain < 0.025) t--;
+    if (k === 0) t = base + 1;
+    px[ys * CH + x] = S[t < 1 ? 1 : t > 7 ? 7 : t];
   }
 }
 
@@ -573,89 +496,33 @@ function sideRun(px, x, yg, ys0, ys1, tp, fh, west, key, S) {
   }
 }
 
-// The caps and the rim, after their judging (29 October 2026): slabs 10 to 20 px long, laid as
-// rectangles with dead-straight edges and a lit line along the whole of them, read "as a brick kerb or
-// paving curb, not the reference's cobbled rim". Cp the caps' tones (the dark lip, the joints' R3, then
-// R4 a half step down to R5), S the walls' stone.
-//
-// The cap along a wall's top (style.md 4.1): the flat tops of its top course's stones, each over its
-// own stone (the course's joints, courseStone of the wall's key kw, its stones pw px apart), d px in
-// from the wall's top and w deep. Each a pale top, R4 (a half tone up or down as its stone is), a glint
-// of R5 at its back left; a joint of R2 between it and the next, its left a half tone darker and its
-// right R3; its back edge R2 where it meets the rock behind, its corners rounded off (the back ones
-// into the rock, the front ones into the wall's contact line under it, its front row turning down into
-// the stone's front). Higher up
-// the range (rough) each stone's top is of a depth of its own. -1 behind it: the rock shows.
-function capTop(Cp, S, wx, d, w, kw, pw, rough) {
-  courseStone(0, kw, wx, pw);
-  const ix = SX - SA - 1, jx = SB - SA - 2 - ix, hs = S63;
-  const e = d < 0 ? 0 : d | 0, back = w - (rough ? (S64 * 3) | 0 : S64 < 0.3 ? 1 : 0) - 1 - e;
-  if (back < 0) return -1;
-  if (ix < 0) return back === 0 ? -1 : S[4];
-  if (back === 0) return ix < 2 || jx < 2 ? -1 : S[4];
-  if (e === 0) return ix === 0 || jx === 0 ? S[4] : jx === 1 ? Cp[1] : Cp[3];
-  if (ix === 0) return Cp[2];
-  if (jx === 0) return Cp[1];
-  if (back === 1 && ix <= 3) return Cp[5];
-  return hs < 0.2 ? Cp[2] : hs > 0.7 ? Cp[4] : Cp[3];
+// A fractured sandstone shelf over a face. Its broad plates have softly broken
+// back edges and occasional cracks, not a row of outlined paving stones.
+function capTop(Cp, wx, d, w, kw, rough) {
+  const pitch = rough ? 38 : 29;
+  courseStone(0, kw, wx, pitch);
+  const ix = SX - SA, jx = SB - SX - 1, hs = S63;
+  const e = Math.max(0, d | 0), back = w - ((S64 * 2) | 0) - 1 - e;
+  if (back < 0 || (back === 0 && (ix < 3 || jx < 3))) return -1;
+  if (ix === 0 && e > 0) return Cp[1];
+  if (ix === 1 && e > 1 && hs < 0.6) return Cp[4];
+  if (e === 0) return hs > 0.72 && jx > 3 ? Cp[4] : Cp[3];
+  if (e === 1 && hs > 0.82 && ix > 6 && jx > 6) return Cp[4];
+  if (back === 0) return Cp[2];
+  return hs < 0.2 ? Cp[2] : hs > 0.75 ? Cp[4] : Cp[3];
 }
 
-// The bottom range's rim at the band (style.md 4.4): RIMB px of flat cobbles over its hidden wall, d px
-// in from the sand (going down the screen). From the sand in: the dark lip (R1; where the rim turns to
-// face east, out of the light, R0 and a px deeper), scalloped: each cobble bulges a px over it onto the
-// sand (rimLip, the lip there drawn on the sand's last row: paintStone), its ends and its joint rounded
-// back behind it; the cobbles' lit front edge (R5 at the west of each, R4 east); cobbles 3 to 7 px long
-// (RP apart, and a joint), the joints a tone under their fill (R3), now and then slanted a px across
-// the rim; here and there split in two along the rim (a broken joint, the back row's joints offset half
-// a cobble); each cobble's right and back a half tone darker; behind them a contact line of R2 on the
-// rock, a px nearer the band behind some (-1 past it: the rock).
-const RP = 6;
-const rimJ = (i, e, row) => i * RP + (row ? 3 : 0) + (hash2(i, row, 65) < 0.5 ? 1 : 0) + (row === 0 && e >= 3 ? (hash2(i, 0, 69) < 0.25 ? -1 : hash2(i, 0, 69) > 0.75 ? 1 : 0) : 0);
-// The cobble of a row (0 the front, 1 the back) at xs, e px in: RI, RA (its joint's column), RB (the
-// next one's).
-let RI = 0, RA = 0, RB = 0;
-function rimCobble(xs, e, row) {
-  let i = Math.floor((xs - (row ? 3 : 0)) / RP);
-  if (rimJ(i, e, row) > xs) i--;
-  else if (rimJ(i + 1, e, row) <= xs) i++;
-  RI = i;
-  RA = rimJ(i, e, row);
-  RB = rimJ(i + 1, e, row);
-}
-const rimSplit = (i) => hash2(i, 0, 66) < 0.55;
-// Whether the rim's front cobble at column wx bulges over the lip there (its middle: not its joint nor
-// the px either side of it).
-function rimLip(wx) {
-  const xs = wx + 273;
-  rimCobble(xs, 0, 0);
-  return xs - RA >= 2 && RB - 1 - xs >= 1;
-}
-// (w its depth, RIMB at the band; the crest's thinner rim, RIM2W, its cobbles in one row and laid on
-// their own, xs from wx + ko.)
-function rimPixel(Cp, S, wx, d, east, w, ko) {
-  const e = d < 0 ? 0 : d | 0, xs = wx + ko, f0 = east ? 1 : 0, lip = east ? S[0] : Cp[0];
-  if (e < f0) return lip;
-  rimCobble(xs, e, 0);
-  const iA = RI, split = w >= RIMB && rimSplit(iA);
-  let i = iA, row = 0, a = RA, b = RB;
-  if (split && e >= 4) {
-    if (e === 4) return Cp[1];
-    // The back row's cobble, up to the joints of the front row's whole cobbles either side.
-    rimCobble(xs, e, 1);
-    i = RI;
-    row = 1;
-    a = RA < a && !rimSplit(iA - 1) ? a : RA;
-    b = RB > b && !rimSplit(iA + 1) ? b : RB;
-  }
-  const ex = xs - a, ex1 = b - 1 - xs, last = row || !split ? w - (hash2(i, row, 68) < 0.35 ? 3 : 2) : 3;
-  if (e > last + 1) return -1;
-  if (e === last + 1) return S[4];
-  if (row === 0 && e === f0) return ex < 2 || ex1 === 0 ? lip : ex <= 3 ? Cp[5] : Cp[4];
-  if (row === 0 && e === f0 + 1 && ex < 2) return ex ? Cp[5] : lip;
-  if (ex === 0) return Cp[1];
-  if (ex1 === 0 || e === last) return Cp[2];
-  const h = hash2(i, row, 67);
-  return h < 0.25 ? Cp[4] : h > 0.85 ? Cp[2] : Cp[3];
+// A low, worn rock shoulder along the foreground boundary. Broad areas catch
+// the sun; occasional fissures run back into the shelf. No scalloped cobbles or
+// dotted outline: the silhouette follows the exact collision edge.
+function rimPixel(Cp, wx, d, east, w, ko) {
+  const e = Math.max(0, d | 0), cell = Math.floor((wx + ko) / 61);
+  const h = hash2(cell, ko, 67), within = wx + ko - cell * 61;
+  if (e >= w) return -1;
+  if (e === 0) return east ? Cp[0] : Cp[1];
+  if (e > 2 && within >= 13 + h * 29 && within < 14 + h * 29) return Cp[1];
+  if (e >= w - 2) return Cp[2];
+  return h < 0.3 ? Cp[2] : h > 0.85 && e < 3 ? Cp[4] : Cp[3];
 }
 
 // The tone a tier's top stands at (of the tops' T1 to T5): the first ledges T3, higher up T4; the
@@ -674,7 +541,7 @@ function topPixel(Tp, ly, wx, yg, base, foot, bay) {
   // Rubble: a pebble in two 8 px cells in five (in most by a wall's foot), 2 to 4 px, lit on its top
   // left, its shade below.
   const cx = wx >> 3, cy = yg >> 3, hp = TILE[(((cy + 61) & 127) << 7) | ((cx + 37) & 127)];
-  if (hp < (foot < 14 ? 0.75 : 0.4)) {
+  if (hp < (foot < 14 ? 0.6 : 0.22)) {
     const dx = wx - (cx << 3) - 1 - (((hp * 977) | 0) % 5), dy = yg - (cy << 3) - 1 - (((hp * 7919) | 0) % 5);
     const pw = hp < 0.1 ? 4 : hp < 0.3 ? 3 : 2, ph = pw > 2 ? 3 : 2;
     if (dx >= 0 && dx < pw && dy >= 0 && dy < ph) {
@@ -684,8 +551,13 @@ function topPixel(Tp, ly, wx, yg, base, foot, bay) {
     }
   }
   const s = TILE[((yg & 127) << 7) | (wx & 127)];
-  if (s < 0.04) t -= 1;
-  else if (s > 0.975) t += 1;
+  // Broad mineral ribbons follow the eroded shelf, with only occasional grain.
+  const vein = (yg + wx * 0.09 + along(CB, ly) * 26) / 19;
+  const vf = vein - Math.floor(vein);
+  if (vf < 0.045 && foot > 8 && along(CB, ly) > 0.54) t++;
+  else if (vf > 0.96 && foot > 8 && along(CB, ly) < 0.42) t--;
+  else if (s < 0.008) t--;
+  else if (s > 0.994) t++;
   return Tp[t < 1 ? 1 : t > 5 ? 5 : t];
 }
 
@@ -693,7 +565,7 @@ function topPixel(Tp, ly, wx, yg, base, foot, bay) {
 // blotches and grain only, cheaply.
 function flatPixel(Tp, ly, wx, yg, base, bay) {
   const s = TILE[((yg & 127) << 7) | (wx & 127)];
-  const t = base - (along(CB, ly) + bay * 0.14 < 0.44 ? 1 : 0) - (s < 0.04 ? 1 : 0);
+  const t = base - (along(CB, ly) + bay * 0.14 < 0.44 ? 1 : 0) - (s < 0.008 ? 1 : 0);
   return Tp[t < 1 ? 1 : t];
 }
 
@@ -769,12 +641,11 @@ function drawPoint(px, x, wx, yg, tp, hor, from, z, pz, pt, side, P) {
     }
     col = -1;
     if (front < RIM) {
-      // The cap: the flat tops of the top course of the wall under it (its key and its stones' pitch as
-      // drawPoint gives wallRun them).
+      // The pale, weathered shelf above this wall, fractured on its own world grid.
       const kw = side || T ? 1 + side * 40 + T : 0;
-      col = capTop(P.cap, P.stone, wx, front, RIM, kw, kw ? (T < 2 ? 14 : 16) : 12, kw !== 0);
-    } else if (side && T === 0 && back < RIMB) col = rimPixel(P.cap, P.stone, wx, back, HD[x] > 0.7, RIMB, 273);
-    else if (side && T === 1 && back < RIM2W) col = rimPixel(P.cap, P.stone, wx, back, false, RIM2W, 1009);
+      col = capTop(P.cap, wx, front, RIM, kw, kw !== 0);
+    } else if (side && T === 0 && back < RIMB) col = rimPixel(P.cap, wx, back, HD[x] > 0.7, RIMB, 273);
+    else if (side && T === 1 && back < RIM2W) col = rimPixel(P.cap, wx, back, false, RIM2W, 1009);
     // The shade at the foot of the next wall up (the tier's behind; none behind a rim).
     if (col === -1) col = topPixel(P.top, ly, wx, yg, base, side && T < 2 ? 99 : back, bay);
   }
@@ -1232,8 +1103,7 @@ export function paintStone(tc, px, P, topo) {
   // The band's wall's shade on the sand at its foot, warm (the sand's own darker tone, not grey): a
   // hard band hugging the stones' bottoms, then a soft pool, its depth wandering along the wall (a slow
   // noise every 8 px of x, between them straight). And a contact shade on the sand along the bottom
-  // range's rim, where the light falls, round its cobbles' bulges (the lip on the sand's last row
-  // under each cobble's middle: rimPixel).
+  // range's rim, where the light falls: one quiet contact line on the sand's last row.
   if (top) {
     let a = fbm(x0 / 30, 0.5, s + 261, 2);
     for (let m = 0; m < CH / 8; m++) {
@@ -1253,8 +1123,7 @@ export function paintStone(tc, px, P, topo) {
   }
   if (bot) {
     for (let x = 0; x < CH; x++) {
-      const yl = Math.floor(HI[x]) - y0, bulge = HD[x] <= 0.7 && rimLip(x0 + x), y = bulge ? yl - 1 : yl;
-      if (bulge && yl >= 0 && yl < CH) px[yl * CH + x] = P.cap[0];
+      const y = Math.floor(HI[x]) - y0;
       if (y >= 0 && y < CH) px[y * CH + x] = tint(px[y * CH + x], 0.92, 0.86, 0.8);
     }
   }

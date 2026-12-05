@@ -53,11 +53,14 @@ const ground = {
 const day = {
   ...ground,
   zones: [
-    tones(['#c4d0e0', '#d0dbe9', '#dce5f1', '#e7eef7', '#f2f6fb']), // the snowfields
-    tones(['#aebed4', '#bac9dd', '#c6d3e5', '#d2ddec', '#dde6f2']), // drifts in the pines' shade
-    tones(['#94bed4', '#a2c9dc', '#b0d3e4', '#bedcea', '#cce5f0']), // the ice sheets
+    tones(['#c6d5e5', '#d1dfec', '#dde8f0', '#e9f0f5', '#f5f8fa']), // the snowfields
+    tones(['#adbed6', '#bbcce0', '#cbd8e7', '#dae4ef', '#e5edf4']), // drifts in the pines' shade
+    tones(['#a8c9dc', '#bad6e5', '#c9e0eb', '#d9e9f1', '#e6f0f5']), // old wind-packed snow
   ],
-  road: tones(['#7e8490', '#8c929e', '#9aa0ab', '#a8aeb8', '#b6bcc5']), // trampled slush
+  road: tones(['#75899e', '#879bad', '#9aafbf', '#adc0cd', '#bed0da']), // blue-grey packed snow
+  dither: { zb: 0.14, zn: 0.12, tb: 0.07, tn: 0.045 },
+  trail: { edge: 0.2, grain: 0.25, verge: 3 },
+  ripple: { zones: [0.7, 0.25, 0.4], scale: 34, slant: 1.8, warp: 50, crest: 0.08, lee: 0.23, amp: 0.075 },
   tuft: {
     oak: tones(['#ffffff', '#e2eaf4', '#c2cee0']), // lumps of snow
     pine: tones(['#b6c6da', '#ccd8e8', '#a0b0c8']),
@@ -71,7 +74,7 @@ const day = {
   flower: tones(['#ffffff', '#c8f4ec', '#a9dcff', '#8fd8ff']), // frost flowers
   stem: H('#a4b4ca'),
   pebble: tones(['#8b9bb4', '#6a7890', '#a8b4c8']),
-  glint: { zones: [1, 0, 1], share: 0.004, color: H('#ffffff') },
+  glint: { zones: [1, 0, 1], share: 0.0015, color: H('#ffffff') },
 };
 
 // The climate (weather.js), the owner's (28 October 2026): "Weather is snow blizzard, gusts here and
@@ -204,13 +207,21 @@ export const FROZEN = {
   // and dark foot; the ice (four tones, pale cyan to white: a sheen across it, cracks, a white rim and
   // a blue shadow just outside it); the tell's colour round a sheet near the hero.
   terrain: {
+    style: 'glacier',
+    glacier: {
+      face: tones(['#284b64', '#345e78', '#477e98', '#5a9fb5', '#82bfce', '#b3e1e7']),
+      top: tones(['#57809d', '#709db4', '#8db7c7', '#add0da', '#c8e3e9']),
+      snow: tones(['#b9d1e2', '#d7e5ef', '#e8f1f6']),
+      frost: H('#c7edf3'),
+      crevice: H('#36566e'),
+    },
     rock: tones(['#3e4c62', '#4e5d75', '#5f6f88', '#73839b', '#8b9ab0', '#a6b4c6']),
     face: tones(['#3f4f66', '#4c5d75', '#5b6c84', '#6b7c94', '#7c8da4']),
     snow: H('#f2f6fb'),
     lip: H('#ffffff'),
-    foot: H('#2e3a4e'),
-    ice: tones(['#7fc4dc', '#94d2e6', '#a9def0', '#c2eaf6']),
-    iceCrack: H('#5a9ab8'),
+    foot: H('#334e65'),
+    ice: tones(['#5aabc4', '#76c0d3', '#9bd5e2', '#c7eaf0']),
+    iceCrack: H('#397e9d'),
     iceRim: H('#ffffff'),
     iceEdge: H('#8ea6c8'),
     tell: { ice: '#4fa8d8' },

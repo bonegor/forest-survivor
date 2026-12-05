@@ -40,6 +40,7 @@ import { FLORA_FROZEN } from './flora-frozen.js';
 import { FLORA_MEADOW } from './flora-meadow.js';
 import { FLORA_HELL } from './flora-hell.js';
 import { TERRAIN_ART } from './terrain.js';
+import { EXPEDITION_ART } from './expedition.js';
 import { TUNED } from './tuned.js';
 import { COPPER_ART } from './eanasir.js';
 import { REFORGED_BOSS_ART } from './bosses-reforged.js';
@@ -53,7 +54,7 @@ export const DRAWN = { ...HERO_ART, ...PICKED_HERO_ART, ...MONSTER_ART, ...PRESS
   ...MAP_MONSTER_ART, ...MAP_BOSS_ART, ...REFORGED_BOSS_ART, ...FLORA_DESERT, ...FLORA_FROZEN, ...FLORA_MEADOW, ...FLORA_HELL,
   // their new ground's (game/topology, 28 October 2026): cave mouths, igloos, ice rocks, spires, bones,
   // bridge posts and swirls (art/terrain.js)
-  ...TERRAIN_ART, ...COPPER_ART };
+  ...TERRAIN_ART, ...EXPEDITION_ART, ...COPPER_ART };
 export const ART = withTunes(DRAWN, TUNED);
 
 // Art with colour tunes (tuned.js, by tools/bake-tune.mjs) laid over it: a sprite's palette

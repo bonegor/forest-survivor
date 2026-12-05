@@ -21,6 +21,7 @@ import { SURFACE, TN, TSTEP, TMAX, TCHUNK } from './terrain.js';
 import { dice, ss, clampT, makeBlob, blobSdf, blobOutline, blobMeets, fieldOf, settle, DEEP } from './shapes.js';
 import { shrineOrder, adder, walkPath, shrinePlace, startCamp, dress, pondLandmark } from './places.js';
 import { spireFoot } from './stone.js';
+import { dressCamp, dressWaystation } from './expedition.js';
 
 const PATCH_REACH = 16; // a patch's field reaches this far past its rim (its sign is all that's read there)
 const POOL_REACH = TMAX; // an oasis's water is stamped as far as it can lower `open`
@@ -231,7 +232,7 @@ export class Corridor {
   shrinePlace(k) {
     return this.memo('s' + k, () => {
       const u = this.shrineU(k), v = this.road(u);
-      return shrinePlace(`s${k}`, k, 0, this.X(u, v), this.Y(u, v), this.order[((k % 5) + 5) % 5]);
+      return dressWaystation(this, shrinePlace(`s${k}`, k, 0, this.X(u, v), this.Y(u, v), this.order[((k % 5) + 5) % 5]), u, k);
     });
   }
   // The start (index 0): a plaza on the road, the camp to the side of it with more room, everything
@@ -244,7 +245,8 @@ export class Corridor {
       const v = this.road(0), s = this.hi(0) - v >= v - this.lo(0) ? 1 : -1;
       const room = s > 0 ? this.hi(0) - v : v - this.lo(0), back = s > 0 ? v - this.lo(0) : this.hi(0) - v;
       const at = (du, dv) => [this.X(du, this.road(du) + s * dv), this.Y(du, this.road(du) + s * dv)];
-      return startCamp(this.X(0, v), this.Y(0, v), { fire: at(0, Math.min(84, room - 34)), lamp: at(-48, -Math.min(44, back - 22)), stone: at(52, -Math.min(46, back - 22)) });
+      const P = startCamp(this.X(0, v), this.Y(0, v), { fire: at(0, Math.min(84, room - 34)), lamp: at(-48, -Math.min(44, back - 22)), stone: at(52, -Math.min(46, back - 22)) });
+      return dressCamp(this, P, s);
     });
   }
   start() {

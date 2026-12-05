@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { ART, DRAWN, resolveFrames } from '../public/js/art/defs.js';
 import { ART_FALLBACKS } from '../public/js/art/fallbacks.js';
 import { TERRAIN_ART, TERRAIN_SOLIDS } from '../public/js/art/terrain.js';
+import { EXPEDITION_ART } from '../public/js/art/expedition.js';
 import { spriteBuffers } from '../public/js/engine/sprites.js';
 import { pack, keepColors } from '../public/js/engine/pixels.js';
 import * as D from '../public/js/game/darkwood.js';
@@ -39,7 +40,7 @@ import { REFORGED_BOSS_ART } from '../public/js/art/bosses-reforged.js';
 import { VILLAGE_ART } from '../public/js/art/village.js';
 
 const BLOOMS = ['fae_bloom1', 'fae_bloom2', 'fae_bloom1_u', 'fae_bloom2_u'];
-const NEW = [...Object.keys(TERRAIN_ART), ...BLOOMS];
+const NEW = [...Object.keys(TERRAIN_ART), ...Object.keys(EXPEDITION_ART), ...BLOOMS];
 const MAGENTA = pack(255, 0, 255); // what a palette key the palette doesn't know is drawn in
 
 test('every new sprite builds: known keys only, every frame one size', () => {
@@ -105,7 +106,7 @@ test('no name is in two of the art tables, but for the reforged bosses drawn ove
   // is a mistake, the later one silently drawn in place of the first.
   const tables = [HERO_ART, MONSTER_ART, PRESSURE_ART, BOSS_ART, PICKUP_ART, PROJECTILE_ART, ICON_ART, RELIC_EXPANSION_ART, PROC_ART, PROP_ART, LANDMARK_ART,
     PALADIN_ITEMS, DRUID_ITEMS, BERSERKER_ITEMS, WITCHHUNTER_ITEMS, MAP_MONSTER_ART, MAP_BOSS_ART, REFORGED_BOSS_ART,
-    FLORA_DESERT, FLORA_FROZEN, FLORA_MEADOW, FLORA_HELL, TERRAIN_ART, COPPER_ART];
+    FLORA_DESERT, FLORA_FROZEN, FLORA_MEADOW, FLORA_HELL, TERRAIN_ART, EXPEDITION_ART, COPPER_ART];
   const seen = new Map();
   tables.forEach((t, i) => {
     for (const n of Object.keys(t)) {

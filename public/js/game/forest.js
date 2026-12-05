@@ -22,6 +22,7 @@ import { sampleField, fieldGrad, surfaceOf } from './topology/terrain.js';
 import { blobSdf } from './topology/shapes.js';
 import { paintTerrain, groundRows } from './topology/paint.js';
 import { drawLavaTiles, drawSwirls, drawTells } from './topology/draw.js';
+import { PassageTracks, drawPassageWind, drawPoolLight } from './topology/ambience.js';
 
 // How far past the view the props' chunks are looked through (collectProps): past the tallest prop.
 const PROP_REACH = 96;
@@ -94,6 +95,8 @@ export class Forest {
     // what it was, pixel for pixel and draw for draw. Its terrain fields are kept per chunk by a
     // number (terrainOf), the last one asked for remembered.
     this.topo = o.topology === false ? null : makeTopology(look, world, g.seed);
+    this.passage = !g.headless && this.topo?.kind === 'corridor' && (look.id === 'desert' || look.id === 'frozen')
+      ? new PassageTracks(look.id === 'frozen') : null;
     this.terrain = new Map();
     this._tk = NaN;
     this._tc = null;
@@ -141,6 +144,12 @@ export class Forest {
 
   update(dt) {
     const g = this.g, cam = g.cam;
+    if (this.passage) {
+      // Returning from a crypt restores this world after many frames elsewhere.
+      if (this.passageFrame !== undefined && g.frame - this.passageFrame > 1) this.passage.last = null;
+      this.passageFrame = g.frame;
+      this.passage.update(dt, g.player, (x, y) => this.surfaceAt(x, y), g.weather?.shown ? g.weather.now.wind || 0 : 0, g.state !== 'travel');
+    }
     // A topology that builds its ground ahead of the hero (the Abyss's plates, 29 October 2026) does so
     // for 1.5 ms a frame, so walking never meets a first build all at once.
     if (this.topo?.prewarm) this.topo.prewarm(g.player.x, g.player.y, 1.5);
@@ -328,7 +337,7 @@ export class Forest {
       // trees for the graveyards' skull trees) is a tree with its trunk.
       const tree = TREE_NAMES.has(q0.n), tall = LANDMARK_TALL.has(q0.n) || LANDMARK_TALL.has(q.n);
       const trunk = tree ? (look.trunks?.[q.n] ?? TRUNK[q.n] ?? TRUNK[q0.n]) : (tall && look.trunks?.[q.n]) || 0;
-      const p = { spr, x: q.x, y: q.y, frame: 0, anim: q.anim || 0, light: q.light || null, tree: tree || tall, t: hash2(q.x, q.y, 11) * 10, solid: 0, trunk };
+      const p = { spr, x: q.x, y: q.y, frame: 0, anim: q.anim || 0, light: q.light || null, tree: tree || tall, fade: q.fade || false, t: hash2(q.x, q.y, 11) * 10, solid: 0, trunk };
       props.push(p);
       if (p.trunk) trunks.push(p);
       // A landmark's solid parts (its posts, its stone) stop the hero as trunks do; so do a topology's
@@ -375,7 +384,7 @@ export class Forest {
     const w = img.width * S, h = img.height * S;
     const X = Math.round((p.x - cam.x) * S - w / 2), Y = Math.round((p.y - cam.y) * S - h + S);
     let alpha = 1;
-    if (p.tree) {
+    if (p.tree || p.fade) {
       // Fade canopies that hide the hero.
       const pl = this.g.player;
       if (pl.y < p.y - 2 && pl.y > p.y - img.height + 4 && Math.abs(pl.x - p.x) < img.width / 2) alpha = 0.45;
@@ -782,15 +791,28 @@ export class Forest {
   // not a call on the context.
   drawGroundProps(ctx, cam, time) {
     if (!this.topo) return;
+    if (this.passage) this.passage.draw(ctx, cam);
     const stamp = (this._swirlN = (this._swirlN || 0) + 1);
     this.forEachVisible(cam, 0, (c) => {
       const tc = c.terrain;
       if (!tc) return;
       if (tc.lavaTiles) drawLavaTiles(ctx, cam, time, tc);
+      if (this.passage && this.g.settings.weather !== false) {
+        drawPassageWind(ctx, cam, time, tc, this.passage.snow, this.g.weather?.now.wind || 0, this.seed);
+      }
       for (const p of tc.patches) {
+        if (this.passage && p.kind === 'ice' && p._sunlight !== stamp) {
+          p._sunlight = stamp;
+          drawPoolLight(ctx, cam, time, p, true);
+        }
         if (p.kind !== 'quicksand' || p._swirl === stamp) continue;
         p._swirl = stamp;
         drawSwirls(ctx, cam, time, p);
+      }
+      if (this.passage) for (const p of tc.pools || []) {
+        if (p._sunlight === stamp) continue;
+        p._sunlight = stamp;
+        drawPoolLight(ctx, cam, time, p, false);
       }
     });
   }

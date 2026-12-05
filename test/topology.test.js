@@ -343,19 +343,23 @@ test('the Frostfell: a way of 120 px or more past every landmark, ice sheet and 
   });
 });
 
-// Its cliffs past the fields' reach (29 October 2026): the fields stop TMAX px into the rock, and there
-// the terraces ran out along a straight line (a row of the rock beyond it showed a snow-lit step about
-// twice), which the band, narrowed to about 520 px, shows whenever the hero is near a cliff. Painted
-// from the faces themselves past it (topology/paint.js), the steps run on into the rock as they began.
-test("the Frostfell's cliffs: terraces all the way into the rock, not stopping at the fields' reach", () => {
-  const T = topo('frozen'), L = BIOMES.frozen, SNOW = L.terrain.snow >>> 0;
+// Its cliffs continue past the terrain fields' clamped reach. The old renderer lost its relief
+// there. The glacier now has individual snow-capped masses instead of parallel terrace stripes;
+// require substantial snow, exposed ice and varied material across every distant chunk.
+test("the Frostfell's cliffs retain snow and ice relief beyond the fields' reach", () => {
+  const T = topo('frozen'), L = BIOMES.frozen;
+  const snow = new Set([L.terrain.snow, ...L.terrain.glacier.snow].map(c => c >>> 0));
+  const blue = new Set([...L.terrain.glacier.face, L.terrain.glacier.crevice].map(c => c >>> 0));
   for (const cy of [-40, -3, 0, 9, 31]) {
     for (const cx of [Math.floor((T.lo(cy * 256) - 400) / 256), Math.floor((T.hi(cy * 256) + 400) / 256)]) {
       const px = new Uint32Array(256 * 256);
       paintTerrain(T.terrain(cx, cy), px, null, L, T);
-      let n = 0;
-      for (let y = 0; y < 256; y += 16) for (let x = 1; x < 256; x++) if (px[y * 256 + x] === SNOW && px[y * 256 + x - 1] !== SNOW) n++;
-      assert.ok(n / 16 >= 8, `chunk ${cx},${cy}, deep in the rock: ${(n / 16).toFixed(1)} snow-lit steps a row`);
+      let snowy = 0, icy = 0;
+      const colors = new Set();
+      for (const c of px) { snowy += snow.has(c); icy += blue.has(c); colors.add(c); }
+      assert.ok(!colors.has(0), `chunk ${cx},${cy}: every distant pixel painted`);
+      assert.ok(snowy > px.length * 0.15 && snowy < px.length * 0.8, `chunk ${cx},${cy}: distinct snow caps (${(snowy / px.length).toFixed(2)})`);
+      assert.ok(icy > px.length * 0.15 && colors.size >= 6, `chunk ${cx},${cy}: varied exposed ice beneath the snow`);
     }
   }
 });

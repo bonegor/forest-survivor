@@ -66,12 +66,16 @@ const ground = {
 // Sunlit sand and caravan roads in the Sunscorch.
 const day = {
   ...ground,
+  // Quiet sand between the dune crests leaves small enemies and pickups easy to read.
+  dither: { zb: 0.1, zn: 0.4, tb: 0.025, tn: 0.07 },
+  trail: { edge: 0.25, grain: 0.3, verge: 3 },
   zones: [
-    tones(['#b08a58', '#bd9662', '#c9a46a', '#d4b077', '#dfbd85']),
-    tones(['#a87a52', '#b5865b', '#c09264', '#cb9e6e', '#d6aa79']),
-    tones(['#b0a088', '#bcac94', '#c8b8a0', '#d2c4ac', '#dcceb8']),
+    tones(['#bf925e', '#cda36c', '#d9b57d', '#e3c28e', '#ecd0a0']),
+    tones(['#b58360', '#c39269', '#cfa577', '#dbb787', '#e6c699']),
+    tones(['#bbb29c', '#c8bea9', '#d5ccb8', '#e0d8c6', '#eae2d2']),
   ],
-  road: tones(['#8a6a48', '#987652', '#a6835c', '#b49068', '#c09c74']),
+  road: tones(['#a17c55', '#af8b60', '#bc9a6e', '#c8aa7d', '#d3b88c']),
+  ripple: { ...ground.ripple, scale: 23, slant: 0.48, warp: 65, crest: 0.09, lee: 0.25, amp: 0.11 },
   tuft: {
     oak: tones(['#9a8a50', '#aa9a5c', '#8a7a44']),
     pine: tones(['#9a7a4a', '#aa8a56', '#8a6a40']),
@@ -234,27 +238,21 @@ export const DESERT = {
   // glance), its pale dry rim and wet dark ring; an oasis's water (four); and the tell's colour, the
   // line drawn round a pool over the horde near the hero (Forest.drawTerrainTells).
   //
-  // Since 29 October 2026 the ranges are dry stone (game/topology/stone.js), the owner's: "the mountain
-  // ridge looks kind of bad. It doesn't really look like a mountain. I provided you with example of what
-  // it could look like." His picture's style in our own tones: `stone` the walls' rounded stones (their
-  // outline first, then dark to light: a warm grey-brown, half as saturated as the sand and darker, so a
-  // wall never reads as a dune), `cap` the flat cobbles along every edge (the bottom range's dark lip at
-  // the band, their joints, then dark to pale), `top` the bare rock of the tiers (varnished red rock, dark
-  // to light, always darker than any sand: the high ground is never the walkable ground's colour) and
-  // `boulder` the outcrops and boulders on them (a rosier rock).
-  // `rock`, `face`, `lip` and `foot` are kept for what still reads them: the overview's preview
-  // (tools/mapgen/endless.mjs) colours a range `foot` along its edge and `rock` deeper in, so those two
-  // are now the walls' stone and the tops' red rock, and the map reads as the ranges drawn.
+  // The terraced height field retains its drystone routing key. Its new material is warm
+  // sandstone: umber crevices, ochre faces, pale sediment shelves, and sunlit outcrops.
+  // The cliff remains distinctly darker than the open sand. stone.js paints continuous
+  // beds and sparse fractures, so these read as natural canyon walls instead of masonry.
+  // The overview's rock/foot tones follow the same palette.
   terrain: {
     style: 'drystone',
-    stone: tones(['#2b1b1c', '#3a2622', '#46302a', '#54392f', '#61463a', '#7d5e4a', '#9b7c60', '#b89b7a']),
-    cap: tones(['#46302a', '#7d5e4a', '#8b6d55', '#9b7c60', '#a98b6d', '#b89b7a']),
-    top: tones(['#2e1b1d', '#4f2b25', '#6d3b2c', '#8a4d33', '#a3623f', '#ba7a50']),
-    boulder: tones(['#2e1b1d', '#4a2c28', '#5c3a33', '#6c463b', '#7d5244', '#8e6050', '#9e6d58', '#bf8d72']),
-    rock: tones(['#6d3b2c', '#7a4430', '#8a4d33', '#965738', '#a3623f', '#ba7a50']),
+    stone: tones(['#4d3033', '#64403b', '#7b4e40', '#935d47', '#aa7051', '#bd885e', '#cf9f73', '#e0b78c']),
+    cap: tones(['#7b4e40', '#aa7051', '#b78059', '#c28e64', '#cf9f73', '#e0b78c']),
+    top: tones(['#4d3033', '#704638', '#966143', '#b47c53', '#c59165', '#d5aa7d']),
+    boulder: tones(['#59383a', '#70483f', '#8a5746', '#a16b50', '#b7805c', '#c7946e', '#d6ab81', '#e3bd94']),
+    rock: tones(['#966143', '#a16b49', '#b47c53', '#bd875c', '#c59165', '#d5aa7d']),
     face: tones(['#4a2a1c', '#5a3424', '#6c402a', '#7e4c32', '#925a3a']),
     lip: H('#e8b07a'),
-    foot: H('#61463a'),
+    foot: H('#aa7051'),
     quicksand: tones(['#4a3424', '#57402b', '#634a31', '#705437', '#7c5d3c']),
     qsRim: H('#d9bf8e'),
     qsWet: H('#3a2618'),

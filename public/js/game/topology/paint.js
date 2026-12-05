@@ -15,6 +15,7 @@ import { TN, TSTEP, TMAX, TCHUNK, SURFACE } from './terrain.js';
 import { paintStone, groundRows as stoneRows } from './stone.js';
 import { paintQuilt } from './paint-quilt.js';
 import { paintAbyss } from './abyss.js';
+import { glacierPixel, iceBubble, paintIceFractures } from './glacier.js';
 
 // The rows of a chunk whose ground below must be painted, [a, b), for darkwood.js paintChunk (its
 // `rows`), or null for all of them: the Sunscorch's dry-stone ranges (29 October 2026) paint every
@@ -108,7 +109,7 @@ export function paintTerrain(tc, px, glow, look, topo) {
   const keep = gap ? (lava ? 6 : 1.5) : 3;
   const ice = tc.patchKind === SURFACE.ICE && PT;
   const iceG = ice ? grid(x0, y0, (x, y) => fbm(x / 60, y / 60, s + 91, 2)) : null;
-  const crackG = ice ? grid(x0, y0, (x, y) => valueNoise(x / 24, y / 24, s + 93)) : null;
+  const crackG = ice && P.style !== 'glacier' ? grid(x0, y0, (x, y) => valueNoise(x / 24, y / 24, s + 93)) : null;
   // Bridges: each deck's pixels mapped to (along, across) by its nearest point.
   const decks = tc.bridges.length > 0;
   if (decks) mapDecks(tc);
@@ -212,6 +213,10 @@ export function paintTerrain(tc, px, glow, look, topo) {
         const ci = (y >> 3) * N8 + (x >> 3), tx = (x & 7) / 8, ty = (y & 7) / 8, w00 = (1 - tx) * (1 - ty), w10 = tx * (1 - ty), w01 = (1 - tx) * ty, w11 = tx * ty;
         const ridge = ridgeG[ci] * w00 + ridgeG[ci + 1] * w10 + ridgeG[ci + N8] * w01 + ridgeG[ci + N8 + 1] * w11;
         const lit = litG[ci] * w00 + litG[ci + 1] * w10 + litG[ci + N8] * w01 + litG[ci + N8 + 1] * w11;
+        if (P.style === 'glacier') {
+          px[k] = glacierPixel(P, h, rx, ry, wx, wy, ridge, lit, bay);
+          continue;
+        }
         // The rock (inlined: a call would box its numbers at every pixel). A cliff face where the rock
         // lies north of the land (seen from the game's 3/4 view the wall rises behind it), a narrower
         // band of it along the Frostfell's side cliffs (so the wall's edge reads wherever it runs), none
@@ -294,6 +299,7 @@ export function paintTerrain(tc, px, glow, look, topo) {
   // the Sunscorch's ranges and its caves' arches in dry stone.
   if (stone) paintStone(tc, px, P, topo);
   else for (const cv of caves) paintCave(P, cv, x0, y0, px);
+  if (P.style === 'glacier' && ice) paintIceFractures(tc, px, P);
   // A deck's shade on the lava or the void just south of it.
   if (decks && DK && BOX[2] >= 0) {
     for (let y = BOX[1]; y <= Math.min(CH - 1, BOX[3] + 3); y++) {
@@ -380,6 +386,19 @@ function sandPixel(P, pt, wx, wy, bay, tc) {
 function icePixel(P, pt, wx, wy, bay, iceG, crackG, x, y) {
   if (pt < 0) return P.iceEdge;
   if (pt < 1.2) return P.iceRim;
+  if (P.style === 'glacier') {
+    const cloud = at8(iceG, x, y);
+    // Cloudy depth and an uneven snow rim; the sheet's fractures are painted as strokes below.
+    if (pt < 3 + cloud * 2.5) return P.ice[3];
+    const bubble = pt > 7 && iceBubble(wx, wy, 93);
+    if (bubble) return bubble === 2 ? P.glacier.frost : P.ice[2];
+    // Broad, soft reflection bands instead of the old evenly spaced diagonal stripes.
+    const sheen = (wx * 0.55 + wy * 0.8 + cloud * 39) / 64;
+    const f = sheen - Math.floor(sheen);
+    let t = Math.floor(cloud * 3.5 + bay * 0.3 - Math.min(0.7, pt / 55));
+    if (f > 0.53 && f < 0.66) t++;
+    return P.ice[t < 0 ? 0 : t > 3 ? 3 : t];
+  }
   if (Math.abs(at8(crackG, x, y) - 0.5) < 0.015) return P.iceCrack;
   let t = Math.floor(at8(iceG, x, y) * 4.4 + bay * 0.8 - 0.6);
   if ((((wx + wy) % 23) + 23) % 23 < 2) t += 1;

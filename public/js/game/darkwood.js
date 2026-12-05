@@ -768,7 +768,10 @@ const DITHER = { darkwood: { zb: 0.9, zn: 0.3, tb: 0.22, tn: 0.12 }, look: { zb:
 // all the same, so the rows painted are as they would be.
 export function paintChunk(cd, px, glow = null, rows = null) {
   const G = cd.ground || (cd.daylight ? DAY_GROUND : GROUND), RP = G.ripple, GL = G.glint, CK = G.cracks;
-  const DZ = G === GROUND || G === DAY_GROUND ? DITHER.darkwood : DITHER.look;
+  const DZ = G.dither || (G === GROUND || G === DAY_GROUND ? DITHER.darkwood : DITHER.look);
+  // The open mountain passes use compact, worn trail edges instead of the
+  // forest's scattered grassy fringe. This changes their paint, never the path.
+  const trail = G.trail, edgeGrain = trail?.edge ?? 1, roadGrain = trail?.grain ?? 1;
   const { cx, cy, sampleF, pathDist } = cd;
   const x0 = cx * CHUNK, y0 = cy * CHUNK, N = CHUNK / 8 + 1;
   const grid = (fn) => {
@@ -811,18 +814,19 @@ export function paintChunk(cd, px, glow = null, rows = null) {
           d = Math.min(best, d + 3);
         }
       }
-      const edge = b * 2.2 + n * 1.6;
+      const edge = (b * 2.2 + n * 1.6) * edgeGrain;
       let col;
       if (d < edge) {
         const u = clamp(-d / 13, 0, 1); // 0 at the edge, 1 in the middle
-        let t = 0.18 + u * 0.75 + b * 0.35 + n * 0.25;
+        let t = 0.18 + u * 0.75 + (b * 0.35 + n * 0.25) * roadGrain;
         if (Math.abs(u - 0.55) < 0.08 + b * 0.05 && hash2(wx >> 2, wy >> 2, SEED + 3) > 0.45 && u < 0.9) t = 0.22; // cart ruts
         col = roadColors[clamp(Math.floor(t * roadColors.length), 0, roadColors.length - 1)];
       } else {
         const zt = 0.5 + b * DZ.zb + n * DZ.zn, z = lerp4(cursedG, c, N, w00, w10, w01, w11) > zt ? 2 : lerp4(pineG, c, N, w00, w10, w01, w11) > zt ? 1 : 0;
         const patch = lerp4(patchG, c, N, w00, w10, w01, w11);
         let t = patch * 1.25 - 0.12 + b * DZ.tb + n * DZ.tn - lerp4(groveG, c, N, w00, w10, w01, w11) * 0.26 + lerp4(clearG, c, N, w00, w10, w01, w11) * 0.1;
-        if (d < 5 + edge) t += G.verge; // trodden verge (a snow bank's lighter)
+        if (trail) t += G.verge * clamp(1 - Math.max(0, d - edge) / trail.verge, 0, 1);
+        else if (d < 5 + edge) t += G.verge; // trodden verge (a snow bank's lighter)
         if (RP && RP.zones[z]) {
           // Ripples across the dunes, bending with the patches: a lit crest, its lee in shadow.
           const s = (wx + RP.slant * wy + RP.warp * patch) / RP.scale, f = s - Math.floor(s);
