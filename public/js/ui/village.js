@@ -41,7 +41,7 @@ const WELCOME_TEXT = 'Choose a destination to walk there.';
 const ROUTES = [
   { id: 'nanni', label: 'Trade', sign: 'Nanni', ink: '#f5bc8d', key: 'one' },
   { id: 'kessa', label: 'Gamble', sign: 'Kessa', ink: '#d8b7f0', key: 'two' },
-  { id: 'stash', label: 'Stash', sign: 'Stash', ink: '#d5dfac', key: 'three' },
+  { id: 'stash', label: 'Inventory', sign: 'Inventory', ink: '#d5dfac', key: 'three' },
   { id: 'gate', label: 'Set out', sign: 'East gate', ink: '#c4dbe6', key: 'four' },
 ];
 const WELCOME = 5;

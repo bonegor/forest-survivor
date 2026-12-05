@@ -1007,7 +1007,7 @@ export function acknowledgeReveal(profile, id) {
   const p = sanitizeProfile(profile), receipt = p.lastRun;
   if (!validRunId(id) || receipt?.id !== id) return { ok: false, profile: p, error: 'That run receipt is unavailable' };
   if (unpackSpoils(receipt.claims, MAX_CLAIMS).some(e => e.state === 'sealed')) {
-    return { ok: false, profile: p, error: 'Equip, stash or sell every collected item first' };
+    return { ok: false, profile: p, error: 'Equip, keep in inventory or sell every collected item first' };
   }
   receipt.pending = false;
   receipt.spoils = '';
@@ -1019,9 +1019,26 @@ export function acknowledgeReveal(profile, id) {
 
 export function resolveSpoil(profile, { id, index, action, expectedGearRev, expectedCost } = {}) {
   const p = sanitizeProfile(profile), receipt = p.lastRun;
-  if (!validRunId(id) || receipt?.id !== id || !receipt.pending) {
+  if (!validRunId(id) || receipt?.id !== id) {
     return { ok: false, profile: p, error: 'That run receipt is unavailable' };
   }
+  // Keep the remaining finds together, then close the receipt in the same save.
+  // A repeated request after its response was lost must never add them twice.
+  if (action === 'keep-all') {
+    if (!receipt.pending) return { ok: true, profile: p, repeated: true };
+    const entries = unpackSpoils(receipt.claims, MAX_CLAIMS), pending = entries.filter(e => e.state === 'sealed');
+    const needed = pending.length - (MAX_STASH - p.stash.length);
+    if (needed > 0) return { ok: false, profile: p, error: `Inventory needs ${needed} more free ${needed === 1 ? 'slot' : 'slots'} to keep all ${pending.length} ${pending.length === 1 ? 'find' : 'finds'}.` };
+    for (const entry of pending) {
+      p.stash.push(entry.item);
+      entry.state = 'stashed';
+    }
+    receipt.claims = packSpoils(entries);
+    // Completion uses the same compact receipt as individual decisions followed
+    // by Continue: resolved history is discarded, while the banked reward stays.
+    return acknowledgeReveal(p, id);
+  }
+  if (!receipt.pending) return { ok: false, profile: p, error: 'That run receipt is unavailable' };
   const entries = unpackSpoils(receipt.claims, MAX_CLAIMS), entry = entries[index];
   if (!Number.isInteger(index) || !entry || !['equip', 'sell', 'stash', 'identify'].includes(action)) {
     return { ok: false, profile: p, error: 'Choose an item and a valid action' };
@@ -1149,12 +1166,12 @@ export function villageTrade(profile, d = {}) {
       if (!canEquipItem(it, hero)) return no('That weapon does not fit this hero');
       if (itemIdentified(it) && powerWorn(gear, it.power, it.slot)) return no('That legendary power is already equipped');
       // The piece worn there is never sold silently: it goes to the stash, which needs the room.
-      if (worn && p.stash.length >= MAX_STASH) return no('Your stash is full.');
+      if (worn && p.stash.length >= MAX_STASH) return no('Your inventory is full.');
       if (worn) p.stash.push(worn);
       p.gear[hero] = { ...gear, [it.slot]: it };
       p.gearRev[hero] = rev + 1;
     } else if (d.to === 'stash') {
-      if (p.stash.length >= MAX_STASH) return no('Your stash is full.');
+      if (p.stash.length >= MAX_STASH) return no('Your inventory is full.');
       p.stash.push(it);
     } else return no('Choose where it goes');
     p.gold -= ware.price;
@@ -1165,7 +1182,7 @@ export function villageTrade(profile, d = {}) {
     if (d.expectedCost !== price) return no('The price changed. Look again.');
     if (d.expectedGx !== p.gx) return no('The bones were thrown elsewhere. Look again.');
     if (p.gx >= GX_MAX) return no('Enough for one night. Come back after the next.');
-    if (p.stash.length >= MAX_STASH) return no('Your stash is full.');
+    if (p.stash.length >= MAX_STASH) return no('Your inventory is full.');
     if (p.gold < price) return no('Not enough gold');
     const item = villageGambleItem(p, k);
     p.gold -= price;

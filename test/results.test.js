@@ -11,7 +11,7 @@ import { view } from '../public/js/engine/view.js';
 import { textWidth } from '../public/js/engine/font.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
-import { defaultProfile, applyRun, metaBonuses, sanitizeProfile } from '../public/js/shared/profile.js';
+import { defaultProfile, applyRun, metaBonuses, sanitizeProfile, resolveSpoil } from '../public/js/shared/profile.js';
 import { COPPER_IDS, COPPER_EVOLUTIONS } from '../public/js/data/copper.js';
 import { MAX_WEAPON_LEVEL } from '../public/js/data/weapons.js';
 import { Game } from '../public/js/game/game.js';
@@ -323,6 +323,38 @@ test('a run with a new hero and crypt spoils: the ring of coins, then the card, 
   frame(gs);
   assert.ok(o.unlockReveal.done && o.reveal, 'then the spoils');
   gs.leave();
+});
+
+test('collected gear keeps all and returns to the village, or leaves safely for the title', async () => {
+  for (const collect of [true, false]) {
+    const app = makeApp({ hero: 'knight', mode: 's15', diff: 'easy' });
+    Object.defineProperty(app.store, 'pendingReveal', { get() { return this.profile.lastRun?.pending ? this.profile.lastRun : null; } });
+    app.store.resolveSpoil = async function (decision) {
+      const result = resolveSpoil(this.profile, decision);
+      this.profile = result.profile;
+      return result;
+    };
+    const item = rollItem(mulberry32(49), { slot: 'ring' });
+    const gs = await playToResults(app, { prepare(g) {
+      g.itemsFound = 1;
+      g.queueItem(item);
+    } });
+    const o = gs.overlay;
+    o.skip();
+    for (let f = 0; f < 160; f++) frame(gs);
+    assert.ok(o.reveal, 'gear collection opens after the results');
+    const before = structuredClone(app.store.profile);
+    click(gs, collect ? 'finds_keep' : 'finds_leave');
+    await new Promise(resolve => setImmediate(resolve));
+    frame(gs);
+    assert.equal(app.went, collect ? 'village' : 'title');
+    if (collect) {
+      assert.deepEqual(app.store.profile.stash, [item]);
+      assert.equal(app.store.pendingReveal, null);
+      assert.equal(app.store.profile.gold, before.gold);
+      assert.equal(app.choice.hero, 'knight');
+    } else assert.deepEqual(app.store.profile, before);
+  }
 });
 
 // The landed total, its stamps and its ring of coins stand PAYOUT.reveal s before a card covers

@@ -315,7 +315,7 @@ export class ShopOverlay {
     const mid = (lay.cs - 7) >> 1, above = lay.captions === 'above';
     const caption = (text, [x, y]) => drawText(ctx, text, above ? x : x - 38, above ? y - 10 : y + mid, { color: CAPTION });
     caption('WORN', lay.worn[0]);
-    caption('STASH', lay.stash[0]);
+    caption(above ? 'INVENTORY' : 'STORED', lay.stash[0]);
     caption('FINDS', lay.findsAt);
     if (!lay.finds.length) drawText(ctx, 'None yet', lay.findsAt[0], lay.findsAt[1] + mid, { color: FAINT });
     const last = lay.finds[lay.finds.length - 1];

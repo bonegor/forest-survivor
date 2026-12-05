@@ -18,7 +18,7 @@ import { LOOT } from '../../data/loot.js';
 const WHY = {
   fit: 'That weapon does not fit this hero',
   power: 'That legendary power is already worn',
-  full: 'Your stash is full.',
+  full: 'Your inventory is full.',
   crypt: 'Not down here.',
   none: 'Nothing there.',
 };

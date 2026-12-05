@@ -282,7 +282,7 @@ test('mystery weapons share one discovery card and unlocked copy describes effec
 test('Controls: the device in hand, its keys read from the bindings', () => {
   const page = (device) => controlLines(device).map((l) => (typeof l === 'string' ? l : l.text)).join('\n');
   const kb = page('kb');
-  assert.match(kb, /Potion: C \/ H · Stash: I/);
+  assert.match(kb, /Potion: C \/ H · Inventory: I/);
   assert.match(kb, /Move: WASD \/ arrows/);
   assert.match(kb, /Ultimate: Space \/ E \/ Q/);
   assert.match(kb, /Crypt strike: X \/ Shift; held, it keeps striking/);
@@ -293,7 +293,7 @@ test('Controls: the device in hand, its keys read from the bindings', () => {
   assert.doesNotMatch(kb, /1–5|finger|D-pad/);
   assert.equal(page('mouse'), kb, 'a mouse goes with the keyboard');
   const pad = page('pad');
-  assert.match(pad, /Potion: RS · Stash: BAG in Pause/);
+  assert.match(pad, /Potion: RS · Inventory: BAG in Pause/);
   assert.match(pad, /Ultimate: X \/ LT \/ RT/);
   assert.match(pad, /Crypt strike: LB \/ RB/);
   assert.match(pad, /Map: Back \(in crypts and the Dungeon\)/);

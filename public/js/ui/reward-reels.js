@@ -187,7 +187,7 @@ export class SpoilsSelection {
       const gold = finds.reduce((sum, { item }, i) => sum + (kept.has(i) ? 0 : itemPrice(item)), 0);
       const count = finds.length - kept.size;
       this.confirm = new MenuDialog('Confirm overflow sale', [
-        `${kept.size} marked finds will remain available to equip, identify, stash or sell.`,
+        `${kept.size} marked finds will remain available to keep in inventory, equip, identify or sell.`,
         `${count} unmarked finds will be sold for ${gold} gold.`,
       ], [{ id: 'sell', label: `SELL ${count} FOR ${gold} GOLD`, color: '#feae34' }]);
       ui.focus('detail_close');
@@ -211,13 +211,11 @@ export class SpoilsReveal {
     this.receipt = receipt;
     this.claims = unpackSpoils(receipt.claims);
     this.claim = this.claims.findIndex(e => e.state === 'sealed');
-    const remaining = this.claims.filter(e => e.state === 'sealed').length;
     if (this.claim < 0) {
       this.openPage(0);
       return;
     }
-    if (remaining > 1 || this.overviewPage !== undefined) this.openOverview(this.claim);
-    else this.openClaim(this.claim);
+    this.openOverview();
   }
 
   openClaim(index) {
@@ -234,11 +232,17 @@ export class SpoilsReveal {
     this.app.ui.lock(0.2);
   }
 
-  openOverview(index) {
+  openOverview(focus = 'finds_keep') {
     this.overview = true;
     this.overviewPage ??= 0;
-    this.app.ui.focus(`find_${index}`);
+    this.app.ui.focus(focus);
     this.app.ui.lock(0.2);
+  }
+
+  defer() {
+    // Leaving the menu never acknowledges or changes the saved receipt. Its
+    // sealed finds remain available from the title until each is decided.
+    if (!this.saving) this.deferred = true;
   }
 
   openPage(page) {
@@ -251,6 +255,12 @@ export class SpoilsReveal {
   }
 
   draw(ctx, W, H, dt) {
+    if (this.deferred || this.collected) return;
+    if (this.claimDialog) {
+      const action = this.claimDialog.draw(ctx, this.app.ui, W, H, dt);
+      if (action && !this.saving) this.claimDialogAction(action);
+      return;
+    }
     if (this.claim >= 0 && this.overview) return this.drawOverview(ctx, W, H, dt);
     if (this.claim >= 0) return this.drawClaim(ctx, W, H, dt);
     const ui = this.app.ui, entries = this.entries;
@@ -348,8 +358,9 @@ export class SpoilsReveal {
     // Narrow screens put the actions below the item, rather than squeezing names
     // and unrelated buttons into adjacent columns.
     const w = Math.min(480, W - 20), narrow = w < 360, rowH = narrow ? 68 : 56, gap = 6;
-    const help = wrapText('Review to equip, stash, identify or sell.', w - 20);
-    const headH = 39 + help.length * 9, footH = 26;
+    const needed = Math.max(0, finds.length - (MAX_STASH - store.profile.stash.length));
+    const help = wrapText(needed ? `Need ${needed} more inventory ${needed === 1 ? 'slot' : 'slots'}. Review items or make room.` : 'Keep in inventory. Equip or sell later.', w - 20);
+    const headH = 30 + help.length * 9, footH = 57;
     const perPage = Math.max(1, Math.floor((H - 20 - headH - footH + gap) / (rowH + gap)));
     const pages = Math.ceil(finds.length / perPage), page = this.overviewPage = Math.min(this.overviewPage, pages - 1);
     const shown = finds.slice(page * perPage, (page + 1) * perPage);
@@ -357,7 +368,7 @@ export class SpoilsReveal {
     const x = Math.round((W - w) / 2), y = Math.round((H - h) / 2), cardW = w - 16;
     dim(ctx, W, H, 0.9);
     panel(ctx, x, y, w, h, { title: 'COLLECTED GEAR', fill: '#15131f' });
-    drawText(ctx, `${finds.length} ${finds.length === 1 ? 'find' : 'finds'} to decide`, x + 12, y + 15, { color: '#ead4aa' });
+    drawText(ctx, `${finds.length} ${finds.length === 1 ? 'item' : 'items'} collected`, x + 12, y + 15, { color: '#ead4aa' });
     drawText(ctx, `${store.profile.gold} gold`, x + w - 12, y + 15, { align: 'right', color: '#fee761' });
     const message = this.saving ? ['Saving decision…'] : this.claimError ? wrapText(this.claimError, w - 20) : help;
     message.slice(0, help.length).forEach((line, i) => drawText(ctx, line, W / 2, y + 29 + i * 9, { align: 'center', color: this.claimError ? '#f6757a' : '#8b9bb4' }));
@@ -389,22 +400,24 @@ export class SpoilsReveal {
         this.resolveClaim('sell');
       }
     }
+    const foot = y + h - 30, center = Math.round(W / 2), leaveW = Math.min(104, w - 124);
+    const keepW = Math.min(174, w - 18);
+    if (button(ctx, ui, 'finds_keep', center - keepW / 2, foot - 22, keepW, 17, this.saving ? 'SAVING…' : needed ? 'MAKE ROOM IN INVENTORY' : 'KEEP ALL & CONTINUE', { disabled: this.saving, color: '#fee761' })) {
+      if (needed) this.openInventory();
+      else this.keepAll();
+    }
     if (pages > 1) {
-      const foot = y + h - 20, center = Math.round(W / 2);
-      if (button(ctx, ui, 'finds_prev', x + 9, foot, 55, 15, '< PREV', { disabled: this.saving || page === 0 })) { this.overviewPage--; ui.focus(`find_${finds[(page - 1) * perPage].index}`); }
-      if (button(ctx, ui, 'finds_next', x + w - 64, foot, 55, 15, 'NEXT >', { disabled: this.saving || page === pages - 1 })) { this.overviewPage++; ui.focus(`find_${finds[(page + 1) * perPage].index}`); }
-      drawText(ctx, `PAGE ${page + 1} / ${pages}`, center, foot + 3, { align: 'center', color: '#c0cbdc' });
-    } else drawText(ctx, 'Decide each find to continue', W / 2, y + h - 16, { align: 'center', color: '#8b9bb4' });
+      if (button(ctx, ui, 'finds_prev', x + 9, foot, 44, 15, '< PREV', { disabled: this.saving || page === 0 })) { this.overviewPage--; ui.focus(`find_${finds[(page - 1) * perPage].index}`); }
+      if (button(ctx, ui, 'finds_next', x + w - 53, foot, 44, 15, 'NEXT >', { disabled: this.saving || page === pages - 1 })) { this.overviewPage++; ui.focus(`find_${finds[(page + 1) * perPage].index}`); }
+    }
+    if (button(ctx, ui, 'finds_leave', center - leaveW / 2, foot, leaveW, 15, 'LEAVE FOR NOW', { disabled: this.saving })) this.defer();
+    if (!this.saving && ui.lockT <= 0 && !ui.fired && input.pressed('back')) this.defer();
+    drawText(ctx, `${pages > 1 ? `PAGE ${page + 1}/${pages} · ` : ''}Inventory ${store.profile.stash.length}/${MAX_STASH}`, center, y + h - 11, { align: 'center', color: '#8b9bb4' });
     ui.end();
   }
 
   drawClaim(ctx, W, H, dt) {
     const { app, receipt, claim } = this, ui = app.ui;
-    if (this.claimDialog) {
-      const action = this.claimDialog.draw(ctx, ui, W, H, dt);
-      if (action && !this.saving) this.claimDialogAction(action);
-      return;
-    }
     const { item } = this.claims[claim];
     const shape = this.revealT != null ? revealShape(item) : null;
     const revealEnd = shape ? revealAt(shape.hidden - 1, shape.hidden, shape.special) : 0;
@@ -421,9 +434,8 @@ export class SpoilsReveal {
     const revision = gearRevision(app.store.profile, receipt.hero);
     if (!this.claimReady) {
       this.claimReady = true;
-      // Start on a usable way to keep the item. A duplicate power or a
-      // different hero's weapon can still be useful in another loadout.
-      ui.focus(duplicate || !compatible || (full && worn) ? 'claim_stash' : 'claim_equip');
+      // Keeping a find is the safe default; replacing worn gear is a choice.
+      ui.focus('claim_stash');
     }
     dim(ctx, W, H, 0.9);
     const title = logo('COLLECTED GEAR');
@@ -447,9 +459,12 @@ export class SpoilsReveal {
     const top = start + titleH + 45, left = center - cardW - 3, right = center + 3;
     ui.begin(dt);
     const compareW = Math.min(94, center - 25);
-    if (this.overviewPage !== undefined && (button(ctx, ui, 'claim_back', center - 18 - compareW, top - 24, compareW, 15, W < 220 ? 'FINDS' : 'ALL FINDS', { disabled: this.saving }) ||
-        !this.saving && ui.lockT <= 0 && input.pressed('back'))) {
-      this.openOverview(claim);
+    const hasOverview = this.overviewPage !== undefined;
+    const backLabel = hasOverview ? (W < 220 ? 'FINDS' : 'ALL FINDS') : (W < 220 ? 'LEAVE' : 'LEAVE FOR NOW');
+    if (button(ctx, ui, 'claim_back', center - 18 - compareW, top - 24, compareW, 15, backLabel, { disabled: this.saving }) ||
+        !this.saving && ui.lockT <= 0 && !ui.fired && input.pressed('back')) {
+      if (hasOverview) this.openOverview(`find_${claim}`);
+      else this.defer();
       ui.end();
       return;
     }
@@ -463,15 +478,15 @@ export class SpoilsReveal {
     this.claimCard(ctx, right, top, cardW, cardH, `WORN ${SLOT_NAMES[item.slot].toUpperCase()}`, worn, 'worn', marks.old, !!shape && this.revealHeard < shape.hidden);
     const foot = top + cardH + 14;
     const equipHint = item.arm ? 'Equip for the technique now · identify to reveal magic' : 'Equip now for base bonuses · identify to reveal magic';
-    const message = this.claimError || (!compatible ? 'This weapon belongs to another fighting style' : duplicate ? 'That legendary power is already equipped' : full ? 'Manage inventory to make room for gear' : worn ? 'Replaced equipment goes to your inventory' : !itemIdentified(item) ? equipHint : '');
+    const message = this.claimError || (!compatible ? 'Keep for another hero in your shared inventory' : duplicate ? 'That legendary power is already equipped' : full ? 'Manage inventory to make room for gear' : worn ? 'Equip replaces worn gear; the old item stays in inventory' : !itemIdentified(item) ? equipHint : 'Equip to wear now; keep in inventory for later');
     if (message) {
       const line = wrapText(message, W - 12)[0];
       drawText(ctx, line, center, foot - 10, { align: 'center', color: this.claimError || duplicate ? '#f6757a' : '#c0cbdc' });
     }
-    if (button(ctx, ui, 'claim_equip', left, foot, cardW, 15, this.saving ? 'SAVING…' : 'EQUIP', { disabled: duplicate || !compatible || full && !!worn || this.saving, color: '#fee761' })) this.resolveClaim('equip', revision);
+    if (button(ctx, ui, 'claim_equip', left, foot, cardW, 15, this.saving ? 'SAVING…' : 'EQUIP NOW', { disabled: duplicate || !compatible || full && !!worn || this.saving, color: '#ead4aa' })) this.resolveClaim('equip', revision);
     if (button(ctx, ui, 'claim_sell', right, foot, cardW, 15, `SELL +${itemPrice(item)}`, { disabled: this.saving, color: '#feae34' })) this.resolveClaim('sell', revision);
     if (button(ctx, ui, 'claim_identify', left, foot + 21, cardW, 15, itemIdentified(item) ? 'IDENTIFIED' : `IDENTIFY ${cost} GOLD`, { disabled: this.saving || itemIdentified(item) || app.store.profile.gold < cost, color: '#63b8ff' })) this.resolveClaim('identify', revision, cost);
-    if (button(ctx, ui, 'claim_stash', right, foot + 21, cardW, 15, full ? 'MANAGE INVENTORY' : `STASH ${app.store.profile.stash.length}/${MAX_STASH}`, { disabled: this.saving })) {
+    if (button(ctx, ui, 'claim_stash', right, foot + 21, cardW, 15, full ? 'MANAGE INVENTORY' : 'KEEP IN INVENTORY', { disabled: this.saving, color: '#fee761' })) {
       if (full) this.openInventory();
       else this.resolveClaim('stash', revision);
     }
@@ -501,7 +516,8 @@ export class SpoilsReveal {
     const pages = Math.max(1, Math.ceil(stash.length / 3));
     page = Math.min(page, pages - 1);
     const start = page * 3, shown = stash.slice(start, start + 3);
-    const lines = [error || 'Sell a stored item to make room. Your new find stays pending.'];
+    const needed = this.overview ? Math.max(0, this.claims.filter(e => e.state === 'sealed').length - (MAX_STASH - stash.length)) : 1;
+    const lines = [error || `Free ${needed} inventory ${needed === 1 ? 'slot' : 'slots'} to keep ${this.overview ? 'all finds' : 'this find'}.`, 'Choose stored gear to sell. New finds stay safe.'];
     const actions = shown.map((item, i) => ({ id: String(i), label: itemName(item), color: RARITIES[item.rarity].color }));
     if (pages > 1) actions.push({ id: 'page', label: `NEXT ITEMS · ${page + 1}/${pages}` });
     this.showClaimDialog(`Inventory ${stash.length}/${MAX_STASH}`, lines, actions, action => {
@@ -511,7 +527,7 @@ export class SpoilsReveal {
     });
   }
 
-  closeClaimDialog(focus = 'claim_stash') {
+  closeClaimDialog(focus = this.overview ? 'finds_keep' : 'claim_stash') {
     this.claimDialog = this.claimDialogAction = null;
     this.app.ui.focus(focus);
     this.app.ui.lock(0.2);
@@ -536,10 +552,11 @@ export class SpoilsReveal {
       if (receipt.claims !== this.receipt.claims) {
         this.closeClaimDialog();
         this.loadClaims(receipt);
-      } else if (result.ok || store.profile.stash.length < MAX_STASH) {
+      } else if (result.ok) {
         this.claimError = null;
-        if (result.ok) sfx('coin');
-        this.closeClaimDialog();
+        sfx('coin');
+        if (this.overview && this.claims.filter(e => e.state === 'sealed').length > MAX_STASH - store.profile.stash.length) this.openInventory(page);
+        else this.closeClaimDialog();
       } else this.openInventory(page, result.error);
     });
   }
@@ -632,6 +649,26 @@ export class SpoilsReveal {
     });
   }
 
+  async keepAll() {
+    if (this.saving) return;
+    this.saving = true;
+    const store = this.app.store, { id } = this.receipt;
+    const result = await store.resolveSpoil({ id, action: 'keep-all' })
+      .catch(() => ({ ok: false, error: 'Could not save. Try again.' }));
+    this.saving = false;
+    if (result.ok && store.profile.lastRun?.id === id && !store.pendingReveal) {
+      this.collected = this.done = true;
+      sfx('pick');
+    } else if (store.pendingReveal?.id !== id) {
+      // Another tab may already have completed this run and banked a new one.
+      // Reopen the current receipt from the title, never act on stale finds.
+      this.defer();
+    } else {
+      this.loadClaims(store.pendingReveal);
+      this.claimError = result.error || 'Could not save. Try again.';
+    }
+  }
+
   async resolveClaim(action, expectedGearRev, expectedCost) {
     if (this.saving) return;
     this.saving = true;
@@ -704,8 +741,14 @@ export class SpoilsScreen {
     app.scene.draw(ctx, W, H, dt);
     if (this.selection) return this.selection.draw(ctx, W, H, dt);
     if (this.reveal) {
+      if (this.reveal.collected) {
+        app.choice.hero = this.reveal.receipt.hero;
+        app.go('village', { again: true, atGate: true });
+        return;
+      }
       this.reveal.draw(ctx, W, H, dt);
-      if (this.reveal.done) app.go('title');
+      if (this.reveal.deferred) app.go('title', { focus: 'spoils' });
+      else if (this.reveal.done) app.go('title');
       return;
     }
     if (!this.saving && !this.error?.unsaved) {

@@ -104,7 +104,7 @@ export class BagPanel {
     // (the small layout). The stash's two rows share one.
     const mid = (cs - 7) >> 1;
     const caption = (text, [x, y]) => (small ? drawText(ctx, text, x - 38, y + mid, { color: CAPTION }) : drawText(ctx, text, x, y - 10, { color: CAPTION }));
-    for (const [text, rects] of [['WORN', lay.worn], ['STASH', lay.stash], ['BELT', lay.belt]]) if (rects.length) caption(text, rects[0]);
+    for (const [text, rects] of [['WORN', lay.worn], [small ? 'STORED' : 'INVENTORY', lay.stash], ['BELT', lay.belt]]) if (rects.length) caption(text, rects[0]);
     // The finds share the belt's row. With none yet the wide and tall layouts say so where the
     // first would lie, four cells in; the small one has no room to.
     const first = lay.finds[0], last = lay.finds[lay.finds.length - 1];
@@ -162,7 +162,7 @@ export class BagPanel {
     const chosen = shown.get('bag_' + this.sel);
     well(ctx, lay.pane);
     if (chosen?.pane) itemPane(ctx, lay.pane, chosen.pane);
-    else note(ctx, lay.pane, chosen ? 'Empty.' : `${purseLine(g)} ${hint()}`);
+    else note(ctx, lay.pane, chosen ? 'Empty.' : `Equip to wear now. Inventory is shared between heroes. ${purseLine(g)} ${hint()}`);
 
     if (leave) {
       ui.noSpace = false;

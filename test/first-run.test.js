@@ -36,11 +36,11 @@ function titleApp(settings = {}, runs = 0) {
   };
 }
 
-function pressPlay(app) {
+function pressPlay(app, focus = 'play') {
   const title = new TitleScreen();
   title.enter(app);
   title.draw(ctx, view.W, view.H, 0.4);
-  assert.equal(app.ui.focusId, 'play');
+  assert.equal(app.ui.focusId, focus);
   assert.ok(!app.ui.items.some(item => item.id === 'prologue'), 'the title menu has no intro replay');
   input.justDown.add('Enter');
   try { title.draw(ctx, view.W, view.H, 1 / 60); }
@@ -84,7 +84,7 @@ test('Begin Adventure enters a fresh Normal Sunscorch battle and remembers start
 test('pending spoils leave the first battle available after collection', () => {
   const app = titleApp();
   app.store.pendingRun = { id: 'pending' };
-  pressPlay(app);
+  pressPlay(app, 'spoils');
   assert.deepEqual(app.visits, ['spoils']);
   assert.ok(!app.settings.firstRunStarted);
   app.store.pendingRun = null;
@@ -94,6 +94,41 @@ test('pending spoils leave the first battle available after collection', () => {
     assert.equal(app.settings.firstRunStarted, true);
   } finally {
     app.battle?.leave();
+  }
+});
+
+test('deferred gear and recoverable runs replace the play row and reopen safely from the title', () => {
+  for (const runs of [0, 1]) {
+    const normal = titleApp({}, runs), normalTitle = new TitleScreen();
+    normalTitle.enter(normal);
+    normalTitle.draw(ctx, view.W, view.H, 0.4);
+    const normalRows = normal.ui.items.map(({ id, x, y, w, h }) => ({ id, x, y, w, h }));
+    assert.equal(normalRows[0].id, 'play');
+
+    for (const field of ['pendingReveal', 'pendingRun']) {
+      const app = titleApp({}, runs), receipt = { id: 'unclaimed-run', claims: 'unchanged-sealed-finds' };
+      app.store[field] = receipt;
+      app.store.profile.gold = 123;
+      const before = JSON.stringify({ profile: app.store.profile, receipt, choice: app.choice, settings: app.settings });
+      const title = new TitleScreen();
+      title.enter(app, { focus: 'spoils' });
+      title.draw(ctx, view.W, view.H, 0.4);
+      assert.equal(app.ui.focusId, 'spoils', 'returning from gear focuses its resume action');
+      const rows = app.ui.items.map(({ id, x, y, w, h }) => ({ id, x, y, w, h }));
+      assert.deepEqual(rows, normalRows.map((row, i) => i ? row : { ...row, id: 'spoils' }), 'same menu height, positions and other actions');
+      input.justDown.add('Enter');
+      try { title.draw(ctx, view.W, view.H, 1 / 60); }
+      finally { input.endFrame(); }
+      assert.deepEqual(app.visits, ['spoils']);
+      assert.equal(app.battle, undefined);
+      assert.equal(JSON.stringify({ profile: app.store.profile, receipt: app.store[field], choice: app.choice, settings: app.settings }), before, 'resuming does not spend gold, decide gear or change run choices');
+
+      app.store[field] = null;
+      title.enter(app);
+      title.draw(ctx, view.W, view.H, 0.4);
+      assert.ok(app.ui.items.some(item => item.id === 'play'));
+      assert.ok(!app.ui.items.some(item => item.id === 'spoils'), 'ordinary play returns after the receipt is resolved');
+    }
   }
 });
 

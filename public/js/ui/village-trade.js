@@ -24,7 +24,7 @@ import { gearPreview } from './gear-preview.js';
 import { unkept } from './screens.js';
 
 const PLAIN = '#c0cbdc', DIM = '#8b9bb4', GOLD = '#fee761', WRAPPED = '#5a6988';
-const FULL = 'Your stash is full.';
+const FULL = 'Your inventory is full.';
 const FAILED = 'Could not save. Try again.';
 
 // Each kind's name as a gamble tells it: a weapon by its fighting style, the rest by their slot.
@@ -95,7 +95,7 @@ export class VillageTrade {
     const sealed = [...p.stash, ...Object.values(gear)].find(it => it && !itemIdentified(it));
     if (sealed) {
       const cost = identificationCost(p), slot = SLOT_NAMES[sealed.slot].toLowerCase(), i = p.stash.indexOf(sealed);
-      const text = p.gold >= cost ? `Identify your ${slot} at the stash. It'll cost ${cost} gold.` : `Save ${cost - p.gold} more gold to identify your ${slot} at the stash.`;
+      const text = p.gold >= cost ? `Identify your ${slot} in Inventory. It'll cost ${cost} gold.` : `Save ${cost - p.gold} more gold to identify your ${slot} in Inventory.`;
       return { id: 'stash', key: i >= 0 ? 's' + i : 'w' + sealed.slot, text };
     }
     const wares = this.shelf().filter(w => !w.sold && w.price <= p.gold && !this.wearWhy(w.item) && (!gear[w.item.slot] || p.stash.length < MAX_STASH));
@@ -190,8 +190,8 @@ export class VillageTrade {
         title: 'For sale',
         pane: piecePane(it, { sub: `${RARITIES[it.rarity].name} ${SLOT_NAMES[it.slot]} · ${w.price} gold`, why: common || wearNo || stashNo, worn: wornLine(gear, it) }),
         actions: [
-          action('wear', `BUY · WEAR · ${w.price}`, { disabled: !!wearNo, why: wearNo, confirm: !!worn }),
-          action('stash', `TO STASH · ${w.price}`, { disabled: !!stashNo, why: stashNo }),
+          action('wear', `BUY · EQUIP · ${w.price}`, { disabled: !!wearNo, why: wearNo, confirm: !!worn }),
+          action('stash', `INVENTORY · ${w.price}`, { disabled: !!stashNo, why: stashNo }),
         ],
       };
     }
@@ -202,7 +202,7 @@ export class VillageTrade {
       const no = p.gx >= GX_MAX ? kessa('spent') : full ? kessa('full') : p.gold < price ? kessa('poor') : null;
       const lines = [{ text: `${price} gold, paid before the cloth comes off.`, color: DIM }];
       if (kind.hero && weaponClass(kind.hero) !== weaponClass(this.hero)) {
-        lines.push({ text: `Not a weapon for the ${HEROES[this.hero]?.title || 'hero'}: it waits in the stash.`, color: DIM });
+        lines.push({ text: `Not a weapon for the ${HEROES[this.hero]?.title || 'hero'}: it stays in your inventory.`, color: DIM });
       }
       return {
         title: 'Wrapped',
@@ -218,7 +218,7 @@ export class VillageTrade {
       return {
         title: 'Won',
         pane: piecePane(it, { why: wearNo, worn: compare }),
-        actions: [action('wearFrom', 'WEAR', { disabled: !!wearNo, why: wearNo }), action('sell', `SELL · ${price}`), action('keep', 'KEEP')],
+        actions: [action('wearFrom', 'EQUIP NOW', { disabled: !!wearNo, why: wearNo }), action('sell', `SELL · ${price}`), action('keep', 'KEEP IN INVENTORY')],
       };
     }
     if (r.sell || shop) {
@@ -227,10 +227,10 @@ export class VillageTrade {
     const actions = [];
     let why = null;
     if (fromStash) {
-      actions.push(action('wearFrom', 'WEAR', { disabled: !!wearNo, why: wearNo }));
+      actions.push(action('wearFrom', 'EQUIP NOW', { disabled: !!wearNo, why: wearNo }));
       why = wearNo;
     } else {
-      actions.push(action('put', 'TO STASH', { disabled: full, why: full ? FULL : null }));
+      actions.push(action('put', 'MOVE TO INVENTORY', { disabled: full, why: full ? FULL : null }));
       why = full ? FULL : null;
     }
     if (!itemIdentified(it)) {
@@ -238,7 +238,7 @@ export class VillageTrade {
       actions.push(action('identify', `IDENTIFY · ${cost}`, { disabled: !!poor, why: poor }));
       why ||= poor;
     }
-    return { title: fromStash ? 'Stashed' : 'Worn', pane: piecePane(it, { why, worn: compare }), actions };
+    return { title: fromStash ? 'In inventory' : 'Equipped', pane: piecePane(it, { why, worn: compare }), actions };
   }
 
   // The one door the panels act through: an action's id on a ref. KEEP is answered at once (nothing

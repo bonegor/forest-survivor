@@ -178,6 +178,7 @@ test('a full stash can sell an inspected item without consuming the pending clai
     },
   };
   const reveal = new SpoilsReveal({ ui, store: appStore }, saved.profile.lastRun);
+  reveal.openClaim(0);
   const ctx = document.createElement('canvas').getContext('2d');
   const draw = () => reveal.draw(ctx, 480, 270, 1);
   async function press(id) {
@@ -216,7 +217,7 @@ test('multi-find overview keeps magical loot inspectable and quick-sells only or
   };
   const reveal = new SpoilsReveal({ ui, store: appStore }, saved.profile.lastRun);
   const ctx = document.createElement('canvas').getContext('2d');
-  const draw = () => reveal.draw(ctx, 320, 240, 1);
+  const draw = () => reveal.draw(ctx, 480, 270, 1);
   async function press(id) {
     draw();
     ui.focus(id);
@@ -225,14 +226,14 @@ test('multi-find overview keeps magical loot inspectable and quick-sells only or
     await Promise.resolve();
   }
   draw();
-  assert.deepEqual(ui.items.map(item => item.id), ['find_0', 'find_1', 'quick_sell_1']);
+  assert.deepEqual(ui.items.map(item => item.id), ['find_0', 'find_1', 'quick_sell_1', 'finds_keep', 'finds_leave']);
   await press('find_0');
   await press('claim_back');
   await press('quick_sell_1');
   assert.equal(appStore.profile.gold, saved.profile.gold + itemPrice(common));
   assert.deepEqual(unpackSpoils(appStore.pendingReveal.claims).map(entry => entry.state), ['sealed', 'sold']);
   draw();
-  assert.deepEqual(ui.items.map(item => item.id), ['find_0']);
+  assert.deepEqual(ui.items.map(item => item.id), ['find_0', 'finds_keep', 'finds_leave']);
 });
 
 test('identification reveals magic in place on the claim and camp item, without a reel or input pause', async () => {
@@ -256,6 +257,7 @@ test('identification reveals magic in place on the claim and camp item, without 
   };
   const app = { ui, store: appStore };
   const claim = new SpoilsReveal(app, saved.profile.lastRun);
+  claim.openClaim(0);
   const ctx = document.createElement('canvas').getContext('2d');
   claim.draw(ctx, 320, 240, 1 / 60);
   assert.ok(ui.items.some(item => item.id === 'claim_identify'), 'find is inspectable on the first frame');
@@ -312,6 +314,7 @@ test('identification lands the revealed lines one by one, the power and rank las
     },
   };
   const claim = new SpoilsReveal({ ui, store: appStore }, saved.profile.lastRun);
+  claim.openClaim(0);
   const ctx = document.createElement('canvas').getContext('2d');
   const draw = (dt, key) => {
     if (key) input.justDown.add(key);

@@ -305,7 +305,7 @@ export function nanniHead(ctx, lay, visit, g, o = {}) {
   }
   const said = o.line ?? (visit?.said || visit?.line || ''), words = { color: '#ead4aa', hi: GOLD };
   const held = o.stash ?? g.kit.stash, stash = Array.isArray(held) ? held.length : held;
-  const counts = `STASH ${stash}/${MAX_STASH}` + (g ? ` · BELT ${g.loot.potions}/${g.loot.potionCap}` : '');
+  const counts = `INVENTORY ${stash}/${MAX_STASH}` + (g ? ` · BELT ${g.loot.potions}/${g.loot.potionCap}` : '');
   const purse = o.purse ?? g.purse();
   const nw = drawText(ctx, o.name || 'NANNI', tx, y1, { color: AMBER });
   const shown = goldShown(visit, purse);

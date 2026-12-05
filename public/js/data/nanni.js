@@ -33,7 +33,7 @@ export const NANNI = {
     // Why he has no potions: the Oath of Famine, the Blood Pact.
     famine: 'No draughts tonight. Your oath, not my doing.',
     pact: 'Draughts are wasted on the pact-bound.',
-    stashFull: 'Your stash is full.',
+    stashFull: 'Your inventory is full.',
     beltFull: 'Your belt is full.',
     oneJob: 'One job a visit.',
     leave: 'Go well. Send no messengers.',

@@ -505,7 +505,7 @@ test('a returning trader quotes an available ware or the actual fee for a sealed
     p.stash = [rollItem(mulberry32(17), { slot: 'ring', minRarity: 2 })];
     s.enter(app, { atGate: true });
     step(s, 45);
-    assert.match(s.returnTip.text, /ring at the stash.*30 gold/);
+    assert.match(s.returnTip.text, /ring in Inventory.*30 gold/);
     assert.ok(s.tipRect);
     press(s, 'Digit3');
     assert.equal(s.panel.sel, 's0');

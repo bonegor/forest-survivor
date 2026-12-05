@@ -186,21 +186,21 @@ export function controlLines(device = input.device) {
   const note = (text) => ({ text, color: '#8b9bb4' });
   if (device === 'touch') {
     return ['Move: put a finger down anywhere and drag', 'Ultimate: tap the fury orb, bottom right',
-      'Crypt strike: hold a second finger down; it keeps striking while held', 'Pause: the pause button, bottom centre', 'Potion: tap the flask · Stash: BAG in Pause or STASH in the village',
+      'Crypt strike: hold a second finger down; it keeps striking while held', 'Pause: the pause button, bottom centre', 'Potion: tap the flask · Inventory: BAG in Pause or Inventory in the village',
       `Map: the map button beside it ${MAP_WHERE}`, 'Menus: tap to choose', 'Level-up: tap a card to take it; REROLL and BANISH under the cards',
       note('A keyboard\'s or a gamepad\'s controls show here once one is used.')];
   }
   if (device === 'pad') {
     const move = uniq([...['up', 'down', 'left', 'right'].flatMap(buttonsOf)]).join(' / ');
     return [`Move: left stick / ${move}`, `Ultimate: ${buttons('ult')}`, `Crypt strike: ${buttons('strike')}; held, it keeps striking`,
-      `Pause: ${buttons('pause')}`, `Potion: ${buttons('potion')} · Stash: BAG in Pause`, `Map: ${buttons('map')} ${MAP_WHERE}`,
+      `Pause: ${buttons('pause')}`, `Potion: ${buttons('potion')} · Inventory: BAG in Pause`, `Map: ${buttons('map')} ${MAP_WHERE}`,
       `Menus: D-pad or stick to browse · ${buttons('confirm')} to choose · ${buttons('back')} to go back · ${buttons('tabPrev')} / ${buttons('tabNext')} tabs`,
       `Level-up: ${buttons('select')} takes the card in focus · ${buttons('reroll')} reroll · ${buttons('banishArm')} arms BANISH`,
       note('A keyboard\'s or touch controls show here once one is used.')];
   }
   const fullscreen = keysOf('fullscreen');
   return [`Move: ${moveKeys()}`, `Ultimate: ${keys('ult')}`, `Crypt strike: ${keys('strike')}; held, it keeps striking`,
-    `Pause: ${keys('pause')}`, `Potion: ${keys('potion')} · Stash: ${keys('bag')}`, `Map: ${keys('map')} ${MAP_WHERE}`,
+    `Pause: ${keys('pause')}`, `Potion: ${keys('potion')} · Inventory: ${keys('bag')}`, `Map: ${keys('map')} ${MAP_WHERE}`,
     `Fullscreen: ${fullscreen.join(' / ')}${fullscreen.includes('F11') && fullscreen.length > 1 ? ' · in a fight, F11 only' : ''} · Frame rate: ${keys('fps')} in a run`,
     `Menus: arrows to browse · ${keys('confirm')} to choose · ${keys('back')} to go back · ${keys('tabPrev')} / ${keys('tabNext')} tabs · ${keys('pageUp')} / ${keys('pageDown')} a page`,
     `Level-up: 1–${n} take a card · ${keys('always')} + number takes it at every level-up (ALWAYS) · ${keys('reroll')} reroll · ${keys('banish')} banish`,

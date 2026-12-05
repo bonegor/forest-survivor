@@ -405,7 +405,7 @@ export class HeroScreen {
       : `Transfer locked. ${DEMO ? 'Available in the full game' : TRANSFER_ACHIEVEMENT}.`); // no Dungeon in the demo (L7-05)
     lines.splice(1, 0, `${profile.gold} gold · Next identification: ${identificationCost(profile)} gold`, IDENTIFICATION_RULE, `Inventory: ${profile.stash.length}/${MAX_STASH}. Replaced equipment is stored here.`);
     const actions = [
-      { id: 'inventory', label: 'INVENTORY / STASH' },
+      { id: 'inventory', label: 'INVENTORY' },
       { id: 'transfer', label: 'TRANSFER GEAR', disabled: !unlocked || !Object.keys(gear).length },
     ];
     // The focus starts on the slot last looked at, else the first worn one, else the inventory.
@@ -426,8 +426,8 @@ export class HeroScreen {
   inventory(hero, source = 'stash') {
     if (source === 'gear') return this.equipment(hero);
     const profile = this.app.store.profile, items = profile.stash.map((item, index) => ({ item, index }));
-    const lines = [`${HEROES[hero].title} · ${profile.gold} gold`, `Next identification: ${identificationCost(profile)} gold`, IDENTIFICATION_RULE];
-    if (!items.length) lines.push('No items stored yet. Choose STASH after a run to keep a find.');
+    const lines = [`${HEROES[hero].title} · ${profile.gold} gold`, 'Shared by all heroes. Equip to wear gear now.', `Next identification: ${identificationCost(profile)} gold`, IDENTIFICATION_RULE];
+    if (!items.length) lines.push('No items stored yet. Choose KEEP ALL & CONTINUE after a run to keep your finds.');
     const cells = Array.from({ length: MAX_STASH }, (_, index) => {
       const item = profile.stash[index];
       if (!item) return { id: 'e' + index, inert: true };
@@ -454,7 +454,7 @@ export class HeroScreen {
     if (error) lines.unshift({ text: error, color: '#f6757a' });
     const actions = [
       { id: 'identify', label: itemIdentified(item) ? 'IDENTIFIED' : `IDENTIFY · ${cost} GOLD`, disabled: itemIdentified(item) || profile.gold < cost, color: '#63b8ff' },
-      source === 'stash' ? { id: 'equip', label: 'EQUIP', disabled: !canEquipItem(item, hero) } : { id: 'stash', label: 'MOVE TO INVENTORY', disabled: profile.stash.length >= MAX_STASH },
+      source === 'stash' ? { id: 'equip', label: 'EQUIP NOW', disabled: !canEquipItem(item, hero) } : { id: 'stash', label: 'MOVE TO INVENTORY', disabled: profile.stash.length >= MAX_STASH },
       { id: 'sell', label: `SELL · +${itemPrice(item)} GOLD`, color: '#feae34' },
       { id: 'compare', label: 'NEXT RUN STATS' },
     ];

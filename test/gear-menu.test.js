@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
-import { SpoilsReveal } from '../public/js/ui/reward-reels.js';
+import { SpoilsReveal, SpoilsScreen } from '../public/js/ui/reward-reels.js';
 import { UI } from '../public/js/ui/ui.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { rollItem, itemPrice } from '../public/js/shared/items.js';
-import { applyRun, defaultProfile, resolveSpoil } from '../public/js/shared/profile.js';
+import { applyRun, defaultProfile, resolveSpoil, MAX_STASH, manageInventory } from '../public/js/shared/profile.js';
 import { makeRunId, packSpoils, unpackSpoils } from '../public/js/shared/spoils.js';
 
 const common = rollItem(mulberry32(1), { slot: 'boots' });
@@ -19,10 +19,15 @@ function review(count = 12, W = 320, H = 240) {
   assert.equal(saved.ok, true);
   const ui = new UI(), store = {
     profile: saved.profile, calls: [],
-    get pendingReveal() { return this.profile.lastRun; },
+    get pendingReveal() { return this.profile.lastRun?.pending ? this.profile.lastRun : null; },
     async resolveSpoil(decision) {
       this.calls.push(decision);
       const result = resolveSpoil(this.profile, decision);
+      this.profile = result.profile;
+      return result;
+    },
+    async manageInventory(decision) {
+      const result = manageInventory(this.profile, decision);
       this.profile = result.profile;
       return result;
     },
@@ -62,16 +67,19 @@ test('gear decisions remain separated and on screen from short-wide to narrow-po
 
 test('review and quick sale on later pages act on the shown find and retain pending magic', async () => {
   const r = review();
-  await r.press('finds_next'); await r.press('finds_next');
   r.draw();
-  assert.equal(r.reveal.overviewPage, 2);
+  while (!r.ui.items.some(item => item.id === 'find_4')) { await r.press('finds_next'); r.draw(); }
+  const page = r.reveal.overviewPage;
+  assert.ok(page > 0);
   assert.ok(r.ui.items.some(item => item.id === 'find_4'));
   assert.ok(!r.ui.items.some(item => item.id === 'quick_sell_4'), 'magical finds require review');
   await r.press('find_4');
   assert.equal(r.reveal.claim, 4);
   assert.equal(r.store.calls.length, 0, 'review itself does not commit a decision');
   await r.press('claim_back');
-  assert.equal(r.reveal.overviewPage, 2, 'return to the same page');
+  assert.equal(r.reveal.overviewPage, page, 'return to the same page');
+  r.draw();
+  while (!r.ui.items.some(item => item.id === 'find_5')) { await r.press('finds_next'); r.draw(); }
   const gold = r.store.profile.gold;
   await r.press('quick_sell_5');
   assert.equal(r.store.calls.length, 1);
@@ -82,7 +90,7 @@ test('review and quick sale on later pages act on the shown find and retain pend
 });
 
 test('a save in progress disables review, sale and paging so a repeated input cannot sell twice', async () => {
-  const r = review();
+  const r = review(12, 480, 270);
   let finish;
   r.store.resolveSpoil = decision => new Promise(resolve => {
     r.store.calls.push(decision);
@@ -103,8 +111,142 @@ test('a save in progress disables review, sale and paging so a repeated input ca
 test('reviewing another class’s weapon focuses a usable keep action', () => {
   const r = review(1);
   Object.assign(r.reveal.claims[0].item, { slot: 'weapon', weaponType: 'bow' });
+  r.reveal.openClaim(0);
   r.draw();
   assert.equal(r.ui.items.find(i => i.id === 'claim_equip').disabled, true);
   assert.equal(r.ui.focusId, 'claim_stash');
   assert.equal(r.store.calls.length, 0);
+});
+
+test('one press keeps every find from any page, preserves equipment and gold, and completes collection', async () => {
+  const r = review(4), before = structuredClone(r.store.profile);
+  r.draw();
+  assert.equal(r.ui.focusId, 'finds_keep', 'safe default is keeping everything');
+  while (r.ui.items.some(item => item.id === 'finds_next' && !item.disabled)) { await r.press('finds_next'); r.draw(); }
+  await r.press('finds_keep');
+  assert.deepEqual(r.store.calls, [{ id: before.lastRun.id, action: 'keep-all' }]);
+  assert.deepEqual(r.store.profile.stash, r.items);
+  assert.deepEqual(r.store.profile.gear, before.gear);
+  assert.equal(r.store.profile.gold, before.gold);
+  assert.equal(r.store.pendingReveal, null);
+  assert.equal(r.reveal.collected, true);
+  assert.equal(r.reveal.done, true);
+});
+
+test('single finds also open on keep-all, with optional review and a safe way back', async () => {
+  const r = review(1);
+  r.draw();
+  assert.equal(r.ui.focusId, 'finds_keep');
+  await r.press('find_0');
+  assert.equal(r.reveal.overview, false);
+  r.draw();
+  assert.equal(r.ui.focusId, 'claim_stash');
+  input.justDown.add('Escape');
+  try { r.draw(); } finally { input.justDown.clear(); }
+  assert.equal(r.reveal.overview, true);
+  assert.equal(r.store.calls.length, 0);
+});
+
+test('leaving by button or Escape preserves all finds, and the same receipt reopens', async () => {
+  for (const key of [false, true]) {
+    const r = review(4), before = JSON.stringify(r.store.profile);
+    r.draw();
+    if (key) {
+      input.justDown.add('Escape');
+      try { r.draw(); } finally { input.justDown.clear(); }
+    } else await r.press('finds_leave');
+    assert.equal(r.reveal.deferred, true);
+    assert.equal(r.reveal.done, undefined);
+    assert.equal(JSON.stringify(r.store.profile), before);
+    const reopened = new SpoilsReveal(r.reveal.app, r.store.pendingReveal);
+    assert.equal(reopened.claims.filter(e => e.state === 'sealed').length, 4);
+    assert.equal(r.store.calls.length, 0);
+  }
+});
+
+test('keep-all locks every action while saving and a failed save can be retried', async () => {
+  const r = review(4), before = JSON.stringify(r.store.profile);
+  let finish;
+  const save = r.store.resolveSpoil.bind(r.store);
+  r.store.resolveSpoil = () => new Promise(resolve => { finish = resolve; });
+  await r.press('finds_keep');
+  assert.equal(r.reveal.saving, true);
+  r.draw();
+  assert.ok(r.ui.items.every(item => item.disabled));
+  await r.press('finds_leave');
+  input.justDown.add('Escape');
+  try { r.draw(); } finally { input.justDown.clear(); }
+  assert.equal(r.reveal.deferred, undefined);
+  finish({ ok: false, error: 'Could not save. Try again.' });
+  await Promise.resolve(); await Promise.resolve();
+  assert.equal(JSON.stringify(r.store.profile), before);
+  assert.equal(r.reveal.done, undefined);
+  assert.match(r.reveal.claimError, /Could not save/);
+  r.store.resolveSpoil = save;
+  await r.press('finds_keep');
+  assert.equal(r.reveal.done, true);
+});
+
+test('not enough inventory space opens management and never sells a new find automatically', async () => {
+  const r = review(4), before = JSON.stringify(r.store.profile.lastRun);
+  r.store.profile.stash = Array.from({ length: MAX_STASH - 2 }, (_, seed) => ({ ...common, seed: seed + 100 }));
+  await r.press('finds_keep');
+  assert.equal(r.reveal.claimDialog.title, `Inventory ${MAX_STASH - 2}/${MAX_STASH}`);
+  assert.match(r.reveal.claimDialog.lines[0], /Free 2 inventory slots/);
+  assert.equal(JSON.stringify(r.store.profile.lastRun), before);
+  assert.equal(r.store.calls.length, 0);
+  await r.press('detail_0');
+  await r.press('detail_sell');
+  assert.match(r.reveal.claimDialog.lines[0], /Free 1 inventory slot/);
+  await r.press('detail_0');
+  await r.press('detail_sell');
+  assert.equal(r.reveal.claimDialog, null);
+  await r.press('finds_keep');
+  assert.equal(r.reveal.collected, true);
+  assert.equal(r.store.profile.stash.length, MAX_STASH);
+  assert.deepEqual(r.store.profile.stash.slice(-4), r.items);
+});
+
+test('a failed inventory sale explains the failure even when there is room for some finds', async () => {
+  const r = review(4);
+  r.store.profile.stash = Array.from({ length: MAX_STASH - 2 }, (_, seed) => ({ ...common, seed: seed + 100 }));
+  r.store.manageInventory = async () => ({ ok: false, error: 'Could not save. Try again.' });
+  await r.press('finds_keep');
+  await r.press('detail_0');
+  await r.press('detail_sell');
+  assert.match(r.reveal.claimDialog.lines[0], /Could not save/);
+  assert.equal(r.store.profile.stash.length, MAX_STASH - 2);
+  assert.equal(r.store.calls.length, 0);
+});
+
+test('a newer receipt from another tab leaves stale collection without touching its gear', async () => {
+  const r = review(4), newer = review(2).store.profile;
+  r.store.resolveSpoil = async () => {
+    r.store.profile = newer;
+    return { ok: false, error: 'That run receipt is unavailable' };
+  };
+  await r.press('finds_keep');
+  assert.equal(r.reveal.deferred, true);
+  assert.equal(r.reveal.collected, undefined);
+  assert.equal(r.store.profile, newer);
+  assert.equal(unpackSpoils(r.store.pendingReveal.claims).length, 2);
+});
+
+test('recovered spoils return to the village after collection or to the title when deferred', async () => {
+  for (const collect of [true, false]) {
+    const r = review(4), app = r.reveal.app;
+    app.choice = { hero: 'ranger' };
+    app.scene = { draw() {} };
+    app.go = (name, params) => { app.went = { name, params }; };
+    const screen = new SpoilsScreen();
+    screen.enter(app);
+    await Promise.resolve();
+    assert.ok(screen.reveal);
+    if (collect) await screen.reveal.keepAll();
+    else screen.reveal.defer();
+    screen.draw(ctx, 480, 270, 1);
+    assert.equal(app.went.name, collect ? 'village' : 'title');
+    assert.deepEqual(app.went.params, collect ? { again: true, atGate: true } : { focus: 'spoils' });
+    if (collect) assert.equal(app.choice.hero, 'knight');
+  }
 });

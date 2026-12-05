@@ -536,7 +536,9 @@ export const store = {
         try {
           const data = await profileApi('spoils', decision);
           if (data.profile?.lastRun?.id !== decision.id) return { ok: false, error: 'Receipt interrupted. Try again.' };
+          if (decision.action === 'keep-all' && data.profile.lastRun.pending !== false) return { ok: false, error: 'Receipt interrupted. Try again.' };
           this.profile = P.sanitizeProfile(data.profile);
+          if (!this.profile.lastRun.pending) this.clearReport(decision.id);
           return { ok: true };
         } catch (error) {
           if (error.data?.profile) this.profile = P.sanitizeProfile(error.data.profile);
@@ -553,6 +555,7 @@ export const store = {
         this.kept = wasKept;
         return { ok: false, error: 'Could not save. Try again.' };
       }
+      if (this.kept && !this.profile.lastRun.pending) this.clearReport(decision.id);
       return { ok: true };
     });
   },

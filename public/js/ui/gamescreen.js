@@ -2630,10 +2630,17 @@ class ResultsOverlay {
     if (pending && pending.id === this.gs.runId) {
       this.reveal = new SpoilsReveal(app, pending);
     }
+    if (this.reveal?.collected) {
+      app.choice.hero = this.reveal.receipt.hero;
+      app.go('village', { again: true, atGate: true });
+      return null;
+    }
     if (this.reveal && !this.reveal.done) {
       this.backdrop(ctx, W, H);
       this.reveal.draw(ctx, W, H, dt);
-      if (this.reveal.done) {
+      if (this.reveal.deferred) {
+        app.go('title', { focus: 'spoils' });
+      } else if (this.reveal.done) {
         ui.focus('camp');
         ui.lock(0.3);
       }

@@ -196,7 +196,7 @@ test('a purchase refused leaves the purse as it was: too poor, no place for it, 
   const full = Array.from({ length: MAX_STASH }, (_, i) => piece(100 + i, 'helm'));
   gameCase((g, p, L) => {
     const v = at(g, 1), stashFull = { ok: false, why: say('stashFull') };
-    assert.equal(say('stashFull'), 'Your stash is full.');
+    assert.equal(say('stashFull'), 'Your inventory is full.');
     assert.equal(g.kit.room, 0);
     const before = purse(g);
     assert.deepEqual(L.buy(0, 'wear'), stashFull, 'the worn piece would have nowhere to go');

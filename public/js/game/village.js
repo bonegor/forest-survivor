@@ -78,7 +78,7 @@ const FOLK = { x: 284, y: 218, r: 23, at: [170, 225, 300, 350] };
 const ZONES = [
   { id: 'nanni', x: 136, y: 140, r: 20, label: 'NANNI · TRADE', verb: 'TALK' },
   { id: 'kessa', x: 268, y: 138, r: 19, label: 'KESSA · GAMBLE', verb: 'TALK' },
-  { id: 'stash', x: 117, y: 241, r: 17, label: 'STASH', verb: 'OPEN' },
+  { id: 'stash', x: 117, y: 241, r: 17, label: 'INVENTORY', verb: 'OPEN' },
   { id: 'gate', x: 392, y: 159, r: 20, label: 'SET OUT', verb: 'SET OUT' },
 ];
 // Both approaches face the square. A returning hero is still one short walk from the gate.

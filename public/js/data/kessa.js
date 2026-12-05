@@ -12,7 +12,7 @@ export const KESSA = {
     legendary: 'Ha! The bones loved you tonight.',
     // Why she will not throw: too poor, no room in the stash, enough gambles since the last run.
     poor: 'No coin, no throw.',
-    full: 'Your stash is full, love. Make room.',
+    full: 'Your inventory is full, love. Make room.',
     spent: 'Enough for one night. Come back after the next.',
     leave: 'Come back when your purse is heavy.',
   },

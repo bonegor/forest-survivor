@@ -33,7 +33,7 @@ import { say as kessa } from '../data/kessa.js';
 const WHO = {
   nanni: { name: 'NANNI', face: 'i_nanni', tabs: [['BUY', 'buy'], ['SELL', 'sell']] },
   kessa: { name: 'KESSA', face: 'i_kessa', tabs: [['GAMBLE', 'gamble']] },
-  stash: { name: 'STASH', face: 'i_pack', tabs: [['STASH', 'stash']] },
+  stash: { name: 'INVENTORY', face: 'i_pack', tabs: [['ITEMS', 'stash']] },
 };
 const SAID = 2.5; // s a word on an action stands before the greeting is back
 const PRIZE_LOCK = 0.5; // s the sheet after a reveal holds its buttons, so a press mashed through the reveal lands on nothing
@@ -94,7 +94,7 @@ export class VillagePanel {
     this.deals = 0; // purchases and sales so far, for Nanni's lines in turn
     this.ghost = null; // the stand-in UI the panel draws with while a trade saves (frozen)
     const n = o.greet || 0, hero = model.hero;
-    this.greeting = who === 'nanni' ? (hero === 'eanasir' ? nanni('eanasir', n) : nanni('greet', n)) : who === 'kessa' ? kessa('greet', n) : 'What every hero shares.';
+    this.greeting = who === 'nanni' ? (hero === 'eanasir' ? nanni('eanasir', n) : nanni('greet', n)) : who === 'kessa' ? kessa('greet', n) : 'Shared by all heroes. Equip to wear now.';
     sfx(who === 'nanni' ? 'shopbell' : who === 'kessa' ? 'wrap' : 'pick');
     app.ui.focusId = 'vp_tab0';
     // The press that opened it lasts its frame: a moment's lock, so it presses nothing here.
@@ -287,7 +287,7 @@ export class VillagePanel {
     const words = this.said || this.greeting || '';
     const nw = drawText(ctx, this.def.name, tx, y1, { color: AMBER });
     const gw = priceTag(ctx, p.gold, right, y1, false, 'right');
-    const count = `STASH ${p.stash.length}/${MAX_STASH}`, cw = textWidth(count), cx = right - gw - 8 - cw;
+    const count = `INVENTORY ${p.stash.length}/${MAX_STASH}`, cw = textWidth(count), cx = right - gw - 8 - cw;
     const beside = cx >= tx + nw + 8;
     if (beside) drawText(ctx, count, cx, y1, { color: CAPTION });
     const ink = { color: WORDS, hi: GOLD };
@@ -308,7 +308,7 @@ export class VillagePanel {
   captions(ctx, lay, rows) {
     if (rows.length < 2) return;
     const beside = lay.mode === 'small', mid = (lay.cs - 7) >> 1;
-    ['WORN', 'STASH'].forEach((text, i) => {
+    ['WORN', beside ? 'STORED' : 'INVENTORY'].forEach((text, i) => {
       const at = lay.caps[i];
       if (at) drawText(ctx, text, at[0], beside ? at[1] + mid : at[1], { color: CAPTION });
     });
@@ -388,11 +388,11 @@ export class VillagePanel {
     } else if (d.did === 'wearFrom') {
       // The stash closes up over the piece taken out of it, so its cell holds another now.
       sfx('forge');
-      this.tell(this.who === 'stash' ? 'Worn.' : null);
+      this.tell(this.who === 'stash' ? 'Equipped.' : null);
       this.sel = null;
     } else if (d.did === 'put') {
       sfx('pick');
-      this.tell('Put away.');
+      this.tell('Kept in inventory.');
       this.sel = null;
     } else if (d.did === 'identify') {
       sfx(d.item && (d.item.power || d.item.grant) ? 'legendary' : 'reveal');

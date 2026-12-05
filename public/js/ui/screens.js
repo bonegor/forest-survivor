@@ -191,9 +191,11 @@ export class TitleScreen {
       this.marks.journey = journey(p).pct;
     }
 
-    // No Continue: a run is never saved to come back to, only its results when it ends.
+    // A deferred receipt takes the existing first row, so returning to collected
+    // gear is explicit without growing the menu or pretending a run can resume.
     ui.begin(dt);
-    const items = [['play', this.firstRun ? 'BEGIN ADVENTURE' : 'START RUN'], ['armory', 'UPGRADES'], ['codex', 'CODEX'], DEMO ? ['demo', 'ABOUT THE DEMO'] : ['records', 'RECORDS'], ['options', 'OPTIONS']];
+    const first = app.store.pendingReveal ? ['spoils', 'COLLECTED GEAR'] : app.store.pendingRun ? ['spoils', 'RECOVER RUN'] : ['play', this.firstRun ? 'BEGIN ADVENTURE' : 'START RUN'];
+    const items = [first, ['armory', 'UPGRADES'], ['codex', 'CODEX'], DEMO ? ['demo', 'ABOUT THE DEMO'] : ['records', 'RECORDS'], ['options', 'OPTIONS']];
     // The buttons and the NEXT line under them stay above the campfire's ring (background.js
     // campTop), which stands on a share of the screen's height while they are centred on it: on a
     // short screen (a 1080p one full, 270 high) they would run across the heroes' heads. There the
@@ -332,7 +334,8 @@ export class TitleScreen {
       app.ui.focus('detail_close'); app.ui.lock(0.2);
       return;
     }
-    if (id === 'play' && this.firstRun) {
+    if (id === 'spoils') app.go('spoils');
+    else if (id === 'play' && this.firstRun) {
       app.choice = { hero: 'knight', mode: 's15', map: FIRST_MAP, diff: 'easy', nightmare: false };
       app.startRun();
       if (app.screenName === 'game') {

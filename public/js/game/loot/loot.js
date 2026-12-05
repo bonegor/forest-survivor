@@ -214,15 +214,15 @@ export class Loot {
       const it = g.gear[r.worn];
       if (!it) return empty();
       const put = kit.canPlace(it, 'stash');
-      const actions = selling ? [sale(it)] : [action('put', 'TO STASH', { disabled: !put.ok, why: put.why || null })];
+      const actions = selling ? [sale(it)] : [action('put', 'MOVE TO INVENTORY', { disabled: !put.ok, why: put.why || null })];
       return named(it, gearPane(this, it, { compare: false }), actions);
     }
     if (Number.isInteger(r.stash)) {
       const it = kit.stash[r.stash];
       if (!it) return empty();
-      const wear = kit.canWear(it), actions = [action('wearFrom', 'WEAR', { disabled: !wear.ok, why: wear.why || null })];
+      const wear = kit.canWear(it), actions = [action('wearFrom', 'EQUIP NOW', { disabled: !wear.ok, why: wear.why || null })];
       if (selling) actions.push(sale(it));
-      if (sure) actions.push(action('keep', 'KEEP'));
+      if (sure) actions.push(action('keep', 'KEEP IN INVENTORY'));
       return named(it, gearPane(this, it, { why: wear.why || null }), actions);
     }
     if (Number.isInteger(r.find)) {
@@ -230,8 +230,8 @@ export class Loot {
       if (!it) return empty();
       const wear = kit.canPlace(it, 'wear'), put = kit.canPlace(it, 'stash');
       const actions = [
-        action('wearFrom', 'WEAR', { disabled: !wear.ok, why: wear.why || null }),
-        action('stashFind', 'TO STASH', { disabled: !put.ok, why: put.why || null }),
+        action('wearFrom', 'EQUIP NOW', { disabled: !wear.ok, why: wear.why || null }),
+        action('stashFind', 'KEEP IN INVENTORY', { disabled: !put.ok, why: put.why || null }),
       ];
       if (selling) actions.push(sale(it));
       return named(it, findPane(this, it), actions);
@@ -529,7 +529,7 @@ function gearPane(L, it, { compare = true, ...o } = {}) {
   });
 }
 // A find of tonight's, as a pane: what it is, and what can be done with it.
-const findPane = (L, it) => gearPane(L, it, { sub: 'A find. Wear it or stash it.', why: L.g.kit.canWear(it).why || null });
+const findPane = (L, it) => gearPane(L, it, { sub: 'Equip to wear now, or keep in shared inventory.', why: L.g.kit.canWear(it).why || null });
 // A potion on the belt.
 function beltPane(L) {
   const p = L.g.player, why = p.potionMul <= 0 ? say('pact') : null;
@@ -556,8 +556,8 @@ function wareRow(L, v, c) {
     title: itemName(it), line: itemLines(it)[0] || '', tag: '', price: ware.price, poor: g.purse() < ware.price, sold: ware.sold,
     disabled, why: disabled ? wear : null,
     pane: gearPane(L, it, { why: wear }),
-    primary: ware.sold ? null : button('wear', worn ? 'BUY · REPLACE' : 'BUY · WEAR', worn ? 'REPLACE' : 'WEAR', !!worn, wear),
-    secondary: ware.sold ? null : button('stash', 'TO STASH', 'TO STASH', false, stash),
+    primary: ware.sold ? null : button('wear', worn ? 'BUY · REPLACE' : 'BUY · EQUIP', worn ? 'REPLACE' : 'EQUIP', !!worn, wear),
+    secondary: ware.sold ? null : button('stash', 'BUY · INVENTORY', 'INVENTORY', false, stash),
   };
 }
 
@@ -572,7 +572,7 @@ function bundleRow(L, v, j) {
     cover: true, q: 0, color: TEXT, title, line, tag: '', price: kind.price, poor: g.purse() < kind.price, sold: false,
     disabled: !!why, why,
     pane: pane({
-      title, sub: 'Its rarity and enchantments show once bought. It lands in your stash, identified.',
+      title, sub: 'Its rarity and enchantments show once bought. It goes to your inventory, identified.',
       lines: [{ text: line, color: DIM }], why, worn: worn ? wornLine(worn) : null,
     }),
     primary: button('gamble', 'GAMBLE', 'GAMBLE', false, why),

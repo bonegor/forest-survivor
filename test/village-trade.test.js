@@ -100,8 +100,8 @@ test('a ware bought to the stash lands there; a weapon of the wrong class may be
 test('a full stash refuses a purchase to it and one that would displace a piece; an empty slot still takes one', () => {
   const full = Array.from({ length: P.MAX_STASH }, (_, i) => piece(10 + i, SLOTS[i % 6]));
   const p = profile({ stash: full, gear: { knight: { helm: piece(9, 'helm') } } });
-  refused(p, buy(p, 1, 'stash'), 'Your stash is full.');
-  refused(p, buy(p, 0, 'wear'), 'Your stash is full.');
+  refused(p, buy(p, 1, 'stash'), 'Your inventory is full.');
+  refused(p, buy(p, 0, 'wear'), 'Your inventory is full.');
   const r = bought(p, buy(p, 1, 'wear'));
   assert.equal(r.profile.stash.length, P.MAX_STASH);
   assert.ok(sameItem(r.profile.gear.knight.armor, villageShelf(p)[1].item));
@@ -161,7 +161,7 @@ test('a gamble is refused at a stale price or throw, past the night\'s limit, wi
   assert.equal(most.gx, GX_MAX);
   refused(most, gamble(most, 0), 'Enough for one night. Come back after the next.');
   const full = profile({ stash: Array.from({ length: P.MAX_STASH }, (_, i) => piece(30 + i, SLOTS[i % 6])) });
-  refused(full, gamble(full, 0), 'Your stash is full.');
+  refused(full, gamble(full, 0), 'Your inventory is full.');
   const poor = profile({ gold: gamblePrice(0) - 1 });
   refused(poor, gamble(poor, 0), 'Not enough gold');
   refused(p, gamble(p, KINDS.length), 'Choose a ware');
