@@ -241,11 +241,13 @@ None of these breaks a run. They are the reviewers' open items and the final aud
 
 ## How to try it
 
+This pass has since been merged into main (efc32f9, 3 December 2026), so run the game from the repo root as usual:
+
 ```
-cd C:/Users/I/Desktop/GIT/forest-survivor-polish && PORT=3005 node server.js
+PORT=3005 node server.js
 ```
 
-Then open http://localhost:3005/. Stop any server already on port 3005 first: Node keeps the shared/profile.js it started with, and an old one pays run rewards by the old rules. The work is on the branch polish-2026-11-22 in that worktree; nothing is pushed and the main tree is untouched. The first-hour pieces (the caravan's pay, the strongbox, the blessing, the bounties) show on a fresh save.
+Then open http://localhost:3005/. Stop any server already on that port first: Node keeps the shared/profile.js it started with, and an old one pays run rewards by the old rules. The first-hour pieces (the caravan's pay, the strongbox, the blessing, the bounties) show on a fresh save.
 
 ## For the owner to decide
 
