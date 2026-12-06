@@ -13,60 +13,21 @@ remain regular-battle choices; boss, crypt and menu settings start with their ow
 Choose each role under MUSIC in Options or Pause. The pre-run selector changes regular
 battle music. All selectors have ten-second previews; long lists have multiple pages.
 
-## Original soundtrack archive: Thorns and Iron — 28 October 2026
-
-Original instrumental dark-fantasy music composed for Forest Survivor. The combat score
-combines galloping, palm-muted metal guitars, driving bass and drums with minor-key melodies.
-Thorn Hunt uses a synthesized folk whistle; Bone Procession uses Phrygian tension and a
-guitar lead; Crown of Cinders uses harmonic-minor runs and denser double-kick percussion.
-The title and aftermath cues develop the same musical language with plucked guitar,
-folk whistle and marching percussion.
+## Embers and Iron — 28 October 2026
 
 | File | Title | Tempo | Game use |
 | --- | --- | --- | --- |
-| `thorn-hunt.ogg` | Thorn Hunt | 176 BPM | Forest and catacombs |
-| `bone-procession.ogg` | Bone Procession | 168 BPM | Crypt and dungeon crypt |
-| `crown-of-cinders.ogg` | Crown of Cinders | 192 BPM | Bosses and inferno |
-| `oath-at-the-gate.ogg` | Oath at the Gate | 144 BPM | Title and camp |
 | `embers-and-iron.ogg` | Embers and Iron | 112 BPM | Results, victory and death |
 
-Composition source, editable MIDI, note data, build instructions and measured audio checks
-are in `tools/music/combat/`. Instruments: Shreddage 3 Stratus FREE in Kontakt 8,
-Guitar Rig 7, Cakewalk SI-Bass Guitar and SI-Drum Kit, Ample Guitar M Lite, and the Music
-Studio synthesized tin whistle. Only rendered music is distributed, never sample libraries
-or captured plugin presets. Renders were made with DawDreamer, mixed and mastered in code,
-and encoded as stereo Ogg Vorbis. Release tails wrap into exact bar-length loops.
+An original instrumental dark-fantasy piece composed for Forest Survivor: plucked guitar,
+folk whistle and marching percussion. Composition source, editable MIDI, note data, build
+instructions and measured audio checks are in `tools/music/combat/`. Instruments: Shreddage 3
+Stratus FREE in Kontakt 8, Guitar Rig 7, Cakewalk SI-Bass Guitar and SI-Drum Kit, Ample Guitar
+M Lite, and the Music Studio synthesized tin whistle. Only rendered music is distributed, never
+sample libraries or captured plugin presets. Rendered with DawDreamer, mixed and mastered in
+code, and encoded as stereo Ogg Vorbis; the release tail wraps into an exact bar-length loop.
 
-## Previous original soundtrack — archived credits
-
-The previous soundtrack contained these original instrumental compositions:
-
-| File | Title | Game use |
-| --- | --- | --- |
-| `sunroom-circuit.ogg` | Sunroom Circuit | Main menu and camp |
-| `stillwater-echo-guitar.ogg` | Stillwater — Echo Guitar | Victory and death results |
-| `wildfire-run.ogg` | Wildfire Run | Forest; dungeon catacombs |
-| `stormlight-drive.ogg` | Stormlight Drive | Crypt; dungeon crypt |
-| `ironwood-rising.ogg` | Ironwood Rising | Bosses; dungeon inferno |
-
-The three gameplay songs have separately composed verses, returning hooks, transitions and
-instrumental development. Wildfire Run uses layered rock guitars, bass, acoustic guitar,
-electric piano, pad, counterline and two complementary drum lanes. Ironwood Rising adds
-melodic metal guitars, harmonies, strings, keys and three percussion lanes. Stormlight Drive
-combines electronic drums, acoustic fills, shaker, synth bass, chords, lead, arpeggios,
-guitar layers and effects.
-
-Instrument renders use the installed Shreddage/Kontakt, Guitar Rig, Ample Guitar and
-Cakewalk Studio Instruments, alongside original synthesized sounds. The audio mixes were
-assembled and exported in Sonar. Only finished music is distributed here, not instrument
-libraries or plugin presets. The Ogg game edits repeat at bar boundaries with release tails
-or short crossfades carried into the repeat. Full song versions and editable projects are
-kept in the local Forest Survivor Soundtrack collection.
-
-The older music and audition material below remains credited for reference; `tracks.json`
-is the authoritative list of music included in a release.
-
-`tracks.json` says which file plays for which piece of the game. To swap a track, replace its file or point the entry at another one; an entry can also be `{ "file": "...", "gain": 2 }` to play it louder or softer. The files are the only music: a piece with no file is silent.
+`tracks.json` says which file plays for which piece of the game, and is the authoritative list of music included in a release. To swap a track, replace its file or point the entry at another one; an entry can also be `{ "file": "...", "gain": 2 }` to play it louder or softer. The files are the only music: a piece with no file is silent.
 
 ## Original: the menu-music candidates (`menu/`)
 
@@ -150,30 +111,6 @@ CC0 asks for nothing; the credit is given gladly. Full renders of the tunes play
 - **menu/found/shadenfreude-overdrive.ogg**: "SHADENFREUDE OVERDRIVE (rock/metal, instrumental)" by Soularflair (https://freemusicarchive.org/music/Soularflair/). Source: https://freemusicarchive.org/music/Soularflair/cc-by-free-to-use-for-anything-1/shadenfreude-overdrive-rockmetal-instrumental/. Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changes: silence trimmed, made loop-ready (the closing fade moved under the start), converted to Ogg Vorbis (44.1 kHz stereo, quality 4), loudness normalised to about -16 LUFS (lowered 6 dB, no limiting).
 - **menu/found/the-fourth-turning.ogg**: "THE FOURTH TURNING (progressive metal, soundtrack, dark, frantic)" by Soularflair (https://freemusicarchive.org/music/Soularflair/). Source: https://freemusicarchive.org/music/Soularflair/cc-by-free-to-use-for-anything-1/the-fourth-turning-progressive-metal-soundtrack-dark-frantic/. Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changes: resampled from 48 kHz, cut at 3:20 (a section change) with a 2 s fade, dropping the reprise and outro of the 4:41 original, converted to Ogg Vorbis (44.1 kHz stereo, quality 4), loudness normalised to about -16 LUFS (lowered 5 dB, no limiting).
 
-## Required
-
-The game's own pieces since 22 October 2026, chosen from the CC library in the private assets
-repository (`cc-music`). The changes are ours; the musicians do not endorse this game. Files made
-from CC BY-SA 3.0 music are themselves CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/).
-
-- **title-decision.ogg** (title screen and menus): "Decision" by Alexandr Zhelanov (https://opengameart.org/users/alexandr-zhelanov), from OpenGameArt as shipped with The Legend of Edgar (http://www.parallelrealities.co.uk/games/edgar/). Licence: CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Changes: silence trimmed from both ends, loudness levelled to about -13 LUFS (with a peak limiter), converted to Ogg Vorbis (44.1 kHz stereo, quality 4) (raised 2.1 dB).
-- **forest-rock.ogg** (the night in the Darkwood): five rock pieces in a row, each crossfaded over 2 s into the next and the whole looping (17:01): "Eridani's Rock 0.2" by Askyel, from the game Naev (https://naev.org), CC BY-SA 3.0; "More Rock, Less Talk" by Ian Alex Mac (from the album "Cues", Free Music Archive, http://freemusicarchive.org/music/Ian_Alex_Mac/Cues/More_Rock_Less_Talk), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); "Magerbruchstand" by Gundatsch (Toni Gottschall, https://opengameart.org/users/gundatsch), from the game Fire Madness, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/); and "Chaos God" and "Armygeddon" composed by El Senator of the Danish metal band Muldjord (www.muldjord.com), written for Frets on Fire, CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/): Muldjord is their original author, and his readme and the licence travel with them in `licences/muldjord-readme.txt` and `licences/CC-BY-SA-3.0.txt`. Changes: silence trimmed from both ends, loudness levelled to about -12.5 LUFS (with a peak limiter), converted to Ogg Vorbis (44.1 kHz stereo, quality 4); joined into one file (lowered 0.6, 4.3, 3.3, 1.8 and 0.7 dB in that order). The whole file is CC BY-SA 3.0.
-- **crypt-hunting-grounds.ogg** (crypts): "Hunting Grounds" by Lincoln Domina, from the game HyperRogue (https://www.roguetemple.com/z/hyper/). Licence: CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/). Changes: silence trimmed from both ends, loudness levelled to about -13 LUFS (with a peak limiter), converted to Ogg Vorbis (44.1 kHz stereo, quality 4) (raised 2.1 dB).
-- **boss-epic-battle.ogg** (boss fights): "Epic Boss Battle" by Juhani Junkala (SubspaceAudio), https://opengameart.org/content/boss-battle-music. CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); credit given gladly. Changes: silence trimmed from both ends, loudness levelled to about -13 LUFS (with a peak limiter), converted to Ogg Vorbis (44.1 kHz stereo, quality 4) (lowered 4.6 dB).
-- **victory-you-are-victorious.ogg** (dawn / victory): "You Are Victorious!" by the Wildfire Games 0 A.D. music team: Omri Lahav (lead composer), Allan Brown, Sam Gossner, Boris Hansen; additional music Jeff Willet, Mike Skalandunas, Shlomi Nogay. Copyright (C) 2009-2010 Wildfire Games, from the game 0 A.D. (https://play0ad.com, http://releases.wildfiregames.com/). Licence: CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/). Changes: silence trimmed from both ends, loudness levelled to about -13 LUFS (with a peak limiter), converted to Ogg Vorbis (44.1 kHz stereo, quality 4).
-- **gameover-dried-tears.ogg** (death): "Dried Tears" by the Wildfire Games 0 A.D. music team: Omri Lahav (lead composer), Allan Brown, Sam Gossner, Boris Hansen; additional music Jeff Willet, Mike Skalandunas, Shlomi Nogay. Copyright (C) 2009-2010 Wildfire Games, from the game 0 A.D. (https://play0ad.com, http://releases.wildfiregames.com/). Licence: CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/). Changes: silence trimmed from both ends, loudness levelled to about -13 LUFS (with a peak limiter), converted to Ogg Vorbis (44.1 kHz stereo, quality 4) (lowered 0.3 dB).
-
-- **dungeon-inferno.ogg** (Dungeon Run, floor 3): "The King of Hell", produced by Julie Damsgaard / Spring Spring / Spring Enterprises, https://spring-enterprises.neocities.org. Licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Source: https://opengameart.org/content/the-king-of-hell-final-boss-theme
-
-## Public domain (CC0; credit not required, but given gladly)
-
-| File | Plays for | Track | Artist | Source |
-| --- | --- | --- | --- | --- |
-| dungeon-crypt.mp3 | Dungeon Run, floor 1 | JRPG - End Dungeon | HydroGene | https://opengameart.org/content/jrpg-end-dungeon |
-| dungeon-catacombs.ogg | Dungeon Run, floor 2 | Haunting Chiptune Loop [Void Estate], haunted arcade version | Zane Little Music | https://opengameart.org/content/haunting-chiptune-loop-void-estate |
-
-All CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
-
 ## Found recordings: menu-music candidates (`menu/found/`)
 
 Recordings by other musicians, listed in `menu/candidates.json` for the audition page. Every file
@@ -256,8 +193,7 @@ compositions, instruments and sample notices are the same as the full
 recordings. The exact source version, source hash, excerpt bounds and
 measured output details are in `combat/previews/manifest.json`.
 
-The existing title, results and ending music retains its separate credits.
-Earlier combat files remain archived with their licences above.
+The results and ending music keeps its separate credit above.
 
 ## Curated CC0 music — 13 November 2026
 

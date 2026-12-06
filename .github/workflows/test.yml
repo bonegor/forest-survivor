@@ -1,6 +1,8 @@
-# Runs the tests when a push to main changes what they test but the game's publish doesn't run for
-# (pages.yml runs them on every change to public/), and on pull requests. A change to a tool, a test
-# or the server once went untested until the next push to public/ failed and held up its deploy.
+# Runs the tests on pull requests, and on a push to main that changes the tests, the tools, the
+# server, the desktop build, package.json, or what tests read from elsewhere (the Sprite Lab's
+# gms/3001/lib, README.md). A change there is caught on its own push instead of failing the next
+# deploy. The game itself (public/) is tested by pages.yml before each publish; a push that
+# pages.yml runs for is left to it, so no push runs the suite twice.
 name: Test
 
 on:
@@ -11,6 +13,8 @@ on:
       - 'tools/**'
       - 'server.js'
       - 'desktop/**'
+      - 'gms/3001/lib/**'
+      - 'README.md'
       - 'package.json'
       - '.github/workflows/test.yml'
   pull_request:
@@ -35,8 +39,29 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+          # Every commit and folder listing but no old file contents: enough to list what a push changed.
+          fetch-depth: 0
+          filter: blob:none
+      # A push that also changes what pages.yml runs for (its `paths`) is tested there before it is
+      # published. Anything uncertain is tested here: a new branch or rewritten history (no diff
+      # from the commit before), or more than 300 files changed, past which GitHub may not match
+      # pages.yml's paths.
+      - id: scope
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          changed="$RUNNER_TEMP/changed"
+          if git diff --no-renames --name-only "$BEFORE" "$GITHUB_SHA" > "$changed" 2>/dev/null \
+            && [ "$(wc -l < "$changed")" -le 300 ] \
+            && grep -qE '^(public/|tools/build-itch\.mjs$|\.github/workflows/pages\.yml$)' "$changed"; then
+            echo 'pages.yml tests this push before publishing it.'
+            echo 'published=true' >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.scope.outputs.published != 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           package-manager-cache: false
-      - run: npm test
+      - if: steps.scope.outputs.published != 'true'
+        run: npm test

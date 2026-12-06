@@ -96,6 +96,9 @@ test('the build switches the copy to RELEASE: no debug address there, every impo
     assert.match(readFileSync(join(out, 'index.html'), 'utf8'), /<meta name="robots" content="noindex">/);
     assert.match(readFileSync(new URL('../public/js/engine/build.js', import.meta.url), 'utf8'), /^export const RELEASE = false;$/m, 'the repository\'s own untouched');
     assert.ok(!existsSync(join(out, 'js/dev')));
+    assert.equal(r.musicFrom, null);
+    assert.ok(existsSync(join(out, 'audio/music/tracks.json')), 'the release holds its own music');
+    assert.match(readFileSync(join(out, 'js/engine/audio.js'), 'utf8'), /^const MUSIC_DIR = 'audio\/music\/';$/m, 'and plays it from beside its page');
     // The debug address does nothing in the release.
     const { DEBUG_FLAG } = await import('../public/js/engine/debugflag.js');
     globalThis.location = { search: '?' + DEBUG_FLAG, hostname: 'html-classic.itch.zone', protocol: 'https:' };
@@ -173,14 +176,15 @@ test('the demo build has its own identity and declared playable scope without ch
 
     await t.test('weapon sounds use a separate preference on the same origin', async () => {
       const ls = (globalThis.localStorage = fakeStorage());
-      const fullKey = 'fs_weapon_sound_style_v1';
+      const fullKey = 'fs_weapon_sound_style_v1_weapons';
       try {
-        ls.setItem(fullKey, 'heavy');
+        ls.setItem(fullKey, JSON.stringify({ axe: 'heavy' }));
         const demo = await import(pathToFileURL(join(out, 'js/engine/weapon-sounds.js')).href);
-        assert.equal(demo.weaponSoundStyle(), 'current');
-        assert.equal(demo.applyWeaponSoundStyle('arcade'), true);
-        assert.equal(ls.getItem(demo.WEAPON_SOUND_KEY), 'arcade');
-        assert.equal(ls.getItem(fullKey), 'heavy');
+        assert.notEqual(demo.WEAPON_CHOICES_KEY, fullKey);
+        assert.equal(demo.weaponSoundChoice('axe'), 'current');
+        assert.equal(demo.applyWeaponSoundChoice('axe', 'arcade'), true);
+        assert.deepEqual(JSON.parse(ls.getItem(demo.WEAPON_CHOICES_KEY)), { axe: 'arcade' });
+        assert.deepEqual(JSON.parse(ls.getItem(fullKey)), { axe: 'heavy' });
       } finally {
         delete globalThis.localStorage;
       }
@@ -188,6 +192,43 @@ test('the demo build has its own identity and declared playable scope without ch
   } finally {
     rmSync(outputRoot, { recursive: true, force: true });
   }
+});
+
+test('a copy built --music-from plays its music from that folder and carries none; a zip always holds its own', () => {
+  const outputRoot = mkdtempSync(join(tmpdir(), 'fs-itch-music-'));
+  const out = join(outputRoot, 'shared');
+  try {
+    for (const bad of ['', '../audio/music', '../audio/music\'; alert(1); \'/', 'a folder/']) {
+      assert.throws(() => buildItch({ out, zip: null, musicFrom: bad, outputRoot }), /folder address ending in \//, JSON.stringify(bad));
+    }
+    assert.throws(() => buildItch({ out, zip: join(outputRoot, 'game.zip'), musicFrom: '../audio/music/', outputRoot }), /--no-zip/);
+    assert.throws(() => buildItch({ out, musicFrom: '../audio/music/', outputRoot }), /--no-zip/, 'not the default zip either');
+    assert.equal(existsSync(out), false, 'nothing built');
+    const r = buildItch({ out, zip: null, noindex: true, musicFrom: '../audio/music/', outputRoot });
+    assert.equal(r.musicFrom, '../audio/music/');
+    assert.ok(r.modules > 50, 'the imports were followed');
+    assert.equal(existsSync(join(out, 'audio/music')), false, 'no music in the copy');
+    assert.match(readFileSync(join(out, 'js/engine/audio.js'), 'utf8'), /^const MUSIC_DIR = '\.\.\/audio\/music\/';$/m);
+    assert.match(readFileSync(new URL('../public/js/engine/audio.js', import.meta.url), 'utf8'), /^const MUSIC_DIR = 'audio\/music\/';$/m, 'the repository\'s own untouched');
+    assert.match(readFileSync(join(out, 'js/engine/build.js'), 'utf8'), /^export const RELEASE = true;$/m);
+    for (const f of ['index.html', 'audio/sfx/rain.ogg', 'sound-lab/index.html']) assert.ok(existsSync(join(out, f)), `${f} still ships`);
+  } finally {
+    rmSync(outputRoot, { recursive: true, force: true });
+  }
+});
+
+test('the site\'s unlisted copy of the release plays the music the site serves beside it', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/pages.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /^\s*- run: mkdir _site && cp -R public\/\. _site\/$/m, 'the site is public/, its music included');
+  const step = workflow.match(/^\s*- run: node tools\/build-itch\.mjs (.+)$/m);
+  assert.ok(step, 'the workflow builds the copy');
+  const args = step[1].trim().split(/\s+/);
+  const flag = (name) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+  assert.ok(args.includes('--no-zip') && args.includes('--noindex'), args.join(' '));
+  assert.match(flag('out'), /^_site\/[\w-]+$/);
+  // The copy's page is <out>/index.html; the music folder it plays from, resolved there, is the site's.
+  const page = new URL(`${flag('out').slice('_site/'.length)}/index.html`, 'https://site.invalid/');
+  assert.equal(new URL(flag('music-from'), page).pathname, '/audio/music/');
 });
 
 test('build destinations cannot erase source, arbitrary directories, or a release root', () => {

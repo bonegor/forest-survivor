@@ -2,9 +2,14 @@
 // Builds the release of the game for itch.io: a copy of public/ with only what a player needs, its
 // engine/build.js switched to RELEASE (no debug address, no developer panel, never asks for the
 // game's server; the save in the browser's storage), zipped to upload as an HTML game.
-//   node tools/build-itch.mjs [--demo [--product-url=URL]] [--out=dist/itch] [--zip=dist/forest-survivor-itch.zip] [--no-zip] [--noindex]
+//   node tools/build-itch.mjs [--demo [--product-url=URL]] [--out=dist/itch] [--zip=dist/forest-survivor-itch.zip] [--no-zip] [--noindex] [--music-from=DIR]
 // --noindex marks the page for search engines to leave out: the unlisted copy on gamevibe.si
 // that the Pages workflow builds, to play what ships before it is uploaded.
+// --music-from=DIR (with --no-zip only) leaves audio/music/ out of the copy and points its
+// js/engine/audio.js at DIR, a folder address ending in / (relative to the page, or absolute),
+// to play the music from there: the Pages workflow's copy plays the site's own music beside it
+// (../audio/music/), so the site doesn't carry every piece twice. The zip for itch.io always
+// holds its own music.
 //
 // What goes in (releaseFiles): the page and its icon, the game's code without the developer panel
 // (js/dev) and the bots (js/bots), the art (assets/), and of the music only the pieces
@@ -94,7 +99,7 @@ export function releaseFiles(pub = PUBLIC) {
     ...walk(pub, 'sound-lab'),
     MUSIC + 'tracks.json',
     MUSIC + 'CREDITS.md',
-    ...walk(pub, MUSIC + 'licences'),
+    ...(existsSync(join(pub, MUSIC, 'licences')) ? walk(pub, MUSIC + 'licences') : []),
     ...music,
     ...walk(pub, 'audio/sfx'),
   ];
@@ -129,11 +134,21 @@ function demoProductUrl(value, demo) {
   return url.href;
 }
 
-export function buildItch({ demo = false, productUrl, out, zip, noindex = false, pub = PUBLIC, outputRoot } = {}) {
+// The folder a copy without its own music plays from (--music-from), or '' for a copy that holds it.
+function sharedMusicDir(value, zip) {
+  if (value === undefined) return '';
+  if (zip !== null) throw new Error('--music-from builds a copy without its own music: use it with --no-zip');
+  if (typeof value !== 'string' || !/^[\w.:/-]+\/$/.test(value)) throw new Error('--music-from requires a folder address ending in /');
+  return value;
+}
+
+export function buildItch({ demo = false, productUrl, out, zip, noindex = false, musicFrom, pub = PUBLIC, outputRoot } = {}) {
   const destination = demoProductUrl(productUrl, demo);
+  const musicDir = sharedMusicDir(musicFrom, zip);
   out = checkBuildDestination(out ?? join(ROOT, demo ? 'dist/itch-demo' : 'dist/itch'), { pub, outputRoot });
   zip = zip === null ? null : checkBuildDestination(zip ?? join(ROOT, demo ? 'dist/forest-survivor-demo-itch.zip' : 'dist/forest-survivor-itch.zip'), { pub, outputRoot });
-  const files = releaseFiles(pub);
+  // releaseFiles checks every listed piece of music is there even when the copy leaves them out.
+  const files = releaseFiles(pub).filter((f) => !musicDir || !f.startsWith(MUSIC));
   let bytes = 0;
   const entries = [];
   for (const f of files) {
@@ -146,6 +161,11 @@ export function buildItch({ demo = false, productUrl, out, zip, noindex = false,
       data = Buffer.from(src.replace(/^export const RELEASE = false;$/m, 'export const RELEASE = true;')
         .replace(/^export const DEMO = false;$/m, `export const DEMO = ${!!demo};`)
         .replace(/^export const PRODUCT_URL = '';$/m, () => `export const PRODUCT_URL = ${JSON.stringify(destination)};`));
+    }
+    if (f === 'js/engine/audio.js' && musicDir) {
+      const src = data.toString('utf8'), line = /^const MUSIC_DIR = 'audio\/music\/';$/m;
+      if (!line.test(src)) throw new Error(`js/engine/audio.js has no "const MUSIC_DIR = '${MUSIC}';" to point at ${musicDir}`);
+      data = Buffer.from(src.replace(line, () => `const MUSIC_DIR = '${musicDir}';`));
     }
     if (f === 'index.html' && noindex) {
       data = Buffer.from(data.toString('utf8').replace('<meta charset="utf-8">', '<meta charset="utf-8">\n  <meta name="robots" content="noindex">'));
@@ -175,7 +195,7 @@ export function buildItch({ demo = false, productUrl, out, zip, noindex = false,
     writeFileSync(zip, z);
     zipBytes = z.length;
   }
-  return { files: entries.length, bytes, modules, zipBytes, out, zip, manifest };
+  return { files: entries.length, bytes, modules, zipBytes, out, zip, musicFrom: musicDir || null, manifest };
 }
 
 // ---------------------------------------------------------------- zip --
@@ -254,8 +274,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     out: opt('out') === undefined ? undefined : resolve(opt('out')),
     zip: args.includes('--no-zip') ? null : opt('zip') === undefined ? undefined : resolve(opt('zip')),
     noindex: args.includes('--noindex'),
+    musicFrom: opt('music-from', args.includes('--music-from') ? '' : undefined),
   });
   const mb = (n) => (n / 2 ** 20).toFixed(1) + ' MB';
-  console.log(`${r.manifest.name}: ${r.files} files, ${mb(r.bytes)}, ${r.modules} modules checked → ${relative(process.cwd(), r.out) || '.'}`);
+  console.log(`${r.manifest.name}: ${r.files} files, ${mb(r.bytes)}, ${r.modules} modules checked → ${relative(process.cwd(), r.out) || '.'}${r.musicFrom ? `, music from ${r.musicFrom}` : ''}`);
   if (r.zip) console.log(`Zip: ${relative(process.cwd(), r.zip)} (${mb(r.zipBytes)}), to upload to itch.io as an HTML game`);
 }

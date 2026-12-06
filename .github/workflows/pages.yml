@@ -9,6 +9,8 @@ name: Publish the game
 on:
   push:
     branches: [main]
+    # test.yml leaves the tests of a push to these paths to this workflow: its scope step matches
+    # the same paths, so the two lists change together.
     paths:
       - 'public/**'
       - '.github/workflows/pages.yml'
@@ -44,7 +46,18 @@ jobs:
       - run: |
           sed -i 's/^export const STATIC = false;$/export const STATIC = true;/' _site/js/engine/build.js
           grep -q '^export const STATIC = true;$' _site/js/engine/build.js
-      - run: node tools/build-itch.mjs --out=_site/mlb9mtn1d033 --no-zip --noindex
+      # The unlisted copy of the itch.io release plays the music of the site's own copy beside it
+      # (../audio/music/) instead of carrying every piece a second time.
+      - run: node tools/build-itch.mjs --out=_site/mlb9mtn1d033 --no-zip --noindex --music-from=../audio/music/
+      # GitHub Pages publishes a site of at most 1 GB: past 900 MB the build stops here and says
+      # so, before the deploy fails or the site goes over the limit.
+      - run: |
+          bytes=$(du -sb _site | cut -f1)
+          echo "The site is $bytes bytes."
+          if [ "$bytes" -gt 900000000 ]; then
+            echo "::error::The site is $bytes bytes, past the 900 MB budget under GitHub Pages' 1 GB limit."
+            exit 1
+          fi
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _site
