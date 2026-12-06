@@ -82,11 +82,11 @@ test('in the forest monsters ease apart from one another but pass through a crat
     assert.ok(Math.hypot(p.x - tree.x, p.y - tree.y) > tree.trunk, 'the hero is stopped');
   }));
 
-// Floor tiles, by walk from the hero (the flow field), that he can't see from where he stands.
+// Floor tiles, by walk from the hero (Dungeon.bfs), that he can't see from where he stands.
 function spotAway(g, p, near, far) {
-  const w = g.world, T = 16;
-  for (let i = 0; i < w.flow.length; i++) {
-    const d = w.flow[i];
+  const w = g.world, T = 16, walk = w.bfs(Math.floor(p.x / T), Math.floor(p.y / T));
+  for (let i = 0; i < walk.length; i++) {
+    const d = walk[i];
     if (d < near || d > far) continue;
     const x = (i % w.W) * T + T / 2, y = Math.floor(i / w.W) * T + T / 2;
     if (!w.lineOfSight(x, y, p.x, p.y)) return { x, y };

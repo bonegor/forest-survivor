@@ -824,7 +824,7 @@ export class Dungeon {
       for (let tx = 1; tx < W - 1; tx++) {
         if (!this.isWall(tx, ty) || this.tile(tx, ty + 1) !== FLOOR) continue;
         const ox = tx * T, oy = ty * T, i = ty * W + tx;
-        if (this.torches.some((t) => t.x === ox + T / 2 && t.y === (ty + 1) * T - 4)) continue;
+        if (this.faceHung(tx, ty)) continue;
         if (this.banners.includes(i)) {
           ctx.drawImage(faces[colours[deco() < 0.5 ? 0 : 1]], ox, oy);
           continue;
@@ -861,7 +861,7 @@ export class Dungeon {
       free: (x, y) => this.tile(x, y) === FLOOR && !taken.has(y * W + x),
       take: (x, y) => taken.add(y * W + x),
       // A torch, or the Undercroft's fountain, on the face over floor tile (x, y).
-      torch: (x, y) => this.torches.some((t) => t.x === x * T + T / 2 && t.y === y * T - 4) || this.fountains.some((f) => f.tx === x && f.ty === y - 1),
+      torch: (x, y) => this.faceHung(x, y - 1),
       // The floor tile at the foot of the wall over column x of room r: the first, from the
       // room's top, with a wall to its north; or -1.
       north: (r, x) => {
@@ -981,34 +981,28 @@ export class Dungeon {
     }
   }
 
-  // How many rows of breakables a room has along its walls (data/waves.js PROP_SITES): one row of
-  // 2-5 a chamber, in a crypt and on a Dungeon Run floor alike (the owner: about three boxes a room).
-  propSites() {
-    return this.rng.int(...(this.crypt ? PROP_SITES.crypt : PROP_SITES.room));
-  }
-
   populate() {
     const g = this.g, rng = this.rng;
     const rooms = this.rooms.filter((r) => r !== this.startRoom && r !== this.guardRoom);
-    // Breakables hugging the walls: in each room its sites (propSites), each a row of 2-5 along
-    // one wall, never two on a tile. The rooms' middles, where the hero starts and the guardians
-    // sleep, stay clear.
+    // Breakables hugging the walls: in each room one row of 2-5 (data/waves.js PROP_SITES.boxes)
+    // along one wall, never two on a tile. The rooms' middles, where the hero starts and the
+    // guardians sleep, stay clear.
     const boxed = new Set();
     for (const r of this.rooms) {
-      const sites = this.propSites();
-      for (let i = 0; i < sites; i++) {
-        const side = rng.int(0, 3), n = rng.int(...PROP_SITES.boxes);
-        // The west and east walls run north-south, the north and south ones east-west.
-        const along = side < 2, lo = along ? r.y + 1 : r.x + 1, hi = (along ? r.y + r.h : r.x + r.w) - 2;
-        const at = clamp(rng.int(lo, hi) - (n >> 1), lo, hi - n + 1);
-        for (let k = 0; k < n; k++) {
-          const x = along ? (side === 0 ? r.x + 1 : r.x + r.w - 2) : at + k;
-          const y = along ? at + k : side === 2 ? r.y + 1 : r.y + r.h - 2;
-          if (boxed.has(y * this.W + x) || this.tile(x, y) !== FLOOR) continue;
-          boxed.add(y * this.W + x);
-          const type = this.info.theme === 'catacombs' ? rng.pick(['urn', 'urn', 'barrel']) : rng.pick(['barrel', 'crate', 'urn']);
-          g.spawnEnemy(type, x * T + T / 2, y * T + T - 2, { instant: true });
-        }
+      // A die drawn and set aside, so that every roll after it (each seed's boxes, furniture and
+      // packs) lands where the seeded crypt and floor tests pin it.
+      rng();
+      const side = rng.int(0, 3), n = rng.int(...PROP_SITES.boxes);
+      // The west and east walls run north-south, the north and south ones east-west.
+      const along = side < 2, lo = along ? r.y + 1 : r.x + 1, hi = (along ? r.y + r.h : r.x + r.w) - 2;
+      const at = clamp(rng.int(lo, hi) - (n >> 1), lo, hi - n + 1);
+      for (let k = 0; k < n; k++) {
+        const x = along ? (side === 0 ? r.x + 1 : r.x + r.w - 2) : at + k;
+        const y = along ? at + k : side === 2 ? r.y + 1 : r.y + r.h - 2;
+        if (boxed.has(y * this.W + x) || this.tile(x, y) !== FLOOR) continue;
+        boxed.add(y * this.W + x);
+        const type = this.info.theme === 'catacombs' ? rng.pick(['urn', 'urn', 'barrel']) : rng.pick(['barrel', 'crate', 'urn']);
+        g.spawnEnemy(type, x * T + T / 2, y * T + T - 2, { instant: true });
       }
       // Decorative furniture.
       if (r !== this.startRoom && rng() < 0.5) {
@@ -1017,9 +1011,9 @@ export class Dungeon {
           const name = rng.pick(this.info.theme === 'inferno' ? ['brazier', 'statue'] : ['brazier', 'statue', 'sarcophagus', 'candles']);
           const solid = name !== 'candles';
           // A solid piece goes only where it walls off no floor: by a lava pool it could stand on
-          // the one tile a pocket sealPool left open leads out by (27 October 2026), and a shrine,
-          // a chest or a fallen foe's loot could then lie where the hero can't reach. The pools'
-          // tiles are baked by now, so the piece makes way rather than the pocket going under.
+          // the one tile a pocket sealPool left open leads out by, and a shrine, a chest or a
+          // fallen foe's loot could then lie where the hero can't reach. The pools' tiles are
+          // baked by now, so the piece makes way rather than the pocket going under.
           if (solid && this.cutsOff(x, y)) continue;
           if (solid) this.grid[y * this.W + x] = PROP;
           this.props.push({
@@ -1044,7 +1038,7 @@ export class Dungeon {
     const gr = this.guardRoom;
     this.guardian = g.spawnBoss(this.info.guardian, gr.cx * T + T / 2, gr.cy * T + T / 2, { sleeping: true });
     if (this.guardian) this.guardian.sealed = true;
-    // The flow field is needed before the first spawn.
+    // The spawn ring (spawnCands, farCands) is needed before the first spawn.
     this.updateFlow(true);
   }
 
@@ -1308,7 +1302,9 @@ export class Dungeon {
     if (this.tile(tx, ty) !== FLOOR) return;
     this.lastPT = idx;
     this.flowT = 0.12;
-    this.bfs(tx, ty, this.flow);
+    // The flow field, the walk from the hero, leads a crypt's foes round its walls (steer, tooFar).
+    // A Dungeon Run floor's horde comes straight through them and reads none, so none is laid.
+    if (!this.throughWalls) this.bfs(tx, ty, this.flow);
     // Candidate spawn tiles: a walk of 11-22 tiles away (SPAWN_RING). On a Dungeon Run floor the
     // horde comes straight at him through the walls, so open floor that far as the crow flies: by
     // the walk, a room behind a thin wall would loose them on him from a tile or two off.
@@ -1375,10 +1371,10 @@ export class Dungeon {
     this.g.banner('The way down is open', 'Find the stairs', '#63c74d', 2.5);
   }
 
-  // A crypt's lords still standing: looked for among the foes, as a fallen one goes back to the
-  // pool and may come again as another foe.
-  lordsLeft() {
-    return this.g.enemies.filter((e) => e.lord && !e.dead);
+  // fn(e) for each of a crypt's lords still standing: looked for among the foes, as a fallen one
+  // goes back to the pool and may come again as another foe. Makes no list (asked each frame).
+  forEachLord(fn) {
+    for (const e of this.g.enemies) if (e.lord && !e.dead) fn(e);
   }
 
   // The first fallen lord uncovers a way back in its chamber. Give the hero
@@ -1393,16 +1389,17 @@ export class Dungeon {
     sfx('shard');
   }
 
-  // How many of them, without making the list (asked each frame he stands on the stairs up).
+  // How many lords still stand (asked each frame he stands on the stairs up).
   lordsStanding() {
     let n = 0;
-    for (const e of this.g.enemies) if (e.lord && !e.dead) n++;
+    this.forEachLord(() => n++);
     return n;
   }
 
   // How long he holds up on the stairs to leave the crypt (CRYPT_LEAVE): longer while a lord stands.
-  leaveNeed() {
-    return this.lordsStanding() ? CRYPT_LEAVE.lords : CRYPT_LEAVE.push;
+  // lords: how many still stand, when the caller has counted them already.
+  leaveNeed(lords = this.lordsStanding()) {
+    return lords ? CRYPT_LEAVE.lords : CRYPT_LEAVE.push;
   }
 
   // The prompt over the stairs up while he stands or holds up on them, armed (Hud.drawReturnStairs):
@@ -1415,7 +1412,7 @@ export class Dungeon {
     L.x = e.x;
     L.y = e.y;
     L.lords = n;
-    L.k = clamp(e.push / (n ? CRYPT_LEAVE.lords : CRYPT_LEAVE.push), 0, 1);
+    L.k = clamp(e.push / this.leaveNeed(n), 0, 1);
     return L;
   }
 
@@ -1449,8 +1446,8 @@ export class Dungeon {
   }
 
   // Where the wall gives way: a stretch of wall face (solid wall above it and to both sides, open
-  // floor below it and to both sides of that, no torch on it) at least HOLE_AWAY tiles' walk from
-  // the hero; the nearest such, by walk, then as the crow flies.
+  // floor below it and to both sides of that, nothing drawn over it: faceCovered) at least
+  // HOLE_AWAY tiles' walk from the hero; the nearest such, by walk, then as the crow flies.
   holeSpot(x = this.g.player.x, y = this.g.player.y, away = HOLE_AWAY) {
     const { W, H } = this;
     const px = Math.floor(x / T), py = Math.floor(y / T);
@@ -1460,7 +1457,7 @@ export class Dungeon {
       for (let tx = 1; tx < W - 1; tx++) {
         if (!this.isWall(tx, ty) || !this.isWall(tx, ty - 1) || !this.isWall(tx - 1, ty) || !this.isWall(tx + 1, ty)) continue;
         if (this.tile(tx, ty + 1) !== FLOOR || this.tile(tx - 1, ty + 1) !== FLOOR || this.tile(tx + 1, ty + 1) !== FLOOR) continue;
-        if (this.torches.some((t) => t.x === tx * T + T / 2 && t.y === (ty + 1) * T - 4)) continue;
+        if (this.faceCovered(tx, ty)) continue;
         const d = dist[(ty + 1) * W + tx];
         if (d < away) continue;
         const e = Math.hypot(tx - px, ty + 1 - py);
@@ -1468,6 +1465,21 @@ export class Dungeon {
       }
     }
     return best;
+  }
+
+  // Whether a torch or the Undercroft's fountain hangs on the wall face at (tx, ty).
+  faceHung(tx, ty) {
+    return this.torches.some((t) => t.x === tx * T + T / 2 && t.y === (ty + 1) * T - 4) || this.fountains.some((f) => f.tx === tx && f.ty === ty);
+  }
+
+  // Whether something drawn over the baked ground each frame would hide a hole painted into the
+  // wall face at (tx, ty) (paintHole): a torch or fountain on it (faceHung), or a prop or stairs
+  // hung on it or standing at its foot (an Inferno lava lamp or flag, a suit of armour, the refuge).
+  faceCovered(tx, ty) {
+    if (this.faceHung(tx, ty)) return true;
+    const x0 = tx * T, y0 = ty * T;
+    const on = (o) => !!o && o.x >= x0 && o.x < x0 + T && o.y > y0 && o.y < y0 + 2 * T;
+    return on(this.entrance) || on(this.refuge) || this.props.some(on);
   }
 
   // The wall at (tx, ty) breaks open: a dark way up through it, moonlight spilling down its steps,
@@ -1583,9 +1595,11 @@ export class Dungeon {
     // A floor's guardian asleep, or the nearest of a crypt's lords still asleep.
     const p = this.g.player, far = (e) => (e.x - p.x) ** 2 + (e.y - p.y) ** 2;
     let best = null;
-    for (const e of this.crypt ? this.lordsLeft() : [this.guardian]) {
+    const nearer = (e) => {
       if (e && !e.dead && e.sleeping && (!best || far(e) < far(best))) best = e;
-    }
+    };
+    if (this.crypt) this.forEachLord(nearer);
+    else nearer(this.guardian);
     return best ? [best.x, best.y, '#e43b44'] : null;
   }
 
@@ -2094,9 +2108,11 @@ export class Dungeon {
     if (this.entrance) fn(this.entrance.x, this.entrance.y, '#2ce8f5', big ? 5 : 3, a);
     if (this.refuge) fn(this.refuge.x, this.refuge.y, '#2ce8f5', big ? 5 : 3, a);
     if (this.exit && this.exit.hole) fn(this.exit.x, this.exit.y - T, '#2ce8f5', big ? 5 : 3, a);
-    for (const gd of this.crypt ? this.lordsLeft() : [this.guardian]) {
+    const mark = (gd) => {
       if (gd && !gd.dead && (this.seen[Math.floor(gd.y / T) * this.W + Math.floor(gd.x / T)] || (this.throughWalls && !gd.sleeping))) fn(gd.x, gd.y, '#e43b44', big ? 5 : 3, a);
-    }
+    };
+    if (this.crypt) this.forEachLord(mark);
+    else mark(this.guardian);
     for (const s of this.g.shrines) if (!s.used && this.seen[Math.floor(s.y / T) * this.W + Math.floor(s.x / T)]) fn(s.x, s.y, '#feae34', big ? 4 : 2, a);
     // The hoard keeper in gold once seen, while it stands as itself (KEEPER: keeperId).
     const k = this.keeper;

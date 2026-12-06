@@ -58,7 +58,7 @@ test('a rare crypt replaces its lord group with one stronger merchant, and his f
   p.x = world.start.x;
   p.y = world.start.y;
   g.killEnemy(e);
-  assert.equal(world.lordsLeft().length, 0);
+  assert.equal(world.lordsStanding(), 0);
   assert.ok(g.cleared.has('merchant'));
   assert.ok(world.way, 'his fall opens the same lit escape as the usual lord group');
 }));

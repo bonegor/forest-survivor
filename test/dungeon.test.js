@@ -7,7 +7,7 @@ const mod = file => import(pathToFileURL(root + '/' + file).href);
 await mod('tools/headless.mjs');
 const {Game, GUARDIAN_HP} = await mod('public/js/game/game.js');
 const {ENEMIES} = await mod('public/js/data/enemies.js');
-const {findPath, HOLE_AWAY, SEAL_TELL} = await mod('public/js/game/dungeon.js');
+const {Dungeon, findPath, HOLE_AWAY, SEAL_TELL} = await mod('public/js/game/dungeon.js');
 const {input} = await mod('public/js/engine/input.js');
 const {mulberry32} = await mod('public/js/engine/util.js');
 const P = await mod('public/js/shared/profile.js');
@@ -96,15 +96,16 @@ test('A* finds a shortest walk, never through a wall or across its corner', () =
   }
 });
 
+// The walk from the hero to each tile (Dungeon.bfs), -1 where he can't walk.
+const heroWalk = (w, p) => w.bfs(Math.floor(p.x / T), Math.floor(p.y / T));
 // Every pickup on open floor that the hero can walk to.
 function allReachable(g) {
-  const w = g.world, p = g.player;
-  w.updateFlow(true);
+  const w = g.world, walk = heroWalk(w, g.player);
   for (const pk of g.pickups) {
     if (pk.dead) continue;
     const tx = Math.floor(pk.x / T), ty = Math.floor(pk.y / T);
     assert.ok(w.free(pk.x, pk.y), `${pk.kind} at ${Math.round(pk.x)},${Math.round(pk.y)} is not in a wall`);
-    assert.ok(w.flow[ty * w.W + tx] >= 0, `${pk.kind} can be walked to`);
+    assert.ok(walk[ty * w.W + tx] >= 0, `${pk.kind} can be walked to`);
   }
 }
 // The open tiles of a room that touch its wall: where a boss falling sends its drops at the wall.
@@ -190,7 +191,18 @@ test('a Dungeon guardian felled deep in a wall leaves its loot and its stairs on
   allReachable(g);
   assert.ok(w.stairs, 'the stairs down open');
   const s = Math.floor(w.stairs.y / T) * W + Math.floor(w.stairs.x / T);
-  assert.ok(w.free(w.stairs.x, w.stairs.y) && w.flow[s] >= 0, 'on open floor the hero can walk to');
+  assert.ok(w.free(w.stairs.x, w.stairs.y) && heroWalk(w, p)[s] >= 0, 'on open floor the hero can walk to');
+}, 'dungeon'));
+
+// A Dungeon Run floor's horde comes straight through the walls (steer and tooFar read no flow field
+// there): no flow field is laid, only the ring of tiles it comes in by.
+test('a Dungeon Run floor lays no flow field, only its spawn ring', () => gameCase((g) => {
+  const w = g.world, p = g.player;
+  assert.ok(w.throughWalls);
+  p.x = w.start.x; p.y = w.start.y;
+  w.updateFlow(true);
+  assert.ok(w.flow.every(d => d === -1), 'no walk laid');
+  assert.ok(w.spawnCands.length > 0, 'its spawn tiles found');
 }, 'dungeon'));
 
 // The owner's (27 October 2026) "the heroes if they damage the sprite of the bad guy in the crypt,
@@ -309,6 +321,48 @@ test('wherever the last lord falls in a crypt, the wall breaks at least HOLE_AWA
     assert.ok(Math.hypot(path.at(-1).x - w.exit.x, path.at(-1).y - w.exit.y) < 12, `seed ${seed}: the light runs to it`);
   }, 's15', seed);
 });
+
+// A hole broken in a crypt's wall (holeSpot: the way out, the refuge) is painted into the baked
+// ground, under all that is drawn each frame: never in a face a torch, an Undercroft fountain, an
+// Inferno lava lamp or flag, a suit of armour or the refuge's stairs would hide.
+test('the wall never breaks open behind a fountain, a torch, a lamp, a flag or the refuge', () => gameCase((g) => {
+  step(g, 2);
+  // A stretch of wall face a hole could break in: wall above it and to both sides, floor below it
+  // and to both sides of that.
+  const holeShaped = (w, tx, ty) => w.isWall(tx, ty) && w.isWall(tx, ty - 1) && w.isWall(tx - 1, ty) && w.isWall(tx + 1, ty)
+    && [-1, 0, 1].every(dx => !w.blocked(tx + dx, ty + 1));
+  let covered = 0, refuges = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    for (const crypt of [{name:'Undercroft of Tests', theme:'crypt', lords:2, look:'undercroft'}, {name:'Pit of Tests', theme:'inferno', lords:2}]) {
+      g.enemies = [];
+      const w = new Dungeon(g, 1, seed * 7919, crypt);
+      // Each fountain's face and each torch's; a prop's, hung on it (a lamp) or at its foot.
+      const faces = [
+        ...w.fountains.map(f => [f.tx, f.ty]),
+        ...w.torches.map(t => [Math.floor(t.x / T), Math.floor((t.y + 4) / T) - 1]),
+        ...w.props.map(o => {
+          const tx = Math.floor(o.x / T), ty = Math.floor(o.y / T);
+          return [tx, w.isWall(tx, ty) ? ty : ty - 1];
+        }),
+      ];
+      // Asked from a face's foot with no walk to keep (away 0), the nearest stretch of wall is that
+      // face itself, unless something covers it.
+      for (const [tx, ty] of faces) {
+        if (!holeShaped(w, tx, ty)) continue;
+        covered++;
+        const s = w.holeSpot(tx * T + T / 2, (ty + 1) * T + T / 2, 0);
+        assert.ok(s && (s.tx !== tx || s.ty !== ty), `seed ${seed}: ${crypt.name}: not behind what is at ${tx},${ty}`);
+      }
+      // The refuge's stairs, once up, cover their face too.
+      w.revealRefuge(w.guardian.x, w.guardian.y);
+      if (!w.refuge) continue;
+      refuges++;
+      const s = w.holeSpot(w.refuge.x, w.refuge.y, 0);
+      assert.ok(s && (s.tx * T + T / 2 !== w.refuge.x || (s.ty + 1) * T + 2 !== w.refuge.y), `seed ${seed}: ${crypt.name}: not behind the refuge`);
+    }
+  }
+  assert.ok(covered > 20 && refuges > 6, `${covered} covered faces a hole could break in, ${refuges} refuges`);
+}));
 
 test('the lit way out follows the hero to the hole', () => gameCase((g) => {
   enterCrypt(g);

@@ -231,50 +231,37 @@ test('a dungeon room has a row of boxes along a wall that stays put', () => {
   }
 });
 
-// The user, 16 October 2026: "closer to 3 boxes per chamber". A crypt's chamber and a Dungeon Run
-// floor's room alike hold one row of 2 to 5 boxes.
+// A crypt's chamber and a Dungeon Run floor's room alike hold one row of 2 to 5 boxes along a wall
+// (PROP_SITES.boxes), fewer where a wall or another box is: about three.
 test('a crypt chamber and a dungeon room each hold one row of boxes, about three', () => {
-  const oldRandom = Math.random, oldSites = Dungeon.prototype.propSites;
-  const drawn = {crypt: [], floor: []};
+  const oldRandom = Math.random, T = 16;
   Math.random = mulberry32(8);
-  Dungeon.prototype.propSites = function () {
-    const n = oldSites.call(this);
-    drawn[this.crypt ? 'crypt' : 'floor'].push(n);
-    return n;
-  };
+  // The boxes standing inside each of w's rooms.
+  const perRoom = (w, props) => w.rooms.map(r => props.filter(e => {
+    const tx = Math.floor(e.x / T), ty = Math.floor(e.y / T);
+    return tx > r.x && tx < r.x + r.w - 1 && ty > r.y && ty < r.y + r.h - 1;
+  }).length);
   try {
-    assert.deepEqual(PROP_SITES.crypt, [1, 1]);
-    assert.deepEqual(PROP_SITES.room, [1, 1], 'the floors the same');
     const run = new Game({hero:'knight', mode:'dungeon', meta:P.metaBonuses(P.defaultProfile()), settings:{numbers:false}});
-    assert.equal(drawn.floor.length, run.world.rooms.length, 'a floor draws for each room');
-    assert.ok(drawn.floor.every(n => n === 1), `floor rows ${drawn.floor}`);
+    const floor = perRoom(run.world, run.enemies.filter(e => e.prop));
+    assert.ok(floor.every(n => n >= 1 && n <= PROP_SITES.boxes[1]), `a row in every room of the floor: ${floor}`);
     let rooms = 0, boxes = 0, most = 0;
-    const crypts = 6, T = 16;
+    const crypts = 6;
     for (let k = 0; k < crypts; k++) {
       const g = new Game({hero:'knight', mode:'s15', meta:P.metaBonuses(P.defaultProfile()), settings:{numbers:false}});
       g.enemies.length = 0;
-      const before = drawn.crypt.length;
       new Dungeon(g, 1, 1000 + k, {name:'Crypt of Tests', theme:['crypt', 'catacombs', 'inferno'][k % 3], lords:2 + (k % 3)});
-      const w = g.world, props = g.enemies.filter(e => e.prop);
-      assert.equal(drawn.crypt.length - before, w.rooms.length, 'a crypt draws for each chamber');
-      for (const r of w.rooms) {
-        const n = props.filter(e => {
-          const tx = Math.floor(e.x / T), ty = Math.floor(e.y / T);
-          return tx > r.x && tx < r.x + r.w - 1 && ty > r.y && ty < r.y + r.h - 1;
-        }).length;
-        assert.ok(n <= PROP_SITES.boxes[1], `${n} boxes in a chamber`);
-        most = Math.max(most, n);
-      }
+      const w = g.world, props = g.enemies.filter(e => e.prop), counts = perRoom(w, props);
+      assert.ok(counts.every(n => n >= 1 && n <= PROP_SITES.boxes[1]), `a row in every chamber: ${counts}`);
+      most = Math.max(most, ...counts);
       rooms += w.rooms.length;
       boxes += props.length;
     }
-    assert.ok(drawn.crypt.every(n => n === 1), `crypt rows ${drawn.crypt}`);
     // One row of 2-5: about three a chamber, less where a wall or another box is.
     assert.ok(boxes / rooms >= 2 && boxes / rooms <= 5, `${(boxes / rooms).toFixed(1)} boxes a chamber, ${most} at most`);
     assert.ok(boxes / crypts < 60, `${(boxes / crypts).toFixed(0)} boxes a crypt`);
   } finally {
     Math.random = oldRandom;
-    Dungeon.prototype.propSites = oldSites;
   }
 });
 
