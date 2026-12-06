@@ -1,5 +1,4 @@
-// The run's loot (the loot layer of 27 November 2026, reworked on 28 November 2026 around
-// persistent gear): the belt of potions and every rule of Nanni's shop at his stall. What may be
+// The run's loot: the belt of potions and every rule of Nanni's shop at his stall. What may be
 // bought, gambled, sold, worn or put away, what each row, cell and sheet of the two screens says
 // (ui/shop.js, ui/bag.js), and every move of gold are here, so the screens hold no rule: they draw
 // what they are given and ask through act.
@@ -8,9 +7,9 @@
 // moves and the save settles them when the run ends (shared/profile.js). The belt is never saved.
 // Nothing here draws, and nothing here rolls a die. The stall's gear and its gambles come from
 // shared/trade.js's private stream, which the server rolls again; buying, selling, gambling,
-// wearing, tucking and drinking roll nothing. So a night without shopping, and every bot's, plays
-// out as it always did: a bot's one trace is a potion tucked into a belt it never drinks from,
-// where the heal that follows did nothing before either.
+// wearing, tucking and drinking roll nothing. So a night without shopping, and every bot's, rolls
+// the same dice as a night with no shop at all: a bot's one trace is a potion tucked into a belt it
+// never drinks from, in place of a heal that would have done nothing at full health.
 
 import { LOOT } from '../../data/loot.js';
 import { say } from '../../data/nanni.js';
@@ -78,8 +77,6 @@ export class Loot {
     // Gold paid at Nanni's from either side of the purse, gold he paid for gear, gambles thrown,
     // potions drunk.
     this.stats = { spent: 0, sold: 0, gambles: 0, drunk: 0 };
-    // The gold milestones the run may still reach (Game.locks), for goldWarning.
-    this.goldMarks = (g.locks || []).filter((l) => l.need === 'gold').map((l) => ({ at: l.at, name: l.name }));
   }
 
   // ------------------------------------------------------------ potions --
@@ -362,22 +359,14 @@ export class Loot {
     return { ok: true, gold: can.gold };
   }
 
-  // The gold the run has found, for the gold milestones (LOOT.grossGold): what was picked up, not
-  // what is left of it after shopping. The same figure as the gold in hand for every run that
-  // spends nothing, and for one whose gold is set by hand. The bank never enters it.
+  // The gold the run has found, for the gold milestones and the report's `picked`: what was picked
+  // up, not what is left of it after shopping, so shopping costs no milestone. The same figure as
+  // the gold in hand for every run that spends nothing, and for one whose gold is set by hand; the
+  // bank never enters it. Less the gold held, it is what tonight's gold paid at the stall, which
+  // shared/profile.js settleTrades counts to prove the purchases.
   goldFound() {
     const g = this.g;
-    return LOOT.grossGold ? Math.max(g.gold, g.stats.gold) : g.gold;
-  }
-
-  // With the milestones reading gold in hand instead (LOOT.grossGold off): the first of them he
-  // meets now that paying this price would take him back under, for the shop to warn of; else null.
-  // Only the part of the price tonight's gold would pay counts (Kit.pay takes the bank first).
-  goldWarning(price) {
-    if (LOOT.grossGold) return null;
-    const g = this.g, gold = g.gold;
-    const hand = LOOT.purse === 'hand' ? Math.min(price, gold) : Math.max(0, price - g.kit.bank);
-    return this.goldMarks.find((mark) => gold >= mark.at && mark.at > gold - hand) || null;
+    return Math.max(g.gold, g.stats.gold);
   }
 }
 

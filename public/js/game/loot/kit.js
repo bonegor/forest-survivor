@@ -1,8 +1,8 @@
-// The run's share of the save's gear and gold (the owner's redesign of 28 November 2026: one shared
-// STASH, one purse, gear worn mid-run working at once). Game.kit holds a copy of the stash and of
-// the banked gold as the run begins, and every move made with them: a piece worn from the stash or
-// from tonight's finds, a worn piece put away, a purchase or a gamble at Nanni's stall, a sale.
-// Nothing here is written to the save while the run lasts (no mid-run saves, the owner's rule):
+// The run's share of the save's gear and gold: one shared stash, one purse, gear worn mid-run
+// working at once, above ground and below. Game.kit holds a copy of the stash and of the banked
+// gold as the run begins, and every move made with them: a piece worn from the stash or from
+// tonight's finds, a worn piece put away, a purchase or a gamble at Nanni's stall, a sale.
+// Nothing here is written to the save while the run lasts (there are no mid-run saves):
 // the run's report carries the moves (report) and shared/profile.js settleTrades checks and
 // settles them when the run ends, the server's way and the static build's alike. Nothing here
 // rolls a die or plays a sound: the stall's dice are shared/trade.js's private stream, and the
@@ -12,14 +12,12 @@ import { MAX_STASH } from '../../shared/profile.js';
 import { TRADE_REPORT_VERSION } from '../../shared/trade.js';
 import { sanitizeItem, canEquipItem, powerWorn, itemIdentified, SLOTS } from '../../shared/items.js';
 import { packSpoils } from '../../shared/spoils.js';
-import { LOOT } from '../../data/loot.js';
 
 // Why an act was refused. The screens show these as they are.
 const WHY = {
   fit: 'That weapon does not fit this hero',
   power: 'That legendary power is already worn',
   full: 'Your inventory is full.',
-  crypt: 'Not down here.',
   none: 'Nothing there.',
 };
 const OK = Object.freeze({ ok: true });
@@ -55,12 +53,13 @@ export class Kit {
     return this.g.gold + this.bank;
   }
 
-  // Pays n from the purse: the bank first by default (LOOT.purse 'bank'), tonight's gold first
-  // with 'hand'. Refused, nothing moves. Gold found (g.stats.gold) never moves.
+  // Pays n from the purse: the bank first, then tonight's gold. Refused, nothing moves. Gold found
+  // (g.stats.gold) never moves: gold found less gold held is what tonight's gold paid, which
+  // shared/profile.js settleTrades adds to `drawn` to prove the purchases.
   pay(n) {
     const g = this.g;
     if (!(n >= 0) || this.purse() < n) return false;
-    const d = LOOT.purse === 'hand' ? Math.max(0, n - g.gold) : Math.min(n, this.bank);
+    const d = Math.min(n, this.bank);
     this.bank -= d;
     this.drawn += d;
     g.gold -= n - d;
@@ -77,12 +76,11 @@ export class Kit {
     g.stats.sold = (g.stats.sold || 0) + n;
   }
 
-  // Whether the hero may put this piece on now: below ground only with LOOT.cryptGear, a weapon
-  // of his class, and not a legendary power he already wears in another slot.
+  // Whether the hero may put this piece on now: a weapon of his class, and not a legendary power
+  // he already wears in another slot.
   canWear(it) {
     const g = this.g;
     if (!it) return no(WHY.none);
-    if (g.inCrypt && !LOOT.cryptGear) return no(WHY.crypt);
     if (!canEquipItem(it, g.player.id)) return no(WHY.fit);
     if (itemIdentified(it) && powerWorn(g.gear, it.power, it.slot)) return no(WHY.power);
     return OK;
@@ -99,7 +97,6 @@ export class Kit {
       return g.gear[it.slot] && this.room <= 0 ? no(WHY.full) : OK;
     }
     if (to !== 'stash') return no(WHY.none);
-    if (g.inCrypt && !LOOT.cryptGear) return no(WHY.crypt);
     return this.room <= 0 ? no(WHY.full) : OK;
   }
 
@@ -134,7 +131,6 @@ export class Kit {
   unwear(slot) {
     const g = this.g, it = SLOTS.includes(slot) ? g.gear[slot] : null;
     if (!it) return no(WHY.none);
-    if (g.inCrypt && !LOOT.cryptGear) return no(WHY.crypt);
     if (this.room <= 0) return no(WHY.full);
     delete g.gear[slot];
     this.stash.push(it);

@@ -1,9 +1,8 @@
-// Gold found and gold held (the loot layer of 27 November 2026, its package G1). With Nanni's shop
-// there is far more to spend a night's gold on, and "Pick up 500 gold in a run" must not be lost
-// by shopping: the gold milestones and the gold record read the gold the run FOUND (Loot.goldFound,
-// the report's `picked`), while what the run banks stays the gold it HOLDS at its end (`gold`). The
-// two are one figure for every run that spends nothing. The results say both, and what was spent.
-// The lever that undoes it is data/loot.js LOOT.grossGold.
+// Gold found and gold held. With Nanni's shop there is far more to spend a night's gold on, and
+// "Pick up 500 gold in a run" must not be lost by shopping: the gold milestones and the gold record
+// read the gold the run FOUND (Loot.goldFound, the report's `picked`), while what the run banks
+// stays the gold it HOLDS at its end (`gold`). The two are one figure for every run that spends
+// nothing. The results say both, and what was spent.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
@@ -14,7 +13,6 @@ import { view } from '../public/js/engine/view.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import * as P from '../public/js/shared/profile.js';
-import { LOOT } from '../public/js/data/loot.js';
 import { STALL } from '../public/js/game/stall.js';
 import { stallShelf } from '../public/js/shared/trade.js';
 
@@ -51,19 +49,8 @@ const spend = (g, n) => {
   g.gold -= n;
   g.stats.spent = (g.stats.spent || 0) + n;
 };
-// The milestones reading gold in hand again (the owner's lever), for one check; then as shipped.
-function heldOnly(fn) {
-  const was = LOOT.grossGold;
-  LOOT.grossGold = false;
-  try {
-    return fn();
-  } finally {
-    LOOT.grossGold = was;
-  }
-}
 
 test('a run report carries the gold found beside the gold held; a run that spends nothing reports them equal', () => gameCase((g) => {
-  assert.equal(LOOT.grossGold, true, 'the lever is on as shipped (data/loot.js)');
   const fresh = g.runReport(), keys = Object.keys(fresh);
   assert.deepEqual([fresh.gold, fresh.picked], [0, 0]);
   assert.equal(keys.indexOf('picked'), keys.indexOf('gold') + 1, 'right after the gold');
@@ -101,28 +88,12 @@ test('gold set by hand is gold found, and the gold milestones are not lost by sp
   pickUp(g, 600);
   assert.equal(g.loot.goldFound(), 600);
   assert.equal(g.lockReached(at(500)), true);
-  // With all 600 in hand: nothing to warn of while the milestones read gold found; with the lever
-  // off the shop names the milestone a price would take him back under, and only then.
-  assert.equal(g.loot.goldWarning(500), null);
-  heldOnly(() => {
-    assert.deepEqual(g.loot.goldWarning(500), { at: 500, name: 'Lucky Clover' }, 'the first he meets and would lose');
-    assert.equal(g.loot.goldWarning(100), null, '500 left in hand still meets it');
-    assert.deepEqual(g.loot.goldWarning(101), { at: 500, name: 'Lucky Clover' });
-  });
   spend(g, 500);
   assert.deepEqual([g.gold, g.stats.gold, g.stats.spent], [100, 600, 500]);
   assert.equal(g.loot.goldFound(), 600, '600 found, 500 spent');
   assert.equal(g.lockReached(at(500)), true, 'the Lucky Clover is still his');
   assert.equal(g.lockReached(at(601)), false, 'and no more than he found');
   assert.equal(g.lockReached({ ...RIME }), false);
-  heldOnly(() => {
-    assert.equal(g.loot.goldFound(), 100, 'the lever off: the gold in hand, as before the shop');
-    assert.equal(g.lockReached(at(500)), false);
-    assert.equal(g.lockReached(at(100)), true);
-    assert.equal(g.loot.goldWarning(50), null, 'none met now, none to lose');
-  });
-  assert.equal(LOOT.grossGold, true, 'the lever is back');
-  assert.equal(g.lockReached(at(500)), true);
 }, { locks: [CLOVER, RIME] }));
 
 // The one real purchase here, the simplest the shop has (the rest of it is test/loot-shop.test.js's):

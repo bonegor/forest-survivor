@@ -72,6 +72,18 @@ test('its wares are priced by the night; one bought costs the gold, one he canno
   assert.equal(p.passives.get('might'), 2, 'the polish');
 }));
 
+// The draught's share of his health is written once (WARES.heal.share): its card names it, and
+// buying it heals it, times what every heal of his does (Player.heal's healMul).
+test('a Healing Draught heals the share of his health its card names', () => gameCase((g, p) => {
+  const card = g.stallCards().find((c) => c.id === 'heal');
+  assert.equal(g.cardInfo(card).desc, `Heal {${Math.round(WARES.heal.share * 100)}%} of your health. {${card.price}} gold.`);
+  g.gold = 500;
+  p.hp = 1;
+  assert.ok(g.takeCard(card), 'bought');
+  assert.equal(p.hp, Math.min(p.maxHp, 1 + p.maxHp * WARES.heal.share * p.healMul));
+  assert.ok(p.hp < p.maxHp, 'a share, not all of it');
+}));
+
 test("a Sealed Casket is a champion's chest bought: opened as one picked up is, nothing rolled at the buying", () => gameCase((g, p) => {
   const cards = g.stallCards(), casket = cards.at(-1);
   assert.equal(casket.id, 'casket', 'the last of the wares');

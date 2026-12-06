@@ -9,7 +9,6 @@ import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
 import { Kit } from '../public/js/game/loot/kit.js';
 import { STALL } from '../public/js/game/stall.js';
-import { LOOT } from '../public/js/data/loot.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { defaultProfile, metaBonuses, MAX_STASH } from '../public/js/shared/profile.js';
@@ -191,61 +190,41 @@ test('a find worn over a worn piece needs a free stash cell; into an empty slot 
   assert.deepEqual(kit.fates(), ['worn', 'worn']);
 }, { stash: FILL, gear: { helm: HELM } }));
 
-test('below ground a find can be worn and stashed (LOOT.cryptGear); with the lever off every move waits for the surface', () => kitCase((g, kit, p) => {
-  assert.equal(LOOT.cryptGear, true);
+test('below ground every move works: a find worn and stashed, a stash piece worn, a worn piece put away', () => kitCase((g, kit, p) => {
   g.travel = (go) => go();
   g.enterCrypt({ key: '1,0', depth: 1, x: p.x, y: p.y });
   assert.ok(g.inCrypt, 'down a crypt');
   g.queueItem(item('gloves', 2, { seed: 11 }));
   g.queueItem(item('boots', 0, { seed: 12 }));
-  LOOT.cryptGear = false;
-  try {
-    const down = { ok: false, why: 'Not down here.' };
-    assert.deepEqual(kit.wear({ find: 0 }), down);
-    assert.deepEqual(kit.stashFind(1), down);
-    assert.deepEqual(kit.wear({ stash: 0 }), down);
-    assert.deepEqual(kit.unwear('helm'), down);
-  } finally {
-    LOOT.cryptGear = true;
-  }
   assert.deepEqual(kit.wear({ find: 0 }), { ok: true }, 'worn below ground');
   assert.deepEqual(kit.stashFind(1), { ok: true }, 'and stashed');
   assert.deepEqual(kit.fates(), ['worn', 'stashed']);
+  const gloves = kit.stash[0], helm = g.gear.helm;
+  assert.deepEqual(kit.wear({ stash: 0 }), { ok: true }, 'a stash piece worn below ground');
+  assert.equal(g.gear.gloves, gloves);
+  assert.deepEqual(kit.unwear('helm'), { ok: true }, 'a worn piece put away below ground');
+  assert.equal(g.gear.helm, undefined);
+  assert.ok(kit.stash.includes(helm));
 }, { stash: [GLOVES], gear: { helm: HELM } }));
 
-test("the purse pays the bank first, tonight's gold with LOOT.purse 'hand'; a sale goes to the bank; gold found never moves", () => {
-  kitCase((g, kit) => {
-    g.gold = 100;
-    const found = g.stats.gold;
-    assert.equal(kit.purse(), 400);
-    assert.equal(g.purse(), 400);
-    assert.equal(kit.pay(50), true);
-    assert.deepEqual([g.gold, kit.bank, kit.drawn], [100, 250, 50], 'all from the bank');
-    assert.equal(kit.pay(260), true);
-    assert.deepEqual([g.gold, kit.bank, kit.drawn], [90, 0, 300], 'the bank emptied, the rest from tonight');
-    assert.equal(kit.pay(91), false, 'one more than the purse');
-    assert.equal(kit.pay(-1), false);
-    assert.deepEqual([g.gold, kit.bank, kit.drawn], [90, 0, 300], 'nothing moved');
-    kit.credit(120);
-    assert.deepEqual([g.gold, kit.bank, kit.sold, g.stats.sold, g.loot.stats.sold], [90, 120, 120, 120, 120], 'a sale into the bank');
-    assert.equal(kit.bank, kit.bank0 - kit.drawn + kit.sold);
-    assert.equal(g.stats.gold, found, 'gold found untouched');
-    assert.equal(kit.touched, false, 'paying and crediting touch nothing');
-  }, { bank: 300 });
-  kitCase((g, kit) => {
-    const was = LOOT.purse;
-    LOOT.purse = 'hand';
-    try {
-      g.gold = 100;
-      assert.equal(kit.pay(50), true);
-      assert.deepEqual([g.gold, kit.bank, kit.drawn], [50, 300, 0], "all from tonight's gold");
-      assert.equal(kit.pay(80), true);
-      assert.deepEqual([g.gold, kit.bank, kit.drawn], [0, 270, 30], 'tonight emptied, the rest from the bank');
-    } finally {
-      LOOT.purse = was;
-    }
-  }, { bank: 300 });
-});
+test("the purse pays the bank first, then tonight's gold; a sale goes to the bank; gold found never moves", () => kitCase((g, kit) => {
+  g.gold = 100;
+  const found = g.stats.gold;
+  assert.equal(kit.purse(), 400);
+  assert.equal(g.purse(), 400);
+  assert.equal(kit.pay(50), true);
+  assert.deepEqual([g.gold, kit.bank, kit.drawn], [100, 250, 50], 'all from the bank');
+  assert.equal(kit.pay(260), true);
+  assert.deepEqual([g.gold, kit.bank, kit.drawn], [90, 0, 300], 'the bank emptied, the rest from tonight');
+  assert.equal(kit.pay(91), false, 'one more than the purse');
+  assert.equal(kit.pay(-1), false);
+  assert.deepEqual([g.gold, kit.bank, kit.drawn], [90, 0, 300], 'nothing moved');
+  kit.credit(120);
+  assert.deepEqual([g.gold, kit.bank, kit.sold, g.stats.sold, g.loot.stats.sold], [90, 120, 120, 120, 120], 'a sale into the bank');
+  assert.equal(kit.bank, kit.bank0 - kit.drawn + kit.sold);
+  assert.equal(g.stats.gold, found, 'gold found untouched');
+  assert.equal(kit.touched, false, 'paying and crediting touch nothing');
+}, { bank: 300 }));
 
 test('the report is null until the kit is used; a service from tonight\'s gold leaves it null; a gamble from tonight\'s gold makes one', () => {
   kitCase((g, kit) => {

@@ -5,8 +5,10 @@
 import { STALL_CLOCK } from '../shared/trade.js';
 
 export const STALL = { ...STALL_CLOCK, stay: 45, ahead: 150, aside: 0.26 };
+// The share of his health a Healing Draught heals (Game.takeCard), and what its card says.
+const DRAUGHT = 0.5;
 export const WARES = {
-  heal: { name: 'Healing Draught', icon: 'potion', base: 40, desc: 'Heal {50%} of your health.' },
+  heal: { name: 'Healing Draught', icon: 'potion', base: 40, share: DRAUGHT, desc: `Heal {${Math.round(DRAUGHT * 100)}%} of your health.` },
   whet: { name: 'Whetstone', base: 90 },
   polish: { name: 'Relic Polish', base: 70 },
   reroll: { name: 'Fortune Cards', icon: 'i_reroll', base: 50, desc: '{+1} reroll for the rest of the night.' },

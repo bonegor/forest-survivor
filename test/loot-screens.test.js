@@ -1,11 +1,10 @@
-// Nanni's shop and the inventory on the game screen (the loot layer of 27 November 2026, reworked on
-// 28 November 2026 around persistent gear; ui/shop.js, ui/bag.js, ui/loot-ui.js), played as the
-// browser plays them: frames of a GameScreen, keys pressed for one frame, clicks where a button
-// stands. The shop opens for a stall's entry in its turn after the level-ups and the chests, and
-// waits for the surface below ground; it opens on the BUY tab with nothing chosen and holds its
-// input a moment; Space, E and Q do nothing; LEAVE takes two presses on every device; a first
-// press on a row only chooses it and the second takes it; a purchase over a worn piece asks twice;
-// a gamble's reveal and the sheet after it, where every act but KEEP IN INVENTORY asks twice; the
+// Nanni's shop and the inventory on the game screen (ui/shop.js, ui/bag.js, ui/loot-ui.js), played
+// as the browser plays them: frames of a GameScreen, keys pressed for one frame, clicks where a
+// button stands. The shop opens for a stall's entry in its turn after the level-ups and the chests,
+// and waits for the surface below ground; it opens on the BUY tab with nothing chosen and holds its
+// input a moment; Space, E and Q do nothing; LEAVE takes two presses on every device; a first press
+// on a row only chooses it and the second takes it; a purchase over a worn piece asks twice; a
+// gamble's reveal and the sheet after it, where every act but KEEP IN INVENTORY asks twice; the
 // inventory by I in play and from the pause menu, where BAG always is, a stash piece's and a find's
 // sheets. Neither screen rolls a die.
 import test from 'node:test';
@@ -20,7 +19,7 @@ import { shopLayout } from '../public/js/ui/loot-layout.js';
 import { LOOT } from '../public/js/data/loot.js';
 import { view } from '../public/js/engine/view.js';
 import { input } from '../public/js/engine/input.js';
-import { textCanvas } from '../public/js/engine/font.js';
+import { textCanvas, wrapText } from '../public/js/engine/font.js';
 import { mulberry32, fmtNum } from '../public/js/engine/util.js';
 import { rollItem, itemName, itemPrice, SLOTS } from '../public/js/shared/items.js';
 import { stallWare, gamblePrice } from '../public/js/shared/trade.js';
@@ -811,8 +810,7 @@ test("a find's sheet bears its name and offers EQUIP NOW and KEEP IN INVENTORY, 
     assert.deepEqual(sheet.actions.map((a) => [a.id, a.disabled, a.why]), [['wearFrom', false, null], ['stashFind', true, 'Your inventory is full.']]);
     g.kit.stash.length = 0;
     g.kit.stash.push(...kept);
-    // Below ground the inventory opens, and its moves work there (LOOT.cryptGear).
-    assert.equal(LOOT.cryptGear, true);
+    // Below ground the inventory opens, and its moves work there.
     g.travel = (go) => go();
     g.enterCrypt({ key: '1,0', depth: 1, x: p.x, y: p.y });
     frame(gs);
@@ -827,13 +825,46 @@ test("a find's sheet bears its name and offers EQUIP NOW and KEEP IN INVENTORY, 
     const acts = bag.sheet.dialog.actions;
     assert.deepEqual(acts.map((a) => a.id), ['wearFrom', 'stashFind'], 'its actions are shown');
     assert.ok(acts.every((a) => !a.disabled), 'and none greyed');
-    // With the lever off, every move waits for the surface.
-    LOOT.cryptGear = false;
-    try {
-      assert.ok(g.loot.sheet(cell.ref).actions.every((a) => a.disabled && a.why === 'Not down here.'));
-    } finally {
-      LOOT.cryptGear = true;
+  }));
+
+// With nothing chosen the pane tells a keyboard which number keys reach a row: one a row the tab
+// lists, so a tab of four rows says 1–4. SELL's grid answers to none, and a mouse is told to click.
+test("with nothing chosen the pane names the number keys the tab's rows answer to", () =>
+  run((gs, g, ui) => {
+    input.device = 'kb';
+    const o = openShop(gs, g);
+    pastHold(gs);
+    const [, , w] = shopLayout(480, 270, false, view.safe, g.hud.loadout(480, 270), g.kit.finds().length).pane;
+    // The pane's first quiet line, as note() draws it, among what one frame drew.
+    const says = (text) => {
+      const drawn = [], draw = ctx.drawImage;
+      ctx.drawImage = function (img, ...rest) {
+        drawn.push(img);
+        return draw.call(this, img, ...rest);
+      };
+      try {
+        frame(gs);
+      } finally {
+        ctx.drawImage = draw;
+      }
+      return drawn.includes(textCanvas(wrapText(text, w - 8)[0], '#5a6988'));
+    };
+    const keys = (n) => `${n > 1 ? '1–' + n : '1'} or arrows to inspect. Enter or the same number to trade.`;
+    const counts = {};
+    for (const [tab, list] of [[0, 'buy'], [2, 'gamble'], [3, 'services']]) {
+      o.setTab(ui, tab);
+      const n = (counts[list] = Math.min(g.loot.rows(list).length, 6));
+      assert.ok(n > 0, `${list} lists rows`);
+      assert.equal(o.sel, null, 'nothing chosen');
+      assert.ok(says(keys(n)), `${list}: 1–${n}`);
     }
+    assert.equal(counts.services, 4, 'a Knight with no relic: no Relic Polish, four services');
+    assert.ok(!says(keys(5)), 'no key named for a fifth row it lacks');
+    o.setTab(ui, 1);
+    assert.ok(says('Arrows to inspect. Enter to trade.'), 'SELL: no number keys');
+    input.device = 'mouse';
+    o.setTab(ui, 3);
+    assert.ok(says('Click a thing to read it. Click it again to trade.'), 'a mouse clicks');
   }));
 
 test('the shop and the inventory, drawn with nothing pressed, roll no die', () =>

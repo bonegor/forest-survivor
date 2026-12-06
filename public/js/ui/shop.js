@@ -1,11 +1,11 @@
-// Nanni's shop (the loot layer of 27 November 2026; persistent gear and one purse since 28
-// November): the screen GameScreen.frame opens for a stall's trophyQueue entry, the run standing
+// Nanni's shop: the screen GameScreen.frame opens for a stall's trophyQueue entry, the run standing
 // still under it as under a chest's (state 'chest'). Four tabs: BUY, three pieces of gear for this
 // hero, potions and the Belt Pouch; SELL, what he wears, the stash every hero shares and the
 // night's undecided finds, as cells; GAMBLE, wrapped pieces whose slot is told and whose rarity is
-// not; SERVICES, the draught, upgrades, reroll and sealed casket. A pane beside or under the list shows the thing
-// chosen, and LEAVE ends the one visit. Everything is paid from the purse (tonight's gold and the
-// bank, Game.purse), and nothing is saved until the run ends (game/loot/kit.js).
+// not; SERVICES, the draught, upgrades, reroll and sealed casket. A pane beside or under the list
+// shows the thing chosen, and LEAVE ends the one visit. Everything is paid from the purse
+// (tonight's gold and the bank, Game.purse), and nothing is saved until the run ends
+// (game/loot/kit.js).
 //
 // It holds no rule. What a tab lists, what the pane says, what a press would do and why it can't
 // be done are Loot's row, cell and sheet models (game/loot/loot.js), and every act goes through
@@ -35,7 +35,7 @@ const LISTS = ['buy', null, 'gamble', 'services']; // Loot.rows' name for each t
 const SELL = 1;
 const ROW_KEYS = ['one', 'two', 'three', 'four', 'five', 'six'];
 const SAID = 2.5; // s Nanni's word on an action stands before his greeting is back
-const CAPTION = '#8b9bb4', FAINT = '#5a6988', AMBER = '#feae34';
+const CAPTION = '#8b9bb4', FAINT = '#5a6988';
 const VEIL = 'rgba(8,6,16,0.45)';
 
 // What the pane says while nothing is chosen: how a thing is read and taken with the device in
@@ -46,7 +46,10 @@ const HINT = {
   mouse: 'Click a thing to read it. Click it again to trade.',
   kb: 'Arrows to inspect. Enter to trade.',
 };
-const hint = lists => lists && input.device === 'kb' ? '1–5 or arrows to inspect. Enter or the same number to trade.' : HINT[input.device] || `The stick chooses a thing. ${padKey('A')} trades.`;
+// numbered: how many rows the number keys reach (none on SELL's grid), named on a keyboard.
+const hint = (numbered) => numbered > 0 && input.device === 'kb'
+  ? `${numbered > 1 ? '1–' + numbered : '1'} or arrows to inspect. Enter or the same number to trade.`
+  : HINT[input.device] || `The stick chooses a thing. ${padKey('A')} trades.`;
 
 // A button armed by its first press: SURE? before its label, or SURE? alone where the two do not
 // fit a face w wide (TO STASH's, 80 px in the wide layout: "SURE? TO STASH" would be cut short).
@@ -162,7 +165,8 @@ export class ShopOverlay {
 
     // The body: what the tab holds, and of it the thing chosen, if it is still there.
     const things = this.things(loot, lay);
-    // Number shortcuts address the visible lists. SELL uses the inventory grid.
+    // Number shortcuts address the visible lists, one key a row. SELL uses the inventory grid.
+    const numbered = this.tab === SELL ? 0 : Math.min(things.length, ROW_KEYS.length);
     // Quick presses share activate() with Enter and the pointer, including the
     // detailed sheet on small screens and the confirmation for a replacement.
     if (this.tab !== SELL && !this.reveal && !leave && !ui.fired && ui.lockT <= 0) {
@@ -186,7 +190,7 @@ export class ShopOverlay {
     if (this.tab === SELL) this.captions(ctx, lay);
     // The pane before the rows: whether it showed the chosen row whole decides what a press on
     // that row does this frame. A reveal plays in its place.
-    let whole = !this.reveal && this.showPane(ctx, loot, lay.pane, cur);
+    let whole = !this.reveal && this.showPane(ctx, lay.pane, cur, numbered);
     const purse = g.purse();
     for (const th of things) {
       const selected = th.m.key === this.sel;
@@ -207,7 +211,7 @@ export class ShopOverlay {
     // A press chose another thing: the pane shows it at once, over what it drew above.
     if (!this.reveal && chosen() !== cur) {
       cur = chosen();
-      whole = this.showPane(ctx, loot, lay.pane, cur);
+      whole = this.showPane(ctx, lay.pane, cur, numbered);
     }
 
     // The action bar. PRIMARY is the press on the chosen row, as a button; SECONDARY is TO STASH.
@@ -324,25 +328,20 @@ export class ShopOverlay {
 
   // The pane: the chosen thing from its own model, in its well. True when every line that must be
   // read before gold moves was drawn uncut (itemPane): only then is a row bought straight from the
-  // list. Two things take the pane's last line, the item's own lines standing over it:
-  // - on SELL, what Nanni pays for the piece (its cell's price);
-  // - with gold milestones reading gold in hand (LOOT.grossGold off), the milestone a purchase
-  //   would cost (Loot.goldWarning; never with it on).
-  showPane(ctx, loot, rect, cur) {
+  // list. On SELL what Nanni pays for the piece (its cell's price) takes the pane's last line, the
+  // item's own lines standing over it. With nothing chosen it says how to choose: numbered, how
+  // many rows a number key reaches.
+  showPane(ctx, rect, cur, numbered) {
     well(ctx, rect);
     if (!cur || !cur.m.pane) {
-      note(ctx, rect, cur ? 'Empty.' : hint(this.tab !== SELL));
+      note(ctx, rect, cur ? 'Empty.' : hint(numbered));
       return false;
     }
     const pays = cur.cell ? cur.m.price : null;
-    const mark = cur.cell || cur.m.disabled ? null : loot.goldWarning(cur.m.price);
-    if (pays == null && !mark) return itemPane(ctx, rect, cur.m.pane);
+    if (pays == null) return itemPane(ctx, rect, cur.m.pane);
     const [x, y, w, h] = rect, foot = y + h - 10;
-    if (mark) drawText(ctx, fitText(`Costs you ${mark.name} (${mark.at} gold).`, w - 8), x + 4, foot, { color: AMBER });
-    else {
-      drawText(ctx, 'Nanni pays', x + 4, foot, { color: CAPTION });
-      priceTag(ctx, pays, x + w - 4, foot, false, 'right');
-    }
+    drawText(ctx, 'Nanni pays', x + 4, foot, { color: CAPTION });
+    priceTag(ctx, pays, x + w - 4, foot, false, 'right');
     return itemPane(ctx, [x, y, w, h - 10], cur.m.pane);
   }
 
