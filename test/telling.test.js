@@ -1,7 +1,7 @@
 // Telling the player, from the 29 November 2026 review: a crypt far off is told when its arrow first
 // shows (L6-01); each map hazard the first time it bites (L6-04); each pressure kind the first time it
-// acts on the screen (L5-09); a Dungeon Run floor's seal, told once and shown on a line under the clock
-// (J6-01, L2-13); the relic slots in the pause screen and a card that takes the last slot (J4-02).
+// acts on the screen (L5-09); a Dungeon Run floor's seal, told once by its own banner and not again
+// at the top (J6-01); the relic slots in the pause screen and a card that takes the last slot (J4-02).
 // Each new hint has its own id and its own words, none the crypt's.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -138,26 +138,25 @@ test('every new hint has words of its own, not the crypt door’s', () =>
     }
   }));
 
-test('a Dungeon Run floor tells its seal once, and the HUD shows how far it is broken', () =>
-  game((g, p) => {
+// The seal is taught by the floor's own banner (SEAL_TELL, test/dungeon.test.js) and its percentage
+// stands over the guardian (Hud.drawSeal, test/hud.test.js), as J6-01 asked. A first-run hint and a
+// line under the clock, built on main before the polish branch came in, told it twice: on the first
+// run the hint and the banner were up together.
+test('a Dungeon Run floor tells its seal once, by its own banner, and keeps the top for the clock', () =>
+  game((g) => {
     const w = g.world;
     assert.ok(w.sealed && w.guardian, 'the guardian sealed');
-    g.update(1 / 60);
-    assert.ok(w.sealShown && Number.isFinite(w.sealShown.pct), 'the floor keeps what the line shows');
-    assert.match(g.hud.sealLine(), /^SEAL \d+% · THAW 0% · SLAY FOES, STRIKE ITS ICE$/);
-    w.sealShown = { pct: 62, thaw: 0.4, kills: false, strike: true };
-    assert.equal(g.hud.sealLine(), 'SEAL 62% · THAW 40% · STRIKE ITS ICE');
-    const low = g.hud.topLines();
-    w.sealShown = { pct: 62, thaw: 1, kills: true, strike: false };
-    assert.equal(g.hud.sealLine(), 'SEAL 62% · THAW 100% · SLAY FOES');
+    const titles = new Set();
+    for (let i = 0; i < 10 * 60; i++) {
+      g.update(1 / 60);
+      for (const b of g.banners) titles.add(b.title);
+    }
+    assert.ok(w.sealed, 'still sealed');
+    assert.ok(titles.has('The guardian sleeps in ice'), "the floor's banner tells it");
+    assert.ok(!titles.has('The guardian is sealed'), 'no hint tells it again');
+    const top = g.hud.topLines();
     w.sealed = false;
-    assert.equal(g.hud.sealLine(), null, 'broken: no line');
-    assert.ok(g.hud.topLines() < low, 'the lines at the top end higher without it');
-    w.sealed = true;
-    g.floorTime = 10;
-    fresh(g);
-    g.hints.update();
-    assert.ok(told(g).includes('The guardian is sealed'));
+    assert.equal(g.hud.topLines(), top, 'nor a line under the clock');
   }, { mode: 'dungeon' }));
 
 test('the pause screen heads the relics with their slots, powers under them; a card tells the last slot', () =>

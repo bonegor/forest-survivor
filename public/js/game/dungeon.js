@@ -284,7 +284,7 @@ export const SEAL_TELL = { first: 3.4, dur: 4 };
 // Leaving a crypt by its stairs is meant, as going in is (Game CRYPT_PUSH): he holds up on them for
 // `push` s once its lords are slain, `lords` s while one still stands (the crypt is lost for good),
 // held on them meanwhile no higher than `top` px below where they lie, while a prompt over them says
-// what he leaves behind (Hud.drawCryptLeave). One step up across them in a fight threw away the
+// what he leaves behind (Hud.drawReturnStairs). One step up across them in a fight threw away the
 // crypt's lords, gear and altar with no warning.
 export const CRYPT_LEAVE = { push: 0.5, lords: 1, top: 2 };
 // The ice's colours, and its meltwater's (particles).
@@ -371,7 +371,6 @@ export class Dungeon {
     this.sealTime = [4, 4.5, 5][floor - 1] * 60; // and enough time to grow stronger
     this.sealStart = g.kills;
     this.sealThaw = 0; // and the blows struck on it while sealed (THAW, strikeSeal)
-    this.sealShown = null; // what the HUD's seal line says (update, Hud.sealLine)
     // The seal as last reckoned, its percentage and what is left to do (Hud.drawSeal shows them over
     // the guardian), and whether each of its banners has been shown on this floor (SEAL_TELL).
     this.sealPct = 0;
@@ -1213,13 +1212,6 @@ export class Dungeon {
       // its thaw does (THAW). With both whole the seal is broken already, whatever the time.
       const ask = k < 1 ? (h < THAW.most ? 'slay foes, strike it' : 'slay foes') : 'strike it';
       g.objective = `Break the seal: ${ask} (${pct}%)`;
-      // The same, for the HUD's seal line (Hud.sealLine; the 29 November 2026 review, J6-01, L2-13):
-      // how far broken, the thaw's share of all it can give, and what is left to do.
-      const shown = (this.sealShown ??= {});
-      shown.pct = Math.min(99, pct);
-      shown.thaw = Math.min(1, h / THAW.most);
-      shown.kills = k < 1;
-      shown.strike = h < THAW.most;
       this.sealPct = pct;
       this.sealAsk = ask;
       // Taught by banner (SEAL_TELL): no dice, and nothing of the floor waits on a banner.
@@ -1265,7 +1257,7 @@ export class Dungeon {
     // A crypt's stairs back up, by the door: open whenever the hero likes (the user's call, 16
     // October 2026: "player can always exit"), once he has stepped off them, by holding up on them
     // as he held up on the steps of the door outside (CRYPT_LEAVE, a prompt over them: Hud
-    // drawCryptLeave). Held, he climbs onto them and no higher; steering sideways slides him off,
+    // drawReturnStairs). Held, he climbs onto them and no higher; steering sideways slides him off,
     // and stepping off or letting go starts over. A fight that only crosses them keeps him below.
     // Once the last lord has fallen, the hole its fall broke in the wall leads up too, at once.
     if (this.entrance && g.state === 'play') {
@@ -1413,7 +1405,7 @@ export class Dungeon {
     return this.lordsStanding() ? CRYPT_LEAVE.lords : CRYPT_LEAVE.push;
   }
 
-  // The prompt over the stairs up while he stands or holds up on them, armed (Hud.drawCryptLeave):
+  // The prompt over the stairs up while he stands or holds up on them, armed (Hud.drawReturnStairs):
   // where they are, how many lords he would leave below and how far his push has gone, 0 to 1; null
   // while he is off them or only walks across them. One object, filled again each time.
   leaveInfo() {

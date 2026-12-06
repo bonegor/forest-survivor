@@ -47,7 +47,7 @@ Build the free demo with `node tools/build-itch.mjs --demo`. To add a **Full Gam
 
 The opening movement hint explains automatic attacks. Potions and elixirs stay on the ground while the hero has full health or cannot benefit from them. Near a crypt entrance, its steps show the number of lords and the rarity chances for gear that drops there. Below, an archer or mage lord marks its firing direction as it prepares a shot. An enraged lord marks all three lanes. Stepping aside during the draw can avoid the volley.
 
-The HUD shows experience progress, owned weapons and free weapon slots, with arrows to nearby objectives. On a Dungeon Run floor a line under the clock shows the guardian's seal: how far it is broken, how far its ice is thawed, and what is left to do. Crypt strike instructions disappear after ten accepted strikes each visit; the entry hint points to the minimap (M, gamepad map button, or the touch MAP button).
+The HUD shows experience progress, owned weapons and free weapon slots, with arrows to nearby objectives. Crypt strike instructions disappear after ten accepted strikes each visit; the entry hint points to the minimap (M, gamepad map button, or the touch MAP button).
 
 On each Survival map and in Ranked, the horde starts with one monster type. A faster flyer joins at 1:00, a slime at 2:00, and a skeleton or Myconid at 2:30. Slimes first appear in small numbers, then the mix gains tougher enemies every 15 to 30 seconds through 3:30. The first champion arrives at 2:20. Normal allows 0.34 seconds to recover from contact with an ordinary enemy. Champion and boss contact uses the usual 0.22 seconds. Through 15:00, each minute adds 80% of starting health to new spawns and about 13.3% of starting damage to enemy attacks. Ranked continues scaling after 15:00. Dungeon Run uses its own opening schedule and scaling.
 On touch, health is also visible above the steering hand. The arrow for an off-screen boss shows its remaining health.
@@ -90,7 +90,7 @@ Knight, on Normal difficulty. His longsword swings automatically. Collect soul g
 enemies to gain experience and choose an upgrade when you level up. Battlefield hints show the
 movement controls for your device and explain gems and upgrades as you encounter them, and once
 each: how far the nearest crypt is, each map hazard (quicksand, ice, gusts, the duststorm), the
-Shaman, the Gem Eater, the Bloater and the Shieldbearer, and a Dungeon guardian's seal.
+Shaman, the Gem Eater, the Bloater and the Shieldbearer.
 
 At a signed turnoff, follow the path to hunt the **Sunward Falchion**, or stay on the caravan road and keep gathering gems. At the tomb, hold up on the steps to enter. The survival clock stops. Swing the Longsword with X or Shift, either gamepad shoulder, or a second finger on touch.
 

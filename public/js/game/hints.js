@@ -15,15 +15,16 @@
 // (L6-01: on the Sunscorch and the Frostfell the nearest is over a minute's walk); each map hazard
 // the first time it bites (L6-04: quicksand, the ice's slide, a gust's ring, the duststorm); each
 // pressure kind the first time it acts on the screen (L5-09: the Bloater's gas, the Shieldbearer's
-// shield, the Shaman's rally, the Gem Eater's meal); and a Dungeon Run floor's seal (J6-01). Each
-// has its own id: one shared with another would count that one said too.
+// shield, the Shaman's rally, the Gem Eater's meal). Each has its own id: one shared with another
+// would count that one said too. A Dungeon Run floor's seal (J6-01) has no hint: its floor's own
+// banner teaches it on every run (dungeon.js SEAL_TELL), and a hint up beside it told it twice.
 
 import { input, padKey } from '../engine/input.js';
 import { REACT_WORD } from '../data/reactions.js';
 
 export const HINT_IDS = [
   'move', 'gem', 'weapons', 'fury', 'crypt', 'levelup', 'shatter', 'scald', 'combust',
-  'farCrypt', 'quicksand', 'ice', 'gust', 'dust', 'bloater', 'shieldbearer', 'shaman', 'gemeater', 'seal',
+  'farCrypt', 'quicksand', 'ice', 'gust', 'dust', 'bloater', 'shieldbearer', 'shaman', 'gemeater',
 ];
 // A crypt this far off (world px) when its arrow first shows is told as far (L6-01); the Darkwood's,
 // the Bloomvale's and the Abyss's stand about 90 px from the start, the two day maps' about 4,900.
@@ -42,7 +43,6 @@ const TOLD = {
   shieldbearer: ['A Shieldbearer', 'Its shield blunts blows from your side: strike it from behind'],
   shaman: ['A Shaman', 'It speeds and heals the horde about it: kill it first'],
   gemeater: ['A Gem Eater', 'It eats your soul gems; slay it and they fall again'],
-  seal: ['The guardian is sealed', 'Slay foes and strike its ice: the seal breaks sooner'],
 };
 // The hints a player whose first run ended before 27 October 2026 counts as said (said).
 const LATER = ['gem', 'levelup'];
@@ -162,8 +162,6 @@ export class Hints {
     }
     this.hazardsMet();
     this.foesAtWork();
-    // A Dungeon Run floor's guardian sealed (J6-01), once the floor's own banner has had its say.
-    if (g.mode === 'dungeon' && g.world.sealed && g.floorTime > 6) this.saw('seal');
     for (let i = 0; i < this.seen.length; i++) this.say(this.seen[i]);
     // Last, so the others keep first call on the banners' room.
     if (this.aim && g.clock > 4) this.say('aim');

@@ -217,13 +217,23 @@ test('the first lord reveals retreat stairs that sweep loose gear only after a d
   assert.deepEqual(g.collectedGear, [gear]);
   assert.ok(g.banners.every(b => !b.cryptOnly), 'strike instructions end in daylight');
 }));
-// What the HUD draws in one frame: every text canvas it puts up.
+// What the HUD draws in one frame: every text canvas it puts up, and as `fill` how far the stairs
+// sign's bar is filled (px; null with no bar), the one bar drawn in its blue.
 function shown(g) {
   const out = [];
-  const rec = new Proxy({}, {get: (t, k) => (...a) => { if (k === 'drawImage') out.push(a[0]); }, set: () => true});
+  let style = null;
+  out.fill = null;
+  const rec = new Proxy({}, {
+    get: (t, k) => (...a) => {
+      if (k === 'drawImage') out.push(a[0]);
+      else if (k === 'fillRect' && style === '#8fd3ff' && a[3] === 2) out.fill = a[2];
+    },
+    set: (t, k, v) => { if (k === 'fillStyle') style = v; return true; },
+  });
   g.hud.draw(rec, 480, 270, g.clock);
   return out;
 }
+const LEAVE_SIGN = textCanvas('Hold up to leave · tomb seals', '#8fd3ff');
 
 test('the stairs lead back up whenever the hero likes, its lords alive, and the crypt shuts behind him', () => gameCase((g, p) => {
   const door = enterFirstCrypt(g, p);
@@ -237,7 +247,9 @@ test('the stairs lead back up whenever the hero likes, its lords alive, and the 
   frame(g);
   // Standing on them, the prompt says what leaving costs before he pushes.
   assert.deepEqual({...w.leaveInfo()}, {x: stairs.x, y: stairs.y, lords: 2, k: 0});
-  assert.ok(shown(g).includes(textCanvas('Hold up to leave · tomb seals', '#8fd3ff')), 'its lords below, for good');
+  const standing = shown(g);
+  assert.ok(standing.includes(textCanvas('Deeper · 2 lords before the altar', '#eadcc0')), 'its lords below, for good');
+  assert.equal(standing.fill, 0, 'its bar empty before he pushes');
   // The 22 November 2026 review (MO-3, BW-1): one frame walking up across them left the crypt and
   // sealed it. Walking up them now he climbs onto them and is held there while the prompt fills, a
   // second while a lord stands (CRYPT_LEAVE); letting go starts over.
@@ -245,10 +257,12 @@ test('the stairs lead back up whenever the hero likes, its lords alive, and the 
   input.bot = {x:0, y:-1};
   step(g, 30);
   assert.ok(g.inCrypt && g.state === 'play', 'half a second up them, he is still below');
-  const info = w.leaveInfo();
-  assert.ok(info.k > 0.3 && info.k < 1, `the prompt fills (${info.k})`);
+  const k = stairs.push / w.leaveNeed();
+  assert.ok(k > 0.3 && k < 1, `the hold goes on (${k})`);
   assert.ok(p.y >= stairs.y + CRYPT_LEAVE.top - 1e-9 && p.y < stairs.y + 14, `held on them (${p.y - stairs.y})`);
-  assert.ok(shown(g).includes(textCanvas('Hold up to leave · tomb seals', '#8fd3ff')), 'and he is told to hold on');
+  const holding = shown(g);
+  assert.ok(holding.includes(LEAVE_SIGN), 'and he is told to hold on');
+  assert.ok(holding.fill > 0, `its bar fills (${holding.fill} px)`);
   frame(g);
   input.bot = {x:0, y:0};
   step(g, 1);
@@ -266,7 +280,7 @@ test('the stairs lead back up whenever the hero likes, its lords alive, and the 
   let across = 0, flicked = 0;
   for (let i = 0; i < 60 && p.x < stairs.x + 16; i++) {
     step(g, 1);
-    if (Math.abs(p.x - stairs.x) < 12) across++, flicked += w.leaveInfo() ? 1 : 0;
+    if (Math.abs(p.x - stairs.x) < 12) across++, flicked += shown(g).includes(LEAVE_SIGN) ? 1 : 0;
   }
   input.bot = {x:0, y:0};
   assert.ok(across > 0 && flicked === 0, `walked across them (${across} frames), no prompt (${flicked})`);

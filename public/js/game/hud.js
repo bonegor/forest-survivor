@@ -325,8 +325,6 @@ function ringBand(ctx, cx, cy, rx, ry, w) {
 
 // Where a line of text drawn at y ends, its outline and all.
 const lineBottom = (y) => y + GLYPH_H + 1;
-// The Dungeon seal's line, just under the clock's (Hud.drawSeal).
-const SEAL_Y = lineBottom(9) + 1;
 // Boss health belongs beside the foe, leaving the top edge to the clock.
 const BAR_W = (W) => Math.min(72, W - 24);
 const BAR_NAME = ['#fee761', '#feae34', '#be4a2f'];
@@ -695,7 +693,6 @@ export class Hud {
     this.drawXp(ctx, W, p, dt);
     drawLoadout(ctx, belt, t);
     this.drawTop(ctx, W, t, dt);
-    this.drawSealLine(ctx, W);
     if (input.device === 'touch') this.drawTouchHp(ctx, W, p, t); // HR-8: the orb's corner is under the steering thumb
     this.drawOrbs(ctx, W, H, p, t, belt, dt);
     drawPotions(ctx, this, W, H, t, belt, dt); // the potions over the health orb, once the run has had one
@@ -1150,33 +1147,12 @@ export class Hud {
       ? belt.y - GLYPH_H - 3 : y;
   }
 
-  // The clock and level sit just below the experience bar, and on a Dungeon Run floor whose guardian
-  // is sealed the seal's line under them (drawSeal); the weapon row is reserved separately.
+  // The clock and level sit just below the experience bar; the weapon row is reserved separately.
+  // A Dungeon Run floor's seal shows over its guardian (drawSeal), not on a line under the clock:
+  // the top stays the clock's (the owner's 13 November 2026 call), and a line there told the seal
+  // a second time.
   topLines() {
-    return lineBottom(this.sealUp() ? SEAL_Y : 9);
-  }
-
-  // Whether a Dungeon Run floor's seal holds, its guardian waiting (Dungeon.update keeps sealShown).
-  sealUp() {
-    const g = this.g, w = g.world;
-    return g.mode === 'dungeon' && !!w.sealed && !!w.sealShown && !!w.guardian && !w.guardian.dead;
-  }
-
-  // The seal's line (the 29 November 2026 review, J6-01, L2-13): it was told only to the bots
-  // (Game.objective). How far it is broken, how much of the guardian's ice the blows have thawed,
-  // and what is left to do: the floor's kills while they fall short, blows on the ice while the
-  // thaw does. The floor's time counts on by itself and needs no word.
-  sealLine() {
-    if (!this.sealUp()) return null;
-    const s = this.g.world.sealShown;
-    const ask = s.kills && s.strike ? 'SLAY FOES, STRIKE ITS ICE' : s.kills ? 'SLAY FOES' : s.strike ? 'STRIKE ITS ICE' : '';
-    return `SEAL ${s.pct}% · THAW ${Math.round(s.thaw * 100)}%${ask ? ' · ' + ask : ''}`;
-  }
-
-  drawSealLine(ctx, W) {
-    const label = this.sealLine();
-    if (!label) return;
-    drawText(ctx, fitText(label, W - 8), Math.floor(W / 2), SEAL_Y, { align: 'center', color: ['#ffffff', '#2ce8f5', '#0099db'] });
+    return lineBottom(9);
   }
 
   // The boss's (or lord's) bar. When the one it showed falls, its bar stays on, empty, then flashes
@@ -1755,8 +1731,12 @@ export class Hud {
     const dist = s => s ? Math.hypot(s.x - p.x, s.y - p.y) : Infinity;
     const stair = dist(b) < dist(a) ? b : a, distance = dist(stair);
     if (!stair || (stair === a && !a.armed) || distance > (b ? 110 : 40) || !w.lineOfSight(p.x, p.y, stair.x, stair.y + 6)) return;
+    // The full sign over the entrance only while he stands on it or holds up on it (Dungeon.leaveInfo,
+    // the 22 November 2026 review's MO-3, BW-1): a fight that only carries him across it flicked the
+    // whole panel up for a fifth of a second. Crossing, its one line names it.
+    const leave = stair === a ? w.leaveInfo() : null, full = stair === b ? distance < 45 : !!leave;
     const lines = ['Stairs to daylight'];
-    if (distance < 45) {
+    if (full) {
       lines[0] = 'Hold up to leave · tomb seals';
       const packed = g.collectedGear.length - (g.inCrypt.gearAtEntry || 0);
       const loose = g.pickups.filter(pk => pk.kind === 'item' && !pk.dead).length;
@@ -1769,7 +1749,7 @@ export class Hud {
           `Deeper · ${left} lord${left > 1 ? 's' : ''} before the altar`);
       }
     }
-    this.cryptSign(ctx, W, H, stair, lines, '#8fd3ff', distance < 45 ? stair.push / (stair === b ? REFUGE_HOLD : w.leaveNeed()) : null, distance < 45);
+    this.cryptSign(ctx, W, H, stair, lines, '#8fd3ff', !full ? null : leave ? leave.k : stair.push / REFUGE_HOLD, full);
   }
 
   drawCryptDoor(ctx, W, H) {
