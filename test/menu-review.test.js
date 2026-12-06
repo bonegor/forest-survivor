@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { UI } from '../public/js/ui/ui.js';
 import { input } from '../public/js/engine/input.js';
-import { CodexScreen, ArmoryScreen, RecordsScreen, ModeScreen, OptionsScreen, menuEntries, upgradeEffect, armoryRowPrice, armoryStartRow } from '../public/js/ui/screens.js';
+import { CodexScreen, ArmoryScreen, RecordsScreen, ModeScreen, OptionsScreen, menuEntries, upgradeEffect, armoryRowPrice, armoryStartRow, UP_ICONS, UPGRADE_GROUPS } from '../public/js/ui/screens.js';
+import { SPR } from '../public/js/engine/sprites.js';
 import { codexSummary, evolutionRecipe, controlLines, EFFORT_NOTE, fusionRecipe } from '../public/js/ui/menu-copy.js';
-import { defaultProfile, openEverything, HERO_ORDER } from '../public/js/shared/profile.js';
+import { defaultProfile, openEverything, HERO_ORDER, UPGRADES } from '../public/js/shared/profile.js';
 import { PROGRESS } from '../public/js/shared/progress.js';
 const ctx = document.createElement('canvas').getContext('2d');
 function app(profile = defaultProfile()) {
@@ -27,6 +28,20 @@ test('Codex: browsing never changes the weapon pool; Enter on an open weapon swi
   activate(s,a,'cx_feature_exclusions');await Promise.resolve();assert.equal(calls.length,1,'nothing to switch on another tile');
   input.justDown.add('Escape');s.draw(ctx,480,270,0.3);input.justDown.clear();
   assert.deepEqual(went,['title',{ focus: 'codex' }]);
+});
+
+// Building the Codex sanitizes the profile (shared/profile.js progressList, exclusionEntry): the
+// screen builds it once for the profile in hand, not every frame, and anew for a changed save.
+test('the Codex builds its lists once for each profile the store holds, not every frame', () => {
+  const a = app(openEverything(defaultProfile())), s = new CodexScreen();
+  s.enter(a);draw(s, a);
+  const built = s.lists(a.store.profile);
+  for (let i = 0; i < 3; i++) draw(s, a);
+  assert.equal(s.lists(a.store.profile), built, 'the same lists frame after frame');
+  assert.deepEqual(built.menu, menuEntries(a.store.profile), 'the menu as menuEntries builds it');
+  a.store.profile = { ...a.store.profile, effort: 1e6, home: ['axe'] };draw(s, a);
+  assert.notEqual(s.lists(a.store.profile), built, 'a new save, new lists');
+  assert.ok(s.lists(a.store.profile).menu.find((e) => e.id === 'axe' && e.type === 'weapon').home, 'told from the new save');
 });
 
 test('Armory buys one rank with one Enter, keeps focus, and ignores repeats while saving', async () => {
@@ -136,6 +151,20 @@ test('the Armory list: a price on every row, the three headings scrolled with it
   // Down from Echo, the last of POWER, goes on to Armor, past the heading.
   a.ui.focusId = 'u_echo';draw(s,a);input.justDown.add('ArrowDown');draw(s,a);draw(s,a);assert.equal(a.ui.focusId, 'u_armor');
   for (const [W, H] of [[480, 270], [293, 633], [640, 360]]) draw(s, a, W, H);
+});
+
+// The Armory's own tables beside shared/profile.js UPGRADES: an upgrade in no group is never listed
+// and can't be bought, and one without an icon stops the Armory drawing.
+test('every upgrade has one place in the Armory list, an icon that exists, and an effect it can tell', () => {
+  const listed = UPGRADE_GROUPS.flatMap(([, , ids]) => ids), all = UPGRADES.map((u) => u.id);
+  assert.deepEqual([...listed].sort(), [...all].sort(), 'each upgrade in a group, and nothing else');
+  assert.equal(new Set(listed).size, listed.length, 'none in two places');
+  assert.deepEqual(Object.keys(UP_ICONS).sort(), [...all].sort(), 'an icon for each upgrade, and for nothing else');
+  for (const id of all) assert.ok(SPR[UP_ICONS[id]]?.frames?.[0]?.c, `${id}: its icon ${UP_ICONS[id]} is a sprite`);
+  const p = openEverything(defaultProfile());
+  for (const u of UPGRADES) {
+    for (const rank of [0, u.max]) assert.doesNotMatch(upgradeEffect({ ...p, up: { ...p.up, [u.id]: rank } }, u.id), /NaN|undefined/, `${u.id} at rank ${rank}`);
+  }
 });
 
 // Opened from the title, the Armory starts on Might while the gold buys it or buys nothing; else on

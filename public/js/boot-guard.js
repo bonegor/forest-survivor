@@ -1,8 +1,8 @@
-// Before the game is up (index.html): a module of the game that fails to load or to start left
-// "LIGHTING THE TORCHES…" up for ever (the 29 November 2026 review, J1-02). A plain script, loaded
-// after main.js's tag so that tag is there to listen to; same-origin, as the page's policy wants.
-// It changes only the loading line, and only while that still says the torches are being lit (a
-// save that can't be opened says so itself: main.js boot).
+// Before the game is up (index.html): a module of the game that fails to load or to start would
+// leave "LIGHTING THE TORCHES…" up for ever. A plain script, loaded after main.js's tag so that tag
+// is there to listen to; same-origin, as the page's policy wants. It changes only the loading line,
+// and only while that still says the torches are being lit: main.js boot writes its own line where
+// the save can't be opened or the first screen can't open.
 (function () {
   var line = document.getElementById('loading');
   if (!line) return;

@@ -2,7 +2,7 @@
 // (level up, treasure chests, pause, results and gear reveals) on top.
 
 import { input, padKey } from '../engine/input.js';
-import { sfx, playMusic, stopCombatMusicPreview } from '../engine/audio.js';
+import { sfx, playMusic } from '../engine/audio.js';
 import { view } from '../engine/view.js';
 import { SPR } from '../engine/sprites.js';
 import { fmtTime, fmtNum, clamp, ease, rand, TAU, makeCanvas, ctx2d } from '../engine/util.js';
@@ -143,7 +143,6 @@ export class GameScreen {
   }
 
   leave() {
-    stopCombatMusicPreview();
     input.joystickEnabled = false;
     input.touchRegions = null;
     input.stick.active = false;
@@ -1965,7 +1964,6 @@ export class PauseOverlay {
       if (r === 'close') {
         this.options = null;
         ui.focus('opts');
-        g.numbers.enabled = app.settings.numbers !== false;
       }
       return null;
     }
@@ -2404,7 +2402,8 @@ class ResultsOverlay {
     // The first night won shows the second circle (shared/profile.js hiddenLock): the results say so.
     this.firstNight = res.victory && res.mode === 's15' && !(prof.wins?.s15 || []).some((n) => n > 0);
     this.first = firstWin(prof, res); // a first win on this map and difficulty: its bounty (ME-6), read before the save marks it
-    this.rows = this.tally();
+    this.tallied = this.tally();
+    this.rows = this.tallied; // the rows shown: the tallied, less those a low screen leaves out (draw)
     this.ticked = 0; // rows that have ticked in
     this.goldAt = null; // when the gold began to count (this.t)
     this.plan = null; // the gold's cascade (goldSteps): its plan, the stamps in, the last one's moment
@@ -2726,14 +2725,17 @@ class ResultsOverlay {
     const near = saved ? (this.near ??= nearestLocks(this.gs.app.store.profile, 2)) : [];
     const cap = H - 52 - L.height * s;
     let shownW = nw; // the weapons' lines (weaponLines): fewer than the weapons where they give way
+    // The rows that give way do so for this frame only: taken from the full tally each frame, so a
+    // window made taller again shows them again.
+    this.rows = this.tallied;
     const need = () => 16 + Math.max(this.rows.length * 10, side ? shownW * 15 : 0) + (side ? 0 : shownW * 15 + 4) + notes.length * 10 + 59;
     let tight = need();
-    // The rows give way before the unlocked do (28 October 2026): where not even one row of them
-    // fits under the rows (a 240-high screen), Damage dealt is left out, as the Gold found row had
-    // put it under the chips. It is never a record, and each weapon's damage is told beside it.
-    // (Not where the weapons beside the rows are the longer column: that frees nothing.)
+    // The rows give way before the unlocked do: where not even one row of them fits under the rows
+    // (a 240-high screen), Damage dealt is left out, so it is not pushed under the chips. It is
+    // never a record, and each weapon's damage is told beside it. (Not where the weapons beside
+    // the rows are the longer column: that frees nothing.)
     if (unlocked.length && cap - tight < UNLOCK_ROW && this.rows[this.rows.length - 1][0] === 'Damage dealt' && (!side || this.rows.length * 10 > nw * 15)) {
-      this.rows.pop();
+      this.rows = this.rows.slice(0, -1);
       this.ticked = Math.min(this.ticked, this.rows.length);
       tight = need();
     }
@@ -2747,12 +2749,12 @@ class ResultsOverlay {
     // the top met the gold, the notes and the unlocked up from the foot, printed over them), Damage
     // dealt and the weapons give way in turn, the weapons that dealt least first, a line saying how
     // many more; side by side, each only while its column is the longer. A run that shopped has a
-    // row more (tally), and it goes as Damage dealt does, right after it (SPARE_ROWS, 27 November
-    // 2026): so on a screen too low for it the results are laid out as they were without it.
+    // row more (tally), and it goes as Damage dealt does, right after it (SPARE_ROWS): so on a
+    // screen too low for it the results are laid out as they would be without it.
     while (tight + unH > cap) {
       const rowsH = this.rows.length * 10, wH = shownW * 15;
       if (SPARE_ROWS.includes(this.rows[this.rows.length - 1][0]) && (!side || rowsH >= wH)) {
-        this.rows.pop();
+        this.rows = this.rows.slice(0, -1);
         this.ticked = Math.min(this.ticked, this.rows.length);
       } else if (shownW > 1 && (!side || wH >= rowsH)) shownW--;
       else break;

@@ -15,6 +15,7 @@ import { TitleScreen, RecordsScreen } from '../public/js/ui/screens.js';
 import { UI } from '../public/js/ui/ui.js';
 import { view } from '../public/js/engine/view.js';
 import { applyRun } from '../public/js/shared/profile.js';
+import { guardedGo } from '../public/js/ui/flow.js';
 
 test("a day's night is the same for everyone that day, and the days differ", () => {
   assert.equal(dailyKey(Date.UTC(2026, 10, 21, 23, 59)), '2026-11-21', 'by the date in UTC');
@@ -85,10 +86,16 @@ test("today's night is open until its first try is kept", () => {
 // on it; the mark (blue, NEW) stays while today's is unplayed and its tab not yet looked at.
 const ctx = document.createElement('canvas').getContext('2d'), uiCanvas = document.createElement('canvas');
 const won = () => applyRun(defaultProfile(), { mode: 's15', diff: 'easy', hero: 'knight', victory: true, time: 900, gold: 0 }).profile;
+// go and startRun as main.js app has them: every screen asked for through guardedGo (ui/flow.js), and
+// a run started only where that lets it open.
 function menuApp(profile, settings = {}) {
   return {
     ui: new UI(), scene: { draw() {} }, store: { profile }, settings, audioUnlocked: true, choice: { hero: 'knight', mode: 's15', diff: 'medium' },
-    went: [], go(name, params) { this.went.push([name, params]); }, startRun() { this.started = { ...this.choice }; },
+    went: [], go(name, params) { this.went.push([guardedGo(name, this.store, this.choice), params]); },
+    startRun() {
+      this.go('game', {});
+      if (this.went.at(-1)[0] === 'game') this.started = { ...this.choice };
+    },
   };
 }
 function frame(s, a, W, H) {

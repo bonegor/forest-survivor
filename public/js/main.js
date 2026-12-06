@@ -5,7 +5,7 @@ import { initInput, input } from './engine/input.js';
 import { buildSprites } from './engine/sprites.js';
 import { warmGpu } from './engine/warm.js';
 import { warmBatch } from './engine/glbatch.js';
-import { store, loadSettings, saveSettings, DEBUG } from './engine/storage.js';
+import { store, loadSettings, saveSettings, DEBUG, onThisMachine } from './engine/storage.js';
 import { RELEASE } from './engine/build.js';
 import { validOaths } from './data/oaths.js';
 import { initAudio, setVolumes, setMusicTracks, stopCombatMusicPreview } from './engine/audio.js';
@@ -18,7 +18,7 @@ import { TitleScreen, HeroScreen, ModeScreen, ArmoryScreen, CodexScreen, Records
 import { GameScreen } from './ui/gamescreen.js';
 import { SpoilsScreen } from './ui/reward-reels.js';
 import { VillageScreen } from './ui/village.js';
-import { guardedGo } from './ui/flow.js';
+import { guardedGo, frameGuard } from './ui/flow.js';
 import { MAPS } from './data/maps.js';
 import { demoChoice } from './shared/demo.js';
 
@@ -49,19 +49,30 @@ const app = {
     // A run still to settle or reveal goes to the spoils screen first, and a Daily Night turned away
     // with it leaves the choice (ui/flow.js).
     name = guardedGo(name, this.store, this.choice);
+    // The one place a menu's music preview stops when the screen changes.
     stopCombatMusicPreview();
     if (this.screen && this.screen.leave) this.screen.leave();
-    const S = SCREENS[name];
-    this.screen = new S();
-    this.screenName = name;
-    // The outgoing screen can still finish its draw after go(). Give its widgets
-    // their own frame so they cannot overwrite the incoming screen's focus.
-    this.ui = new UI();
-    this.screen.enter(this, params);
-    this.ui.handoff();
+    const S = SCREENS[name], was = { screen: this.screen, screenName: this.screenName, ui: this.ui };
+    try {
+      this.screen = new S();
+      this.screenName = name;
+      // The outgoing screen can still finish its draw after go(). Give its widgets
+      // their own frame so they cannot overwrite the incoming screen's focus.
+      this.ui = new UI();
+      this.screen.enter(this, params);
+      this.ui.handoff();
+    } catch (e) {
+      // A screen that fails to open is not left as the current one, half entered: the one before
+      // stays, and the throw goes on to the caller (the loop's frameGuard, or boot).
+      Object.assign(this, was);
+      throw e;
+    }
   },
 
   startRun() {
+    // The trial screen's preview ends before the run's music is chosen, not after (audio.js
+    // setMusicTrack buffers a track rather than play it while a preview sounds).
+    stopCombatMusicPreview();
     this.choice = demoChoice(this.choice);
     setMusicTracks(this.settings.musicTracks);
     this.go('game', {});
@@ -80,7 +91,7 @@ const app = {
   toggleFullscreen() {
     const el = document.documentElement;
     if (!document.fullscreenElement) el.requestFullscreen?.().catch(() => {});
-    else document.exitFullscreen?.();
+    else document.exitFullscreen?.()?.catch(() => {});
   },
 };
 
@@ -95,8 +106,9 @@ app.choice.oaths = validOaths(app.settings.oaths);
 // before the maps, the Darkwood). Begin Adventure saves the desert on the first launch.
 if (Object.hasOwn(MAPS, app.settings.map ?? '')) app.choice.map = app.settings.map;
 
-// Scanline overlay for the optional CRT look.
-let scan = null;
+// Scanline overlay for the optional CRT look: one line of S pixels, and its pattern, made anew only
+// when the scale changes.
+let scan = null, scanFill = null;
 function scanlines(ctx) {
   const S = view.S;
   if (!scan || scan.height !== S) {
@@ -104,10 +116,66 @@ function scanlines(ctx) {
     const g = scan.getContext('2d');
     g.fillStyle = 'rgba(0,0,0,0.28)';
     g.fillRect(0, S - Math.max(1, Math.floor(S / 3)), 1, Math.max(1, Math.floor(S / 3)));
+    scanFill = ctx.createPattern(scan, 'repeat');
   }
-  ctx.fillStyle = ctx.createPattern(scan, 'repeat');
+  ctx.fillStyle = scanFill;
   ctx.fillRect(0, 0, view.pxW, view.pxH);
 }
+
+// A frame that threw can leave a context part way through a drawing: saved states still pushed, a
+// transform, a clip, an alpha. Popped (a restore with nothing saved does nothing) and set back to
+// plain drawing, so the next frames are not drawn shifted, scaled or faded.
+function settle(c) {
+  for (let i = 0; i < 32; i++) c.restore();
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.globalAlpha = 1;
+  c.globalCompositeOperation = 'source-over';
+  c.filter = 'none';
+  c.imageSmoothingEnabled = false;
+}
+
+// A screen that throws frame after frame (frameGuard) can be neither played nor left by its own
+// buttons, which it draws and reads. A notice over the top of the game says so, with a way back to
+// the title and a reload; it goes once frames draw again. A run in play is not saved by either:
+// progress is kept only when a run ends.
+let notice = null;
+function showCrash(err) {
+  if (notice) return;
+  notice = document.createElement('div');
+  notice.setAttribute('role', 'alert');
+  Object.assign(notice.style, {
+    position: 'fixed', left: '0', right: '0', top: '0', zIndex: '10', padding: '10px 12px', textAlign: 'center',
+    background: 'rgba(13,11,20,0.94)', color: '#c0cbdc', font: '14px/1.5 monospace', letterSpacing: '1px',
+  });
+  const line = document.createElement('div');
+  line.textContent = 'SOMETHING WENT WRONG: ' + String(err?.message || err).slice(0, 160);
+  notice.append(line);
+  const choice = (label, act) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    Object.assign(b.style, { margin: '6px 6px 0', padding: '4px 10px', font: 'inherit', color: '#fee761', background: '#262b44', border: '1px solid #5a6988', cursor: 'pointer' });
+    b.addEventListener('click', act);
+    notice.append(b);
+  };
+  choice('RETURN TO TITLE', () => {
+    hideCrash();
+    frames.reset();
+    try {
+      app.go('title');
+    } catch (e) {
+      console.error(e);
+      location.reload();
+    }
+  });
+  choice('RELOAD', () => location.reload());
+  document.body.append(notice);
+}
+function hideCrash() {
+  notice?.remove();
+  notice = null;
+}
+const frames = frameGuard();
 
 let last = performance.now();
 let fps = 60, fpsAcc = 0, fpsFrames = 0;
@@ -123,11 +191,11 @@ function loop(now) {
     fpsFrames = 0;
   }
   const s = app.screen;
-  // Input inside the try too: a throw there stopped the loop for good, on its first frame.
+  // Input inside the try too: a throw there would otherwise stop the loop for good.
   try {
     input.update();
-    // F11 at any time; F only off the battlefield (27 October 2026): mid-fight a stray F left the
-    // window with nothing paused.
+    // F11 at any time; F only off the battlefield, where a stray F mid-fight would leave the window
+    // with nothing paused.
     if (input.pressed('fullscreen') && (input.justDown.has('F11') || app.screen?.game?.state !== 'play')) app.toggleFullscreen();
     if (s.frame) s.frame(dt);
     else s.draw(view.uctx, view.W, view.H, dt);
@@ -143,8 +211,15 @@ function loop(now) {
       const g = app.screen.game;
       drawFps(c, `${fps} FPS${g ? ' · ' + g.enemies.length + 'E ' + g.particles.n + 'P' : ''}`);
     }
+    if (frames.ok()) hideCrash();
   } catch (err) {
-    console.error(err);
+    // The loop goes on: a throw now and then costs a frame. Each error is logged the first time
+    // only, and one that comes back frame after frame puts up the notice (showCrash).
+    settle(view.uctx);
+    settle(view.ctx);
+    const f = frames.fail(err);
+    if (f.log) console.error(err);
+    if (f.stuck) showCrash(err);
   }
   input.endFrame();
   requestAnimationFrame(loop);
@@ -186,9 +261,17 @@ async function boot() {
     app.audioUnlocked = true;
   };
   for (const ev of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(ev, unlock, { passive: true });
+  // The first screen opened before the loading line goes: a screen that fails to open says so there
+  // (boot-guard.js leaves a line it did not write alone), not a dark page with no loop.
+  try {
+    app.go(!store.unreadable && (store.pendingRun || store.pendingReveal) ? 'spoils' : 'title');
+  } catch (e) {
+    const loading = document.getElementById('loading');
+    if (loading) loading.textContent = 'THE GAME COULD NOT START: ' + (e?.message || e) + ' · RELOAD THE PAGE TO TRY AGAIN.';
+    throw e;
+  }
   document.getElementById('loading')?.remove();
   canvas.focus();
-  app.go(!store.unreadable && (store.pendingRun || store.pendingReveal) ? 'spoils' : 'title');
   requestAnimationFrame(loop);
   // Developer panel: loaded on demand with ` (or straight away with ?dev, for its DEV button),
   // where developer mode is on (the server's --dev or DEV_KEY, or the static game on this
@@ -211,9 +294,11 @@ async function boot() {
   if (DEBUG || new URLSearchParams(location.search).has('dev')) openDev();
 }
 
-// Hooks for automated play-testing (tools/balance.mjs, play.mjs, watch.mjs):
+// Hooks for automated play-testing (tools/balance.mjs, play.mjs, watch.mjs, flow-check.mjs):
 // fast-forward the current run with a bot from js/bots/, loaded on first use.
 //   __fs.sim(seconds, { bot: 'autopilot' | 'kite:r=40' | false, pick: 'build', random, hz: 30 })
+// Only where the game is opened on this machine (engine/storage.js onThisMachine), as the tools
+// open it, a release build included: never on a published copy (GitHub Pages, itch.io).
 const drivers = new WeakMap();
 async function sim(seconds, opts = {}) {
   const { Driver } = await import('./bots/driver.js');
@@ -242,6 +327,6 @@ async function sim(seconds, opts = {}) {
   };
 }
 
-window.__fs = { app, view, input, saveSettings, sim };
+if (onThisMachine()) window.__fs = { app, view, input, saveSettings, sim };
 
 boot();

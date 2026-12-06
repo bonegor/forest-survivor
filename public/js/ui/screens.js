@@ -1,7 +1,7 @@
 // Menu screens: title, hero select, trial select, armory, records, options.
 
 import { input, padKey } from '../engine/input.js';
-import { sfx, playMusic, playAfterJingle, setVolumes, initAudio, setCombatMusic, stopCombatMusicPreview } from '../engine/audio.js';
+import { sfx, playMusic, playAfterJingle, initAudio, setCombatMusic } from '../engine/audio.js';
 import { SPR } from '../engine/sprites.js';
 import { saveSettings, DEBUG, seenBox } from '../engine/storage.js';
 import { presentBackdrop } from '../engine/view.js';
@@ -50,7 +50,9 @@ function forgetSave(app) {
   saveSettings(s);
 }
 
-const UP_ICONS = {
+// Each Armory upgrade's icon (shared/profile.js UPGRADES; test/menu-review.test.js keeps the two in
+// step).
+export const UP_ICONS = {
   might: 'i_might', armor: 'i_armor', vitality: 'i_vitality', recovery: 'i_regen', haste: 'i_cooldown', reach: 'i_area',
   swiftness: 'i_movespeed', magnet: 'i_magnet', fortune: 'i_luck', wisdom: 'i_growth', greed: 'i_greed', reroll: 'i_reroll', revival: 'i_revival',
   banish: 'i_banish',
@@ -178,11 +180,11 @@ export class TitleScreen {
     // it, and a coin on UPGRADES while the gold in hand buys a rank. Taken anew for each save in hand
     // and each time the title is come back to (enter), as the Codex adds to the list on leaving.
     if (this.marksFor !== app.store.profile) {
-      const p = (this.marksFor = app.store.profile), keys = seenKeys(p), evos = codexEvos(p);
-      // The evolutions made by then go into a first fill too (J4-03).
+      const p = (this.marksFor = app.store.profile), keys = seenKeys(p), { entries, evos } = codexLists(p);
+      // The evolutions made by then go into a first fill too.
       seenBox.start({ ...keys, codex: [...keys.codex, ...evos.filter((e) => e.open).map(seenKey)] });
       const seen = seenBox.read();
-      this.marks = { codex: [...codexEntries(p), ...evos].some((e) => isNewEntry(e, seen)), armory: !DEBUG && affordableRanks(p) > 0 };
+      this.marks = { codex: [...entries, ...evos].some((e) => isNewEntry(e, seen)), armory: !DEBUG && affordableRanks(p) > 0 };
       // The Daily Night's way in once a night has been won (a Veteran night under two oaths is no
       // place for a new save), and its NEW mark while today's is unplayed and its tab not yet looked
       // at this visit (dailyLooked); the save's Journey for RECORDS (shared/journey.js). Never in the
@@ -270,12 +272,19 @@ export class TitleScreen {
     const wrapped = [];
     for (const l of lines) wrapped.push(...wrapText(l, pw - 16), '');
     wrapped.pop();
-    const ph = 34 + wrapped.length * 9;
+    // Under the words, in red, why the last fresh start failed (a storage that refuses to erase).
+    const failed = this.freshError ? wrapText(this.freshError, pw - 16) : [];
+    const ph = 34 + (wrapped.length + (failed.length ? failed.length + 1 : 0)) * 9;
     const x = Math.round(W / 2 - pw / 2), y = Math.round(Math.min(Math.max(top + 8, H * 0.5 - ph / 2), H - ph - 18));
     panel(ctx, x, y, pw, ph, { title: 'SAVE UNREADABLE' });
     let ty = y + 11;
     for (const l of wrapped) {
       if (l) drawText(ctx, l, W / 2, ty, { align: 'center', color: ty === y + 11 ? '#fee761' : '#c0cbdc' });
+      ty += 9;
+    }
+    if (failed.length) ty += 9;
+    for (const l of failed) {
+      drawText(ctx, l, W / 2, ty, { align: 'center', color: '#f6757a' });
       ty += 9;
     }
     ui.begin(dt);
@@ -286,9 +295,9 @@ export class TitleScreen {
     // Wide enough that its words stand clear of its pointed ends (124 put them on both points).
     const label = 'START A NEW ADVENTURE', bw = Math.max(124, textWidth(label) + 28);
     if (button(ctx, ui, 'fresh', Math.round(W / 2 - bw / 2), y + ph - 20, bw, 13, label)) {
-      sfx('select');
       const erased = !!app.store.unreadable; // a fresh start over an unreadable save erases it
-      app.store.startFresh().then(() => { if (erased) forgetSave(app); }, () => {});
+      this.freshError = null;
+      app.store.startFresh().then(() => { if (erased) forgetSave(app); }, (e) => { this.freshError = e?.message || 'The saved adventure could not be erased. Try again.'; });
       ui.focus('play');
       ui.lock(0.25);
     }
@@ -301,12 +310,19 @@ export class TitleScreen {
     const app = this.app, ui = app.ui;
     const pw = Math.min(236, W - 16);
     const wrapped = wrapText('The game server can\'t be reached, so your progress can\'t be loaded or saved. Check that it is running, then try again.', pw - 16);
-    const ph = 34 + wrapped.length * 9;
+    // Under the words, in red, why the last try failed where it threw (a save it could not open).
+    const failed = this.retryError ? wrapText(this.retryError, pw - 16) : [];
+    const ph = 34 + (wrapped.length + (failed.length ? failed.length + 1 : 0)) * 9;
     const x = Math.round(W / 2 - pw / 2), y = Math.round(Math.min(Math.max(top + 8, H * 0.5 - ph / 2), H - ph - 18));
     panel(ctx, x, y, pw, ph, { title: 'SERVER UNREACHABLE' });
     let ty = y + 11;
     for (const l of wrapped) {
       drawText(ctx, l, W / 2, ty, { align: 'center', color: '#c0cbdc' });
+      ty += 9;
+    }
+    if (failed.length) ty += 9;
+    for (const l of failed) {
+      drawText(ctx, l, W / 2, ty, { align: 'center', color: '#f6757a' });
       ty += 9;
     }
     ui.begin(dt);
@@ -316,9 +332,9 @@ export class TitleScreen {
     }
     const bw = 124;
     if (button(ctx, ui, 'retry', Math.round(W / 2 - bw / 2), y + ph - 20, bw, 13, this.retrying ? 'TRYING…' : 'TRY AGAIN') && !this.retrying) {
-      sfx('select');
       this.retrying = true;
-      app.store.init().finally(() => {
+      this.retryError = null;
+      app.store.init().catch((e) => { this.retryError = e?.message || 'The save could not be opened. Try again.'; }).finally(() => {
         this.retrying = false;
         ui.focus('play');
         ui.lock(0.25);
@@ -397,10 +413,6 @@ const MAP_ROW = 17;
 const PIP_WON = ['#fee761', '#c28569', '#c0cbdc'];
 
 export class ModeScreen {
-  leave() {
-    stopCombatMusicPreview();
-  }
-
   enter(app, params = {}) {
     this.app = app;
     this.t = 0;
@@ -640,7 +652,6 @@ export class ModeScreen {
     const musicX = Math.round((W - musicW - 108) / 2), beginX = musicX + musicW + 8;
     this.musicPicker.draw(ctx, ui, { x: musicX, y: controlsY, w: musicW, h: 16 }, app.settings.combatMusic);
     if (button(ctx, ui, 'begin', beginX, controlsY, 100, 16, 'BEGIN', { color: '#fee761' })) {
-      stopCombatMusicPreview();
       if (mode === 's15' && (app.choice.map ?? 'forest') !== map) app.choice.map = map;
       app.startRun();
     }
@@ -696,7 +707,8 @@ export class ModeScreen {
 // where every game shares one): said, as the hero screen's transfer says it, not a silent loss.
 export const unkept = (app) => (app.store.kept === false ? 'This browser could not save the change.' : null);
 
-const UPGRADE_GROUPS = [
+// The Armory's list: its groups, each upgrade of UPGRADES in one of them (test/menu-review.test.js).
+export const UPGRADE_GROUPS = [
   ['power', 'POWER', ['might', 'haste', 'reach', 'endurance', 'velocity', 'echo']],
   ['survival', 'SURVIVAL', ['armor', 'vitality', 'recovery', 'swiftness', 'revival', 'phoenix']],
   ['preparation', 'PREPARATION', ['arsenal', 'reliquary', 'magnet', 'fortune', 'wisdom', 'greed', 'reroll', 'banish']],
@@ -931,21 +943,30 @@ export const CODEX_TILE = { min: 112, max: 152, h: 44, gap: 6, top: 54, foot: 30
 export const CODEX_TABS = [['weapon', 'WEAPONS', 'ARMS'], ['relic', 'RELICS', 'RELIC'], ['ult', 'ULTIMATES', 'ULTS'], ['evo', 'EVOLUTIONS', 'EVOS']];
 let codexLastTab = 'weapon'; // the tab the Codex opens on: the one last left
 
-// The evolutions' entries for a profile: the weapons the Codex keeps '???' kept unnamed on them too.
-const codexEvos = (p) => evolutionEntries(p, new Set(codexEntries(p).filter((e) => e.type === 'weapon' && e.hidden).map((e) => e.id)));
-
-export function menuEntries(profile) {
-  const entries = codexEntries(profile), hidden = entries.filter(e => e.hidden);
-  // One discovery card replaces a wall of identical mystery requirements.
-  const visible = entries.filter(e => !e.hidden || e === hidden[0]).map(e => e === hidden[0] ? { ...e, hiddenCount: hidden.length } : e);
-  return ['feature', 'weapon', 'relic', 'ult'].flatMap(type => visible.filter(e => e.type === type));
+// A profile's Codex, built from one codexEntries (which sanitizes the profile: shared/profile.js
+// progressList and exclusionEntry): every entry; the menu's, where one discovery card replaces a
+// wall of identical mystery requirements; and the evolutions', the weapons the Codex keeps '???'
+// kept unnamed on them too. The Codex screen builds it once for each profile the store holds
+// (CodexScreen.lists), not every frame.
+function codexLists(p) {
+  const entries = codexEntries(p), hidden = entries.filter((e) => e.hidden);
+  const visible = entries.filter((e) => !e.hidden || e === hidden[0]).map((e) => (e === hidden[0] ? { ...e, hiddenCount: hidden.length } : e));
+  const menu = ['feature', 'weapon', 'relic', 'ult'].flatMap((type) => visible.filter((e) => e.type === type));
+  const evos = evolutionEntries(p, new Set(hidden.filter((e) => e.type === 'weapon').map((e) => e.id)));
+  return { entries, menu, evos };
 }
 
-// One tab's tiles, in menuEntries' order: the weapons' with the exclusion slots after them.
+export function menuEntries(profile) {
+  return codexLists(profile).menu;
+}
+
+// One tab's tiles, in the menu's order: the weapons' with the exclusion slots after them.
+function tabTiles({ menu, evos }, tab) {
+  if (tab === 'evo') return evos;
+  return [...menu.filter((e) => e.type === tab), ...(tab === 'weapon' ? menu.filter((e) => e.type === 'feature') : [])];
+}
 export function codexTab(profile, tab) {
-  if (tab === 'evo') return codexEvos(profile);
-  const all = menuEntries(profile);
-  return [...all.filter((e) => e.type === tab), ...(tab === 'weapon' ? all.filter((e) => e.type === 'feature') : [])];
+  return tabTiles(codexLists(profile), tab);
 }
 const tabOf = (e) => (e.type === 'feature' ? 'weapon' : e.type);
 const tileId = (e) => `cx_${e.type}_${e.id}`;
@@ -1036,7 +1057,17 @@ export class CodexScreen {
     this.fresh = seenBox.read();
     this.looked = new Set();
     app.ui.lock(0.2);
-    app.ui.focusId = tileId(codexTab(app.store.profile, this.tab)[0]);
+    app.ui.focusId = tileId(tabTiles(this.lists(app.store.profile), this.tab)[0]);
+  }
+
+  // The Codex of the profile in hand (codexLists), built again only when the store holds another:
+  // every change to a save is a new profile object (engine/storage.js).
+  lists(prof) {
+    if (this.listsFor !== prof) {
+      this.listsFor = prof;
+      this.listsOf = codexLists(prof);
+    }
+    return this.listsOf;
   }
 
   draw(ctx, W, H, dt) {
@@ -1054,12 +1085,12 @@ export class CodexScreen {
     }
     ui.begin(dt);
     // A tile of another tab put in focus from outside: its tab shown.
-    const evos = codexEvos(prof);
-    const held = [...menuEntries(prof), ...evos].find((e) => ui.focusId === tileId(e));
+    const lists = this.lists(prof);
+    const held = [...lists.menu, ...lists.evos].find((e) => ui.focusId === tileId(e));
     if (held) this.setTab(tabOf(held));
-    this.tabKeys(prof);
-    this.tabs(ctx, ui, W, prof, evos);
-    const list = this.tab === 'evo' ? evos : codexTab(prof, this.tab);
+    this.tabKeys(lists);
+    this.tabs(ctx, ui, W, lists);
+    const list = tabTiles(lists, this.tab);
     const L = codexLayout(W, H, list.length);
     this.page(list, L);
     this.scrollGrid(L, dt);
@@ -1129,8 +1160,8 @@ export class CodexScreen {
   // The tabs over the grid, each with how many of its kind are open (the hidden weapons among the
   // shut). A click picks one; so does the focus brought onto one by the keys, and up or down into
   // the row lands on the one shown.
-  tabs(ctx, ui, W, prof, evos = codexEvos(prof)) {
-    const all = [...codexEntries(prof), ...evos], n = CODEX_TABS.length;
+  tabs(ctx, ui, W, lists) {
+    const all = [...lists.entries, ...lists.evos], n = CODEX_TABS.length;
     const tw = Math.min(104, Math.floor((W - 32) / n)), tx = Math.round((W - n * tw - 4 * (n - 1)) / 2);
     CODEX_TABS.forEach(([id, label, short], i) => {
       const of = all.filter((e) => e.type === id), bid = `ct_${id}`, on = this.tab === id;
@@ -1146,12 +1177,12 @@ export class CodexScreen {
 
   // Q and E (a pad's shoulders): the tab before or after, round and round; the focus goes with it,
   // onto the new tab's button from the tabs, onto its first tile from the grid.
-  tabKeys(prof) {
+  tabKeys(lists) {
     const ui = this.app.ui, dir = input.pressed('tabNext') - input.pressed('tabPrev');
     if (!dir || ui.lockT > 0) return;
     const i = CODEX_TABS.findIndex(([id]) => id === this.tab);
     const to = CODEX_TABS[(i + dir + CODEX_TABS.length) % CODEX_TABS.length][0];
-    const first = codexTab(prof, to)[0];
+    const first = tabTiles(lists, to)[0];
     const onTabs = ui.focusId?.startsWith('ct_') || !first;
     this.setTab(to);
     ui.focusId = onTabs ? `ct_${to}` : tileId(first);
@@ -1436,9 +1467,8 @@ export class RecordsScreen {
       if (d) { app.choice.hero = owned[(owned.indexOf(app.choice.hero) + d + owned.length) % owned.length];sfx('select'); }
     } else drawText(ctx, hero.title, cx, 101, { align: 'center', color: '#8b9bb4' });
     if (button(ctx, ui, 'daily_play', Math.round(cx - 50), 115, 100, 15, 'PLAY', { color: '#fee761' })) {
-      // A receipt still pending goes first, and the day's night is not left in the choice to become
-      // the next ordinary run after it (ui/flow.js guardedGo is the same rule for any other way in).
-      if (app.store.pendingRun || app.store.pendingReveal) { app.go('spoils');return; }
+      // With a receipt still pending, app.go's guardedGo (ui/flow.js) sends this to the spoils
+      // screen and takes the day's night out of the choice.
       app.choice.mode = 's15';
       app.choice.daily = night;
       app.startRun();
@@ -1619,9 +1649,9 @@ export class OptionsScreen {
 
   draw(ctx, W, H, dt, embedded = false) {
     const app = this.app, ui = app.ui, s = app.settings;
+    // app.applySettings is the one place a change reaches the sound and a run under way.
     const changed = () => {
       saveSettings(s);
-      setVolumes(s.music, s.sfx);
       app.applySettings();
     };
     if (!embedded) {

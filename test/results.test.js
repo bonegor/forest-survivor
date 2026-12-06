@@ -197,6 +197,10 @@ test('on a low screen the results leave out Damage dealt before the unlocked', a
   assert.ok(!has('Damage dealt'), 'left out where there is none');
   assert.ok(has('Gold found') && has('Kills'), 'the rest stay');
   assert.equal(o.ticked, o.rows.length);
+  // Left out for that size only: the window made taller again, the row is back.
+  o.draw(ctx, 480, 600, 0);
+  assert.ok(has('Damage dealt'), 'back where there is room again');
+  assert.equal(o.rows.at(-1)[0], 'Damage dealt');
 });
 
 // Home is the village since the loot layer's round 2 (28 November 2026): the hero comes back in
