@@ -164,6 +164,106 @@ test('leaving by button or Escape preserves all finds, and the same receipt reop
   }
 });
 
+// Every pending promise settled, the saves' awaits included.
+const settle = () => new Promise(resolve => setImmediate(resolve));
+// Keep every find one by one: the last decision drops the reveal to the RUN SPOILS reels, landed.
+async function decideEvery(r) {
+  for (let i = 0; i < r.items.length; i++) {
+    await r.press(`find_${i}`);
+    await r.press('claim_stash');
+    await settle();
+  }
+  assert.equal(r.reveal.claim, -1);
+  for (let frame = 0; frame < 3 && !r.ui.items.some(item => item.id === 'reveal_done'); frame++) r.draw();
+  assert.ok(r.ui.items.some(item => item.id === 'reveal_done'));
+}
+
+test('the spoils reels offer a way out once confirming fails, keeping the receipt for the title', async () => {
+  for (const key of [false, true]) {
+    const r = review(2);
+    await decideEvery(r);
+    assert.ok(!r.ui.items.some(item => item.id === 'reveal_leave'), 'a page that saves fine keeps its one CONTINUE');
+    const before = JSON.stringify(r.store.profile), id = r.store.pendingReveal.id;
+    r.store.acknowledgeReveal = async () => false;
+    await r.press('reveal_done');
+    await settle();
+    assert.equal(r.reveal.error, true);
+    assert.equal(r.reveal.done, false);
+    r.draw();
+    assert.ok(r.ui.items.some(item => item.id === 'reveal_leave'));
+    if (key) {
+      input.justDown.add('Escape');
+      try { r.draw(); } finally { input.justDown.clear(); }
+    } else await r.press('reveal_leave');
+    assert.equal(r.reveal.deferred, true);
+    assert.equal(r.reveal.done, false);
+    assert.equal(JSON.stringify(r.store.profile), before);
+    assert.equal(r.store.pendingReveal.id, id);
+  }
+});
+
+test('a confirmation still saving keeps the reels open whatever is pressed', async () => {
+  const r = review(2);
+  await decideEvery(r);
+  const id = r.store.pendingReveal.id;
+  r.store.acknowledgeReveal = async () => false;
+  await r.press('reveal_done');
+  await settle();
+  let finish;
+  r.store.acknowledgeReveal = () => new Promise(resolve => { finish = resolve; });
+  await r.press('reveal_done');
+  assert.equal(r.reveal.saving, true);
+  r.draw();
+  assert.ok(r.ui.items.every(item => item.disabled));
+  await r.press('reveal_leave');
+  input.justDown.add('Escape');
+  try { r.draw(); } finally { input.justDown.clear(); }
+  assert.equal(r.reveal.deferred, undefined);
+  finish(false);
+  await settle();
+  assert.equal(r.reveal.saving, false);
+  assert.equal(r.reveal.error, true);
+  assert.equal(r.store.pendingReveal.id, id);
+  await r.press('reveal_leave');
+  assert.equal(r.reveal.deferred, true);
+});
+
+test('the failed reels’ buttons stay on screen and apart from wide to narrow layouts', async () => {
+  for (const [W, H] of [[580, 216], [480, 270], [320, 240], [293, 633], [240, 210], [200, 200]]) {
+    // A run whose finds were all settled in it: no claims, its reels on two pages, NEXT REEL to the
+    // last, so the page arrows stand beside the two buttons.
+    const items = Array.from({ length: 6 }, (_, i) => ({ ...(i % 2 ? common : magical), seed: i + 1 }));
+    const ui = new UI(), store = { profile: defaultProfile(), acknowledgeReveal: async () => false };
+    const reveal = new SpoilsReveal({ ui, store }, { id: makeRunId(), hero: 'knight', pending: true, reward: {},
+      spoils: packSpoils(items.map(item => ({ item, state: 'stashed' }))) });
+    const draw = () => reveal.draw(ctx, W, H, 1), ids = () => ui.items.map(item => item.id);
+    const press = id => {
+      draw(); ui.focus(id); input.justDown.add('Enter');
+      try { draw(); } finally { input.justDown.clear(); }
+    };
+    // NEXT REEL once the first page lands, CONTINUE once the second does.
+    for (let page = 0; page < 2; page++) {
+      let frames = 0;
+      do draw(); while (!ids().includes('reveal_done') && ++frames < 3);
+      press('reveal_done');
+    }
+    await settle();
+    assert.equal(reveal.error, true, `${W}x${H}: the confirmation failed`);
+    draw();
+    for (const id of ['reveal_prev', 'reveal_done', 'reveal_leave', 'reveal_next']) assert.ok(ids().includes(id), `${W}x${H}: ${id} is drawn`);
+    for (const control of ui.items) {
+      assert.ok(control.x >= 0 && control.y >= 0 && control.x + control.w <= W && control.y + control.h <= H,
+        `${W}x${H}: ${control.id} is inside the viewport`);
+    }
+    for (const [i, a] of ui.items.entries()) for (const b of ui.items.slice(i + 1)) {
+      const overlap = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+      assert.equal(overlap, false, `${W}x${H}: ${a.id} and ${b.id} remain separate targets`);
+    }
+    press('reveal_leave');
+    assert.equal(reveal.deferred, true);
+  }
+});
+
 test('keep-all locks every action while saving and a failed save can be retried', async () => {
   const r = review(4), before = JSON.stringify(r.store.profile);
   let finish;

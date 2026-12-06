@@ -339,11 +339,20 @@ export class SpoilsReveal {
         ui.lock(0.2);
       }
     } else {
-      const prev = pages > 1 && button(ctx, ui, 'reveal_prev', center - bw / 2 - step - 4, y, step, 15, '<', { disabled: this.page === 0 || this.saving });
-      const next = pages > 1 && button(ctx, ui, 'reveal_next', center + bw / 2 + 4, y, step, 15, '>', { disabled: this.page === pages - 1 || this.saving });
+      // A confirmation that failed (a server down, a browser refusing to store) could only be tried
+      // again, and on the results screen this page hides RETURN TO VILLAGE. So beside TRY AGAIN a way
+      // out, as the finds and a find under review have: the receipt stays pending, and COLLECTED GEAR
+      // on the title opens it again. Back does the same, only then: a hurried Escape on a page that
+      // saves fine never skips the results.
+      const leave = !!this.error, pw = leave ? Math.min(bw, Math.floor((W - 70) / 2)) : bw;
+      const left = leave ? center - pw - 3 : center - bw / 2;
+      const prev = pages > 1 && button(ctx, ui, 'reveal_prev', left - step - 4, y, step, 15, '<', { disabled: this.page === 0 || this.saving });
+      const next = pages > 1 && button(ctx, ui, 'reveal_next', left + (leave ? 2 * pw + 6 : bw) + 4, y, step, 15, '>', { disabled: this.page === pages - 1 || this.saving });
       const advance = !this.claims.length && this.played.size < pages;
-      const confirm = button(ctx, ui, 'reveal_done', center - bw / 2, y, bw, 15, this.saving ? 'CONFIRMING…' : advance ? 'NEXT REEL' : this.error ? 'TRY AGAIN' : 'CONTINUE', { disabled: this.saving, color: '#fee761' });
-      if (prev) this.openPage(this.page - 1);
+      const confirm = button(ctx, ui, 'reveal_done', left, y, pw, 15, this.saving ? 'CONFIRMING…' : advance ? 'NEXT REEL' : this.error ? 'TRY AGAIN' : 'CONTINUE', { disabled: this.saving, color: '#fee761' });
+      const away = leave && button(ctx, ui, 'reveal_leave', center + 3, y, pw, 15, pw < 85 ? 'LEAVE' : 'LEAVE FOR NOW', { disabled: this.saving });
+      if (away || leave && !this.saving && ui.lockT <= 0 && !ui.fired && input.pressed('back')) this.defer();
+      else if (prev) this.openPage(this.page - 1);
       else if (next) this.openPage(this.page + 1);
       else if (confirm && advance) this.openPage(Array.from({ length: pages }, (_, page) => page).find(page => !this.played.has(page)));
       else if (confirm) this.acknowledge();
