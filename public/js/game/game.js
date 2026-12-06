@@ -169,6 +169,15 @@ const BASE_OF = {};
 for (const k in WEAPONS) if (WEAPONS[k].evo?.into) BASE_OF[WEAPONS[k].evo.into] = k;
 // A weapon a fusion may take (Game.fusable): evolved, his own (not worn), not fused, no copper.
 const fusible = (w) => w.evolved && !w.fromGear && !w.parts && !w.def.copper;
+// A weapon an Overcharge strengthens (Game.overTarget): one with damage or damage over time to raise.
+const overcharges = (w) => w.s.dmg > 0 || w.s.dot > 0;
+// Whether he holds a relic that evolves every weapon (evolvesAny: the Phoenix Heart).
+function holdsEvolvesAny(p) {
+  for (const id of p.passives.keys()) if (PASSIVES[id].evolvesAny) return true;
+  return false;
+}
+// What Game.evolvable gives with no weapon ready: one list for every frame, never added to.
+const NONE_READY = Object.freeze([]);
 
 // Whether a card is one of the fillers a level-up falls back on once fewer upgrades are left than
 // it offers (data/passives.js FILLERS). With nothing else left a level-up shows just these, and
@@ -654,28 +663,34 @@ export class Game {
   }
 
   // Each landed bad-copper disc claims one slot. Lower ranks go first, then the
-  // lower nominal damage per second. Copper (including its evolutions) is never
-  // consumed twice. Missing slots fill after ordinary weapons have been replaced.
+  // lower nominal damage per second, a fusion's being both its parts'. Copper
+  // (including its evolutions) is never consumed twice. Missing slots fill after
+  // ordinary weapons have been replaced. A fusion replaced takes its parts with it:
+  // neither is offered or granted again, and their hit channels are freed.
   infestCopper() {
     if (!this.inCrypt || this.player.id === 'eanasir') return false;
     const p = this.player;
     const id = COPPER_IDS.find(id => !p.weapons.some(w => w.baseId === id || w.def.copperSlot === WEAPONS[id].copperSlot));
     if (!id || p.weapons.filter(isCopper).length >= MAX_WEAPONS) return false;
-    const power = w => (w.s.dmg || 0) * (w.s.amount || 1) / Math.max(0.08, w.s.cd);
+    const power = w => w.parts ? w.parts.reduce((t, q) => t + power(q), 0) : (w.s.dmg || 0) * (w.s.amount || 1) / Math.max(0.08, w.s.cd);
     const old = p.weapons.filter(w => !isCopper(w)).sort((a, b) =>
       a.level - b.level || power(a) - power(b))[0];
     if (old) {
-      const at = p.weapons.indexOf(old);
-      this.copperLostWeapons.add(old.baseId);
-      if (old.fx) old.fx.dead = true;
-      this.effects = this.effects.filter(fx => fx.w !== old);
-      this.minions = this.minions.filter(m => m.w !== old);
-      for (let i = this.projectiles.length - 1; i >= 0; i--) {
-        if (this.projectiles[i].w !== old) continue;
-        releaseProjectile(this.projectiles[i]);
-        this.projectiles.splice(i, 1);
+      const at = p.weapons.indexOf(old), gone = [old, ...(old.parts || [])];
+      const foes = [...this.enemies, ...(this.forestState?.enemies || [])];
+      for (const w of gone) {
+        this.copperLostWeapons.add(w.baseId);
+        if (w.fx) w.fx.dead = true;
+        this.effects = this.effects.filter(fx => fx.w !== w);
+        this.minions = this.minions.filter(m => m.w !== w);
+        for (let i = this.projectiles.length - 1; i >= 0; i--) {
+          if (this.projectiles[i].w !== w) continue;
+          releaseProjectile(this.projectiles[i]);
+          this.projectiles.splice(i, 1);
+        }
+        for (const e of foes) e.hitT[w.src] = 0;
+        if (w !== old && !this.freeSrc.includes(w.src)) this.freeSrc.push(w.src);
       }
-      for (const e of [...this.enemies, ...(this.forestState?.enemies || [])]) e.hitT[old.src] = 0;
       const copper = new Weapon(this, id, old.src);
       copper.level = old.level;
       copper.recompute();
@@ -720,25 +735,27 @@ export class Game {
   // The developer panel's (dev/panel.js): a weapon taken away (by its id, or the id it evolved
   // from), his own as freely as any other, but never his last (false: he keeps it). Its hit
   // channel is free for the next weapon; its blades or aura go out, and what else of it is about
-  // (pools, shots, the raised dead) fades out at once.
+  // (pools, shots, the raised dead) fades out at once. A fusion goes with both its parts.
   removeWeapon(id) {
     const p = this.player, w = p.weapons.find((x) => x.id === id || x.baseId === id ||
       (x.baseId === x.id && !WEAPONS[id]?.evo?.random && WEAPONS[id]?.evo?.into === x.id));
     if (!w || p.weapons.length <= 1) return false;
     p.weapons.splice(p.weapons.indexOf(w), 1);
-    if (!p.weapons.some((x) => x.src === w.src) && !this.freeSrc.includes(w.src)) this.freeSrc.push(w.src);
-    w.fx = null;
-    for (const fx of this.effects) {
-      if (fx.w !== w) continue;
-      if (fx.persistent) fx.dead = true; // an orbit of blades, an aura
-      else if (fx.dur > fx.t + 0.4) fx.dur = fx.t + 0.4; // a pool, as one that runs out
+    for (const x of [w, ...(w.parts || [])]) {
+      if (!p.weapons.some((y) => y.src === x.src) && !this.freeSrc.includes(x.src)) this.freeSrc.push(x.src);
+      x.fx = null;
+      for (const fx of this.effects) {
+        if (fx.w !== x) continue;
+        if (fx.persistent) fx.dead = true; // an orbit of blades, an aura
+        else if (fx.dur > fx.t + 0.4) fx.dur = fx.t + 0.4; // a pool, as one that runs out
+      }
+      for (const s of this.projectiles) {
+        if (s.w !== x) continue;
+        s.onLand = null; // a flask in the air breaks on nothing
+        s.life = Math.min(s.life, 0.15);
+      }
+      for (const m of this.minions) if (m.w === x) m.life = Math.min(m.life, 0.6);
     }
-    for (const s of this.projectiles) {
-      if (s.w !== w) continue;
-      s.onLand = null; // a flask in the air breaks on nothing
-      s.life = Math.min(s.life, 0.15);
-    }
-    for (const m of this.minions) if (m.w === w) m.life = Math.min(m.life, 0.6);
     this.syncGearWeapons();
     return true;
   }
@@ -860,11 +877,13 @@ export class Game {
     }
   }
 
-  // A blow's frost (the Frost-Bound Sigil, a fusion's freeze mark): a crypt's lord is only slowed, as
-  // a Frost Rune, Rimeheart or a stun only slows it (freezeAll, rimeFreeze, effects.js stunFoe);
-  // anything else freezes for t s. A boss is spared by the caller, before its roll.
-  chill(e, t) {
-    if (e.lord) {
+  // Every frost on a foe, for t s. A boss or a crypt's lord is only ever slowed by it, as roots and
+  // a stun only slow them (effects.js rootFoe, stunFoe). A champion is frozen by a blow's own frost
+  // (the Frost-Bound Sigil, a fusion's freeze mark, a freezing shard) but only slowed by an area's
+  // (area: a Frost Rune, Rimeheart, a Frostfell gust). Anything else freezes. A longer freeze or
+  // slow, or a stronger slow, already on the foe holds.
+  chill(e, t, area = false) {
+    if (e.boss || e.lord || (area && e.elite)) {
       e.slowT = Math.max(e.slowT, t);
       e.slowF = Math.max(e.slowF, 0.6);
     } else e.freezeT = Math.max(e.freezeT, t);
@@ -907,8 +926,10 @@ export class Game {
     if (p.weapons.length < this.maxWeapons) {
       for (const id of weaponsFor(p.hero)) if (this.weaponOpen(id) && !this.ownsWeapon(id) && !p.gearRanks.weapons.has(id) && !out('weapon', id)) pool.push({ type: 'weapon', id, level: 1, isNew: true, weight: sig(id) ? CARD_WEIGHT.signature : CARD_WEIGHT.fresh });
     }
+    // A held relic's rank counts the one worn gear adds (Player.effectivePassiveRank): one gear has
+    // already lifted to its top has no rank left to give.
     for (const [id, rank] of p.passives) {
-      if (rank < PASSIVES[id].max && !out('passive', id)) pool.push({ type: 'passive', id, level: rank + 1, weight: (PASSIVES[id].weight || 1) * CARD_WEIGHT.relic });
+      if (p.effectivePassiveRank(id, rank) < PASSIVES[id].max && !out('passive', id)) pool.push({ type: 'passive', id, level: rank + 1, weight: (PASSIVES[id].weight || 1) * CARD_WEIGHT.relic });
     }
     if (p.passives.size < this.maxRelics) {
       const partner = (id) => p.weapons.some((w) => !w.evolved && w.def.evo?.with === id);
@@ -1141,13 +1162,16 @@ export class Game {
     return false;
   }
 
-  // The weapon an Overcharge goes to (G9, 21 November 2026): of his own at their top (not gear's
-  // extras), the one that has dealt the most this run; null while none is at its top.
+  // The weapon an Overcharge goes to: of his own at their top (not gear's extras), the one that has
+  // dealt the most this run; null while none is at its top. Only a weapon an Overcharge strengthens
+  // (its damage or damage over time), so the Hex and Doom, which have neither, never take one. A
+  // fusion has neither of its own but strikes through its parts, which share its Overcharge
+  // (Weapon.recompute), so it counts by them.
   overTarget() {
     let best = null;
-    // Only a weapon an Overcharge strengthens (its damage or damage over time): the Hex and Doom have
-    // neither, led the damage table on their curse's payoff, and took every Overcharge (J2-11).
-    for (const w of this.player.weapons) if (w.maxed && !w.fromGear && (w.s.dmg > 0 || w.s.dot > 0) && (!best || w.dmgDealt > best.dmgDealt)) best = w;
+    for (const w of this.player.weapons) {
+      if (w.maxed && !w.fromGear && (overcharges(w) || w.parts?.some(overcharges)) && (!best || w.dmgDealt > best.dmgDealt)) best = w;
+    }
     return best;
   }
 
@@ -1187,7 +1211,7 @@ export class Game {
       else if (!this.ownsWeapon(c.id) && !p.gearRanks.weapons.has(c.id) && p.weapons.length < this.maxWeapons && this.weaponOpen(c.id)) this.addWeapon(c.id);
     } else if (c.type === 'passive') {
       const rank = p.passives.get(c.id) || 0, def = PASSIVES[c.id];
-      if (!def || rank >= def.max || (!rank && (p.gearRanks.passives.has(c.id) || !this.relicOpen(c.id) || p.passives.size >= this.maxRelics))) return;
+      if (!def || p.effectivePassiveRank(c.id, rank) >= def.max || (!rank && (p.gearRanks.passives.has(c.id) || !this.relicOpen(c.id) || p.passives.size >= this.maxRelics))) return;
       p.passives.set(c.id, rank + 1);
       p.recompute();
     } else if (c.type === 'gold') {
@@ -1299,8 +1323,8 @@ export class Game {
   // already at the top (the Phoenix Heart with any). The next chest then evolves it (evolvable).
   completesEvolution(c) {
     const p = this.player;
-    if (p.noEvolve) return null; // under the Hollow Crown nothing evolves, so no card says it will (J3-08)
-    const anyRelic = [...p.passives.keys()].some((id) => PASSIVES[id].evolvesAny);
+    if (p.noEvolve) return null; // under the Hollow Crown nothing evolves, so no card says it will
+    const anyRelic = holdsEvolvesAny(p);
     if (c.type === 'weapon' && !c.isNew && c.level >= MAX_WEAPON_LEVEL) {
       const w = p.weapons.find((x) => x.id === c.id);
       if (w && !w.evolved && w.def.evo && ((anyRelic && !w.def.evo.onlyPartner) || p.hasRelic(w.def.evo.with))) return w.def.evo.random ? RANDOM_EVOLUTION : w.def.evo.into;
@@ -1315,13 +1339,20 @@ export class Game {
   }
 
   // Weapons a chest may evolve: at their top level, with their relic held, or with any relic that
-  // evolves them all (the Phoenix Heart, which evolving doesn't use up).
+  // evolves them all (the Phoenix Heart, which evolving doesn't use up). Taken every frame (update:
+  // evoReady), so with none ready it makes no list: it gives the one shared empty NONE_READY.
   evolvable() {
     const p = this.player;
-    if (p.noEvolve) return []; // the Hollow Crown (data/boons.js)
-    const any = [...p.passives.keys()].some((id) => PASSIVES[id].evolvesAny);
-    return p.weapons.filter((w) => !w.evolved && w.level >= MAX_WEAPON_LEVEL && w.def.evo &&
-      (w.def.evo.onlyPartner ? p.hasRelic(w.def.evo.with) : any || p.hasRelic(w.def.evo.with)));
+    if (p.noEvolve) return NONE_READY; // the Hollow Crown (data/boons.js)
+    const any = holdsEvolvesAny(p);
+    let ready = NONE_READY;
+    for (const w of p.weapons) {
+      if (w.evolved || w.level < MAX_WEAPON_LEVEL || !w.def.evo) continue;
+      if (!(w.def.evo.onlyPartner ? p.hasRelic(w.def.evo.with) : any || p.hasRelic(w.def.evo.with))) continue;
+      if (ready === NONE_READY) ready = [];
+      ready.push(w);
+    }
+    return ready;
   }
 
   // What a chest holds, given at once: an evolution if one is ready, then draws from the
@@ -1430,7 +1461,8 @@ export class Game {
 
   // The stall's wares, priced for this moment of the night: a draught, a Whetstone for his weakest
   // weapon not at its top (an Overcharge for his best once all are), a polish for his lowest relic
-  // not at its top (while he has one), a reroll, and a Sealed Casket (a champion's chest).
+  // not at its top, worn gear's rank counted (while he has one), a reroll, and a Sealed Casket (a
+  // champion's chest).
   stallCards() {
     const p = this.player, ph = this.phase, out = [{ kind: 'buy', id: 'heal', price: price('heal', ph) }];
     let low = null;
@@ -1438,9 +1470,9 @@ export class Game {
     const top = low || this.overTarget();
     if (top) out.push({ kind: 'buy', id: 'whet', price: price('whet', ph), target: top.id, over: !low });
     let relic = null;
-    for (const [id, rank] of p.passives) if (rank < PASSIVES[id].max && (!relic || rank < p.passives.get(relic))) relic = id;
+    for (const [id, rank] of p.passives) if (p.effectivePassiveRank(id, rank) < PASSIVES[id].max && (!relic || rank < p.passives.get(relic))) relic = id;
     if (relic) out.push({ kind: 'buy', id: 'polish', price: price('polish', ph), target: relic });
-    // Fortune Cards only while a level-up can be rerolled: with only fillers left it has no REROLL (L3-07).
+    // Fortune Cards only while a level-up can be rerolled: with only fillers left it has no REROLL.
     if (!this.fillersOnly()) out.push({ kind: 'buy', id: 'reroll', price: price('reroll', ph) });
     out.push({ kind: 'buy', id: 'casket', price: price('casket', ph) });
     return out;
@@ -1529,10 +1561,10 @@ export class Game {
       if (c.id === 'whet' && !(c.over ? this.overTarget() : p.weapons.some((w) => w.id === c.target && !w.maxed))) return null;
       if (c.id === 'polish') {
         const r = p.passives.get(c.target) || 0;
-        if (!r || r >= PASSIVES[c.target].max) return null;
+        if (!r || p.effectivePassiveRank(c.target, r) >= PASSIVES[c.target].max) return null;
       }
       if (!this.kit.pay(c.price)) return null;
-      if (c.id === 'heal') p.heal(p.maxHp * 0.5);
+      if (c.id === 'heal') p.heal(p.maxHp * WARES.heal.share);
       else if (c.id === 'whet') this.applyChoice(c.over ? { type: 'over', id: c.target } : { type: 'weapon', id: c.target }, true);
       else if (c.id === 'polish') this.applyChoice({ type: 'passive', id: c.target }, true);
       else if (c.id === 'casket') this.openChest({ kind: 'elite' }); // rolled as its screen opens
@@ -1810,10 +1842,12 @@ export class Game {
     // The Frost-Bound Sigil (data/boons.js): any blow (not a burn's tick or a splash) may freeze.
     const frosted = p.frostHit > 0 && !o.tick && !o.raw && !o.noReact && !e.boss && !e.prop && Math.random() < p.frostHit;
     if (frosted && e.freezeT <= 0) this.chill(e, 1.6);
+    // A freezing shard (Frost Nova's, Frozen Heart's): its ice bursts as it takes hold. A lord is only
+    // slowed (chill), with no ice to burst or shatter.
     if (o.freeze && !e.boss && !e.prop && (o.freeze >= 1 || Math.random() < o.freeze)) {
-      if (e.freezeT <= 0) this.particles.burst(e.x, e.y - 6, 4, 6, [PC.w, PC.c], 40, 0.4, 1, P.GLOW | P.FADE, {});
-      e.freezeT = Math.max(e.freezeT, 1.6);
-      e.shatterOnDeath = o.shatter;
+      if (!e.lord && e.freezeT <= 0) this.particles.burst(e.x, e.y - 6, 4, 6, [PC.w, PC.c], 40, 0.4, 1, P.GLOW | P.FADE, {});
+      this.chill(e, 1.6);
+      if (!e.lord) e.shatterOnDeath = o.shatter;
     }
     if (this.numbers.enabled && !o.noNum) this.numbers.add(e.x, e.y - e.h * 0.85, d, crit ? 'crit' : o.numType || o.type || 'normal', e);
     // Dealt: the health it took, not the overkill.
@@ -1878,8 +1912,10 @@ export class Game {
       if (o.w.owner) o.w.owner.kills++;
       if (o.w.onKill) o.w.onKill(e);
     }
-    // Weapons that watch every foe fall, whoever struck it (Weapon.onFoeDeath).
-    for (const w of p.combatWeapons) w.onFoeDeath(e);
+    // Weapons that watch every foe fall, whoever struck it (Weapon.onFoeDeath): his own, then gear's,
+    // as Player.combatWeapons lists them, walked in place so a kill makes no list.
+    for (const w of p.weapons) w.onFoeDeath(e);
+    for (const w of p.gearWeapons) w.onFoeDeath(e);
     this.deathFx(e, fr, sprite, o);
     // Loot.
     if (e.xp > 0) {
@@ -2215,7 +2251,7 @@ export class Game {
     const c = this.inCrypt;
     const arm = c && !c.keeperFell && !this.world.eanasir && e === this.world.guardian ? cryptArmFor(this.map.id) : null;
     if (arm) c.keeperFell = true;
-    const left = this.world.lordsLeft ? this.world.lordsLeft().length : 0;
+    const left = this.world.lordsStanding ? this.world.lordsStanding() : 0;
     // The last one down: cleared now, however the hero leaves, so no more lords (and no more gear)
     // from going back in.
     if (c && !left) this.cleared.add(c.key);
@@ -2461,7 +2497,7 @@ export class Game {
       const [a, b] = d.key.split(',').map(Number);
       const minute = minuteOf(this.phase);
       const name = cryptName(d.key, this.look);
-      this.inCrypt = { key: d.key, depth: d.depth, minute, name, hp: p.hp, strikes: 0, enteredAt: this.clock, gearAtEntry: this.collectedGear.length, mapHintSeen: this.showMap };
+      this.inCrypt = { key: d.key, depth: d.depth, minute, name, hp: p.hp, strikes: 0, enteredAt: this.clock, gearAtEntry: this.collectedGear.length, mapHintSeen: false };
       // What lies there and sleeps there by the night's minute; how it looks by the map's look too.
       const theme = minute < 6 ? 'crypt' : minute < 11 ? 'catacombs' : 'inferno';
       new Dungeon(this, 1, (this.seed ^ Math.floor(hash2(a, b, 43) * 2 ** 31)) >>> 0, { name, theme, look: cryptLookFor(d.key, this.look), lords: cryptLords(minute, d.depth) });
@@ -2586,11 +2622,12 @@ export class Game {
     this.warnings = f.warnings;
     this.forestState = null;
     this.inCrypt = null;
+    this.showMap = false; // the crypt's map closes with it, so the next crypt opens on its start room
     this.banners = this.banners.filter(b => !b.cryptOnly);
     p.x = f.door.x;
     p.y = f.door.y + 12;
     p.invuln = Math.max(p.invuln, 1.5);
-    p.clearTerrain(); // and comes back up on his own feet, by the stairs, the hole or waking (28 October 2026)
+    p.clearTerrain(); // and comes back up on his own feet, by the stairs, the hole or waking
     this.gatherMinions();
     this.snapCam();
     playMusic(this.boss && !this.boss.dead ? 'boss' : this.map.music);
@@ -2746,7 +2783,7 @@ export class Game {
 
   // Everything the stall can spend: tonight's gold and the bank (game/loot/kit.js).
   purse() {
-    return this.gold + this.kit.bank;
+    return this.kit.purse();
   }
 
   // A thief gone at its time's end (Enemy.update). What got away is told in its own numbers (the
@@ -2991,19 +3028,16 @@ export class Game {
   }
 
   // Rimeheart: the foes within R of (x, y) freeze for t s; a boss, a lord or a champion is only
-  // slowed. A frozen foe stands, so it is those chasing him that are held. A Frostfell gust's (28
-  // October 2026, hazards/gusts.js) takes the ring its tell drew on the snow, R out to the sides and
-  // ry up and down (Rimeheart's: ry = R, the circle), and is heard only where it is seen (heard).
+  // slowed (chill). A frozen foe stands, so it is those chasing him that are held. A Frostfell
+  // gust's (hazards/gusts.js) takes the ring its tell drew on the snow, R out to the sides and ry up
+  // and down (Rimeheart's: ry = R, the circle), and is heard only where it is seen (heard).
   rimeFreeze(x, y, R, t, ry = R, heard = true) {
     if (heard) sfx('freeze');
     this.particles.burst(x, y - 6, 10, 10, [PC.w, PC.c, PC.U], 70, 0.5, 1, P.GLOW | P.FADE, {});
     for (const e of this.grid.foes(x, y, R, tmp)) {
       if (e.dead || e.prop || e.sealed || e.sleeping || e.dormant) continue;
       if (ry === R ? Math.hypot(e.x - x, e.y - y) > R + e.hr : ((e.x - x) / (R + e.hr)) ** 2 + ((e.y - y) / (ry + e.hr)) ** 2 > 1) continue;
-      if (e.boss || e.lord || e.elite) {
-        e.slowT = Math.max(e.slowT, t);
-        e.slowF = Math.max(e.slowF, 0.6);
-      } else e.freezeT = Math.max(e.freezeT, t);
+      this.chill(e, t, true);
     }
   }
 
@@ -3092,14 +3126,8 @@ export class Game {
     sfx('freeze');
     this.banner('Frost Rune', 'Time itself freezes', '#2ce8f5', 2);
     this.whiteFlash = 0.3;
-    for (const e of this.enemies) {
-      if (e.prop || e.dead) continue;
-      // The strong (bosses, crypt lords, champions) are slowed rather than frozen.
-      if (e.boss || e.elite) {
-        e.slowT = t;
-        e.slowF = 0.6;
-      } else e.freezeT = t;
-    }
+    // The strong (bosses, crypt lords, champions) are slowed rather than frozen (chill).
+    for (const e of this.enemies) if (!e.prop && !e.dead) this.chill(e, t, true);
   }
 
   // The hero rises (Player.hurt): by a relic spent for it (the Phoenix Heart), or a Second Wind.
@@ -3379,15 +3407,22 @@ export class Game {
   victory(kind) {
     if (this.levelComplete || this.state === 'over') return false;
     if (kind === 'survival' && (this.mode !== 's15' || this.time < this.duration || !this.finalBossDefeated)) return false;
+    // An ultimate pressed but still in its launch's stop starts only in play (update), so it never
+    // would: it is dropped and its fury given back, else its dim and cut-in hold through the dawn.
+    if (this.ultLaunch && !this.ultLaunch.started) {
+      this.ultLaunch = null;
+      this.ultStop = 0;
+      this.player.fury = 100;
+    }
     this.levelComplete = true;
     this.state = 'dawn';
     this.dawnT = 0;
     this.calm = 1;
     this.victoryKind = kind;
     // A boss still standing burns in the sunrise (burnBoss), and the dawn says so. On a map spent in
-    // the sun (its look's sun, 28 October 2026) the horde breaks instead, the boss fleeing the field.
-    // Its banner in the big logo's letters (Hud.layoutBanners, BS-3), its sub-line counting the horde
-    // the light burns as it sweeps the field (update), the words before the count in dawnSay.
+    // the sun (its look's sun) the horde breaks instead, the boss fleeing the field. Its banner in
+    // the big logo's letters (Hud.layoutBanners), its sub-line counting the horde the light burns as
+    // it sweeps the field (update), the words before the count in dawnSay.
     const sun = kind === 'survival' && this.look.sun;
     const b = sun ? this.banner('The horde breaks!', 'The final boss is slain. You held out.', '#fee761', 4)
       : kind === 'survival' ? this.banner('Dawn breaks!', 'The final boss is slain. You survived the night.', '#fee761', 4)
@@ -3399,7 +3434,7 @@ export class Game {
     this.dawnLit = false;
     this.dawnFoes = 0;
     for (const e of this.enemies) if (!e.dead && !e.prop && !e.boss) this.dawnFoes++;
-    // The win's own fanfare (audio.js dawn, AU-4). When the last blow is what won the night it waits
+    // The win's own fanfare (audio.js dawn). When the last blow is what won the night it waits
     // out the boss's fall (its moment), so the two are heard in turn; the results piece rises under
     // it with the sun.
     this.dawnSting = this.momentKind === 'boss' && this.momentT > 0 ? this.momentT : 0;
@@ -3741,7 +3776,11 @@ export class Game {
         if (main && !isCopper(main)) main.update(dt, true);
         for (const w of p.weapons) if (isCopper(w)) w.update(dt);
         if (this.boxBlowAt !== null && this.clock >= this.boxBlowAt - 1e-6) this.breakBoxes();
-      } else for (const w of p.combatWeapons) w.update(dt);
+      } else {
+        // His own, then gear's (Player.combatWeapons), walked in place so a frame makes no list.
+        for (const w of p.weapons) w.update(dt);
+        for (const w of p.gearWeapons) w.update(dt);
+      }
       updateList(this.minions, dt);
     }
     updateList(this.projectiles, dt, releaseProjectile);

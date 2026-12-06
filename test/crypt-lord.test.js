@@ -196,6 +196,29 @@ test("the Frost-Bound Sigil's frost, and a fusion's, only slow a crypt lord", ()
   assert.ok(champ.freezeT > 0, 'a champion still freezes');
 }));
 
+test("a freezing shard (Frozen Heart's, Frost Nova's) only slows a crypt lord, and still freezes a champion", () => gameCase((g, p) => {
+  enterStartCrypt(g, p);
+  const lord = g.enemies.find((e) => e.lord);
+  for (let i = 0; i < 3; i++) g.hitEnemy(lord, 1, { freeze: 1, shatter: 1 });
+  assert.ok(!(lord.freezeT > 0), 'not frozen');
+  assert.ok(lord.slowT >= 1.6 - 1e-9 && lord.slowF >= 0.6, 'slowed as any frost slows it');
+  assert.ok(!lord.shatterOnDeath, 'with no ice on it to shatter');
+  const champ = g.spawnEnemy('skeleton', p.x + 20, p.y, { elite: true, instant: true, hpMul: 100 });
+  g.hitEnemy(champ, 1, { freeze: 1 });
+  assert.ok(champ.freezeT > 0, 'a champion freezes');
+}));
+
+test('a Frost Rune never weakens a stronger or longer slow already on a champion', () => gameCase((g, p) => {
+  step(g, 2);
+  const champ = g.spawnEnemy('skeleton', p.x + 60, p.y, { elite: true, instant: true, hpMul: 100 });
+  champ.slowT = 9;
+  champ.slowF = 0.75; // Briarheart's
+  g.freezeAll(6);
+  assert.ok(!(champ.freezeT > 0), 'slowed, not frozen');
+  assert.equal(champ.slowF, 0.75, 'its stronger slow holds');
+  assert.equal(champ.slowT, 9, 'and its longer one');
+}));
+
 test('in the forest a death still ends the run', () => gameCase((g, p) => {
   step(g, 2);
   p.revivals = 0;

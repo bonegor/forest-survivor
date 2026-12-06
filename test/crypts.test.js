@@ -27,6 +27,8 @@ function gameCase(fn) {
   }
 }
 const step = (g, n) => { for (let i = 0; i < n; i++) g.update(1/60); };
+// A crypt's lords still standing, as a list (Dungeon.forEachLord).
+const lordsOf = w => { const out = []; w.forEachLord(e => out.push(e)); return out; };
 // Every lord drops what row says ({item, chest}) while fn runs: the drop table made certain.
 function dropsAlways(row, fn) {
   const table = I.LORD_DROPS.splice(0, I.LORD_DROPS.length, {odds:1, ...row});
@@ -69,7 +71,7 @@ test('only the deepest biome lord has the named weapon, and can still roll a che
         step(g, 100);
         assert.ok(!g.world.eanasir && g.world.guardian);
         const guardian = g.world.guardian;
-        const nearer = g.world.lordsLeft().find(e => e !== guardian);
+        const nearer = lordsOf(g.world).find(e => e !== guardian);
         dropsAlways({ item: !chestOnly, chest: chestOnly }, () => g.hitEnemy(guardian, 1e9));
         assert.equal(!!g.inCrypt.keeperFell, !!expected, 'a chest-only keeper still settles the hunt');
         const drops = g.pickups.filter(p => p.kind === 'item');
@@ -192,12 +194,12 @@ test('the crypt is cleared the moment its last lord falls, however the hero leav
 
 test('the first lord reveals retreat stairs that sweep loose gear only after a deliberate climb', () => gameCase((g, p) => {
   const door = enterFirstCrypt(g, p), w = g.world;
-  const first = w.lordsLeft().find(e => e !== w.guardian);
+  const first = lordsOf(w).find(e => e !== w.guardian);
   p.invuln = 999;
   g.sealedGear = true;
   dropsAlways({item:true, chest:false}, () => g.hitEnemy(first, 1e9));
   const stair = w.refuge, gear = g.pickups.find(pk => pk.kind === 'item').opts.item;
-  assert.ok(stair && stair !== w.entrance && w.lordsLeft().length === 1);
+  assert.ok(stair && stair !== w.entrance && w.lordsStanding() === 1);
   const time = g.time;
   p.x = stair.x; p.y = stair.y + 6;
   frame(g);
@@ -238,7 +240,7 @@ const LEAVE_SIGN = textCanvas('Hold up to leave · tomb seals', '#8fd3ff');
 test('the stairs lead back up whenever the hero likes, its lords alive, and the crypt shuts behind him', () => gameCase((g, p) => {
   const door = enterFirstCrypt(g, p);
   const w = g.world, stairs = w.entrance;
-  assert.ok(w.lordsLeft().length === 2 && w.lordsLeft().every(l => l.sleeping), 'its lords all asleep below');
+  assert.ok(w.lordsStanding() === 2 && lordsOf(w).every(l => l.sleeping), 'its lords all asleep below');
   assert.equal(w.leaveInfo(), null, 'no prompt off them');
   // Off them, then back onto them without walking up them, as a fight might cross them: he stays.
   p.x = stairs.x; p.y = stairs.y - 30; step(g, 2);
@@ -770,6 +772,20 @@ test('a crypt\'s farthest side room holds a hoard keeper that pays a chest when 
   assert.ok(dropped.some(pk => pk.kind === 'chest' && pk.opts.kind === 'lord'), 'a lord\'s chest, luck no part of it');
   assert.ok(dropped.some(pk => pk.kind === 'goldpile'), 'and gold');
   assert.equal(marks().length, 0, 'fallen, no mark');
+}));
+
+test('a crypt\'s map left open closes with it: the next crypt opens on its start room, its M reminder told again', () => gameCase((g) => {
+  g.travel = go => go();
+  g.enterCrypt({key:'1,0', depth:1, x:0, y:0});
+  g.showMap = true;
+  g.inCrypt.mapHintSeen = true;
+  g.leaveCrypt();
+  assert.ok(!g.inCrypt);
+  assert.equal(g.showMap, false, 'closed with the crypt');
+  g.enterCrypt({key:'2,0', depth:1, x:0, y:0});
+  assert.ok(g.inCrypt);
+  assert.equal(g.showMap, false, 'no map over the start room');
+  assert.equal(g.inCrypt.mapHintSeen, false);
 }));
 
 test('entering and leaving a crypt at once pays no chest; Ea-nasir\'s crypt has no keeper', () => gameCase((g, p) => {

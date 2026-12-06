@@ -82,6 +82,20 @@ test("a part's blow carries its partner's mark, and an Overcharge on the fusion 
   assert.ok(fh.s.dmg > dmg, 'the Overcharge reaches its parts');
 }));
 
+test('a fusion, with no damage of its own, takes an Overcharge through its parts', () => gameCase((g, p) => {
+  const sword = p.weapons[0];
+  const f = g.fuse(g.addWeapon('aegis'), g.addWeapon('sanctuary'), 'hallowedaegis');
+  f.dmgDealt = 1e6;
+  assert.ok(!sword.maxed, 'no other weapon at its top');
+  assert.ok(!(f.s.dmg > 0) && !(f.s.dot > 0), 'its parts do its damage');
+  assert.equal(g.overTarget(), f);
+  assert.equal(g.blessingCapped('over'), false, 'the Overcharge card is on offer');
+  assert.deepEqual(g.filler('over'), { type: 'over', id: f.id });
+  g.applyChoice(g.filler('over'), true);
+  assert.equal(f.over, 1);
+  assert.ok(f.parts.every((q) => q.over === 1), 'and its parts take it');
+}));
+
 test("a part's burn and bleed are set by the blow as the weapon struck it: the hero's might is in each tick once", () => gameCase((g, p) => {
   const fh = g.addWeapon('frozenheart'), hf = g.addWeapon('hellfire');
   g.fuse(fh, hf, 'steamvent');

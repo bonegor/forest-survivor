@@ -147,6 +147,22 @@ test('the merchant starts with Whip and private copper, normal slots, bonus gold
   assert.ok(HEROES.eanasir.unlock.includes('six'));
 });
 
+test('the curse rates a fusion by its parts, and taking it takes its parts, their bases and hit channels with it', () => {
+  const g = game(), p = g.player;
+  const f = g.fuse(g.addWeapon('aegis'), g.addWeapon('sanctuary'), 'hallowedaegis'), [a, b] = f.parts;
+  const evo = g.addWeapon('frozenheart');
+  enter(g);
+  assert.equal(g.infestCopper(), true); // the Knight's sword, the lowest level
+  assert.equal(g.infestCopper(), true);
+  assert.ok(!p.weapons.includes(evo) && p.weapons.includes(f), 'the weaker evolution goes before the fusion');
+  assert.equal(g.infestCopper(), true);
+  assert.ok(!p.weapons.includes(f), 'then the fusion');
+  for (const q of [a, b]) {
+    assert.ok(g.freeSrc.includes(q.src), `${q.id}'s hit channel is free again`);
+    assert.equal(g.weaponOpen(q.baseId), false, `${q.id} is never offered again`);
+  }
+});
+
 test('the bitmap name never substitutes question marks for transliteration accents', () => {
   for (const font of ['normal', 'bold', 'heading', 'title', 'gothic']) {
     assert.deepEqual(textMask('Ea-nāṣir', font), textMask('Ea-nasir', font));

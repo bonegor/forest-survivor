@@ -88,6 +88,21 @@ test('every hero’s ultimate launches and leaves its receipt (the Army when its
   }
 });
 
+test('an ultimate pressed as the run is won, still in its launch, is dropped and its fury given back', () =>
+  game((g, p) => {
+    p.fury = 100;
+    press(g);
+    assert.ok(g.ultLaunch && !g.ultLaunch.started && p.fury === 0, 'pressed, in its stop');
+    assert.equal(g.victory('dungeon'), true);
+    assert.equal(g.ultLaunch, null, 'dropped');
+    assert.equal(g.ultStop, 0);
+    assert.equal(g.hud.ultT(), null, 'no dim or cut-in held over the dawn');
+    assert.equal(p.fury, 100, 'its fury given back');
+    run(g, 1);
+    assert.equal(g.state, 'dawn');
+    assert.ok(!p.ult && !g.ultLaunch, 'and it never starts');
+  }));
+
 test('a fury orb’s comet changes nothing of the fury: it is his at once, the orb catches up', () =>
   game((g, p) => {
     p.fury = 20;

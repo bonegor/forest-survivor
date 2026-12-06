@@ -183,6 +183,21 @@ test('specific grants live outside the learned slots, apply once, and remove the
   assert.ok(g.upgradePool().every(c => c.id !== 'might'));
 });
 
+test('a relic worn gear already lifts to its top is offered no rank, at a level-up or the stall, until the gear comes off', () => {
+  const gear = { helm: item('helm', 4, 'passives') };
+  const g = new Game({ hero: 'knight', mode: 's15', meta: metaBonuses(defaultProfile()), gear, headless: true });
+  const p = g.player, max = PASSIVES.might.max;
+  g.addPassive('might', max - 1);
+  assert.equal(p.effectivePassiveRank('might'), max, 'the helm lifts it to its top');
+  assert.ok(g.upgradePool().every(c => c.id !== 'might'), 'no card for a rank that changes nothing');
+  assert.ok(!g.stallCards().some(c => c.id === 'polish' && c.target === 'might'), 'and no polish for sale');
+  g.applyChoice({ type: 'passive', id: 'might' }, true);
+  assert.equal(p.passives.get('might'), max - 1, 'a card drawn before gives nothing');
+  g.sellWorn('helm');
+  assert.ok(g.upgradePool().some(c => c.id === 'might' && c.level === max), 'the helm off, its last rank is offered again');
+  assert.ok(g.stallCards().some(c => c.id === 'polish' && c.target === 'might'));
+});
+
 test('pause opens the separate gear rank details through the normal button', () => {
   const gear = { ring: item('ring', 2, 'weapon:raise') };
   const game = new Game({ hero: 'knight', mode: 's15', meta: metaBonuses(defaultProfile()), gear, headless: true });
