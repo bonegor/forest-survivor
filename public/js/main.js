@@ -18,7 +18,7 @@ import { TitleScreen, HeroScreen, ModeScreen, ArmoryScreen, CodexScreen, Records
 import { GameScreen } from './ui/gamescreen.js';
 import { SpoilsScreen } from './ui/reward-reels.js';
 import { VillageScreen } from './ui/village.js';
-import { guardedScreen } from './ui/flow.js';
+import { guardedGo } from './ui/flow.js';
 import { MAPS } from './data/maps.js';
 import { demoChoice } from './shared/demo.js';
 
@@ -46,8 +46,9 @@ const app = {
   audioUnlocked: false,
 
   go(name, params = {}) {
-    // A run still to settle or reveal goes to the spoils screen first (ui/flow.js).
-    name = guardedScreen(name, this.store);
+    // A run still to settle or reveal goes to the spoils screen first, and a Daily Night turned away
+    // with it leaves the choice (ui/flow.js).
+    name = guardedGo(name, this.store, this.choice);
     stopCombatMusicPreview();
     if (this.screen && this.screen.leave) this.screen.leave();
     const S = SCREENS[name];

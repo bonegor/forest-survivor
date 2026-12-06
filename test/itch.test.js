@@ -128,6 +128,8 @@ test('the demo build has its own identity and declared playable scope without ch
     assert.deepEqual(manifest.content.heroes, [...policy.DEMO_HEROES]);
     assert.deepEqual(manifest.content.survivalMaps, [...policy.DEMO_MAPS]);
     assert.deepEqual(manifest.content.modes, [...policy.DEMO_MODES]);
+    // The demo plays no Daily Night, so one left in the choice goes (test/demo-daily.test.js).
+    assert.ok(!('daily' in policy.demoChoice({ hero: 'knight', daily: { key: '2026-12-02', map: 'frozen' } })));
     assert.equal(manifest.content.crypts, true);
     assert.equal(manifest.content.persistentEquipment, true);
     assert.equal(manifest.saves.activeRunResume, false);

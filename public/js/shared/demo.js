@@ -12,15 +12,22 @@ export const demoHeroAllowed = (id) => !DEMO || DEMO_HEROES.includes(id);
 export const demoMapAllowed = (id) => !DEMO || DEMO_MAPS.includes(id);
 export const demoModeAllowed = (id) => !DEMO || DEMO_MODES.includes(id);
 
-export function demoChoice(choice = {}) {
-  if (!DEMO) return choice;
+// The edition's choices for the flag handed in, so a test can ask the demo's answer without a demo
+// build. The demo plays no Daily Night: the day's night is drawn from the full game's map ladder,
+// GameScreen builds the run on its map, and applyRun refuses that run at its end as outside the
+// demo, losing all its gold, kills and finds. So a daily left in the choice goes.
+export function demoChoiceFor(choice = {}, demo = DEMO) {
+  if (!demo) return choice;
+  const { daily, ...rest } = choice;
   return {
-    ...choice,
-    hero: demoHeroAllowed(choice.hero) ? choice.hero : DEMO_HEROES[0],
+    ...rest,
+    hero: DEMO_HEROES.includes(rest.hero) ? rest.hero : DEMO_HEROES[0],
     mode: DEMO_MODES[0],
     map: DEMO_MAPS[0],
   };
 }
+
+export const demoChoice = (choice = {}) => demoChoiceFor(choice, DEMO);
 
 export const DEMO_DETAILS = Object.freeze([
   'Play the Knight, Ranger and Sorcerer in the Sunscorch. Replay as often as you like.',

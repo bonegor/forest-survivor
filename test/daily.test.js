@@ -158,3 +158,24 @@ test("RECORDS on DAILY: PLAY in focus, a hero of the save's own, and the title's
   assert.equal(t.marks.daily, null);
   assert.ok(ids(b).includes('daily'));
 });
+
+// PLAY with a run still to settle or reveal: the spoils screen first, and the day's night is not
+// left in the choice, where after the spoils and the village it started the next ordinary run as
+// that night (Veteran on its map, oaths and seed) and was counted as the day's try.
+test("RECORDS on DAILY: PLAY with a receipt pending goes to the spoils and leaves no daily in the choice", () => {
+  for (const field of ['pendingRun', 'pendingReveal']) {
+    const a = menuApp(won()), s = new RecordsScreen();
+    a.store[field] = { id: 'r' };
+    s.enter(a, { tab: 'daily', from: 'daily' });frame(s, a, 480, 270);
+    a.ui.focusId = 'daily_play';input.justDown.add('Enter');frame(s, a, 480, 270);
+    assert.ok(!('daily' in a.choice), `${field}: no daily waiting`);
+    assert.equal(a.started, undefined, `${field}: no run`);
+    assert.equal(a.went.at(-1)?.[0], 'spoils', field);
+  }
+  // Nothing pending, PLAY starts the day's night as ever.
+  const a = menuApp(won()), s = new RecordsScreen();
+  s.enter(a, { tab: 'daily' });frame(s, a, 480, 270);
+  a.ui.focusId = 'daily_play';input.justDown.add('Enter');frame(s, a, 480, 270);
+  assert.equal(a.started?.daily?.key, dailyKey());
+  assert.ok(!a.went.some(([name]) => name === 'spoils'));
+});

@@ -185,9 +185,10 @@ export class TitleScreen {
       this.marks = { codex: [...codexEntries(p), ...evos].some((e) => isNewEntry(e, seen)), armory: !DEBUG && affordableRanks(p) > 0 };
       // The Daily Night's way in once a night has been won (a Veteran night under two oaths is no
       // place for a new save), and its NEW mark while today's is unplayed and its tab not yet looked
-      // at this visit (dailyLooked); the save's Journey for RECORDS (shared/journey.js).
-      this.marks.dailyIn = totalWins(p) > 0;
-      this.marks.daily = !DEBUG && this.marks.dailyIn && dailyOpen(app.settings) && dailyLooked !== dailyKey() ? dailyNight(dailyKey()) : null;
+      // at this visit (dailyLooked); the save's Journey for RECORDS (shared/journey.js). Never in the
+      // demo: the day's map is mostly one the demo has not, and its run would be lost (shared/demo.js).
+      this.marks.dailyIn = !DEMO && totalWins(p) > 0;
+      this.marks.daily = !DEBUG && !DEMO && this.marks.dailyIn && dailyOpen(app.settings) && dailyLooked !== dailyKey() ? dailyNight(dailyKey()) : null;
       this.marks.journey = journey(p).pct;
     }
 
@@ -1424,6 +1425,9 @@ export class RecordsScreen {
     drawText(ctx, `TODAY'S NIGHT · ${dailyDate(key)}`, cx, 62, { align: 'center', color: '#fee761' });
     drawText(ctx, MAPS[night.map].name, cx, 74, { align: 'center', color: MAPS[night.map].color });
     drawText(ctx, fitLine(`Veteran · ${dailyOaths(night)} · heat ${heatOf(night.oaths)}`, w - 12), cx, 86, { align: 'center', color: '#f6757a' });
+    // No PLAY in the demo: the day's map is drawn from the full game's ladder, and a demo run there
+    // is refused at its end with everything it found (shared/demo.js demoChoiceFor).
+    if (DEMO) { drawText(ctx, 'FULL GAME', cx, 110, { align: 'center', color: '#8b9bb4' });return; }
     const owned = HERO_ORDER.filter((id) => app.store.profile.heroes.includes(id));
     if (!owned.includes(app.choice.hero)) app.choice.hero = owned[0] || 'knight';
     const hero = HEROES[app.choice.hero] || HEROES.knight;
@@ -1432,6 +1436,9 @@ export class RecordsScreen {
       if (d) { app.choice.hero = owned[(owned.indexOf(app.choice.hero) + d + owned.length) % owned.length];sfx('select'); }
     } else drawText(ctx, hero.title, cx, 101, { align: 'center', color: '#8b9bb4' });
     if (button(ctx, ui, 'daily_play', Math.round(cx - 50), 115, 100, 15, 'PLAY', { color: '#fee761' })) {
+      // A receipt still pending goes first, and the day's night is not left in the choice to become
+      // the next ordinary run after it (ui/flow.js guardedGo is the same rule for any other way in).
+      if (app.store.pendingRun || app.store.pendingReveal) { app.go('spoils');return; }
       app.choice.mode = 's15';
       app.choice.daily = night;
       app.startRun();

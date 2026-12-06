@@ -8,7 +8,7 @@ import { defaultProfile } from '../public/js/shared/profile.js';
 import { GameScreen } from '../public/js/ui/gamescreen.js';
 import { TitleScreen } from '../public/js/ui/screens.js';
 import { UI } from '../public/js/ui/ui.js';
-import { guardedScreen } from '../public/js/ui/flow.js';
+import { guardedScreen, guardedGo } from '../public/js/ui/flow.js';
 
 const canvas = document.createElement('canvas');
 const ctx = canvas.getContext('2d');
@@ -143,6 +143,25 @@ test('a run still to settle or reveal sends a new run and the village to the spo
   }
   for (const name of ['game', 'village', 'hero', 'mode']) assert.equal(guardedScreen(name, {}), name, `${name} with nothing pending`);
   assert.equal(guardedScreen('village', { pendingRun: null, pendingReveal: null }), 'village');
+});
+
+// A run turned away takes its Daily Night with it (main.js go, by ui/flow.js guardedGo): RECORDS'
+// PLAY puts the day's night in the choice, and left there past the spoils and the village it
+// started the next ordinary run as that night. A run let through keeps it for GameScreen.
+test('a run sent to the spoils screen first drops a Daily Night from the choice', () => {
+  const night = { key: '2026-12-06', map: 'frozen' };
+  for (const pending of [{ pendingRun: { id: 'r' } }, { pendingReveal: { id: 'r' } }]) {
+    const which = Object.keys(pending)[0], choice = { hero: 'knight', daily: night };
+    assert.equal(guardedGo('game', pending, choice), 'spoils', which);
+    assert.ok(!('daily' in choice), `${which}: no daily waiting`);
+    assert.equal(choice.hero, 'knight', `${which}: the rest stays`);
+    const kept = { hero: 'knight', daily: night };
+    for (const name of ['village', 'title', 'records', 'spoils']) assert.equal(guardedGo(name, pending, kept), guardedScreen(name, pending), name);
+    assert.equal(kept.daily, night, `${which}: only a run turned away drops it`);
+  }
+  const choice = { hero: 'knight', daily: night };
+  assert.equal(guardedGo('game', {}, choice), 'game');
+  assert.equal(choice.daily, night, 'nothing pending: the run takes it');
 });
 
 test('Start Run opens hero selection for returning players and legacy saves', () => {
