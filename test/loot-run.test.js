@@ -187,7 +187,7 @@ test("a night at Nanni's stall played through the game screen, its report, and t
       assert.equal(wares.length, 3);
       const wear = wares[0], worn = v.gear[wear.ref.ware].item;
       assert.equal(wear.primary.id, 'wear');
-      assert.equal(wear.primary.short, 'WEAR', 'nothing worn there');
+      assert.equal(wear.primary.short, 'EQUIP', 'nothing worn there');
       assert.equal(wear.primary.confirm, false);
       pays(wear.price, () => L.act(wear.ref, wear.primary.id));
       deals.push([1, wear.ref.ware]);

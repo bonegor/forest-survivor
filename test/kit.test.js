@@ -48,7 +48,7 @@ const kitCase = (fn, o = {}) => withDice(() => {
   return fn(g, g.kit, g.player);
 });
 // Kit's refusals, as the screens show them.
-const FULL = { ok: false, why: 'Your stash is full.' };
+const FULL = { ok: false, why: 'Your inventory is full.' };
 
 test('the kit copies the stash and the bank as the run begins, reads no player and rolls nothing', () => {
   const random = Math.random;

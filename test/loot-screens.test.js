@@ -5,9 +5,9 @@
 // waits for the surface below ground; it opens on the BUY tab with nothing chosen and holds its
 // input a moment; Space, E and Q do nothing; LEAVE takes two presses on every device; a first
 // press on a row only chooses it and the second takes it; a purchase over a worn piece asks twice;
-// a gamble's reveal and the sheet after it, where every act but KEEP asks twice; the inventory by
-// I in play and from the pause menu, where BAG always is, a stash piece's and a find's sheets.
-// Neither screen rolls a die.
+// a gamble's reveal and the sheet after it, where every act but KEEP IN INVENTORY asks twice; the
+// inventory by I in play and from the pause menu, where BAG always is, a stash piece's and a find's
+// sheets. Neither screen rolls a die.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
@@ -439,17 +439,17 @@ test('the mouse moved over the tabs changes no tab, over the rows chooses nothin
     }
   }));
 
-test('Down onto a piece chooses it; Right goes to TO STASH with the piece still shown, Up comes back, and Enter there puts it in the stash, not on him', () => {
+test('Down onto a piece chooses it; Right goes to INVENTORY with the piece still shown, Up comes back, and Enter there puts it in the stash, not on him', () => {
   for (const [W, H] of [[480, 270], [293, 633]]) {
     run((gs, g, ui) => {
       g.gold = 5000;
       const o = openShop(gs, g), { i, ware, key: k } = gearWare(g);
-      assert.equal(g.loot.rows('buy')[i].secondary.id, 'stash', 'it has TO STASH');
+      assert.equal(g.loot.rows('buy')[i].secondary.id, 'stash', 'it has INVENTORY');
       pastHold(gs);
       downTo(gs, ui, i);
       assert.equal(o.sel, k, `${W}x${H}: Down onto it chooses it`);
       key(gs, 'ArrowRight');
-      assert.equal(ui.focusId, 'shop_secondary', `${W}x${H}: Right reaches TO STASH`);
+      assert.equal(ui.focusId, 'shop_secondary', `${W}x${H}: Right reaches INVENTORY`);
       assert.equal(o.sel, k, 'the pane still shows the piece');
       key(gs, 'ArrowUp');
       assert.equal(ui.focusId, 'shop_row' + i, `${W}x${H}: Up from the action bar, back on the row`);
@@ -572,7 +572,7 @@ test("a gamble: paid at the press, its piece in the stash, its reveal skipped on
     key(gs, 'Enter');
     assert.equal(o.reveal, null, 'one after skips it');
     assert.ok(o.sheet instanceof ItemSheet, 'to the sheet');
-    assert.equal(o.sheet.sure, true, 'a sheet where every act but KEEP asks twice');
+    assert.equal(o.sheet.sure, true, 'a sheet where every act but KEEP IN INVENTORY asks twice');
     assert.deepEqual(o.sheet.ref, { stash: g.kit.stash.indexOf(o.prize) }, 'the piece as it lies in the stash');
     frame(gs);
     assert.equal(ui.focusId, 'detail_close', 'on BACK');
@@ -581,7 +581,7 @@ test("a gamble: paid at the press, its piece in the stash, its reveal skipped on
     assert.ok(g.kit.stash.includes(o.prize));
   }));
 
-test('on the sheet after a reveal SELL asks first and sells on the second press, into the bank; KEEP closes it at one', () => {
+test('on the sheet after a reveal SELL asks first and sells on the second press, into the bank; KEEP IN INVENTORY closes it at one', () => {
   run((gs, g, ui) => {
     g.gold = 5000;
     const o = openShop(gs, g);
@@ -593,7 +593,7 @@ test('on the sheet after a reveal SELL asks first and sells on the second press,
     assert.ok(o.sheet, 'the reveal played out to its sheet');
     unlock(gs, ui);
     const acts = g.loot.sheet(o.sheet.ref, { shop: true, sure: true }).actions;
-    assert.deepEqual(acts.map((a) => a.id), ['wearFrom', 'sell', 'keep'], 'WEAR, SELL, then KEEP over BACK');
+    assert.deepEqual(acts.map((a) => a.id), ['wearFrom', 'sell', 'keep'], 'EQUIP NOW, SELL, then KEEP IN INVENTORY over BACK');
     key(gs, 'ArrowUp');
     assert.equal(ui.focusId, 'detail_keep');
     key(gs, 'ArrowUp');
@@ -623,7 +623,7 @@ test('on the sheet after a reveal SELL asks first and sells on the second press,
     key(gs, 'ArrowUp');
     assert.equal(ui.focusId, 'detail_keep');
     key(gs, 'Enter');
-    assert.equal(o.sheet, null, 'one press of KEEP closes it');
+    assert.equal(o.sheet, null, 'one press of KEEP IN INVENTORY closes it');
     assert.ok(g.kit.stash.includes(prize), 'the piece kept in the stash');
     assert.deepEqual(wornNow(g), worn, 'nothing worn');
   });
@@ -759,7 +759,7 @@ test('BAG is in the pause menu from the first pause; I opens the inventory there
     assert.equal(g.state, 'paused');
   }));
 
-test('in the inventory a first click chooses, the second opens a stash piece\'s sheet; back closes the sheet and not the inventory; WEAR puts it on', () => {
+test('in the inventory a first click chooses, the second opens a stash piece\'s sheet; back closes the sheet and not the inventory; EQUIP NOW puts it on', () => {
   const helm = piece(14, 'helm');
   run((gs, g, ui) => {
     assert.deepEqual(g.kit.stash, [helm], 'the stash as the run began');
@@ -784,7 +784,7 @@ test('in the inventory a first click chooses, the second opens a stash piece\'s 
     frame(gs);
     unlock(gs, ui);
     const acts = g.loot.sheet({ stash: 0 }).actions;
-    assert.deepEqual(acts.map((a) => a.id), ['wearFrom'], 'WEAR alone: selling is the stall\'s');
+    assert.deepEqual(acts.map((a) => a.id), ['wearFrom'], 'EQUIP NOW alone: selling is the stall\'s');
     key(gs, 'ArrowUp');
     assert.equal(ui.focusId, 'detail_wearFrom');
     key(gs, 'Enter');
@@ -795,7 +795,7 @@ test('in the inventory a first click chooses, the second opens a stash piece\'s 
   }, { profile: save({ stash: [helm] }) });
 });
 
-test("a find's sheet bears its name and offers WEAR and TO STASH, TO STASH greyed with the stash full; below ground they stand", () =>
+test("a find's sheet bears its name and offers EQUIP NOW and KEEP IN INVENTORY, KEEP IN INVENTORY greyed with the inventory full; below ground they stand", () =>
   run((gs, g, ui) => {
     const p = g.player, find = piece(4, 'gloves');
     g.queueItem(find);
@@ -804,11 +804,11 @@ test("a find's sheet bears its name and offers WEAR and TO STASH, TO STASH greye
     let sheet = g.loot.sheet(cell.ref);
     assert.equal(sheet.title, itemName(find));
     assert.deepEqual(sheet.actions.map((a) => [a.id, a.disabled]), [['wearFrom', false], ['stashFind', false]]);
-    // The stash full: TO STASH greyed with its reason; WEAR into the empty slot needs no room.
+    // The inventory full: KEEP IN INVENTORY greyed with its reason; EQUIP NOW into the empty slot needs no room.
     const kept = [...g.kit.stash];
     for (let i = 0; i < MAX_STASH; i++) g.kit.stash.push(piece(200 + i, 'helm'));
     sheet = g.loot.sheet(cell.ref);
-    assert.deepEqual(sheet.actions.map((a) => [a.id, a.disabled, a.why]), [['wearFrom', false, null], ['stashFind', true, 'Your stash is full.']]);
+    assert.deepEqual(sheet.actions.map((a) => [a.id, a.disabled, a.why]), [['wearFrom', false, null], ['stashFind', true, 'Your inventory is full.']]);
     g.kit.stash.length = 0;
     g.kit.stash.push(...kept);
     // Below ground the inventory opens, and its moves work there (LOOT.cryptGear).
