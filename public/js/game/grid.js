@@ -64,13 +64,17 @@ export class SpatialGrid {
   }
 
   // The foes a blow reaching R from (x, y) may strike anywhere on their bodies as drawn
-  // (hitbox.js): those standing within R + FOE_REACH, and every one drawn larger than that.
+  // (hitbox.js): those standing within R + FOE_REACH, and those drawn larger than that standing
+  // within R + their own reach (a square round (x, y), so none that can be struck is left out).
   foes(x, y, R, out = []) {
     this.query(x, y, R + FOE_REACH, out);
     let n = 0;
     for (let i = 0; i < out.length; i++) if (!(out[i].reach > FOE_REACH)) out[n++] = out[i];
     out.length = n;
-    for (let i = 0; i < this.big.length; i++) out.push(this.big[i]);
+    for (let i = 0; i < this.big.length; i++) {
+      const b = this.big[i], m = R + b.reach;
+      if (Math.abs(b.x - x) <= m && Math.abs(b.y - y) <= m) out.push(b);
+    }
     return out;
   }
 }

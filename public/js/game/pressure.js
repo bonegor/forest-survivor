@@ -30,6 +30,9 @@ const panOf = (g, e) => Math.max(-1, Math.min(1, (e.x - g.player.x) / 200));
 // What the two AIs return: a heading and a share of the monster's own speed. The one triple is
 // reused by the next call, so Enemy.update reads it at once and never keeps it (as enemies.js AIM).
 const AIM = [0, 0, 0];
+// The foes about a rallying Shaman (shamanAI), reused: the rally only hastes and mends them, so
+// nothing in its loop queries the grid again.
+const NEAR = [];
 function aim(d, k) {
   AIM[0] = d[0];
   AIM[1] = d[1];
@@ -109,7 +112,7 @@ export function shamanAI(e, dt) {
   e.data.rallyT -= dt;
   if (e.data.rallyT <= 0) {
     e.data.rallyT = R.every;
-    const near = g.grid.foes(e.x, e.y, R.r);
+    const near = g.grid.foes(e.x, e.y, R.r, NEAR);
     for (let i = 0; i < near.length; i++) {
       const f = near[i];
       // Never the Gilded Thief (always catchable: the owner's, at least a fifth slower than the

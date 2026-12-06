@@ -108,7 +108,8 @@ export class FaeCourt {
     });
     // The live chunks' scratch (press): one 256² ImageData and canvas, made on the first sowing.
     this.scratch = null;
-    // The chunk the last stamp went on (stamp), so a stamp looks no key up.
+    // The chunk the thread's last stamp went on (stamp), so a stamp looks no key up; a new thread
+    // looks it up anew (update).
     this.stC = null;
     this.stX = NaN;
     this.stY = NaN;
@@ -178,6 +179,10 @@ export class FaeCourt {
       this.off = 0;
       const k = th.n - 1;
       if (th.n === 0 || (p.x - th.x(k)) ** 2 + (p.y - th.y(k)) ** 2 >= T.step * T.step) {
+        // A new thread looks its stamp's chunk up anew (stamp): with no thread he may have walked
+        // anywhere since the last stamp (a rest, a snap), and that chunk may have been pruned
+        // (Forest.update) and made again, its old canvas no longer drawn.
+        if (th.n === 0) this.stX = NaN;
         th.add(p.x, p.y, this.dist);
         this.stamp(p.x, p.y);
       }
@@ -203,17 +208,12 @@ export class FaeCourt {
     this.pv = false;
     this.lx = p.x;
     this.ly = p.y;
-    this.stX = NaN; // the stamp's chunk looked up anew (stamp)
   }
 
   // The thread snapped: cleared, with a small puff of pale petals at his feet when he walked off it.
   snap(puff) {
     this.thread.clear();
     this.off = 0;
-    // Off the flowers 96 px or more, he may walk on along the lanes until the chunk he last stamped is
-    // pruned (Forest.update) and made anew: the next stamp looks its chunk up again, so it never lands
-    // on a canvas no longer drawn (29 October 2026).
-    this.stX = NaN;
     if (!puff) return;
     const p = this.g.player, rng = this.rng;
     for (let i = 0; i < 8; i++) {
@@ -265,22 +265,21 @@ export class FaeCourt {
     S.moteT = 0;
     // Asleep: every foe whose feet are inside that may be moved at all (Enemy.movable: no boss, crypt
     // lord, champion, prop, sealed, sleeping or dormant foe, none still rising, never the thief).
-    // Fliers too. A charge or a cast being wound up is dropped, and the charger's shake with it. The
-    // grid is last frame's (Game.update rebuilds it after the world's update): a foe killed since is
-    // still in it, and movable rules it out.
+    // Fliers too. A charge or a cast being wound up is dropped, and the charger's shake with it
+    // (Enemy.interrupt). The grid is last frame's (Game.update rebuilds it after the world's update):
+    // a foe killed since is still in it, and movable rules it out.
     const sl = this.sleepers;
     sl.length = 0;
     g.grid.query(cx, cy, R + 1, TMP);
     for (let i = 0; i < TMP.length; i++) {
       const e = TMP[i];
-      // The Thorn Queen herself (G3, 21 November 2026): no boss ever sleeps, but she is dazed, her
-      // briars and her spells held a moment (boss-mechanics.js daze).
+      // The Thorn Queen herself: no boss ever sleeps, but she is dazed, her briars and her spells
+      // held a moment (boss-mechanics.js daze).
       if (e.boss && e.def.mech === 'briars' && !e.dead && inside(S.poly, n, e.x, e.y)) daze(e);
       if (!e.movable || !inside(S.poly, n, e.x, e.y)) continue;
       e.lullT = T.lull;
       e.lockT = 0;
-      e.state = 'move';
-      e.shake = 0;
+      e.interrupt();
       if (sl.length < SLEEPERS) sl.push(e);
     }
     TMP.length = 0;

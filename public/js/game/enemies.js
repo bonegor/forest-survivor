@@ -81,6 +81,9 @@ function aim(x, y, k) {
 }
 // The spot a fleeing thief makes for this frame (Enemy.update), reused likewise.
 const AWAY = { x: 0, y: 0 };
+// The grid's answer for blowInto and confusedTouch, reused likewise: both run only from a foe's own
+// update, never from anything the blows they strike set off, so neither finds it refilled mid-loop.
+const NEAR = [];
 let nextId = 1;
 
 // The night edge: the owner's "monsters more visible against the night". Out in the dark the
@@ -659,7 +662,11 @@ export class Enemy {
     this.kx *= kd;
     this.ky *= kd;
     if (this.walled) g.world.collide(this);
-    if (this.blowT > 0) this.blowInto(dt);
+    if (this.blowT > 0) {
+      this.blowInto(dt);
+      // Struck by its own collision, it may have died of it: a dead foe bites no one.
+      if (this.dead) return;
+    }
     // It faces the way it goes (facing.js); held, frozen or winding up, it isn't going anywhere.
     if (sp > 0) this.face = faceAlong(this.face, dx, dy);
     this.anim += dt * def.anim * (sp > 1 ? 1 : 0.25);
@@ -726,7 +733,21 @@ export class Enemy {
   scare(t) {
     if (!this.movable) return false;
     this.fearT = Math.max(this.fearT, t);
+    this.interrupt();
     return true;
+  }
+
+  // A charge or a shot being wound up, or a charge under way, is dropped, and the charger's shake
+  // with it: fear, confusion and the fae lull take the foe out of its own AI (Enemy.update), so a
+  // wind-up left standing would flicker its tell the whole while and then fire along a stale aim.
+  // Once it is itself again it winds up anew, aimed afresh. ('skitter' keeps its stateT: its
+  // re-aim clock runs in 'move'.)
+  interrupt() {
+    if (this.state === 'wind' || this.state === 'dash') {
+      this.state = 'move';
+      this.stateT = 0;
+    }
+    this.shake = 0;
   }
 
   // Blown from (fromX, fromY) away at speed v (px/s; it slides about v/9 px, Enemy.update's drag)
@@ -750,7 +771,7 @@ export class Enemy {
     this.blowT -= dt;
     if (this.blowDmg <= 0 || this.blowHit === this.blowId) return;
     const g = this.g;
-    for (const o of g.grid.query(this.x, this.y, this.r + 12)) {
+    for (const o of g.grid.query(this.x, this.y, this.r + 12, NEAR)) {
       if (o === this || o.dead || o.prop || o.blowHit === this.blowId) continue;
       if ((o.x - this.x) ** 2 + (o.y - this.y) ** 2 > (this.r + o.r) ** 2) continue;
       this.blowHit = o.blowHit = this.blowId;
@@ -764,6 +785,7 @@ export class Enemy {
   // touches hurt for dmg, counting for weapon w.
   confuse(t, dmg, w = null) {
     if (this.dead || this.prop || this.boss || this.lord || this.elite || this.def.ai === 'flee') return false;
+    this.interrupt();
     if (this.confuseT <= 0) {
       this.confuseA = rand(TAU);
       this.confuseTurn = 0;
@@ -791,7 +813,7 @@ export class Enemy {
     if (this.confuseHit > 0 || this.confuseDmg <= 0) return;
     this.confuseHit = CONFUSE_TOUCH;
     const g = this.g;
-    for (const o of g.grid.query(this.x, this.y, this.r + 14)) {
+    for (const o of g.grid.query(this.x, this.y, this.r + 14, NEAR)) {
       if (o === this || o.dead || o.prop || o.spawnT > 0.3) continue;
       const rr = this.r + o.r;
       if ((o.x - this.x) ** 2 + (o.y - this.y) ** 2 > rr * rr) continue;

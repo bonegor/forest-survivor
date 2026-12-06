@@ -283,6 +283,41 @@ test('after a sowing the thread rests 8 s, then comes again', () => {
   });
 });
 
+// The walked track is stamped on the chunk the thread's last stamp went on, looked up again as a new
+// thread begins: through a sowing's rest he may walk far enough for that chunk to be pruned
+// (Forest.update) and made again, and a stamp on the old one's canvas would never be seen.
+test('after a sowing, the next thread stamps the chunk drawn now, not one pruned since', () => {
+  game((g, p, court) => {
+    const W = g.world, key = W.key(0, 0);
+    // A chunk (0, 0) whose canvas counts what is drawn on it.
+    const chunk = () => {
+      const c = { cx: 0, cy: 0, drawn: 0 };
+      c.canvas = { getContext: () => ({ drawImage: () => c.drawn++ }) };
+      return c;
+    };
+    const old = chunk();
+    W.chunks.set(key, old);
+    g.headless = false; // the track is drawn only with a screen
+    try {
+      walk(g, SQ);
+      assert.equal(court.circles.length, 1, 'sown');
+      assert.ok(old.drawn > 0, 'the walk was stamped on its chunk');
+      // Pruned and made again during the rest.
+      const made = chunk();
+      W.chunks.set(key, made);
+      for (let i = 0; i < 8.1 * 60 && court.restT > 0; i++) stepTo(g, p.x, p.y);
+      assert.ok(court.restT <= 0);
+      const before = old.drawn;
+      walk(g, [[p.x, p.y], IN]);
+      assert.ok(court.thread.n > 0, 'a new thread');
+      assert.ok(made.drawn > 0, 'stamped on the chunk drawn now');
+      assert.equal(old.drawn, before, 'and nothing more on the pruned one');
+    } finally {
+      g.headless = true;
+    }
+  });
+});
+
 test('the thread snaps: 100 px along a lane, a teleport, a skipped frame; a lane crossed forgives', () => {
   game((g, p, court) => {
     const topo = g.world.topo, l = topo.ew(0);

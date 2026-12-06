@@ -223,10 +223,11 @@ function warnFan(e, n, spread, kind, speed, dmg, rest) {
 // boss-mechanics.js), the kit standing still while Sylvaine is dazed by a loop of the Fae Thread.
 // One function a boss kind, made once.
 const AI_OF = new Map();
-// On a Dungeon Run floor (throughWalls) a guardian standing in the rock only walks: no kit starts a
-// cast there, as the horde's casters hold fire in it (Enemy.update), for the hero's shots break on the
-// wall while the nova, slam and meteors landed through it (the 29 November 2026 review, J6-04). A
-// cast begun in the open plays out; rule 4 holds, he still walks through walls.
+// On a Dungeon Run floor (throughWalls) a boss standing in the rock between attacks only walks at the
+// hero: no kit starts an attack there, as the horde's casters hold fire in it (Enemy.caster), for the
+// hero's shots break on the rock while a nova, slam or meteor would land through it. An attack begun
+// in the open (a cast, or the Butcher's aim, dash and recovery) plays out wherever it carries him, so
+// a charge that runs into the rock finishes along its line. He still walks through walls.
 export function bossAI(def, type) {
   const kit = BOSS_AI[def.kit ?? type];
   if (!kit) return kit;
@@ -238,7 +239,7 @@ export function bossAI(def, type) {
         return [0, 0, 0];
       }
       const g = e.g;
-      if (g.world.throughWalls && e.state !== 'cast' && g.world.solid(e.x, e.y)) {
+      if (g.world.throughWalls && e.state === 'move' && g.world.solid(e.x, e.y)) {
         const d = g.world.steer(e, g.player);
         return [d[0], d[1], 1];
       }

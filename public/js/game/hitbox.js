@@ -12,7 +12,8 @@
 //   a fast one never skips a foe between two frames.
 
 // A foe's body as drawn reaches at most this far from its feet; the few drawn larger (bosses,
-// lords, big champions: Enemy.reach) the grid keeps apart and always hands over (grid.js foes).
+// lords, big champions: Enemy.reach) the grid keeps apart and hands over only when they stand
+// within R + their own reach (grid.js foes).
 export const FOE_REACH = 32;
 
 // The distance from point P to segment AB.
