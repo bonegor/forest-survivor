@@ -7,7 +7,7 @@
 import { weaponSfx } from '../engine/audio.js';
 import { rand, TAU, lerp, pick, angleDiff, clamp, hash2, ease } from '../engine/util.js';
 import { Pool, Ring, explode } from './effects.js';
-import { discSprite, ringSprite, glow } from './fxsprites.js';
+import { discSprite, drawRing, glow } from './fxsprites.js';
 import { PC, P } from './particles.js';
 
 const toScreen = (cam, x, y) => [(x - cam.x) * cam.S, (y - cam.y) * cam.S];
@@ -51,12 +51,15 @@ export function gust(g, w, foes) {
   weaponSfx(w, 'blade', { pitch: 0.6 });
 }
 
-// The gust seen (the graphics review of 22 November 2026: 26-46 one-px sparks, the horde thrown
-// back by nothing to be seen): streaks of wind two art px deep, white before cyan, racing out to
-// the gust's reach across its cone (Tempest's all round), a second, fainter front slower behind
-// the first. Drawn on the art grid, lit and then as light (by night too). Cosmetic: where each
-// streak lies comes from hash2 of the blast, never from the dice.
+// The gust seen: streaks of wind two art px deep, white before cyan, racing out to the gust's
+// reach across its cone (Tempest's all round), a second, fainter front slower behind the first, so
+// the horde is seen thrown back by something. Drawn on the art grid, lit and then as light (by
+// night too). Cosmetic: where each streak lies comes from hash2 of the blast, never from the dice.
 const WAVE = { dur: 0.3, slow: 0.45, cone: 9, full: 18, cols: ['#ffffff', '#c0f0ff', '#2ce8f5'] };
+// The two fronts: [how long it races out (s), its strength, its streaks' hash seed].
+const WAVE_FRONTS = [[WAVE.dur, 1, 31], [WAVE.slow, 0.5, 57]];
+// A front's art px (GaleWave.paint), reused from frame to frame and grown when a front needs more.
+let waveCells = new Int32Array(3 * 1024);
 class GaleWave {
   constructor(id, x, y, aim, R, arc, full) {
     Object.assign(this, { id, x, y, aim, R, arc, full, t: 0 });
@@ -78,16 +81,12 @@ class GaleWave {
 
   paint(ctx, cam, strength) {
     const S = cam.S, n = this.full ? WAVE.full : WAVE.cone;
-    // One art px at (X, Y), its edges on the screen's px so neighbours meet without a seam.
-    const dot = (X, Y) => {
-      const x0 = Math.round((X - cam.x) * S), y0 = Math.round((Y - cam.y) * S);
-      ctx.fillRect(x0, y0, Math.round((X + 1 - cam.x) * S) - x0, Math.round((Y + 1 - cam.y) * S) - y0);
-    };
-    for (const [dur, k, seed] of [[WAVE.dur, 1, 31], [WAVE.slow, 0.5, 57]]) {
+    for (const [dur, k, seed] of WAVE_FRONTS) {
       const u = this.t / dur;
       if (u >= 1) continue;
       const front = 8 + (this.R - 8) * ease.outCubic(u);
-      ctx.globalAlpha = strength * k * (1 - u * u);
+      // The front's art px as x, y, colour (an index into WAVE.cols).
+      let cells = waveCells, m = 0;
       for (let i = 0; i < n; i++) {
         const h = hash2(this.id, i, seed), h2 = hash2(this.id, i, seed + 1);
         const a = this.full ? ((i + h * 0.7) / n) * TAU : this.aim + ((i + 0.5) / n - 0.5) * 2 * this.arc + (h - 0.5) * (this.arc / n);
@@ -98,11 +97,31 @@ class GaleWave {
           const q = j / steps, b = a + ((q - 0.5) * half * 2) / r, c = Math.cos(b), sn = Math.sin(b);
           // Its ends taper to the cyan alone; the middle has the white edge outside.
           const end = q < 0.2 || q > 0.8;
-          ctx.fillStyle = WAVE.cols[end ? 2 : 0];
-          dot(Math.round(this.x + c * r), Math.round(this.y + sn * r));
-          ctx.fillStyle = WAVE.cols[end ? 2 : 1];
-          dot(Math.round(this.x + c * (r - 1)), Math.round(this.y + sn * (r - 1)));
+          if (m + 6 > cells.length) {
+            const more = new Int32Array(cells.length * 2);
+            more.set(cells);
+            cells = waveCells = more;
+          }
+          cells[m++] = Math.round(this.x + c * r);
+          cells[m++] = Math.round(this.y + sn * r);
+          cells[m++] = end ? 2 : 0;
+          cells[m++] = Math.round(this.x + c * (r - 1));
+          cells[m++] = Math.round(this.y + sn * (r - 1));
+          cells[m++] = end ? 2 : 1;
         }
+      }
+      // Each colour's px as one path filled once, the white edge last, over the rest. Each px's edges
+      // lie on the screen's px, so neighbours meet without a seam.
+      ctx.globalAlpha = strength * k * (1 - u * u);
+      for (let col = WAVE.cols.length - 1; col >= 0; col--) {
+        ctx.beginPath();
+        for (let i = 0; i < m; i += 3) {
+          if (cells[i + 2] !== col) continue;
+          const X = cells[i], Y = cells[i + 1], x0 = Math.round((X - cam.x) * S), y0 = Math.round((Y - cam.y) * S);
+          ctx.rect(x0, y0, Math.round((X + 1 - cam.x) * S) - x0, Math.round((Y + 1 - cam.y) * S) - y0);
+        }
+        ctx.fillStyle = WAVE.cols[col];
+        ctx.fill();
       }
     }
     ctx.globalAlpha = 1;
@@ -271,9 +290,8 @@ export class Hollow {
     // Rings drawing in toward the pit show what it is doing.
     for (let k = 0; k < 2; k++) {
       const f = (this.t * 1.1 + k / 2) % 1;
-      const ring = ringSprite(lerp(this.R, this.Rc, f), '#b55088', 1);
       ctx.globalAlpha = 0.55 * (1 - f) * grow;
-      ctx.drawImage(ring, Math.round(sx - (ring.width * S) / 2), Math.round(sy - (ring.height * S) / 2), ring.width * S, ring.height * S);
+      drawRing(ctx, sx, sy, S, lerp(this.R, this.Rc, f), '#b55088', 1);
     }
     ctx.globalAlpha = 1;
   }
@@ -327,9 +345,8 @@ export function toll(g, w, foes) {
 }
 
 // The echoes of Death Knell: while a foe flees it drops a ghostly pool every so often, each short
-// lived, cutting whatever runs through it.
-// Keep Pool's existing collision, damage, particles and lifespan; only replace the
-// borrowed blue fire with concentric traces of the bell's toll.
+// lived, cutting whatever runs through it with the bell's dark blow (effects.js POOL_LOOK.echo).
+// A Pool in all but its look: drawn as concentric traces of the bell's toll.
 class EchoPool extends Pool {
   drawGround(ctx, cam) {
     const R = this.r;
@@ -337,9 +354,8 @@ class EchoPool extends Pool {
     const [sx, sy] = toScreen(cam, this.x, this.y), S = cam.S;
     for (let i = 0; i < 2; i++) {
       const phase = (this.t * 2 + i / 2) % 1;
-      const image = ringSprite(Math.max(1, R * (0.25 + phase * 0.7)), i ? '#b55088' : '#ead4aa', 1);
       ctx.globalAlpha = this.alpha * (1 - phase * 0.6) * 0.7;
-      ctx.drawImage(image, Math.round(sx - image.width * S / 2), Math.round(sy - image.height * S / 2), image.width * S, image.height * S);
+      drawRing(ctx, sx, sy, S, Math.max(1, R * (0.25 + phase * 0.7)), i ? '#b55088' : '#ead4aa', 1);
     }
     ctx.globalAlpha = 1;
   }
@@ -370,7 +386,7 @@ class Echoes {
     for (const e of this.foes) {
       if (e.dead || e.fearT <= 0) continue;
       any = true;
-      g.effects.push(new EchoPool(g, this.w, e.x, e.y, 10 * Math.sqrt(s.area), 0.8, s.dmg * 0.5, 0.3, 'hell', false, { decay: true, sparse: true, kb: 0 }));
+      g.effects.push(new EchoPool(g, this.w, e.x, e.y, 10 * Math.sqrt(s.area), 0.8, s.dmg * 0.5, 0.3, 'echo', false, { decay: true, sparse: true, kb: 0 }));
     }
     return any;
   }

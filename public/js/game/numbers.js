@@ -183,18 +183,23 @@ export class Numbers {
     }
     const plain = PLAIN.has(style), crit = style === 'crit';
     const tier = plain ? TIER.plain : crit ? TIER.crit : TIER.big;
-    if (tier < TIER.big && (this.count[tier] >= (plain ? PLAIN_MAX : CRIT_MAX) || this.nearHero(x, y))) return;
-    if (style !== 'player' && style !== 'heal' && this.onBody(x, y)) return;
+    // No number of its own: its tier is full, or it lands by the hero or on a boss's or a lord's body.
+    const refused = (tier < TIER.big && (this.count[tier] >= (plain ? PLAIN_MAX : CRIT_MAX) || this.nearHero(x, y))) ||
+      (style !== 'player' && style !== 'heal' && this.onBody(x, y));
     // Its own still: numbers are pooled, and one this foe had may since be another foe's.
     const own = target?._num?.alive && target._num.owner === target && target._num.ownerId === target.id;
     if (plain && own && target._num.t < 0.32 && target._num.style === style) {
+      // A plain hit adds to its foe's number and re-pops it. Refused a number of its own, it still
+      // adds but leaves the number's clock alone, so the number goes when it would have and a full
+      // tier frees up on time.
       const n = target._num;
       n.value += value;
-      n.t = 0.05;
+      if (!refused) n.t = 0.05;
       n.boost = boostFor(n.value, style);
       n.str = (STYLES[style].prefix || '') + n.value;
       return;
     }
+    if (refused) return;
     const n = this.spawn(x, y, style, tier);
     if (!n) return;
     n.value = value;

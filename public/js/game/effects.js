@@ -6,7 +6,7 @@
 import { SPR } from '../engine/sprites.js';
 import { weaponSfx, sfx } from '../engine/audio.js';
 import { rand, TAU, lerp, clamp, ease, angleDiff, pick, hash2, hexToRgb, makeCanvas } from '../engine/util.js';
-import { ringSprite, discSprite, slashFrame, glow, glint, beamSprite, shadowSprite } from './fxsprites.js';
+import { ringSprite, drawRing, discSprite, slashFrame, glow, glint, beamSprite, shadowSprite } from './fxsprites.js';
 import { PC, P } from './particles.js';
 import { WEAPON_SPRITES, BRAND_TIME } from '../data/weapons.js';
 import { danceBlade, spawnProjectile } from './projectiles.js';
@@ -294,10 +294,10 @@ export class Explosion {
     const r = Math.max(2, this.R * ease.outCubic(u));
     const [sx, sy] = toScreen(cam, this.x, this.y);
     ctx.globalAlpha = 1 - u;
-    blitCentered(ctx, ringSprite(r, this.st.ring, 2), sx, sy, cam.S);
+    drawRing(ctx, sx, sy, cam.S, r, this.st.ring, 2);
     if (this.st.edge) {
-      blitCentered(ctx, ringSprite(r + 1, this.st.edge, 1), sx, sy, cam.S);
-      if (r > 3) blitCentered(ctx, ringSprite(r - 2, this.st.edge, 1), sx, sy, cam.S);
+      drawRing(ctx, sx, sy, cam.S, r + 1, this.st.edge, 1);
+      if (r > 3) drawRing(ctx, sx, sy, cam.S, r - 2, this.st.edge, 1);
     }
     ctx.globalAlpha = 1;
   }
@@ -529,9 +529,11 @@ function blitMist(ctx, cam, a) {
 // (alpha) and haze (glowK) are fainter under them.
 const POOL_LOOK = {
   fire: { disc: ['#be4a2f', '#733e39', '#3e2731'], parts: [PC.y, PC.o, PC.O, PC.Y], glow: '#f77622', light: 'fire', num: 'fire', flames: 'fx_flame', alpha: 0.6, glowK: 0.6 },
-  // Hellfire's blue flames are fire (type) under frost-blue numbers (num): typed by its number colour,
-  // it never Scalded nor Combusted (the 29 November 2026 review, L3-03).
+  // Hellfire's blue flames are fire (type: they Scald and Combust) under frost-blue numbers (num).
   hell: { disc: ['#0099db', '#124e89', '#262b44'], parts: [PC.c, PC.w, PC.U], glow: '#2ce8f5', light: 'cyan', num: 'frost', type: 'fire', flames: 'fx_flame_hell', alpha: 0.4, glowK: 0.35 },
+  // Death Knell's echoes (crowdfx.js EchoPool, which draws its own ground and glow): the bell's dark
+  // blow in its colours, no fire, so they never Scald nor Combust.
+  echo: { disc: ['#b55088', '#68386c', '#3b2346'], parts: [PC.P, PC.p, PC.i], glow: '#8f5bb0', light: 'purple', num: 'dark' },
   holy: { disc: ['#feae34', '#be4a2f', '#3e2731'], parts: [PC.Y, PC.w, PC.y], glow: '#feae34', light: 'holy', num: 'holy' },
   // Miasma's: a mist (drawn as one with its cloud, layMist), a mote rising now and then.
   poison: { mist: true, parts: [PC.l, PC.L, PC.e], glow: '#63c74d', light: 'green', num: 'poison', dot: 'poison' },
@@ -1087,7 +1089,7 @@ export class Meteor {
     ctx.globalAlpha = 0.25 + u * 0.5;
     blitCentered(ctx, ringSprite(this.R, '#e43b44', 1), sx, sy, cam.S);
     ctx.globalAlpha = 0.15 + u * 0.2;
-    blitCentered(ctx, ringSprite(Math.max(2, this.R * u), '#f77622', 99), sx, sy, cam.S);
+    drawRing(ctx, sx, sy, cam.S, Math.max(2, this.R * u), '#f77622', 99);
     ctx.globalAlpha = 1;
   }
 
@@ -1219,7 +1221,7 @@ export class Ring {
     const r = lerp(this.r0, this.r1, ease.outCubic(u));
     const [sx, sy] = toScreen(cam, this.x, this.y);
     ctx.globalAlpha = 1 - u;
-    blitCentered(ctx, ringSprite(r, this.color, this.thick), sx, sy, cam.S);
+    drawRing(ctx, sx, sy, cam.S, r, this.color, this.thick);
     ctx.globalAlpha = 1;
   }
 }
@@ -1402,7 +1404,7 @@ export class Telegraph {
       ctx.globalAlpha = 0.18 + 0.2 * u;
       blitCentered(ctx, ringSprite(o.r, o.color || '#e43b44', 99), sx, sy, S);
       ctx.globalAlpha = 0.35 + 0.4 * u;
-      blitCentered(ctx, ringSprite(Math.max(1, o.r * u), o.fill || o.color || '#ff0044', 99), sx, sy, S);
+      drawRing(ctx, sx, sy, S, Math.max(1, o.r * u), o.fill || o.color || '#ff0044', 99);
     } else if (o.shape === 'line') {
       const lane = (this.lane ??= laneCells(o.ang, o.len, o.w));
       paintCells(ctx, cam, o.x, o.y, lane.rows, o.color || '#e43b44', 0.22);
@@ -1739,7 +1741,7 @@ export class Pillar {
       // The spot it is about to strike, gathering light.
       if (this.t < -0.25) return;
       ctx.globalAlpha = 0.4;
-      blitCentered(ctx, ringSprite(this.R * (1 - this.t * 2), '#fee761', 1), sx, sy, cam.S);
+      drawRing(ctx, sx, sy, cam.S, this.R * (1 - this.t * 2), '#fee761', 1);
     } else {
       ctx.globalAlpha = 0.45 * (1 - clamp(this.t / 0.3, 0, 1));
       blitCentered(ctx, ringSprite(this.R * 0.8, '#fee761', 99), sx, sy, cam.S);
@@ -2328,13 +2330,15 @@ export function sporePuff(g, w, x, y) {
   weaponSfx(w, 'burn', { pan: clamp((x - g.player.x) / 200, -1, 1) });
 }
 
-// A mushroom of w where (x, y) is, if the weapon's cap allows (forced: the oldest gives way).
+// A mushroom of w where (x, y) is, if the weapon's cap allows (forced: the oldest gives way). One
+// already giving way (its t at MUSHROOM.life, withering at its next update) no longer counts, so
+// each forced plant of a volley retires a mushroom of its own and the cap holds.
 export function plantMushroom(g, w, x, y, force = false) {
   const spot = g.world.freeSpot(x, y);
   if (!spot) return false;
   let n = 0, oldest = null;
   for (const fx of g.effects) {
-    if (fx.shroomOf !== w) continue;
+    if (fx.shroomOf !== w || fx.t >= MUSHROOM.life) continue;
     n++;
     if (!oldest || fx.t > oldest.t) oldest = fx;
   }

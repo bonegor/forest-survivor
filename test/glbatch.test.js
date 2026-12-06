@@ -1,10 +1,12 @@
-// The horde's GPU batch (engine/glbatch.js, 24 November 2026): in Node there is no WebGL2, so the
-// game draws the 2D way and every pinned picture stays as it was; and, on a recording stand-in for
-// a WebGL2 context, the batch turns the 2D calls the horde's passes make into quads as the 2D
-// canvas would draw them: where, from which texels, at what alpha; cuts as cuts, a cut that erases
-// only in part beginning a run of its own, runs drawn cuts first (erasing, writing depth) and the
-// rest after (depth GREATER), an additive pass added, the weapons' mask replayed only from a pass
-// of one run, pictures copied into the atlas once and never over one another.
+// The horde's GPU batch (engine/glbatch.js): in Node there is no WebGL2, so the game draws the 2D
+// way and every pinned picture stays as it was; and, on a recording stand-in for a WebGL2 context,
+// the batch turns the 2D calls the horde's passes make into quads as the 2D canvas would draw
+// them: where, from which texels, at what alpha; cuts as cuts, a cut that erases only in part
+// beginning a run of its own, runs drawn cuts first (erasing, writing depth) and the rest after
+// (depth GREATER), an additive pass added, the weapons' mask replayed only from a pass of one run,
+// pictures copied into the atlas once and never over one another. A lost context stands the batch
+// down until the browser restores it, when it is built anew; the GPU's name is read without the
+// debug extension wherever RENDERER gives it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pathToFileURL, fileURLToPath } from 'node:url';
@@ -14,12 +16,14 @@ const G = await import(pathToFileURL(root + 'public/js/engine/glbatch.js').href)
 const { GLBatch, gpuBatch, gpuWhy, MASK_SHOW, MASK_CUT, MASK_SKIP } = G;
 
 // A WebGL2 context that records what it is asked: constants are their own names, every call is
-// logged with the blend, depth and uniforms in force.
-function fakeGL() {
+// logged with the blend, depth and uniforms in force. proto: what it is an instance of; params:
+// what getParameter answers, by the constant's name.
+function fakeGL(proto = Object.prototype, params = {}) {
   const log = [], state = { blend: null, depthFunc: null, depthMask: null, depthTest: false, uniforms: {} };
   const uploads = [];
   let id = 0;
   const fns = {
+    getParameter: (p) => params[p],
     createTexture: () => ({ tex: ++id }),
     createShader: () => ({}),
     createProgram: () => ({}),
@@ -39,8 +43,8 @@ function fakeGL() {
     clear: (bits) => log.push({ call: 'clear', bits, depthMask: state.depthMask }),
     drawArraysInstanced: (mode, first, count, n) => log.push({ call: 'draw', n, blend: state.blend, phase: state.uniforms.phase, mask: state.uniforms.maskPass, depth: state.depthTest ? state.depthFunc : null }),
   };
-  const gl = new Proxy({}, { get: (t, k) => (typeof k === 'string' && /^[A-Z0-9_]+$/.test(k) ? k : fns[k] || (() => {})) });
-  return { gl, log, uploads };
+  const gl = new Proxy(Object.create(proto), { get: (t, k) => (typeof k === 'string' && /^[A-Z0-9_]+$/.test(k) ? k : fns[k] || (() => {})) });
+  return { gl, log, uploads, fns };
 }
 
 function batch(w = 800, h = 600) {
@@ -238,4 +242,78 @@ test('the atlas: each picture once, a clear texel round each, none over another,
       assert.ok(!overlap, `pictures ${i} and ${j} overlap`);
     }
   }
+});
+
+// A canvas whose event listeners can be fired by hand.
+function eventCanvas(gl = null) {
+  const on = {};
+  return { on, width: 1, height: 1, addEventListener: (k, fn) => (on[k] = fn), getContext: () => gl };
+}
+
+test('a lost context restored: the batch builds its GPU side anew and copies each picture in again', () => {
+  const f = fakeGL(), canvas = eventCanvas();
+  const b = new GLBatch(canvas, f.gl);
+  const p = pic(10, 10);
+  b.begin(800, 600);
+  b.drawImage(p, 0, 0);
+  const page = b.pages[0].tex, vao = b.vao, uploads = b.uploads;
+  let asked = false;
+  canvas.on.webglcontextlost({ preventDefault: () => (asked = true) });
+  assert.ok(b.lost && asked, 'lost, and the browser asked to give it back');
+  canvas.on.webglcontextrestored({});
+  assert.equal(b.lost, false);
+  assert.notEqual(b.pages[0].tex, page, 'a page of its own on the new context');
+  assert.notEqual(b.vao, vao);
+  b.begin(800, 600);
+  b.drawImage(p, 0, 0);
+  assert.equal(b.uploads, uploads + 1, 'the picture copied in again');
+  assert.equal(quads(b).length, 1);
+  // Built in vain (a shader refused), it stays lost.
+  canvas.on.webglcontextlost({ preventDefault() {} });
+  f.fns.getShaderParameter = () => false;
+  canvas.on.webglcontextrestored({});
+  assert.equal(b.lost, true);
+});
+
+test('gpuBatch hands out none while the context is lost, and the same batch once it is restored', async () => {
+  class FakeGL2 {}
+  const f = fakeGL(FakeGL2.prototype, { RENDERER: 'Test GPU' }), canvas = eventCanvas(f.gl);
+  const had = { W: globalThis.WebGL2RenderingContext, document: globalThis.document };
+  globalThis.WebGL2RenderingContext = FakeGL2;
+  globalThis.document = { createElement: () => canvas };
+  try {
+    // A module of its own: the batch is made once a module.
+    const M = await import(pathToFileURL(root + 'public/js/engine/glbatch.js').href + '?restore');
+    const b = M.gpuBatch();
+    assert.ok(b instanceof M.GLBatch);
+    assert.equal(M.gpuWhy(), 'on: Test GPU');
+    canvas.on.webglcontextlost({ preventDefault() {} });
+    assert.equal(M.gpuBatch(), null);
+    assert.equal(M.gpuWhy(), 'context lost');
+    canvas.on.webglcontextrestored({});
+    assert.equal(M.gpuBatch(), b);
+    assert.equal(M.gpuWhy(), 'on: Test GPU');
+  } finally {
+    globalThis.WebGL2RenderingContext = had.W;
+    globalThis.document = had.document;
+  }
+});
+
+test("the GPU's name is RENDERER's; the debug extension is asked only where RENDERER is masked", () => {
+  const gl = (renderer, unmasked) => {
+    const asked = [];
+    return {
+      asked,
+      RENDERER: 0x1f01,
+      getParameter: (p) => (p === 0x1f01 ? renderer : p === 0x9246 ? unmasked : null),
+      getExtension: (name) => (asked.push(name), unmasked ? { UNMASKED_RENDERER_WEBGL: 0x9246 } : null),
+    };
+  };
+  const firefox = gl('NVIDIA GeForce GTX 980, or similar');
+  assert.equal(G.gpuName(firefox), 'NVIDIA GeForce GTX 980, or similar');
+  assert.deepEqual(firefox.asked, [], 'never asked: Firefox warns when it is');
+  const chrome = gl('WebKit WebGL', 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device))');
+  assert.equal(G.gpuName(chrome), 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device))');
+  assert.deepEqual(chrome.asked, ['WEBGL_debug_renderer_info']);
+  assert.equal(G.gpuName(gl('WebKit WebGL')), 'WebKit WebGL', 'masked, with no extension: the masked name');
 });

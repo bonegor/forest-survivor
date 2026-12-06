@@ -1,4 +1,4 @@
-// The horde drawn on the GPU in a few calls (24 November 2026). Chrome's 2D canvas pays some 7 us a
+// The horde drawn on the GPU in a few calls. Chrome's 2D canvas pays some 7 us a
 // drawImage whatever its size, and a monster took five a frame (its shadow, its body, the weapons'
 // mask, its night layer, its eyes): 1,300 on the screen cost 55 ms a frame, 15 fps (tools/perf-browser.mjs).
 // GLBatch is a WebGL2 canvas that answers the few 2D calls those passes make (drawImage, fillRect,
@@ -14,8 +14,9 @@
 // alpha under 1, or smoothed) begins a run of its own, so it is exact too; a cut's own texels under
 // half alpha neither erase nor hide (pixel art has hardly any).
 // gpuBatch() is null wherever WebGL2 is missing or runs in software (SwiftShader, llvmpipe, the
-// Basic Render Driver), in Node (tools/headless.mjs: npm test draws the 2D way, pixel for pixel as
-// before), with ?gl=0 in the address, or once the context is lost: the game then draws as it did.
+// Basic Render Driver), in Node (tools/headless.mjs: npm test draws the 2D way, the same pixels),
+// with ?gl=0 in the address, or while its context is lost (until the browser restores it): the
+// game then draws the 2D way.
 // A pass begun additive (begin(w, h, true): the particles' glow) blends every quad ONE, ONE, and
 // is laid over the scene with 'lighter': a sum in any order, as each laid on the scene in turn.
 
@@ -180,9 +181,32 @@ export class GLBatch {
     this.unsupported = new Set(); // what the draw code asked that the batch can't do (dev: window.__fs)
     this.w = 0;
     this.h = 0;
+    this.uploads = 0;
+    this.build();
+    // A lost context (a GPU reset, a phone's tab put away) draws nothing, and gpuBatch hands out
+    // no batch while it is; asked back (preventDefault), the browser restores it, and everything
+    // the batch kept on the GPU is built anew. If that fails it stays lost: the 2D way draws.
+    canvas.addEventListener?.('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.lost = true;
+    });
+    canvas.addEventListener?.('webglcontextrestored', () => {
+      try {
+        this.build();
+        this.lost = false;
+      } catch {
+        this.lost = true;
+      }
+    });
+  }
+
+  // What the batch keeps on the GPU, made on its context: the program, the quad buffers, the
+  // atlas's pages (empty: each picture is copied in again the next time it is drawn) and the
+  // blend. Once at first, and again on a restored context, whose old objects are gone.
+  build() {
+    const gl = this.gl;
     this.atlas = new WeakMap(); // picture -> [page, x, y]
     this.pages = [];
-    this.uploads = 0;
 
     const prog = (this.prog = program(gl, VS, FS));
     gl.useProgram(prog);
@@ -227,10 +251,6 @@ export class GLBatch {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-    canvas.addEventListener?.('webglcontextlost', (e) => {
-      e.preventDefault();
-      this.lost = true;
-    });
   }
 
   // The GPU's quad buffer, room for n quads (what was in it is dropped: only between passes).
@@ -558,21 +578,21 @@ function asked() {
   }
 }
 
-let batch, why = '', held = false;
+// whyOn: what why says while the batch draws (make).
+let batch, why = '', whyOn = '', held = false;
 // The 2D way for a while (tools/gl-compare.mjs draws one frame both ways): true holds the batch back.
 export function holdGpu(on) {
   held = !!on;
 }
 // The game's one GLBatch, made the first time it is asked for; null where the 2D canvas draws (see
-// the head of this file). why(): the reason, for the dev panel and tools/perf-browser.mjs.
+// the head of this file), and while its context is lost. why(): the reason, for the dev panel and
+// tools/perf-browser.mjs.
 export function gpuBatch() {
   if (held) return null;
   if (batch === undefined) batch = make();
-  if (batch && batch.lost) {
-    batch = null;
-    why = 'context lost';
-  }
-  return batch;
+  if (!batch) return null;
+  why = batch.lost ? 'context lost' : whyOn;
+  return batch.lost ? null : batch;
 }
 export const gpuWhy = () => (gpuBatch(), why);
 
@@ -624,6 +644,16 @@ export function warmBatch(w, h) {
   }
 }
 
+// The GPU's name: RENDERER, or where the browser masks it there as 'WebKit WebGL' (Chromium,
+// Safari), the debug extension's. Firefox names the GPU in RENDERER, and warns on the console when
+// that extension is asked for.
+export function gpuName(gl) {
+  const name = String(gl.getParameter(gl.RENDERER) || '');
+  if (name && !/^webkit webgl$/i.test(name)) return name;
+  const ext = gl.getExtension('WEBGL_debug_renderer_info');
+  return ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : name;
+}
+
 function make() {
   const want = asked();
   if (want === '0') return (why = 'off (?gl=0)'), null;
@@ -632,11 +662,10 @@ function make() {
     const c = document.createElement('canvas');
     const gl = c.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: true, stencil: false, preserveDrawingBuffer: false });
     if (!gl || !(gl instanceof WebGL2RenderingContext)) return (why = 'no WebGL2'), null;
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+    const name = gpuName(gl);
     if (want !== '1' && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name)) return (why = 'software GPU: ' + name), null;
     const b = new GLBatch(c, gl);
-    why = 'on: ' + (name || 'WebGL2');
+    whyOn = why = 'on: ' + (name || 'WebGL2');
     return b;
   } catch (e) {
     why = 'failed: ' + (e && e.message);

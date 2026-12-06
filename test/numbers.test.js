@@ -98,6 +98,30 @@ test("a boss's hits add up in one number over its head that follows it; none of 
   assert.equal(n.list.length, 2);
 });
 
+test("a hit refused a number of its own still adds to its foe's, without keeping that one up longer", () => {
+  const n = fresh(), foe = { id: 5, x: 500, y: 400 };
+  n.add(foe.x, foe.y, 10, 'normal', foe);
+  const m = n.list[0];
+  // The plain tier full: the foe's next hit adds to its number, which goes when it would have.
+  for (let i = 0; n.plainN < PLAIN_MAX; i++) n.add(100 + i * 9, 600, 1, 'normal');
+  m.t = 0.1;
+  n.add(foe.x, foe.y, 25, 'normal', foe);
+  assert.deepEqual([m.value, m.str, m.t], [35, '35', 0.1]);
+  assert.equal(n.plainN, PLAIN_MAX, 'and no number more');
+  // By the hero too.
+  n.clear();
+  n.add(foe.x, foe.y, 10, 'normal', foe);
+  const k = n.list[0];
+  k.t = 0.1;
+  n.hero = { x: foe.x, y: foe.y + 10 };
+  n.add(foe.x, foe.y, 7, 'normal', foe);
+  assert.deepEqual([k.value, k.t, n.list.length], [17, 0.1, 1]);
+  // With room, a hit merged into it re-pops it as ever.
+  n.hero = { x: 0, y: 0 };
+  n.add(foe.x, foe.y, 3, 'normal', foe);
+  assert.deepEqual([k.value, k.t], [20, 0.05]);
+});
+
 test('with DAMAGE NUMBERS off there are none', () => {
   const n = fresh();
   n.enabled = false;

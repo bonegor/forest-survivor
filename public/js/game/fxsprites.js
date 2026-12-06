@@ -36,7 +36,8 @@ function pixelCanvas(w, h, fn) {
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 const dither = (x, y) => BAYER[(y & 3) * 4 + (x & 3)];
 
-// Crisp ring (or disc when thick >= r).
+// Crisp ring (or disc when thick >= r), kept for a ring of a steady radius. One that grows or
+// shrinks as it plays, a new radius nearly every frame, is drawn with drawRing.
 export function ringSprite(r, color, thick = 1, fill = null) {
   r = Math.max(1, Math.round(r));
   return cached(`ring|${r}|${color}|${thick}|${fill}`, () => {
@@ -50,6 +51,48 @@ export function ringSprite(r, color, thick = 1, fill = null) {
       return null;
     });
   });
+}
+
+// Past this radius drawRing draws a ring straight onto the screen rather than keep a sprite of it:
+// a ring's sprite is a (2r+3)² canvas, nearly all of it clear, and a ring that grows (a nova, a
+// boss's arrival, a meteor's shadow) asks for a new radius nearly every frame.
+export const RING_SPRITE_R = 48;
+
+// ringSprite(r, color, thick) drawn centred on (sx, sy) in screen px, S screen px to its px, where
+// blitting that sprite would put it. Up to RING_SPRITE_R it is that sprite; past it the very same
+// px go on as one path of row spans (a span or two a row), so no canvas is made.
+export function drawRing(ctx, sx, sy, S, r, color, thick = 1) {
+  r = Math.max(1, Math.round(r));
+  const s = r * 2 + 3, w = s * S, W = Math.round(w), X = Math.round(sx - w / 2), Y = Math.round(sy - w / 2);
+  if (r <= RING_SPRITE_R) {
+    ctx.drawImage(ringSprite(r, color, thick), X, Y, W, W);
+    return;
+  }
+  // As in ringSprite, the px dx, dy from the centre is on the ring when ri < its distance <= ro.
+  const k = W / s, ro = r + 0.5, ri = r + 0.5 - thick;
+  ctx.beginPath();
+  for (let y = 0; y < s; y++) {
+    const dy2 = (y - r - 1) ** 2, out = ro * ro - dy2;
+    if (out < 0) continue;
+    const ox = Math.floor(Math.sqrt(out)), top = Y + Math.round(y * k), h = Y + Math.round((y + 1) * k) - top;
+    const hole = ri >= 0 ? ri * ri - dy2 : -1;
+    if (hole < 0) {
+      rowSpan(ctx, X, k, top, h, r + 1 - ox, r + 2 + ox);
+      continue;
+    }
+    const ix = Math.floor(Math.sqrt(hole));
+    if (ix >= ox) continue;
+    rowSpan(ctx, X, k, top, h, r + 1 - ox, r + 1 - ix);
+    rowSpan(ctx, X, k, top, h, r + 2 + ix, r + 2 + ox);
+  }
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
+// Columns a up to b (not b) of a ring's row, its edges on the screen's px.
+function rowSpan(ctx, X, k, top, h, a, b) {
+  const x0 = X + Math.round(a * k);
+  ctx.rect(x0, top, X + Math.round(b * k) - x0, h);
 }
 
 // A crisp ring lying on the ground: an ellipse rx × ry, `wide` px wide.
