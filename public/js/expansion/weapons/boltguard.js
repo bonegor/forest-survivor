@@ -1,9 +1,9 @@
-export const BOLTGUARD_WEAPON = 'boltguard_ratchet';
+const id = 'boltguard_ratchet';
 
 export default {
-  id: BOLTGUARD_WEAPON,
+  id,
   weapon: {
-    name: 'Ratchet Crossbow', icon: 'i_boltguard_ratchet', kind: BOLTGUARD_WEAPON,
+    name: 'Ratchet Crossbow', icon: 'i_boltguard_ratchet', kind: id,
     desc: 'Bolts at the nearest foe and at the nearest on your other side. Piercing ordinary foes cranks a bolt, adding 12% damage to later impacts; foes it kills do not count against its pierce. Stops on a strong foe.',
     base: { dmg: 23, cd: 0.7, area: 1.3, speed: 1, dur: 1, pierce: 2, kb: 0.7, crank: 0.12, crankCap: 0.36 },
     levels: [
@@ -18,7 +18,7 @@ export default {
     evo: { into: 'boltguard_bastion_crank', with: 'hunter' },
   },
   evolution: {
-    name: 'Bastion Crank', icon: 'i_boltguard_bastion_crank', kind: BOLTGUARD_WEAPON, evolved: true,
+    name: 'Bastion Crank', icon: 'i_boltguard_bastion_crank', kind: id, evolved: true,
     desc: 'The heavy bolt cranks 18% per ordinary foe, up to 54%. Extra projectiles add penetration, up to eight impacts.',
     base: { dmg: 167, cd: 0.47, area: 1.95, speed: 1.28, dur: 1.1, pierce: 5, kb: 0.85, crank: 0.18, crankCap: 0.54 },
   },

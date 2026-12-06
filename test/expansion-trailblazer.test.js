@@ -55,7 +55,6 @@ function effects(g, dt) {
 test('Wayline Bow shoots once on cooldown and trips only the nearest four other contacts', () => encounter((g, p, w) => {
   const pin = foe(g, 94, 0);
   g.grid.rebuild(g.enemies, p.x, p.y);
-  assert.equal(w.previewTarget(), pin);
   w.update(0);
   assert.equal(w.cd, w.s.cd);
   assert.equal(g.projectiles.length, 1);
@@ -124,7 +123,6 @@ test('a crypt shot waits for the real release and a wall blocks the arrow and tr
   g.world.solid = x => x >= p.x + 40 && x <= p.x + 68;
   g.world.lineOfSight = (ax, _ay, bx) => Math.max(ax, bx) < p.x + 40 || Math.min(ax, bx) > p.x + 68;
   g.grid.rebuild(g.enemies, p.x, p.y);
-  assert.equal(w.previewTarget(), null);
   w.update(0, true);
   assert.equal(g.projectiles.length, 0);
   p.strike(0, g.clock);

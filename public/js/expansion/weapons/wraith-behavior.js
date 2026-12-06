@@ -124,7 +124,6 @@ function cut(w, { x, y, ang }, hit, echo, threadEnd) {
 
 export default {
   reach: 46,
-  previewTarget: targetAhead,
   fire(w) {
     const { g } = w, p = g.player;
     const target = w.hand ? null : targetAhead(w);

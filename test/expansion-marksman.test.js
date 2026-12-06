@@ -75,9 +75,8 @@ test('Splinterline caps a packed fan at eight shards and one hit per nearby body
 test('automatic fire waits for a target and a manual release can aim through empty space', () => {
   const { g, p, w, foe } = encounter();
   assert.equal(behavior.fire(w), false);
-  const target = foe(0, -125);
+  foe(0, -125);
   g.grid.rebuild(g.enemies, p.x, p.y);
-  assert.equal(behavior.previewTarget(w), target);
   behavior.fire(w);
   assert.equal(g.projectiles.at(-1).ang, -Math.PI / 2);
   w.hand = true;
@@ -88,10 +87,10 @@ test('automatic fire waits for a target and a manual release can aim through emp
 
 test('a nearer foe behind stone cannot steal the Marksman shot from a visible foe', () => {
   const { g, p, w, foe } = encounter();
-  const hidden = foe(20, 0), visible = foe(0, 60);
+  const hidden = foe(20, 0);
+  foe(0, 60); // in sight, straight below
   g.world.lineOfSight = (_x, _y, tx) => tx < hidden.x;
   g.grid.rebuild(g.enemies, p.x, p.y);
-  assert.equal(behavior.previewTarget(w), visible);
   behavior.fire(w);
   assert.equal(g.projectiles.at(-1).ang, Math.PI / 2);
 });

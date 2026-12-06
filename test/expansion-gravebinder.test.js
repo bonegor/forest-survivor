@@ -39,8 +39,8 @@ test('Carrion Tithe prioritizes a lord, feeds from two ordinary foes, and pays t
   const nearest = foe(g, 54, 0), second = foe(g, 61, -12), third = foe(g, 80, 8);
   const otherLord = foe(g, 74, 0, { lord: true });
   refresh(g);
-  assert.equal(w.previewTarget(), lord);
   w.update(0);
+  assert.equal(w.fx.target, lord, 'the flight goes for the lord');
   assert.equal(p.heroAttack.weapon, w);
   assert.equal(w.cd, w.s.cd);
   assert.equal(lord.hp, lord.maxHp);

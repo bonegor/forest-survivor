@@ -21,6 +21,9 @@ const BRONZE = ['#683e34', '#b87848', '#f5bf72', '#fff1cb'];
 
 const ahead = (p) => p.face < 0 ? Math.PI : 0;
 const enemy = (e) => !e.dead && !e.prop && e.spawnT <= 0.3;
+// How far he looks for a foe to cut at, by himself or struck by hand (Weapon.reach): a hair past
+// the steel's own reach, still well inside its lane.
+const aimReach = (w) => CUT_REACH * w.s.area + 6;
 
 function leadTarget(w, ang) {
   const { g, s } = w, p = g.player;
@@ -142,16 +145,15 @@ class RankShock {
 // on the side he faces, else the nearest on either side, so the pack that follows him is cut; else
 // a broad body whose feet stand beyond that reach but whose bulk fills the lane ahead (a boss).
 function aimFoe(w) {
-  const { g, s } = w, p = g.player, reach = CUT_REACH * s.area + 6;
+  const { g } = w, p = g.player, reach = aimReach(w);
   return g.nearestEnemy(p.x, p.y, reach, e => (e.x - p.x) * p.face >= 0 && g.world.lineOfSight(p.x, p.y, e.x, e.y)) ||
     g.nearestEnemy(p.x, p.y, reach, e => g.world.lineOfSight(p.x, p.y, e.x, e.y)) || leadTarget(w, ahead(p));
 }
 
 export default {
-  reach: 56,
-  previewTarget: aimFoe,
+  reach: aimReach,
   fire(w) {
-    const { g, s } = w, p = g.player;
+    const { g } = w, p = g.player;
     const initial = w.hand ? p.strikeAng : ahead(p);
     const target = w.hand ? leadTarget(w, initial) : aimFoe(w);
     const ang = target && !w.hand ? Math.atan2(target.y - p.y, target.x - p.x) : initial;
@@ -163,7 +165,7 @@ export default {
     // The back cut (outside a crypt): the nearest foe on the far side of him is cut too, and its
     // rank shocked, so the pack closing behind the line he breaks is broken as well. He does not
     // turn (rule 4).
-    const back = g.nearestEnemy(p.x, p.y, CUT_REACH * s.area + 6, e => (e.x - p.x) * Math.cos(ang) + (e.y - p.y) * Math.sin(ang) < 0 &&
+    const back = g.nearestEnemy(p.x, p.y, aimReach(w), e => (e.x - p.x) * Math.cos(ang) + (e.y - p.y) * Math.sin(ang) < 0 &&
       g.world.lineOfSight(p.x, p.y, e.x, e.y));
     if (back) cutInto(w, back, Math.atan2(back.y - p.y, back.x - p.x));
   },

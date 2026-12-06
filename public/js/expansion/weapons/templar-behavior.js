@@ -122,7 +122,6 @@ class VotiveWard {
 
 export default {
   reach: 42,
-  previewTarget: targetAhead,
   fire(w) {
     const { g, s } = w, p = g.player;
     const target = w.hand ? w.handTarget : targetAhead(w);

@@ -39,7 +39,8 @@ function splitPin(pin, foe) {
   }
 }
 
-function previewTarget(w) {
+// What it fires at by itself: the nearest foe in reach in sight, else a box close by.
+function aimFoe(w) {
   const { g } = w;
   return g.nearestEnemy(g.player.x, g.player.y, REACH, e =>
     !g.world.solid(e.x, e.y) && g.world.lineOfSight(g.player.x, g.player.y, e.x, e.y)) || nearbyWeaponProp(w);
@@ -47,12 +48,11 @@ function previewTarget(w) {
 
 export default {
   reach: REACH,
-  previewTarget,
   fire(w) {
     const { g, s } = w, p = g.player;
-    const target = w.hand ? w.handTarget : previewTarget(w);
+    const target = w.hand ? w.handTarget : aimFoe(w);
     if (!target && !w.hand) return false;
-    const ang = target && !target.dead ? Math.atan2(target.y - p.y, target.x - p.x) : (p.strikeAng ?? p.aim);
+    const ang = target && !target.dead ? Math.atan2(target.y - p.y, target.x - p.x) : p.strikeAng;
     recordHeroAttack(w, ang);
     spawnProjectile(g, {
       kind: 'splitpin', sprite: 'silverbolt', trail: PC.y,

@@ -7,11 +7,8 @@ import { nearbyWeaponProp } from '../../game/weapon-targets.js';
 const REACH = 118, RADIUS = 24, INWARD_SPEED = 105;
 const MAX_SPOKES = 8, MAX_HITS = 12, MAX_CASTS = 6, FADE = 0.13;
 // Every TWIN.every-th cast (the first included) thorns close as well round the nearest foe on her
-// other side within TWIN.reach px: the third balance round (23 November 2026). With one
-// convergence a cast she fell to the opening ring of rats and bats on Elite with the full Armory
-// in 20 of 24 nights (0.59 of the roster's median); with a twin on every cast she led that setting
-// (2.08), every second cast at any range 1.67, every third 0.74, every second within 60 px 0.94.
-export const TWIN = { every: 2, reach: 60 };
+// other side within TWIN.reach px, so the opening ring of rats and bats is thinned from both sides.
+const TWIN = { every: 2, reach: 60 };
 
 function visible(world, x, y, tx, ty) {
   return !world.solid(tx, ty) && world.lineOfSight(x, y, tx, ty);
@@ -28,7 +25,8 @@ function freeDistance(world, x, y, dx, dy, limit) {
   return world.solid(x + dx * limit, y + dy * limit) ? free : limit;
 }
 
-function previewTarget(w) {
+// What it fires at by itself: the nearest foe in reach in sight, else a box close by.
+function aimFoe(w) {
   const { g } = w, p = g.player;
   return g.nearestEnemy(p.x, p.y, REACH, e => visible(g.world, p.x, p.y, e.x, e.y)) || nearbyWeaponProp(w);
 }
@@ -112,12 +110,11 @@ class Convergence {
 
 export default {
   reach: REACH,
-  previewTarget,
   fire(w) {
     const { g } = w, p = g.player, world = g.world;
     const active = (w.convergences || []).filter(cast => !cast.dead && cast.weaponId === w.id && cast.world === world);
     if (active.length >= MAX_CASTS) return 0.1;
-    const target = w.hand ? w.handTarget : previewTarget(w);
+    const target = w.hand ? w.handTarget : aimFoe(w);
     const aimed = target && !target.dead && visible(world, p.x, p.y, target.x, target.y);
     if (!aimed && !w.hand) return false;
     const ang = aimed ? Math.atan2(target.y - p.y, target.x - p.x) : p.strikeAng;

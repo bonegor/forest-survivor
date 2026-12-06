@@ -12,15 +12,18 @@ const GOLD = ['#5e4350', '#b28042', '#ffc665', '#fff4ca'];
 
 const ahead = (p) => p.face < 0 ? Math.PI : 0;
 const cutReach = (w) => Math.min(72, REACH * w.s.area);
+// How far he looks for a foe to cut at, by himself or struck by hand (Weapon.reach): a hair past
+// the steel's own reach, still inside its lane.
+const aimReach = (w) => cutReach(w) + 6;
 
-function targets(w, angle, props = false) {
+function targets(w, angle) {
   const { g } = w, p = g.player;
   const dx = Math.cos(angle), dy = Math.sin(angle);
   const reach = cutReach(w), width = Math.min(MAX_WIDTH, w.s.width * w.s.area);
   const x = p.x + dx * reach, y = p.y + dy * reach;
   const found = [];
   for (const e of g.grid.foes(p.x, p.y, reach + width)) {
-    if (e.dead || (!props && e.prop) || e.spawnT > 0.3) continue;
+    if (e.dead || e.spawnT > 0.3) continue;
     const ex = e.x - p.x, ey = e.y - p.y;
     if (ex * dx + ey * dy < 0) continue;
     if (!reachesFeet(e, p.x, p.y, x, y, width) &&
@@ -35,7 +38,7 @@ function targets(w, angle, props = false) {
 // Where the cut goes (the hero himself never turns to it, rule 4): the nearest foe in reach on the
 // side he faces, else the nearest on either side, so the pack that follows a walking hero is cut.
 function aimFoe(w) {
-  const { g } = w, p = g.player, reach = cutReach(w) + 6;
+  const { g } = w, p = g.player, reach = aimReach(w);
   return g.nearestEnemy(p.x, p.y, reach, e => (e.x - p.x) * p.face >= 0 && g.world.lineOfSight(p.x, p.y, e.x, e.y)) ||
     g.nearestEnemy(p.x, p.y, reach, e => g.world.lineOfSight(p.x, p.y, e.x, e.y));
 }
@@ -117,8 +120,7 @@ class ShieldwardStroke {
 }
 
 export default {
-  reach: 48,
-  previewTarget: aimFoe,
+  reach: aimReach,
   tick(w) {
     if (w.shieldward) ward(w, stateFor(w));
   },
@@ -146,7 +148,7 @@ export default {
     if (w.hand) return;
     // The backcut (outside a crypt): the nearest foe on his other side takes a plain cut down its
     // own lane, so the ring behind him is cut too. He does not turn (rule 4).
-    const back = g.nearestEnemy(p.x, p.y, cutReach(w) + 6, e =>
+    const back = g.nearestEnemy(p.x, p.y, aimReach(w), e =>
       (e.x - p.x) * dx + (e.y - p.y) * dy < 0 && g.world.lineOfSight(p.x, p.y, e.x, e.y));
     if (!back) return;
     const backAngle = Math.atan2(back.y - p.y, back.x - p.x);
@@ -155,11 +157,12 @@ export default {
   },
 };
 
-// Every foe in the lane along angle, nearest first, up to the budget of those it leaves standing.
+// Every foe in the lane along angle, nearest first, up to the budget of those it leaves standing;
+// a box in the lane is struck too and uses up none of it.
 function lane(w, angle, damage) {
   const { g, s } = w, dx = Math.cos(angle), dy = Math.sin(angle);
   let left = Math.min(MAX_CUTS, s.amount + 1);
-  for (const { e } of targets(w, angle, true)) {
+  for (const { e } of targets(w, angle)) {
     if (!e.prop && !left) continue;
     const kb = e.boss || e.elite || e.lord ? 0 : s.kb;
     g.hitEnemy(e, damage, { w, kb, kx: dx, ky: dy });

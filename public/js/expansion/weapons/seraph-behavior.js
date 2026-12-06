@@ -11,7 +11,7 @@ function clear(world, x, y, tx, ty) {
 
 // The nearest foe in reach on the side the hero faces, else on either side: the cleave goes to it
 // (he never turns to it, rule 4), so the pack that follows a walking hero is cut.
-function previewTarget(w) {
+function aimFoe(w) {
   const { g, s } = w, p = g.player;
   return g.nearestEnemy(p.x, p.y, REACH * Math.min(2, s.area), e =>
     (e.x - p.x) * p.face >= 0 && clear(g.world, p.x, p.y, e.x, e.y)) ||
@@ -140,10 +140,9 @@ class SunwingCut {
 
 export default {
   reach: 35,
-  previewTarget,
   fire(w) {
     const { g } = w, p = g.player;
-    const target = w.hand ? null : previewTarget(w);
+    const target = w.hand ? null : aimFoe(w);
     const ang = w.hand ? p.strikeAng : target ? Math.atan2(target.y - p.y, target.x - p.x) : p.face < 0 ? Math.PI : 0;
     p.swing(ang);
     recordHeroAttack(w, ang);

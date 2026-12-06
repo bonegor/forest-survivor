@@ -116,7 +116,6 @@ class MeridianSweep {
 
 export default {
   reach: REACH,
-  previewTarget: targetInReach,
   fire(w) {
     const { g } = w, p = g.player;
     const target = w.hand ? w.handTarget : targetInReach(w);

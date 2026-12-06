@@ -9,6 +9,8 @@ import { watchbladeBashReady } from './sentinel.js';
 const STEEL = ['#424557', '#718793', '#becdd4', '#f2f1e3'];
 const BRASS = ['#64452e', '#ac834e', '#e3c781', '#fff1b7'];
 const HEIGHT = 7, CUT_TIME = 0.18;
+// The lane's reach and half its breadth at area 1, for a plain cut and for the banked shield bash.
+const CUT_REACH = 38, CUT_WIDTH = 10, BASH_REACH = 51, BASH_WIDTH = 18;
 
 function stroke(w, angle, reach, bash) {
   const { x, y } = w.g.player;
@@ -45,12 +47,14 @@ function readyShield(w) {
 }
 
 export default {
+  // A blow struck by hand looks a hair past the tip of the lane it is about to strike down.
+  reach: (w) => (watchbladeBashReady(w) ? BASH_REACH : CUT_REACH) * w.s.area + 6,
   fire(w) {
     const { g, s } = w, p = g.player;
     const angle = w.hand ? p.strikeAng : p.face < 0 ? Math.PI : 0;
     const dx = Math.cos(angle), dy = Math.sin(angle);
     const cuts = w.watchbladeCuts || 0, bash = watchbladeBashReady(w);
-    const reach = (bash ? 51 : 38) * s.area, width = (bash ? 18 : 10) * s.area;
+    const reach = (bash ? BASH_REACH : CUT_REACH) * s.area, width = (bash ? BASH_WIDTH : CUT_WIDTH) * s.area;
     const tipX = p.x + dx * reach, tipY = p.y + dy * reach;
     const targets = g.grid.foes(p.x, p.y, reach + width).filter(e =>
       !e.dead && e.spawnT <= 0.3 && (e.x - p.x) * dx + (e.y - p.y) * dy >= 0 &&

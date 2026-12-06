@@ -100,7 +100,6 @@ function send(w, target) {
 
 export default {
   reach: REACH,
-  previewTarget: targetFor,
   fire(w) {
     const { g, s } = w, { player: p, world } = g;
     if (w.fx?.world === world && g.effects.includes(w.fx)) return 0.1;

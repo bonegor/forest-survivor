@@ -239,13 +239,11 @@ export class Weapon {
   }
 
   // How far a blow struck by hand looks for a foe to aim at (Game.strike): a sword's swing, or
-  // as far as the weapon looks for one by itself.
+  // as far as the weapon looks for one by itself. A kind whose cut grows with its area gives its
+  // reach as a function of the weapon, so the aim and the cut agree at every level.
   get reach() {
-    return KINDS[this.def.kind].reach ?? 34 * this.s.area + 26;
-  }
-
-  previewTarget() {
-    return KINDS[this.def.kind].previewTarget?.(this);
+    const reach = KINDS[this.def.kind].reach;
+    return typeof reach === 'function' ? reach(this) : reach ?? 34 * this.s.area + 26;
   }
 
   // One blow struck by hand (Game.strike), its first slash landing or first shot leaving delay

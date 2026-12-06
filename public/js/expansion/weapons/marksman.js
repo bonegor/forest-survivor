@@ -1,9 +1,9 @@
-export const MARKSMAN_WEAPON = 'marksman_splitpin';
+const id = 'marksman_splitpin';
 
 export default {
-  id: MARKSMAN_WEAPON,
+  id,
   weapon: {
-    name: 'Splitpin Crossbow', icon: 'i_marksman_splitpin', kind: MARKSMAN_WEAPON,
+    name: 'Splitpin Crossbow', icon: 'i_marksman_splitpin', kind: id,
     desc: 'A heavy bolt stops on impact and sheds two piercing splinters across its path. Foes a splinter kills do not count against its pierce.',
     base: { dmg: 41, cd: 0.81, amount: 1, area: 1, speed: 1, pierce: 2, kb: 0.8 },
     levels: [
@@ -18,7 +18,7 @@ export default {
     evo: { into: 'marksman_splinterline', with: 'projspeed' },
   },
   evolution: {
-    name: 'Splinterline', icon: 'i_marksman_splinterline', kind: MARKSMAN_WEAPON, evolved: true,
+    name: 'Splinterline', icon: 'i_marksman_splinterline', kind: id, evolved: true,
     desc: 'Releases six piercing splinters in a wider pattern. Echo adds pairs, up to eight splinters.',
     base: { dmg: 231, cd: 0.54, amount: 3, area: 1.35, speed: 1.25, pierce: 4, kb: 1 },
   },

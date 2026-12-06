@@ -120,12 +120,10 @@ class MarchsteelCut {
 }
 
 export default {
-  reach: MAX_REACH,
+  // A blow struck by hand looks a hair past the tip of his plain cut: one along a wound-up stride
+  // reaches further only when it goes that way (swingPlan), so the plain lane is the one sure to land.
+  reach: (w) => laneReach(w.s, false) + 6,
   tick: accumulateStride,
-  previewTarget(w) {
-    const { x, y } = w.g.player, { dx, dy } = swingPlan(w);
-    return { x: x + dx, y: y + dy };
-  },
   fire(w) {
     const { g, s } = w, { ang, dx, dy, charged } = swingPlan(w);
     if (charged) w.march.progress = 0;

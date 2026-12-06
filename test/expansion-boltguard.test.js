@@ -47,7 +47,6 @@ const sweep = (g, dt) => { g.effects = g.effects.filter(e => e.update(dt)); };
 test('Ratchet Crossbow orders a fast sweep front to back and spends exactly three impacts', () => encounter((g, p, w, strikes) => {
   const far = foe(g, 94), third = foe(g, 80), second = foe(g, 56), first = foe(g, 34);
   index(g);
-  assert.equal(w.previewTarget(), first);
   w.update(0);
   assert.equal(p.heroAttack.weapon, w);
   assert.equal(w.cd, data.weapon.base.cd);

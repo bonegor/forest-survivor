@@ -94,19 +94,19 @@ class RatchetBolt extends Projectile {
   }
 }
 
-function previewTarget(w) {
+// What it fires at by itself: the nearest foe in reach in sight, else a box close by.
+function aimFoe(w) {
   const { g } = w, p = g.player;
   return g.nearestEnemy(p.x, p.y, REACH, e => !g.world.solid(e.x, e.y) && g.world.lineOfSight(p.x, p.y, e.x, e.y)) || nearbyWeaponProp(w);
 }
 
 export default {
   reach: REACH,
-  previewTarget,
   fire(w) {
     const { g } = w, p = g.player;
-    const target = w.hand ? w.handTarget : previewTarget(w);
+    const target = w.hand ? w.handTarget : aimFoe(w);
     if (!target && !w.hand) return false;
-    const ang = target && !target.dead ? Math.atan2(target.y - p.y, target.x - p.x) : (p.strikeAng ?? p.aim);
+    const ang = target && !target.dead ? Math.atan2(target.y - p.y, target.x - p.x) : p.strikeAng;
     recordHeroAttack(w, ang);
     g.effects.push(new RatchetBolt(w, ang));
     // A second bolt (outside a crypt) at the nearest foe on his other side, so a crowd that
