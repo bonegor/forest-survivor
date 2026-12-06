@@ -25,7 +25,7 @@ import { input } from '../public/js/engine/input.js';
 import { SPR } from '../public/js/engine/sprites.js';
 import { mulberry32, fmtTime, fmtNum } from '../public/js/engine/util.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
-import { RARITIES, itemBaseName, rollItem } from '../public/js/shared/items.js';
+import { RARITIES, itemName, itemBaseName, rollItem } from '../public/js/shared/items.js';
 
 // A 1080p screen, as in the other tests of what is drawn.
 view.pxW = 1920;
@@ -724,11 +724,29 @@ test('banners stack upward from the line at 22% of the height, the newest on it,
   assert.ok(rows[1].y >= rows[0].y + rows[0].h);
 }));
 
-// DF-2: gear on the ground says what it is, in its rarity's colour.
+// drawBanners draws the rows Hud.draw laid out for the boss's bar, not a second layout of its own.
+test('a HUD frame lays its banners out once and draws them as laid out', () => game((g) => {
+  g.banners.length = 0;
+  g.banner('A merchant sets up shop', 'Gold buys what he carries', '#feae34', 5);
+  g.banners[0].t = 1; // past its fade in
+  const hud = g.hud, layout = hud.layoutBanners;
+  let n = 0;
+  hud.layoutBanners = function (...a) {
+    n++;
+    return layout.apply(this, a);
+  };
+  const { ctx, calls } = recorder();
+  hud.draw(ctx, 480, 270, 0.3);
+  assert.equal(n, 1, 'laid out once');
+  const r = hud.bannerRows[0];
+  assert.ok(calls.some((c) => c[0] === 'drawImage' && c[1] === r.c && c[3] === r.y), 'its title where it was laid out');
+}));
+
+// Gear on the ground says what it is, by its inventory name, in its rarity's colour.
 test("gear on the ground shows its name in its rarity's colour once landed, never on the hero", () => game((g, p) => {
   const W = 480, H = 270, cam = g.cam, z = cam.S / view.S;
   const it = rollItem(mulberry32(11), { minute: 14, depth: 3, hero: 'knight' });
-  const name = textCanvas(itemBaseName(it), RARITIES[it.rarity].color);
+  const name = textCanvas(itemName(it), RARITIES[it.rarity].color);
   g.itemsFound = 1;
   const pk = g.addPickup('item', p.x + 60, p.y - 30, 0, { item: it, pop: false });
   const label = () => {
@@ -760,6 +778,48 @@ test("gear on the ground shows its name in its rarity's colour once landed, neve
   g.itemsFound = 0;
   pk.y = p.y - 30;
   assert.equal(label(), null, 'a run with no gear found never looks');
+}));
+
+// A pile's names do not bury the fight: only the four pieces nearest the hero are named.
+test('only the four pieces of gear nearest the hero are named, nearest first', () => game((g, p) => {
+  const W = 480, H = 270;
+  g.pickups.length = 0;
+  g.itemsFound = 6;
+  // A column right of him, a plate's height and more apart: none of their names is in another's way.
+  const slots = ['helm', 'armor', 'gloves', 'boots', 'amulet', 'ring'];
+  const pieces = slots.map((slot, i) => {
+    const it = rollItem(mulberry32(30 + i), { slot, minute: 5, hero: 'knight' });
+    const pk = g.addPickup('item', p.x + 80, p.y - 60 + i * 24, 0, { item: it, pop: false });
+    pk.landed = true;
+    return pk;
+  });
+  const { ctx, calls } = recorder();
+  g.hud.drawNames(ctx, W, H);
+  const at = (pk) => calls.findIndex((c) => c[0] === 'drawImage' && c[1] === textCanvas(itemName(pk.opts.item), RARITIES[pk.opts.item.rarity].color));
+  const near = pieces.slice().sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
+  for (const pk of near.slice(0, 4)) assert.ok(at(pk) >= 0, `${pk.opts.item.slot} (near) is named`);
+  for (const pk of near.slice(4)) assert.equal(at(pk), -1, `${pk.opts.item.slot} (further) is not`);
+  assert.equal(calls.filter((c) => c[0] === 'fillRect' && c[4] === GLYPH_H + 4).length, 4, 'four plates');
+  assert.ok(at(near[0]) < at(near[3]), 'the nearest first');
+}));
+
+// One pass names gear on the ground: a whole HUD frame prints a landed piece's name once.
+test("a whole HUD frame names a landed piece of gear once, and Nanni's stall once", () => game((g, p) => {
+  g.pickups.length = 0;
+  g.itemsFound = 1;
+  // A common piece: its inventory name and its base name are one, so a second pass would print it again.
+  const it = rollItem(mulberry32(5), { slot: 'helm', minute: 1, hero: 'knight' });
+  it.rarity = 0;
+  it.identified = true;
+  assert.equal(itemName(it), itemBaseName(it));
+  const pk = g.addPickup('item', p.x + 60, p.y - 30, 0, { item: it, pop: false });
+  pk.landed = true;
+  g.addPickup('stall', p.x - 80, p.y - 30, 0, { pop: false, t: 0 });
+  const { ctx, calls } = recorder();
+  g.hud.draw(ctx, 480, 270, 0.3);
+  const gear = textCanvas(itemName(it), RARITIES[0].color);
+  assert.equal(calls.filter((c) => c[0] === 'drawImage' && c[1] === gear).length, 1, 'its name once');
+  assert.equal(calls.filter((c) => c[0] === 'drawImage' && c[1] === textCanvas('Nanni', '#feae34')).length, 1, "Nanni's once");
 }));
 
 // DF-2, BG-3, BS-8: a boss's trophy left lying gets a marker of its own once its chest is gone; loot

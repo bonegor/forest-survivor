@@ -1,13 +1,13 @@
-// The loot layer on the HUD (27 November 2026; game/loot/potion-hud.js): the belt's row over the
-// health orb from the run's first potion on, the key that drinks after it, the edge markers kept
-// off it, the touch flask left of pause while a potion is held, the names over gear on the ground
-// and over Nanni's stall. A run that never holds a potion draws nothing new, and nothing of it rolls
-// a die.
+// The loot layer on the HUD (game/loot/potion-hud.js): the belt's row over the health orb from the
+// run's first potion on, the key that drinks after it, the edge markers kept off it, the touch
+// flask left of pause while a potion is held, and Nanni's name over his stall (the names over gear
+// on the ground are Hud.drawNames', test/hud.test.js). A run that never holds a potion draws
+// nothing new, and nothing of it rolls a die.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
-import { drawPotions, potionBox, drawPotionButton, potionRegion, drawLootLabels } from '../public/js/game/loot/potion-hud.js';
+import { drawPotions, potionBox, drawPotionButton, potionRegion, drawStallLabel } from '../public/js/game/loot/potion-hud.js';
 import { LOOT } from '../public/js/data/loot.js';
 import { GameScreen } from '../public/js/ui/gamescreen.js';
 import { UI } from '../public/js/ui/ui.js';
@@ -213,26 +213,22 @@ test('the touch flask is a button only while a potion is held; pause and the map
   }
 });
 
-test("the names on the ground: none without gear or a stall in view, four pieces of gear at most, and Nanni's", () =>
+test("Nanni's name: none without his stall in view, never a piece of gear's, his over his stall", () =>
   game((g, p) => {
     g.pickups.length = 0;
     g.pickups.push({ kind: 'chest', x: p.x + 20, y: p.y, dead: false, hold: 0 });
-    const empty = recorder();
-    drawLootLabels(empty.ctx, g.hud, 480, 270);
-    assert.equal(empty.calls.length, 0, 'nothing to name: not a call');
     for (let i = 0; i < 6; i++) {
       const item = rollItem(mulberry32(40 + i), { minute: 5 });
-      g.pickups.push({ kind: 'item', x: p.x - 30 + i * 12, y: p.y + 10, z: 0, dead: false, hold: 0, opts: { item } });
+      g.pickups.push({ kind: 'item', x: p.x - 30 + i * 12, y: p.y + 10, z: 0, landed: true, dead: false, hold: 0, opts: { item } });
     }
-    const gear = recorder();
-    drawLootLabels(gear.ctx, g.hud, 480, 270);
-    assert.equal(gear.calls.filter((c) => c[0] === 'drawImage').length, 4, 'the four nearest named');
-    assert.ok(gear.calls.every((c) => c[0] === 'drawImage'), 'text alone');
+    const empty = recorder();
+    drawStallLabel(empty.ctx, g.hud, 480, 270);
+    assert.equal(empty.calls.length, 0, 'no stall: not a call');
     g.pickups.push({ kind: 'stall', x: p.x, y: p.y - 30, dead: false, hold: 0 });
     const stall = recorder();
-    drawLootLabels(stall.ctx, g.hud, 480, 270);
+    drawStallLabel(stall.ctx, g.hud, 480, 270);
     assert.ok(stall.calls.some((c) => c[0] === 'drawImage' && c[1] === textCanvas('Nanni', '#feae34')), 'Nanni over his stall');
-    assert.equal(stall.calls.length, 5, 'his and four pieces of gear');
+    assert.equal(stall.calls.length, 1, 'his name alone');
   }));
 
 test('none of the five draws or asks a die', () =>
@@ -253,7 +249,7 @@ test('none of the five draws or asks a die', () =>
       potionBox(g, 480, 270, null);
       drawPotionButton(ctx, g, 480, 270);
       potionRegion(g, 200, 260, 480, 270);
-      drawLootLabels(ctx, g.hud, 480, 270);
+      drawStallLabel(ctx, g.hud, 480, 270);
     } finally {
       Math.random = random;
     }

@@ -53,8 +53,12 @@ export const GEAR_PILLAR = [0, 0, 70, 120, Infinity];
 // Items that fly to you inside the magnet radius.
 export const MAGNETIC = new Set(['gem', 'coin', 'goldpile', 'potion', 'fury']);
 
-export const leaveMedicine = (kind, player) => (kind === 'potion' || kind === 'elixir') &&
-  (player.hp >= player.maxHp || player.potionMul <= 0);
+// Whether a potion or an elixir stays where it lies, for the hero to come back for: under the Blood
+// Pact (potionMul 0) it would do nothing, and at full health an elixir would be wasted, as would a
+// potion with no room on the belt (loot: Game.loot, where a potion at full health goes; without
+// one, a potion at full health stays too).
+export const leaveMedicine = (kind, player, loot) => (kind === 'potion' || kind === 'elixir') &&
+  (player.potionMul <= 0 || (player.hp >= player.maxHp && !(kind === 'potion' && loot && loot.potions < loot.potionCap)));
 // A toss (opts.toss): thrown up at vz, it flies 2·vz/320 s, bounces once at 0.35 of that with 0.4 of
 // its speed and stops; carry is how far that takes it per px/s of its speed.
 const TOSS = { vz: 80, carry: (2 * 80) / 320 + 0.4 * ((2 * 80 * 0.35) / 320) };
@@ -202,9 +206,9 @@ export class Pickup {
       }
     }
     if (p.dead) return true; // the fallen pick nothing up (no XP or gold after the fall)
-    // Leave medicine where the player can come back for it. If regeneration
-    // fills the last heart during a pull, the bottle settles where it is.
-    if (leaveMedicine(this.kind, p)) {
+    // Medicine of no use now stays where it lies, checked every frame: if regeneration fills the
+    // last heart during a pull, or the belt fills, the bottle settles where it is.
+    if (leaveMedicine(this.kind, p, g.loot)) {
       this.pulled = false;
       return true;
     }
@@ -276,7 +280,7 @@ export class Pickup {
         break;
       }
       case 'potion':
-        if (g.loot && p.hp >= p.maxHp) g.loot.tuck(); // at full health it goes to the belt (game/loot); the heal below then does nothing, as ever
+        if (g.loot && p.hp >= p.maxHp) g.loot.tuck(); // at full health it goes onto the belt (Loot.tuck); the heal below then does nothing
         // Halved by the Lantern of Truth, nothing under the Blood Pact (data/boons.js).
         if (p.potionMul > 0) p.heal(Math.round(p.maxHp * 0.3 * p.potionMul));
         g.particles.burst(p.x, p.y - 8, 2, 14, [PC.L, PC.l, PC.w], 50, 0.6, 1, P.GLOW | P.FADE, { vz: 60 });

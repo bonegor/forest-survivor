@@ -1,19 +1,19 @@
-// The potions on the HUD and the names over what lies on the ground (the loot layer of 27 November
-// 2026; game/loot/loot.js keeps the belt, this only shows it). In code the row is the potions,
-// never the "belt": that word is the loadout plates' layout all through Hud.draw.
+// The potions on the HUD and the keeper's name over his stall (game/loot/loot.js keeps the belt,
+// this only shows it). In code the row is the potions, never the "belt": that word is the loadout
+// plates' layout all through Hud.draw.
 //
-// Draw-only, by the game's own clock: no dice, so a seeded night's rolls fall as ever, and nothing
-// kept but this frame's labels. Until the run's first potion (Loot.seen) the row draws nothing at
-// all, and it then stays, empty places too, so that it is not forgotten. The HUD's tests count its
-// 18x18 slots and its turned arrows: the row and the labels are drawImage and drawText alone, and
-// the touch button's one plate is 32 wide. Every function does nothing for a Game without a loot
-// layer (the hero screen's showcase builds one).
+// Draw-only, by the game's own clock: no dice, so a seeded night's rolls fall as they would without
+// it, and nothing kept from frame to frame. Until the run's first potion (Loot.seen) the row draws
+// nothing at all, and it then stays, empty places too, so that it is not forgotten. The HUD's tests
+// count its 18x18 slots and its turned arrows: the row and the name are drawImage and drawText
+// alone, and the touch button's one plate is 32 wide. Every function does nothing for a Game
+// without a loot layer (the hero screen's showcase builds one).
 
 import { SPR } from '../../engine/sprites.js';
 import { drawText, textWidth, GLYPH_H } from '../../engine/font.js';
 import { view } from '../../engine/view.js';
 import { input, padKey } from '../../engine/input.js';
-import { RARITIES, itemName } from '../../shared/items.js';
+import { clamp } from '../../engine/util.js';
 import { LOOT } from '../../data/loot.js';
 
 // The row stands over the health orb, whose box starts 52 px over the screen's foot (Hud.drawOrbs):
@@ -99,74 +99,23 @@ export function potionRegion(g, x, y, W, H) {
   return !!loot && loot.potions > 0 && x >= W / 2 - 51 && x < W / 2 - 19 && y >= H - 20;
 }
 
-// The names on the ground. Gear and the stall are 14 px icons, 16 with their outline (pickups.js):
-// a name's foot stands OVER world px over its thing's own, clear of it as it bobs. Only the MOST
-// pieces of gear nearest the hero are named, so that a pile's names do not bury the fight.
-const OVER = 19, MOST = 4;
-const NEAR = new Array(MOST).fill(null), NEAR_D = new Float64Array(MOST);
-// The labels placed this frame, [x, y, w] with their outlines, which the next ones keep off.
-const PLACED = [];
-let placedN = 0;
-
-// The top of a label already placed that one at (x, y), w wide, would print on; null if none.
-function placedOn(x, y, w) {
-  for (let i = 0; i < placedN; i++) {
-    const r = PLACED[i];
-    if (x < r[0] + r[2] && x + w > r[0] && Math.abs(y - r[1]) < GLYPH_H) return r[1];
-  }
-  return null;
-}
-
-// One name, centred on HUD column x with its top at `top`, kept whole on the screen. Where it
-// would print on a label already placed it goes a line (9 px) up off that one, and on up while
-// another is in its way; one that this takes off the top of the screen is left out.
-function label(ctx, str, color, x, top, W, H) {
-  const w = textWidth(str), half = w / 2 + 2;
-  const cx = Math.round(Math.min(Math.max(x, half), W - half)), left = Math.round(cx - w / 2) - 1;
-  let y = Math.round(Math.min(Math.max(top, 2), H - GLYPH_H - 3)), on;
-  while ((on = placedOn(left, y, w + 2)) !== null) y = on - GLYPH_H;
-  if (y < 2) return;
-  const r = (PLACED[placedN++] ??= [0, 0, 0]);
-  r[0] = left;
-  r[1] = y;
-  r[2] = w + 2;
-  drawText(ctx, str, cx, y, { align: 'center', color });
-}
-
-// The names over what lies on the ground, after the champions' (Hud.draw): each piece of gear's in
-// its rarity's colour, nearest the hero first, and the keeper's over his stall while it stands.
-// Outlined text and no box, in HUD pixels (the world is drawn smaller than the HUD). Only over
-// what is on the screen and shows: not over a find still waiting to pop out, nor over ground the
-// hero has not seen (a Dungeon Run floor's fog). Nothing is drawn when there is neither.
-export function drawLootLabels(ctx, hud, W, H) {
+// The keeper's name over his stall while it stands (Hud.draw, after the names Hud.drawNames
+// places; gear lies only in crypts and the stall only in the open, so his name never meets a piece
+// of gear's). Outlined text and no box, in HUD pixels (the world is drawn smaller than the HUD): its
+// foot OVER world px over the stall's, clear of its 14 px icon (16 with its outline) as it bobs,
+// kept whole on the screen. Only while the stall is on the screen and on ground the hero has seen.
+const OVER = 19;
+const STALL_NAME = 'Nanni', STALL_TEXT = { align: 'center', color: '#feae34' };
+export function drawStallLabel(ctx, hud, W, H) {
   const g = hud.g;
   if (!g.loot) return;
-  const cam = g.cam, p = g.player, world = g.world, z = cam.S / view.S;
-  placedN = 0;
-  let near = 0;
+  const cam = g.cam, world = g.world, z = cam.S / view.S;
   for (const pk of g.pickups) {
-    if ((pk.kind !== 'item' && pk.kind !== 'stall') || pk.dead || pk.hold > 0) continue;
+    if (pk.kind !== 'stall' || pk.dead || pk.hold > 0) continue;
     const x = (pk.x - cam.x) * z, y = (pk.y - cam.y) * z;
     if (x < 0 || y < 0 || x > W || y > H || (world.seenAt && !world.seenAt(pk.x, pk.y))) continue;
-    if (pk.kind === 'stall') {
-      // The stall first: its name keeps its place, and gear's names go up off it.
-      label(ctx, 'Nanni', '#feae34', x, (pk.y - OVER - cam.y) * z - GLYPH_H, W, H);
-      continue;
-    }
-    const d = (pk.x - p.x) ** 2 + (pk.y - p.y) ** 2;
-    if (near === MOST && d >= NEAR_D[MOST - 1]) continue;
-    let i = near < MOST ? near++ : MOST - 1;
-    for (; i > 0 && NEAR_D[i - 1] > d; i--) {
-      NEAR[i] = NEAR[i - 1];
-      NEAR_D[i] = NEAR_D[i - 1];
-    }
-    NEAR[i] = pk;
-    NEAR_D[i] = d;
-  }
-  for (let i = 0; i < near; i++) {
-    const pk = NEAR[i], it = pk.opts.item;
-    const x = (pk.x - cam.x) * z, top = (pk.y - (pk.z || 0) - OVER - cam.y) * z - GLYPH_H;
-    NEAR[i] = null; // nothing picked up is held on to
-    label(ctx, itemName(it), RARITIES[it.rarity].color, x, top, W, H);
+    const half = textWidth(STALL_NAME) / 2 + 2;
+    const top = (pk.y - OVER - cam.y) * z - GLYPH_H;
+    drawText(ctx, STALL_NAME, Math.round(clamp(x, half, W - half)), Math.round(clamp(top, 2, H - GLYPH_H - 3)), STALL_TEXT);
   }
 }

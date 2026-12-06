@@ -59,11 +59,13 @@ test('a box\'s loot lands about two steps across the way the hero walks, and wai
   const pk = potion(g, p.x, p.y + 30);
   for (let i = 0; i < 90; i++) pk.update(1 / 60);
   assert.ok(Math.abs(Math.abs(pk.x - p.x) - PROP_DROP.toss) < 5 && Math.abs(pk.y - p.y - 30) < 3);
-  // At full health he can leave it on his path and come back wounded.
+  // At full health with a full belt he can leave it on his path and come back wounded (with room on
+  // the belt it would go onto it: test/potion-pickup.test.js).
+  g.loot.potions = g.loot.potionCap;
   p.x = pk.x;
   p.y = pk.y;
   pk.update(1 / 60);
-  assert.ok(!pk.dead && !pk.pulled, 'the full-health hero leaves the bottle');
+  assert.ok(!pk.dead && !pk.pulled, 'the full-health hero with a full belt leaves the bottle');
   p.hp = p.maxHp - 5;
   pk.update(1 / 60);
   assert.ok(pk.dead, 'taken');

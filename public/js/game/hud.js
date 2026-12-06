@@ -10,9 +10,9 @@ import { isCopper } from '../data/copper.js';
 import { cryptArmFor } from '../shared/items.js';
 import { REFUGE_HOLD } from './dungeon.js';
 import { FILLERS, PASSIVES } from '../data/passives.js';
-import { RARITIES, itemBaseName } from '../shared/items.js';
+import { RARITIES, itemName } from '../shared/items.js';
 import { blessingTypes, drawLoadout, loadoutItems, loadoutLayout } from './loadout.js';
-import { drawPotions, potionBox, drawPotionButton, drawLootLabels } from './loot/potion-hud.js';
+import { drawPotions, potionBox, drawPotionButton, drawStallLabel } from './loot/potion-hud.js';
 import { view } from '../engine/view.js';
 import { ringSprite } from './fxsprites.js';
 import { FLASH_SOFT, DAWN_COUNT } from './game.js';
@@ -400,10 +400,10 @@ function marks() {
 // This frame's band the markers stand on, and the boxes ([x, y, w, h]) they keep off
 // (Hud.markerBand); where a marker stands (placeMarker). Reused from frame to frame.
 const BAND = { top: 0, right: 0, bottom: 0, left: 0 };
-const KEEP = Array.from({ length: 10 }, () => [0, 0, 0, 0]);
+const KEEP = [];
 let keepN = 0;
 function keep(x, y, w, h) {
-  const k = KEEP[keepN++];
+  const k = (KEEP[keepN++] ??= [0, 0, 0, 0]);
   k[0] = x;
   k[1] = y;
   k[2] = w;
@@ -485,6 +485,23 @@ function chestBy(g, t) {
 // The elites named this frame (the nearest the hero), and how far each is (squared).
 const NAMED = 3;
 const NEAR = new Array(NAMED).fill(null), NEAR_D = new Float64Array(NAMED);
+
+// Puts `thing`, d (squared) from the hero, into the nearest-first list `into` (how far each is in
+// `dist`), which holds n now and into.length at most: one no nearer than a full list's last stays
+// out. Returns how many the list holds after.
+function nearest(into, dist, n, thing, d) {
+  const most = into.length;
+  if (n === most && d >= dist[most - 1]) return n;
+  let i = n < most ? n++ : most - 1;
+  for (; i > 0 && dist[i - 1] > d; i--) {
+    into[i] = into[i - 1];
+    dist[i] = dist[i - 1];
+  }
+  into[i] = thing;
+  dist[i] = d;
+  return n;
+}
+
 // Over a foe's head, in HUD pixels (overHead).
 const AT = { x: 0, y: 0 };
 // How much higher a flyer's head is, in world px: it is drawn off the ground and bobs (enemies.js
@@ -495,9 +512,13 @@ const FLY_LIFT = 8;
 const TAKEN = [];
 let takenN = 0;
 // A piece of gear's name on the ground (drawNames): its plate's foot this many world px over where
-// it lies, clear of its icon and its bob; and the text's settings, one object for every frame.
+// it lies, clear of its icon and its bob; and the text's settings, one object for every frame. Only
+// the GEAR_MOST pieces nearest the hero are named, so that a pile's names do not bury the fight:
+// GEAR and GEAR_D hold them this frame, and how far each is (squared).
 const GEAR_LABEL = 19;
 const GEAR_TEXT = { align: 'center', color: '' };
+const GEAR_MOST = 4;
+const GEAR = new Array(GEAR_MOST).fill(null), GEAR_D = new Float64Array(GEAR_MOST);
 // A Dungeon Run floor's seal over its frozen guardian (Hud.drawSeal): the ice's cyan.
 const SEAL_TEXT = { align: 'center', color: '#2ce8f5' };
 function take(x, y, w, h) {
@@ -687,7 +708,7 @@ export class Hud {
     this.drawRingWarnings(ctx, W, H, t);
     this.drawUltDim(ctx, W, H);
     this.drawNames(ctx, W, H);
-    drawLootLabels(ctx, this, W, H); // the names over gear on the ground and over Nanni's stall (game/loot)
+    drawStallLabel(ctx, this, W, H); // Nanni's name over his stall (game/loot)
     this.drawLetterbox(ctx, W, H);
     this.drawArrivalEdge(ctx, W, H); // the edge a boss comes in by, inside the bars
     this.drawXp(ctx, W, p, dt);
@@ -696,16 +717,14 @@ export class Hud {
     if (input.device === 'touch') this.drawTouchHp(ctx, W, p, t); // HR-8: the orb's corner is under the steering thumb
     this.drawOrbs(ctx, W, H, p, t, belt, dt);
     drawPotions(ctx, this, W, H, t, belt, dt); // the potions over the health orb, once the run has had one
-    this.layoutBanners(W, H); // the block the boss's bar keeps off
+    this.layoutBanners(W, H); // once a frame: the block the boss's bar keeps off, and what drawBanners draws
     this.drawBoss(ctx, W, dt, H);
     this.drawCryptStrike(ctx, W, H, belt);
     this.drawCryptDoor(ctx, W, H);
     this.drawIndicators(ctx, W, H, t, belt);
     this.drawMapHint(ctx, W, H, belt);
     this.drawSpeech(ctx, W, H);
-    // No kill-streak count at the right edge since 28 October 2026 (game.js COMBO: the owner's "the
-    // combo counter on the right actually doesn't make sense"); the damage numbers flash instead.
-    this.drawBanners(ctx, W, H);
+    this.drawBanners(ctx, W);
     this.drawArrival(ctx, W, H);
     this.drawSlain(ctx, W, H);
     if (g.showMap && g.world.drawMinimap) g.world.drawMinimap(ctx, W, H, true);
@@ -1474,15 +1493,7 @@ export class Hud {
     let named = 0;
     for (const e of g.enemies) {
       if (e.dead || !e.elite || e === g.boss || e.speech || !this.overHead(e, W, H) || !seenBy(g, e)) continue;
-      const d = (e.x - p.x) ** 2 + (e.y - p.y) ** 2;
-      if (named === NAMED && d >= NEAR_D[NAMED - 1]) continue;
-      let i = named < NAMED ? named++ : NAMED - 1;
-      for (; i > 0 && NEAR_D[i - 1] > d; i--) {
-        NEAR[i] = NEAR[i - 1];
-        NEAR_D[i] = NEAR_D[i - 1];
-      }
-      NEAR[i] = e;
-      NEAR_D[i] = d;
+      named = nearest(NEAR, NEAR_D, named, e, (e.x - p.x) ** 2 + (e.y - p.y) ** 2);
     }
     // What their names keep off (TAKEN): every bar drawn below, and the names placed; the names go
     // after the bars. And the hero's head and body (not his legs: a champion just below him has its
@@ -1550,17 +1561,25 @@ export class Hud {
       take(bx, at - 1, bw, GLYPH_H + 2);
       drawText(ctx, e.name, x, at, { align: 'center', color: e.mod ? e.mod.color : '#feae34' });
     }
-    // Gear on the ground says what it is in its rarity's colour (its base name: what an enchantment
-    // does stays for its screen), on a dark plate, lined in that colour from Enchanted up. Only once
-    // it has landed, only where he sees it, never on him, a bar or a name: there its icon, glow and
-    // pillar say it alone, as before. A run with no gear dropped (Game.itemsFound) skips the walk.
+    // Gear on the ground says what it is, by the name the inventory gives it (Unidentified until it
+    // is identified), in its rarity's colour on a dark plate, lined in that colour from Enchanted up.
+    // These are the only names over gear on the ground, and only the GEAR_MOST pieces nearest the
+    // hero get one, nearest first: once it has landed, where he sees it on the screen, never on him,
+    // a bar or a name (with no room left, its icon, glow and pillar say it alone). A run with no
+    // gear dropped (Game.itemsFound) skips the walk.
     if (g.itemsFound > 0) {
+      let shown = 0;
       for (const pk of g.pickups) {
         if (pk.kind !== 'item' || pk.dead || !pk.landed || pk.hold > 0 || !seenBy(g, pk)) continue;
-        const it = pk.opts.item, col = RARITIES[it.rarity].color;
-        const label = (pk.label ??= itemBaseName(it)), half = (pk.labelW ??= textWidth(label)) / 2 + 3;
         const cx = (pk.x - cam.x) * z, cy = (pk.y - GEAR_LABEL - cam.y) * z - GLYPH_H - 2;
         if (cx < -40 || cx > W + 40 || cy < 2 || cy > H) continue;
+        shown = nearest(GEAR, GEAR_D, shown, pk, (pk.x - p.x) ** 2 + (pk.y - p.y) ** 2);
+      }
+      for (let i = 0; i < shown; i++) {
+        const pk = GEAR[i], it = pk.opts.item, col = RARITIES[it.rarity].color;
+        GEAR[i] = null; // the list keeps no piece past this frame, so none picked up is held on to
+        const label = (pk.label ??= itemName(it)), half = (pk.labelW ??= textWidth(label)) / 2 + 3;
+        const cx = (pk.x - cam.x) * z, cy = (pk.y - GEAR_LABEL - cam.y) * z - GLYPH_H - 2;
         const x = Math.round(clamp(cx, half, W - half)), bx = Math.round(x - half), bw = Math.round(2 * half);
         let at = -1;
         for (let up = 0; up <= 1 && at < 0; up++) {
@@ -1742,7 +1761,7 @@ export class Hud {
       const loose = g.pickups.filter(pk => pk.kind === 'item' && !pk.dead).length;
       if (packed || loose) lines.push(`Gear · ${packed} packed · ${loose} loose`);
       lines.push('Climb with loose loot · faint and lose it');
-      const left = w.lordsLeft().length, hunt = !w.eanasir && cryptArmFor(g.map.id);
+      const left = leave ? leave.lords : w.lordsStanding(), hunt = !w.eanasir && cryptArmFor(g.map.id);
       if (left === 0) lines.push('Its lords are slain');
       else {
         lines.push(hunt && !g.inCrypt.keeperFell ? `${left} ${left === 1 ? 'lord' : 'lords'} · altar & ${hunt.name} chance` :
@@ -2084,9 +2103,10 @@ export class Hud {
     return rows;
   }
 
-  drawBanners(ctx, W, H) {
+  // The banners as layoutBanners laid them out this frame (Hud.draw), each fading in and out.
+  drawBanners(ctx, W) {
     const sun = !!this.g.look?.sun;
-    for (const r of this.layoutBanners(W, H)) {
+    for (const r of this.bannerRows) {
       const b = r.b, c = r.c, u = b.t / b.dur;
       const a = clamp(u < 0.12 ? u / 0.12 : u > 0.8 ? (1 - u) / 0.2 : 1, 0, 1);
       // By day (the Sunscorch, the Frostfell) the light ground took the white of the letters and the
