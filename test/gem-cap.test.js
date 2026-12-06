@@ -1,6 +1,5 @@
 // At most 380 soul gems lie about. Past that, a new gem takes over the XP of the one lying farthest
-// from the hero, so the XP comes to where he fights. It used to pile into the oldest gem, minutes
-// behind him in the forest, and levels froze for minutes (review, 16 October 2026).
+// from the hero, so the XP comes to where he fights and never piles up in a gem he left far behind.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pathToFileURL, fileURLToPath } from 'node:url';
@@ -80,17 +79,22 @@ test("past the cap, the farthest gem's XP drops where the hero fights", () =>
     assert.equal(xp.collected, 400 + e.xp, 'and with them all the XP');
   }));
 
-// Two seeded bot nights past the cap, four minutes of a Nightmare each: the gems' invariants
-// hold through changing builds and kill rates. The hero can't fall (devGod), so only the gems
-// are on trial. A large burst can legitimately make a rich gem that is collected seconds later;
-// hoarding means XP stays in an old distant gem instead of following the current drops.
-test('four minutes of a Nightmare past the cap: no XP lost, never over 380 gems lying, no gem hoarding', () => {
+// Two seeded bot nights of a Nightmare past the cap: the gems' invariants hold through real kills,
+// level-ups, pulled gems and drops moved out of walls. The ground starts at the cap, 380 one-XP
+// gems strewn 600 px and more around the hero, so the drops fold from the first kill on. The hero
+// can't fall (devGod), so only the gems are on trial. A large burst can legitimately make a rich
+// gem that is collected seconds later; hoarding means XP stays in an old distant gem instead of
+// following the current drops. Each night plays SOAK seconds; GEM_SOAK=240 makes it four minutes.
+const SOAK = Number(process.env.GEM_SOAK) || 30;
+test('a Nightmare played past the cap: no XP lost, never over 380 gems lying, no gem hoarding', () => {
   for (const o of [{ hero: 'knight', bot: 'autopilot', seed: 2 }, { hero: 'necromancer', bot: 'gems', seed: 1 }]) {
-    // The Armory full, so the hero kills fast enough on Elite to fill the ground with gems.
+    // The Armory full, so the hero kills fast enough on Elite to keep the gems coming.
     const up = Object.fromEntries(P.UPGRADES.map((u) => [u.id, u.max]));
     play({ ...o, diff: 'hard', nightmare: true, up }, (g, p, xp, d) => {
       assert.equal(g.nightmare, true, 'a Nightmare (Elite only)');
       p.devGod = true;
+      for (let i = 0; i < 380; i++) g.dropGem(p.x + (600 + i * 2.5) * Math.cos(i * 2.4), p.y + (600 + i * 2.5) * Math.sin(i * 2.4), 1);
+      assert.equal(liveGems(g).length, 380, 'the ground at the cap');
       let folds = 0, most = 0;
       const drop = g.dropGem;
       g.dropGem = function (x, y, v) {
@@ -113,12 +117,12 @@ test('four minutes of a Nightmare past the cap: no XP lost, never over 380 gems 
           assert.equal(fresh.rank, rankOf(expected), `${o.hero}: folded XP has the right visible gem tier`);
         }
       };
-      for (let t = 1; t <= 240; t++) {
+      for (let t = 1; t <= SOAK; t++) {
         d.run(t - g.time);
         const gems = liveGems(g);
         most = Math.max(most, gems.filter((pk) => !pk.pulled).length);
       }
-      assert.ok(folds > 0, `${o.hero}: the cap was reached`);
+      assert.ok(folds > 0, `${o.hero}: drops folded past the cap`);
       assert.ok(most <= 380, `${o.hero}: at most 380 gems lay about unpulled (${most})`);
       assert.ok(Math.abs(xp.collected + sum(liveGems(g)) - xp.dropped) < 1e-6 * xp.dropped, `${o.hero}: no XP is lost: picked up or still lying about`);
     });

@@ -213,9 +213,11 @@ test('the kill record shows beside the count once near, NEW BEST once beaten', (
 
 test('every swarm comes as a batch of 2 to 5, each three times as big, 7 s apart, each told before it which of the batch it is', () => {
   const sizes = new Set();
-  for (let k = 0; k < 40; k++) {
-    game((g) => {
-      const swarms = g.spawner.events.filter((e) => e.type === 'swarm');
+  game((g) => {
+    // The run's own batches, then forty more nights' rolls of the same list by the run's spawner
+    // (Spawner.batch, as its events are rolled once a run).
+    for (let k = 0; k <= 40; k++) {
+      const swarms = (k ? g.spawner.batch(EVENTS) : g.spawner.events).filter((e) => e.type === 'swarm');
       for (const ev of EVENTS.filter((e) => e.type === 'swarm')) {
         const batch = swarms.filter((e) => e.enemy === ev.enemy && e.at >= ev.at && e.at < ev.at + 1);
         sizes.add(batch.length);
@@ -228,10 +230,11 @@ test('every swarm comes as a batch of 2 to 5, each three times as big, 7 s apart
           assert.ok(Math.abs(e.at - (ev.at + (i * 7 * 1.4) / 60)) < 1e-9);
         });
       }
-    }, { seed: k + 1 });
-  }
+    }
+  });
   assert.deepEqual([...sizes].sort(), [2, 3, 4, 5], 'every size comes');
-  // In play: a batch's swarms each told about 2 s before they come.
+  // In play: a batch's swarms each told about 2 s before they come. The field is cleared every
+  // frame: the hero has no weapons, and a horde nobody thins only slows the frames.
   game((g) => {
     const ev = EVENTS.find((e) => e.type === 'swarm');
     g.setTime((ev.at / 1.4) * 60 - 4 * g.pace);
@@ -240,6 +243,7 @@ test('every swarm comes as a batch of 2 to 5, each three times as big, 7 s apart
     const seen = new Set();
     for (let f = 0; f < (4 + n * 7) * 60; f++) {
       g.update(1 / 60);
+      for (const e of g.enemies) e.dead = true;
       for (const w of g.warnings) {
         if (seen.has(w.ev)) continue;
         seen.add(w.ev);
