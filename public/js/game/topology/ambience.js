@@ -5,6 +5,10 @@ import { sampleField, SURFACE, TMAX } from './terrain.js';
 import { blobSdf } from './shapes.js';
 
 const MAX_TRACKS = 96;
+// The oldest prints fade over this many steps before the cap drops them. The trail fills its cap (in
+// about 13 s at a walk, sooner for a swift hero) before a print's life starts to fade it, and prints
+// shifted off at full strength left the trail's end blinking away a boot at a time.
+const TAIL = 16;
 const mod = (x, n) => ((x % n) + n) % n;
 const onGround = (tc, x, y) => sampleField(tc, tc.open, x, y, TMAX) > 5
   && sampleField(tc, tc.patch, x, y, -TMAX) < -3;
@@ -15,17 +19,25 @@ export class PassageTracks {
   constructor(snow) {
     this.snow = snow;
     this.marks = [];
-    this.last = null;
+    // Whether lastX, lastY hold the hero's spot a frame ago; cleared (Forest.update) after a crypt.
+    // Plain numbers, so a frame allocates nothing.
+    this.last = false;
+    this.lastX = 0;
+    this.lastY = 0;
     this.distance = 0;
     this.foot = 1;
   }
   update(dt, player, surfaceAt, wind = 0, active = true) {
-    for (const mark of this.marks) mark.life -= dt * (1 + wind * 1.8);
-    this.marks = this.marks.filter(mark => mark.life > 0);
-    const last = this.last;
-    this.last = { x: player.x, y: player.y };
-    if (!last) return;
-    const dx = player.x - last.x, dy = player.y - last.y, d = Math.hypot(dx, dy);
+    const marks = this.marks, wear = dt * (1 + wind * 1.8);
+    for (let i = 0; i < marks.length; i++) marks[i].life -= wear;
+    // Every print wears alike and they lie in the order they were made, so the spent ones are at the head.
+    while (marks.length && marks[0].life <= 0) marks.shift();
+    const known = this.last, lx = this.lastX, ly = this.lastY;
+    this.last = true;
+    this.lastX = player.x;
+    this.lastY = player.y;
+    if (!known) return;
+    const dx = player.x - lx, dy = player.y - ly, d = Math.hypot(dx, dy);
     // Discontinuous moves (crypt returns, teleports) must never draw a trail.
     if (!active || d > 40 || !player.walking || player.dead || player.leap || player.slide || player.id === 'rogue' || player.hero?.floating) {
       this.distance = 0;
@@ -39,15 +51,17 @@ export class PassageTracks {
     this.foot *= -1;
     const surface = surfaceAt(x, y);
     if (surface !== SURFACE.GROUND && surface !== SURFACE.ROAD) return;
-    if (this.marks.length === MAX_TRACKS) this.marks.shift();
-    this.marks.push({ x, y, horizontal: Math.abs(dx) > Math.abs(dy), life: 22 });
+    if (marks.length === MAX_TRACKS) marks.shift();
+    marks.push({ x, y, horizontal: Math.abs(dx) > Math.abs(dy), life: 22 });
   }
   draw(ctx, cam) {
-    const S = cam.S;
-    for (const m of this.marks) {
+    const S = cam.S, marks = this.marks, n = marks.length;
+    for (let i = 0; i < n; i++) {
+      const m = marks[i];
       if (m.x < cam.x - 4 || m.y < cam.y - 4 || m.x > cam.x + cam.W + 4 || m.y > cam.y + cam.H + 4) continue;
       const x = Math.round((Math.round(m.x) - cam.x) * S), y = Math.round((Math.round(m.y) - cam.y) * S);
-      ctx.globalAlpha = Math.min(1, m.life / 8) * (this.snow ? 0.35 : 0.24);
+      // Faded as its life runs out, and as the steps left before the cap drops it (TAIL) run out.
+      ctx.globalAlpha = Math.min(1, m.life / 8, (MAX_TRACKS - n + i + 1) / TAIL) * (this.snow ? 0.35 : 0.24);
       ctx.fillStyle = this.snow ? '#6d8fa8' : '#806047';
       ctx.fillRect(x, y, (m.horizontal ? 3 : 2) * S, (m.horizontal ? 2 : 3) * S);
       ctx.globalAlpha *= 0.8;

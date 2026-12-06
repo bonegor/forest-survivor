@@ -97,6 +97,8 @@ export class Forest {
     this.topo = o.topology === false ? null : makeTopology(look, world, g.seed);
     this.passage = !g.headless && this.topo?.kind === 'corridor' && (look.id === 'desert' || look.id === 'frozen')
       ? new PassageTracks(look.id === 'frozen') : null;
+    // The ground under a boot, as the tracks ask it (update): made once, not a closure every frame.
+    this.passageGround = this.passage ? (x, y) => this.surfaceAt(x, y) : null;
     this.terrain = new Map();
     this._tk = NaN;
     this._tc = null;
@@ -146,9 +148,9 @@ export class Forest {
     const g = this.g, cam = g.cam;
     if (this.passage) {
       // Returning from a crypt restores this world after many frames elsewhere.
-      if (this.passageFrame !== undefined && g.frame - this.passageFrame > 1) this.passage.last = null;
+      if (this.passageFrame !== undefined && g.frame - this.passageFrame > 1) this.passage.last = false;
       this.passageFrame = g.frame;
-      this.passage.update(dt, g.player, (x, y) => this.surfaceAt(x, y), g.weather?.shown ? g.weather.now.wind || 0 : 0, g.state !== 'travel');
+      this.passage.update(dt, g.player, this.passageGround, g.weather?.shown ? g.weather.now.wind || 0 : 0, g.state !== 'travel');
     }
     // A topology that builds its ground ahead of the hero (the Abyss's plates, 29 October 2026) does so
     // for 1.5 ms a frame, so walking never meets a first build all at once.

@@ -6,7 +6,9 @@
 // was painted before it; the rock is all painted, in the ranges' own tones (a wall of stones along the
 // top range's edge, the pale cobbled rim along the bottom one's), and the band's sand is left as the
 // ground below painted it beyond the shade at the wall's foot; the ground under the rock is never
-// painted, which changes no pixel; the spires stand on ledges; the Frostfell keeps round 2's painter.
+// painted, which changes no pixel; the spires stand on ledges. The Frostfell is not dry stone: its
+// glacier (topology/glacier.js, 6 December 2026) is painted over all of its ground, no row skipped, and
+// comes out the same in any order as the ranges do.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as D from '../public/js/game/darkwood.js';
@@ -41,6 +43,33 @@ test("a chunk's ranges are the same whichever chunk is painted first, and with t
   const again = [...list].reverse().map(([cx, cy]) => paint(T, cx, cy)).reverse();
   const T2 = topo(), cold = [...list].reverse().map(([cx, cy]) => paint(T2, cx, cy)).reverse();
   for (const [i, [cx, cy]] of list.entries()) {
+    assert.deepEqual(again[i], first[i], `chunk ${cx},${cy} painted again`);
+    assert.deepEqual(cold[i], first[i], `chunk ${cx},${cy} from a new topology`);
+  }
+});
+
+// The Frostfell's twin (its glacier, topology/glacier.js, 6 December 2026): the chunks across both
+// cliffs in a few rows (the start's, the first igloo's) and those of the ice sheets nearest the start.
+// glacier.js keeps the masses it last measured between pixels and chunks; they must be the same masses
+// whichever chunk asked first.
+test("the Frostfell's cliffs and ice are the same whichever chunk is painted first, and with the caches cold", () => {
+  const FROST = BIOMES.frozen, frost = () => makeTopology(FROST, MAPS.frozen.seed, 7);
+  // Found on a topology of their own, so the one painted first starts cold.
+  const S = frost(), keys = new Set();
+  const igloo = Math.floor(S.cryptsNear(0, 0, 9000).sort((a, b) => Math.abs(a.y) - Math.abs(b.y))[0].y / CH);
+  for (const cy of [-3, 0, 1, igloo]) {
+    const w = cy * CH + CH / 2, left = Math.floor(S.lo(w) / CH), right = Math.floor(S.hi(w) / CH);
+    for (const cx of [left - 1, left, right, right + 1]) keys.add(`${cx},${cy}`);
+  }
+  const ice = S.patchesNear(0, 0, 6000).sort((a, b) => Math.abs(a.y) - Math.abs(b.y)).slice(0, 4);
+  assert.ok(ice.length === 4 && ice.every((p) => p.kind === 'ice'), 'four ice sheets near the start');
+  for (const p of ice) keys.add(`${Math.floor(p.x / CH)},${Math.floor(p.y / CH)}`);
+  const list = [...keys].map((k) => k.split(',').map(Number));
+  const T = frost(), first = list.map(([cx, cy]) => paint(T, cx, cy, FROST));
+  const again = [...list].reverse().map(([cx, cy]) => paint(T, cx, cy, FROST)).reverse();
+  const T2 = frost(), cold = [...list].reverse().map(([cx, cy]) => paint(T2, cx, cy, FROST)).reverse();
+  for (const [i, [cx, cy]] of list.entries()) {
+    assert.ok(first[i].some((c) => c !== SAND), `chunk ${cx},${cy}: cliff or ice painted`);
     assert.deepEqual(again[i], first[i], `chunk ${cx},${cy} painted again`);
     assert.deepEqual(cold[i], first[i], `chunk ${cx},${cy} from a new topology`);
   }
@@ -140,9 +169,10 @@ test("the spires stand on a ledge of the tiers, never on a wall or a cap, 6 px o
   assert.ok(n > 40, `${n} spires`);
 });
 
-test("only the Sunscorch is dry stone: the Frostfell keeps round 2's painter and all its ground", () => {
+test("only the Sunscorch is dry stone: the Frostfell is a glacier over all of its ground", () => {
   assert.equal(P.style, 'drystone');
   for (const id of Object.keys(BIOMES)) if (id !== 'desert') assert.notEqual(BIOMES[id].terrain?.style, 'drystone', id);
+  assert.equal(BIOMES.frozen.terrain.style, 'glacier', 'the Frostfell painted by topology/glacier.js');
   const F = makeTopology(BIOMES.frozen, MAPS.frozen.seed, 7);
   for (const [cx, cy] of [[Math.floor(F.lo(0) / CH), 0], [Math.floor(F.hi(0) / CH), 3]]) assert.equal(groundRows(F.terrain(cx, cy), BIOMES.frozen, F), null);
   assert.ok(!F.T.spires.ledge, "the Frostfell's spires stand at their depth into the rock");

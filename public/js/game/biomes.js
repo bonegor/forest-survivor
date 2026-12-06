@@ -108,7 +108,8 @@ export const BIOMES = { forest: FOREST, desert: DESERT, frozen: FROZEN, meadow: 
 // list of names, one picked by the prop's place (hash2), so every chunk and every run agrees; null,
 // nothing stands there; or { n: a name or a list, road: the name it takes within `near` px of a
 // path (default 50), light, anim }, light and anim when given in place of the slot's (null: none).
-// Without either, a name's own light (look.lit), else the slot's. Returns a new prop, or null.
+// Without either, a name's own light (look.lit), else the slot's. Whatever stands there fades over the
+// hero as the slot did (fade). Returns a new prop, or null.
 export function biomeProp(look, q, lay = null) {
   const map = look.props;
   if (!map) return q;
@@ -124,5 +125,5 @@ export function biomeProp(look, q, lay = null) {
   let n = e.road && lay && lay.pathDist(q.x, q.y) < (e.near ?? 50) ? e.road : e.n;
   if (Array.isArray(n)) n = n[Math.floor(hash2(q.x, q.y, 61) * n.length)];
   const light = 'light' in e ? e.light : look.lit?.[n] ?? q.light;
-  return { n, x: q.x, y: q.y, light: light || null, anim: 'anim' in e ? e.anim : q.anim || 0, src: q.src };
+  return { n, x: q.x, y: q.y, light: light || null, anim: 'anim' in e ? e.anim : q.anim || 0, fade: q.fade, src: q.src };
 }

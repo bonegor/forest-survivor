@@ -690,10 +690,12 @@ export function layoutChunk(cx, cy, scene = null, knob = null, topo = null) {
     else if (b < 0.05 * cursedF[c] * graves && offRoad(x, y, 20) && !treeNear(x, y, 14)) add(grave, x, y);
   });
   // The places that matter. Each of their props says what it dresses (src: the start, a shrine, or
-  // the landmark's kind), so a look can tell the start camp's stumps from a grove's (biomeProp).
+  // the landmark's kind), so a look can tell the start camp's stumps from a grove's (biomeProp). Its
+  // light, motion and fade go with it whether it is lit or not: a pass's camp pennant waves unlit, and
+  // its shelter fades while the hero is behind it (topology/expedition.js).
   const shrines = [], crypts = [];
   for (const P of [...F.places, ...F.landmarks]) {
-    for (const p of P.props) add(p.n, p.x, p.y, p.light ? { light: p.light, anim: p.anim, src: P.kind } : { src: P.kind });
+    for (const p of P.props) add(p.n, p.x, p.y, { light: p.light, anim: p.anim, fade: p.fade, src: P.kind });
     if (P.type && owns(Math.round(P.x), Math.round(P.y))) shrines.push({ key: P.key, x: P.x, y: P.y, type: P.type });
     if (P.crypt && owns(P.crypt.x, P.crypt.y)) crypts.push(P.crypt);
   }
