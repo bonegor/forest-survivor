@@ -4,6 +4,10 @@
 # there is no game server, so the game keeps its save in the browser (see "Publish it on GitHub
 # Pages" in README.md). One-time setup:
 # Settings → Pages → Source: GitHub Actions; the custom domain is set there too.
+#
+# Releases go forward only. Never publish an older tree to undo a bad release: a build from
+# before save version 5 (934b052 and earlier) cannot read crypt-arm weapons or unsettled stall
+# trades, so players' saves would lose them. Fix forward, or revert the bad commits on top of main.
 name: Publish the game
 
 on:
