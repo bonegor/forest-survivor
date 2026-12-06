@@ -19,14 +19,14 @@ import { GROUND } from '../darkwood.js';
 import { PC, P, tones, H } from './kit.js';
 import { THREAD } from '../fae-thread.js';
 
-// Light, saturated greens (their red and blue kept low, so the lavender light leaves them green
-// instead of greying them), and over them the colours of flowers. The meadows' flowers come in
-// carpets: many tries a chunk (`flowers`) where the patch noise is over `bloom`, so a patch is thick
-// at its heart and thins out to bare grass at its edge, in pinks and whites (three in ten each),
-// yellows (two), a violet and a blue. The groves' grass is in flower too (its tufts pink and white
-// cups on a green stem), petals lie thick under the blossom trees and strewn over the open
-// (`leaves`), and on the paths (its pebbles, two by two). The horde is drawn over all of it again by
-// night, lifted and ringed (enemies.js NIGHT_EDGE), so it stands out of the brightest of it.
+// The ground darkwood.js paintChunk lays under the quilt, which paints over all of it but the places'
+// plazas and walks (topology/paint-quilt.js; paint.js groundRows spares the rows that never show):
+// there its pale path shows, a rim of grass at its edge (light, saturated greens, their red and blue
+// kept low so the lavender light leaves them green instead of greying them), petals strewn over it
+// (`leaves`) and its pebbles, petals two by two. Its tufts and flowers keep off the paths, so they
+// hardly ever show; they still draw from the chunk's dice before the petals and pebbles do, which
+// would fall elsewhere without them. The horde is drawn over all of it again by night, lifted and
+// ringed (enemies.js NIGHT_EDGE), so it stands out of the brightest of it.
 const ground = {
   ...GROUND,
   zones: [

@@ -14,6 +14,7 @@ import { Game } from '../public/js/game/game.js';
 import { makeTopology, SURFACE, TN } from '../public/js/game/topology/index.js';
 import { laneY, laneX, cutDist } from '../public/js/game/topology/quilt.js';
 import { paintQuilt } from '../public/js/game/topology/paint-quilt.js';
+import { paintTerrain, groundRows } from '../public/js/game/topology/paint.js';
 import { sampleField } from '../public/js/game/topology/terrain.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { hexPack } from '../public/js/engine/pixels.js';
@@ -304,4 +305,41 @@ test('the quilt paints every pixel outside the cuts, the same each time, in no p
     }
   }
   assert.ok(flowers > 1000, `${flowers} cornflower pixels checked`);
+});
+
+test('the ground under the quilt is painted only in the rows its plazas and walks reach, and no pixel is the other for it', () => {
+  const T = topo(), CH = D.CHUNK, ground = LOOK.sun ? LOOK.day || LOOK.ground : LOOK.ground;
+  // The start's chunks (its disc and its crypt's apron, no plaza), a few fields, and the first eight
+  // chunks a plaza or a walk reaches into (a shrine's, a crypt's walk up from it).
+  const chunks = [[0, 0], [-1, -1], [-1, 0], [5, 3], [-8, 6]];
+  for (let cy = -12, n = 0; cy <= 12 && n < 8; cy++) {
+    for (let cx = -12; cx <= 12 && n < 8; cx++) {
+      if (T.cutsIn(cx * CH, cy * CH, cx * CH + CH, cy * CH + CH, 0).some((q) => !q.apron)) {
+        chunks.push([cx, cy]);
+        n++;
+      }
+    }
+  }
+  let skipped = 0, cut = 0;
+  try {
+    D.setWorld({ seed: SEED });
+    for (const [cx, cy] of chunks) {
+      const lay = D.layoutChunk(cx, cy, null, LOOK.density, T), tc = T.terrain(cx, cy), rows = groundRows(tc, LOOK, T);
+      lay.ground = ground;
+      const all = new Uint32Array(CH * CH), some = new Uint32Array(CH * CH).fill(0x00c0ffee);
+      D.paintChunk(lay, all, null);
+      D.paintChunk(lay, some, null, rows);
+      paintTerrain(tc, all, null, LOOK, T);
+      paintTerrain(tc, some, null, LOOK, T);
+      assert.ok(fnv(some) === fnv(all) && some.every((v, k) => v === all[k]), `chunk ${cx},${cy}: the same pixels with rows ${rows}`);
+      const plaza = tc.cuts.some((q) => !q.apron && q.maxy >= tc.y0 && q.miny < tc.y0 + CH && q.maxx >= tc.x0 && q.minx < tc.x0 + CH);
+      if (!plaza) assert.deepEqual(rows, [0, 0], `chunk ${cx},${cy}: no plaza or walk, no ground`);
+      else cut++;
+      skipped += CH - (rows[1] - rows[0]);
+    }
+  } finally {
+    D.setWorld({ seed: 1 });
+  }
+  assert.ok(cut >= 8, `${cut} chunks with a plaza or a walk`);
+  assert.ok(skipped > CH * 5, `${skipped} rows of ground skipped`);
 });

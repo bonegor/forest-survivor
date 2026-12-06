@@ -87,6 +87,9 @@ for (let i = 0; i < TILE.length; i++) TILE[i] = hash2(i & 127, i >> 7, 71);
 const DMASK = new Uint8Array(CH * CH), ZC = new Int16Array(64), DL = [];
 let EM = new Float32Array(64 * 64), GY0 = 0;
 const CACHE = new WeakMap(); // topo -> the domes of the cells made so far (Map), each made once
+// Past DOME_MAX cells, those more than DOME_KEEP px along x from the chunk being painted are forgotten
+// (trimDomes; made again the same if asked for), so the cells round the hero stay.
+const DOME_MAX = 60000, DOME_KEEP = 4000;
 // The point the march is at (set by zAt, read by the painters: nothing made per point): its height Z,
 // tier T; and in M (whose fields hold their numbers in place) px of F past the tier's north edge (fl),
 // F (ff), and a slope asked for (nx, ny).
@@ -178,13 +181,19 @@ function domesOf(kind, i, j, side, topo, s) {
   if (hl > 0.35) out.push(one(x + rx * 0.58, y + ry * 0.55, rx * 0.5, ry * 0.55, 2));
   return out;
 }
+// A cell's key: i * 8192 + (j + 1024) * 4 + side * 2 + kind, so floor(key / 8192) is i and key & 1 kind.
 function cachedDomes(kind, i, j, side, topo, s) {
   let C = CACHE.get(topo);
-  if (!C || C.size > 60000) CACHE.set(topo, (C = new Map()));
+  if (!C) CACHE.set(topo, (C = new Map()));
   const key = ((i * 2048 + j + 1024) * 2 + side) * 2 + kind;
   let v = C.get(key);
   if (v === undefined) C.set(key, (v = domesOf(kind, i, j, side, topo, s)));
   return v;
+}
+function trimDomes(topo, x) {
+  const C = CACHE.get(topo);
+  if (!C || C.size <= DOME_MAX) return;
+  for (const k of C.keys()) if (Math.abs(Math.floor(k / 8192) * DOMES[k & 1][0] - x) > DOME_KEEP) C.delete(k);
 }
 // A stone's wobble round its rim at the angle whose cosine and sine are cs, sn (sin(3a + p) and sin(5a +
 // q)): the rim moved at most 16% out or in, so a point 1.16 of its radii out or more is past it (RIM2).
@@ -1073,6 +1082,7 @@ export function paintStone(tc, px, P, topo) {
   }
   // The outcrops and boulders whose stones reach into the chunk (on the screen, their tier's height off
   // them), over the march: the farther first.
+  trimDomes(topo, x0 + CH / 2);
   DL.length = 0;
   for (let side = 0; side < 2; side++) {
     if (side ? !bot : !top) continue;

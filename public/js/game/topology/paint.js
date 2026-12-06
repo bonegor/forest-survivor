@@ -18,14 +18,33 @@ import { paintAbyss } from './abyss.js';
 import { glacierPixel, iceBubble, paintIceFractures } from './glacier.js';
 
 // The rows of a chunk whose ground below must be painted, [a, b), for darkwood.js paintChunk (its
-// `rows`), or null for all of them: the Sunscorch's dry-stone ranges (29 October 2026) paint every
-// pixel above the top range's face and below the bottom range's over whole, so the sand there would
-// never be seen (about a third of a chunk's time, on a chunk of the ranges). Every other look's
-// terrain keeps the ground it paints over at its edges, so it gets all of it. The Abyss's floor (29
-// October 2026, topology/abyss.js) paints every pixel of its chunks: none.
+// `rows`), or null for all of them. Where a look's terrain paints over every pixel of a row, the ground
+// there would never be seen:
+//   the Abyss's floor (topology/abyss.js) paints every pixel of its chunks: none;
+//   the Sunscorch's dry-stone ranges (topology/stone.js) every pixel above the top range's face and
+//     below the bottom range's: the rows between;
+//   the Bloomvale's quilt (topology/paint-quilt.js) every pixel but its plazas' and walks' cuts: the
+//     rows those span, none in most chunks.
+// Every other look's terrain keeps the ground it paints over at its edges, so it gets all of it.
 export function groundRows(tc, look, topo) {
-  if (tc && tc.any && look.terrain?.style === 'abyss') return [0, 0];
-  return tc && tc.any && look.terrain?.style === 'drystone' ? stoneRows(tc.x0, tc.y0, topo) : null;
+  if (!tc || !tc.any || !look.terrain) return null;
+  if (look.terrain.style === 'abyss') return [0, 0];
+  if (look.terrain.style === 'drystone') return stoneRows(tc.x0, tc.y0, topo);
+  return topo && topo.kind === 'quilt' ? quiltRows(tc) : null;
+}
+// The rows of the chunk the quilt's plazas and walks reach, [a, b) ([0, 0]: none): each cut's box as
+// paintQuilt rasterises it into its MASK (a door's apron is painted over as headland, so not counted).
+function quiltRows(tc) {
+  let a = CH, b = 0;
+  for (const c of tc.cuts) {
+    if (c.apron) continue;
+    const ax = Math.max(0, Math.floor(c.minx - tc.x0)), bx = Math.min(CH - 1, Math.ceil(c.maxx - tc.x0));
+    const ay = Math.max(0, Math.floor(c.miny - tc.y0)), by = Math.min(CH - 1, Math.ceil(c.maxy - tc.y0));
+    if (ax > bx || ay > by) continue;
+    if (ay < a) a = ay;
+    if (by + 1 > b) b = by + 1;
+  }
+  return b > a ? [a, b] : [0, 0];
 }
 
 const CH = TCHUNK, N8 = CH / 8 + 1;

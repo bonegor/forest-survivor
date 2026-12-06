@@ -42,8 +42,14 @@ import { dice, ss, clampT, settle, DEEP } from './shapes.js';
 import { shrineOrder, adder, walkPath, shrinePlace, startCamp, dress, bridgehead } from './places.js';
 
 const DEEP_IN = 40; // a lake's or pit's field inside this far from its rim is left at -DEEP_IN (deep: flat)
-const KEEP = 6000; // trim(): what lies farther than this from the hero is forgotten (made again the same)
+// trim(): what lies farther than this from the hero on either axis is forgotten (made again the same).
+// Beyond prewarm()'s ring (1,600 px) and most of what the places near the view ask for (a landmark's
+// pick asks the shrines' round it, and they the crypts': about 2.5 km), so little of what goes is asked
+// for again soon, and what stays is few enough entries for trim() to walk in a few ms.
+const KEEP = 4000;
 const LANDMARK_KINDS = ['graveyard', 'gallows', 'circle', 'ruins'];
+const PLACE_ORDER = ['crypt', 'shrine', 'landmark']; // the order the places choose their plates in
+const ROOM_NUDGE = 24; // roomOf() also tries each point this far along either axis
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -135,6 +141,12 @@ export class Plates {
   constructor(T, mapSeed, runSeed) {
     this.T = T;
     this.P = { ...PLATES, ...T };
+    // How far a plate's room point (roomOf) can lie from its site on either axis. It lies on the way
+    // from the site to the mean of the plate's corners, or ROOM_NUDGE off it. Each corner is a Voronoi
+    // vertex, as far from the site as from its nearest site, and every point has a site within half a
+    // coarse cell plus half that cell's jitter on each axis (each coarse cell, or each part of a split
+    // one, holds one): so a corner lies within the diagonal of that.
+    this.roomSlack = (Math.SQRT2 * this.P.G * (1 + this.P.jit)) / 2 + ROOM_NUDGE;
     this.kind = 'plates';
     this.axis = null;
     // Lava or the void, from the run's seed (islands.js's rule, verbatim): the layout is the map's
@@ -632,6 +644,7 @@ export class Plates {
       if (R > hwV * 1.3 && R > 30) {
         lake = this.blobPoly(x, y, R, t[0] ^ t[1], t[2], 0.35);
         lake.kind = 'lake';
+        lake.key = key; // its vertex's: near() lists a lake once by it
       }
     }
     V = { key, x, y, k, hwV, cap, dry: false, rifts, flows, lake };
@@ -843,13 +856,16 @@ export class Plates {
     return out;
   }
   // The seams' geometries and the lakes' and pits' polygons whose boxes come within `pad` of the box.
+  // Each seam and lake is listed once, by its key: trim() forgets cells, seams and vertices apart, so
+  // a kept plate's list can hold a seam or lake that a neighbour made again holds anew (equal, another
+  // object).
   near(x0, y0, x1, y1, pad = 0) {
     const G = this.P.G, seen = new Set(), geoms = [], polys = [];
     const hit = (b) => b[0] - pad <= x1 && b[2] + pad >= x0 && b[1] - pad <= y1 && b[3] + pad >= y0;
     for (const S of this.sitesIn(x0 - G * 1.1, y0 - G * 1.1, x1 + G * 1.1, y1 + G * 1.1)) {
       const C = this.cell(S.id), b = C.box;
       if (b[0] - 60 - pad > x1 || b[2] + 60 + pad < x0 || b[1] - 60 - pad > y1 || b[3] + 60 + pad < y0) continue;
-      // the plate's seams and lakes, listed once (the same objects, in its tags' order)
+      // the plate's seams and lakes, in its tags' order (seam keys "a,b", lake keys "p,q,r")
       if (!C.gs) {
         C.gs = [];
         C.lakes = [];
@@ -861,13 +877,13 @@ export class Plates {
         }
       }
       for (const g of C.gs) {
-        if (seen.has(g)) continue;
-        seen.add(g);
+        if (seen.has(g.key)) continue;
+        seen.add(g.key);
         if (hit(g.box)) geoms.push(g);
       }
       for (const L of C.lakes) {
-        if (seen.has(L)) continue;
-        seen.add(L);
+        if (seen.has(L.key)) continue;
+        seen.add(L.key);
         if (hit(L.box)) polys.push(L);
       }
       const p = this.pit(S.id);
@@ -1231,7 +1247,7 @@ export class Plates {
     r = { x: S.x, y: S.y, room: -Infinity };
     const lx0 = Math.min(S.x, cx) - 25, ly0 = Math.min(S.y, cy) - 25, local = this.near(lx0, ly0, Math.max(S.x, cx) + 25, Math.max(S.y, cy) + 25, 202);
     for (const t of [0, 0.33, 0.66, 1]) {
-      for (const [ox, oy] of [[0, 0], [24, 0], [-24, 0], [0, 24], [0, -24]]) {
+      for (const [ox, oy] of [[0, 0], [ROOM_NUDGE, 0], [-ROOM_NUDGE, 0], [0, ROOM_NUDGE], [0, -ROOM_NUDGE]]) {
         // the land before its chips (they bite only where it is under 24 px: no place stands there)
         const x = S.x + (cx - S.x) * t + ox, y = S.y + (cy - S.y) * t + oy, o = this.rawLand(x, y, local, 200);
         if (o > r.room) r = { x, y, room: o };
@@ -1240,10 +1256,17 @@ export class Plates {
     this.room.set(id, r);
     return r;
   }
-  pickIn(kind, u, v, taken) {
+  // A lattice cell's jittered point, the middle of the plates it picks among (null: the kind has no
+  // place in that cell).
+  pickPoint(kind, u, v) {
     const P = this.P.places[kind];
     if (P.p !== undefined && this.H(u, v, 900 + kind.length) >= P.p) return null;
-    const px = u * P.cell + P.off[0] + (this.H(u, v, 901) - 0.5) * 2 * P.jit, py = v * P.cell + P.off[1] + (this.H(u, v, 902) - 0.5) * 2 * P.jit;
+    return [u * P.cell + P.off[0] + (this.H(u, v, 901) - 0.5) * 2 * P.jit, v * P.cell + P.off[1] + (this.H(u, v, 902) - 0.5) * 2 * P.jit];
+  }
+  pickIn(kind, u, v, taken) {
+    const P = this.P.places[kind], at = this.pickPoint(kind, u, v);
+    if (!at) return null;
+    const [px, py] = at;
     let best = null;
     for (const S of this.sitesIn(px - P.pick, py - P.pick, px + P.pick, py + P.pick)) {
       if (S.id === ROOT || Math.hypot(S.x - px, S.y - py) > P.pick || (taken && taken(S.id))) continue;
@@ -1253,28 +1276,61 @@ export class Plates {
     }
     return best;
   }
-  // every place of a kind whose lattice cell's pick lies in the box (a cell's pick stands within its
-  // jitter and pick radius of its lattice point: only those cells are asked)
+  // Whether a lattice cell's pick could have its room point in the box, from the plates alone (no
+  // seams, no room): a room point lies between its site and the mean of its plate's corners, so in its
+  // plate's box, or ROOM_NUDGE off it.
+  reaches(kind, u, v, x0, y0, x1, y1) {
+    const P = this.P.places[kind], at = this.pickPoint(kind, u, v), n = ROOM_NUDGE;
+    if (!at) return false;
+    const [px, py] = at;
+    for (const S of this.sitesIn(px - P.pick, py - P.pick, px + P.pick, py + P.pick)) {
+      if (Math.hypot(S.x - px, S.y - py) > P.pick) continue;
+      const b = this.cell(S.id).box;
+      if (b[0] - n <= x1 && b[2] + n >= x0 && b[1] - n <= y1 && b[3] + n >= y0) return true;
+    }
+    return false;
+  }
+  // The pick of a kind's lattice cell (null: none), made once.
+  pickAt(kind, u, v) {
+    const key = kind + u + ',' + v;
+    let p = this.picks.get(key);
+    if (p === undefined) {
+      p = this.pick(kind, u, v);
+      this.picks.set(key, p);
+    }
+    return p;
+  }
+  // Every place of a kind whose room point lies in the box. A pick's room point stands within its
+  // cell's jitter, its pick radius and roomSlack (a room point's reach from its site) of the cell's
+  // lattice point on either axis: only the cells whose lattice points lie that near the box are asked,
+  // and a cell not picked yet is picked only if one of its plates reaches the box (reaches()).
   of(kind, x0, y0, x1, y1) {
-    const P = this.P.places[kind], out = [], m = P.jit + P.pick + 1;
-    for (let v = Math.floor((y0 - m - P.off[1]) / P.cell); v <= Math.ceil((y1 + m - P.off[1]) / P.cell); v++) {
-      for (let u = Math.floor((x0 - m - P.off[0]) / P.cell); u <= Math.ceil((x1 + m - P.off[0]) / P.cell); u++) {
-        const key = kind + u + ',' + v;
-        let p = this.picks.get(key);
-        if (p === undefined) {
-          p = this.pick(kind, u, v);
-          this.picks.set(key, p);
-        }
+    const P = this.P.places[kind], out = [], m = P.jit + P.pick + this.roomSlack;
+    for (let v = Math.ceil((y0 - m - P.off[1]) / P.cell); v <= Math.floor((y1 + m - P.off[1]) / P.cell); v++) {
+      for (let u = Math.ceil((x0 - m - P.off[0]) / P.cell); u <= Math.floor((x1 + m - P.off[0]) / P.cell); u++) {
+        if (!this.picks.has(kind + u + ',' + v) && !this.reaches(kind, u, v, x0, y0, x1, y1)) continue;
+        const p = this.pickAt(kind, u, v);
         if (p && p.x >= x0 && p.x < x1 && p.y >= y0 && p.y < y1) out.push(p);
       }
     }
     return out;
   }
   pick(kind, u, v) {
-    // a plate a crypt took near this lattice point is not offered to a shrine, nor either to a landmark
-    const P = this.P.places[kind], cx = u * P.cell + P.off[0], cy = v * P.cell + P.off[1], R = P.pick + P.jit + 500;
-    const ids = new Set(), order = ['crypt', 'shrine', 'landmark'];
-    for (const k of order.slice(0, order.indexOf(kind))) for (const q of this.of(k, cx - R, cy - R, cx + R, cy + R)) ids.add(q.id);
+    // A plate an earlier kind took is not offered (a crypt's to a shrine, either to a landmark). The
+    // plates this cell may pick lie within its jitter plus pick radius of its lattice point on either
+    // axis, and a plate an earlier cell took within that cell's own: so only the earlier cells whose
+    // lattice points lie within the two reaches together of this one's can have taken one.
+    const P = this.P.places[kind], cx = u * P.cell + P.off[0], cy = v * P.cell + P.off[1], ids = new Set();
+    for (const k of PLACE_ORDER) {
+      if (k === kind) break;
+      const Q = this.P.places[k], m = P.jit + P.pick + Q.jit + Q.pick;
+      for (let qv = Math.ceil((cy - m - Q.off[1]) / Q.cell); qv <= Math.floor((cy + m - Q.off[1]) / Q.cell); qv++) {
+        for (let qu = Math.ceil((cx - m - Q.off[0]) / Q.cell); qu <= Math.floor((cx + m - Q.off[0]) / Q.cell); qu++) {
+          const q = this.pickAt(k, qu, qv);
+          if (q) ids.add(q.id);
+        }
+      }
+    }
     // and the start's camp keeps its plate and the shrines and crypts keep 350 px off the start
     const p = this.pickIn(kind, u, v, (id) => ids.has(id));
     if (p && kind !== 'landmark' && Math.hypot(p.x, p.y) < 350) return null;
@@ -1439,43 +1495,56 @@ export class Plates {
       if (now() - t0 >= ms) break;
     }
   }
+  // Forgets what lies more than KEEP px from (x, y) on either axis (each is made again the same when
+  // asked for again). Positions are read from the entries and the keys in place: nothing is made per
+  // entry.
   trim(x, y) {
-    const far = (px, py) => Math.abs(px - x) > KEEP || Math.abs(py - y) > KEEP;
-    const G = this.P.G;
+    const G = this.P.G, x0 = x - KEEP, x1 = x + KEEP, y0 = y - KEEP, y1 = y + KEEP;
+    const far = (px, py) => px < x0 || px > x1 || py < y0 || py > y1;
+    // a site id's coarse cell's middle, decoded as site() decodes the id
+    const farSite = (id) => {
+      const k = id % 16, q = (id - k) / 16, cj = (q % 8192) - 4096, ci = (q - (cj + 4096)) / 8192 - 4096;
+      return far(ci * G, cj * G);
+    };
     for (const k of this.coarse.keys()) {
       const cj = ((k % 65536) + 65536 + 32768) % 65536 - 32768, ci = Math.round((k - cj) / 65536);
       if (far(ci * G, cj * G)) this.coarse.delete(k);
     }
-    for (const [k, C] of this.cells) if (far(C.site.x, C.site.y)) this.cells.delete(k);
-    for (const k of this.masses.keys()) {
-      const S = this.siteXY(k);
-      if (far(S[0], S[1])) this.masses.delete(k);
-    }
-    for (const [k, N] of this.nodes) {
-      const S = this.siteXY(k);
-      if (far(S[0], S[1])) this.nodes.delete(k);
-    }
-    for (const [k, e] of this.edges) if (!e || far(e.V1[0], e.V1[1])) this.edges.delete(k);
-    for (const [k, V] of this.verts) if (far(V.x, V.y)) this.verts.delete(k);
-    for (const [k, v] of this.vp) if (far(v[0], v[1])) this.vp.delete(k);
-    for (const [k, g] of this.geoms) if (!g || far(g.xs[0], g.ys[0])) this.geoms.delete(k);
-    for (const [k, B] of this.bridges) if (!B || far(B.x1, B.y1)) this.bridges.delete(k);
-    for (const [k, r] of this.room) if (far(r.x, r.y)) this.room.delete(k);
-    for (const [k, p] of this.picks) if (!p || far(p.x, p.y)) this.picks.delete(k);
-    for (const [k, P] of this.cache) {
+    // (forEach makes no [key, value] pair per entry; deleting the current entry is safe)
+    this.cells.forEach((C, k, m) => {
+      if (far(C.site.x, C.site.y)) m.delete(k);
+    });
+    for (const k of this.masses.keys()) if (farSite(k)) this.masses.delete(k);
+    for (const k of this.nodes.keys()) if (farSite(k)) this.nodes.delete(k);
+    this.edges.forEach((e, k, m) => {
+      if (!e || far(e.V1[0], e.V1[1])) m.delete(k);
+    });
+    this.verts.forEach((V, k, m) => {
+      if (far(V.x, V.y)) m.delete(k);
+    });
+    this.vp.forEach((v, k, m) => {
+      if (far(v[0], v[1])) m.delete(k);
+    });
+    this.geoms.forEach((g, k, m) => {
+      if (!g || far(g.xs[0], g.ys[0])) m.delete(k);
+    });
+    this.bridges.forEach((B, k, m) => {
+      if (!B || far(B.x1, B.y1)) m.delete(k);
+    });
+    this.room.forEach((r, k, m) => {
+      if (far(r.x, r.y)) m.delete(k);
+    });
+    this.picks.forEach((p, k, m) => {
+      if (!p || far(p.x, p.y)) m.delete(k);
+    });
+    this.cache.forEach((P, k, m) => {
       const q = Array.isArray(P) ? P[0] : P;
-      if (far(q.x, q.y)) this.cache.delete(k);
-    }
-    for (const k of this.warm) {
-      const S = this.siteXY(k);
-      if (far(S[0], S[1])) this.warm.delete(k);
-    }
-    for (const [k, t] of this.tcs) if (Math.abs(t.x0 + 128 - x) > 1600 || Math.abs(t.y0 + 128 - y) > 1600) this.tcs.delete(k);
-  }
-  // A site's coarse cell's middle (cheap, for trim()).
-  siteXY(id) {
-    const k = id % 16, q = (id - k) / 16, cj = (q % 8192) - 4096, ci = (q - (cj + 4096)) / 8192 - 4096;
-    return [ci * this.P.G, cj * this.P.G];
+      if (far(q.x, q.y)) m.delete(k);
+    });
+    for (const k of this.warm) if (farSite(k)) this.warm.delete(k);
+    this.tcs.forEach((t, k, m) => {
+      if (Math.abs(t.x0 + 128 - x) > 1600 || Math.abs(t.y0 + 128 - y) > 1600) m.delete(k);
+    });
   }
 }
 
