@@ -6,7 +6,7 @@ import { store } from '../public/js/engine/storage.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { Game } from '../public/js/game/game.js';
-import { rollItem, itemPrice, RARITIES } from '../public/js/shared/items.js';
+import { rollItem, itemPrice, itemIdentified, itemLines, itemBaseLines, RARITIES } from '../public/js/shared/items.js';
 import { acknowledgeReveal, applyRun, decodeState, defaultProfile, encodeState, manageInventory, MAX_STASH, metaBonuses, packProfile, resolveSpoil, sanitizeProfile } from '../public/js/shared/profile.js';
 import { MAX_CLAIMS, makeRunId, packSpoils, unpackSpoils } from '../public/js/shared/spoils.js';
 import { reelPosition, reelProgress, reelKick, revealAt, revealLanded, SpoilsReveal, SpoilsSelection } from '../public/js/ui/reward-reels.js';
@@ -342,6 +342,40 @@ test('identification lands the revealed lines one by one, the power and rank las
   assert.equal(claim.revealT, null, 'the card rests as identified magic always shows');
   assert.equal(claim.revealedMagic, true);
   assert.ok(live());
+});
+
+// A crypt arm's technique is a line shown all along, as its base bonus and weapon class are: the
+// reveal lands only the lines identification brings out, then rests.
+test('identifying a crypt arm lands its revealed lines and comes to rest', async () => {
+  for (const arm of ['sunward', 'rimewake']) {
+    const unknown = rollItem(mulberry32(3), { arm, minRarity: 2 });
+    assert.equal(itemIdentified(unknown), false);
+    const initial = defaultProfile();
+    initial.gold = 100;
+    const saved = applyRun(initial, { mode: 's15', time: 300, hero: 'knight', found: 1, sealedGear: true,
+      spoils: packSpoils([{ item: unknown, state: 'sealed' }]), runId: makeRunId(), runFrom: 0 });
+    const ui = new UI(), appStore = { profile: saved.profile, get pendingReveal() { return this.profile.lastRun; },
+      async resolveSpoil(decision) {
+        const result = resolveSpoil(this.profile, decision);
+        this.profile = result.profile;
+        return result;
+      },
+    };
+    const claim = new SpoilsReveal({ ui, store: appStore }, saved.profile.lastRun);
+    claim.openClaim(0);
+    const ctx = document.createElement('canvas').getContext('2d');
+    claim.draw(ctx, 320, 240, 1 / 60);
+    ui.lock(0);
+    await claim.resolveClaim('identify', 0, 10);
+    const item = claim.claims[0].item;
+    assert.ok(itemIdentified(item), arm);
+    assert.equal(claim.revealT, 0, arm);
+    claim.draw(ctx, 320, 240, 1 / 60);
+    claim.draw(ctx, 320, 240, 3);
+    claim.draw(ctx, 320, 240, 1 / 60);
+    assert.equal(claim.revealHeard, itemLines(item).length - itemBaseLines(item).length, `${arm}: every revealed line rang`);
+    assert.equal(claim.revealT, null, `${arm}: the card rests as identified magic always shows`);
+  }
 });
 
 test('lost run and sale responses can be retried without a second payout', async () => {

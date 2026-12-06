@@ -7,7 +7,8 @@ import { input } from '../public/js/engine/input.js';
 import { UI } from '../public/js/ui/ui.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { SLOTS, rollItem } from '../public/js/shared/items.js';
-import { defaultProfile, MAX_STASH } from '../public/js/shared/profile.js';
+import { defaultProfile, FEAT, MAX_STASH, transferItem } from '../public/js/shared/profile.js';
+import { HeroShowcase } from '../public/js/ui/hero-showcase.js';
 
 const ctx = document.createElement('canvas').getContext('2d');
 const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -127,4 +128,29 @@ test('a dialog without options lays its lines out as before, a blank row after e
   assert.equal(closeY(new MenuDialog('Plain', lines)), 258);
   // Compact: 8 rows, 135 high, centred at 113.
   assert.equal(closeY(new MenuDialog('Compact', lines, [], { compact: true })), 218);
+});
+
+test('a transfer leaves the EQUIPPED STATS of the gear the hero still wears', async () => {
+  input.mouse.x = input.mouse.y = -1;
+  const ring = { ...rollItem(mulberry32(49), { slot: 'ring' }), identified: true };
+  const { screen } = camp({ worn: { ring } });
+  const store = screen.app.store;
+  store.profile.feats = { knight: FEAT.dungeon };
+  store.transfer = async function (details) {
+    const result = transferItem(this.profile, details);
+    this.profile = result.profile;
+    return result;
+  };
+  const stats = player => { const { maxHp, armor, might, crit, luck, cooldown, regen } = player; return { maxHp, armor, might, crit, luck, cooldown, regen }; };
+  frame(screen);
+  const worn = stats(screen.preview.game.player);
+  screen.confirmTransfer('knight', 'archer', 'ring');
+  await screen.dialogAction('confirm');
+  assert.equal(screen.dialog.title, 'Transfer complete');
+  assert.deepEqual(store.profile.gear, { archer: { ring } });
+  screen.dialog = null;
+  frame(screen);
+  const bare = stats(new HeroShowcase('knight', store.profile, {}).game.player);
+  assert.notDeepEqual(worn, bare, 'the ring counted while worn');
+  assert.deepEqual(stats(screen.preview.game.player), bare, 'and no longer once handed over');
 });

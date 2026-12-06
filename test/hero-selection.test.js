@@ -10,6 +10,7 @@ import { view } from '../public/js/engine/view.js';
 import { UI } from '../public/js/ui/ui.js';
 import { HEROES, HERO_ORDER } from '../public/js/data/heroes.js';
 import { defaultProfile } from '../public/js/shared/profile.js';
+import { textCanvas, wrapText } from '../public/js/engine/font.js';
 
 const ctx = document.createElement('canvas').getContext('2d');
 
@@ -228,5 +229,28 @@ test('the roster shows each archer in her current look with an old Ranger hood p
     assert.equal(screen.preview.game.player.hero.sprite, id);
     assert.ok(!app.ui.items.some(item => item.id === 'ranger_hood'));
     input.endFrame();
+  }
+});
+
+test("every hero's card tells his perk as data/heroes.js words it, the one source of its numbers", () => {
+  const drawn = new Set(), rec = document.createElement('canvas').getContext('2d');
+  rec.drawImage = img => drawn.add(img);
+  const previousMouse = { ...input.mouse };
+  try {
+    input.mouse.x = input.mouse.y = -1;
+    for (const id of HERO_ORDER) {
+      const { screen } = openRoster(HERO_ORDER, id);
+      drawn.clear();
+      // Tall enough that the whole info panel shows, unscrolled.
+      screen.draw(rec, 640, 1000, 0.1);
+      input.endFrame();
+      assert.equal(screen.preview.game.player.id, id);
+      for (const line of wrapText(HEROES[id].perk, screen.layout.info.w - 24)) {
+        assert.ok(drawn.has(textCanvas(line, '#c0cbdc')), `${id}: "${line}"`);
+      }
+    }
+  } finally {
+    input.endFrame();
+    Object.assign(input.mouse, previousMouse);
   }
 });

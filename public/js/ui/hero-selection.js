@@ -85,12 +85,6 @@ export const FIELD_TARGETING = {
   sentinel: 'Land two cuts. When your shield glints, face a packed lane to bash and stagger it',
 };
 
-const PERK_COPY = {
-  knight: 'Bulwark: +1 armor. All regeneration is doubled.',
-  berserker: 'Bloodrage: up to +30% damage and +15% attack speed at low health; +15% speed.',
-  witchhunter: 'Inquisition: +30% damage to bosses and elites, +10% crit.',
-};
-
 export class HeroScreen {
   enter(app, params = {}) {
     this.app = app;
@@ -310,7 +304,7 @@ export class HeroScreen {
   details(ctx, ui, box, h, locked, dt) {
     const { x, y, w, h: height } = box, p = this.preview.game.player, profile = this.app.store.profile;
     const inner = w - 24, tx = x + 10;
-    const perk = wrapText(PERK_COPY[h.id] || h.perk, inner);
+    const perk = wrapText(h.perk, inner);
     const ult = wrapText(h.ultDesc, inner);
     const loadout = new Map();
     for (const id of startWeapons(h)) { const name = WEAPONS[id].name; loadout.set(name, (loadout.get(name) || 0) + 1); }
@@ -557,6 +551,9 @@ export class HeroScreen {
       this.gearDialog('Transferring', ['Checking the recipient and moving the item.'], [], null);
       const result = await this.app.store.transfer(details).catch(() => ({ ok: false, error: 'Could not save. Try again.' }));
       this.inventorySaving = false;
+      // The showcase reads the hero's gear once, when built: rebuilt from the profile the answer
+      // leaves, EQUIPPED STATS match the gear doll.
+      this.preview = null;
       const line = result.ok
         ? `${HEROES[to].title} received ${itemName(quote.item)}.`
         : result.error;

@@ -43,10 +43,11 @@ export function revealLanded(t, hidden, special) {
   while (n < hidden && revealAt(n, hidden, special) <= t) n++;
   return n;
 }
-// An item's lines as identification splits them: `ordinary` ones shown all along (its base bonus,
-// its weapon class), then `hidden` ones it brings out, the last `special` of them power and rank.
+// An item's lines as identification splits them: `ordinary` ones shown all along (itemBaseLines: a
+// crypt arm's technique, its base bonus, its weapon class), then `hidden` ones it brings out, the
+// last `special` of them power and rank. claimCard splits them the same way.
 function revealShape(item) {
-  const ordinary = Object.keys(item.base || {}).length + Number(!!item.weaponType);
+  const ordinary = itemBaseLines(item).length;
   return { ordinary, hidden: itemLines(item).length - ordinary, special: Number(!!item.power) + Number(!!item.grant) };
 }
 // Any key, click, tap, turn of the wheel or pad button this frame.
@@ -339,11 +340,10 @@ export class SpoilsReveal {
         ui.lock(0.2);
       }
     } else {
-      // A confirmation that failed (a server down, a browser refusing to store) could only be tried
-      // again, and on the results screen this page hides RETURN TO VILLAGE. So beside TRY AGAIN a way
-      // out, as the finds and a find under review have: the receipt stays pending, and COLLECTED GEAR
-      // on the title opens it again. Back does the same, only then: a hurried Escape on a page that
-      // saves fine never skips the results.
+      // A confirmation that fails (a server down, a browser refusing to store) offers TRY AGAIN, and
+      // on the results screen this page hides RETURN TO VILLAGE. So beside it a way out, as the finds
+      // overview has: the receipt stays pending, and COLLECTED GEAR on the title opens it again. Back
+      // does the same, only then: a hurried Escape on a page that saves fine never skips the results.
       const leave = !!this.error, pw = leave ? Math.min(bw, Math.floor((W - 70) / 2)) : bw;
       const left = leave ? center - pw - 3 : center - bw / 2;
       const prev = pages > 1 && button(ctx, ui, 'reveal_prev', left - step - 4, y, step, 15, '<', { disabled: this.page === 0 || this.saving });
@@ -468,12 +468,10 @@ export class SpoilsReveal {
     const top = start + titleH + 45, left = center - cardW - 3, right = center + 3;
     ui.begin(dt);
     const compareW = Math.min(94, center - 25);
-    const hasOverview = this.overviewPage !== undefined;
-    const backLabel = hasOverview ? (W < 220 ? 'FINDS' : 'ALL FINDS') : (W < 220 ? 'LEAVE' : 'LEAVE FOR NOW');
-    if (button(ctx, ui, 'claim_back', center - 18 - compareW, top - 24, compareW, 15, backLabel, { disabled: this.saving }) ||
+    // A find is reviewed from the finds overview (openClaim), so back returns there, on its row.
+    if (button(ctx, ui, 'claim_back', center - 18 - compareW, top - 24, compareW, 15, W < 220 ? 'FINDS' : 'ALL FINDS', { disabled: this.saving }) ||
         !this.saving && ui.lockT <= 0 && !ui.fired && input.pressed('back')) {
-      if (hasOverview) this.openOverview(`find_${claim}`);
-      else this.defer();
+      this.openOverview(`find_${claim}`);
       ui.end();
       return;
     }
