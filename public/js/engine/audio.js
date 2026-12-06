@@ -12,7 +12,7 @@ const ONCE = new Set(['victory', 'gameover']);
 import { DEBUG_FLAG } from './debugflag.js';
 import { RELEASE } from './build.js';
 import { MUSIC_TRACKS, DEFAULT_MUSIC, DEFAULT_COMBAT_MUSIC, normalizeCombatMusic, normalizeMusicTrack, normalizeMusicTracks, musicRoleForCue } from './combat-music.js';
-import { weaponSoundChoice, weaponSoundStyle, resolveWeaponSound, scheduleWeaponSound } from './weapon-sounds.js';
+import { weaponSoundChoice, resolveWeaponSound, scheduleWeaponSound } from './weapon-sounds.js';
 import { loadWeaponRecording, playWeaponRecording } from './weapon-recordings.js';
 
 const MUSIC_DIR = 'audio/music/';
@@ -77,6 +77,7 @@ const A = {
   files: null, // piece -> file name, from tracks.json
   tracks: new Map(), // piece -> its players and gain, created only when requested
   after: null, // the piece that starts once the jingle playing now has ended (playAfterJingle)
+  refused: null, // the piece whose start the browser refused for want of a gesture; wake() starts it
 };
 
 // The list of music files; a piece asked for before it arrives starts once it does.
@@ -1120,9 +1121,10 @@ export function sfx(name, opts = {}) {
     // Nested recipes (thaw, banish) follow the outer name's bus.
     BUS = COMBAT.has(name) ? A.combatBus : A.sfxBus;
     const rate = (1 + (o.p - 1) * RECORDED.pitch) / Math.pow(o.size, 0.25);
+    // A cue that is not a weapon's keeps its own sound.
     const choice = opts.weaponId
       ? resolveWeaponSound(A.weaponAudition ?? weaponSoundChoice(opts.weaponId), opts.weaponId, opts.formId)
-      : weaponSoundStyle();
+      : 'current';
     if (choice.startsWith('clip:')) {
       const loading = loadWeaponRecording(A.ctx, choice.slice(5));
       if (loading.ready) { playWeaponRecording(A.ctx, out(o.pan), loading.ready, t + 0.005, rate); return; }
@@ -1169,8 +1171,11 @@ export function duckCombat(secs, db = COMBAT_DUCK.db) {
 
 // The weather's bed (game/weather.js): rain, the recorded shower looping under the sound effects'
 // volume (a filtered hiss until the recording is in). Each call holds it where asked for a moment;
-// called no more (a pause, the menus, the run's end), it fades out by itself.
-const BED = { rain: null };
+// called no more (a pause, the menus, the run's end), it fades out by itself. A bed held at
+// nothing for BED_IDLE s (the rain passed, or the run left) stops, so no silent loop runs on in the
+// audio thread; the next rain starts a fresh one.
+const BED = { rain: null, timer: 0 };
+const BED_IDLE = 4;
 function bed(make, buf) {
   const ctx = A.ctx, src = ctx.createBufferSource();
   src.buffer = buf || A.noiseBuf;
@@ -1184,6 +1189,22 @@ function bed(make, buf) {
   g.connect(A.sfxBus);
   src.start(0, Math.random() * src.buffer.duration);
   return { g, f, src, sampled: !!buf };
+}
+function retireBed() {
+  BED.timer = 0;
+  const b = BED.rain;
+  if (!b) return;
+  if (A.ctx.currentTime - b.heard < BED_IDLE) {
+    BED.timer = setTimeout(retireBed, 1000);
+    return;
+  }
+  BED.rain = null;
+  try {
+    b.src.stop();
+    b.g.disconnect();
+  } catch {
+    /* audio graph errors should never break the game */
+  }
 }
 function hold(param, v, now) {
   param.cancelScheduledValues(now);
@@ -1212,7 +1233,11 @@ export function weatherBed(rain) {
         return [hp, lp];
       }, shower);
     }
-    if (BED.rain) hold(BED.rain.g.gain, (BED.rain.sampled ? RAIN_LEVEL : 0.1) * rain, now);
+    if (BED.rain) {
+      hold(BED.rain.g.gain, (BED.rain.sampled ? RAIN_LEVEL : 0.1) * rain, now);
+      if (rain > 0) BED.rain.heard = now;
+      if (!BED.timer) BED.timer = setTimeout(retireBed, 1000);
+    }
   } catch {
     /* audio graph errors should never break the game */
   }
@@ -1509,7 +1534,9 @@ function hush() {
 
 // Back in sight (a phone's app switch, a tab shown again): the browser may have suspended the sound
 // or stopped a piece's player meanwhile, or hush() did. The context wakes, and each piece playing
-// plays on, or hands on if its player ran out.
+// plays on, or hands on if its player ran out. On a key, click or tap (initAudio) it also starts
+// the piece still wanted whose start the browser refused before any gesture, as a pad's press is
+// not one.
 function wake() {
   if (!A.ctx || globalThis.document?.hidden) return;
   // Suspended, or Safari's interrupted; and a suspend asked for by hush() may not have landed yet
@@ -1523,6 +1550,7 @@ function wake() {
       if (!t.once) handOff(t);
     } else if (el.paused) el.play().catch(() => {});
   }
+  if (A.refused && A.refused === A.songName && !A.preview && !A.startingPreview) startPiece(A.refused);
 }
 
 function fadeFiles(except, secs) {
@@ -1564,6 +1592,7 @@ function finishPieceStart(name, t, pending) {
 // in over the same, or at once when `slam`). A piece with no file is silence.
 function startPiece(name, fade = 0.9, slam = false) {
   if (!A.ctx) return;
+  A.refused = null;
   if (!(A.files && A.files[name])) {
     fadeFiles(null, 0.6);
     return;
@@ -1598,11 +1627,12 @@ function startPiece(name, fade = 0.9, slam = false) {
   t.voices[0].el.currentTime = 0;
   const pending = t.pendingStart = { fade, slam };
   t.playing = true;
-  t.voices[0].el.play().then(() => finishPieceStart(name, t, pending), () => {
+  t.voices[0].el.play().then(() => finishPieceStart(name, t, pending), (error) => {
     if (t.pendingStart !== pending) return;
     if (t.voices[0].retryTimer || t.voices[0].el.error) return;
     t.pendingStart = null;
     t.playing = false;
+    if (error?.name === 'NotAllowedError') A.refused = name;
   });
 }
 

@@ -55,7 +55,7 @@ async function player(t, options = {}) {
   const node = () => ({ connections: [], connect(target) { this.connections.push(target); }, disconnect() {} });
   let context;
   class Context {
-    constructor() { context = this; this.sampleRate = 10; this.state = 'running'; this.destination = node(); this.resumes = 0; this.suspends = 0; this.gains = []; this.mediaSources = []; }
+    constructor() { context = this; this.sampleRate = 10; this.state = options.autoplayBlocked ? 'suspended' : 'running'; this.destination = node(); this.resumes = 0; this.suspends = 0; this.gains = []; this.mediaSources = []; }
     get currentTime() { return ms / 1000; }
     createGain() { const gain = { ...node(), gain: new Param() }; this.gains.push(gain); return gain; }
     createDynamicsCompressor() {
@@ -80,6 +80,12 @@ async function player(t, options = {}) {
     emit(name) { this.listeners.get(name)?.(); }
     play() {
       this.plays++; this.paused = false;
+      // A browser's autoplay rule: before a key, click or tap the sound stays suspended and a
+      // player may not start.
+      if (options.autoplayBlocked && context.state !== 'running') {
+        this.paused = true;
+        return Promise.reject(new DOMException('play() needs a user gesture', 'NotAllowedError'));
+      }
       if (options.deferTrack && this.src.includes(options.deferTrack)) return new Promise((resolve, reject) => {
         this.begin = () => { this.paused = false; this.emit('playing'); resolve(); };
         this.fail = reject;
@@ -122,7 +128,7 @@ async function player(t, options = {}) {
   // Existing playback/recovery scenarios deliberately use one legacy recording
   // in all combat roles. Role-routing tests below opt into the new defaults.
   if (!options.roleDefaults) api.setMusicTracks({ battle: 'clockwork-charge', boss: 'clockwork-charge', crypt: 'clockwork-charge' });
-  return { api, tick, context, doc, media, wake: () => listeners.get('visibilitychange')?.(),
+  return { api, tick, get context() { return context; }, doc, media, wake: () => listeners.get('visibilitychange')?.(),
     finishManifest: async () => { releaseManifest?.(); await new Promise(setImmediate); } };
 }
 
@@ -840,4 +846,44 @@ test('nothing is primed before the sound is on', async (t) => {
   const { api, media } = await player(t, { manifest: fullManifest, roleDefaults: true, init: false });
   api.primeMusic('boss');
   assert.equal(media.length, 0);
+});
+
+// A pad's press is no gesture to a browser: on the title screen it starts the sound from the frame
+// loop, and the browser refuses the music. The first key, click or tap starts the piece still wanted.
+test('music the browser refused before a gesture starts at the first key, click or tap', async (t) => {
+  const harness = await player(t, { init: false, autoplayBlocked: true }), { api } = harness;
+  api.initAudio();
+  api.playMusic('title');
+  await new Promise(setImmediate);
+  const track = api.musicState().tracks.get(api.musicState().piece), el = track.voices[0].el;
+  assert.equal(el.plays, 1);
+  assert.equal(track.playing, false, 'refused');
+  api.initAudio();
+  assert.equal(harness.context.state, 'running');
+  assert.equal(el.plays, 2, 'started again at the gesture');
+  assert.equal(track.playing, true);
+  await new Promise(setImmediate);
+  api.initAudio();
+  assert.equal(el.plays, 2, 'a piece playing is not started over');
+  assert.equal(track.playing, true);
+});
+
+test('a gesture revives neither an ended jingle nor a refused piece no longer wanted', async (t) => {
+  const ended = await player(t);
+  ended.api.playMusic('victory');
+  await new Promise(setImmediate);
+  const jingle = ended.api.musicState().tracks.get('victory'), el = jingle.voices[0].el;
+  el.ended = true; el.paused = true; el.emit('ended');
+  assert.equal(jingle.playing, false);
+  ended.api.initAudio();
+  assert.equal(el.plays, 1, 'the jingle is heard once');
+
+  const blocked = await player(t, { init: false, autoplayBlocked: true });
+  blocked.api.initAudio();
+  blocked.api.playMusic('title');
+  await new Promise(setImmediate);
+  const title = blocked.api.musicState().tracks.get(blocked.api.musicState().piece).voices[0].el;
+  blocked.api.stopMusic();
+  blocked.api.initAudio();
+  assert.equal(title.plays, 1, 'stopped before the gesture: it stays off');
 });

@@ -1,8 +1,12 @@
 // Weapon recordings and short procedural alternatives for weapon launches.
 import { DEMO } from './build.js';
 
+// Each weapon's pick is stored under WEAPON_CHOICES_KEY; a weapon without one, and every cue that
+// is not a weapon's, plays 'current'. There is no whole-game style: a value left under
+// WEAPON_SOUND_KEY itself is cleared at load.
 export const WEAPON_SOUND_KEY = DEMO ? 'fs_demo_weapon_sound_style_v1' : 'fs_weapon_sound_style_v1';
 export const WEAPON_CHOICES_KEY = WEAPON_SOUND_KEY + '_weapons';
+try { globalThis.localStorage?.removeItem(WEAPON_SOUND_KEY); } catch {}
 export const WEAPON_SOUND_STYLES = Object.freeze([
   { id: 'current', name: 'Current', desc: 'Original in-game recordings and synthesis.' },
   { id: 'tempered', name: 'Tempered', desc: 'Short air cuts, restrained steel and a clear attack.' },
@@ -10,10 +14,6 @@ export const WEAPON_SOUND_STYLES = Object.freeze([
   { id: 'arcade', name: 'Arcade', desc: 'Crisp synthetic strikes with a bright, playful edge.' },
 ]);
 export const WEAPON_SOUND_NAMES = new Set(['slash', 'arrow', 'axe', 'dagger', 'fireball', 'zap', 'flask', 'shard', 'blade', 'whoosh', 'wood']);
-export const normalizeWeaponSoundStyle = value => WEAPON_SOUND_STYLES.some(s => s.id === value) ? value : 'current';
-let selected = 'current';
-try { selected = normalizeWeaponSoundStyle(globalThis.localStorage?.getItem(WEAPON_SOUND_KEY)); } catch {}
-export const weaponSoundStyle = () => selected;
 const validChoice = id => WEAPON_SOUND_STYLES.some(s => s.id === id) ||
   (typeof id === 'string' && id.startsWith('clip:') && id.length < 400);
 let choices = {};
@@ -24,7 +24,7 @@ function readChoices(value) {
   } catch { return {}; }
 }
 try { choices = readChoices(globalThis.localStorage?.getItem(WEAPON_CHOICES_KEY)); } catch {}
-export const weaponSoundChoice = id => choices[id] || selected;
+export const weaponSoundChoice = id => choices[id] || 'current';
 export const AXE_RECORDINGS = Object.freeze({
   axe: 'weapons-melee/lugaru/knifedraw.ogg',
   whirlwind: 'weapons-melee/teeworlds/wp-ninja-hit-01.ogg',
@@ -43,18 +43,9 @@ export function applyWeaponSoundChoice(id, sound) {
     return true;
   } catch { choices[id] = sound; return false; }
 }
-export function applyWeaponSoundStyle(style) {
-  selected = normalizeWeaponSoundStyle(style);
-  try {
-    if (!globalThis.localStorage) return false;
-    globalThis.localStorage.setItem(WEAPON_SOUND_KEY, selected);
-    return true;
-  } catch { return false; }
-}
 globalThis.addEventListener?.('storage', event => {
-  if (event.key === WEAPON_SOUND_KEY) selected = normalizeWeaponSoundStyle(event.newValue);
   if (event.key === WEAPON_CHOICES_KEY) choices = readChoices(event.newValue);
-  if (event.key === null) { selected = 'current'; choices = {}; }
+  if (event.key === null) choices = {};
 });
 
 // Each family keeps its own pitch and envelope; styles change its materials.

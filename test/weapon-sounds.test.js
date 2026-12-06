@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import '../tools/headless.mjs';
-import { WEAPON_SOUND_KEY, WEAPON_SOUND_STYLES, WEAPON_SOUND_NAMES, normalizeWeaponSoundStyle, resolveWeaponSound, weaponSoundRecipe } from '../public/js/engine/weapon-sounds.js';
+import { WEAPON_SOUND_KEY, WEAPON_CHOICES_KEY, WEAPON_SOUND_STYLES, WEAPON_SOUND_NAMES, applyWeaponSoundChoice, resolveWeaponSound, weaponSoundChoice, weaponSoundRecipe } from '../public/js/engine/weapon-sounds.js';
 import { WEAPONS, MAX_WEAPON_LEVEL } from '../public/js/data/weapons.js';
 import { makeWeaponPreview, PREVIEW_WEAPONS, PREVIEW_SECONDS } from '../public/sound-lab/preview.js';
 
@@ -53,10 +53,10 @@ test('real attack cues select axe defaults at level one, maximum and evolution a
   }
 });
 
-test('demo and full builds keep separate weapon sound preferences on the same origin', async t => {
-  const fullKey = 'fs_weapon_sound_style_v1';
-  assert.equal(WEAPON_SOUND_KEY, fullKey);
-  const preferences = new Map([[fullKey, 'heavy']]);
+// A stand-in localStorage holding `preferences` for one test, and a fresh copy of weapon-sounds.js
+// (the demo build's when `demo`) that reads it at load.
+let copies = 0;
+async function withStorage(t, preferences, { demo = false } = {}) {
   const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   t.after(() => {
     if (originalStorage) Object.defineProperty(globalThis, 'localStorage', originalStorage);
@@ -67,24 +67,42 @@ test('demo and full builds keep separate weapon sound preferences on the same or
     value: {
       getItem: key => preferences.get(key) ?? null,
       setItem: (key, value) => preferences.set(key, value),
+      removeItem: key => preferences.delete(key),
     },
   });
-
-  const demoBuild = 'data:text/javascript,' + encodeURIComponent('export const DEMO = true;');
+  const build = 'data:text/javascript,' + encodeURIComponent(`export const DEMO = ${demo};`);
   const source = readFileSync(new URL('../public/js/engine/weapon-sounds.js', import.meta.url), 'utf8')
-    .replace("'./build.js'", JSON.stringify(demoBuild));
-  const demo = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
-  assert.equal(demo.weaponSoundStyle(), 'current');
-  assert.equal(demo.applyWeaponSoundStyle('arcade'), true);
-  assert.equal(preferences.get(demo.WEAPON_SOUND_KEY), 'arcade');
-  assert.equal(preferences.get(fullKey), 'heavy');
+    .replace("'./build.js'", JSON.stringify(build));
+  return import('data:text/javascript;base64,' + Buffer.from(`${source}\n// copy ${++copies}`).toString('base64'));
+}
+
+test('demo and full builds keep separate weapon sound preferences on the same origin', async t => {
+  const fullKey = 'fs_weapon_sound_style_v1_weapons';
+  assert.equal(WEAPON_CHOICES_KEY, fullKey);
+  const preferences = new Map([[fullKey, JSON.stringify({ axe: 'heavy' })]]);
+  const demo = await withStorage(t, preferences, { demo: true });
+  assert.notEqual(demo.WEAPON_CHOICES_KEY, fullKey);
+  assert.equal(demo.weaponSoundChoice('axe'), 'current');
+  assert.equal(demo.applyWeaponSoundChoice('axe', 'arcade'), true);
+  assert.deepEqual(JSON.parse(preferences.get(demo.WEAPON_CHOICES_KEY)), { axe: 'arcade' });
+  assert.deepEqual(JSON.parse(preferences.get(fullKey)), { axe: 'heavy' });
+});
+
+test('a whole-game style left in storage changes no sound and is cleared', async t => {
+  assert.equal(WEAPON_SOUND_KEY, 'fs_weapon_sound_style_v1');
+  const preferences = new Map([[WEAPON_SOUND_KEY, 'arcade'], [WEAPON_CHOICES_KEY, JSON.stringify({ bow: 'heavy' })]]);
+  const sounds = await withStorage(t, preferences);
+  assert.equal(sounds.weaponSoundChoice('sword'), 'current');
+  assert.equal(sounds.weaponSoundChoice('bow'), 'heavy', "a weapon's own pick still holds");
+  assert.equal(preferences.has(WEAPON_SOUND_KEY), false);
+  assert.equal('weaponSoundStyle' in sounds, false);
 });
 
 test('sound choices preserve the original default and leave non-weapon audio untouched', () => {
-  assert.equal(normalizeWeaponSoundStyle(null), 'current');
-  assert.equal(normalizeWeaponSoundStyle('bad value'), 'current');
+  assert.equal(weaponSoundChoice('no_such_weapon'), 'current');
+  assert.equal(applyWeaponSoundChoice('axe', 'bad value'), false);
+  assert.equal(weaponSoundChoice('axe'), 'current');
   for (const style of WEAPON_SOUND_STYLES) {
-    assert.equal(normalizeWeaponSoundStyle(style.id), style.id);
     for (const name of ['hit', 'crit', 'explode', 'rain', 'evolve', 'bossslain']) assert.deepEqual(weaponSoundRecipe(name, style.id), []);
   }
   for (const name of WEAPON_SOUND_NAMES) assert.deepEqual(weaponSoundRecipe(name, 'current'), []);

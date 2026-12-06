@@ -193,3 +193,19 @@ test('out of sight no sound is made, and back in sight they sound again', () => 
   later(1);
   assert.ok(oscs(during(() => audio.sfx('find'))).length > 0);
 });
+
+test('the rain bed stops once held at nothing a while, and the next rain starts a fresh one', () => {
+  later(1);
+  const loop = (nodes) => nodes.find((n) => n.kind === 'noise' && n.loop);
+  const first = loop(during(() => audio.weatherBed(0.6)));
+  assert.ok(first, 'the rain loops');
+  for (let i = 0; i < 8; i++) { later(1); audio.weatherBed(0.6); }
+  assert.ok(!Object.hasOwn(first, 'end'), 'held while it rains');
+  // The rain passes (held at nothing), then the bed is called no more (the menus).
+  for (let i = 0; i < 3; i++) { later(1); audio.weatherBed(0); }
+  assert.ok(!Object.hasOwn(first, 'end'), 'still fading');
+  later(2);
+  assert.ok(Object.hasOwn(first, 'end'), 'stopped');
+  const next = loop(during(() => audio.weatherBed(0.6)));
+  assert.ok(next && next !== first, 'a fresh bed for the next rain');
+});

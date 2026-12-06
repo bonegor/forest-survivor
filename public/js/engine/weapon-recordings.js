@@ -5,23 +5,34 @@ const standalone = new Set(Object.values(AXE_RECORDINGS));
 let catalog;
 const banks = new Map(), sounds = new Map();
 
+// A load that fails stays failed for RETRY_MS before it is tried again, so a cue fired many times
+// a second (the axe's) does not fetch and decode a missing or undecodable file on every throw.
+const RETRY_MS = 30000;
+const retryDue = promise => promise.retryAt !== undefined && promise.retryAt <= Date.now();
+function attempt(load) {
+  const promise = load().then(value => { promise.ready = value; return value; },
+    error => { promise.retryAt = Date.now() + RETRY_MS; throw error; });
+  return promise;
+}
+
 export function weaponRecordingCatalog() {
-  return catalog ??= fetch(new URL('index.json', root)).then(async response => {
+  if (!catalog || retryDue(catalog)) catalog = attempt(() => fetch(new URL('index.json', root)).then(async response => {
     if (!response.ok) throw new Error('Could not load the weapon recording catalog.');
     const entries = await response.json();
     return new Map(entries.map(entry => [entry.id, entry]));
-  }).catch(error => { catalog = null; throw error; });
+  }));
+  return catalog;
 }
 
 function cached(map, id, limit, load) {
-  if (map.has(id)) {
-    const value = map.get(id);
-    map.delete(id); map.set(id, value);
-    return value;
+  const held = map.get(id);
+  map.delete(id);
+  if (held && !retryDue(held)) {
+    map.set(id, held);
+    return held;
   }
   if (map.size >= limit) map.delete(map.keys().next().value);
-  const promise = load().then(value => { promise.ready = value; return value; })
-    .catch(error => { if (map.get(id) === promise) map.delete(id); throw error; });
+  const promise = attempt(load);
   map.set(id, promise);
   return promise;
 }
