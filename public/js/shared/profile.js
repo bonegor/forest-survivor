@@ -54,10 +54,15 @@ export const MAX_STASH = 12;
 export const IDENTIFICATION_STEP = 10;
 export const identificationCost = (p) => IDENTIFICATION_STEP * ((p.identifications || 0) + 1);
 
-// 4: progression (unlocks by milestone, slots bought); a save from before keeps all it had
-// (sanitizeProfile, fromBefore). 3: each hero's own gear, and heroes unlocked by time (2: one set
-// of gear, heroes bought).
-export const VERSION = 4;
+// The save's format. 5: a crypt arm on packed weapons (shared/items.js). 4: progression (unlocks by
+// milestone, slots bought); a save before it keeps all it had (sanitizeProfile, fromBefore). 3: each
+// hero's own gear, and heroes unlocked by time (2: one set of gear, heroes bought).
+// Raise it with every change to what the save holds that an older build would misread or drop: an
+// older build never reads in nor writes over a save with a higher one (fromNewerBuild), as it would
+// write the save back without what it could not read.
+export const VERSION = 5;
+// A save (or a decoded one) written by a newer build of the game than this one.
+export const fromNewerBuild = (raw) => !!raw && typeof raw === 'object' && int(raw.v, 0, 1e9) > VERSION;
 export const DIFFICULTIES = ['easy', 'medium', 'hard'];
 export const MODES = ['s15', 'dungeon', 'ranked'];
 export const WIN_MODES = ['s15', 'dungeon']; // Ranked has no victory, only a time
@@ -255,6 +260,7 @@ export function defaultProfile() {
     ev: [], // the evolutions a lock waits on (need 'evolution') that a run has reached
     ek: 0, ek2: 0, // discovered evolutions in save order, up to 53 bits per number
     home: [], // the shared weapons left at home: never offered in a run (setHome, the Codex)
+    rr: [], // the last RECENT_RUNS runs banked, by runKey, oldest first: no receipt is paid twice (applyRun)
   };
 }
 
@@ -360,6 +366,9 @@ export function sanitizeProfile(raw) {
   // Whatever the records have earned is open (a milestone retuned lower opens for all who passed it).
   p.ul = orBits(p.ul, earnedBits(p));
   for (const h of p.heroes) if (ultEarned(p, h)) p.uu |= heroBit(h);
+  // The runs banked last: a list, or as packProfile keeps them, one string.
+  const rr = typeof raw.rr === 'string' ? raw.rr.slice(0, 9 * RECENT_RUNS).split('.') : Array.isArray(raw.rr) ? raw.rr : [];
+  p.rr = rr.filter((k) => typeof k === 'string' && RUN_KEY.test(k)).slice(-RECENT_RUNS);
   const lastRun = sanitizeReceipt(raw.lastRun, p.runs);
   if (lastRun) p.lastRun = lastRun;
   return p;
@@ -587,25 +596,20 @@ export function runLocks(profile, hero) {
   return out;
 }
 
-// The profile as its cookie keeps it, every hero's gear packed into a string (shared/items.js
-// packGear): all nine heroes in six legendaries each still fit. A cookie written before, each
-// item an array, reads back all the same (sanitizeGear takes both). The gift is one number.
-// Since every evolution is kept as a bit (ek, 27 October 2026) the list of those a lock waits on
-// (ev) is told by it and stays out, and so does an empty home: the worst case keeps its quarter
-// spare (test/profile.test.js). sanitizeProfile reads both back. The heroes are one number too, a
-// bit each in HERO_ORDER's order (27 October 2026, room for the effort and the win marks), and so
-// are each hero's Ranked best and longest run, as strings (packPerHero, 28 October 2026).
-// His marks (feats) stay an object, as every build before this one reads them (28 October 2026, the
-// review of the Survival maps): packed, they made room for the maps' mo and mw, but a build before
-// reads a string as no marks at all, and a tab still running one when this one came (it reads the
-// save back before each write, engine/storage.js reload), or that build put back, would write the
-// save again without them: the Dungeon and Ranked shut and every win's star gone, with nothing in
-// the save to tell them again. Such a write drops only mo and mw, and sanitizeProfile opens the maps
-// again as for a save from before them. With the marks as they are, the worst case (a full home and
-// every fall counted) still keeps its quarter spare, if only just (test/profile.test.js).
+// The profile as its cookie keeps it, compactly: every hero's gear packed into a string (shared/
+// items.js packGear; an item kept as an array reads back too, sanitizeGear takes both), the gift
+// one number, the heroes one number (a bit each in SAVE_HEROES' order), each hero's Ranked best,
+// longest run, heat and gear revision a string (packPerHero), the stash a spoils string, the runs
+// banked last one string. The evolutions a lock waits on (ev) are told by ek and stay out, and so do
+// these fields while empty or zero: home, stash, oh, gearRev, rr, ek2, identifications and gx.
+// sanitizeProfile reads all of it back. The worst case keeps its quarter spare (test/profile.test.js).
+// His marks (feats) stay an object, as builds of save version 4 and before read them: such a build
+// reads a string as no marks at all.
 export function packProfile(p) {
   const { ev, ...rest } = p;
   const out = { ...rest, heroes: p.heroes.reduce((n, h) => n | heroBit(h), 0), gift: packGift(p.gift), ranked: packPerHero(p.ranked), bt: packPerHero(p.bt), gear: Object.fromEntries(Object.entries(p.gear || {}).map(([h, g]) => [h, packGear(g)])) };
+  if (p.rr?.length) out.rr = p.rr.join('.');
+  else delete out.rr;
   if (!out.home?.length) delete out.home;
   if (!p.ek2) delete out.ek2;
   if (Object.keys(p.oh || {}).length) out.oh = packPerHero(p.oh);
@@ -947,8 +951,22 @@ export function countedKills(kills, time, diff, nightmare, map, effort, mode = '
 }
 const effortFor = (run) => run.effort;
 
+// The runs banked last (the profile's rr), each by a 32-bit hash of its id in 8 hex digits (runKey,
+// FNV-1a): a receipt is paid once, and one that started before the runs since (another tab or
+// window banked them meanwhile) is still paid as long as they are all on the list (applyRun).
+const RECENT_RUNS = 4;
+const RUN_KEY = /^[a-f0-9]{8}$/;
+function runKey(runId) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < runId.length; i++) h = Math.imul(h ^ runId.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+// Whether a run (its id) is one this save has banked: its last receipt, or one of the runs banked last.
+export const runBanked = (profile, runId) =>
+  validRunId(runId) && (profile?.lastRun?.id === runId || (Array.isArray(profile?.rr) && profile.rr.includes(runKey(runId))));
+
 // The gold multipliers a run's reward can have (runReward): its difficulty's rate, a Nightmare's,
-// and since 21 November 2026 its oaths' heat (data/oaths.js oathGold).
+// and its oaths' heat (data/oaths.js oathGold).
 const RECEIPT_MULTIPLIERS = [0.75, 1, 1.5, 2.25].flatMap((m) => OATH_GOLDS.map(g => m * g));
 
 function sanitizeReceipt(raw, runs) {
@@ -964,6 +982,7 @@ function sanitizeReceipt(raw, runs) {
     reward.heatBest = r.heatBest === true;
   }
   if (r.spoilsGold > 0) reward.spoilsGold = int(r.spoilsGold, 0, 1e9);
+  if (r.short > 0) reward.short = int(r.short, 0, 1e9);
   // The night's trades at Nanni's stall, compactly (settleTrades): kept on every receipt, pending or
   // not, so a repeated settlement still returns them (shared/trade.js tradeOf reads them).
   if (Array.isArray(r.t)) {
@@ -1237,9 +1256,12 @@ function settleRunGear(p, run, raw) {
 // sold, and its price is worked out here, never read. The gold is proved before anything is
 // delivered: while the save's gold, the night's gold (`earned`: the reward and the sale of the finds
 // past the claims) and the sales cannot pay the bank drawn, the last purchase is undone. Then the
-// plan is applied once, gold included: applyRun adds neither the reward nor that sale again. Never multiplied: neither the bank drawn nor the sales pass through
-// a difficulty's, a Nightmare's or the oaths' rate, so no sequence of trades makes gold.
-//   -> { gearConflict, trade: [drawn, sold, bought] }
+// plan is applied once, gold included: applyRun adds neither the reward nor that sale again. Never
+// multiplied: neither the bank drawn nor the sales pass through a difficulty's, a Nightmare's or the
+// oaths' rate. A bank drawn that even then is not covered (another tab spent the save's gold while
+// the run spent it on potions and services, which undo nothing) is `short`, which applyRun takes
+// from the unlock bounty; the purse never goes below 0.
+//   -> { gearConflict, trade: [drawn, sold, bought], short }
 function settleTrades(p, run, raw, earned) {
   const hero = run.hero, trade = raw.trade;
   const S0 = sanitizeGear(raw.gearStart);
@@ -1357,7 +1379,7 @@ function settleTrades(p, run, raw, earned) {
   p.stash = out.stash;
   if (moved) p.gearRev[hero] = gearRevision(p, hero) + 1;
   p.gold = int(net, 0, 1e9);
-  return { gearConflict: conflict, trade: [drawn, out.sales, B.length] };
+  return { gearConflict: conflict, trade: [drawn, out.sales, B.length], short: Math.max(0, -Math.floor(net)) };
 }
 
 export function applyRun(profile, rawRun) {
@@ -1370,9 +1392,13 @@ export function applyRun(profile, rawRun) {
     const { runId, runFrom } = rawRun;
     if (!validRunId(runId) || !Number.isSafeInteger(runFrom) || runFrom < 0) return { ok: false, profile: p, error: 'Invalid run receipt' };
     if (p.lastRun?.id === runId && p.lastRun.from === runFrom) return { ok: true, profile: p, reward: p.lastRun.reward, repeated: true };
-    // A retry of an older receipt must never become a second reward after a new run settles.
-    if (p.runs !== runFrom || p.runs >= 1e7) return { ok: false, profile: p, error: 'Progress changed before this run could be saved' };
-    if (p.lastRun?.pending) return { ok: false, profile: p, error: 'Reveal the previous run spoils first' };
+    // A receipt is paid once. A run that started before others banked (in another tab or window) is
+    // paid as long as every run banked since it started is on the list of those banked last (rr),
+    // so that one it is not on was never paid; runFrom stays its stall's seed (settleTrades).
+    if (runBanked(p, runId)) return { ok: false, profile: p, error: 'Another window of the game already saved this run' };
+    if (runFrom > p.runs || p.runs - runFrom > p.rr.length || p.runs >= 1e7) return { ok: false, profile: p, error: 'Progress changed before this run could be saved' };
+    // Another run's spoils wait to be revealed: this one is kept to save once they are (wait).
+    if (p.lastRun?.pending) return { ok: false, profile: p, wait: true, error: 'Reveal the previous run spoils first' };
   }
   const sealed = modern && rawRun.sealedGear === true;
   if (sealed && rawRun.trade != null && !supportsTradeReport(rawRun.trade.v)) {
@@ -1478,10 +1504,12 @@ export function applyRun(profile, rawRun) {
     if (lockOpen(p, i) && !hasBit(ul0, i)) reward.unlocked.push({ type: l.type, id: l.id, need: needText(l), ...(l.buy ? { buy: true } : {}) }); // buy: only put up for sale (the results say so)
   });
   if ((p.uu & ~uu0) !== 0) reward.unlocked.push({ type: 'ult', id: run.hero, need: needText({ need: 'time', at: PROGRESS.ultTime }) + ' with this hero' });
-  // Each opened pays its bounty once (unlockGold): told only as it opens, so nothing pays twice.
+  // Each opened pays its bounty once (unlockGold): told only as it opens, so nothing pays twice. A
+  // bank drawn that the save's gold no longer covered (settleTrades short) is paid from it first.
   const bounty = unlockGold(reward);
   reward.total += bounty;
-  p.gold = int(p.gold + bounty, 0, 1e9);
+  if (traded?.short) reward.short = traded.short;
+  p.gold = int(p.gold + bounty - Math.min(bounty, traded?.short || 0), 0, 1e9);
   if (run.mode === 'ranked') reward.ranked = { time: run.time, best: p.ranked[run.hero] || 0, personalBest, title: rankTitle(run.time) };
   if (modern) {
     const { claims, history, overflowGold } = sealed
@@ -1492,6 +1520,7 @@ export function applyRun(profile, rawRun) {
       reward.spoilsGold = overflowGold;
     }
     p.lastRun = { id: rawRun.runId, from: rawRun.runFrom, hero: run.hero, pending: !!(claims || history), spoils: history, reward, ...(claims && { claims }) };
+    p.rr = [...p.rr, runKey(rawRun.runId)].slice(-RECENT_RUNS);
     if (sealed && history && rawRun.claimIndices !== undefined) p.lastRun.claimIndices = [...rawRun.claimIndices];
   }
   return { ok: true, profile: p, reward, run };

@@ -187,7 +187,8 @@ test('payment comes before delivery: a forged bank draw is paid by no deal at al
   const r = settle(p, report(p, { time: 330, realTime: 330, stash: items, deals, drawn: 1e9 }));
   assert.deepEqual(r.profile.stash, [], 'no deal\'s piece delivered');
   assert.equal(r.profile.gear.knight, undefined);
-  assert.equal(r.profile.gold, P.unlockGold(r.reward), 'the stall emptied the bank; milestone bounties are paid afterward');
+  assert.equal(r.reward.short, r.reward.t[0] - 100 - (r.reward.total - P.unlockGold(r.reward)), 'the draw the save could not cover');
+  assert.equal(r.profile.gold, 0, 'the stall emptied the bank, and the milestone bounties went toward the rest');
   assert.ok(r.reward.gearConflict);
   assert.equal(r.reward.t[2], 0, 'no purchase kept');
 });

@@ -1,11 +1,15 @@
-// Learning from a run (G12 of the 21 November 2026 gameplay review; the owner's "one by one, work
-// them"): the results of a fall tell its last moments, the blows of its last RECENT s by who struck
-// them (lastMoments, from Player.recent), and the Records' HISTORY keeps the last HISTORY_MOST runs
-// (recordRun), a few short fields each, in this browser's localStorage alone (HISTORY_KEY: a
-// convenience of its own, never a cookie, and never the settings, which a run writes at most once).
-// Where localStorage can't be used, there is no history.
-import { DEMO } from '../engine/build.js';
+// Learning from a run: the results of a fall tell its last moments, the blows of its last RECENT s
+// by who struck them (lastMoments, from Player.recent), and the Records' HISTORY keeps the last
+// HISTORY_MOST runs (recordRun), a few short fields each, in this browser's localStorage alone
+// (HISTORY_KEY: a convenience of its own, never a cookie, and never the settings, which a run writes
+// at most once). Where localStorage can't be used, there is no history.
+import { DEMO, RELEASE } from '../engine/build.js';
+import { DEBUG_FLAG } from '../engine/debugflag.js';
 import { FUSION_IDS } from '../data/fusions.js';
+
+// The demo and the debug address keep their history and fusions apart from the full game's, as they
+// keep their saves (engine/storage.js, whose DEBUG is this same test of the address).
+const DEBUG = !RELEASE && !DEMO && !!globalThis.location && new URLSearchParams(globalThis.location.search).has(DEBUG_FLAG);
 
 export const RECENT = 5;
 export const HISTORY_MOST = 10;
@@ -27,7 +31,7 @@ export function lastMoments(recent, now, span = RECENT) {
 // The results' line of them: "Last 5 s: 3× Death Knight 210 · 1× Cultist's bolt 40".
 export const momentsLine = (moments) => `Last ${RECENT} s: ${moments.map((m) => `${m.n}× ${m.who} ${Math.round(m.dmg)}`).join(' · ')}`;
 
-export const HISTORY_KEY = DEMO ? 'fs_demo_history' : 'fs_history';
+export const HISTORY_KEY = DEMO ? 'fs_demo_history' : DEBUG ? 'fs_dhistory' : 'fs_history';
 export function loadHistory() {
   try {
     const list = JSON.parse(globalThis.localStorage?.getItem(HISTORY_KEY) || '[]');
@@ -44,11 +48,12 @@ export function saveHistory(list) {
   }
 }
 
-// The fusions this browser has seen made (WB-8 of the 22 November 2026 review): a recipe is named
-// only once a run has made it, as an evolution's relic is (rule 19), and the save's cookie has no
-// room for it, so it is kept here alone (FUSIONS_KEY), as the history is. Where localStorage can't
-// be used they are known for the page's life only. Read once, then kept (knownFusions).
-export const FUSIONS_KEY = 'fs_fusions';
+// The fusions this browser has seen made: a recipe is named only once a run has made it, as an
+// evolution's relic is, and the save's cookie has no room for it, so it is kept here alone
+// (FUSIONS_KEY), as the history is. Where localStorage can't be used they are known for the page's
+// life only. Read once, then kept (knownFusions); forgotten with the save they were made in
+// (clearFusions, at an erase or a save loaded from a file).
+export const FUSIONS_KEY = DEMO ? 'fs_demo_fusions' : DEBUG ? 'fs_dfusions' : 'fs_fusions';
 let fusionsMade = null;
 export function knownFusions() {
   if (fusionsMade) return fusionsMade;
@@ -73,6 +78,14 @@ export function recordFusions(evos) {
     /* a full or blocked storage keeps them for the page only */
   }
   return fresh;
+}
+export function clearFusions() {
+  fusionsMade = [];
+  try {
+    globalThis.localStorage?.removeItem(FUSIONS_KEY);
+  } catch {
+    /* a blocked storage kept none */
+  }
 }
 
 // The hero of the latest run kept, if the save still has him (owned: profile.heroes), else null:

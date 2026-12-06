@@ -132,9 +132,9 @@ test('the page carries the server\'s content security policy for static hosts', 
 
 test('music streams whole or in byte ranges, exactly the bytes asked for', async () => {
   const { readFileSync } = await import('node:fs');
-  const file = readFileSync(new URL('../public/audio/music/dungeon-crypt.mp3', import.meta.url));
+  const file = readFileSync(new URL('../public/audio/music/embers-and-iron.ogg', import.meta.url));
   await withServer(async (base) => {
-    const url = base + '/audio/music/dungeon-crypt.mp3';
+    const url = base + '/audio/music/embers-and-iron.ogg';
     const whole = await fetch(url);
     assert.equal(whole.status, 200);
     assert.equal(whole.headers.get('accept-ranges'), 'bytes');
@@ -389,9 +389,16 @@ test('a maximal save of all heroes, eight equipment slots and a full inventory f
   p.gx = 999;
   const reward = {
     gold: 1e9, collected: 1e9, wage: 1e9, bonus: 1e9, total: 1e9, multiplier: 2.25 * oathGold(OATH_IDS), gearConflict: true,
-    heat: MAX_HEAT, heatBest: true, spoilsGold: 1e9, t: [1e9, 1e9, 999],
+    heat: MAX_HEAT, heatBest: true, spoilsGold: 1e9, t: [1e9, 1e9, 999], short: 1e9,
   };
   p.lastRun = { id: 'a0b1c2d3e4f5a0b1c2d3e4f5', from: p.runs - 1, hero: 'knight', pending: false, reward, spoils: '' };
+  p.rr = ['0123abcd', '4567ef01', '89abcdef', 'fedcba98']; // the runs banked last, a full list
+  // Without the server, in the browser's cookies where it refuses localStorage: three of 3,700
+  // characters (engine/storage.js), a quarter of them spare.
+  const STATIC_COOKIES = 3 * 3700;
+  const plain = P.encodeState(P.packProfile(P.sanitizeProfile(p))).length;
+  t.diagnostic(`static save ${plain} of ${STATIC_COOKIES}, settled receipt`);
+  assert.ok(plain <= STATIC_COOKIES * 0.75);
   await withServer(async (base) => {
     const c = client(base);
     const res = await c.post('/api/dev/profile', { profile: p });
@@ -412,6 +419,13 @@ test('a maximal save of all heroes, eight equipment slots and a full inventory f
       id: 'a0b1c2d3e4f5a0b1c2d3e4f5', from: p.runs - 1, hero: 'knight', pending: true, reward,
       claims, claimIndices: Array.from({ length: MAX_CLAIMS }, (_, i) => 301 + i - MAX_CLAIMS), spoils: packSpoils(entries(300, 'sold')),
     };
+    // In the browser's cookies a pending receipt keeps the tail of its history as the server's does
+    // (engine/storage.js saveLocal).
+    const pending = P.sanitizeProfile(p);
+    pending.lastRun = { ...pending.lastRun, truncated: true, spoils: pending.lastRun.spoils.split('|').slice(-6).join('|') };
+    const trimmed = P.encodeState(P.packProfile(pending)).length;
+    t.diagnostic(`static save ${trimmed} of ${STATIC_COOKIES}, pending receipt`);
+    assert.ok(trimmed <= STATIC_COOKIES * 0.75);
     const overflowing = await c.post('/api/dev/profile', { profile: p });
     assert.equal(overflowing.status, 200);
     t.diagnostic(`cookie ${overflowing.headers.getSetCookie()[0].split(';')[0].length} of 4096, pending receipt`);

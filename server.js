@@ -26,6 +26,9 @@ const DEV_COOKIE = 'fs_dev';
 const DEV_SESSION = 12 * 60 * 60 * 1000; // a developer login lasts 12 hours
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 400; // browsers cap cookie lifetime at ~400 days
 const MAX_BODY = 96 * 1024;
+// A save written by a newer build of the game (shared/profile.js fromNewerBuild) is never read in nor
+// written over: this server would write it back without what it could not read.
+const NEWER_SAVE = 'This save is from a newer version of the game. Update the game server to keep playing.';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -291,7 +294,6 @@ export function createServer({ secret = loadSecret(ROOT), publicDir = PUBLIC, de
   const serveStatic = createStatic(publicDir);
 
   const openCookie = (req, name) => box.open(name, parseCookies(req.headers.cookie)[name]);
-  const readProfile = (req) => P.sanitizeProfile(openCookie(req, PROFILE_COOKIE).data);
   const profileCookie = (req, p) => {
     const packed = P.packProfile(p);
     let header = cookieHeader(req, PROFILE_COOKIE, box.seal(PROFILE_COOKIE, packed));
@@ -309,14 +311,15 @@ export function createServer({ secret = loadSecret(ROOT), publicDir = PUBLIC, de
   async function api(req, res, route) {
     if (req.method === 'GET' && route === 'state') {
       const prof = openCookie(req, PROFILE_COOKIE);
-      const profile = P.sanitizeProfile(prof.data);
-      const out = { profile, server: true, tradeReportVersion: TRADE_REPORT_VERSION };
+      const newer = P.fromNewerBuild(prof.data);
+      const profile = newer ? P.defaultProfile() : P.sanitizeProfile(prof.data);
+      const out = { profile, server: true, tradeReportVersion: TRADE_REPORT_VERSION, ...(newer && { newerSave: true }) };
       // A save that can't be decrypted (wrong key, corruption, tampering) is
       // reported, not silently replaced: the player is offered a fresh start,
       // and the cookie stays untouched until they accept it.
       if (prof.status === 'bad') out.unreadable = { profile: true };
       const cookies = [];
-      if (prof.status === 'legacy') cookies.push(profileCookie(req, profile));
+      if (prof.status === 'legacy' && !newer) cookies.push(profileCookie(req, profile));
       if (parseCookies(req.headers.cookie)[STALE_RUN_COOKIE] !== undefined) cookies.push(cookieHeader(req, STALE_RUN_COOKIE, null));
       return sendJson(res, 200, out, cookies);
     }
@@ -329,7 +332,7 @@ export function createServer({ secret = loadSecret(ROOT), publicDir = PUBLIC, de
       return sendJson(res, 415, { error: 'Expected application/json' });
     }
     const body = await readJson(req);
-    const profile = readProfile(req);
+    const saved = openCookie(req, PROFILE_COOKIE).data;
 
     if (route.startsWith('dev/')) {
       if (!devOpen && !devKey) return sendJson(res, 404, { error: 'Developer mode is off' });
@@ -351,11 +354,15 @@ export function createServer({ secret = loadSecret(ROOT), publicDir = PUBLIC, de
       return sendJson(res, 404, { error: 'Unknown endpoint' });
     }
 
+    if (P.fromNewerBuild(saved)) return sendJson(res, 409, { error: NEWER_SAVE, newerSave: true });
+    const profile = P.sanitizeProfile(saved);
     switch (route) {
       case 'run/trades':
       case 'run': {
         const r = P.applyRun(profile, body);
         if (r.tradeUpdate) return sendJson(res, 409, { error: r.error, tradeUpdate: true });
+        // Another run's spoils wait to be revealed: the client keeps this one to save after them.
+        if (r.wait) return sendJson(res, 409, { error: r.error, wait: true });
         if (!r.ok) return sendJson(res, 400, { error: r.error });
         return sendJson(res, 200, { profile: r.profile, reward: r.reward }, [profileCookie(req, r.profile)]);
       }

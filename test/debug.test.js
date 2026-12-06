@@ -97,6 +97,20 @@ test('at the debug flag the Armory is set freely, at no cost', async () => {
   assert.equal(jar.get('fs_lprofile'), own);
 });
 
+test('at the debug flag the run history, the fusions seen and the settings are kept apart too', async () => {
+  const H = await import('../public/js/shared/history.js');
+  const { loadSettings, saveSettings } = await import('../public/js/engine/storage.js');
+  assert.equal(H.HISTORY_KEY, 'fs_dhistory');
+  assert.equal(H.FUSIONS_KEY, 'fs_dfusions');
+  const own = encodeURIComponent(JSON.stringify({ music: 0.3, daily: { day: '2026-12-01', streak: 4 } }));
+  jar.set('fs_settings', own);
+  const s = loadSettings();
+  assert.equal(s.music, 0.3, 'they start from the player\'s');
+  saveSettings({ ...s, music: 0.9, daily: { day: '2026-12-06', streak: 1 } });
+  assert.equal(jar.get('fs_settings'), own, 'the player\'s settings untouched');
+  assert.equal(loadSettings().music, 0.9);
+});
+
 // The token is typed out in the pages that link to the debug game: the owner's link list, the
 // menu-music audition, the weapons reference and the forwarding folder. Each must carry today's.
 test('every page that links to the debug game links with the debug flag', async () => {

@@ -4,7 +4,8 @@
 // cookie and exposes /api/*. If the game is served from static hosting (no
 // API), it falls back to the browser's own storage with the same rules (saveBox).
 // Either way, a save that exists but can't be read is flagged in
-// store.unreadable so the title screen can offer a fresh start.
+// store.unreadable so the title screen can offer a fresh start, and one a newer build of the game
+// wrote is left untouched (store.newerSave).
 // Settings always live in the browser's storage too. A run is never saved: progress
 // is kept only when it ends (death, Quit Run, or victory), through submitRun.
 // A release build (build.js RELEASE, the itch.io zip) is static hosting only: it never asks for
@@ -16,16 +17,25 @@
 
 import * as P from '../shared/profile.js';
 import { supportsTradeReport } from '../shared/trade.js';
+import { clearFusions } from '../shared/history.js';
 import { DEBUG_FLAG } from './debugflag.js';
 import { RELEASE, DEMO, STATIC } from './build.js';
 import { DEFAULT_COMBAT_MUSIC, normalizeMusicTracks } from './combat-music.js';
 import { MAX_CLAIMS, partitionRunSpoils, sealedFinds, settledSpoils, validRunId } from '../shared/spoils.js';
 
+// The same test as shared/history.js makes for its keys.
 export const DEBUG = !RELEASE && !DEMO && !!globalThis.location && new URLSearchParams(globalThis.location.search).has(DEBUG_FLAG);
 // A demo can share a browser origin with the full game without reading,
 // changing, or migrating its profile, settings, pending loot, or NEW marks.
 const LOCAL_PROFILE = DEMO ? 'fs_demo_profile' : DEBUG ? 'fs_dprofile' : 'fs_lprofile';
+// The report of a run being saved (settleRun), kept until its spoils are revealed; and one parked
+// beside it while that one waits, saved after it (stow).
 const RUN_OUTBOX = DEMO ? 'fs_demo_spoils' : DEBUG ? 'fs_dspoils' : 'fs_spoils';
+const RUN_PARKED = DEMO ? 'fs_demo_parked' : DEBUG ? 'fs_dparked' : 'fs_parked';
+const REPORTS = [RUN_OUTBOX, RUN_PARKED];
+// Said while the save is one a newer build of the game wrote (store.newerSave).
+const NEWER = 'This save is from a newer version of the game';
+const NEWER_SAVE = `${NEWER}. Reload the page.`;
 let queuedProfileWrite = Promise.resolve();
 
 export async function withProfileLock(callback) {
@@ -58,7 +68,9 @@ export function unlockEverything(p) {
   P.openEverything(p);
   return p;
 }
-const SETTINGS = DEMO ? 'fs_demo_settings' : 'fs_settings';
+// The debug address keeps settings of its own (its Daily, its hints), starting from the player's.
+const PLAYER_SETTINGS = DEMO ? 'fs_demo_settings' : 'fs_settings';
+const SETTINGS = DEBUG ? 'fs_dsettings' : PLAYER_SETTINGS;
 const MAX_AGE = 60 * 60 * 24 * 400;
 
 // A sandboxed frame throws on document.cookie, as a page with storage switched off does on
@@ -296,12 +308,33 @@ async function profileApi(path, body) {
 const serverDown = (e) => (e.status ? e.status >= 500 : e instanceof TypeError);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const unsavedRun = (error, down = false) => ({ collected: 0, bonus: 0, total: 0, multiplier: 1, unsaved: true, down, error });
-const waitingForTradeUpdate = (error = 'Update the server to save this trade.') => ({ ...unsavedRun(error, true), tradeUpdate: true });
+// A run kept to save again for a reason the player can act on (retry: its error said as is).
+const retryLater = (error) => ({ ...unsavedRun(error, true), retry: true });
+// A run this build is too old to save (a trade report, or a save from a newer build): kept to save
+// again once the game is updated (tradeUpdate).
+const waitingForUpdate = (error = 'Update the server to save this trade.') => ({ ...retryLater(error), tradeUpdate: true });
 
-function savedReport() {
-  const raw = saveBox.read(RUN_OUTBOX);
+function savedReport(key = RUN_OUTBOX) {
+  const raw = saveBox.read(key);
   const run = raw && P.decodeState(raw);
   return validRunId(run?.runId) && Number.isSafeInteger(run.runFrom) && run.runFrom >= 0 ? run : null;
+}
+
+// The browser's save as written, read back: a write can fail and leave an older save to be read (a
+// full localStorage, as on itch.io, or a browser that refuses the fallback cookie).
+function writeProfile(raw) {
+  return saveBox.write(LOCAL_PROFILE, raw) !== false && saveBox.read(LOCAL_PROFILE) === raw;
+}
+
+// A save's text as the browser or a file keeps it: { newer: true } for one a newer build of the game
+// wrote (P.fromNewerBuild, told by its version alone, whatever else its format changed: never read
+// in), else { profile } (decodeState, then sanitizeProfile), or null for anything that isn't a save
+// (a save keeps its gold and its heroes).
+function openSave(text) {
+  const raw = typeof text === 'string' ? text.trim() : '';
+  const data = raw ? P.decodeState(raw) : null;
+  if (P.fromNewerBuild(data)) return { newer: true };
+  return profileData(data) ? { profile: P.sanitizeProfile(data) } : null;
 }
 // The game opened on this machine (localhost, 127.x.x.x, [::1]), not as a published site.
 export const onThisMachine = (host = globalThis.location?.hostname || '') =>
@@ -315,28 +348,44 @@ export const store = {
   offline: false, // the game's server can't be reached: nothing can be loaded or saved
   watching: false, // another tab's saving is heard (init)
   kept: true, // this tab's last save is what the browser now holds (saveLocal)
+  // The save is one a newer build of the game wrote (P.fromNewerBuild): never read in, and nothing
+  // written over it or beside it while this page lasts; a reload brings the newer build.
+  newerSave: false,
   runOutbox: null,
 
+  // The reports waiting to be saved: the outbox's (in the browser, or in hand where it kept
+  // nothing), then one parked beside it (stow).
+  reports() {
+    return [savedReport() || this.runOutbox, savedReport(RUN_PARKED)].filter(Boolean);
+  },
+
   waitingReport() {
-    return savedReport() || this.runOutbox;
+    return this.reports()[0] || null;
   },
 
   clearReport(id) {
     if (this.runOutbox?.runId === id) this.runOutbox = null;
-    if (savedReport()?.runId === id) saveBox.write(RUN_OUTBOX, null);
+    if (this.newerSave) return; // a report there may be the newer build's
+    for (const key of REPORTS) if (savedReport(key)?.runId === id) saveBox.write(key, null);
   },
 
+  // A report kept to save later where no other run's report is: the outbox, else the parked slot.
+  stow(run) {
+    const key = REPORTS.find((k) => (savedReport(k)?.runId ?? run.runId) === run.runId);
+    if (key) saveBox.write(key, P.encodeState(run));
+  },
+
+  // The first report waiting that this save has not banked.
   get pendingRun() {
-    const run = this.waitingReport();
-    return run && (this.profile.lastRun?.id !== run.runId || this.profile.lastRun?.from !== run.runFrom) ? run : null;
+    return this.reports().find((run) => !P.runBanked(this.profile, run.runId)) || null;
   },
 
   get pendingReveal() {
     const receipt = this.profile.lastRun;
     if (!receipt?.pending) return null;
     if (receipt.truncated) {
-      const run = this.waitingReport();
-      if (run?.runId === receipt.id && run.runFrom === receipt.from) {
+      const run = this.reports().find((r) => r.runId === receipt.id);
+      if (run?.runFrom === receipt.from) {
         const spoils = run.sealedGear
           ? partitionRunSpoils(run.spoils, P.sanitizeRun(run)?.found ?? 0, receipt.claimIndices)?.history
           : settledSpoils(run.spoils, run.found, this.profile.gear[receipt.hero]);
@@ -362,6 +411,7 @@ export const store = {
         this.offline = false;
         this.profile = P.sanitizeProfile(data.profile);
         this.unreadable = data.unreadable?.profile ? { profile: true } : null;
+        if (data.newerSave) this.markNewer(); // the server writes nothing over it either
         return this;
       } catch (e) {
         if (!serverDown(e)) break;
@@ -378,20 +428,33 @@ export const store = {
     this.mode = 'local';
     this.offline = false;
     const rawProfile = saveBox.read(LOCAL_PROFILE);
-    const profile = this.readSaveFile(rawProfile);
-    this.profile = profile || P.defaultProfile();
+    const save = openSave(rawProfile);
+    // A newer build's save is left as it is, a fresh profile in hand meanwhile: never offered as
+    // unreadable (a fresh start would erase it).
+    if (save?.newer) this.markNewer();
+    this.profile = save?.profile || P.defaultProfile();
     if (DEBUG) unlockEverything(this.profile);
-    this.unreadable = rawProfile != null && !profile ? { profile: true } : null;
-    // Another tab saving: read at once; started afresh there, afresh here too.
+    this.unreadable = rawProfile != null && !save ? { profile: true } : null;
+    // Another tab saving is read at once, and one erasing the save starts afresh here too. Another
+    // page of this site clearing the browser's storage (the game never does) has the save in hand
+    // written back.
     if (!this.watching) {
       this.watching = true;
       globalThis.addEventListener?.('storage', (e) => {
-        if (this.mode !== 'local' || (e.key !== LOCAL_PROFILE && e.key !== null)) return;
+        if (this.mode !== 'local') return;
+        if (e.key === null) {
+          withProfileLock(async () => {
+            if (saveBox.read(LOCAL_PROFILE) == null) this.saveLocal();
+            else this.reload();
+          }).catch(() => {});
+          return;
+        }
+        if (e.key !== LOCAL_PROFILE) return;
         // A deletion can be a quota fallback to the cookie. Read the current
         // save, including a newer write that arrived before this event.
         if (saveBox.read(LOCAL_PROFILE) != null) return this.reload();
         this.profile = P.defaultProfile();
-        this.kept = true;
+        this.kept = !this.newerSave;
         this.unreadable = null;
         if (DEBUG) unlockEverything(this.profile);
       });
@@ -399,31 +462,66 @@ export const store = {
     return this;
   },
 
+  // The save is a newer build's: nothing is written from here on (saveLocal), and the title's line
+  // for a save not kept shows until the page is reloaded.
+  markNewer() {
+    this.newerSave = true;
+    this.kept = false;
+  },
+
   // Accept the loss of an unreadable save: wipe it and carry on.
   async startFresh() {
     if (this.unreadable) await this.reset();
   },
 
-  // Read back, as a write can fail and leave an older save to be read (a full localStorage, as on
-  // itch.io, or a browser that refuses the fallback cookie).
+  // The profile in hand as the browser's save (writeProfile), never over a newer build's. Where the
+  // browser refuses localStorage the save is a cookie's few kilobytes (COOKIE_PART *
+  // MAX_COOKIE_PARTS): a save past them keeps only the tail of a pending receipt's history, as the
+  // server's cookie does (server.js profileCookie), and the run's report in the outbox tells it
+  // whole until the reveal (pendingReveal).
   saveLocal() {
-    const raw = P.encodeState(P.packProfile(this.profile));
-    const written = saveBox.write(LOCAL_PROFILE, raw);
-    this.kept = written !== false && saveBox.read(LOCAL_PROFILE) === raw;
+    if (this.newerSave) {
+      this.kept = false;
+      return;
+    }
+    const packed = P.packProfile(this.profile);
+    this.kept = writeProfile(P.encodeState(packed));
+    if (!this.kept && packed.lastRun?.spoils) {
+      packed.lastRun = { ...packed.lastRun, truncated: true, spoils: packed.lastRun.spoils.split('|').slice(-6).join('|') };
+      this.kept = writeProfile(P.encodeState(packed));
+    }
+  },
+
+  // A change made here (local mode) and saved at once: kept in hand when the browser kept it, or
+  // where the browser keeps nothing at all (kept already false: the session's progress lives in
+  // hand). Else the profile in hand stays as it was, and false.
+  commitLocal(next) {
+    const previous = this.profile, wasKept = this.kept;
+    this.profile = next;
+    this.saveLocal();
+    if (this.kept || (!wasKept && !this.newerSave)) return true;
+    this.profile = previous;
+    if (!this.newerSave) this.kept = wasKept;
+    return false;
+  },
+
+  // Why a change was not saved, for the screens.
+  get unsavedChange() {
+    return this.newerSave ? NEWER_SAVE : 'Could not save. Try again.';
   },
 
   // The browser's save as another tab of the game may have left it (local mode). Every change starts
   // from it, and another tab's saving is read at once (init), so two tabs never write over each
-  // other's gold, unlocks, gear or purchases (27 October 2026). A save that is gone or can't be read
-  // leaves the profile in hand (a browser that keeps nothing still keeps the session's progress),
-  // and so does one this tab could not write over (saveLocal kept): the older save would undo the
-  // runs and purchases since.
+  // other's gold, unlocks, gear or purchases. A save that is gone or can't be read leaves the
+  // profile in hand (a browser that keeps nothing still keeps the session's progress), and so does
+  // one this tab could not write over (saveLocal kept): the older save would undo the runs and
+  // purchases since. A newer build's save is never read in (markNewer).
   reload() {
     if (this.mode !== 'local' || !this.kept) return;
-    const raw = saveBox.read(LOCAL_PROFILE);
-    const profile = this.readSaveFile(raw);
-    if (!profile) return;
-    this.profile = profile;
+    const save = openSave(saveBox.read(LOCAL_PROFILE));
+    if (save?.newer) return this.markNewer();
+    if (!save) return;
+    this.profile = save.profile;
     this.unreadable = null;
     if (DEBUG) unlockEverything(this.profile);
   },
@@ -445,20 +543,33 @@ export const store = {
   async settleRun(run) {
     this.reload();
     const modern = validRunId(run?.runId);
+    // Nothing is saved over a newer build's save: the report is kept for that build to save, once
+    // the page is reloaded (or, in server mode, the game server updated).
+    if (this.newerSave) {
+      if (modern) this.stow(run);
+      return waitingForUpdate(`${NEWER}. ${this.mode === 'server' ? 'Update the game server' : 'Reload the page'} to save this run.`);
+    }
     if (modern) {
-      const waiting = this.waitingReport();
-      if (waiting && waiting.runId !== run.runId && (this.pendingRun || this.profile.lastRun?.pending)) {
-        return unsavedRun("Collect the other run's spoils first");
+      // Another run's report fills the outbox until it is saved and its spoils are revealed (a
+      // run ended in another tab or window): this one is parked beside it, to save after it.
+      const outbox = savedReport() || this.runOutbox;
+      if (outbox && outbox.runId !== run.runId && (!P.runBanked(this.profile, outbox.runId) || this.profile.lastRun?.pending)) {
+        this.stow(run);
+        return retryLater("Collect the other run's spoils first, then save this one again");
       }
-      if (waiting?.runId === run.runId && waiting.runFrom === run.runFrom && waiting.claimIndices !== undefined) run = waiting;
+      // The copy kept in the browser, with the finds chosen to keep, if they were.
+      const stored = this.reports().find((r) => r.runId === run.runId && r.runFrom === run.runFrom);
+      if (stored?.claimIndices !== undefined) run = stored;
       // Write before making any request. Until the reveal is acknowledged, this also
       // supplies the full gear ledger when a server cookie could only fit its tail.
       this.runOutbox = run;
       const packed = P.encodeState(run);
       saveBox.write(RUN_OUTBOX, packed);
+      const volatile = saveBox.read(RUN_OUTBOX) !== packed;
+      if (!volatile && savedReport(RUN_PARKED)?.runId === run.runId) saveBox.write(RUN_PARKED, null);
       if (run.sealedGear === true && run.selectSpoils === true && run.claimIndices === undefined) {
         const finds = sealedFinds(run.spoils, P.sanitizeRun(run)?.found ?? 0);
-        if (finds.length > MAX_CLAIMS) return { chooseSpoils: finds, volatile: saveBox.read(RUN_OUTBOX) !== packed };
+        if (finds.length > MAX_CLAIMS) return { chooseSpoils: finds, volatile };
       }
     }
     if (this.mode === 'server') {
@@ -468,7 +579,7 @@ export const store = {
         // running server on every attempt, including a retry after it restarts.
         try {
           const state = await profileApi('state');
-          if (!state.server || !supportsTradeReport(run.trade.v, state.tradeReportVersion ?? 0)) return waitingForTradeUpdate();
+          if (!state.server || !supportsTradeReport(run.trade.v, state.tradeReportVersion ?? 0)) return waitingForUpdate();
         } catch (e) {
           return unsavedRun(e.message, true);
         }
@@ -485,7 +596,12 @@ export const store = {
         if (modern && !this.profile.lastRun?.pending) this.clearReport(run.runId);
         return data.reward;
       } catch (e) {
-        if (e.data?.tradeUpdate || (needsTradeServer && e.status === 404)) return waitingForTradeUpdate();
+        if (e.data?.tradeUpdate || (needsTradeServer && e.status === 404)) return waitingForUpdate();
+        if (e.data?.newerSave) {
+          this.markNewer();
+          return waitingForUpdate(e.message);
+        }
+        if (e.data?.wait) return retryLater(e.message); // its report stays in the outbox
         const down = serverDown(e);
         if (modern && !down) this.clearReport(run.runId);
         return unsavedRun(e.message, down);
@@ -493,7 +609,8 @@ export const store = {
     }
     const r = P.applyRun(this.profile, run);
     if (!r.ok) {
-      if (r.tradeUpdate) return waitingForTradeUpdate(r.error);
+      if (r.tradeUpdate) return waitingForUpdate(r.error);
+      if (r.wait) return retryLater(r.error); // its report stays in the outbox
       if (modern) this.clearReport(run.runId);
       return unsavedRun(r.error);
     }
@@ -515,16 +632,8 @@ export const store = {
         return true;
       }
       const r = P.acknowledgeReveal(this.profile, id);
-      if (!r.ok) return false;
-      const previous = this.profile, wasKept = this.kept;
-      this.profile = r.profile;
-      this.saveLocal();
+      if (!r.ok || !this.commitLocal(r.profile)) return false;
       if (this.kept) this.clearReport(id);
-      else if (wasKept) {
-        this.profile = previous;
-        this.kept = wasKept;
-        return false;
-      }
       return true;
     });
   },
@@ -547,14 +656,7 @@ export const store = {
       }
       const r = P.resolveSpoil(this.profile, decision);
       if (!r.ok) return { ok: false, error: r.error };
-      const previous = this.profile, wasKept = this.kept;
-      this.profile = r.profile;
-      this.saveLocal();
-      if (wasKept && !this.kept) {
-        this.profile = previous;
-        this.kept = wasKept;
-        return { ok: false, error: 'Could not save. Try again.' };
-      }
+      if (!this.commitLocal(r.profile)) return { ok: false, error: this.unsavedChange };
       if (this.kept && !this.profile.lastRun.pending) this.clearReport(decision.id);
       return { ok: true };
     });
@@ -575,14 +677,7 @@ export const store = {
       }
       const r = P.manageInventory(this.profile, decision);
       if (!r.ok) return { ok: false, error: r.error };
-      const previous = this.profile, wasKept = this.kept;
-      this.profile = r.profile;
-      this.saveLocal();
-      if (wasKept && !this.kept) {
-        this.profile = previous;
-        this.kept = wasKept;
-        return { ok: false, error: 'Could not save. Try again.' };
-      }
+      if (!this.commitLocal(r.profile)) return { ok: false, error: this.unsavedChange };
       return { ok: true };
     });
   },
@@ -605,14 +700,7 @@ export const store = {
       }
       const r = P.villageTrade(this.profile, decision);
       if (!r.ok) return { ok: false, error: r.error };
-      const previous = this.profile, wasKept = this.kept;
-      this.profile = r.profile;
-      this.saveLocal();
-      if (wasKept && !this.kept) {
-        this.profile = previous;
-        this.kept = wasKept;
-        return { ok: false, error: 'Could not save. Try again.' };
-      }
+      if (!this.commitLocal(r.profile)) return { ok: false, error: this.unsavedChange };
       return { ok: true, item: r.item };
     });
   },
@@ -627,11 +715,7 @@ export const store = {
       }
       this.reload();
       const r = P.buyUpgrade(this.profile, id);
-      if (r.ok) {
-        this.profile = r.profile;
-        this.saveLocal();
-      }
-      return r.ok;
+      return r.ok && this.commitLocal(r.profile);
     });
   },
 
@@ -645,8 +729,7 @@ export const store = {
       this.reload();
       const result = P.transferItem(this.profile, action);
       if (!result.ok) return result;
-      this.profile = result.profile;
-      this.saveLocal();
+      if (!this.commitLocal(result.profile)) return { ok: false, error: this.unsavedChange };
       return { ...result, kept: this.kept };
     });
   },
@@ -661,11 +744,7 @@ export const store = {
       }
       this.reload();
       const r = P.setHome(this.profile, id, on);
-      if (r.ok) {
-        this.profile = r.profile;
-        this.saveLocal();
-      }
-      return r.ok;
+      return r.ok && this.commitLocal(r.profile);
     });
   },
 
@@ -693,8 +772,7 @@ export const store = {
       }
       this.reload();
       const r = P.refundUpgrades(this.profile);
-      this.profile = r.profile;
-      this.saveLocal();
+      if (!this.commitLocal(r.profile)) throw new Error(this.unsavedChange);
       return r.refunded;
     });
   },
@@ -737,29 +815,27 @@ export const store = {
     return this.profile;
   },
 
-  // Save files (Options, SAVE TO FILE and LOAD FROM FILE; L7-01 of the 29 November 2026 review):
-  // the whole save lived in this browser's storage alone, with no way to back it up or move it.
-  // Local mode only. The save as this browser keeps it (as saveLocal writes it), for a download;
-  // null where the server keeps it.
+  // Save files (Options, SAVE TO FILE and LOAD FROM FILE), to back the save up or move it to
+  // another browser. Local mode only. The save as this browser keeps it (as saveLocal writes it), for
+  // a download, a newer build's as it is; null where the server keeps it.
   exportSave() {
     if (this.mode !== 'local') return null;
+    if (this.newerSave) return saveBox.read(LOCAL_PROFILE);
     this.reload();
     return P.encodeState(P.packProfile(this.profile));
   },
 
-  // A file's text as a save, read as the browser's own is at init (decodeState, then
-  // sanitizeProfile): the profile it holds, or null for anything that isn't one (a save keeps its
-  // gold and its heroes).
+  // A file's text as a save, read as the browser's own is at init (openSave): the profile it holds,
+  // or null for anything that isn't one, and for a save a newer build of the game wrote.
   readSaveFile(text) {
-    const raw = typeof text === 'string' ? text.trim() : '';
-    const data = raw ? P.decodeState(raw) : null;
-    return profileData(data) ? P.sanitizeProfile(data) : null;
+    return openSave(text)?.profile || null;
   },
 
-  // A save read from a file (readSaveFile) in place of this browser's: the NEW marks and a run
-  // waiting to be saved go with the old one, as at reset. True when the browser kept it (saveLocal).
+  // A save read from a file (readSaveFile) in place of this browser's: the NEW marks, the fusions
+  // seen and the runs waiting to be saved go with the old one, as at reset. True when the browser
+  // kept it (saveLocal); never over a newer build's save.
   async importSave(profile) {
-    if (this.mode !== 'local' || !profile) return false;
+    if (this.mode !== 'local' || !profile || this.newerSave) return false;
     return withProfileLock(async () => {
       const replacement = P.sanitizeProfile(profile);
       if (DEBUG) unlockEverything(replacement);
@@ -772,21 +848,23 @@ export const store = {
     });
   },
 
-  // Replacing a profile also retires its recovery report. On a partial write
-  // leave the original pair available for the next launch.
+  // Replacing a profile also retires its recovery reports. On a partial write the original profile
+  // and every report are put back as they were, for the next launch.
   replaceLocal(raw) {
     const previous = saveBox.read(LOCAL_PROFILE);
+    const reports = REPORTS.map((key) => saveBox.read(key));
     if (saveBox.write(LOCAL_PROFILE, raw) === false || saveBox.read(LOCAL_PROFILE) !== raw) return false;
-    if (saveBox.read(RUN_OUTBOX) == null) return true;
-    if (saveBox.write(RUN_OUTBOX, null) !== false && saveBox.read(RUN_OUTBOX) == null) return true;
-    if (saveBox.write(LOCAL_PROFILE, previous) === false || saveBox.read(LOCAL_PROFILE) !== previous) {
-      throw new Error('Storage stopped responding during the save change.');
-    }
+    const reads = (key, value) => (value == null ? saveBox.read(key) == null : saveBox.read(key) === value);
+    const holds = (key, value) => reads(key, value) || (saveBox.write(key, value) !== false && reads(key, value));
+    if (REPORTS.every((key) => holds(key, null))) return true;
+    const restored = [...REPORTS.map((key, i) => holds(key, reports[i])), holds(LOCAL_PROFILE, previous)];
+    if (restored.includes(false)) throw new Error('Storage stopped responding during the save change.');
     return false;
   },
 
   finishReplacement() {
     seenBox.clear();
+    clearFusions();
     this.runOutbox = null;
     this.unreadable = null;
     this.lastReward = null;
@@ -797,8 +875,9 @@ export const store = {
       if (this.mode === 'server') {
         const data = await profileApi('reset', {});
         this.profile = P.sanitizeProfile(data.profile);
-        saveBox.write(RUN_OUTBOX, null);
+        for (const key of REPORTS) saveBox.write(key, null);
       } else {
+        if (this.newerSave) throw new Error(NEWER_SAVE);
         if (!this.replaceLocal(null)) {
           throw new Error('The saved adventure could not be erased. Try again.');
         }
@@ -835,7 +914,7 @@ function wellFormed(s) {
 
 export function loadSettings() {
   try {
-    const raw = saveBox.read(SETTINGS);
+    const raw = saveBox.read(SETTINGS) ?? (SETTINGS !== PLAYER_SETTINGS ? saveBox.read(PLAYER_SETTINGS) : null);
     const s = raw ? JSON.parse(decodeURIComponent(raw)) : {};
     // The role-based soundtrack is a one-time upgrade to the new defaults.
     // Later choices, including the original songs, live in musicTracks.
