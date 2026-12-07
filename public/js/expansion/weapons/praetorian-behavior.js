@@ -1,16 +1,14 @@
 import { weaponSfx } from '../../engine/audio.js';
-import { TAU } from '../../engine/util.js';
-import { slashFrame } from '../../game/fxsprites.js';
 import { recordHeroAttack } from '../../game/hero-animation.js';
 import { reachesFeet, reachesBody } from '../../game/hitbox.js';
 import { PC, P } from '../../game/particles.js';
+import { backFoe, drawCut, facing, facingFoe, inSight, strong } from './common.js';
 
 const REACH = 33, HEIGHT = 8, CUT_TIME = 0.17, ARC = 0.94, MAX_CUTS = 6, MAX_WIDTH = 18;
 const GUARD_RECOVERY = 0.72, GUARD_DURATION_CAP = 0.34, CHARGE_TIME = 1.9;
 const STEEL = ['#333951', '#506c8a', '#95b4cb', '#d9ecff'];
 const GOLD = ['#5e4350', '#b28042', '#ffc665', '#fff4ca'];
 
-const ahead = (p) => p.face < 0 ? Math.PI : 0;
 const cutReach = (w) => Math.min(72, REACH * w.s.area);
 // How far he looks for a foe to cut at, by himself or struck by hand (Weapon.reach): a hair past
 // the steel's own reach, still inside its lane.
@@ -33,14 +31,6 @@ function targets(w, angle) {
   }
   found.sort((a, b) => a.distance - b.distance);
   return found;
-}
-
-// Where the cut goes (the hero himself never turns to it, rule 4): the nearest foe in reach on the
-// side he faces, else the nearest on either side, so the pack that follows a walking hero is cut.
-function aimFoe(w) {
-  const { g } = w, p = g.player, reach = aimReach(w);
-  return g.nearestEnemy(p.x, p.y, reach, e => (e.x - p.x) * p.face >= 0 && g.world.lineOfSight(p.x, p.y, e.x, e.y)) ||
-    g.nearestEnemy(p.x, p.y, reach, e => g.world.lineOfSight(p.x, p.y, e.x, e.y));
 }
 
 function ward(w, state) {
@@ -93,10 +83,8 @@ class ShieldwardStroke {
     const { S } = cam, { g } = this.w, p = g.player;
     const cx = (this.x - cam.x) * S, cy = (this.y - HEIGHT - cam.y) * S;
     if (this.t < CUT_TIME) {
-      const frame = Math.min(5, Math.floor(this.t / CUT_TIME * 6));
-      const art = slashFrame(this.reach, ARC, Math.round(this.angle / TAU * 32), frame, 6, this.charged ? GOLD : STEEL);
-      const w = art.width * S, h = art.height * S;
-      ctx.drawImage(art, Math.round(cx - w / 2), Math.round(cy - h / 2), Math.round(w), Math.round(h));
+      const frame = drawCut(ctx, cam, this.x, this.y - HEIGHT, this.reach, ARC, this.angle, this.t / CUT_TIME,
+        this.charged ? GOLD : STEEL);
       // The bright spine shows the narrow damaging lane. The slash stays at
       // its release point; walking away must not drag an already landed hit.
       if (frame < 3) {
@@ -126,8 +114,9 @@ export default {
   },
   fire(w) {
     const { g, s } = w, p = g.player, state = stateFor(w);
-    const first = w.hand ? null : aimFoe(w);
-    const angle = w.hand ? p.strikeAng : first ? Math.atan2(first.y - p.y, first.x - p.x) : ahead(p);
+    // The cut goes to the nearest foe in reach, ahead first (facingFoe).
+    const first = w.hand ? null : facingFoe(g, aimReach(w), inSight(g));
+    const angle = w.hand ? p.strikeAng : first ? Math.atan2(first.y - p.y, first.x - p.x) : facing(p);
     const dx = Math.cos(angle), dy = Math.sin(angle);
     const charged = state.chargeUntil > g.clock;
     state.chargeUntil = 0;
@@ -148,8 +137,7 @@ export default {
     if (w.hand) return;
     // The backcut (outside a crypt): the nearest foe on his other side takes a plain cut down its
     // own lane, so the ring behind him is cut too. He does not turn (rule 4).
-    const back = g.nearestEnemy(p.x, p.y, aimReach(w), e =>
-      (e.x - p.x) * dx + (e.y - p.y) * dy < 0 && g.world.lineOfSight(p.x, p.y, e.x, e.y));
+    const back = backFoe(g, aimReach(w), angle, inSight(g));
     if (!back) return;
     const backAngle = Math.atan2(back.y - p.y, back.x - p.x);
     g.effects.push(new ShieldwardStroke(w, backAngle, null, false));
@@ -164,7 +152,7 @@ function lane(w, angle, damage) {
   let left = Math.min(MAX_CUTS, s.amount + 1);
   for (const { e } of targets(w, angle)) {
     if (!e.prop && !left) continue;
-    const kb = e.boss || e.elite || e.lord ? 0 : s.kb;
+    const kb = strong(e) ? 0 : s.kb;
     g.hitEnemy(e, damage, { w, kb, kx: dx, ky: dy });
     if (!e.prop && !e.dead) left--; // a foe the cut kills does not use up the budget
   }

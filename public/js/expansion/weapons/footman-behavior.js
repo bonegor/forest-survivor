@@ -1,25 +1,22 @@
 import { weaponSfx } from '../../engine/audio.js';
-import { TAU } from '../../engine/util.js';
 import { stunFoe } from '../../game/effects.js';
-import { slashFrame } from '../../game/fxsprites.js';
 import { reachesBody, reachesFeet } from '../../game/hitbox.js';
 import { recordHeroAttack } from '../../game/hero-animation.js';
+import { backFoe, drawCut, facing, facingFoe, inSight, strong } from './common.js';
 
 const CUT_REACH = 34, CUT_HEIGHT = 7, CUT_TIME = 0.16;
 // The shock's reach and how many more foes than the weapon's amount it can wound (survivors only:
-// one it kills is free). 27 px and two more until 23 November 2026, when a rank of rats a step deep
-// soaked it up and the Footman fell to the opening swarm in half his runs.
+// one it kills is free), enough to carry through a rank of rats a step deep, so the Footman is not
+// swamped by the opening swarm.
 const SHOCK_REACH = 36, SHOCK_MORE = 4, SHOCK_TIME = 0.23, SHOCK_DELAY = 0.11;
 // The shock's sector: SHOCK_ARC at shock 1, each 0.1 of the weapon's shock (its levels) adding
 // 0.175 rad and a tenth to its reach, at most MAX_SHOCK_ARC.
-// CUT_ARC: the steel's arc, as drawn and as it strikes (0.9 rad, the lead foe alone, until the
-// second balance round of 23 November 2026); SWEEP_SHARE: what the foes beside the lead take of a
-// blow.
+// CUT_ARC: the steel's arc, as drawn and as it strikes; SWEEP_SHARE: what the foes beside the lead
+// take of a blow.
 const CUT_ARC = 1.3, SHOCK_ARC = 2.25, MAX_SHOCK_ARC = 2.9, SWEEP_SHARE = 0.58;
 const STEEL = ['#575c74', '#8397a5', '#c0cbdc', '#e8f4ff'];
 const BRONZE = ['#683e34', '#b87848', '#f5bf72', '#fff1cb'];
 
-const ahead = (p) => p.face < 0 ? Math.PI : 0;
 const enemy = (e) => !e.dead && !e.prop && e.spawnT <= 0.3;
 // How far he looks for a foe to cut at, by himself or struck by hand (Weapon.reach): a hair past
 // the steel's own reach, still well inside its lane.
@@ -56,16 +53,6 @@ function breakCutProps(w, ang) {
       g.hitEnemy(e, s.dmg, { w });
     }
   }
-}
-
-function drawCut(ctx, cam, x, y, radius, arc, ang, progress, palette) {
-  const angleIndex = Math.round(ang / TAU * 32);
-  const frame = Math.min(5, Math.floor(progress * 6));
-  const image = slashFrame(radius, arc, angleIndex, frame, 6, palette);
-  const w = image.width * cam.S, h = image.height * cam.S;
-  const sx = Math.round((x - cam.x) * cam.S - w / 2);
-  const sy = Math.round((y - cam.y) * cam.S - h / 2);
-  ctx.drawImage(image, sx, sy, Math.round(w), Math.round(h));
 }
 
 // A single impact through the lead foe's rank. The source ID is captured before it can
@@ -145,16 +132,15 @@ class RankShock {
 // on the side he faces, else the nearest on either side, so the pack that follows him is cut; else
 // a broad body whose feet stand beyond that reach but whose bulk fills the lane ahead (a boss).
 function aimFoe(w) {
-  const { g } = w, p = g.player, reach = aimReach(w);
-  return g.nearestEnemy(p.x, p.y, reach, e => (e.x - p.x) * p.face >= 0 && g.world.lineOfSight(p.x, p.y, e.x, e.y)) ||
-    g.nearestEnemy(p.x, p.y, reach, e => g.world.lineOfSight(p.x, p.y, e.x, e.y)) || leadTarget(w, ahead(p));
+  const { g } = w;
+  return facingFoe(g, aimReach(w), inSight(g)) || leadTarget(w, facing(g.player));
 }
 
 export default {
   reach: aimReach,
   fire(w) {
     const { g } = w, p = g.player;
-    const initial = w.hand ? p.strikeAng : ahead(p);
+    const initial = w.hand ? p.strikeAng : facing(p);
     const target = w.hand ? leadTarget(w, initial) : aimFoe(w);
     const ang = target && !w.hand ? Math.atan2(target.y - p.y, target.x - p.x) : initial;
     p.swing(ang);
@@ -165,8 +151,7 @@ export default {
     // The back cut (outside a crypt): the nearest foe on the far side of him is cut too, and its
     // rank shocked, so the pack closing behind the line he breaks is broken as well. He does not
     // turn (rule 4).
-    const back = g.nearestEnemy(p.x, p.y, aimReach(w), e => (e.x - p.x) * Math.cos(ang) + (e.y - p.y) * Math.sin(ang) < 0 &&
-      g.world.lineOfSight(p.x, p.y, e.x, e.y));
+    const back = backFoe(g, aimReach(w), ang, inSight(g));
     if (back) cutInto(w, back, Math.atan2(back.y - p.y, back.x - p.x));
   },
 };
@@ -185,15 +170,14 @@ function cutInto(w, target, ang) {
   g.effects.push(new RankShock(w, target, ang));
   const dx = Math.cos(ang), dy = Math.sin(ang);
   const dealt = g.hitEnemy(target, s.dmg, { w, kb: s.kb, kx: dx, ky: dy });
-  if (dealt && !target.boss && !target.lord && !target.elite) stunFoe(target, s.dur);
+  if (dealt && !strong(target)) stunFoe(target, s.dur);
   if (!w.hand) sweepArc(w, target, dx, dy);
 }
 
 // The rest of the arc (outside a crypt, where the cut is struck at one foe by hand): the foes
 // beside the lead that the drawn steel passes through, up to the weapon's amount of those left
-// standing (one it kills is free). Until the second balance round of 23 November 2026 the cut
-// struck its lead alone, and the ring of rats and bats closing round him took the Footman in three
-// of four Veteran nights he could not evolve it.
+// standing (one it kills is free), so the ring of rats and bats closing round him is cut down
+// with the lead.
 // Gathered first (a kill may split a slime and ask the grid again), nearest first; one list kept.
 const swept = [];
 let sweepX = 0, sweepY = 0;

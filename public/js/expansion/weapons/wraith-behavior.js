@@ -1,30 +1,22 @@
 import { weaponSfx } from '../../engine/audio.js';
-import { angleDiff, TAU } from '../../engine/util.js';
-import { slashFrame } from '../../game/fxsprites.js';
+import { angleDiff } from '../../engine/util.js';
 import { recordHeroAttack } from '../../game/hero-animation.js';
 import { SPR } from '../../engine/sprites.js';
 import { hexPack, tint } from '../../engine/pixels.js';
 import { reachesFeet } from '../../game/hitbox.js';
+import { backFoe, cutFrame, drawCut, facing, facingFoe, inOpen, openLine } from './common.js';
 
-// The cut's sweep is the weapon's arc (radians: 0.73 pi at level 1, wider with its levels; 0.58 pi
-// until the third balance round, 23 November 2026, when the ring of bats and rats closed between
-// her cut and her backcut on Elite with the full Armory).
+// The cut's sweep is the weapon's arc (radians: 0.73 pi at level 1, wider with its levels), wide
+// enough that the ring of bats and rats closing on her on Elite with the full Armory cannot slip
+// between her cut and her backcut.
 const REACH = 40, MAX_ECHO_GAP = 104;
 const CUT_DURATION = 0.18, CUT_FRAMES = 6;
 const BLADE = ['#342046', '#704c92', '#a67cc6', '#e6d3f4', '#fff3ff'];
 const SHADE = ['#262240', '#4c3a73', '#7255a2', '#af8dcc', '#d9c3ed'];
 const mist = buf => tint(buf, hexPack('#a381ce'), .68);
 
-const openLine = (world, x, y, tx, ty) => !world.solid(tx, ty) && world.lineOfSight(x, y, tx, ty);
-
-// The nearest foe in reach on the side the hero faces, else on either side: the cut goes to it
-// (he never turns to it, rule 4), so the pack that follows a walking hero is cut.
-function targetAhead(w) {
-  const { g, s } = w, p = g.player;
-  return g.nearestEnemy(p.x, p.y, REACH * s.area + 6, e =>
-    (e.x - p.x) * p.face >= 0 && openLine(g.world, p.x, p.y, e.x, e.y)) ||
-    g.nearestEnemy(p.x, p.y, REACH * s.area + 6, e => openLine(g.world, p.x, p.y, e.x, e.y));
-}
+// How far she looks for a foe to cut at, ahead (facingFoe) and behind her (backFoe).
+const aimReach = (w) => REACH * w.s.area + 6;
 
 class ShadeAnchor {
   constructor(w, x, y, ang) {
@@ -68,8 +60,7 @@ class ShadeAnchor {
 
 class VeilCut {
   constructor(w, x, y, ang, radius, echo, threadEnd) {
-    Object.assign(this, { w, x, y, radius, echo, threadEnd, t: 0, arc: w.s.arc });
-    this.angleIdx = (Math.round(ang * 32 / TAU) + 32) % 32;
+    Object.assign(this, { w, x, y, ang, radius, echo, threadEnd, t: 0, arc: w.s.arc });
   }
 
   update(dt) {
@@ -79,8 +70,7 @@ class VeilCut {
 
   draw(ctx, cam) {
     if (this.dead) return;
-    const phase = Math.min(CUT_FRAMES - 1, Math.floor(this.t * CUT_FRAMES / CUT_DURATION));
-    const image = slashFrame(this.radius, this.arc, this.angleIdx, phase, CUT_FRAMES, this.echo ? SHADE : BLADE);
+    const progress = this.t / CUT_DURATION, phase = cutFrame(progress, CUT_FRAMES);
     const S = cam.S, x = this.x - cam.x, y = this.y - cam.y - 7;
     if (this.threadEnd) {
       const dx = this.threadEnd.x - this.x, dy = this.threadEnd.y - this.y;
@@ -93,8 +83,7 @@ class VeilCut {
       }
       ctx.restore();
     }
-    ctx.drawImage(image, Math.round((x - image.width / 2) * S), Math.round((y - image.height / 2) * S),
-      Math.round(image.width * S), Math.round(image.height * S));
+    drawCut(ctx, cam, this.x, this.y - 7, this.radius, this.arc, this.ang, progress, this.echo ? SHADE : BLADE, CUT_FRAMES);
   }
 }
 
@@ -126,9 +115,8 @@ export default {
   reach: 46,
   fire(w) {
     const { g } = w, p = g.player;
-    const target = w.hand ? null : targetAhead(w);
-    const facing = p.face < 0 ? Math.PI : 0;
-    const ang = w.hand ? p.strikeAng : target ? Math.atan2(target.y - p.y, target.x - p.x) : facing;
+    const target = w.hand ? null : facingFoe(g, aimReach(w), inOpen(g));
+    const ang = w.hand ? p.strikeAng : target ? Math.atan2(target.y - p.y, target.x - p.x) : facing(p);
     const prior = w.fx, anchor = new ShadeAnchor(w, p.x, p.y, ang), hit = new Set();
     p.swing(ang);
     recordHeroAttack(w, ang);
@@ -136,9 +124,7 @@ export default {
     // The backcut (outside a crypt): the nearest foe on her other side is cut as well, leaving no
     // shade, so a ring closing on her is cut from both sides. She does not turn (rule 4).
     if (!w.hand) {
-      const dx = Math.cos(ang), dy = Math.sin(ang);
-      const back = g.nearestEnemy(p.x, p.y, REACH * w.s.area + 6, e =>
-        (e.x - p.x) * dx + (e.y - p.y) * dy < 0 && openLine(g.world, p.x, p.y, e.x, e.y));
+      const back = backFoe(g, aimReach(w), ang, inOpen(g));
       if (back) cut(w, { x: p.x, y: p.y, ang: Math.atan2(back.y - p.y, back.x - p.x) }, hit, false);
     }
     if (prior) {

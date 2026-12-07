@@ -5,10 +5,8 @@ export default {
   weapon: {
     name: 'Linebreaker', icon: 'i_footman_linebreaker', kind: id, directional: true,
     desc: 'Cut at the nearest foe, ahead first, and the nearest on your other side; the steel strikes the foes beside it too. Each lead foe staggers and sends a shock through the rank behind it. Foes it kills do not count against its limit.',
-    // The cut strikes every foe in its arc since the second balance round (23 November 2026; the
-    // lead alone before, 42 a blow, Iron Advance 245): the ring of rats and bats closing on the
-    // Footman took him in three of four Veteran runs without Iron Advance (0.50 of the roster's
-    // median over 24 seeds, 1.12 after).
+    // The cut strikes every foe in its arc, not its lead alone, so the ring of rats and bats
+    // closing on the Footman on Veteran does not take him before he evolves it into Iron Advance.
     base: { dmg: 38, cd: 0.81, area: 1, amount: 1, kb: 0.95, dur: 0.3, shock: 1 },
     levels: [
       { dmg: 20, text: 'Damage {+20}.' },

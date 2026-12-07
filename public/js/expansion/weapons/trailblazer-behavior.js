@@ -3,7 +3,7 @@ import { recordHeroAttack } from '../../game/hero-animation.js';
 import { pointSegGap } from '../../game/hitbox.js';
 import { PC } from '../../game/particles.js';
 import { spawnProjectile } from '../../game/projectiles.js';
-import { nearbyWeaponProp } from '../../game/weapon-targets.js';
+import { backFoe, inOpen, nearestOrBox, openLine } from './common.js';
 
 const REACH = 210, SPEED = 294;
 const LINE_REACH = 118, LINE_SCAN = 0.065; // the wire's width is the weapon's (4 px at level 1)
@@ -49,7 +49,7 @@ class Tripline {
     for (const e of g.grid.foes(mx, my, this.radius + this.width)) {
       if (e.dead || e.prop || e.boss || e.lord || e.spawnT > 0.3 || this.hits.has(e.id)) continue;
       const gap = pointSegGap(e.x, e.y, ax, ay, bx, by);
-      if (gap > e.hr + this.width || g.world.solid(e.x, e.y) || !g.world.lineOfSight(mx, my, e.x, e.y)) continue;
+      if (gap > e.hr + this.width || !openLine(g.world, mx, my, e.x, e.y)) continue;
       contacts.push({ e, gap });
     }
     // The foes closest to the wire get the charges if a large pack arrives together.
@@ -93,7 +93,7 @@ function plantLine(arrow, pin) {
   // Even a point-blank hit leaves its short, visible wire. Discarding every
   // impact inside twelve pixels removed the bow's entire crowd-control half
   // precisely when a closing pack reached its archer.
-  if (g.world.solid(x, y) || !g.world.lineOfSight(sx, sy, x, y)) return;
+  if (!openLine(g.world, sx, sy, x, y)) return;
   const live = g.effects.filter(fx => fx instanceof Tripline && fx.w === w && fx.left);
   if (live.length >= MAX_LINES) {
     live[0].left = 0;
@@ -102,17 +102,11 @@ function plantLine(arrow, pin) {
   g.effects.push(new Tripline(arrow, pin));
 }
 
-// What it fires at by itself: the nearest foe in reach in sight, else a box close by.
-function aimFoe(w) {
-  const { g } = w, p = g.player;
-  return g.nearestEnemy(p.x, p.y, REACH, e => !g.world.solid(e.x, e.y) && g.world.lineOfSight(p.x, p.y, e.x, e.y)) || nearbyWeaponProp(w);
-}
-
 export default {
   reach: REACH,
   fire(w) {
     const { g, s } = w, p = g.player;
-    const target = w.hand ? w.handTarget : aimFoe(w);
+    const target = w.hand ? w.handTarget : nearestOrBox(w, REACH);
     if (!target && !w.hand) return false;
     const ang = target && !target.dead ? Math.atan2(target.y - p.y, target.x - p.x) : p.strikeAng;
     recordHeroAttack(w, ang);
@@ -120,9 +114,7 @@ export default {
     // A second arrow (outside a crypt) at the nearest foe on her other side, so the pack she walks
     // into is pinned as well as the one that follows her.
     if (!w.hand) {
-      const dx = Math.cos(ang), dy = Math.sin(ang);
-      const back = g.nearestEnemy(p.x, p.y, REACH, e => (e.x - p.x) * dx + (e.y - p.y) * dy < 0 &&
-        !g.world.solid(e.x, e.y) && g.world.lineOfSight(p.x, p.y, e.x, e.y));
+      const back = backFoe(g, REACH, ang, inOpen(g));
       if (back) loose(w, Math.atan2(back.y - p.y, back.x - p.x));
     }
     weaponSfx(w, 'arrow', { pitch: 1.14, pan: Math.cos(ang) * 0.3 });

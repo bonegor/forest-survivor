@@ -3,22 +3,11 @@ import { clamp } from '../../engine/util.js';
 import { SPR } from '../../engine/sprites.js';
 import { recordHeroAttack } from '../../game/hero-animation.js';
 import { reachesFeet } from '../../game/hitbox.js';
-import { nearbyWeaponProp } from '../../game/weapon-targets.js';
+import { backFoe, inOpen, nearestOrBox, openLine } from './common.js';
 
-// EDGE: px either side of the crystal's path that it cuts (at area 1). 3.5 until the third balance
-// round (23 November 2026): a bat or a rat a step off the path got through, and on Elite with the
-// full Armory the Arcanist fell to the opening ring in 20 of 24 nights (0.55 of the roster's
-// median; 0.96 at 6).
+// EDGE: px either side of the crystal's path that it cuts (at area 1), broad enough that a bat or
+// a rat a step off the path does not get through the opening ring on Elite with the full Armory.
 const REACH = 132, FALLBACK_DISTANCE = 48, EDGE = 6, TAIL = 0.11, MAX_HITS = 10, MIN_TRAVEL = 34;
-
-function visible(world, x, y, tx, ty) {
-  return !world.solid(tx, ty) && world.lineOfSight(x, y, tx, ty);
-}
-
-function targetInReach(w) {
-  const { g } = w, p = g.player;
-  return g.nearestEnemy(p.x, p.y, REACH, e => visible(g.world, p.x, p.y, e.x, e.y)) || nearbyWeaponProp(w);
-}
 
 class MeridianSweep {
   constructor(w, angle, radius, direction) {
@@ -28,7 +17,7 @@ class MeridianSweep {
     this.x = g.player.x;
     this.y = g.player.y;
     // The crystal travels at least about 34 px of arc each way (more with area): a close foe gets
-    // the widest swing, most of the way round him, where a fixed angle was a flick at point-blank.
+    // the widest swing, most of the way round him, not a flick at point-blank.
     const sweep = Math.min(Math.PI, Math.max(s.sweep, MIN_TRAVEL * s.area / Math.max(8, radius)));
     this.start = angle - direction * sweep;
     this.arc = 2 * direction * sweep;
@@ -51,12 +40,12 @@ class MeridianSweep {
 
   cut(a, b) {
     const { w, world, x, y } = this, [ax, ay] = a, [bx, by] = b;
-    if (!visible(world, x, y, ax, ay) || !visible(world, x, y, bx, by) ||
+    if (!openLine(world, x, y, ax, ay) || !openLine(world, x, y, bx, by) ||
         !world.lineOfSight(ax, ay, bx, by)) return;
     const mx = (ax + bx) / 2, my = (ay + by) / 2;
     for (const e of w.g.grid.foes(mx, my, Math.hypot(bx - ax, by - ay) / 2 + this.edge)) {
       if (e.dead || (!e.prop && !this.charges) || e.spawnT > 0.3 || this.hit.has(e.id) ||
-          !reachesFeet(e, ax, ay, bx, by, this.edge) || !visible(world, x, y, e.x, e.y)) continue;
+          !reachesFeet(e, ax, ay, bx, by, this.edge) || !openLine(world, x, y, e.x, e.y)) continue;
       this.hit.add(e.id);
       w.g.hitEnemy(e, this.damage, { w, type: 'shock', kb: 0 });
       if (!e.prop && !e.dead) this.charges--; // a foe the crystal kills does not use up a charge
@@ -87,7 +76,7 @@ class MeridianSweep {
     ctx.save();
     for (let i = 6; i >= 0; i--) {
       const [x, y] = this.point(this.progress - trail * i / 6);
-      if (!visible(this.world, this.x, this.y, x, y)) continue;
+      if (!openLine(this.world, this.x, this.y, x, y)) continue;
       const sx = Math.round((x - cam.x) * S), sy = Math.round((y - cam.y) * S);
       if (i === 0) {
         // A few short links lead into the crystal. The unlit rest of the
@@ -118,9 +107,9 @@ export default {
   reach: REACH,
   fire(w) {
     const { g } = w, p = g.player;
-    const target = w.hand ? w.handTarget : targetInReach(w);
+    const target = w.hand ? w.handTarget : nearestOrBox(w, REACH);
     if (!target && !w.hand) return false;
-    const aimed = target && !target.dead && visible(g.world, p.x, p.y, target.x, target.y);
+    const aimed = target && !target.dead && openLine(g.world, p.x, p.y, target.x, target.y);
     const ang = w.hand ? p.strikeAng : Math.atan2(target.y - p.y, target.x - p.x);
     const radius = aimed ? Math.min(REACH, Math.hypot(target.x - p.x, target.y - p.y)) : FALLBACK_DISTANCE;
     w.meridianDirection = -(w.meridianDirection || -1);
@@ -129,9 +118,7 @@ export default {
     // Its twin (outside a crypt): a second crystal swings the other way at the nearest foe on his
     // other side, so a ring closing on him is cut from both sides.
     if (!w.hand) {
-      const dx = Math.cos(ang), dy = Math.sin(ang);
-      const back = g.nearestEnemy(p.x, p.y, REACH, e =>
-        (e.x - p.x) * dx + (e.y - p.y) * dy < 0 && visible(g.world, p.x, p.y, e.x, e.y));
+      const back = backFoe(g, REACH, ang, inOpen(g));
       if (back) g.effects.push(new MeridianSweep(w, Math.atan2(back.y - p.y, back.x - p.x),
         Math.hypot(back.x - p.x, back.y - p.y), -w.meridianDirection));
     }

@@ -3,15 +3,13 @@ import { recordHeroAttack } from '../../game/hero-animation.js';
 import { reachesBody, reachesFeet } from '../../game/hitbox.js';
 import { P, PC } from '../../game/particles.js';
 import { Projectile } from '../../game/projectiles.js';
-import { nearbyWeaponProp } from '../../game/weapon-targets.js';
+import { backFoe, inOpen, nearestOrBox, openLine, strong } from './common.js';
 
 const REACH = 198;
 const HEIGHT = 12;
 const MAX_IMPACTS = 8;
 const WALL_STEP = 3;
 const CHARGED_GLOW = ['#fee761', 14];
-
-const strong = e => e.boss || e.lord || e.elite;
 
 // A higher-pressure bolt needs an ordered sweep so stacked foes are struck by the
 // shaft in front-to-back order even when they share a grid cell.
@@ -73,7 +71,7 @@ class RatchetBolt extends Projectile {
       if (clipped && along > travel) continue;
       if (!reachesFeet(e, ox, oy, x, y, this.r) &&
           !reachesBody(e, ox - dx * hl, oy - z - dy * hl, x + dx * hl, y - z + dy * hl, hw)) continue;
-      if (world.solid(e.x, e.y) || !world.lineOfSight(ox, oy, e.x, e.y)) continue;
+      if (!openLine(world, ox, oy, e.x, e.y)) continue;
       hits.push({ e, id: e.id, along });
     }
     hits.sort((a, b) => a.along - b.along || a.id - b.id);
@@ -94,17 +92,11 @@ class RatchetBolt extends Projectile {
   }
 }
 
-// What it fires at by itself: the nearest foe in reach in sight, else a box close by.
-function aimFoe(w) {
-  const { g } = w, p = g.player;
-  return g.nearestEnemy(p.x, p.y, REACH, e => !g.world.solid(e.x, e.y) && g.world.lineOfSight(p.x, p.y, e.x, e.y)) || nearbyWeaponProp(w);
-}
-
 export default {
   reach: REACH,
   fire(w) {
     const { g } = w, p = g.player;
-    const target = w.hand ? w.handTarget : aimFoe(w);
+    const target = w.hand ? w.handTarget : nearestOrBox(w, REACH);
     if (!target && !w.hand) return false;
     const ang = target && !target.dead ? Math.atan2(target.y - p.y, target.x - p.x) : p.strikeAng;
     recordHeroAttack(w, ang);
@@ -112,9 +104,7 @@ export default {
     // A second bolt (outside a crypt) at the nearest foe on his other side, so a crowd that
     // surrounds him is pierced from both sides.
     if (!w.hand) {
-      const dx = Math.cos(ang), dy = Math.sin(ang);
-      const back = g.nearestEnemy(p.x, p.y, REACH, e => (e.x - p.x) * dx + (e.y - p.y) * dy < 0 &&
-        !g.world.solid(e.x, e.y) && g.world.lineOfSight(p.x, p.y, e.x, e.y));
+      const back = backFoe(g, REACH, ang, inOpen(g));
       if (back) g.effects.push(new RatchetBolt(w, Math.atan2(back.y - p.y, back.x - p.x)));
     }
     weaponSfx(w, 'arrow', { pitch: 0.68, pan: Math.cos(ang) * 0.3 });

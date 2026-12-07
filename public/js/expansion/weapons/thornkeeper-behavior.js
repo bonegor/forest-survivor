@@ -2,17 +2,13 @@ import { weaponSfx } from '../../engine/audio.js';
 import { TAU } from '../../engine/util.js';
 import { recordHeroAttack } from '../../game/hero-animation.js';
 import { reachesFeet } from '../../game/hitbox.js';
-import { nearbyWeaponProp } from '../../game/weapon-targets.js';
+import { backFoe, inOpen, nearestOrBox, openLine, strong } from './common.js';
 
 const REACH = 118, RADIUS = 24, INWARD_SPEED = 105;
 const MAX_SPOKES = 8, MAX_HITS = 12, MAX_CASTS = 6, FADE = 0.13;
 // Every TWIN.every-th cast (the first included) thorns close as well round the nearest foe on her
 // other side within TWIN.reach px, so the opening ring of rats and bats is thinned from both sides.
 const TWIN = { every: 2, reach: 60 };
-
-function visible(world, x, y, tx, ty) {
-  return !world.solid(tx, ty) && world.lineOfSight(x, y, tx, ty);
-}
 
 // Walk outward from the centre. A spoke starts before the first obstruction even if
 // the stone has clear ground on its far side.
@@ -23,12 +19,6 @@ function freeDistance(world, x, y, dx, dy, limit) {
     free = step;
   }
   return world.solid(x + dx * limit, y + dy * limit) ? free : limit;
-}
-
-// What it fires at by itself: the nearest foe in reach in sight, else a box close by.
-function aimFoe(w) {
-  const { g } = w, p = g.player;
-  return g.nearestEnemy(p.x, p.y, REACH, e => visible(g.world, p.x, p.y, e.x, e.y)) || nearbyWeaponProp(w);
 }
 
 class Convergence {
@@ -77,11 +67,10 @@ class Convergence {
       for (const e of foes) {
         if (e.dead || (!e.prop && !this.left) || e.spawnT > 0.3 || this.hit.has(e.id)) continue;
         if (!reachesFeet(e, x + dx * from, y + dy * from, x + dx * to, y + dy * to, width) ||
-            !visible(world, x, y, e.x, e.y)) continue;
+            !openLine(world, x, y, e.x, e.y)) continue;
         this.hit.add(e.id);
-        const strong = e.boss || e.lord || e.elite;
         const length = Math.hypot(dx, dy);
-        g.hitEnemy(e, this.dmg, { w, kb: strong ? 0 : this.kb, kx: -dx / length, ky: -dy / length });
+        g.hitEnemy(e, this.dmg, { w, kb: strong(e) ? 0 : this.kb, kx: -dx / length, ky: -dy / length });
         if (!e.prop && !e.dead) this.left--; // a foe the thorns kill does not use up the budget
       }
     }
@@ -114,8 +103,8 @@ export default {
     const { g } = w, p = g.player, world = g.world;
     const active = (w.convergences || []).filter(cast => !cast.dead && cast.weaponId === w.id && cast.world === world);
     if (active.length >= MAX_CASTS) return 0.1;
-    const target = w.hand ? w.handTarget : aimFoe(w);
-    const aimed = target && !target.dead && visible(world, p.x, p.y, target.x, target.y);
+    const target = w.hand ? w.handTarget : nearestOrBox(w, REACH);
+    const aimed = target && !target.dead && openLine(world, p.x, p.y, target.x, target.y);
     if (!aimed && !w.hand) return false;
     const ang = aimed ? Math.atan2(target.y - p.y, target.x - p.x) : p.strikeAng;
     const dx = Math.cos(ang), dy = Math.sin(ang);
@@ -133,8 +122,7 @@ export default {
     // side, so a ring closing on her is thinned from both sides.
     w.twinCount = ((w.twinCount || 0) + 1) % TWIN.every;
     if (aimed && !w.hand && w.twinCount === 1 && active.length < MAX_CASTS) {
-      const back = g.nearestEnemy(p.x, p.y, TWIN.reach, e =>
-        (e.x - p.x) * dx + (e.y - p.y) * dy < 0 && visible(world, p.x, p.y, e.x, e.y));
+      const back = backFoe(g, TWIN.reach, ang, inOpen(g));
       if (back) {
         const twin = new Convergence(w, back.x, back.y, Math.atan2(back.y - p.y, back.x - p.x));
         active.push(twin);

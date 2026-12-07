@@ -3,13 +3,10 @@ import { clamp } from '../../engine/util.js';
 import { reachesFeet } from '../../game/hitbox.js';
 import { recordHeroAttack } from '../../game/hero-animation.js';
 import { nearbyWeaponProp } from '../../game/weapon-targets.js';
+import { facing, facingFoe, inOpen, openLine, strong } from './common.js';
 
 const REACH = 33, HALF_WIDTH = 17, THICKNESS = 2, MAX_CHARGES = 10;
 const SEAL_REACH = 6;
-
-function openLine(world, x, y, toX, toY) {
-  return !world.solid(toX, toY) && world.lineOfSight(x, y, toX, toY);
-}
 
 // Dungeon sight checks intermediate points, so check the endpoint separately.
 function wardEnd(world, x, y, dx, dy, distance) {
@@ -23,10 +20,8 @@ function wardEnd(world, x, y, dx, dy, distance) {
 // The nearest foe in reach on the side the hero faces, else on either side (the ward is carved
 // toward it; he never turns to it, rule 4), else a box ahead of him.
 function targetAhead(w) {
-  const p = w.g.player;
-  return w.g.nearestEnemy(p.x, p.y, REACH * w.s.area, e =>
-    (e.x - p.x) * p.face >= 0 && openLine(w.g.world, p.x, p.y, e.x, e.y)) ||
-    w.g.nearestEnemy(p.x, p.y, REACH * w.s.area, e => openLine(w.g.world, p.x, p.y, e.x, e.y)) ||
+  const { g } = w, p = g.player;
+  return facingFoe(g, REACH * w.s.area, inOpen(g)) ||
     nearbyWeaponProp(w, REACH * w.s.area, e => (e.x - p.x) * p.face >= 0);
 }
 
@@ -68,7 +63,7 @@ class VotiveWard {
       if (!this.charges) break;
       if (e.dead) continue;
       this.hit.add(e.id);
-      const slow = e.boss || e.lord || e.elite ? 0 : this.slow;
+      const slow = strong(e) ? 0 : this.slow;
       w.g.hitEnemy(e, this.damage, { w, type: 'holy', slow, slowT: 0.7, kb: 0 });
       if (!e.prop && !e.dead) this.charges--; // a foe the ward kills does not use up a charge
     }
@@ -126,7 +121,7 @@ export default {
     const { g, s } = w, p = g.player;
     const target = w.hand ? w.handTarget : targetAhead(w);
     const canAim = target && !target.dead && openLine(g.world, p.x, p.y, target.x, target.y);
-    const ang = w.hand ? p.strikeAng : canAim ? Math.atan2(target.y - p.y, target.x - p.x) : p.face < 0 ? Math.PI : 0;
+    const ang = w.hand ? p.strikeAng : canAim ? Math.atan2(target.y - p.y, target.x - p.x) : facing(p);
     const dx = Math.cos(ang), dy = Math.sin(ang);
     const distance = canAim ? (target.x - p.x) * dx + (target.y - p.y) * dy : 24 * s.area;
     const [x, y] = wardEnd(g.world, p.x, p.y, dx, dy, clamp(distance, 4, REACH * s.area));

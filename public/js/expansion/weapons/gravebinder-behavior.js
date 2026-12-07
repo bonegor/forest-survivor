@@ -3,20 +3,18 @@ import { clamp, lerp } from '../../engine/util.js';
 import { Ring } from '../../game/effects.js';
 import { recordHeroAttack } from '../../game/hero-animation.js';
 import { nearbyWeaponProp } from '../../game/weapon-targets.js';
+import { backFoe, inOpen, openLine, strong } from './common.js';
 
 const REACH = 152, SIPHON_RADIUS = 29, MAX_SIPHONS = 6, MAX_TITHE = 0.5, FLIGHT = 0.18;
 // A lesser foe this close is the crow's before any strong one farther off: the pack at her side
 // first, else she falls to rats while her crows chase a champion.
 const CLOSE = 36;
 const DARK = '#42284f', VIOLET = '#b55088', LILAC = '#e8b4d6';
-const strong = foe => foe.boss || foe.lord || foe.elite;
-const visible = (world, x, y, target) => !world.solid(target.x, target.y) && world.lineOfSight(x, y, target.x, target.y);
 const strikable = foe => foe && !foe.dead && foe.spawnT <= 0.3;
 const available = foe => strikable(foe) && !foe.prop;
 
 function targetFor(w) {
-  const { g } = w, { player: p, world } = g;
-  const open = foe => visible(world, p.x, p.y, foe);
+  const { g } = w, p = g.player, open = inOpen(g);
   return g.nearestEnemy(p.x, p.y, CLOSE, open) ||
     g.nearestEnemy(p.x, p.y, REACH, foe => strong(foe) && open(foe)) ||
     g.nearestEnemy(p.x, p.y, REACH, open) || nearbyWeaponProp(w);
@@ -34,7 +32,7 @@ class CarrionFlight {
   valid() {
     const { w, target, world, x, y } = this;
     return !this.dead && w.g.world === world && strikable(target) && target.id === this.targetId &&
-      visible(world, x, y, target);
+      openLine(world, x, y, target.x, target.y);
   }
 
   update() {
@@ -75,7 +73,7 @@ function levy(w, target) {
   for (const foe of g.grid.query(x, y, radius)) {
     if (foe === target || !available(foe) || strong(foe)) continue;
     const gap = (foe.x - x) ** 2 + (foe.y - y) ** 2;
-    if (gap <= radius ** 2 && visible(world, x, y, foe)) candidates.push({ foe, gap });
+    if (gap <= radius ** 2 && openLine(world, x, y, foe.x, foe.y)) candidates.push({ foe, gap });
   }
   candidates.sort((a, b) => a.gap - b.gap || a.foe.id - b.foe.id);
   // A foe the siphon kills does not use up the budget: only one left standing does.
@@ -104,16 +102,14 @@ export default {
     const { g, s } = w, { player: p, world } = g;
     if (w.fx?.world === world && g.effects.includes(w.fx)) return 0.1;
     const target = w.hand ? w.handTarget : targetFor(w);
-    if (!strikable(target) || !visible(world, p.x, p.y, target)) return false;
+    if (!strikable(target) || !openLine(world, p.x, p.y, target.x, target.y)) return false;
     const angle = Math.atan2(target.y - p.y, target.x - p.x);
     recordHeroAttack(w, angle);
     w.fx = send(w, target);
     // A second crow (outside a crypt) at the nearest lesser foe on her other side, siphoning the
     // pack there, so a ring closing on her is thinned from both sides.
     if (!w.hand) {
-      const dx = Math.cos(angle), dy = Math.sin(angle);
-      const back = g.nearestEnemy(p.x, p.y, REACH, foe => available(foe) && !strong(foe) &&
-        (foe.x - p.x) * dx + (foe.y - p.y) * dy < 0 && visible(world, p.x, p.y, foe));
+      const open = inOpen(g), back = backFoe(g, REACH, angle, foe => available(foe) && !strong(foe) && open(foe));
       if (back) send(w, back);
     }
     weaponSfx(w, 'bones', { pitch: 1.35, pan: Math.cos(angle) * 0.24 });

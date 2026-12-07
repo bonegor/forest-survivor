@@ -1,22 +1,10 @@
 import { weaponSfx } from '../../engine/audio.js';
 import { recordHeroAttack } from '../../game/hero-animation.js';
 import { reachesFeet } from '../../game/hitbox.js';
+import { facing, facingFoe, inOpen, openLine, strong } from './common.js';
 
 const REACH = 32, WING_START = 9, WING_TRAVEL = 46, WING_SPREAD = 23;
 const STEPS = 12, MAX_HITS = 10, FADE = 0.1;
-
-function clear(world, x, y, tx, ty) {
-  return !world.solid(tx, ty) && world.lineOfSight(x, y, tx, ty);
-}
-
-// The nearest foe in reach on the side the hero faces, else on either side: the cleave goes to it
-// (he never turns to it, rule 4), so the pack that follows a walking hero is cut.
-function aimFoe(w) {
-  const { g, s } = w, p = g.player;
-  return g.nearestEnemy(p.x, p.y, REACH * Math.min(2, s.area), e =>
-    (e.x - p.x) * p.face >= 0 && clear(g.world, p.x, p.y, e.x, e.y)) ||
-    g.nearestEnemy(p.x, p.y, REACH * Math.min(2, s.area), e => clear(g.world, p.x, p.y, e.x, e.y));
-}
 
 class SunwingCut {
   constructor(w, ang) {
@@ -52,7 +40,7 @@ class SunwingCut {
   centerTip() {
     for (let d = REACH * this.area; d > 0; d -= 2) {
       const point = this.point(d);
-      if (clear(this.world, this.x, this.y, point.x, point.y)) return point;
+      if (openLine(this.world, this.x, this.y, point.x, point.y)) return point;
     }
     return { x: this.x, y: this.y };
   }
@@ -64,7 +52,7 @@ class SunwingCut {
       const forward = (WING_START + WING_TRAVEL * progress) * this.area;
       const lateral = side * WING_SPREAD * this.spread * Math.sin(progress * Math.PI / 2) * this.area;
       const point = this.point(forward, lateral), prev = path.at(-1);
-      if (!clear(this.world, prev.x, prev.y, point.x, point.y)) break;
+      if (!openLine(this.world, prev.x, prev.y, point.x, point.y)) break;
       path.push(point);
     }
     return path.slice(1);
@@ -77,7 +65,7 @@ class SunwingCut {
     const foes = g.grid.foes(x, y, reach).filter(e =>
       !e.dead && e.spawnT <= 0.3 && !this.hit.has(e.id) &&
       (e.x - this.x) * this.dx + (e.y - this.y) * this.dy >= 0 &&
-      reachesFeet(e, a.x, a.y, b.x, b.y, radius) && clear(this.world, this.x, this.y, e.x, e.y));
+      reachesFeet(e, a.x, a.y, b.x, b.y, radius) && openLine(this.world, this.x, this.y, e.x, e.y));
     foes.sort((first, second) => ((first.x - a.x) ** 2 + (first.y - a.y) ** 2) -
       ((second.x - a.x) ** 2 + (second.y - a.y) ** 2) || first.id - second.id);
     for (const e of foes) {
@@ -85,7 +73,7 @@ class SunwingCut {
       if (e.dead) continue;
       this.hit.add(e.id);
       g.hitEnemy(e, dmg, {
-        w: this.w, type: 'holy', kb: e.boss || e.lord || e.elite ? 0 : this.kb, kx: this.dx, ky: this.dy,
+        w: this.w, type: 'holy', kb: strong(e) ? 0 : this.kb, kx: this.dx, ky: this.dy,
       });
       if (!e.prop && !e.dead) { // a foe the blow kills does not use up the budget
         this.left--;
@@ -142,8 +130,9 @@ export default {
   reach: 35,
   fire(w) {
     const { g } = w, p = g.player;
-    const target = w.hand ? null : aimFoe(w);
-    const ang = w.hand ? p.strikeAng : target ? Math.atan2(target.y - p.y, target.x - p.x) : p.face < 0 ? Math.PI : 0;
+    // The cleave goes to the nearest foe in reach, ahead first (facingFoe).
+    const target = w.hand ? null : facingFoe(g, REACH * Math.min(2, w.s.area), inOpen(g));
+    const ang = w.hand ? p.strikeAng : target ? Math.atan2(target.y - p.y, target.x - p.x) : facing(p);
     p.swing(ang);
     recordHeroAttack(w, ang);
     weaponSfx(w, 'slash', { pitch: 1.08, pan: Math.cos(ang) * 0.25 });

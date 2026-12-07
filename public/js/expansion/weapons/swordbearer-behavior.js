@@ -1,14 +1,12 @@
 import { weaponSfx } from '../../engine/audio.js';
-import { TAU } from '../../engine/util.js';
 import { faceAlong } from '../../game/facing.js';
-import { slashFrame } from '../../game/fxsprites.js';
 import { reachesBody, reachesFeet } from '../../game/hitbox.js';
 import { recordHeroAttack } from '../../game/hero-animation.js';
+import { backFoe, drawCut, facing, facingFoe, inSight, strong } from './common.js';
 
 const MOMENTUM_DISTANCE = 34, MOMENTUM_TTL = 0.9, ALIGNED = 0.76;
-// MAX_WIDTH: the widest a lane gets, half its breadth (20 until the second balance round of 23
-// November 2026, when Roadbreaker's lane, capped there, let the slimelets of the Bog Slimes it
-// cut pile up at his sides).
+// MAX_WIDTH: the widest a lane gets, half its breadth: room for Roadbreaker's lane, so the
+// slimelets of the Bog Slimes it cuts do not pile up at his sides.
 const REACH = 40, MAX_REACH = 76, MAX_WIDTH = 26, HEIGHT = 8, CUT_TIME = 0.2, MAX_HITS = 8;
 const STEEL = ['#4c4a65', '#8a8194', '#c3c8df', '#f1f5ff'];
 const GOLD = ['#70402f', '#b96f3a', '#f6ba68', '#fff1c8'];
@@ -48,7 +46,7 @@ const laneWidth = (s, charged) => Math.min(MAX_WIDTH, (s.width + (charged ? 2 : 
 function swingPlan(w) {
   const { g, s } = w, p = g.player, m = w.march;
   const ready = m?.world === g.world && m.progress >= MOMENTUM_DISTANCE && g.clock - m.lastStep <= MOMENTUM_TTL;
-  let ang = w.hand ? p.strikeAng : p.face < 0 ? Math.PI : 0;
+  let ang = w.hand ? p.strikeAng : facing(p);
   if (ready && !w.hand && faceAlong(p.face, m.dx, m.dy) === p.face &&
       (!p.moving || Math.cos(p.aim) * m.dx + Math.sin(p.aim) * m.dy >= ALIGNED)) {
     ang = Math.atan2(m.dy, m.dx);
@@ -59,9 +57,7 @@ function swingPlan(w) {
   }
   const reach = laneReach(s, ready);
   if (!ready || !targets(w, Math.cos(ang), Math.sin(ang), reach, laneWidth(s, ready)).some(t => !t.e.prop)) {
-    const open = e => g.world.lineOfSight(p.x, p.y, e.x, e.y);
-    const near = g.nearestEnemy(p.x, p.y, reach, e => (e.x - p.x) * p.face >= 0 && open(e)) ||
-      g.nearestEnemy(p.x, p.y, reach, open);
+    const near = facingFoe(g, reach, inSight(g));
     if (near) ang = Math.atan2(near.y - p.y, near.x - p.x);
   }
   return { ang, dx: Math.cos(ang), dy: Math.sin(ang), charged: ready };
@@ -98,10 +94,7 @@ class MarchsteelCut {
   }
 
   draw(ctx, cam) {
-    const angle = Math.round(this.ang / TAU * 32), frame = Math.min(5, Math.floor(this.t / CUT_TIME * 6));
-    const image = slashFrame(this.reach, 0.82, angle, frame, 6, this.charged ? GOLD : STEEL);
-    const w = image.width * cam.S, h = image.height * cam.S;
-    ctx.drawImage(image, Math.round((this.x - cam.x) * cam.S - w / 2), Math.round((this.y - cam.y) * cam.S - h / 2), w, h);
+    const frame = drawCut(ctx, cam, this.x, this.y, this.reach, 0.82, this.ang, this.t / CUT_TIME, this.charged ? GOLD : STEEL);
     // A straight spine inside the cut gives the greatsword a weightier shape
     // than the other crescent strikes. It never reaches beyond the existing cut.
     if (frame >= 3) return;
@@ -136,8 +129,7 @@ export default {
     if (w.hand) return;
     // The backswing (outside a crypt): the nearest foe on his other side takes a plain cut too.
     // He does not turn (rule 4).
-    const p = g.player, back = g.nearestEnemy(p.x, p.y, laneReach(s, false), e =>
-      (e.x - p.x) * dx + (e.y - p.y) * dy < 0 && g.world.lineOfSight(p.x, p.y, e.x, e.y));
+    const p = g.player, back = backFoe(g, laneReach(s, false), ang, inSight(g));
     if (back) cleave(w, Math.atan2(back.y - p.y, back.x - p.x), laneReach(s, false), laneWidth(s, false), s.amount, false);
   },
 };
@@ -151,7 +143,7 @@ function cleave(w, ang, reach, width, budget, charged) {
   for (const { e, along } of targets(w, dx, dy, reach, width)) {
     if (!e.prop && !left) continue;
     const edge = charged && along >= reach * 0.68;
-    const kb = e.boss || e.lord || e.elite ? 0 : s.kb;
+    const kb = strong(e) ? 0 : s.kb;
     g.hitEnemy(e, s.dmg * (edge ? 1 + s.edge : 1), { w, kb, kx: dx, ky: dy });
     if (!e.prop && !e.dead) left--; // a foe the cut kills does not use up the budget
   }

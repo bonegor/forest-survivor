@@ -1,9 +1,9 @@
 import { weaponSfx } from '../../engine/audio.js';
-import { dist2, TAU } from '../../engine/util.js';
+import { dist2 } from '../../engine/util.js';
 import { stunFoe } from '../../game/effects.js';
-import { slashFrame } from '../../game/fxsprites.js';
 import { recordHeroAttack } from '../../game/hero-animation.js';
 import { reachesBody, reachesFeet } from '../../game/hitbox.js';
+import { drawCut, facing, strong } from './common.js';
 import { watchbladeBashReady } from './sentinel.js';
 
 const STEEL = ['#424557', '#718793', '#becdd4', '#f2f1e3'];
@@ -14,16 +14,11 @@ const CUT_REACH = 38, CUT_WIDTH = 10, BASH_REACH = 51, BASH_WIDTH = 18;
 
 function stroke(w, angle, reach, bash) {
   const { x, y } = w.g.player;
-  const direction = Math.round(angle / TAU * 32);
   return {
     w, t: 0,
     update(dt) { this.t += dt; return !this.dead && this.t < CUT_TIME; },
     draw(ctx, cam) {
-      const frame = Math.min(5, Math.floor(this.t / CUT_TIME * 6));
-      const image = slashFrame(reach, bash ? 1.5 : 0.8, direction, frame, 6, bash ? BRASS : STEEL);
-      const width = image.width * cam.S, height = image.height * cam.S;
-      ctx.drawImage(image, Math.round((x - cam.x) * cam.S - width / 2),
-        Math.round((y - HEIGHT - cam.y) * cam.S - height / 2), width, height);
+      drawCut(ctx, cam, x, y - HEIGHT, reach, bash ? 1.5 : 0.8, angle, this.t / CUT_TIME, bash ? BRASS : STEEL);
     },
   };
 }
@@ -51,7 +46,7 @@ export default {
   reach: (w) => (watchbladeBashReady(w) ? BASH_REACH : CUT_REACH) * w.s.area + 6,
   fire(w) {
     const { g, s } = w, p = g.player;
-    const angle = w.hand ? p.strikeAng : p.face < 0 ? Math.PI : 0;
+    const angle = w.hand ? p.strikeAng : facing(p);
     const dx = Math.cos(angle), dy = Math.sin(angle);
     const cuts = w.watchbladeCuts || 0, bash = watchbladeBashReady(w);
     const reach = (bash ? BASH_REACH : CUT_REACH) * s.area, width = (bash ? BASH_WIDTH : CUT_WIDTH) * s.area;
@@ -71,7 +66,7 @@ export default {
     const limit = s.amount + (bash ? 2 : 0);
     for (const e of targets) {
       if (e.dead || (!e.prop && standing >= limit)) continue;
-      const ordinary = !e.boss && !e.lord && !e.elite;
+      const ordinary = !strong(e);
       const damage = g.hitEnemy(e, s.dmg * (bash ? 1.35 : 1), {
         w, kb: ordinary ? s.kb * (bash ? 1.7 : 1) : 0, kx: dx, ky: dy,
       });
