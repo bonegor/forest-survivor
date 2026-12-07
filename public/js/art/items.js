@@ -155,7 +155,6 @@ export const PROJECTILE_ART = {
   splitpin_bolt: { emissive: 'w', frames: [['yy......G.w', 'BbGGGGGGG..', 'yy......G.w']] },
   splitpin_shard: { emissive: 'w', frames: [['.........G.', '....NNGGGww', '.........G.']] },
   ratchet_bolt: { emissive: 'w', frames: [['.B.B.B..NN.', 'bBGBGBGGGww', '.b.b.b..NN.']] },
-  dagger: { emissive: '', frames: [['...y......', 'mmbyGGGGGw', '...yNNNNg.']] },
   axe: {
     emissive: '',
     frames: [
@@ -218,15 +217,6 @@ export const PROJECTILE_ART = {
   meteor: {
     emissive: 'oyY',
     frames: [['...aaaa...', '..aAAAaa..', '.aAoAAAaa.', 'aAAAyAAAaa', 'aAoAAAoAaa', 'aAAAAAAaah', '.aAAoAaah.', '..aaaahh..', '...hhhh...']],
-  },
-  holywave: {
-    emissive: 'yYw',
-    outline: false,
-    frames: [['..yy..', '...yY.', '....YY', '....wY', '....wY', '....YY', '...yY.', '..yy..']],
-  },
-  hammer: {
-    emissive: '',
-    frames: [['.NNNNN.', 'NGwGGgN', 'NGGGGgN', '.NNbNN.', '...b...', '...B...', '...b...', '...m...']],
   },
   // Moonglaive and its evolved star, spun as they fly.
   glaive: {
@@ -655,24 +645,6 @@ export const ICON_ART = {
       '.....c........',
     ]],
   },
-  i_daggers: {
-    frames: [[
-      '..........G...',
-      '..G......GwG..',
-      '.GwG.....GwG..',
-      '.GwG.....GwG..',
-      '.GwG.G...GwG..',
-      '.GwGGwG..GwG..',
-      '.GwGGwG..GwG..',
-      '.GwGGwG.yyyyy.',
-      'yyyyGwG...m...',
-      '..m.GwG...m...',
-      '..m.yyyyy.b...',
-      '..b...m.......',
-      '......m.......',
-      '......b.......',
-    ]],
-  },
   i_wildcap: {
     emissive: 'w',
     frames: [[
@@ -727,25 +699,6 @@ export const ICON_ART = {
       '....cUuuc.....',
       '.....cuc......',
       '......c.......',
-      '..............',
-    ]],
-  },
-  i_map: {
-    emissive: 'r',
-    frames: [[
-      '..............',
-      '.yyyyyyyyyyyy.',
-      'yYYYYYYYYYYYYy',
-      'yYoYYYYYYYYrYy',
-      'yYYYoYYYYYYYYy',
-      'yYYYYYoYYrrYYy',
-      'yYYYYYYYorYYYy',
-      'yYYYYYYYYrrYYy',
-      'yYYYYYYYYYYYYy',
-      'yYYoYYYYYYYYYy',
-      '.yyyyyyyyyyyy.',
-      '..............',
-      '..............',
       '..............',
     ]],
   },
@@ -2330,8 +2283,5 @@ export const ICON_ART = {
   // ----------------------------------------------------- tiny HUD glyphs
   h_skull: { frames: [['.GGGG.', 'GGGGGG', 'GkGGkG', 'GkGGkG', '.GGGG.', '.GkkG.']] },
   h_coin: { emissive: '', frames: [['.yyy.', 'yYYyo', 'yYyyo', 'yyyoo', '.ooo.']] },
-  h_heart: { frames: [['.rr.rr.', 'rwrrrrR', 'rrrrrrR', '.rrrrR.', '..rrR..', '...R...']] },
-  h_clock: { frames: [['.GGGG.', 'GwwwwG', 'Gwkwwg', 'Gwkkwg', 'Gwwwwg', '.gggg.']] },
-  h_star: { frames: [['..y..', '..Y..', 'yYYYy', '.yYy.', '.y.y.']] },
   h_trophy: { frames: [['yyyyyy', 'yYYyyy', '.yYyy.', '..yy..', '..yy..', '.oooo.']] },
 };

@@ -89,16 +89,6 @@ export const PROP_ART = {
       '.eEeeEe.',
     ]],
   },
-  log: {
-    frames: [[
-      '...bbbbbbbbbbbbb..',
-      '.bBBBBBBBBBBBBBbm.',
-      'tTtbBbBBbBBBBbbbbm',
-      'TdtTbbbbbbbbbbbmmm',
-      'tTdtbmbbmbbbbmbmmm',
-      '.tttmmmmmmmmmmmmm.',
-    ]],
-  },
   campfire: flame(
     [
       '......o.......',
@@ -557,23 +547,6 @@ export const PROP_ART = {
       '..NggN..gN..',
       '.NgGgNnNgGN.',
       'NgggNnNggNn.',
-    ]],
-  },
-  chains: {
-    outline: false,
-    frames: [[
-      'NN..',
-      'N.N.',
-      '.NN.',
-      '.N.N',
-      '.NN.',
-      'N.N.',
-      'NN..',
-      'N.N.',
-      '.NN.',
-      '.gG.',
-      'g..g',
-      '.gg.',
     ]],
   },
   candles: {

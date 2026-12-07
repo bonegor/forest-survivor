@@ -77,3 +77,14 @@ const sprites = [];
 export function defaultGem(rank) {
   return sprites[rank] ??= buildGemArt(cluster[rank], rank);
 }
+
+// The least XP each rank of soul gem holds: blue, green, red, gold.
+export const GEM_WORTH = [0, 5, 25, 100];
+
+// The rank of the soul gem that holds `worth` XP, as defaultGem(rank) draws it: 0 for the blue one,
+// 3 for the gold one.
+export function gemRank(worth) {
+  let rank = 0;
+  while (rank < GEM_WORTH.length - 1 && worth >= GEM_WORTH[rank + 1]) rank++;
+  return rank;
+}

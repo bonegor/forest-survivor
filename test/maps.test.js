@@ -26,7 +26,7 @@ import { eventWords } from '../public/js/game/events.js';
 import { wicked } from '../public/js/game/effects.js';
 import { PC } from '../public/js/game/particles.js';
 import { BIOMES } from '../public/js/game/biomes.js';
-import { MAP_BOSS_ART } from '../public/js/art/bosses-maps.js';
+import { ART } from '../public/js/art/defs.js';
 import { SPR } from '../public/js/engine/sprites.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
@@ -160,10 +160,12 @@ test('every new kind is the Darkwood kind it stands for in all but its looks: it
     if (base.split) assert.equal(STANDS_FOR[def.split], base.split, `${id} splits into its own ${base.split}`);
     else assert.equal(def.split, undefined);
     if (def.boss) {
-      // A boss fights with the attacks of the night boss he stands for, drawn 57 px tall as the
-      // Butcher and the Lich are.
+      // A boss fights with the attacks of the night boss he stands for, and stands 57 px tall as the
+      // Butcher and the Lich do: his drawn body's height (bosses-reforged.js body, at its hires detail)
+      // times his scale, as Enemy.h takes it.
       assert.equal(def.kit, kind, `${id} fights as the ${kind}`);
-      assert.ok(Math.abs(def.scale * MAP_BOSS_ART[id].frames[0].length - 57) < 1e-9, `${id}: 57 px tall`);
+      const art = ART[def.sprite];
+      assert.ok(Math.abs((def.scale * art.body[1]) / art.hires - 57) < 1e-6, `${id}: 57 px tall`);
     } else {
       assert.equal(def.scale, base.scale, `${id}: the ${kind}'s size`);
       assert.equal(PACE_OF[id], PACE_OF[kind], `${id} walks as the ${kind}`);

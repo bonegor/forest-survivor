@@ -13,7 +13,6 @@
 //   selfBob: true           // poses already animate the body; no extra render bob
 //   fps: 4                  // menu poses: loop every frame at this rate
 //   hires: 3                // menu poses painted at n times the detail: drawn at 1/n the usual scale
-//   small: 'name'           // a smaller cut of a hires pose, for when it does not fit
 //   palette: { p: '#7a4a80' } // colours drawn instead: palette keys, or the art's own '#rrggbb'
 //   rim: '#8b9bb4'          // a 1px ring outside the outline (palette and rim: tuned.js)
 //   burst: false            // never dies in a burst: its palette's colours stay off the particle list
@@ -34,7 +33,6 @@ import { DRUID_ITEMS } from './hero-druid-items.js';
 import { BERSERKER_ITEMS } from './hero-berserker-items.js';
 import { WITCHHUNTER_ITEMS } from './hero-witchhunter-items.js';
 import { MAP_MONSTER_ART } from './monsters-maps.js';
-import { MAP_BOSS_ART } from './bosses-maps.js';
 import { FLORA_DESERT } from './flora-desert.js';
 import { FLORA_FROZEN } from './flora-frozen.js';
 import { FLORA_MEADOW } from './flora-meadow.js';
@@ -47,13 +45,14 @@ import { REFORGED_BOSS_ART } from './bosses-reforged.js';
 
 // The art as drawn, and as the game draws it: with the colour tunes baked from the sprite tuner.
 export const DRAWN = { ...HERO_ART, ...PICKED_HERO_ART, ...MONSTER_ART, ...PRESSURE_ART, ...BOSS_ART, ...PICKUP_ART, ...PROJECTILE_ART, ...ICON_ART, ...RELIC_EXPANSION_ART, ...PROC_ART, ...PROP_ART, ...LANDMARK_ART,
-  // the four heroes of 20 October 2026: their weapons' icons and what those put on the field
+  // the Paladin's, the Druid's, the Berserker's and the Witch Hunter's weapon icons and what those
+  // put on the field
   ...PALADIN_ITEMS, ...DRUID_ITEMS, ...BERSERKER_ITEMS, ...WITCHHUNTER_ITEMS,
-  // the new Survival maps of 28 October 2026 (data/maps.js): their horde, their bosses, and the
-  // trees, rocks and props their ground grows (game/biomes.js)
-  ...MAP_MONSTER_ART, ...MAP_BOSS_ART, ...REFORGED_BOSS_ART, ...FLORA_DESERT, ...FLORA_FROZEN, ...FLORA_MEADOW, ...FLORA_HELL,
-  // their new ground's (game/topology, 28 October 2026): cave mouths, igloos, ice rocks, spires, bones,
-  // bridge posts and swirls (art/terrain.js)
+  // the Survival maps' horde (data/maps.js); the Butcher, the Lich and the maps' four bosses
+  // (bosses-reforged.js); the trees, rocks and props the maps' ground grows (game/biomes.js)
+  ...MAP_MONSTER_ART, ...REFORGED_BOSS_ART, ...FLORA_DESERT, ...FLORA_FROZEN, ...FLORA_MEADOW, ...FLORA_HELL,
+  // the maps' ground (game/topology): cave mouths, igloos, ice rocks, spires, bones, bridge posts and
+  // swirls (art/terrain.js)
   ...TERRAIN_ART, ...EXPEDITION_ART, ...COPPER_ART };
 export const ART = withTunes(DRAWN, TUNED);
 

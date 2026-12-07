@@ -1,13 +1,11 @@
-// The Survival maps' new ground and the Bloomvale's moonblooms, drawn (28 October 2026): the artists'
-// sprites folded into art/terrain.js and art/flora-meadow.js, their stand-ins gone from art/fallbacks.js.
-// Every name the maps lay out or draw is a drawn sprite that builds clean (no unknown palette key, every
-// frame one size); the crypts' new doors are the crypt's size; no name is in two of the art's tables;
-// a sleeping or wilted bloom doesn't glow; the village's sprites build clean at their sizes. Pure data:
-// no canvas, no game.
+// The Survival maps' ground (art/terrain.js, art/expedition.js) and the Bloomvale's moonblooms
+// (art/flora-meadow.js): every name the maps lay out or draw is a drawn sprite that builds clean (no
+// unknown palette key, every frame one size); the crypts' doors are the crypt's size; no name is in two
+// of the art's tables; a bud or a wilted bloom doesn't glow; the village's sprites build clean at their
+// sizes. Pure data: no canvas, no game.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ART, DRAWN, resolveFrames } from '../public/js/art/defs.js';
-import { ART_FALLBACKS } from '../public/js/art/fallbacks.js';
 import { TERRAIN_ART, TERRAIN_SOLIDS } from '../public/js/art/terrain.js';
 import { EXPEDITION_ART } from '../public/js/art/expedition.js';
 import { spriteBuffers } from '../public/js/engine/sprites.js';
@@ -30,7 +28,6 @@ import { DRUID_ITEMS } from '../public/js/art/hero-druid-items.js';
 import { BERSERKER_ITEMS } from '../public/js/art/hero-berserker-items.js';
 import { WITCHHUNTER_ITEMS } from '../public/js/art/hero-witchhunter-items.js';
 import { MAP_MONSTER_ART } from '../public/js/art/monsters-maps.js';
-import { MAP_BOSS_ART } from '../public/js/art/bosses-maps.js';
 import { FLORA_DESERT } from '../public/js/art/flora-desert.js';
 import { FLORA_FROZEN } from '../public/js/art/flora-frozen.js';
 import { FLORA_MEADOW } from '../public/js/art/flora-meadow.js';
@@ -39,7 +36,7 @@ import { COPPER_ART } from '../public/js/art/eanasir.js';
 import { REFORGED_BOSS_ART } from '../public/js/art/bosses-reforged.js';
 import { VILLAGE_ART } from '../public/js/art/village.js';
 
-const BLOOMS = ['fae_bloom1', 'fae_bloom2', 'fae_bloom1_u', 'fae_bloom2_u'];
+const BLOOMS = ['fae_bloom1', 'fae_bloom2'];
 const NEW = [...Object.keys(TERRAIN_ART), ...Object.keys(EXPEDITION_ART), ...BLOOMS];
 const MAGENTA = pack(255, 0, 255); // what a palette key the palette doesn't know is drawn in
 
@@ -55,8 +52,7 @@ test('every new sprite builds: known keys only, every frame one size', () => {
   }
 });
 
-test("no stand-in is left for a drawn name, and what is solid is drawn", () => {
-  for (const n of NEW) assert.equal(ART_FALLBACKS[n], undefined, `${n}: drawn, no stand-in`);
+test('what is solid is drawn', () => {
   for (const n of Object.keys(TERRAIN_SOLIDS)) assert.ok(TERRAIN_ART[n], `${n}: solid and drawn`);
 });
 
@@ -91,7 +87,7 @@ test('the swirls are ground marks played on a clock; the bridge posts and the bo
   }
 });
 
-test("a bud or a wilted moonbloom doesn't glow; an open or a bright one does, in both skins", () => {
+test("a bud or a wilted moonbloom doesn't glow; an open or a bright one does", () => {
   for (const n of BLOOMS) {
     const { frames, emissive } = spriteBuffers(ART[n]);
     assert.equal(frames.length, 4, `${n}: bud, open, bright, wilted`);
@@ -100,21 +96,14 @@ test("a bud or a wilted moonbloom doesn't glow; an open or a bright one does, in
   }
 });
 
-test('no name is in two of the art tables, but for the reforged bosses drawn over their old art', () => {
-  // In art/defs.js's order: the reforged bosses (bosses-reforged.js) come after the night's and the
-  // maps' bosses, and each of them replaces one of those, as intended; any other name in two tables
-  // is a mistake, the later one silently drawn in place of the first.
+test('no name is in two of the art tables', () => {
+  // A name in two of art/defs.js's tables is drawn from the later one, the first silently never drawn.
   const tables = [HERO_ART, MONSTER_ART, PRESSURE_ART, BOSS_ART, PICKUP_ART, PROJECTILE_ART, ICON_ART, RELIC_EXPANSION_ART, PROC_ART, PROP_ART, LANDMARK_ART,
-    PALADIN_ITEMS, DRUID_ITEMS, BERSERKER_ITEMS, WITCHHUNTER_ITEMS, MAP_MONSTER_ART, MAP_BOSS_ART, REFORGED_BOSS_ART,
+    PALADIN_ITEMS, DRUID_ITEMS, BERSERKER_ITEMS, WITCHHUNTER_ITEMS, MAP_MONSTER_ART, REFORGED_BOSS_ART,
     FLORA_DESERT, FLORA_FROZEN, FLORA_MEADOW, FLORA_HELL, TERRAIN_ART, EXPEDITION_ART, COPPER_ART];
   const seen = new Map();
   tables.forEach((t, i) => {
     for (const n of Object.keys(t)) {
-      if (t === REFORGED_BOSS_ART) {
-        assert.ok([BOSS_ART, MAP_BOSS_ART].includes(tables[seen.get(n)]), `${n}: a reforged boss replaces a boss drawn before`);
-        assert.equal(DRAWN[n], REFORGED_BOSS_ART[n], `${n}: drawn as reforged`);
-        continue;
-      }
       assert.ok(!seen.has(n), `${n} in tables ${seen.get(n)} and ${i}`);
       seen.set(n, i);
     }
@@ -134,7 +123,7 @@ test('every name the Survival maps lay out is drawn, as laid and as their look d
         D.setWorld({ seed: MAPS[id].seed });
         for (let cy = -6; cy <= 6; cy++) {
           for (let cx = -6; cx <= 6; cx++) {
-            const lay = D.layoutChunk(cx, cy, null, look.density, T);
+            const lay = D.layoutChunk(cx, cy, look.density, T);
             for (const q0 of lay.props) {
               assert.ok(ART[q0.n], `${id}: ${q0.n} at ${q0.x},${q0.y}`);
               const q = biomeProp(look, q0, lay);
@@ -148,14 +137,13 @@ test('every name the Survival maps lay out is drawn, as laid and as their look d
   } finally {
     D.setWorld({ seed: 1 });
   }
-  // Since the fault plates (29 October 2026, topology/plates.js) the walkways are stone, iron or bone,
-  // never planks (a rock causeway has no posts), so the charred wood posts stand on none of them.
+  // The Abyss's walkways (topology/plates.js) are stone, iron or bone, never planks (a rock causeway
+  // has no posts), so the charred wood posts stand on none of them.
   assert.deepEqual([...posts].sort(), ['hell_post_bone', 'hell_post_iron', 'hell_post_stone'], "the Abyss's walkways stand on all three posts");
 });
 
-// The village's own sprites (the loot layer's round 2, 28 November 2026), one artist's file each,
-// spread into the props' table (art/props.js), so the no-two-tables test above covers them too.
-// Each: [width, height, frames] of its art as drawn, before the build's outline; the two who trade
+// The village's own sprites, one artist's file each, spread into the props' table (art/props.js), so
+// the no-two-tables test above covers them too. Each: [width, height, frames] of its art as drawn, before the build's outline; the two who trade
 // idle through four frames, the palisade has a run and a post end, the rest are one picture. The
 // stall is 50 rows high, not 36: Nanni stands inside it, under its awning (art/village/stall.js).
 const VILLAGE_SIZES = {

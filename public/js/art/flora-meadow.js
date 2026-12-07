@@ -22,13 +22,12 @@
 //                     gravestones and crosses
 //   crypt_meadow      props.js's crypt grown over with ivy and flowers, the same 26x29 frames (open,
 //                     sealed) and shape, its stairs still glowing lavender ('j')
-//   fae_bloom1..2     the moonblooms (game/fae.js, 28 October 2026), four frames each (bud, open,
-//                     bright, wilted), and their Unseelie skins (fae_bloom1_u, _2_u): since 29
-//                     October 2026 they open along the rim of every circle the Fae Thread sows
+//   fae_bloom1..2     the moonblooms (game/fae.js), four frames each (bud, open, bright, wilted):
+//                     they open along the rim of every circle the Fae Thread sows
 //   moonbloom1..2     the same moonblooms as props, their bright frame only, glowing: twelve stand
 //                     round the start's sown disc (game/topology/quilt.js)
-//   bloom_hay1..2     the hay fields' bales (29 October 2026), in the field's own sage-gold: a round
-//                     bale on its side (16x12), two square bales side by side (18x13)
+//   bloom_hay1..2     the hay fields' bales, in the field's own sage-gold: a round bale on its side
+//                     (16x12), two square bales side by side (18x13)
 //   bloom_scarecrow   a scarecrow in a patched coat, crowned with flowers, arms out on its post
 //                     (14x26), watching over a hay field
 // (The bales and the scarecrow stop the hero: art/landmarks.js LANDMARK_SOLIDS.)
@@ -715,26 +714,14 @@ const MOONBLOOM2 = {
     ],
   ],
 };
-// The Unseelie Hour's skin (from 8:00), a recolour of the same drawing, picked by eye from four on the
-// night meadow (a pale rose heart read as an eye, not crimson; a darker rim lost the ring at 4x):
-// petals violet (pale lavender lit, a mid violet, a deep violet shade), the rim crimson, the heart a hot
-// rose over blood crimson, the bud's cream the deep violet, the leaves a cold blue-green. The glow
-// follows the swap (engine/sprites.js spriteBuffers: the emissive set is the recoloured Y y i), and no
-// other colour of the skin lands on those three, so the bud and the wilt stay unlit in it too.
-const UNSEELIE_BLOOM = {
-  w: '#e2ccff', z: '#b48ce8', G: '#8058c0', T: '#8058c0',
-  i: '#e8304a', Y: '#ff5a78', y: '#b0183a',
-  L: '#4f9a7c', e: '#2f7060', E: '#1f4c4a', v: '#173538',
-};
 
-// ---- The quilt's hay fields (29 October 2026) --------------------------------------------------
-// The Bloomvale of 29 October 2026 is a quilt of flower fields, the owner's "bright flower, colorful
-// map" (28 October 2026) word for word, and the field a landmark stands in is hay: mown, raked into
-// windrows (game/topology/paint-quilt.js), its hay baled where it lay. The bales are the hay field's own
-// sage-gold (MEADOW.terrain.hay), drawn in six spare keys recoloured to it (C 1 2 D 3 4, lightest to
-// darkest: the stubble's #ccc892, the field's three tones, the windrow's #8e945a, a deep shade), so the
-// field and its bales are one crop by day and by night; the twine is the game's brown (b, lit B). They
-// never burst (burst: false), so the six take none of the particle list's 256.
+// ---- The quilt's hay fields ----------------------------------------------------------------------
+// The Bloomvale is a quilt of flower fields, and the field a landmark stands in is hay: mown, raked
+// into windrows (game/topology/paint-quilt.js), its hay baled where it lay. The bales are the hay
+// field's own sage-gold (MEADOW.terrain.hay), drawn in six spare keys recoloured to it (C 1 2 D 3 4,
+// lightest to darkest: the stubble's #ccc892, the field's three tones, the windrow's #8e945a, a deep
+// shade), so the field and its bales are one crop by day and by night; the twine is the game's brown
+// (b, lit B). They never burst (burst: false), so the six take none of the particle list's 256.
 const HAY = { C: '#ccc892', 1: '#c0c082', 2: '#b2b474', D: '#a4a868', 3: '#8e945a', 4: '#6a7042' };
 const HAY_TONES = '43D21C'; // darkest -> lightest, as tones() wants them
 const hashXY = (x, y) => {
@@ -908,12 +895,8 @@ export const FLORA_MEADOW = {
   crypt_meadow: { emissive: 'j', frames: CRYPT.map(overgrow) },
   fae_bloom1: MOONBLOOM1,
   fae_bloom2: MOONBLOOM2,
-  // (burst: false, a bloom never bursts: the skin's ten colours stay off the particle list, which a
-  // byte holds, engine/sprites.js buildSprite.)
-  fae_bloom1_u: { ...MOONBLOOM1, palette: UNSEELIE_BLOOM, burst: false },
-  fae_bloom2_u: { ...MOONBLOOM2, palette: UNSEELIE_BLOOM, burst: false },
-  // The moonblooms as props (29 October 2026): one frame each, the bright one, glowing. Twelve stand
-  // round the start's sown disc and the Fae Thread's sowings open the four-frame ones above on their rims.
+  // The moonblooms as props: one frame each, the bright one, glowing. Twelve stand round the start's
+  // sown disc and the Fae Thread's sowings open the four-frame ones above on their rims.
   moonbloom1: { emissive: MOONBLOOM1.emissive, frames: [MOONBLOOM1.frames[2]] },
   moonbloom2: { emissive: MOONBLOOM2.emissive, frames: [MOONBLOOM2.frames[2]] },
   bloom_hay1: { palette: HAY, burst: false, frames: [ROUND_BALE] },

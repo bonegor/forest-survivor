@@ -1,8 +1,6 @@
-// The Frostfell's trees, bushes, rocks and small props: the frozen map, the second night of the
-// five. The owner's (28 October 2026): "One would be the desert map. One would be a frozen, you
-// know, snowy map. ... From there on, we progress to the frozen map. From there on, we progress to
-// our current forest map." So the Frostfell lies between the Sunscorch and the Darkwood, and its
-// woods are the Darkwood's under snow: the same slots, the same sizes, the same top-left light.
+// The Frostfell's trees, bushes, rocks and small props: the frozen map, the second of the five
+// Survival maps, between the Sunscorch and the Bloomvale. Its woods are the Darkwood's under snow:
+// the same slots, the same sizes, the same top-left light.
 //
 // Painted as procgen.js paints the Darkwood's (pure pixel buffers, so the Node tools draw them too):
 // sphere-shaded blobs dithered with a Bayer matrix, in palette tones only, so they tune and burst
@@ -22,11 +20,6 @@
 //   snow_crystal              the glowing mushrooms: a cluster of ice crystals, a glint running
 //                             over them (8 frames for an anim of about 4)
 //   snow_grave                the gravestones and grave crosses: dark stone, snow on its head
-//   crypt_frozen              the crypt: the same 26x29 mausoleum and frames, its roof under snow,
-//                             its columns ice, icicles from the cornice; open, its stairs still glow
-//                             'j'; sealed, its door is a slab of ice with the cross in it (no
-//                             look's door since 28 October 2026, when the Frostfell's became
-//                             igloos, art/terrain.js crypt_igloo: kept for a look that may want it)
 
 import { makeBuf } from '../engine/pixels.js';
 import { packedPalette } from './palette.js';
@@ -151,7 +144,7 @@ function drift(buf, xa, xb, rows, tones) {
 
 // o tunes the snow: o.snowline (how far down each clump the snow reaches, -1..1 of it), o.scallop
 // and o.drips (its hem), o.volume (how much the crown shades as one sphere), o.snowLift.
-export function genSnowOak(seed = 1, o = {}) {
+function genSnowOak(seed = 1, o = {}) {
   const { p, snow, bank, leaf, bark } = ramps();
   const rng = mulberry32(seed);
   const W = 34, H = 44;
@@ -180,7 +173,7 @@ export function genSnowOak(seed = 1, o = {}) {
 
 // o.layers skirts, each o.step below the last and o.grow wider; o.snow is how far down each skirt
 // the snow reaches (0..1 of its height, deeper on the lit side).
-export function genSnowPine(seed = 1, o = {}) {
+function genSnowPine(seed = 1, o = {}) {
   const { p, snow, bank, leaf, bark } = ramps();
   const rng = mulberry32(seed);
   const W = 26, H = 46;
@@ -218,7 +211,7 @@ export function genSnowPine(seed = 1, o = {}) {
 
 // The Darkwood's dead tree (procgen.js genDeadTree) frozen: its lit edge rimed with frost, snow on
 // every top that is not a sheer drop, icicles under the boughs.
-export function genSnowDead(seed = 1) {
+function genSnowDead(seed = 1) {
   const { p, bank, ash } = ramps();
   const rng = mulberry32(seed);
   const W = 28, H = 38;
@@ -264,7 +257,7 @@ export function genSnowDead(seed = 1) {
   return buf;
 }
 
-export function genSnowBush(seed = 1, berries = false) {
+function genSnowBush(seed = 1, berries = false) {
   const { p, snow, leaf } = ramps();
   const rng = mulberry32(seed);
   const W = 18, H = 12;
@@ -288,7 +281,7 @@ export function genSnowBush(seed = 1, berries = false) {
   return buf;
 }
 
-export function genSnowRock(seed = 1, size = 1) {
+function genSnowRock(seed = 1, size = 1) {
   const { snow, stone } = ramps();
   const rng = mulberry32(seed);
   const W = Math.round(12 * size + 2), H = Math.round(9 * size + 2);
@@ -303,69 +296,6 @@ export function genSnowRock(seed = 1, size = 1) {
   paintSnowBlobs(buf, blobs, stone, snow.slice(1), rng, { wobble: 0.06, dither: 0.22, separator: stone[0], lift: -0.04, snowline: -0.35, scallop: 0.08, drips: 0.2, snowSeam: true });
   return buf;
 }
-
-// The crypt (props.js) in frosted stone and ice: the same pixels where it has pixels, the roof
-// under snow, the cornice's moss now snow, icicles from it, its columns ice, snow drifted at their
-// feet and on the step. Open, its stairs glow 'j' as ever; sealed, its door is a slab of ice with
-// the cross in it.
-const CRYPT_TOP = [
-  '...........kkkk...........',
-  '.........kkGwwGkk.........',
-  '.......kkGwwGGwwGkk.......',
-  '.....kkGwwGGXXGGwwgkk.....',
-  '...kkGwwGGGGcXGGGGggNkk...',
-  '.kkGwwGGGGGGGGGGGGgggNNkk.',
-  'kNNGNNNNNNNNNNNNNNNNNNGNNk',
-  'knnnnnnXnnnXnnXnnnXnnnnnnk',
-  '.kXUukGcgggNggNgggcgkXUuk.',
-  '.kXUukgGgggkkkkggggNkXUuk.',
-];
-const CRYPT_FOOT = [
-  'kGGGGGGGGGGGGGGGGGGGGGGGGk',
-  'kggggggggggggggggggggggggk',
-  'kNNNNNNNNNNNNNNNNNNNNNNNNk',
-  '.kkkkkkkkkkkkkkkkkkkkkkkk.',
-];
-const CRYPT_FROZEN = [
-  [
-    ...CRYPT_TOP,
-    '.kXUukggggkhhhhkggggkXUuk.',
-    '.kXUukgggkhhhhhhkgggkXUuk.',
-    '.kXUukggkhhhhhhhhkggkXUuk.',
-    '.kXUukggkhhhhhhhhkggkXUuk.',
-    '.kXUukNNkhhhhhhhhkNNkXUuk.',
-    '.kXUukggkhhhhhhhhkggkXUuk.',
-    '.kXUukggkhhhhhhhhkggkXUuk.',
-    '.kXUukggkhhhhhhhhkggkXUuk.',
-    '.kXUukNNkhhhhhhhhkNNkXUuk.',
-    '.kXUukggkhhhhhhhhkggkXUuk.',
-    '.kXUukggkhhhhhhhhkggkXUuk.',
-    '.kXUukggkqqqqqqqqkggkXUuk.',
-    '.kGXukggkjjjjjjjjkggkXGuk.',
-    '.kwGGkgGkqqqqqqqqkGgkGwGk.',
-    'kNGwGNNNkjjjjjjjjkNNNGwGNk',
-    ...CRYPT_FOOT,
-  ],
-  [
-    ...CRYPT_TOP,
-    '.kXUukggggkuuuukggggkXUuk.',
-    '.kXUukgggkuUUUUukgggkXUuk.',
-    '.kXUukggkucUUUUUukggkXUuk.',
-    '.kXUukggkucUXXUUukggkXUuk.',
-    '.kXUukNNkuUUXXUUukNNkXUuk.',
-    '.kXUukggkuXXwwXXukggkXUuk.',
-    '.kXUukggkuUUXXUUukggkXUuk.',
-    '.kXUukggkuUUXXUUukggkXUuk.',
-    '.kXUukNNkuUUXXUUukNNkXUuk.',
-    '.kXUukggkuUUXXUuukggkXUuk.',
-    '.kXUukggkuUUUUuuukggkXUuk.',
-    '.kXUukggkuUUUuuuukggkXUuk.',
-    '.kGXukggkuUUuuuuukggkXGuk.',
-    '.kwGGkgGkuuuuuuuukGgkGwGk.',
-    'kNGwGNNNkuuuuuuuukNNNGwGNk',
-    ...CRYPT_FOOT,
-  ],
-];
 
 // The ice crystals, and the glint that runs over them: up the tall one, then on the small ones in
 // turn, with still frames between.
@@ -450,5 +380,4 @@ export const FLORA_FROZEN = {
       '.GGGgGGgN.',
     ]],
   },
-  crypt_frozen: { emissive: 'j', frames: CRYPT_FROZEN },
 };

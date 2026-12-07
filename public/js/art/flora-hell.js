@@ -1,15 +1,13 @@
 // The Abyss's own flora: the trees, spires, thorns, rocks and small props of the fifth and last
-// Survival map (data/maps.js 'hell', look 'hell'). The owner's (28 October 2026): "And one more
-// would be a dark, hellish, essentially dark, hellish, demonic map", the last one played, after
-// the Darkwood. Painted as the Darkwood's are (procgen.js): pixel buffers lit from the top left,
-// dithered with a Bayer matrix, in palette tones only, so they tune and burst like the rest; the
-// small props and the hellgate are palette strings, as props.js draws its own.
+// Survival map (data/maps.js 'hell', look 'hell'), a dark, demonic one, played after the Darkwood.
+// Painted as the Darkwood's are (procgen.js): pixel buffers lit from the top left, dithered with a
+// Bayer matrix, in palette tones only, so they tune and burst like the rest; the small props and the
+// hellgate are palette strings, as props.js draws its own.
 //
 // What stands in for what (the forest's layout slots, game/darkwood.js layoutChunk):
 //   hell_tree1, hell_tree2          charred black trees, their cracks and twigs glowing   (oak)
 //   hell_spire1, hell_spire2        obsidian shards and basalt columns, faint lava veins  (pine)
 //   hell_thorn1, hell_thorn2        black thorny bone-trees, their points smouldering     (dead tree)
-//   hell_thornbush1, 2              black thorn bushes, the second with ember berries     (bush)
 //   hell_rock1, 2, 3                obsidian, a brimstone boulder, a brimstone lump       (rock)
 //   hell_bones                      a small heap of bones                                 (redcaps)
 //   hell_vent                       a brimstone vent breathing fire, three frames         (mushrooms)
@@ -22,11 +20,10 @@
 // hottest. No other part of a sprite here is drawn in a key it glows in. (The black thorns' edges
 // catch a rim too, A and b, lit as the rest of them: so they read on the ash in the dark.)
 //
-// Grey since round 3 (29 October 2026). The owner's: "the setup should be more like grey and the floow
-// should resemble act 4 of diablo 2". So the wood, the glass and the stone here are charcoal and grey
-// (V W Q, palette.js), never the violets (q p j) nor the warm near-blacks (h m a) they were: the embers,
-// the sulphur, the bone and the gate's fire stay, the only colour on the ground as fire, bone and blood
-// are in Act IV. And the forest's slots are thinned for ruins (biomes/hell.js density.standing 0.25):
+// Grey, as the floor of Diablo II's Act IV: the wood, the glass and the stone here are charcoal and
+// grey (V W Q, palette.js), never the violets (q p j) nor the warm near-blacks (h m a); the embers, the
+// sulphur, the bone and the gate's fire are the only colour on the ground, as fire, bone and blood are
+// in Act IV. And the forest's slots are thinned for ruins (biomes/hell.js density.standing 0.25):
 //   hell_pillar1, 2, 3              broken pillar stumps, 30, 42 and 55 px                 (pine, bush)
 //   hell_drum                       a fallen column drum                                   (bush)
 //   hell_wall1, hell_wall2          wall ends, a short and a long one                      (ruins)
@@ -527,91 +524,6 @@ function genThornTree(seed = 1, kind = 'claw') {
   for (let y = y0; y >= y1; y--) {
     const x = Math.round(mid(y) - 0.3), u = (y0 - y) / (y0 - y1);
     if (mask[y * W + x]) set(buf, x, y, EMBER[clamp(Math.floor((1 - Math.abs(u - 0.5) * 2) * EMBER.length), 0, EMBER.length - 1)]);
-  }
-  return buf;
-}
-
-// ---------------------------------------------------------------- thorn bushes --
-
-// A mound of black thorn: a dark dome of tangled stems, twigs fanning out of its foot through it
-// and past its edge, lit where they face up and to the left, their thorny points pale; the second
-// bears berries, the ripe ones glowing like embers. Lit as the thorn trees are (28 October 2026,
-// it vanished on the ash by night): its edge where it faces up and to the left takes the fires'
-// warm rim, the thorns there rust, two of its highest points smoulder (the ember keys, unlit) and
-// its tangle is a shade less black.
-function genThornBush(seed = 1, berries = false) {
-  const pal = packedPalette();
-  const rng = mulberry32(seed);
-  const W = 18, H = 12;
-  const buf = makeBuf(W, H);
-  const mask = new Uint8Array(W * H);
-  // The dome: a big blob in the middle, two lower at its sides, leaving room round it for thorns.
-  const blobs = [
-    { x: W / 2 + rng.range(-0.6, 0.6), y: H - 4.4, rx: 4.6, ry: 3.9, lobes: 9, phase: rng() * 6 },
-    { x: 4.6, y: H - 2.6, rx: 2.9, ry: 2.5, lobes: 7, phase: rng() * 6 },
-    { x: W - 4.6, y: H - 2.6, rx: 2.9, ry: 2.5, lobes: 7, phase: rng() * 6 },
-  ];
-  paintBlobs(buf, blobs, [pal.k, pal.V, pal.W, pal.Q], rng, { wobble: 0.14, speckle: 0.12, lift: -0.16, dither: 0.3 });
-  for (let i = 0; i < W * H; i++) if (buf.d[i]) mask[i] = 1;
-  // Twigs fanning out of its foot, through the tangle and two or three pixels past its edge as
-  // thorns: rust where the light catches them (up and to the left), pale at their points.
-  const n = 15;
-  const points = [];
-  for (let i = 0; i < n; i++) {
-    const a = Math.PI + (Math.PI * (i + 0.5)) / n + rng.range(-0.07, 0.07);
-    const fx = W / 2 + Math.cos(a) * 1.5, fy = H - 1;
-    const pts = linePts(fx, fy, fx + Math.cos(a) * 14, fy + Math.sin(a) * 11);
-    const lit = Math.cos(a) < 0.2;
-    const reach = rng() < 0.5 ? 3 : 2;
-    let out = 0, last = null;
-    for (const [x, y] of pts) {
-      if (x < 0 || y < 0 || x >= W || y >= H) break;
-      if (!mask[y * W + x]) {
-        if (++out > reach) break;
-        set(buf, x, y, out === reach ? pal.A : lit ? pal.b : pal.V); // past the edge: a thorn
-        if (out === reach) points.push([x, y, last]);
-        last = [x, y];
-        continue;
-      }
-      if (y < H - 2 && rng() < 0.6) set(buf, x, y, lit ? pal.Q : pal.W);
-    }
-  }
-  // The rim: the dome's edge (not under a thorn) as lit as it faces the light, from the middle of
-  // the mound: a warm orange where it faces up and to the left, a rust round from there.
-  const cx = blobs[0].x, cy = blobs[0].y;
-  const rim = [];
-  for (let y = 0; y < H - 2; y++) {
-    for (let x = 0; x < W; x++) {
-      if (!mask[y * W + x] || get(buf, x, y) === pal.A) continue;
-      if (get(buf, x, y - 1) && get(buf, x - 1, y)) continue;
-      const nx = x + 0.5 - cx, ny = (y + 0.5 - cy) * 1.2, l = Math.hypot(nx, ny) || 1;
-      const lit = (nx * LX + ny * LY) / l;
-      if (lit > 0.62) rim.push([x, y, pal.A]);
-      else if (lit > 0.05) rim.push([x, y, pal.b]);
-    }
-  }
-  for (const [x, y, c] of rim) set(buf, x, y, c);
-  // Its highest point smoulders, hot at the tip and dull behind it, and one more high up, dull,
-  // far enough from it that the two never read as a pair of eyes.
-  points.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
-  const hot = points.slice(0, 1);
-  const next = hot.length && points.find(([x, y]) => Math.abs(x - hot[0][0]) >= 4 && y < H - 6);
-  if (next) hot.push(next);
-  hot.forEach(([x, y, behind], i) => {
-    set(buf, x, y, i ? pal.O : pal.o);
-    if (behind && !i) set(buf, behind[0], behind[1], pal.O);
-  });
-  if (berries) {
-    // Berries in clusters of two or three, on the canes and the tangle.
-    let n = 0;
-    for (let tries = 0; tries < 80 && n < 4; tries++) {
-      const x = rng.int(3, W - 5), y = rng.int(2, H - 4);
-      if (!mask[y * W + x] || !mask[(y + 1) * W + x + 1]) continue;
-      set(buf, x, y, n % 2 ? pal.r : pal.x);
-      set(buf, x + 1, y + 1, n % 2 ? pal.x : pal.R);
-      if (n % 2 === 0) set(buf, x + 1, y, pal.r);
-      n++;
-    }
   }
   return buf;
 }
@@ -1204,16 +1116,13 @@ export const FLORA_HELL = {
   hell_spire2: { emissive: EMBERS, gen: () => [genBasaltSpire(13)] },
   hell_thorn1: { emissive: EMBERS, gen: () => [genThornTree(7, 'claw')] },
   hell_thorn2: { emissive: EMBERS, gen: () => [genThornTree(41, 'ribs')] },
-  hell_thornbush1: { emissive: EMBERS, gen: () => [genThornBush(2)] },
-  // Its dark berries (R) stay unlit: only the ripe ones (x) glow, and its smouldering points.
-  hell_thornbush2: { emissive: 'xOoyf', gen: () => [genThornBush(9, true)] },
   hell_rock1: { gen: () => [genObsidianRock(4, 1)] },
   hell_rock2: { gen: () => [genBrimstone(8, 1.6, 0.55)] },
   hell_rock3: { gen: () => [genBrimstone(15, 0.7, 0.9)] },
   hell_bones: { frames: [BONES] },
   hell_vent: { emissive: EMBERS, frames: VENT },
   crypt_hell: { emissive: 'oy', frames: CRYPT_HELL },
-  // The ruins of 29 October 2026 (their solids: art/landmarks.js LANDMARK_SOLIDS).
+  // The ruins (their solids: art/landmarks.js LANDMARK_SOLIDS).
   hell_pillar1: { gen: () => [genPillar(3, 12, 30, { slope: 5, drum: 9 })] },
   hell_pillar2: { gen: () => [genPillar(11, 14, 42, { slope: -4, drum: 11 })] },
   hell_pillar3: { gen: () => [genPillar(17, 14, 55, { slope: 3, drum: 12 })] },

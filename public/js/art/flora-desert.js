@@ -1,10 +1,6 @@
 // The Sunscorch's flora: the desert's trees, scrub, stones and small things, standing in the
-// Darkwood's slots (darkwood.js layoutChunk) on the first of the five Survival maps.
-//
-// The owner's (28 October 2026): "One would be the desert map. [...] And I want you to make it
-// so that the first one where we start is the desert map. From there on, we progress to the
-// frozen map." So this is the first wood a new player walks into: a night desert under a cool
-// moon, its sand still warm, and every name below stands where the Darkwood keeps one of its own.
+// Darkwood's slots (darkwood.js layoutChunk) on the first of the five Survival maps, the first wood a
+// new player walks into. Every name below stands where the Darkwood keeps one of its own.
 //
 //   sand_cactus1/2   saguaros, in the oaks' slots: the desert's common tree
 //   sand_palm1       a date palm, in the oaks' slots along the roads (the old caravan wells)
@@ -17,16 +13,12 @@
 //   sand_bloom       a little cactus whose white flowers open at night and glow, the glowing
 //                    mushrooms' place (emissive 'zXY')
 //   sand_cairn       a cairn of piled stones over a grave, the gravestones' place
-//   crypt_desert     the crypt (props.js) as a sandstone tomb: the same 26x29 frames, open and
-//                    sealed, its stairs still glowing in 'j' (no look's door since 28 October 2026,
-//                    when the Sunscorch's crypts became caves, art/terrain.js crypt_cave: kept for
-//                    a look that may want it again)
 //
 // Painted like procgen.js: pixel buffers in palette tones, lit from the top-left and dithered
 // with the same Bayer matrix, so they sit beside the Darkwood's own at its level of detail. One
 // family of colours: sun-dried greens (v E e and the ranger's olive 4 3 2 1) for what lives,
 // the knight's khaki (J I H D C) for bark and old wood, bone (z T) for what the sun has
-// bleached, and the warm sandstone ramp (m b B S t T) for the rocks and the tomb.
+// bleached, and the warm sandstone ramp (m b B S t T) for the rocks.
 
 import { makeBuf } from '../engine/pixels.js';
 import { packedPalette } from './palette.js';
@@ -149,9 +141,8 @@ function paintBlobs(buf, blobs, tones, rng, opts = {}) {
 // A pleated column and its arms, each arm going out level from the trunk and turning up. arms:
 // [{ side: -1 | 1, y: where it leaves the trunk, out: its column's distance from the trunk's
 // axis, top: where it ends, r }]; crown: how many tips wear white flowers; fruit: [x, y] in red.
-export function genSaguaro(seed = 1, o = {}) {
+function genSaguaro(o = {}) {
   const pal = packedPalette();
-  const rng = mulberry32(seed);
   const W = o.w ?? 24, H = o.h ?? 44;
   const buf = makeBuf(W, H);
   const owner = new Int16Array(W * H).fill(-1);
@@ -173,7 +164,6 @@ export function genSaguaro(seed = 1, o = {}) {
     tips.push([ax, a.top]);
   }
   tube(buf, [[cx, H + 4, r], [cx, top + r, r]], tones, { ...look, id: ++id });
-  void rng;
   if (o.crown) {
     for (const [i, [tx, ty]] of tips.entries()) {
       if (i >= o.crown) break;
@@ -207,7 +197,7 @@ function rosette(buf, cx, cy, R, rng, pal) {
   }
 }
 
-export function genJoshua(seed = 1, o = {}) {
+function genJoshua(seed = 1, o = {}) {
   const pal = packedPalette();
   const rng = mulberry32(seed);
   const W = o.w ?? 30, H = o.h ?? 46;
@@ -270,7 +260,7 @@ function frond(buf, x0, y0, [deg, L, droop, wMax = 3], tones) {
   }
 }
 
-export function genPalm(seed = 1, o = {}) {
+function genPalm(seed = 1, o = {}) {
   const pal = packedPalette();
   const rng = mulberry32(seed);
   const W = o.w ?? 38, H = o.h ?? 54;
@@ -313,7 +303,7 @@ export function genPalm(seed = 1, o = {}) {
 // The thorn tree's vase of limbs and its flat crown, long dead and bleached by the sun: limbs as
 // tubes, then fans of bare twigs reaching out level along the top, white thorns here and there.
 // twigs: [x, y, degrees, length].
-export function genAcacia(seed = 1, o = {}) {
+function genAcacia(seed = 1, o = {}) {
   const pal = packedPalette();
   const rng = mulberry32(seed);
   const W = o.w ?? 36, H = o.h ?? 34;
@@ -345,7 +335,7 @@ export function genAcacia(seed = 1, o = {}) {
 // ---- Scrub ---------------------------------------------------------------------------------------
 // A low scraggly mound of small dusty leaves, bare twigs poking out of it; flowers: a brittlebush
 // in bloom.
-export function genScrub(seed = 1, o = {}) {
+function genScrub(seed = 1, o = {}) {
   const pal = packedPalette();
   const rng = mulberry32(seed);
   const W = o.w ?? 18, H = o.h ?? 12;
@@ -384,7 +374,7 @@ export function genScrub(seed = 1, o = {}) {
 
 // ---- Sandstone -----------------------------------------------------------------------------------
 // Wind-worn boulders, cut level on top where their beds lie flat, banded in their layers.
-export function genSandstone(seed = 1, size = 1, o = {}) {
+function genSandstone(seed = 1, size = 1, o = {}) {
   const pal = packedPalette();
   const rng = mulberry32(seed);
   const W = Math.round(12 * size + 2), H = Math.round(9 * size + 2);
@@ -413,7 +403,7 @@ export function genSandstone(seed = 1, size = 1, o = {}) {
 // ---- Agave ---------------------------------------------------------------------------------------
 // A small blue agave: thick pointed leaves fanning up out of the sand, each lit on its upper
 // edge, a dark spine at its tip; the upright ones first, the spreading ones over them.
-export function genAgave(seed = 1, o = {}) {
+function genAgave(seed = 1, o = {}) {
   const pal = packedPalette();
   const rng = mulberry32(seed);
   const W = o.w ?? 15, H = o.h ?? 9;
@@ -485,7 +475,7 @@ const BLOOM = [
 // ---- The cairn -----------------------------------------------------------------------------------
 // A cairn over a grave in the pans: rounded stones piled into a cone, sandstone and grey ones
 // mixed, the lower ones in front with a dark seam where each sits on the one behind.
-export function genCairn(seed = 1) {
+function genCairn(seed = 1) {
   const pal = packedPalette();
   const rng = mulberry32(seed);
   const buf = makeBuf(11, 14);
@@ -502,64 +492,9 @@ export function genCairn(seed = 1) {
   return buf;
 }
 
-// ---- The tomb ------------------------------------------------------------------------------------
-// The crypt's own frames (props.js crypt) in sandstone: the pediment carries a winged sun, the
-// cornice a faded painted band, and the sealed door an ankh. The stairs still glow 'j'.
-const TOMB = [
-  [
-    '...........kkkk...........',
-    '.........kkBTTBkk.........',
-    '.......kkBTTSSTTBkk.......',
-    '.....kkBTTSSYySSTTBkk.....',
-    '...kkBTTSuUSyySUuSTTBkk...',
-    '.kkBTTSSSSSSSSSSSSSSTTBkk.',
-    'kBBdBBBBBBBBBBBBBBBBBBdBBk',
-    'kbubdbubdbubddbubdbubdbubk',
-    '.kTtBkttttttttttttttkTtBk.',
-    '.kTtBktttttkkkktttttkTtBk.',
-    '.kTtBkttttkhhhhkttttkTtBk.',
-    '.kTtBktttkhhhhhhktttkTtBk.',
-    '.kTtBkttkhhhhhhhhkttkTtBk.',
-    '.kTtBkttkhhhhhhhhkttkTtBk.',
-    '.kTtBkBBkhhhhhhhhkBBkTtBk.',
-    '.kTtBkttkhhhhhhhhkttkTtBk.',
-    '.kTtBkttkhhhhhhhhkttkTtBk.',
-    '.kTtBkttkhhhhhhhhkttkTtBk.',
-    '.kTtBkBBkhhhhhhhhkBBkTtBk.',
-    '.kTtBkttkhhhhhhhhkttkTtBk.',
-    '.kTtBkttkhhhhhhhhkttkTtBk.',
-    '.kTdBkttkqqqqqqqqkttkTtBk.',
-    '.kdBBkttkjjjjjjjjkttkTdBk.',
-    '.kBBBktdkqqqqqqqqkdtkdBBk.',
-    'kBBBBBBBkjjjjjjjjkBBBBBBBk',
-    'kTTTTTTTTTTTTTTTTTTTTTTTTk',
-    'kttdttttttttttttttttttdttk',
-    'kBBBBBBBBBBBBBBBBBBBBBBBBk',
-    '.kkkkkkkkkkkkkkkkkkkkkkkk.',
-  ],
-  // sealed: a slab over the door, the ankh on it
-  { from: 0, rows: {
-    10: '.kTtBkttttkBBBBkttttkTtBk.',
-    11: '.kTtBktttkBbYybBktttkTtBk.',
-    12: '.kTtBkttkBbYbbybBkttkTtBk.',
-    13: '.kTtBkttkBbybbybBkttkTtBk.',
-    14: '.kTtBkBBkBbbyybbBkBBkTtBk.',
-    15: '.kTtBkttkBYyyyyyBkttkTtBk.',
-    16: '.kTtBkttkBbbyybbBkttkTtBk.',
-    17: '.kTtBkttkBbbyybbBkttkTtBk.',
-    18: '.kTtBkBBkBbbyybbBkBBkTtBk.',
-    19: '.kTtBkttkBbbyybbBkttkTtBk.',
-    20: '.kTtBkttkBbbbbbbBkttkTtBk.',
-    21: '.kTdBkttkBbbbbbbBkttkTtBk.',
-    22: '.kdBBkttkBbbbbbbBkttkTdBk.',
-    23: '.kBBBktdkBBBBBBBBkdtkdBBk.',
-    24: 'kBBBBBBBkBBBBBBBBkBBBBBBBk',
-  } },
-];
-
 export const FLORA_DESERT = {
-  sand_cactus1: { gen: () => [genSaguaro(3, { w: 24, h: 42, arms: [{ side: -1, y: 24, out: 8, top: 12 }, { side: 1, y: 19, out: 8, top: 9 }] })] },
-  sand_cactus2: { gen: () => [genSaguaro(11, { w: 26, h: 46, arms: [{ side: -1, y: 18, out: 8, top: 7 }, { side: -1, y: 32, out: 7, top: 25, r: 2.1 }, { side: 1, y: 25, out: 8, top: 12 }], crown: 1, fruit: [[21, 11]] })] },
+  sand_cactus1: { gen: () => [genSaguaro({ w: 24, h: 42, arms: [{ side: -1, y: 24, out: 8, top: 12 }, { side: 1, y: 19, out: 8, top: 9 }] })] },
+  sand_cactus2: { gen: () => [genSaguaro({ w: 26, h: 46, arms: [{ side: -1, y: 18, out: 8, top: 7 }, { side: -1, y: 32, out: 7, top: 25, r: 2.1 }, { side: 1, y: 25, out: 8, top: 12 }], crown: 1, fruit: [[21, 11]] })] },
   sand_palm1: { gen: () => [genPalm(5)] },
   sand_joshua1: { gen: () => [genJoshua(7, { w: 30, h: 46, fork: 31, limbs: [
     [[15, 33, 1.8], [11, 29, 1.6], [8, 27, 1.4], [6, 22, 1.3], [6, 18, 1.2]],
@@ -600,5 +535,4 @@ export const FLORA_DESERT = {
   sand_agave: { gen: () => [genAgave(6)] },
   sand_bloom: { emissive: 'zXY', frames: BLOOM },
   sand_cairn: { gen: () => [genCairn(5)] },
-  crypt_desert: { emissive: 'j', frames: TOMB },
 };

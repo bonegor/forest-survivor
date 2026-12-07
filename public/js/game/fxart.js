@@ -258,9 +258,8 @@ const DAY_GLOW = 0.5;
 const vstarts = new Float64Array(CAP).fill(-1e9);
 let vnext = 0;
 
-// Whether the baked effects play. Always, in the game; tools/vfx/compare.mjs turns them off to draw
-// the weapons as they were before them, for the owner to compare by eye (28 October 2026). Off,
-// vfxBurst makes none and vfxFrames has none, and every weapon draws its own art as it did.
+// Whether the baked effects play: always in the game. Only tools/vfx/compare.mjs and the tests turn
+// them off; then vfxBurst makes none and vfxFrames returns null, so each weapon draws its own art.
 let vfxOff = false;
 export const setVfx = (on) => {
   vfxOff = !on;
