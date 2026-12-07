@@ -216,7 +216,7 @@ export function rarityOdds(minute, depth = 1, slot = null) {
 
 // A new item. `rng` is a mulberry32-style generator: rng() in [0, 1) with rng.int(lo, hi).
 // `minRarity` and `maxRarity` (0, 2 or 4) clamp the drawn rarity without changing any draw, so
-// with their defaults every roll stays exactly what it was before trading existed.
+// with their defaults every roll is exactly the unclamped one, draw for draw.
 export function rollItem(rng, { minute = 0, depth = 1, slot = null, hero = null, arm = null, minRarity = 0, maxRarity = LEGENDARY } = {}) {
   const odds = rawRarityOdds(minute, depth);
   let r = rng(), rarity = 0;

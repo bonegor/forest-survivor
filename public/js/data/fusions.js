@@ -1,6 +1,5 @@
-// Fusions (G2 of the 21 November 2026 gameplay review; the owner's "one by one, work them"): two
-// evolved weapons of a recipe, both held, become one at a chest (Game.fusable, instead of an
-// evolution that chest would make), freeing a slot. The fused weapon is both of them still (its
+// Fusions: two evolved weapons of a recipe, both held, become one at a chest (Game.fusable, instead
+// of an evolution that chest would make), freeing a slot. The fused weapon is both of them still (its
 // parts, Weapon.parts), each striking FUSION.dmg as hard and each blow carrying its partner's mark
 // (infuse, Game.hitEnemy), so they feed the reactions (data/reactions.js): Steamvent's frost burns and
 // its fire freezes. Its rank (an Overcharge) is its parts'. Each is in data/weapons.js WEAPONS too
@@ -19,8 +18,8 @@ const fusion = (name, icon, of, desc) => ({
   base: { dmg: 0, cd: 1, area: 1 },
 });
 
-// Each told as it plays (J2-06 of the 29 November 2026 review): Maelstrom's gale carries no mark and
-// its pit slows only on its cave-in; Hallowed Aegis's blades turn inside Sanctuary's slowing ground.
+// Each told as it plays: Maelstrom's gale carries no mark and its pit slows only on its cave-in;
+// Hallowed Aegis's blades turn inside Sanctuary's slowing ground.
 export const FUSION_WEAPONS = {
   steamvent: fusion('Steamvent', 'i_steamvent', ['frozenheart', 'hellfire'], 'Frozen Heart and Hellfire as one: the frost burns, the fire freezes one time in five, and the frozen scald.'),
   stormglaive: fusion('Stormglaive', 'i_stormglaive', ['thunderstorm', 'lodestar'], 'Thunderstorm and Lodestar as one: the circling glaive stuns what it cuts.'),

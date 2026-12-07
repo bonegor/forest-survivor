@@ -20,7 +20,8 @@ export const inSight = (g) => (e) => g.world.lineOfSight(g.player.x, g.player.y,
 export const strong = (e) => e.boss || e.lord || e.elite;
 
 // The nearest foe in reach that sees takes, on the side the hero faces, else on either side: the
-// blow goes to it without him turning (rule 4), so the pack that follows a walking hero is struck.
+// blow goes to it without him turning (game/facing.js), so the pack that follows a walking hero is
+// struck.
 export function facingFoe(g, reach, sees) {
   const p = g.player;
   return g.nearestEnemy(p.x, p.y, reach, (e) => (e.x - p.x) * p.face >= 0 && sees(e)) ||

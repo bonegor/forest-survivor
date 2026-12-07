@@ -5,12 +5,12 @@
 // The shop's levers. A price here is in dusk gold: what the thing costs before the night's own
 // multiplier, 1 + phase / 10, the stall's (game/stall.js price).
 export const LOOT = {
-  scale: 1, // the potion's and the pouch's prices times this (not gear, not Nanni's four old services)
+  scale: 1, // the potion's and the pouch's prices times this (not gear, not Nanni's services)
   hold: 0.6, // s the shop holds input after it opens by itself in the middle of a fight
   // The belt: its places at first and at most (the Belt Pouch's), the share of his health a potion
   // heals, the seconds between two drinks, a potion's dusk gold, how many Nanni sells a visit, and
   // whether the run's first visit gives one for nothing.
   potion: { base: 2, most: 3, heal: 0.3, wait: 3, price: 30, visit: 2, sample: true },
   pouch: 120, // dusk gold; one a run, the belt's third place
-  services: 1, // of his four old wares (game/stall.js WARES), a visit
+  services: 1, // of his services (game/stall.js WARES), a visit
 };

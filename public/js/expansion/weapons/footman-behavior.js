@@ -128,9 +128,10 @@ class RankShock {
   }
 }
 
-// The lead foe outside a crypt (the hero himself never turns to it, rule 4): the nearest in reach
-// on the side he faces, else the nearest on either side, so the pack that follows him is cut; else
-// a broad body whose feet stand beyond that reach but whose bulk fills the lane ahead (a boss).
+// The lead foe outside a crypt (the hero himself never turns to it: game/facing.js): the nearest
+// in reach on the side he faces, else the nearest on either side, so the pack that follows him is
+// cut; else a broad body whose feet stand beyond that reach but whose bulk fills the lane ahead
+// (a boss).
 function aimFoe(w) {
   const { g } = w;
   return facingFoe(g, aimReach(w), inSight(g)) || leadTarget(w, facing(g.player));
@@ -150,7 +151,7 @@ export default {
     if (w.hand || !target) return;
     // The back cut (outside a crypt): the nearest foe on the far side of him is cut too, and its
     // rank shocked, so the pack closing behind the line he breaks is broken as well. He does not
-    // turn (rule 4).
+    // turn (game/facing.js).
     const back = backFoe(g, aimReach(w), ang, inSight(g));
     if (back) cutInto(w, back, Math.atan2(back.y - p.y, back.x - p.x));
   },

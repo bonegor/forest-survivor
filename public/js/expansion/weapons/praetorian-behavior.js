@@ -136,7 +136,7 @@ export default {
     lane(w, angle, s.dmg * (charged ? 1 + s.reprisal : 1));
     if (w.hand) return;
     // The backcut (outside a crypt): the nearest foe on his other side takes a plain cut down its
-    // own lane, so the ring behind him is cut too. He does not turn (rule 4).
+    // own lane, so the ring behind him is cut too. He does not turn (game/facing.js).
     const back = backFoe(g, aimReach(w), angle, inSight(g));
     if (!back) return;
     const backAngle = Math.atan2(back.y - p.y, back.x - p.x);

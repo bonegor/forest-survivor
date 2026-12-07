@@ -22,9 +22,7 @@ import sentinel from './weapons/sentinel.js';
 // crystal, a second arrow, bolt or crow; never by hand in a crypt), so a ring closing on him is cut
 // from both sides. The Armory's Echo (+1 for every weapon) gives them one foe more a cast, where it
 // gives the first heroes' signatures a whole blade, pillar or arrow. Each weapon's own file holds
-// its reaches, widths and damage. Those were last tuned against bot nights in which the bots took
-// no trophy boons and wore and sold gear mid-run, which they no longer do, so the ratios to the
-// roster's median from those nights are not current measurements.
+// its reaches, widths and damage.
 export const SIGNATURES = { footman, marksman, templar, trailblazer, thornkeeper, wraith, gravebinder, arcanist,
   praetorian, seraph, boltguard, swordbearer, sentinel };
 

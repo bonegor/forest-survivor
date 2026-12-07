@@ -1,8 +1,8 @@
-// How far a save has come, as one number (ME-12 of the 22 November 2026 review): its Journey, the
-// mean of seven parts, an equal share each: the heroes recruited, the lands won (on any difficulty;
-// the difficulties are in the stars), the weapons, relics and ultimates open, the evolutions a run
-// has made, and the win stars (ui/ladder.js featStars: a night and a Dungeon won, then each on
-// Veteran, on Elite and in a Nightmare, for every hero). Every part is something a save never loses:
+// How far a save has come, as one number: its Journey, the mean of seven parts, an equal share
+// each: the heroes recruited, the lands won (on any difficulty; the difficulties are in the
+// stars), the weapons, relics and ultimates open, the evolutions a run has made, and the win stars
+// (ui/ladder.js featStars: a night and a Dungeon won, then each on Veteran, on Elite and in a
+// Nightmare, for every hero). Every part is something a save never loses:
 // the Armory's ranks are left out (REFUND ALL would lower the number), and a relic for sale counts
 // once its milestone is reached, bought or not. Floored, so 100 shows only once all of it is done.
 // Derived from the profile alone: nothing saved, no dice. progressList sanitizes the profile, so a

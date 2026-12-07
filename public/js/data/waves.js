@@ -6,7 +6,7 @@
 // uses the pockets past minute 15. Timed events are listed separately below.
 const EARLY_UNDEAD = { bat: 1, slime: 3, skeleton: 6, zombie: 4 };
 const LATER_POCKETS = [
-  // From minute 4 the pressure kinds join by ones (G10, 21 November 2026; game/pressure.js): the
+  // From minute 4 the pressure kinds join by ones (game/pressure.js): the
   // Bloater, then the Gem Eater, the Shieldbearer and the Shaman, a few of each, none ever weighed
   // less than the Cultist once the last stand gathers the night's kinds (events.test.js).
   { minutes: [4, 5], spawn: { bat: 1, slime: 2, skeleton: 6, zombie: 4, wolf: 3, bloater: 0.8 } },
@@ -25,9 +25,9 @@ const LATER_POCKETS = [
 ];
 
 // Survival minutes, also used as the opening clock in Ranked. The slimes and the first skeletons ease
-// in (PD-2, 22 November 2026): on the stroke of 2:00 three in ten of the horde turned to Bog Slimes
-// (13 health and two slimelets each, against a bat's 5) inside the first bat batch, and that half
-// minute ended more nights on every difficulty than any other.
+// in: a Bog Slime has 13 health and two slimelets (a bat 5), and a horde turning three in ten to
+// slimes on the stroke of 2:00, inside the first bat batch, ends more nights on every difficulty
+// than any other half minute.
 export const POCKETS = [
   { minutes: [0, 1], spawn: { rat: 1 } },
   { minutes: [1, 2], spawn: { rat: 6, bat: 4 } },
@@ -58,20 +58,16 @@ export const minuteOf = (phase) => (phase <= DAWN_PHASE ? phase / 1.4 : 15 + (ph
 // The pocket of a minute, of the Darkwood's night or of a Survival map's own (data/maps.js pockets).
 export const pocketAt = (minute, pockets = POCKETS) => pockets.find((p) => minute >= p.minutes[0] && minute < p.minutes[1]) || pockets[pockets.length - 1];
 
-// The steady horde comes at a rate, the owner's (26 October 2026): "not looking at how many monsters
-// are alive ... alive monsters are just alive and for the player to deal with and should not affect
-// new monster generation". It used to keep a number of foes standing (22 + 13 a phase, 10 more a
-// phase past 8, at most 480, times the difficulty's spawn), sending more whenever the hero thinned
-// them: what came was what he killed. Now hordeRate monsters a second come (before the difficulty,
-// the minute's growth and the waves: Spawner.rate) whatever stands, the old numbers spread over
-// HORDE_RATE.turn seconds: about what a decent hero cut through of the old standing horde, the walk
-// in from the screen's edge included. Over the night's first `settle` minutes it eases down from
-// `early`, the hero still weak (at 0:00 a level-1 hero kills a few a second). Late in the night
-// what the difficulty asks bends under `knee` a second (times the minute's growth, Spawner.rate),
-// so Veteran and Elite stay about what a strong hero can cut through rather than past anything
-// he could; past dawn Ranked keeps growing (the cap of 2,500 standing, HORDE_CAP, is the hardware's,
-// below).
-// (Without the old 480 at most: nothing here counts what stands.)
+// The steady horde comes at a rate, never by how many monsters are alive: those are the player's to
+// deal with and never change how many new ones come. hordeRate monsters a second come (before the
+// difficulty, the minute's growth and the waves: Spawner.rate) whatever stands: 22 + 13 a phase,
+// 10 more a phase past 8, spread over HORDE_RATE.turn seconds, about what a decent hero cuts
+// through, the walk in from the screen's edge included. Over the night's first `settle` minutes it
+// eases down from `early`, the hero still weak (at 0:00 a level-1 hero kills a few a second). Late
+// in the night what the difficulty asks bends under `knee` a second (times the minute's growth,
+// Spawner.rate), so Veteran and Elite stay about what a strong hero can cut through rather than
+// past anything he could; past dawn Ranked keeps growing (the cap of 2,500 standing, HORDE_CAP, is
+// the hardware's, below).
 // At the start of the night and of each Dungeon Run floor `head` seconds' worth come at once, so
 // dusk is never empty (Normal opts out through difficulty.headStart; at dusk 96 on Veteran,
 // 184 on Elite), `headLate` seconds' worth on a floor that starts later in the night (a Dungeon
@@ -84,8 +80,7 @@ export const pocketAt = (minute, pockets = POCKETS) => pockets.find((p) => minut
 // place of foes off the screen, and the steady horde's stand just past its edge). Unless fewer than
 // `thin` stand on the screen: then the cap is full of foes out of sight (a ring's or a swarm's on
 // their way back), the screen empty for as long as they take, and the steady horde comes all the
-// same, each in the place of the farthest off the screen (the owner's of 27 October 2026, "it looks
-// like I am without monsters" at 10:00 on an Elite Nightmare).
+// same, each in the place of the farthest off the screen, so the screen is never left empty.
 export const HORDE_RATE = { turn: 20, early: 30, settle: 4, knee: 100, delay: 0.6, head: 30, headLate: 8, carry: 1, perFrame: 6, room: 200, thin: 150 };
 export function hordeRate(phase) {
   const R = HORDE_RATE, m = minuteOf(phase);
@@ -113,14 +108,12 @@ export function rankedHpScale(phase) {
 export const monsterHp = (phase, mode) => (mode === 's15' ? nightHpScale(phase) : mode === 'ranked' ? rankedHpScale(phase) : hpScale(phase));
 
 // Timed events (phase minutes).
-// Off the night bosses' arrivals (the 27 October 2026 review, D14; the horde still comes at its
-// rate under them, the owner's of 26 October 2026, and the late horde from 9:00): the imp batch
-// from 9:39, on the Butcher's heels, to 10:30 (14.7: a batch of five is in by 10:58, before the
-// goblin raid's warning); the Wraith ring from 12:51, nine seconds before the Lich, to 12:00. The
-// last imp batch from 14:39 to 14:17 (20), so the whole batch is in by 14:50 and none is lost to
-// dawn (D15). The second bat batch and the first wolf pack changed places (PD-4, 22 November 2026):
-// at 5:00 its 2-5 swarms landed thirty seconds into the first boss's fight, the night's biggest
-// spike before 10:30, hiding his tells; now the wolves come in his fight and the bats at 6:47.
+// Kept off the night bosses' arrivals (the horde still comes at its rate under them, and the late
+// horde from 9:00): the imp batch at 10:30, after the Butcher (14.7: a batch of five is in by
+// 10:58, before the goblin raid's warning); the Wraith ring at 12:00, a minute before the Lich;
+// the last imp batch at 14:17 (20), so the whole batch is in by 14:50 and none is lost to dawn.
+// The wolf pack comes in the first boss's fight and the second bat batch at 6:47: a batch of 2-5
+// swarms in his fight would be the night's biggest spike before 10:30 and hide his tells.
 export const EVENTS = [
   { at: 2.5, type: 'swarm', enemy: 'bat', count: 16 },
   { at: 4.5, type: 'ring', enemy: 'skeleton', count: 26 },
@@ -137,10 +130,10 @@ export const EVENTS = [
   { at: 28.5, type: 'ring', enemy: 'skeleton', count: 60 },
 ];
 
-// The night's last stand (the 27 October 2026 review, D15: after 11:00 the night brought nothing
-// new), Survival's only (Spawner.events), at 14:00: a ring of every kind the night has brought by
-// then (kindsBy), its count before the difficulty as a ring's, and `champions` champions together,
-// told like any event in its own words and sting (events.js, audio.js warnstand).
+// The night's last stand, Survival's only (Spawner.events), so its end brings something new: at
+// 14:00 a ring of every kind the night has brought by then (kindsBy), its count before the
+// difficulty as a ring's, and `champions` champions together, told like any event in its own words
+// and sting (events.js, audio.js warnstand).
 export const LAST_STAND = { at: 19.6, type: 'stand', enemy: 'all', count: 36, champions: 3 };
 
 // Every kind of monster the night's pockets have brought by a minute of it, in the order they came
@@ -152,21 +145,18 @@ export function kindsBy(minute, pockets = POCKETS) {
 }
 
 // The same kinds, each with its weight in the latest of those pockets that sent it: how much of the
-// last stand's ring is of it (Spawner.fire). An even share each made the Cultist a fifteenth of the
-// ring, against a twenty-fourth of the horde round it, some 95 of them closing in at once on Elite
-// (27 October 2026; Cultists are few, big and slow, the owner's): by the night's own weights it is
-// as few as anywhere, the least weighed of the kinds.
+// last stand's ring is of it (Spawner.fire). Cultists are few, big and slow: by the night's own
+// weights the Cultist is as few in the ring as anywhere, the least weighed of the kinds, where an
+// even share each would make it a fifteenth of the ring, some 95 closing in at once on Elite.
 export function kindWeightsBy(minute, pockets = POCKETS) {
   const w = {};
   for (const p of pockets) if (p.minutes[0] < minute) Object.assign(w, p.spawn);
   return kindsBy(minute, pockets).map((k) => [k, w[k]]);
 }
 
-// The owner's (22 October 2026): a swarm "should be 3x bigger ... in jolts of 3 to 5 ... warning
-// comes, few seconds later, a swarm. Few seconds later new warning, few seconds later new swarm",
-// then "during a swarm batch have this done 2-5 times". Each swarm of EVENTS comes as a batch of
-// min..max swarms, each `more` times its count, `gap` game seconds apart, each with its own
-// warning (events.js WARN.lead before it) telling which of the batch it is.
+// Each swarm of EVENTS comes as a batch of min..max swarms, each `more` times its count, `gap` game
+// seconds apart, each with its own warning (events.js WARN.lead before it) telling which of the
+// batch it is.
 export const SWARM_BATCH = { min: 2, max: 5, more: 3, gap: 7 };
 
 // The night's events with every swarm made a batch: size() how many swarms a batch holds (rolled
@@ -203,30 +193,26 @@ export const RANKED_EVENT_EVERY = 2.5; // phase minutes
 // Breakable sites: barrels and crates, urns, or a lantern among barrels and crates, `boxes` to a
 // site. In the forest a site turns up every `every` seconds while fewer than `most` props stand;
 // in a Dungeon Run floor or a crypt each room gets one row along a wall (dungeon.js populate).
-// What each one holds: game.js PROP_LOOT.
+// What each one holds: game/tuning.js PROP_LOOT.
 export const PROP_SITES = { every: [16 / 3, 26 / 3], most: 45, boxes: [2, 5] };
 
 // The most monsters that stand at once, props aside (Game.spawnEnemy). Past `most` a new one comes
 // only in the place of one that stands well off-screen, which simply vanishes, never seen
-// (Game.recycleFar; the owner's "recycle those far away, throw them out ... if they are far
-// offscreen it makes sense", 16 October 2026): the farthest from the hero, if it is `far` screen
-// diagonals from him or more. 0.6 of one (413 world px on a 1080p screen's 600×338) is beyond any
-// corner of the screen and farther than anywhere the horde comes in (Forest.spawnPoint: the
-// screen's edge, 374 px at most), yet nearer than where the forest moves its stragglers back in
-// (Forest.tooFar, 510 px a side, where the steady horde's stragglers are let go since 26 October
-// 2026, Game.relocate), so that in the forest some do stand that far: those a hero on the move
-// leaves behind. In 45 s at the cap on a Veteran Nightmare at 11:00, a Knight standing
-// still had none past 380 px (nothing recycled, the spawns refused), one kiting about a hundred
-// recycled, one running straight on some fourteen hundred. A lower `far` would recycle monsters
+// (Game.recycleFar): the farthest from the hero, if it is `far` screen diagonals from him or more.
+// 0.6 of one (413 world px on a 1080p screen's 600×338) is beyond any corner of the screen and
+// farther than anywhere the horde comes in (Forest.spawnPoint: the screen's edge, 374 px at most),
+// yet nearer than where the forest moves its stragglers back in (Forest.tooFar, 510 px a side,
+// where the steady horde's stragglers are let go, Game.relocate), so that in the forest some do
+// stand that far: those a hero on the move leaves behind. A lower `far` would recycle monsters
 // just come in at the screen's edge; past 0.74 the forest's moving them back would always come
-// first. (Those counts were measured when the horde kept a number standing, before HORDE_RATE.)
+// first.
 // Boxes don't count and come all the same (Game.spawnProp). The steady horde makes room
 // for `perFrame` a frame at most, so a burst can't churn it; what is sent at the hero (a ring, a
 // swarm, a pack, a champion, the thief, a boss's summons) comes in full: it may take any foe off
 // the screen, `edge` px or more beyond its border (the tallest monster's height), as many as it
 // brings.
-// `most` was 900 until 27 October 2026, the owner's "the 900 cap, can we safely put that on like, a
-// few k instead?": an Elite Nightmare filled it by 8:00 and stood at it for the rest of the night.
+// `most` stays in the thousands: an Elite Nightmare would fill a cap of 900 by 8:00 and stand at it
+// for the rest of the night.
 export const HORDE_CAP = { most: 2500, far: 0.6, perFrame: 20, edge: 32 };
 
 // Dungeon floors: theme, starting phase and the guardian waiting at the end.

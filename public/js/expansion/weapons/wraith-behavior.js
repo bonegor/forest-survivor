@@ -122,7 +122,7 @@ export default {
     recordHeroAttack(w, ang);
     cut(w, anchor, hit, false);
     // The backcut (outside a crypt): the nearest foe on her other side is cut as well, leaving no
-    // shade, so a ring closing on her is cut from both sides. She does not turn (rule 4).
+    // shade, so a ring closing on her is cut from both sides. She does not turn (game/facing.js).
     if (!w.hand) {
       const back = backFoe(g, aimReach(w), ang, inOpen(g));
       if (back) cut(w, { x: p.x, y: p.y, ang: Math.atan2(back.y - p.y, back.x - p.x) }, hit, false);

@@ -18,7 +18,7 @@ function wardEnd(world, x, y, dx, dy, distance) {
 }
 
 // The nearest foe in reach on the side the hero faces, else on either side (the ward is carved
-// toward it; he never turns to it, rule 4), else a box ahead of him.
+// toward it; he never turns to it: game/facing.js), else a box ahead of him.
 function targetAhead(w) {
   const { g } = w, p = g.player;
   return facingFoe(g, REACH * w.s.area, inOpen(g)) ||

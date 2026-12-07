@@ -34,6 +34,6 @@ export const DEMO_DETAILS = Object.freeze([
   'Explore optional crypts, fight their lords by hand, and keep the gear you find in one inventory your heroes share. Trade it in the village, and spend earned gold on permanent upgrades.',
   'Evolve a weapon by learning all its ranks, carrying its matching relic, and opening a chest. Each demo hero can find their matching relic from the start.',
   'The full game adds more heroes, four more Survival lands, a three-floor Dungeon Run and endless Ranked runs with personal bests.',
-  // Its saves are its own (25 November 2026, 2521565), so the player is told before moving up (L7-05).
+  // Its saves are its own, so the player is told before moving up.
   'Demo progress stays in the demo: the full game starts its own save.',
 ]);

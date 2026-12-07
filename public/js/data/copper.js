@@ -6,7 +6,7 @@ export const COPPER_EVOLUTIONS = Object.freeze([
   'copper_hail', 'copper_arc', 'copper_foundry',
 ]);
 export const GOOD_COPPER_ID = 'goodcopper';
-// Keep the old private-stock id so existing item/source references stay valid.
+// The private stock's id: saved items and sources name it, so it must not change.
 export const HIGH_COPPER_ID = 'highcopper';
 export const WHIP_ID = 'merchantwhip', WHIP_EVOLUTION = 'lionslash';
 const IDS = new Set([GOOD_COPPER_ID, HIGH_COPPER_ID, ...COPPER_IDS, ...COPPER_EVOLUTIONS]);
@@ -22,8 +22,7 @@ const forms = [
   ['Furnace Halo', 'copper_area', 'A circle of Phoenix heat melts every foe nearby.', { dmg: 24, tick: 0.5, eternal: 1 }],
   ['Copper Crown', 'copper_orbit', 'Three burning copper discs circle you and cut through the horde.', { dmg: 30, tick: 0.35, eternal: 1 }],
   ['Honest Return', 'copper_return', 'Great copper discs cut outward and return for a second payment.', { dmg: 32, dur: 3 }],
-  // WB-12 (22 November 2026): Hail and Arc were duds (0.44 and 0.12 of the anchors beside Foundry
-  // Burst's 1.40); they grow by the foes they reach, not by bigger blows.
+  // Hail and Arc grow by the foes they reach (pierce, chains), not by bigger blows.
   ['Copper Hail', 'copper_shoot', 'A rapid burst of piercing copper shots seeks the nearest foe.', { dmg: 30, cd: 0.48, pierce: 12 }],
   ["Merchant's Arc", 'copper_chain', 'Conductive copper arcs from the nearest foe through fourteen more.', { dmg: 90, cd: 0.6, chains: 14 }],
   ['Foundry Burst', 'copper_burst', 'Molten copper discs burst on impact, burning a wide circle.', { dmg: 28, blast: 1 }],
@@ -57,7 +56,7 @@ COPPER_WEAPONS[GOOD_COPPER_ID] = {
   name: 'Medium Quality Copper', icon: 'i_mediumcopper', kind: 'copper',
   copper: true, goodCopper: true, special: true,
   desc: 'Discs seek the nearest foe, even in crypts. A whip seal breaks for 50% extra damage. Rank 8 + Phoenix Heart + a chest refines the discs.',
-  // WB-11 (22 November 2026): a sidekick of its own, no longer the cursed disc's table.
+  // A sidekick's table of its own, not the cursed disc's.
   base: { dmg: 30, cd: 1.1, amount: 1, area: 1, speed: 1, pierce: 2, kb: 0.35 },
   levels: [
     { dmg: 5, text: 'Damage {+5}.' },
@@ -81,10 +80,9 @@ COPPER_WEAPONS[HIGH_COPPER_ID] = {
 COPPER_WEAPONS[WHIP_ID] = {
   name: 'Whip', icon: 'i_merchantwhip', kind: 'merchant_whip', special: true,
   desc: 'A long lash cracks foes and boxes, and a backlash the nearest foe on your other side. It seals one surviving foe for the next private copper disc. Rank 8 + Gauntlets of Might + a chest opens Phoenix Heart.',
-  // WB-11 and HB-6 (22 November 2026): a signature's strength, rank 8 at 56 damage every 0.85 s;
-  // it was 1.29 / 0.74 of the anchors and its evolution 0.62. The lash's width: merchant-whip.js.
-  // Its backlash (23 November 2026) took level 1 to 2.65 and Lion's Lash to 3.06: 15 and 165 bring
-  // them back under the band's top, level 8 unchanged.
+  // A signature's strength, rank 8 at 56 damage every 0.85 s. Level 1's 15 and Lion's Lash's 165
+  // keep them, backlash included, under the signature band's top (tools/dps.mjs). The lash's
+  // width: game/merchant-whip.js.
   base: { dmg: 15, cd: 1.25, area: 1, kb: 0.7 },
   levels: [
     { dmg: 13, text: 'Damage {+13}.' },

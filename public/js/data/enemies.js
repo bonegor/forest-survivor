@@ -1,20 +1,19 @@
-// Enemy archetypes at "Medium". hp/dmg/spd are scaled by difficulty and time.
+// Enemy archetypes: base stats. hp/dmg/spd are scaled by difficulty and time.
 // spd is in world pixels per second; r is the collision radius; scale, if given, is how much
 // bigger than its sprite it is drawn (r is given at that size).
-// Three marks a kind may carry, so the new maps' kinds (below) keep the Darkwood's rules without a
-// list of ids each (28 October 2026): fry, the small fry never sent as a champion (Spawner.spawnElite;
-// it was a list of bats, slimelets and rats); group, how many of it come together at one point of the
-// steady horde (Spawner.update; it was the Goblin's id, his three); wicked, the casters the Witch
-// Hunter's bolts seek out first (game/effects.js wicked; it was the Cultist's id).
+// Three marks a kind may carry, so the maps' kinds (below) keep the Darkwood's rules without a
+// list of ids each: fry, the small fry never sent as a champion (Spawner.spawnElite); group, how
+// many of it come together at one point of the steady horde (Spawner.update); wicked, the casters
+// the Witch Hunter's bolts seek out first (game/effects.js wicked).
 
-// Crypt lords: ten times their previous health, chasing at 90% of an unequipped
+// Crypt lords: `health` times their archetype's health, chasing at 90% of an unequipped
 // Knight's pace. Below half health they fire three-shot spreads more frequently.
-// hand (MO-2, 22 November 2026): struck by hand in a crypt, the crowd weapons bite a lord this much
-// deeper, keyed by the hero's signature (HEROES weapon): at 1 the Paladin, the Druid, the Berserker
-// and the Shadow took two to five times the Knight's while over a lord at their first crypt, a minute
-// or more of each. Sized by a bot clearing crypts at level 1 (Normal), 3 (Veteran, 3:00) and 6
-// (8:00) to about the Knight's time and never well under it at level 6; a signature not listed is 1
-// (the merchant's whip was already about his pace, and the Sorcerer's Fireball is from level 3).
+// hand: struck by hand in a crypt, the crowd weapons bite a lord this much deeper, keyed by the
+// hero's signature (HEROES weapon). At 1 the Paladin, the Druid, the Berserker and the Shadow take
+// two to five times the Knight's time over a lord at their first crypt; these bring a bot's crypt
+// clears at level 1 (Normal), 3 (Veteran, 3:00) and 6 (8:00) to about the Knight's time (estimates).
+// A signature not listed is 1: the merchant's whip keeps about his pace, and the Sorcerer's
+// Fireball is from level 3.
 export const CRYPT_LORD = {
   health: 20, pace: 0.9, damage: 1.25, enrageAt: 0.5, cooldown: 0.75, spread: 0.2, arrows: 3,
   hand: { smite: 2.4, roots: 2.2, twinaxes: 2.3, daggers: 1.4 },
@@ -54,7 +53,7 @@ export const ENEMIES = {
   },
   ogre: { name: 'Cyclops Ogre', sprite: 'ogre', hp: 300, spd: 24, dmg: 20, r: 10, xp: 30, ai: 'walker', mass: 8, anim: 3, death: 'blood', kbRes: 0.9 },
   deathknight: { name: 'Death Knight', sprite: 'deathknight', hp: 190, spd: 40, dmg: 15, r: 6, xp: 22, ai: 'walker', mass: 4, anim: 4, death: 'dark', kbRes: 0.8 },
-  // The pressure kinds (G10 of 21 November 2026, game/pressure.js): a Bloater bursts into gas where
+  // The pressure kinds (game/pressure.js): a Bloater bursts into gas where
   // it dies (burst), a Shieldbearer's shield takes `shield` of a blow from the hero's side, a Shaman
   // rallies the horde about it (rally), a Gem Eater runs for soul gems and gives back what it ate.
   bloater: { name: 'Bloater', sprite: 'bloater', hp: 40, spd: 26, dmg: 7, r: 6, xp: 4, ai: 'walker', mass: 1.6, anim: 3.5, death: 'goo', burst: true },

@@ -1,7 +1,6 @@
-// Reactions (G1 of the 21 November 2026 gameplay review; the owner's "one by one, work them"): a
-// state one weapon leaves on a foe that another weapon's blow cashes in, so that a build is more
-// than a list of weapons that each strike alone. The rules are here, for the game and the menus
-// alike; how they strike is game/reactions.js.
+// Reactions: a state one weapon leaves on a foe that another weapon's blow cashes in, so that a
+// build is more than a list of weapons that each strike alone. The rules are here, for the game
+// and the menus alike; how they strike is game/reactions.js.
 // - Shatter: a heavy blow (HEAVY) on a frozen foe strikes half again as hard, as Frozen Heart's
 //   shards always have, and marks it to burst into shards should it die still frozen (killEnemy).
 // - Scald: a fire blow on a frozen foe melts its ice: twice the blow, half of it again splashed on
@@ -38,8 +37,8 @@ export const isHeavy = (w) => !!w && HEAVY.has(w.id);
 
 // Fire blows (o.type 'fire'): the fireball, the flask, the lantern and theirs; and what sets the
 // others up: frost freezes, Miasma and Puffcap Spores poison. Rimeheart counts as frost. Ember Heart's burn counts as
-// fire for Combust only: a burn is no blow, and only a fire blow Scalds (J3-07 of the 29 November
-// 2026 review: the cards and the Codex promised Ember Heart's Scald, which play never makes).
+// fire for Combust only: a burn is no blow, and only a fire blow Scalds, so the cards and the
+// Codex never promise Ember Heart a Scald.
 const FIRE = withEvos(['fireball', 'flask', 'lantern']);
 const FREEZE = new Set(['frost', 'frozenheart', 'rime']);
 const POISON = new Set(['miasma', 'pestilence', 'spores', 'fairyring']);
@@ -59,7 +58,7 @@ export function reactionOf(a, b) {
   return pair(a, b) || pair(b, a);
 }
 
-// A card's line (ui/gamescreen.js choiceInfo): the reaction it makes with a weapon or relic the
+// A card's line (ui/card-info.js choiceInfo): the reaction it makes with a weapon or relic the
 // hero holds, "Shatter: Longsword", in that reaction's colour; null for none.
 export function cardReaction(id, held) {
   for (const h of held) {

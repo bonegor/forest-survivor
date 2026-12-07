@@ -91,8 +91,8 @@ class Tripline {
 function plantLine(arrow, pin) {
   const { g, w, sx, sy, x, y } = arrow;
   // Even a point-blank hit leaves its short, visible wire. Discarding every
-  // impact inside twelve pixels removed the bow's entire crowd-control half
-  // precisely when a closing pack reached its archer.
+  // impact inside twelve pixels would remove the bow's entire crowd-control half
+  // precisely when a closing pack reaches its archer.
   if (!openLine(g.world, sx, sy, x, y)) return;
   const live = g.effects.filter(fx => fx instanceof Tripline && fx.w === w && fx.left);
   if (live.length >= MAX_LINES) {

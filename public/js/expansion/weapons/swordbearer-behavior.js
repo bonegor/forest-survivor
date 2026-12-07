@@ -41,8 +41,8 @@ const laneReach = (s, charged) => Math.min(charged ? MAX_REACH : 52, REACH * s.a
 const laneWidth = (s, charged) => Math.min(MAX_WIDTH, (s.width + (charged ? 2 : 0)) * s.area);
 
 // Outside a crypt the cut goes along his stride when a foe stands in that lane; else at the
-// nearest foe in reach on the side he faces, else on either side (he never turns to it, rule 4),
-// and built-up momentum is spent on it all the same.
+// nearest foe in reach on the side he faces, else on either side (he never turns to it:
+// game/facing.js), and built-up momentum is spent on it all the same.
 function swingPlan(w) {
   const { g, s } = w, p = g.player, m = w.march;
   const ready = m?.world === g.world && m.progress >= MOMENTUM_DISTANCE && g.clock - m.lastStep <= MOMENTUM_TTL;
@@ -128,7 +128,7 @@ export default {
     cleave(w, ang, reach, width, budget, charged);
     if (w.hand) return;
     // The backswing (outside a crypt): the nearest foe on his other side takes a plain cut too.
-    // He does not turn (rule 4).
+    // He does not turn (game/facing.js).
     const p = g.player, back = backFoe(g, laneReach(s, false), ang, inSight(g));
     if (back) cleave(w, Math.atan2(back.y - p.y, back.x - p.x), laneReach(s, false), laneWidth(s, false), s.amount, false);
   },

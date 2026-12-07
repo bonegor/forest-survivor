@@ -124,10 +124,8 @@ export const WEAPONS = {
     icon: 'i_bow',
     kind: 'bow',
     desc: 'Looses arrows straight ahead.',
-    // WB-3 (22 November 2026): two arrows from the start and the damage of a signature; it was
-    // the weakest signature by far (0.63 / 0.66 / 0.67 of the anchors). Still straight ahead.
-    // Every 0.8 s since the balance round (23 November 2026; 0.7 before): with it the Ranger led
-    // all three bot settings (1.4-1.9 times the roster's median), and it still sits in the band.
+    // Two arrows from the start and a signature's damage, straight ahead. Every 0.8 s, which still
+    // sits in the signature band (tools/dps.mjs): at 0.7 the Ranger leads every bot setting.
     base: { dmg: 56, cd: 0.8, amount: 2, speed: 1.3, pierce: 6, kb: 0.6 },
     levels: [
       { amount: 1, text: '{+1} arrow.' },
@@ -250,7 +248,7 @@ export const WEAPONS = {
     kind: 'frost',
     desc: 'Ice shards burst outward and chill foes. Every tenth shard freezes solid.',
     // freeze: the chance a shard freezes what it strikes; until it has one, every tenth shard
-    // freezes for sure (game/weapons.js KINDS.frost; WB-5, 22 November 2026).
+    // freezes for sure (game/weapons.js KINDS.frost).
     base: { dmg: 15, cd: 2.6, amount: 6, speed: 1, pierce: 1, slow: 0.45, freeze: 0, kb: 0.5 },
     levels: [
       { amount: 2, text: '{+2} shards.' },
@@ -377,9 +375,9 @@ export const WEAPONS = {
     desc: 'Curses the toughest foes near you. When the curse ends they take a share of all they suffered, and as it ends or they fall, part of that bursts on those about them.',
     // dur: how long a curse records; share: of the damage recorded, struck again as one blow when it
     // ends; spill: how much of that share bursts on the foes about it as it ends or the foe falls
-    // (HEX_BURST, Game.hexBurst; the review of 22 November 2026: in a horde its foes fell first and
-    // it paid nothing). Measured on tools/dps.mjs beside the Arcane Ray, the wall's uplift: about 28%
-    // at level 8 (5% before) and Doom's 88% (16%); the boss's as it was (no neighbours).
+    // (HEX_BURST, Game.hexBurst), so a curse still pays in a horde, where its foe falls first. On
+    // tools/dps.mjs beside the Arcane Ray the wall's uplift is about 28% at level 8 and Doom's 88%
+    // (estimates); a lone boss has no neighbours for it to burst on.
     base: { cd: 5, amount: 2, area: 1, dur: 3, share: 0.4, spill: 0.6 },
     levels: [
       { share: 0.05, text: 'Struck again for {+5%} more.' },
@@ -462,7 +460,7 @@ export const WEAPONS = {
     evo: { into: 'knell', with: 'vitality' },
   },
 
-  // Four shared weapons of 22 October 2026 (game/weapons-light.js).
+  // Four shared weapons whose kinds are game/weapons-light.js's.
   // The Lantern: dmg a tick, tick, speed (the beam's turn), area (its reach); amount: its beams.
   lantern: {
     name: 'Lighthouse Lantern',
@@ -542,15 +540,13 @@ export const WEAPONS = {
     icon: 'i_raise',
     kind: 'summon',
     desc: 'Skeletons claw out of the earth to fight for you, the foes at your feet first.',
-    // HB-9 (22 November 2026): skeletons that hold the line early (22 damage at level 1, was 16;
-    // two thirds of his Veteran nights ended at the second wave, Miasma clearing the horde alone).
-    // Level 8 stays 28: Legion of the Damned must beat it on every stat and sits at the top of its
-    // band already. So two damage cards of +3 and a last level of a skeleton alone, not three
-    // cards of a dull +2. Since the second balance round (23 November 2026) the raised dead take a
-    // foe at his feet first, and a skeleton's swing strikes one more foe for half its blow
-    // (game/minions.js GUARD, SKELETON_CLEAVE): the horde was half the anchors' (band L1 2.08 to
-    // 2.43, L8 1.53 to 1.80, the horde 0.67 / 0.59 to 0.85 / 0.80), and on Elite with the full
-    // Armory piles of Bog Slimes reached him (0.63 of the roster's median over 24 seeds; 0.85).
+    // Skeletons that hold the line early (22 damage at level 1), so Miasma does not clear the horde
+    // alone and his nights do not end at the second wave. Level 8 stays 28: Legion of the Damned
+    // must beat it on every stat and sits at the top of its band already. So two damage cards of +3
+    // and a last level of a skeleton alone, not three cards of a dull +2. The raised dead take a foe
+    // at his feet first, and a skeleton's swing strikes one more foe for half its blow
+    // (game/minions.js GUARD, SKELETON_CLEAVE), so the horde, piles of Bog Slimes among it, is cut
+    // down before it reaches him.
     base: { dmg: 22, cd: 3.4, amount: 2, dur: 9, speed: 1, kb: 0.6 },
     levels: [
       { amount: 1, text: '{+1} skeleton per call.' },
@@ -570,11 +566,9 @@ export const WEAPONS = {
     desc: 'A poison cloud hangs about you, slowing foes in it, and seeps from your steps.',
     // dmg and tick: the cloud's; the trail's pools do three quarters of it, a little faster.
     // dur: how long the trail lingers; dot: poison a second, for a moment after each touch.
-    // The balance round (23 November 2026): a cloud 35% wider and harder poison at every level (it
-    // was dmg 3, area 1, dot 1; level 8 dmg 9, dot 8), as the Necromancer fell to the opening bats
-    // and slimes on Elite at 0.54 of the roster's median, and only more damage moved him. Its second
-    // round: slow, foes in the cloud walk that much slower (effects.js Aura), as piles of Bog Slimes
-    // still reached him on Elite before the poison or his skeletons could kill them (0.63).
+    // A wide cloud and hard poison from level 1, so the opening bats and slimes fall before they
+    // reach him on Elite. slow: foes in the cloud walk that much slower (effects.js Aura), so piles
+    // of Bog Slimes are held until the poison or his skeletons kill them.
     base: { dmg: 3.5, area: 1.35, tick: 0.55, kb: 0, dur: 2.5, dot: 1.5, slow: 0.3 },
     levels: [
       { area: 0.15, text: 'Cloud {+15%} wider.' },
@@ -588,7 +582,7 @@ export const WEAPONS = {
     evo: { into: 'pestilence', with: 'regen' },
   },
 
-  // ---------------------------------- the four of 20 October 2026: one signature each
+  // ------------------ the Paladin, Druid, Berserker and Witch Hunter: one signature each
   // The Paladin's. A pillar of light on the mightiest foe in reach (a boss, a crypt's lord, a
   // champion, else the one with the most health), a splash round it; all it burns is Branded for
   // BRAND_TIME s: every blow on it, anyone's, does `brand` more (Game.hitEnemy).
@@ -597,9 +591,8 @@ export const WEAPONS = {
     icon: 'i_smite',
     kind: 'smite',
     desc: 'Pillars of holy light strike the mightiest foes near and brand all they burn: +15% damage from every blow for 3s.',
-    // HB-4 (22 November 2026): two pillars from the start, each lighter, so the opening crowd
-    // thins before it reaches her (she fell before 1:15 in 13 of 24 Veteran runs with one). Level
-    // 8 is as it was: 56 damage, three pillars.
+    // Two pillars from the start, each lighter, so the opening crowd thins before it reaches her
+    // (with one she falls before 1:15 in most Veteran runs). Level 8: 56 damage, three pillars.
     base: { dmg: 18, cd: 1.35, amount: 2, area: 1, kb: 0.6, brand: 0.15 },
     levels: [
       { dmg: 8, text: 'Damage {+8}.' },
@@ -682,8 +675,8 @@ export const WEAPONS = {
     kind: 'sword',
     evolved: true,
     desc: 'Holy blade. Every swing hurls a wave of light.',
-    // 52 a blow since the second balance round (23 November 2026; 58): with it the Knight won 19
-    // of 24 Veteran nights with half the Armory, the most of anyone (band 2.63 to 2.45).
+    // 52 a blow, in the evolution band (tools/dps.mjs): at 58 the Knight wins more Veteran nights
+    // with half the Armory than anyone.
     base: { dmg: 52, cd: 0.7, amount: 4, area: 1.55, kb: 1.8, wave: 1 },
   },
   whirlwind: {
@@ -868,8 +861,8 @@ export const WEAPONS = {
     kind: 'roots',
     evolved: true,
     desc: 'Three great roots burst up under the horde and hold it long.',
-    // 155 a root since the second balance round (23 November 2026; 170, band 2.58 to 2.43): the
-    // Druid who evolved it on Elite with the full Armory won 8 of 14 nights (heroes.js druid).
+    // 155 a root, in the evolution band (tools/dps.mjs): heavier, it puts the Druid who evolves it
+    // on Elite with the full Armory well ahead of the roster (heroes.js druid).
     base: { dmg: 155, cd: 1.1, amount: 3, area: 1.6, hold: 2.2, speed: 1.3, kb: 0 },
   },
   bloodstorm: {

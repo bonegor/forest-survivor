@@ -56,7 +56,7 @@ export const PROGRESS = {
   //   bosses: bosses (and crypt lords) slain in one run (Game.stats.bosses)
   //   wins:   nights won (Survival victories), on any difficulty
   //   deaths: runs that ended with the hero fallen (not quit, not won), over all runs together
-  //   veteran: nights won on Elite (the old Veteran, 'hard'; the key kept from then)
+  //   veteran: nights won on Elite ('hard'; the key is a former name of that difficulty)
   //   dungeon: Dungeon Runs won, on any difficulty
   //   heroes:  heroes who have won a night
   //   evolution: 1 once a run has evolved the weapon `of` (an evolution's id) with any hero; `what` names it
@@ -125,7 +125,8 @@ export const PROGRESS = {
   evolutions: ['excalibur', 'whirlwind', 'aegis', 'sanctuary', 'stormstring', 'lodestar', 'briarheart', 'faelights', 'meteor', 'thunderstorm', 'stormlash',
     'frozenheart', 'prismatic', 'shadowstrike', 'hellfire', 'razorfield', 'tether', 'fairyring', 'doom', 'tempest', 'kraken', 'abyss', 'knell', 'beacon',
     'runestorm', 'harvest', 'comet', 'legion', 'pestilence', 'judgement', 'worldroot', 'bloodstorm', 'purifier',
-    // Copper shipped after the first twelve recruits. Its discovery bits stay in those slots.
+    // The copper evolutions sit after the first twelve recruits': saves keep their discovery bits
+    // in those slots.
     ...EXPANSION_EVOLUTIONS.slice(0, 12), ...COPPER_EVOLUTIONS, WHIP_EVOLUTION, HIGH_COPPER_ID,
     ...EXPANSION_EVOLUTIONS.slice(12)],
   // The Survival maps (data/maps.js). `maps` is the order the save keeps them in (profile mo, mw:

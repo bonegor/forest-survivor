@@ -1,9 +1,9 @@
-// Boons (G7 of the 21 November 2026 gameplay review; the owner's "one by one, work them"): relics
-// that bend a rule rather than add a number, each with its price. Never on a level-up or in a
-// chest: a boss's trophy offers three the hero hasn't (Game.trophyCards, ui/trophy.js) and he may
-// take one or none. A boon takes no relic slot and has no ranks; it lasts the run. What each does
-// is told where it is done: its stats here (boonStats, read by Player.derived), the rest by its
-// flag (Player.hurt, Game.hitEnemy, the pickups, Game.evolvable, the shrines, Game.killEnemy).
+// Boons: relics that bend a rule rather than add a number, each with its price. Never on a
+// level-up or in a chest: a boss's trophy offers three the hero hasn't (Game.takeTrophy,
+// trophyChoices, ui/trophy.js) and he may take one or none. A boon takes no relic slot and has no
+// ranks; it lasts the run. What each does is told where it is done: its stats here (boonStats,
+// read by Player.derived), the rest by its flag (Player.hurt, Game.hitEnemy, the pickups,
+// Game.evolvable, the shrines, Game.killEnemy).
 export const BOONS = {
   glassheart: { name: 'Glass Heart', icon: 'i_glassheart', desc: 'Damage {+40%}, max health {-30%}.' },
   hollowcrown: { name: 'Hollow Crown', icon: 'i_hollowcrown', desc: 'Weapons fire {+1} projectile, but none can evolve. Not Consecration, Miasma, Gale Horn, Grave Hollow or Banshee Bell.' },

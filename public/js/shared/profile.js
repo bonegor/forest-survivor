@@ -158,7 +158,7 @@ const DUNGEON_GEAR = 3;
 const MAX_GOLD_PER_SEC = 12;
 // The most the hero's greed (Player.recompute) multiplies it beyond the Armory's: a legendary
 // ring's best roll of gold (one may be found and worn mid-run) and the Cursed Skulls, +50% each,
-// three at most (game/game.js MAX_SKULLS). A Fortune shrine's doubled coins last moments, well
+// three at most (game/tuning.js MAX_SKULLS). A Fortune shrine's doubled coins last moments, well
 // inside the cap's room.
 const MOST_SKULLS = 3;
 const RUN_GREED = (1 + statRange('greed', LEGENDARY)[1] / 100) * (1 + 0.5 * MOST_SKULLS);
@@ -297,13 +297,13 @@ export function sanitizeProfile(raw) {
   p.ek2 = int(raw.ek2, 0, ALL_EVOS_2);
   if (Array.isArray(raw.home)) p.home = SHARED_IDS.filter((id) => raw.home.includes(id)).slice(0, exclusionState(p).level);
   p.uu = int(raw.uu, 0, ALL_ULTS);
-  // A cookie keeps them as bits in SAVE_HEROES order (packProfile); an older save, as a list.
+  // A packed save keeps them as bits in SAVE_HEROES order (packProfile); an older save, as a list.
   const heroes = typeof raw.heroes === 'number' ? HERO_ORDER.filter((h) => (raw.heroes & heroBit(h)) !== 0) : raw.heroes;
   if (Array.isArray(heroes)) {
     for (const h of heroes) if (HERO_ORDER.includes(h) && demoHeroAllowed(h) && !p.heroes.includes(h)) p.heroes.push(h);
   }
   for (const h of HERO_ORDER) {
-    // His marks, an object as the cookie keeps them (packProfile), or packed as his times are.
+    // His marks, an object as the save keeps them (packProfile), or packed as his times are.
     const f = int(perHero(raw.feats, h), 0, ALL_FEATS);
     if (f) p.feats[h] = f;
     const t = int(perHero(raw.ranked, h), 0, MAX_TIME.ranked);
@@ -320,7 +320,8 @@ export function sanitizeProfile(raw) {
   // taken again every time, which changes nothing once they are in.
   for (const id of p.ev) discoverEvo(p, id);
   for (const [h, id] of Object.entries(SIGNATURE_EVO)) if (hasFeat(p, h, FEAT.evolved)) discoverEvo(p, id);
-  // And those a lock waits on are read back from ek, which the cookie keeps in their place (packProfile).
+  // And those a lock waits on are read back from ek, which the save keeps in their place
+  // (packProfile).
   p.ev = EVO_IDS.filter((id) => hasEvo(p, EVOS.indexOf(id)));
   // A save holds every hero its records earned: the next after a hero who has won a night, whose
   // Ranked best reached the next's time, or, when the next is a recruit, whose longest run did.
@@ -590,13 +591,14 @@ export function runLocks(profile, hero) {
   return out;
 }
 
-// The profile as its cookie keeps it, compactly: every hero's gear packed into a string (shared/
-// items.js packGear; an item kept as an array reads back too, sanitizeGear takes both), the
-// heroes one number (a bit each in SAVE_HEROES' order), each hero's Ranked best,
-// longest run, heat and gear revision a string (packPerHero), the stash a spoils string, the runs
-// banked last one string. The evolutions a lock waits on (ev) are told by ek and stay out, and so do
-// these fields while empty or zero: home, stash, oh, gearRev, rr, ek2, identifications and gx.
-// sanitizeProfile reads all of it back. The worst case keeps its quarter spare (test/profile.test.js).
+// The profile as a save keeps it (the server's cookie, the browser's storage), compactly: every
+// hero's gear packed into a string (shared/items.js packGear; an item kept as an array reads back
+// too, sanitizeGear takes both), the heroes one number (a bit each in SAVE_HEROES' order), each
+// hero's Ranked best, longest run, heat and gear revision a string (packPerHero), the stash a
+// spoils string, the runs banked last one string. The evolutions a lock waits on (ev) are told by
+// ek and stay out, and so do these fields while empty or zero: home, stash, oh, gearRev, rr, ek2,
+// identifications and gx. sanitizeProfile reads all of it back. The worst case keeps its quarter
+// spare (test/profile.test.js).
 // His marks (feats) stay an object, as builds of save version 4 and before read them: such a build
 // reads a string as no marks at all.
 export function packProfile(p) {
@@ -617,9 +619,9 @@ export function packProfile(p) {
   return out;
 }
 
-// A number per hero (ranked, bt, oh, gearRev) as a cookie keeps it: base 36 in SAVE_HEROES' order,
+// A number per hero (ranked, bt, oh, gearRev) as a save keeps it: base 36 in SAVE_HEROES' order,
 // '.' between, none after the last kept, far shorter than an object of them. An object (an older
-// save's) reads back too (perHero), and so do his marks (feats) either way, though the cookie keeps
+// save's) reads back too (perHero), and so do his marks (feats) either way, though the save keeps
 // those as an object (packProfile).
 const packPerHero = (o) => SAVE_HEROES.map((h) => (o?.[h] ? Math.floor(o[h]).toString(36) : '')).join('.').replace(/\.+$/, '');
 const perHero = (raw, h) => (typeof raw === 'string' ? parseInt(raw.slice(0, 200).split('.')[SAVE_HEROES.indexOf(h)] || '', 36) : raw?.[h]);

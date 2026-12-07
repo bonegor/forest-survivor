@@ -67,9 +67,9 @@ export const MAPS = {
     look: 'meadow',
     seed: 4,
     music: 'forest',
-    // Its Fae Thread (game/fae.js, 29 October 2026; the fae rings before it) takes the horde off the
-    // hero for a while, so a little more of it comes (horde 0.95, was 0.9) for a little less each (xp 1.05, was 1.1): 0.9975
-    // of the Darkwood's experience, levelling as ever, and still between the Frostfell and the Darkwood.
+    // Its Fae Thread (game/fae.js) takes the horde off the hero for a while, so a little more of it
+    // comes (horde 0.95) for a little less each (xp 1.05): 0.9975 of the Darkwood's experience, and
+    // still between the Frostfell and the Darkwood.
     foe: { hp: 0.95, dmg: 0.9, horde: 0.95, xp: 1.05 },
     ...survivalSchedule([
       'rabbit', 'bee', 'petalslime', 'myconid', 'flytrap', 'mantis',
@@ -106,10 +106,10 @@ export const MAPS = {
     seed: 5,
     music: 'forest',
     foe: { hp: 1.15, dmg: 1.25, horde: 1.2, xp: 0.9 },
-    // Its factors above 1 ease in over its first `ramp` s (foeAt; PD-9, 22 November 2026): at full
-    // strength from the first second it spent all its extra in the opening, most nights out by 2:20
-    // and the rest a plain win; now it is the Darkwood's at dusk and the hardest night from 3:00 on,
-    // its first boss included.
+    // Its factors above 1 ease in over its first `ramp` s (foeAt): it is the Darkwood's at dusk and
+    // the hardest night from 3:00 on, its first boss included. At full strength from the first
+    // second it would spend all its extra in the opening: most nights over by 2:20, the rest a
+    // plain win.
     ramp: 180,
     ...survivalSchedule([
       'cinderrat', 'flameskull', 'magmaslime', 'damned', 'fiend', 'hellwraith',
