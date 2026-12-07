@@ -1,20 +1,20 @@
-// The village between runs (the loot layer's round 2, 28 November 2026): the screen where the hero
-// chosen in the hero menu walks a small town at dusk (game/village.js holds the town itself) up to
-// Nanni, who buys and sells gear, Kessa Knucklebones, who gambles it, and the stash chest every hero
-// shares, and out by the gate to the trial screen. The hero menu's PLAY leads here, and so does the
-// results' RETURN TO VILLAGE; Esc goes back to the hero menu, the gate on to the trial screen.
+// The village between runs: the screen where the hero chosen in the hero menu walks a small town
+// at dusk (game/village.js holds the town itself) up to Nanni, who buys and sells gear, Kessa
+// Knucklebones, who gambles it, and the stash chest every hero shares, and out by the gate to the
+// trial screen. The hero menu's PLAY leads here, and so does the results' RETURN TO VILLAGE; Esc
+// goes back to the hero menu, the gate on to the trial screen.
 //
 // The screen steers the hero, follows him with the camera, draws the town and him in it, floats a
 // prompt over whoever he stands by and opens their panel (ui/village-shop.js). Every trade there is
 // saved at once (ui/village-trade.js); nothing of the run's rules applies here, for no run is going.
-// The owner's rules that do: a standing hero never turns (game/facing.js), nothing but the walls
-// ever moves him, Space, E and Q do nothing, and every screen works with keys, a pad, a mouse and a
+// The rules that do: a standing hero never turns (game/facing.js), nothing but the walls ever
+// moves him, Space, E and Q do nothing, and every screen works with keys, a pad, a mouse and a
 // finger. Nothing here rolls a die: the town is fixed, its flicker runs by the screen's own clock.
 //
 // It has a frame(dt) (main.js calls it in place of draw) and draws the world on view.ctx and the UI
 // on view.uctx itself, as GameScreen does. It has no property named `game`: main.js and the
-// developer panel read screen.game as a running Game. The hero is a render-only stand-in (figure),
-// made as the hero screen's showcase makes one (ui/hero-showcase.js).
+// developer panel read screen.game as a running Game. The hero is a HeroStage (figure,
+// game/hero-stage.js), as the hero screen's showcase's is (ui/hero-showcase.js).
 
 import { input, padKey } from '../engine/input.js';
 import { sfx, playMusic } from '../engine/audio.js';
@@ -24,8 +24,7 @@ import { clamp, damp } from '../engine/util.js';
 import { drawText, textWidth, wrapText, dim } from './ui.js';
 import { buttonFace, buttonShade } from './skin.js';
 import { goldTag, keysHint } from './screens.js';
-import { Game } from '../game/game.js';
-import { Player } from '../game/player.js';
+import { HeroStage } from '../game/hero-stage.js';
 import { faceAlong } from '../game/facing.js';
 import { Lighting } from '../game/lighting.js';
 import { vignette, shadowSprite, ringSprite } from '../game/fxsprites.js';
@@ -101,7 +100,7 @@ export class VillageScreen {
     // menu (their focus on BEGIN and PLAY): never true of the village's own.
     this.again = params.again === true;
     this.atGate = params.atGate === true;
-    this.village = new Village({ heroes: profile.heroes.filter(demoHeroAllowed), hero, skins: app.settings.skins });
+    this.village = new Village({ heroes: profile.heroes.filter(demoHeroAllowed), hero });
     this.model = new VillageTrade(app, hero);
     this.returnTip = this.atGate && profile.runs > 0 ? this.model.returnTip() : null;
     this.tipRect = null;
@@ -161,17 +160,15 @@ export class VillageScreen {
     this.held = !!v;
   }
 
-  // The hero as a render-only Game holding a real Player (ui/hero-showcase.js's recipe): his own
-  // walk and idle sheets in his chosen look, his worn gear's stats for his pace. No world, no dice:
-  // only steered here and drawn by Game.drawPlayer. Made again, where he stood, when his gear changes.
+  // The hero on a HeroStage (game/hero-stage.js): a real Player, his own walk and idle sheets, his
+  // worn gear's stats for his pace. The village walks him at Elite's full pace whatever the
+  // difficulty chosen; the hero screen's plinth walks him at the chosen one's. No world, no dice:
+  // only steered here and drawn as a run draws him. Made again, where he stood, when his gear changes.
   makeFigure(at) {
-    const app = this.app, profile = app.store.profile;
+    const profile = this.app.store.profile;
     this.gearRaw = profile.gear[this.hero];
-    const g = Object.create(Game.prototype);
-    Object.assign(g, { settings: app.settings, gear: this.gearRaw || {}, skulls: 0, time: 0, cryptTime: 0, move: moveFor('s15', 'hard'), inCrypt: null, cam: this.cam });
-    g.player = new Player(g, this.hero, metaBonuses(profile));
-    Object.assign(g.player, { x: at.x, y: at.y, face: at.face });
-    this.figure = g;
+    this.figure = new HeroStage(this.hero, this.gearRaw || {}, metaBonuses(profile), { move: moveFor('s15', 'hard') });
+    Object.assign(this.figure.player, { x: at.x, y: at.y, face: at.face });
   }
 
   refit() {
@@ -468,9 +465,7 @@ export class VillageScreen {
     ctx.drawImage(vignette(256, 144, '18,14,28', 0.26), 0, 0, c.pxW, c.pxH);
     v.drawGroundEmissive(ctx, c);
     for (const o of list) v.drawPropEmissive(ctx, c, o, t);
-    this.figure.cam = c;
-    this.figure.drawPlayer(ctx, c);
-    this.figure.drawPlayerEmissive(ctx);
+    this.figure.draw(ctx, c, true);
   }
 
   // BACK for the keyboard's and the mouse's player, drawn as the menus' buttons, and a click on it or

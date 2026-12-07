@@ -141,7 +141,7 @@ export class Player {
   constructor(g, heroId, meta) {
     this.g = g;
     this.id = heroId;
-    this.hero = heroLook(heroId, g.settings?.skins); // in the look chosen on the hero screen
+    this.hero = heroLook(heroId);
     this.meta = meta;
     this.x = 0;
     this.y = 0;
@@ -206,7 +206,7 @@ export class Player {
     this.held = null; // { kind: 'frost', t, max }: FROZEN by a gust; he can't move
     this.frostFree = 0; // s left in which no gust freezes him
     this.wade = 0; // WADING: how deep his feet are in quicksand, 0 (out of it) to 1 (QUICKSAND.enter px in)
-    this.sink = 0; // and how far he has sunk into it, px (Game.placePlayer cuts that much off his feet)
+    this.sink = 0; // and how far he has sunk into it, px (placeHero cuts that much off his feet)
     this.slide = null; // { x, y }: SLIDING, the unit heading of a slide on ice under way
     this.onIce = false; // standing on ice, not sliding (a direction pressed starts a slide)
     this.sprayT = 0; // the ice thrown up as he slides (update)
@@ -256,8 +256,8 @@ export class Player {
     // The night's oaths (data/oaths.js): Glass halves his health, Iron takes all his armor.
     const oath = this.g.oath;
     const d = {
-      maxHp: Math.round((h.maxHp ?? 100) * m.maxHp * (1 + bonus('maxHp') + this.blessings * B.maxHp) * (oath?.glass ? 0.5 : 1)),
-      armor: oath?.iron ? 0 : (h.armor || 0) + m.armor + bonus('armor'),
+      maxHp: Math.round((h.maxHp ?? 100) * m.maxHp * (1 + bonus('maxHp') + this.blessings * B.maxHp) * (oath.glass ? 0.5 : 1)),
+      armor: oath.iron ? 0 : (h.armor || 0) + m.armor + bonus('armor'),
       speedMul: (h.speed || 1) * m.speed * (1 + bonus('speed')),
       might: (h.might || 1) * m.might * (1 + bonus('might') + this.blessings * B.might),
       // The Blessings of Reach, counted up to B.reachMost, and of Haste, to the floor of 0.35
@@ -271,7 +271,7 @@ export class Player {
       magnet: BASE_MAGNET * m.magnet * (1 + bonus('magnet')),
       luck: (h.luck || 1) * m.luck * (1 + bonus('luck')),
       growth: (h.growth || 1) * m.growth * (1 + bonus('growth')),
-      greed: m.greed * (h.greed || 1) * (1 + q.greed) * (1 + 0.5 * (this.g.skulls || 0)), // the Cursed Skulls (Game.cursedSkull)
+      greed: m.greed * (h.greed || 1) * (1 + q.greed) * (1 + 0.5 * this.g.skulls), // the Cursed Skulls (Game.cursedSkull)
       regenMul,
       healMul: h.healMul || 1, // the Paladin's Devotion: every heal does this much (heal)
       // regenBoost: a bot's test buff (tools/headless.mjs), all its regeneration times this.
@@ -435,7 +435,7 @@ export class Player {
   // `landed`: a leap came down this frame.
   groundUnder(g, landed, dt) {
     // A map boss's own quicksand or ice (boss-mechanics.js: Neferkhet's, Hrimgar's) over the map's.
-    const w = g.world, bp = g.bossPatches?.length ? bossPatchAt(g, this.x, this.y) : null;
+    const w = g.world, bp = g.bossPatches.length ? bossPatchAt(g, this.x, this.y) : null;
     const s = bp ? bp.surface : w.surfaceAt(this.x, this.y);
     const depth = () => (bp ? bp.depth : w.patchDepth(this.x, this.y));
     if (s === SURFACE.QUICKSAND && !this.leap) {
@@ -459,7 +459,7 @@ export class Player {
     }
   }
 
-  // How high off the ground he is in a leap, in px (Game.drawPlayer).
+  // How high off the ground he is in a leap, in px (hero-stage.js placeHero).
   get hop() {
     const L = this.leap;
     return L ? Math.sin(Math.min(1, L.t / L.dur) * Math.PI) * 7 : 0;
@@ -750,9 +750,8 @@ export class Player {
       return 0;
     }
     // The difficulty's damage and the Survival map's (data/maps.js foe dmg: the Sunscorch's 0.7, the
-    // Abyss's 1.25, rising to it over its first minutes: foeAt; 28 October 2026), before his armor:
-    // every blow, a touch, a shot or a boss's slam. (A hero shown on the hero screen stands in a game
-    // with no map: hero-showcase.js.)
+    // Abyss's 1.25, rising to it over its first minutes: foeAt), before his armor: every blow, a
+    // touch, a shot or a boss's slam.
     const raw = amount * g.diff.dmg * foeAt(g, 'dmg');
     let dmg = armored(raw, this.armor);
     // Whether his armor itself turned PLATE.share of it or more (before the Protection and the rest).
@@ -783,17 +782,17 @@ export class Player {
     this.recent.push({ t: g.clock, who, dmg });
     while (this.recent[0].t < g.clock - RECENT) this.recent.shift();
     g.stats.minHp = Math.min(g.stats.minHp, Math.max(0, this.hp) / this.maxHp);
-    // No number for his own wounds (the owner's, 28 October 2026: "not shown when deal on hero"):
-    // the screen's red flash, the shake, the sound and his bar tell them, each as hard as the share
-    // of his health the blow took (WOUND); a Brutal champion's blow shakes as a heavy one.
+    // No number for his own wounds: the screen's red flash, the shake, the sound and his bar tell
+    // them, each as hard as the share of his health the blow took (WOUND); a Brutal champion's blow
+    // shakes as a heavy one.
     const share = dmg / this.maxHp, big = clamp((share - WOUND.from) / (WOUND.full - WOUND.from), 0, 1);
     g.shake(Math.max(0.35 + WOUND.shake * big, src && src.mod && src.mod.id === 'brutal' ? 0.5 : 0));
-    g.hurtFlash = Math.max(g.hurtFlash, g.settings?.softFlash === true ? 0.35 : 0.35 + WOUND.flash * big);
+    g.hurtFlash = Math.max(g.hurtFlash, g.settings.softFlash === true ? 0.35 : 0.35 + WOUND.flash * big);
     HURT_SOUND.size = clamp(0.8 + 4 * share, 0.8, 1.8);
     sfx('hurt', HURT_SOUND);
     // Armor that turned much of it rings, a silver spark on the side it came from (PLATE): never
     // more than once in PLATE.rest s, and no number.
-    if (turned && g.effects && g.clock - this.plateAt >= PLATE.rest) {
+    if (turned && g.clock - this.plateAt >= PLATE.rest) {
       this.plateAt = g.clock;
       sfx('plate');
       const side = (src && Math.sign(src.x - this.x)) || this.face;
@@ -808,13 +807,13 @@ export class Player {
     // A Vampiric champion feeds on the blow, and a ring closes in on it as it does (Game.feed).
     if (src && src.vampiric) {
       src.hp = Math.min(src.maxHp, src.hp + dmg * 3);
-      g.feed?.(src);
+      g.feed(src);
     }
-    // Thornmail (WB-10): struck (a touch, a shot, a slam), its spikes hit every foe close by, the
+    // Thornmail: struck (a touch, a shot, a slam), its spikes hit every foe close by, the
     // harder as the night's blows grow (Game.dmgScale), then rest a moment.
     if (this.thorns > 0 && this.thornCd <= 0) {
       this.thornCd = THORNMAIL.rest;
-      g.thornBurst?.(this.x, this.y, THORNMAIL.r, this.thorns * (g.dmgScale ?? 1));
+      g.thornBurst(this.x, this.y, THORNMAIL.r, this.thorns * g.dmgScale);
     }
     // Rimeheart: the foes about him freeze, then it rests a while.
     if (this.rime > 0 && this.rimeCd <= 0) {
@@ -889,7 +888,7 @@ export class Player {
     if (was < 100 && this.fury >= 100) {
       this.furyFullAt = this.g.clock;
       sfx('furyready');
-      this.g.furyFilled?.();
+      this.g.furyFilled();
     }
   }
 

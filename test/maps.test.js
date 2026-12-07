@@ -12,7 +12,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import '../tools/headless.mjs';
-import { Game } from '../public/js/game/game.js';
+import { Game, DEATH_KINDS } from '../public/js/game/game.js';
+import { CHAMPION_RATE } from '../public/js/data/difficulty.js';
 import { MAPS, MAP_LADDER, FIRST_MAP, mapFor } from '../public/js/data/maps.js';
 import { POCKETS, EVENTS, LAST_STAND, SURVIVAL_BOSSES, SWARM_BATCH, kindsBy, batchEvents, monsterHp, pocketAt } from '../public/js/data/waves.js';
 import { ENEMIES, STANDS_FOR } from '../public/js/data/enemies.js';
@@ -47,15 +48,15 @@ function game(fn, o = {}) {
   }
 }
 
-// What the code tells apart, read from it: the deaths Game.deathFx gives a burst, a decal and a sound
-// of their own (any other only a bare 'die'), and the blasts a boss can strike with (effects.js
-// EXPLO's styles; any other is drawn as fire).
+// What the code tells apart: the deaths Game.deathFx gives a burst, a decal and a sound of their own
+// (DEATH_KINDS; any other only a bare 'die'), and the blasts a boss can strike with, read from
+// effects.js (EXPLO's styles; any other is drawn as fire).
 const source = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
 const between = (text, from, to) => {
   const i = text.indexOf(from);
   return text.slice(i, text.indexOf(to, i));
 };
-const DEATHS = new Set([...between(source('../public/js/game/game.js'), '  deathFx(', '  breakProp(').matchAll(/case '(\w+)':/g)].map((m) => m[1]));
+const DEATHS = new Set(DEATH_KINDS);
 const BLASTS = new Set([...between(source('../public/js/game/effects.js'), 'const EXPLO = {', '\n};').matchAll(/^ {2}(\w+): \{/gm)].map((m) => m[1]));
 
 // The night bosses' kits as they are written in game/bosses.js: what each throws, calls up and says
@@ -92,6 +93,9 @@ function shotOk(kind, what) {
 
 test('the code tells the deaths and blasts apart (what the rules below read)', () => {
   for (const d of ['blood', 'bones', 'goo', 'ecto', 'ash', 'dark', 'gold']) assert.ok(DEATHS.has(d), d);
+  // DEATH_KINDS are the deaths Game.deathFx's switch has a case of its own for, no more and no fewer.
+  const cases = [...String(Game.prototype.deathFx).matchAll(/case '(\w+)':/g)].map((m) => m[1]);
+  assert.deepEqual(cases.sort(), [...DEATH_KINDS].sort());
   for (const b of ['fire', 'frost', 'holy', 'dark', 'blood']) assert.ok(BLASTS.has(b), b);
 });
 
@@ -335,7 +339,7 @@ test('Dungeon Run keeps its opening enemy weights and first-floor champion delay
   g.spawnEnemy = () => ({ spd: 1, xp: 1 });
   const champions = [];
   sp.spawnElite = () => champions.push(g.floorTime);
-  const firstChampion = Math.ceil(60 / g.diff.elite);
+  const firstChampion = Math.ceil(60 / CHAMPION_RATE);
   for (let t = 1; t <= firstChampion; t++) {
     g.time = g.floorTime = t;
     sp.update(1);

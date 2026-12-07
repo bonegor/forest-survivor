@@ -1,0 +1,139 @@
+// The hero's figure: where he stands on the screen this frame and in which picture (placeHero), that
+// picture drawn (drawHeroFigure) and its glowing parts over it (drawHeroEmissive), at the run's camera
+// (fitCam). The run draws him so (Game.placePlayer, Game.drawHero), and so do the menus that show him
+// outside a run, on a HeroStage: the few things of a game his Player and his drawing read, no more.
+
+import { SPR, TINTS, walkFrame, idleFrame } from '../engine/sprites.js';
+import { view } from '../engine/view.js';
+import { oathFlags } from '../data/oaths.js';
+import { Player } from './player.js';
+import { heroAttackPose } from './hero-animation.js';
+import { HERO_BLINK } from './tuning.js';
+
+// Where the hero stands on the screen and in which picture, for g's hero (g.player) at g.clock:
+// p._rect, [X, Y, w, h, frame, flip, picture, alpha, sink]. A blow struck by hand plays its attack's
+// poses (heroAttackPose: in a crypt, or on the hero screen's plinth). On a Survival map's ground:
+// frozen by a gust, his standing frame in the frozen foes' ice tint (TINTS.frozen), still; sliding on
+// ice, his standing frame, no bob; wading in quicksand, walking on, sunk `sink` px into it
+// (Player.sink, easing in and out), as many rows cut off his feet as he is drawn lower (heroImage),
+// so his feet stay at the sand's top. Struck, his frame in TINTS.hurt (red, his colours and ink
+// kept), whole; half seen on alternate 1/18 s only while more than HERO_BLINK of a grace is left.
+export function placeHero(g, c) {
+  const p = g.player;
+  const S = c.S;
+  const spr = SPR[p.hero.sprite];
+  const moving = p.walking;
+  const frozen = !!p.held && p.held.kind === 'frost', still = frozen || !!p.slide;
+  // Walk cycles step a little faster so planted feet slide less against the ground.
+  const step = Math.floor(p.anim * (spr.walk ? 1.4 : 1) * spr.motionRate);
+  // Standing always breathes; travelling always walks or floats. Only a manual
+  // crypt strike can overlay attack arms/equipment on that shared locomotion.
+  let fr = still ? idleFrame(spr, 0) : moving ? walkFrame(spr, step) : idleFrame(spr, Math.floor(p.idleAnim * spr.idleRate));
+  const attackPose = still ? null : heroAttackPose(g, spr, step);
+  if (attackPose) fr = attackPose.frame;
+  const flip = attackPose ? attackPose.flip : p.face < 0;
+  let img = p.flash > 0 ? fr.variant('hurt', TINTS.hurt, flip) : frozen ? fr.variant('frozen', TINTS.frozen, flip) : fr.get(flip);
+  // Walk cycles carry their own body bob; two-frame sprites hop on alternate steps.
+  const bob = spr.selfBob || still ? 0 : moving ? (spr.walk ? 0 : -(step % 2)) : Math.sin(p.idleAnim * 2) > 0.6 ? -1 : 0;
+  // Higher-density art carries finer authored detail, not a larger world body.
+  const density = spr.hires || 1, pixelScale = S / density;
+  const w = img.width * pixelScale, h = img.height * pixelScale;
+  const sink = Math.round(p.sink);
+  // His place on the screen rounded first and his picture's offsets from it after, each on its
+  // own, so he stands still on the screen as the camera follows him (Game.draw).
+  const X = Math.round((p.x - c.x) * S) - Math.round(w / 2);
+  const Y = Math.round((p.y - c.y) * S) - Math.round((spr.anchorY / density - bob + p.hop) * S) + Math.round(sink * S);
+  let alpha = 1;
+  if (p.invuln > HERO_BLINK && !(p.ult && p.ult.type === 'shadowdance') && Math.floor(p.invuln * 18) % 2 === 0) alpha = 0.45;
+  if (p.ult && p.ult.type === 'shadowdance') alpha = 0.35 + 0.15 * Math.sin(g.clock * 20);
+  p._rect = [X, Y, w, h, fr, flip, img, alpha, sink];
+}
+
+// His picture where placeHero put it, at its alpha, at S screen px a world px.
+export function drawHeroFigure(ctx, p, S) {
+  const r = p._rect;
+  ctx.globalAlpha = r[7];
+  heroImage(ctx, r[6], r, S);
+  ctx.globalAlpha = 1;
+}
+
+// The glowing parts of his picture over it, unlit, if his frame has any; none once he has fallen.
+export function drawHeroEmissive(ctx, p, S) {
+  if (p.dead || !p._rect) return;
+  const r = p._rect, fr = r[4];
+  if (fr.em) heroImage(ctx, r[5] ? fr.emf : fr.em, r, S);
+}
+
+// The hero's picture, or its glowing parts, at his rectangle r (placeHero): whole; or, sunk in
+// quicksand as he wades (r[8] px), with that many rows cut off its foot and drawn that much shorter,
+// as he is drawn that much lower, so his feet stay at the sand's top.
+function heroImage(ctx, img, r, S) {
+  const sink = r[8] || 0;
+  if (!sink) {
+    ctx.drawImage(img, r[0], r[1], r[2], r[3]);
+    return;
+  }
+  const sourceSink = Math.min(img.height, Math.round(sink * img.height * S / r[3]));
+  ctx.drawImage(img, 0, 0, img.width, img.height - sourceSink, r[0], r[1], r[2], r[3] - Math.round(sink * S));
+}
+
+// The run's camera fitted to the screen (Game.syncCam): zoomed out from the HUD scale, but never
+// below one screen pixel per art pixel.
+export function fitCam(c) {
+  c.S = Math.max(1, view.S * view.zoom);
+  c.W = (view.W * view.S) / c.S;
+  c.H = (view.H * view.S) / c.S;
+  c.pxW = view.pxW;
+  c.pxH = view.pxH;
+}
+
+// A night sworn under no oath (data/oaths.js), as a hero outside a run is.
+const NO_OATH = Object.freeze(oathFlags([], 's15'));
+// heroAttackPose plays a strike's poses in a crypt, from its release frame; on the plinth
+// (`preview`) from its first, so the whole swing shows.
+const PLINTH = Object.freeze({ preview: true });
+
+// A hero outside a run: a real Player (his stats, his gait, his strike) on the few things of a game
+// he reads (his worn gear, the Cursed Skulls: none, the night's oaths: none, his pace) and drawn as
+// the run draws him (placeHero reads the clock and the crypt's strike poses). The hero screen's plinth
+// (ui/hero-showcase.js), the village (ui/village.js) and the gear tooltips' level-one stats
+// (ui/gear-preview.js): every hero a menu shows is made here. No world, no audio, no dice; nothing
+// of it is ever saved, and nothing that happens only in a run (a wound, fury) ever reaches him.
+export class HeroStage {
+  // gear: what he wears; meta: the Armory's (shared/profile.js metaBonuses); move: his pace
+  // (data/difficulty.js moveFor, the Player's moveSpeed); strikes: whether a strike he is given
+  // (Player.strike) plays its attack's poses, as on the plinth.
+  constructor(heroId, gear, meta, { move = 1, strikes = false } = {}) {
+    this.gear = gear;
+    this.skulls = 0;
+    this.oath = NO_OATH;
+    this.move = move;
+    this.time = 0; // the menu's own clock, set by the menu: what his animation and his strikes run by
+    this.inCrypt = strikes ? PLINTH : null;
+    this.cam = { x: 0, y: 0, S: 1, W: 1, H: 1, pxW: 1, pxH: 1 };
+    this.player = new Player(this, heroId, meta);
+  }
+
+  get clock() {
+    return this.time;
+  }
+
+  // His camera at the run's scale (fitCam), to set him beside the field at the size a run draws him.
+  syncCam() {
+    fitCam(this.cam);
+  }
+
+  // Where he stands on the screen and in which picture at the camera c (placeHero), as Game.placePlayer.
+  placePlayer(c) {
+    placeHero(this, c);
+  }
+
+  // Placed and drawn at the camera c; with glow, his glowing parts over him (the village draws
+  // them, the plinth does not).
+  draw(ctx, c, glow = false) {
+    const p = this.player;
+    placeHero(this, c);
+    drawHeroFigure(ctx, p, c.S);
+    if (glow) drawHeroEmissive(ctx, p, c.S);
+  }
+}

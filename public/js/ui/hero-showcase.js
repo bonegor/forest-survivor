@@ -1,5 +1,5 @@
-import { Game, strikeClip } from '../game/game.js';
-import { Player } from '../game/player.js';
+import { HeroStage } from '../game/hero-stage.js';
+import { strikeClip } from '../game/hero-animation.js';
 import { SPR } from '../engine/sprites.js';
 import { bounds, rimRing } from '../engine/pixels.js';
 import { metaBonuses } from '../shared/profile.js';
@@ -41,11 +41,9 @@ export function showcaseBounds(spr) {
 
 export class HeroShowcase {
   constructor(id, profile, settings) {
-    // Render-only Game instance: real Player stats, pose selection and drawing, with no world,
-    // audio, input, random rolls or save submission. Gameplay never advances from this screen.
-    this.game = Object.create(Game.prototype);
-    Object.assign(this.game, { settings, gear: profile.gear[id] || {}, skulls: 0, time: 0, cryptTime: 0, move: moveFor('s15', settings.diff), inCrypt: { preview: true } });
-    this.game.player = new Player(this.game, id, metaBonuses(profile));
+    // The hero on a HeroStage: his real Player's stats, pose selection and drawing, at the pace of
+    // the difficulty chosen, his strikes played whole. No world, audio, input, dice or saving.
+    this.game = new HeroStage(id, profile.gear[id] || {}, metaBonuses(profile), { move: moveFor('s15', settings.diff), strikes: true });
     this.time = 0;
     this.manualAt = null;
   }
@@ -97,8 +95,8 @@ export class HeroShowcase {
     pixelEllipse(ctx, center, foot, Math.round(plinth * .88), 4, '#191a27');
     pixelEllipse(ctx, center, foot, Math.round(10 * scale), Math.max(2, scale), 'rgba(5,4,10,0.55)');
     if (locked) ctx.globalAlpha = 0.38;
-    // Game.drawPlayer is the production renderer: native walk, attack and mirrored frames.
-    g.drawPlayer(ctx, camera);
+    // Drawn as a run draws him (hero-stage.js): native walk, attack and mirrored frames.
+    g.draw(ctx, camera);
     if (locked) {
       const rect = p._rect;
       ctx.globalAlpha = 0.8;

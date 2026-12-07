@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import '../tools/headless.mjs';
 import { soundNames, limited, DUCK, DUCKED, ducks, COMBAT, CUTS, COMBAT_DUCK, GEAR_CUT, ultVoices } from '../public/js/engine/audio.js';
 import { ULT_DURATION } from '../public/js/game/player.js';
+import { Game, DEATH_KINDS } from '../public/js/game/game.js';
 
 // A fusion's own stinger, over an evolution's, and a night won's (the review of 22 November 2026, CB-4, AU-4).
 const STINGERS = ['levelup', 'chest', 'evolve', 'fuse', 'epic', 'legendary', 'bossslain', 'lordslain', 'record', 'milestone', 'revive', 'unlock', 'dawn'];
@@ -68,10 +69,14 @@ test('the music ducks about 8 dB for about 1.2 s under every T4 and T5 stinger',
 });
 
 test('every sound a death plays is limited', () => {
-  const src = readFileSync(new URL('../public/js/game/game.js', import.meta.url), 'utf8');
-  const start = src.indexOf('\n  deathFx('), end = src.indexOf('\n  breakProp(', start);
-  assert.ok(start > 0 && end > start, 'Game.deathFx and Game.breakProp found');
-  const played = new Set([...src.slice(start, end).matchAll(/sfx\('(\w+)'/g)].map((m) => m[1]));
+  // Game.deathFx's own text: a sound in each of its kinds' cases (DEATH_KINDS), the bare death's
+  // and a big one's.
+  const src = String(Game.prototype.deathFx);
+  const played = new Set([...src.matchAll(/sfx\('(\w+)'/g)].map((m) => m[1]));
+  for (const kind of DEATH_KINDS) {
+    const at = src.indexOf(`case '${kind}':`);
+    assert.ok(at > 0 && /sfx\('\w+'/.test(src.slice(at, src.indexOf('break;', at))), `a ${kind} death plays a sound`);
+  }
   for (const s of ['die', 'bones', 'goo', 'bigdie']) assert.ok(played.has(s), `a death plays ${s}`);
   for (const s of played) assert.ok(soundNames().includes(s) && limited(s), `${s} is a sound with its LIMITS`);
 });

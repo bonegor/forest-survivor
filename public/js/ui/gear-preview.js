@@ -1,7 +1,8 @@
 import { HEROES, startWeapons } from '../data/heroes.js';
 import { MAX_WEAPON_LEVEL, WEAPONS } from '../data/weapons.js';
 import { PASSIVES } from '../data/passives.js';
-import { COOLDOWN_FLOOR, Player } from '../game/player.js';
+import { COOLDOWN_FLOOR } from '../game/player.js';
+import { HeroStage } from '../game/hero-stage.js';
 import { CRYPT_ARMS, WEAR_WHY, canEquipItem, gearRanks, itemIdentified, wearRefusal } from '../shared/items.js';
 import { metaBonuses } from '../shared/profile.js';
 
@@ -26,8 +27,8 @@ export function gearPreview(profile, hero, item, worn = false) {
   delete other[item.slot];
 
   const meta = metaBonuses(profile);
-  const before = new Player({ gear: worn ? other : gear }, hero, meta);
-  const after = new Player({ gear: { ...other, [item.slot]: item } }, hero, meta);
+  const before = new HeroStage(hero, worn ? other : gear, meta).player;
+  const after = new HeroStage(hero, { ...other, [item.slot]: item }, meta).player;
   const starting = startWeapons(HEROES[hero]);
   const lines = [worn ? 'Worn item’s contribution at level 1.' : 'If equipped at level 1, before cards and temporary effects.'];
   if (item.slot === 'weapon') {
