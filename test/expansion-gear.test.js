@@ -5,9 +5,9 @@ import { Game } from '../public/js/game/game.js';
 import { HEROES } from '../public/js/data/heroes.js';
 import { WEAPONS, MAX_WEAPON_LEVEL } from '../public/js/data/weapons.js';
 import { PASSIVES } from '../public/js/data/passives.js';
-import { applyRun, defaultProfile, encodeState, decodeState, FEAT, gearRevision, HERO_ORDER, metaBonuses,
+import { defaultProfile, encodeState, decodeState, FEAT, gearRevision, HERO_ORDER, metaBonuses,
   packProfile, sanitizeProfile, transferItem, transferQuote, TRANSFER_FEE } from '../public/js/shared/profile.js';
-import { CRYPT_ARMS, canEquipItem, itemLines, itemName, itemPrice, POOLS, packGear, packItem, rollItem, sameItem, sanitizeGear, sanitizeItem, statRange } from '../public/js/shared/items.js';
+import { CRYPT_ARMS, canEquipItem, itemLines, itemName, POOLS, packGear, packItem, rollItem, sameItem, sanitizeGear, sanitizeItem, statRange } from '../public/js/shared/items.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { gearPreview } from '../public/js/ui/gear-preview.js';
 import { packSpoils, unpackSpoils } from '../public/js/shared/spoils.js';
@@ -86,24 +86,6 @@ test('Quartermaster transfers worn items free of charge with atomic validation',
   }
 });
 
-test('a run started before a transfer settles new loot without restoring or selling the transferred gear', () => {
-  const moved = item('ring', 2, 'passive:might');
-  const newRing = item('ring', 3, 'weapon:raise', 'echo', 2);
-  const newBoots = item('boots', 1, null, 'echo', 3);
-  const p = sanitizeProfile({ v: 4, heroes: ['knight', 'archer'], feats: { knight: FEAT.dungeon },
-    gold: 2000, gear: { knight: { ring: moved } } });
-  const t = transferItem(p, action(p, 'ring')).profile;
-  const run = { runId: '0123456789abcdefabcdef01', runFrom: p.runs, mode: 's15', hero: 'knight', diff: 'medium',
-    time: 180, gold: itemPrice(moved), found: 2, gearRev: 0, gearStart: p.gear.knight, gear: { ring: newRing, boots: newBoots },
-    spoils: packSpoils([{ item: newRing, state: 'worn' }, { item: newBoots, state: 'worn' }]) };
-  const r = applyRun(t, run);
-  assert.ok(r.ok && r.reward.gearConflict);
-  assert.equal(r.reward.collected, itemPrice(newRing), 'one canonical sale for the conflicting newly earned drop');
-  assert.deepEqual(r.profile.gear, { knight: { boots: newBoots }, archer: { ring: moved } });
-  assert.deepEqual(unpackSpoils(r.profile.lastRun.spoils).map(e => e.state), ['sold', 'worn']);
-  assert.deepEqual(applyRun(r.profile, run).profile, r.profile);
-});
-
 test('rank affixes validate rarity, preserve old encodings and round-trip each grant type', () => {
   const gear = {
     helm: item('helm', 4, 'weapons'),
@@ -134,7 +116,7 @@ test('all-weapon gear boosts both Necromancer signatures temporarily while prese
   assert.ok(g.evolvable().includes(raise));
   raise.evolve();
   assert.equal(raise.s.dmg, raise.def.base.dmg);
-  g.sellWorn('helm');
+  g.kit.take({ worn: 'helm' });
   assert.equal(miasma.effectiveRank(), 1);
   assert.equal(raise.effectiveRank(), MAX_WEAPON_LEVEL);
   assert.equal(p.gearWeapons.length, 0, 'an evolved weapon already owns its base family');
@@ -169,12 +151,12 @@ test('specific grants live outside the learned slots, apply once, and remove the
   bonus.cd = 0;
   bonus.update(0);
   assert.ok(g.minions.some(m => m.w === bonus));
-  g.sellWorn('ring');
+  g.kit.take({ worn: 'ring' });
   assert.equal(p.gearWeapons.length, 0);
   assert.ok(!g.minions.some(m => m.w === bonus));
   assert.ok(!g.effects.some(effect => effect.w === bonus));
-  g.sellWorn('armor');
-  g.sellWorn('boots');
+  g.kit.take({ worn: 'armor' });
+  g.kit.take({ worn: 'boots' });
   assert.equal(p.passiveSum('might'), 0);
   g.addPassive('might', 1);
   assert.equal(p.effectivePassiveRank('might'), 2);
@@ -193,7 +175,7 @@ test('a relic worn gear already lifts to its top is offered no rank, at a level-
   assert.ok(!g.stallCards().some(c => c.id === 'polish' && c.target === 'might'), 'and no polish for sale');
   g.applyChoice({ type: 'passive', id: 'might' }, true);
   assert.equal(p.passives.get('might'), max - 1, 'a card drawn before gives nothing');
-  g.sellWorn('helm');
+  g.kit.take({ worn: 'helm' });
   assert.ok(g.upgradePool().some(c => c.id === 'might' && c.level === max), 'the helm off, its last rank is offered again');
   assert.ok(g.stallCards().some(c => c.id === 'polish' && c.target === 'might'));
 });

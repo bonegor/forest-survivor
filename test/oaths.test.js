@@ -90,7 +90,7 @@ test("a night's oaths raise its gold, and a night won under them is the hero's b
 });
 
 test('Famine doubles the bankable earnings, keeps one heat, and old receipts keep their original rate', () => {
-  const report = { mode: 's15', diff: 'medium', hero: 'knight', gold: 80, time: 900, victory: true, runId: '0123456789abcdefabcdef01', runFrom: 0 };
+  const report = { mode: 's15', diff: 'medium', hero: 'knight', gold: 80, time: 900, victory: true, runId: '0123456789abcdefabcdef01', runFrom: 0, sealedGear: true };
   const settle = oaths => P.applyRun(P.defaultProfile(), { ...report, oaths });
   const base = settle([]), famine = settle(['famine']), both = settle(['iron', 'famine']);
   for (const [run, mult, heat] of [[famine, 2, 1], [both, 2.2, 3]]) {

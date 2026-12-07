@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import * as P from '../public/js/shared/profile.js';
 import * as I from '../public/js/shared/items.js';
 import { packSpoils, unpackSpoils } from '../public/js/shared/spoils.js';
-import { stallVisits, STALL_SHELF, STALL_GAMBLES } from '../public/js/shared/trade.js';
+import { stallVisits, STALL_SHELF, STALL_GAMBLES, TRADE_REPORT_VERSION } from '../public/js/shared/trade.js';
+import { OATH_IDS } from '../public/js/data/oaths.js';
+import { mulberry32 } from '../public/js/engine/util.js';
 
 const LEGACY_SLOTS = ['helm', 'armor', 'gloves', 'boots', 'amulet', 'ring'];
 const TIMED_HEROES = P.HERO_ORDER.filter(id => id !== 'eanasir');
@@ -32,14 +34,13 @@ test('encode/decode round-trips and rejects junk', () => {
 test('every hero in six legendaries, a full stash and every record at its most round-trips through static storage', () => {
   const p = P.defaultProfile();
   Object.assign(p, { gold: 1e9, runs: 1e7, kills: 1e12, effort: 1e12, deaths: 1e7, heroes: [...P.HERO_ORDER] });
-  p.best = { s15: 960, dungeon: 4, kills: 1e7, level: 999, time: 14400, gold: 1e9, bosses: 9999, combo: 1e7 };
+  p.best = { s15: 960, dungeon: 4, kills: 1e7, level: 999, time: 14400, gold: 1e9, bosses: 9999 };
   for (const m of P.WIN_MODES) p.wins[m] = [1e6, 1e6, 1e6];
   for (const u of P.UPGRADES) p.up[u.id] = u.max;
-  // Progression (shared/progress.js): everything open, and the most a save from before was given.
+  // Progression (shared/progress.js): everything open.
   P.openEverything(p);
-  p.gift = { arsenal: 3, reliquary: 3, reroll: 2, banish: 2 };
-  // The Survival maps (28 October 2026): every one open (openEverything) and a night won on each on
-  // every difficulty; and the five longest weapon ids left at home, as many as the slots allow.
+  // The Survival maps: every one open (openEverything) and a night won on each on every
+  // difficulty; and the five longest weapon ids left at home, as many as the slots allow.
   p.mw = 2 ** (3 * P.PROGRESS.maps.length) - 1;
   p.home = ['lightning', 'runestone', 'caltrops', 'starfall', 'lantern'];
   // The largest a legendary can be: four stats at the top of their roll, the highest seed.
@@ -112,9 +113,8 @@ test('the largest run report, six legendaries worn, every find the bound allows 
     return { slot, rarity: I.LEGENDARY, stats, power: 'undying', seed: 999999 };
   };
   const gear = Object.fromEntries(LEGACY_SLOTS.map((s) => [s, legend(s)]));
-  // A night's report names its Survival map since 28 October 2026 (ui/gamescreen.js submit): one
-  // of the longest of their ids.
-  // And the night's trades at Nanni's stall at their largest (game/loot/kit.js report): four hours of
+  // A night's report names its Survival map (ui/gamescreen.js submit): one of the longest of their
+  // ids. And the night's trades at Nanni's stall at their largest (game/loot/kit.js report): four hours of
   // Ranked reach the most stalls, each with its three pieces and three throws, and the stash at both
   // ends is full of the largest modern legendaries.
   const visits = stallVisits('ranked', 14400), deals = [];
@@ -130,7 +130,7 @@ test('the largest run report, six legendaries worn, every find the bound allows 
       ...(slot === 'weapon' && { weaponType: 'melee' }), power: 'undying', seed: 999999, grant: 'weapons' };
   };
   const fullStash = () => packSpoils(Array.from({ length: P.MAX_STASH }, (_, i) => ({ item: modern(I.SLOTS[i % I.SLOTS.length]), state: 'found' })));
-  const trade = { v: 1, stash0: fullStash(), stash: fullStash(), deals, drawn: 1e9 };
+  const trade = { v: TRADE_REPORT_VERSION, stash0: fullStash(), stash: fullStash(), deals, drawn: 1e9 };
   assert.equal(deals.length, 80 * 6, 'eighty stalls in four hours');
   assert.equal(unpackSpoils(trade.stash, P.MAX_STASH).length, P.MAX_STASH, 'every piece of the stash is one the save takes');
   const report = { mode: 's15', map: 'meadow', diff: 'hard', hero: 'necromancer', victory: true, time: 960, gold: 1e9, kills: 1e12, level: 999, floor: 3, gear, realTime: 7200, found: 1e9, trade };
@@ -141,10 +141,31 @@ test('the largest run report, six legendaries worn, every find the bound allows 
   const json = JSON.stringify({ ...report, found: run.found });
   assert.ok(json.length <= P.MAX_STATE / 4, `${json.length} characters of JSON`);
   assert.ok(P.encodeState({ ...report, found: run.found }).length <= P.MAX_STATE / 2, 'and encoded');
-  // The new pieces are kept: the profile it leaves fits the cookie as before.
-  const r = P.applyRun(P.defaultProfile(), { ...report, hero: 'knight', found: run.found });
-  assert.deepEqual(r.profile.gear.knight, gear);
-  assert.ok(P.encodeState(P.packProfile(r.profile)).length * 1.25 <= P.MAX_STATE);
+});
+
+test('a run changes worn gear only through its sealed receipt; one with a receipt but no sealed finds is refused', () => {
+  const ring = I.rollItem(mulberry32(1), { slot: 'ring', minute: 9, maxRarity: 2 }), boots = I.rollItem(mulberry32(2), { slot: 'boots', minute: 9, maxRarity: 2 });
+  const p = P.sanitizeProfile({ ...P.defaultProfile(), gold: 300, gear: { knight: { ring } } });
+  const night = { mode: 's15', diff: 'medium', hero: 'knight', time: 600, realTime: 600, gold: 50, kills: 40, level: 9, found: 1, gear: { boots }, gearRev: 0, gearStart: { ring } };
+  // A tool's or a test's report (no receipt) is paid and counted, and the gear it names is ignored.
+  const tool = P.applyRun(p, night);
+  assert.ok(tool.ok, tool.error);
+  assert.deepEqual(tool.profile.gear, p.gear, 'the ring still worn, no boots');
+  assert.equal(tool.profile.gold, 300 + tool.reward.total, 'nothing paid for the ring');
+  assert.equal(tool.reward.gold, 50);
+  assert.equal(tool.profile.lastRun, undefined);
+  // One with a receipt that holds no sealed finds comes from no build of the game: nothing changes.
+  const receipt = { ...night, runId: '0123456789abcdefabcdef02', runFrom: 0, spoils: packSpoils([{ item: boots, state: 'worn' }]) };
+  const refused = P.applyRun(p, receipt);
+  assert.equal(refused.ok, false);
+  assert.deepEqual(refused.profile, p, 'the save unchanged');
+  for (const sealedGear of [false, 'true', 1]) assert.equal(P.applyRun(p, { ...receipt, sealedGear }).ok, false, `sealedGear ${sealedGear}`);
+  // The game's own, sealed, keeps the gear and makes the find a claim to reveal.
+  const sealed = P.applyRun(p, { ...receipt, sealedGear: true, spoils: packSpoils([{ item: boots, state: 'sealed' }]) });
+  assert.ok(sealed.ok, sealed.error);
+  assert.deepEqual(sealed.profile.gear, p.gear);
+  assert.equal(sealed.profile.lastRun.pending, true);
+  assert.equal(unpackSpoils(sealed.profile.lastRun.claims).length, 1);
 });
 
 test('applyRun pays gold, records wins and clamps impossible reports', () => {
@@ -221,7 +242,7 @@ test('each thing a run opens pays its bounty once, on top of the gold, never tim
 });
 
 test('a settled run keeps its bounty through the save, and a retry of it pays nothing twice', () => {
-  const run = { runId: '0123456789abcdefabcdef01', runFrom: 0, mode: 's15', hero: 'knight', diff: 'easy', time: 185, gold: 10 };
+  const run = { runId: '0123456789abcdefabcdef01', runFrom: 0, sealedGear: true, mode: 's15', hero: 'knight', diff: 'easy', time: 185, gold: 10 };
   const r = P.applyRun(P.defaultProfile(), run);
   assert.ok(r.ok);
   const bounty = P.bountyOf(r.reward);
@@ -522,14 +543,42 @@ test("each hero's longest run is kept, from any mode, and read back from the coo
   assert.equal(P.progressList(half).find((e) => e.type === 'ult' && e.id === 'knight').progress, 0.5);
 });
 
-// The longest kill streak a run has made (28 October 2026, the review's C8a), for the results'
-// NEW BEST: never more than the run's kills.
-test("the best combo is kept, a run's no more than its kills", () => {
-  let p = P.applyRun(P.defaultProfile(), { mode: 's15', diff: 'medium', time: 120, kills: 40, combo: 999, level: 3 }).profile;
-  assert.equal(p.best.combo, 40);
-  p = P.applyRun(p, { mode: 's15', diff: 'medium', time: 120, kills: 40, combo: 12, level: 3 }).profile;
-  assert.equal(p.best.combo, 40, 'a lesser one keeps it');
-  assert.equal(P.sanitizeProfile(JSON.parse(JSON.stringify(P.packProfile(p)))).best.combo, 40, 'read back');
+// An older save's kill streak record (best.combo) and Armory gift record are read and left behind;
+// the ranks fromBefore gave stay in p.up, and Refund All pays them back.
+test("an older save's kill streak record and given Armory ranks are read and left behind", () => {
+  const old = { ...P.defaultProfile(), best: { ...P.defaultProfile().best, kills: 40, combo: 999 }, up: { arsenal: 3, reroll: 2 } };
+  for (const gift of [{ arsenal: 3, reroll: 2 }, 3 + 2 * 16, 'junk']) {
+    const p = P.sanitizeProfile({ ...old, gift });
+    assert.equal(p.best.kills, 40);
+    assert.ok(!('combo' in p.best), 'no streak record');
+    assert.ok(!('gift' in p), 'no gift record');
+    assert.deepEqual(p.up, { arsenal: 3, reroll: 2 }, 'the ranks themselves kept');
+    const packed = P.packProfile(p);
+    assert.ok(!('gift' in packed) && !('combo' in packed.best), 'and neither is written');
+  }
+  // Nor is a run's streak.
+  const r = P.applyRun(P.defaultProfile(), { mode: 's15', diff: 'medium', time: 120, kills: 40, combo: 12, level: 3 });
+  assert.ok(r.ok && !('combo' in r.run) && !('combo' in r.profile.best));
+  // A save given ranks before progression (version 3) has them in p.up, and Refund All pays them back.
+  const before = P.sanitizeProfile({ v: 3, heroes: ['knight'], gold: 0 });
+  assert.deepEqual([before.up.arsenal, before.up.reliquary, before.up.reroll, before.up.banish], [3, 3, 2, 2]);
+  const refund = P.refundUpgrades(before);
+  assert.deepEqual(refund.profile.up, {});
+  assert.equal(refund.profile.gold, refund.refunded);
+  assert.ok(refund.refunded > 0);
+});
+
+test('every gold rate a reward can have is kept on its receipt through the save', () => {
+  const oathSets = [[], ['famine'], ['iron', 'famine'], OATH_IDS];
+  let runs = 0;
+  for (const diff of Object.keys(P.DIFF_GOLD)) for (const nightmare of diff === 'hard' ? [false, true] : [false]) for (const oaths of oathSets) {
+    const runId = (++runs).toString(16).padStart(24, '0');
+    const r = P.applyRun(P.defaultProfile(), { runId, runFrom: 0, sealedGear: true, mode: 's15', hero: 'knight', diff, nightmare, oaths, time: 300, gold: 100, level: 5 });
+    assert.ok(r.ok, r.error);
+    const back = P.sanitizeProfile(P.decodeState(P.encodeState(P.packProfile(r.profile))));
+    assert.equal(back.lastRun.reward.multiplier, r.reward.multiplier, `${diff}${nightmare ? ' nightmare' : ''} ${oaths.join('+') || 'no oaths'}`);
+  }
+  assert.ok(runs >= 16);
 });
 
 // The Survival maps (the owner's, 28 October 2026): "the first one where we start is the desert map.

@@ -42,7 +42,7 @@ function dropsAlways(row, fn) {
 test('only walking out with the keeper weapon teaches its technique for this run', () => {
   for (const [walk, collect] of [[true, false], [false, false], [false, true], [true, true]]) {
     const g = new Game({ hero: 'knight', mode: 's15', map: 'desert', diff: 'easy', seed: 11,
-      meta: P.metaBonuses(P.defaultProfile()), sealedGear: true, settings: { numbers: false } });
+      meta: P.metaBonuses(P.defaultProfile()), settings: { numbers: false } });
     const door = { key: '1,0', depth: 1, x: 0, y: 0 };
     g.enterCrypt(door);
     step(g, 100);
@@ -66,7 +66,7 @@ test('only the deepest biome lord has the named weapon, and can still roll a che
       for (const chestOnly of [false, true]) {
         Math.random = mulberry32(4242);
         const g = new Game({ hero: 'knight', mode: 's15', map, diff: 'easy', seed: 11,
-          meta: P.metaBonuses(P.defaultProfile()), sealedGear: true, settings: { numbers: false } });
+          meta: P.metaBonuses(P.defaultProfile()), settings: { numbers: false } });
         g.enterCrypt({ key: '1,0', depth: 1, x: 0, y: 0 });
         step(g, 100);
         assert.ok(!g.world.eanasir && g.world.guardian);
@@ -151,10 +151,10 @@ test('a crypt stops the night; each of its lords drops something, and the last o
   assert.equal(g.world.stairs, null, 'no stairs down');
   assert.ok(g.world.way && g.world.way.path.length > 2 && g.world.exit.hole, 'the way out is lit, to a hole broken in the wall');
   p.x = drop.x; p.y = drop.y; step(g, 10);
-  assert.equal(g.itemQueue.length, 1);
-  const it = g.itemQueue.shift();
+  assert.equal(g.collectedGear.length, 1, 'walked over, it is found');
+  const it = g.collectedGear[0];
   assert.deepEqual(I.sanitizeItem(it), it, 'a drop is one the server accepts');
-  g.wearItem(it);
+  assert.ok(g.kit.wear({find: 0}).ok, 'and worn from the inventory at once');
   assert.equal(g.gear[it.slot], it);
   // Follow the light: it runs from where the hero stands to the hole the lord's fall broke.
   step(g, 1);
@@ -194,27 +194,54 @@ test('the crypt is cleared the moment its last lord falls, however the hero leav
 
 test('the first lord reveals retreat stairs that sweep loose gear only after a deliberate climb', () => gameCase((g, p) => {
   const door = enterFirstCrypt(g, p), w = g.world;
-  const first = lordsOf(w).find(e => e !== w.guardian);
+  const first = lordsOf(w).find(e => e !== w.guardian), fell = {x:first.x, y:first.y};
   p.invuln = 999;
-  g.sealedGear = true;
   dropsAlways({item:true, chest:false}, () => g.hitEnemy(first, 1e9));
-  const stair = w.refuge, gear = g.pickups.find(pk => pk.kind === 'item').opts.item;
+  let stair = w.refuge;
+  const gear = g.pickups.find(pk => pk.kind === 'item').opts.item;
   assert.ok(stair && stair !== w.entrance && w.lordsStanding() === 1);
+  assert.ok(stair.armed, 'come up away from him, armed at once');
+  // The crypt's other foes are sent off, so the crowd never eases him off the stairs (Game CROWD).
+  for (const e of g.enemies) if (!e.lord) e.dead = true;
+  // Come up under his feet, they wait until he has stepped off them, as the stairs he came down do.
+  const at = {x:stair.x, y:stair.y};
+  w.refuge = null;
+  p.x = at.x; p.y = at.y + 6;
+  w.revealRefuge(fell.x, fell.y);
+  stair = w.refuge;
+  assert.ok(stair.x === at.x && stair.y === at.y && !stair.armed, 'up under him, not armed');
+  input.bot = {x:0, y:-1};
+  step(g, 90);
+  assert.ok(g.world === w && stair.push === 0 && !stair.armed, 'held up on before he steps off, they climb nothing');
+  input.bot = {x:0, y:0};
+  p.x = at.x + 13; p.y = at.y + 4;
+  step(g, 1);
+  assert.ok(stair.armed, 'stepped off, armed');
   const time = g.time;
   p.x = stair.x; p.y = stair.y + 6;
   frame(g);
-  input.bot = {x:0, y:0};
   step(g, 90);
   assert.equal(g.time, time);
   assert.equal(g.world, w, 'standing on the optional exit never leaves');
+  // A leap carried across them climbs nothing (Dungeon.climbOut).
+  p.moving = true; p.aim = -Math.PI / 2; p.leap = {};
+  for (let i = 0; i < 90; i++) w.climbOut(stair, 1 / 60);
+  assert.equal(stair.push, 0, 'a leap across them climbs nothing');
+  p.leap = null;
   input.bot = {x:0, y:-1};
   step(g, 10);
   assert.ok(stair.push > 0 && g.world === w);
   input.bot = {x:0, y:0};
   step(g, 8);
   assert.equal(stair.push, 0, 'releasing up cancels the climb');
+  // Held up on, they take a second while a lord stands (CRYPT_LEAVE.lords), as the entrance does.
   input.bot = {x:0, y:-1};
-  step(g, 150);
+  step(g, 36);
+  assert.ok(g.state === 'play' && g.world === w, `0.6 s up them, still below (${stair.push.toFixed(2)} s)`);
+  assert.equal(w.leaveInfo(stair).lords, 1, 'its prompt counts the lord he leaves below');
+  step(g, 30);
+  assert.equal(g.state, 'travel', 'past a second, he climbs out');
+  step(g, 120);
   assert.ok(!g.inCrypt && door.sealed && g.lost.has(door.key) && !g.cleared.has(door.key));
   assert.deepEqual(g.collectedGear, [gear]);
   assert.ok(g.banners.every(b => !b.cryptOnly), 'strike instructions end in daylight');
@@ -471,7 +498,7 @@ test('luck plays no part in what a crypt lord leaves: its drop, its gear, its go
   assert.ok(champ2 > champ1 * 1.15, `luck still fills a champion's chest: ${champ1} draws at luck 1, ${champ2} at luck 2`);
 });
 
-test('a crypt of four lords, every one dropping gear: the run report keeps all four, and no more', () => gameCase((g, p) => {
+test('a crypt of four lords, every one dropping gear: the run report counts all four, and no more', () => gameCase((g, p) => {
   enterFirstCrypt(g, p, 10);
   const lords = g.enemies.filter(e => e.lord);
   assert.equal(lords.length, I.MAX_LORDS, 'as many lords as a crypt holds');
@@ -485,36 +512,17 @@ test('a crypt of four lords, every one dropping gear: the run report keeps all f
   const found = g.pickups.filter(pk => pk.kind === 'item').map(pk => pk.opts.item);
   assert.equal(found.length, 4);
   assert.equal(g.itemsFound, 4);
-  assert.ok(found.every(it => I.sanitizeItem(it)), 'every drop is one the server takes');
+  assert.ok(found.every(it => I.sanitizeItem(it)), 'every drop is one the save takes');
   g.finish(false);
   const res = g.result;
   assert.equal(res.found, 4);
-  // The report as the results screen sends it, wearing four new pieces: one of each find, and
-  // where two finds share a slot, another piece the rules could roll in a slot still bare.
-  const gear = {};
-  for (const it of found) gear[it.slot] = it;
-  const roll = mulberry32(9);
-  const bare = () => I.SLOTS.find(s => !gear[s]);
-  while (Object.keys(gear).length < 4) gear[bare()] = I.rollItem(roll, {slot:bare()});
-  const report = {mode:res.mode, diff:res.diff, hero:res.hero, victory:res.victory, time:res.time, gold:res.gold, kills:res.kills, level:res.level, floor:res.floor, gear, realTime:res.realTime, found:res.found};
-  const kept = P.applyRun(P.defaultProfile(), report);
-  assert.ok(kept.ok);
-  assert.deepEqual(kept.profile.gear.knight, gear, 'all four new pieces kept');
-  // One more new piece than the run found is one too many: the gear is refused, the run still paid.
-  const extra = bare();
-  const more = {...gear, [extra]: I.rollItem(roll, {slot:extra})};
-  const refused = P.applyRun(P.defaultProfile(), {...report, gear:more});
-  assert.ok(refused.ok);
-  assert.equal(refused.profile.gear.knight, undefined, 'five new pieces from four lords are refused');
   // A run short enough for one crypt (the one by the start) finds four pieces at most, one from
-  // each of its lords: all four are kept, a fifth claimed is not believed.
-  const short = {...report, time:30, realTime:40};
+  // each of its lords; a fifth claimed is not believed.
+  const short = {mode:res.mode, diff:res.diff, hero:res.hero, victory:res.victory, time:30, realTime:40, gold:res.gold, kills:res.kills, level:res.level, floor:res.floor};
   assert.equal(P.sanitizeRun({...short, found:5}).found, I.MAX_LORDS, 'four lords, four finds at most');
-  assert.deepEqual(P.applyRun(P.defaultProfile(), short).profile.gear.knight, gear);
-  assert.equal(P.applyRun(P.defaultProfile(), {...short, gear:more, found:5}).profile.gear.knight, undefined);
   // The next crypt's time, four more.
   assert.equal(P.sanitizeRun({...short, realTime:45, found:99}).found, 2 * I.MAX_LORDS);
-  // The Dungeon has no crypts, but a piece from each of its three guardians (27 October 2026).
+  // The Dungeon has no crypts, but a piece from each of its three guardians.
   assert.equal(P.sanitizeRun({mode:'dungeon', time:600, realTime:600, found:9}).found, 3, 'a piece from each guardian at most');
 }));
 
@@ -557,7 +565,7 @@ test('gear and a chest from a lord by a wall or in a corner lie apart, on open f
   }
 }));
 
-// The minimap's canvas, keeping the box it paints in.
+// The map's canvas, keeping the box it paints in.
 function paintBox() {
   const box = {x0:Infinity, y0:Infinity, x1:-Infinity, y1:-Infinity, n:0};
   const rect = (x, y, w, h) => {
@@ -601,14 +609,12 @@ test('a crypt is bigger, ten rooms or so, every room and every lord a walk from 
       assert.ok(walk(l.x, l.y) > 0, `seed ${seed}: every lord a walk from the stairs`);
       assert.ok(g.enemies.some(e => e.dormant && e.pack === l.pack && inRoom(e, homes[k])), `seed ${seed}: each with its guard asleep about it`);
     });
-    // Both maps, the corner one and the whole one (Tab), fit a 480 x 270 screen with every tile seen.
+    // The whole map (M) fits a 480 x 270 screen with every tile seen.
     w.seen.fill(1);
-    for (const big of [false, true]) {
-      const c = paintBox();
-      w.drawMinimap(c, 480, 270, big);
-      const b = c.box;
-      assert.ok(b.n > 100 && b.x0 >= 0 && b.y0 >= 0 && b.x1 <= 480 && b.y1 <= 270, `seed ${seed}: the ${big ? 'whole' : 'corner'} map on screen (${b.x0},${b.y0} to ${b.x1},${b.y1})`);
-    }
+    const c = paintBox();
+    w.drawMap(c, 480, 270);
+    const b = c.box;
+    assert.ok(b.n > 100 && b.x0 >= 0 && b.y0 >= 0 && b.x1 <= 480 && b.y1 <= 270, `seed ${seed}: the map on screen (${b.x0},${b.y0} to ${b.x1},${b.y1})`);
   }
   const mean = rooms.reduce((a, b) => a + b) / rooms.length;
   assert.ok(mean >= 9, `about ten rooms (${mean.toFixed(1)}), not the five of old`);
@@ -671,25 +677,26 @@ test('a Frost Rune wears off packs asleep in a crypt, not only the ones awake', 
   assert.ok(sleepers.every(e => !(e.freezeT > 0)), 'and seven seconds on, none is still frozen');
 }));
 
-test('gear adds to the hero, and selling what is worn takes it off', () => gameCase((g, p) => {
+// Worn and taken off through the run's Kit, as the inventory does (game/loot/kit.js).
+test('gear adds to the hero, and taking off what is worn takes it away', () => gameCase((g, p) => {
   const might = p.might, hp = p.maxHp;
-  g.wearItem({slot:'gloves', rarity:1, stats:{might:7, crit:3}, power:null, seed:1});
-  g.wearItem({slot:'armor', rarity:0, stats:{maxHp:10}, power:null, seed:2});
+  g.kit.place({slot:'gloves', rarity:1, stats:{might:7, crit:3}, power:null, seed:1}, 'wear');
+  g.kit.place({slot:'armor', rarity:0, stats:{maxHp:10}, power:null, seed:2}, 'wear');
   assert.ok(Math.abs(p.might / might - 1.07) < 1e-9);
   assert.equal(p.maxHp, Math.round(hp * 1.1));
   const gold = g.gold;
-  g.sellWorn('gloves');
-  assert.equal(g.gold, gold + I.itemPrice({rarity:1}));
+  assert.equal(g.kit.take({worn: 'gloves'}).slot, 'gloves');
+  assert.equal(g.gold, gold, 'taking it off pays nothing: only the stall buys');
   assert.equal(p.might, might);
   const revives = p.revivals;
-  g.wearItem({slot:'ring', rarity:4, stats:{crit:5, luck:12, greed:20, might:9}, power:'undying', seed:3});
+  g.kit.place({slot:'ring', rarity:4, stats:{crit:5, luck:12, greed:20, might:9}, power:'undying', seed:3}, 'wear');
   assert.equal(p.revivals, revives + 1, 'a legendary power counts at once');
 }));
 
-test('selling gear with health on it never leaves the hero above his most', () => gameCase((g, p) => {
-  g.wearItem({slot:'armor', rarity:0, stats:{maxHp:10}, power:null, seed:2});
+test('taking off gear with health on it never leaves the hero above his most', () => gameCase((g, p) => {
+  g.kit.place({slot:'armor', rarity:0, stats:{maxHp:10}, power:null, seed:2}, 'wear');
   p.hp = p.maxHp;
-  g.sellWorn('armor');
+  g.kit.take({worn: 'armor'});
   assert.equal(p.hp, p.maxHp, 'full, but no more than full');
 }));
 
@@ -711,29 +718,10 @@ test('gear rolls only within its rarity, and nothing else passes the server', ()
   assert.ok(late[4] > early[4] * 5 && late[0] < early[0] / 2, 'the night and the far crypts give better gear');
 });
 
-test('the save keeps the gear worn at the end, never more new pieces than the run found', () => {
+test('worn gear packs for the save and reads back, and a packed item is checked like any other', () => {
   const ring = {slot:'ring', rarity:3, stats:{crit:4, luck:10, greed:15}, power:null, seed:9};
   const helm = {slot:'helm', rarity:0, stats:{armor:1}, power:null, seed:4};
-  const run = {mode:'s15', diff:'hard', hero:'knight', victory:false, time:300, kills:100, level:10, floor:1};
-  let r = P.applyRun(P.defaultProfile(), {...run, gold:50, gear:{ring}, found:1, realTime:420});
-  assert.deepEqual(r.profile.gear, {knight:{ring}});
-  r = P.applyRun(r.profile, {...run, gold:50, found:0});
-  assert.deepEqual(r.profile.gear, {knight:{ring}}, 'a client that sends no gear keeps it');
-  r = P.applyRun(r.profile, {...run, gold:50, gear:{ring, helm}, found:0});
-  assert.deepEqual(r.profile.gear, {knight:{ring}}, 'gear the run never found is refused');
-  // Heroes don't share gear: the Ranger (unlocked by the Knight's five minutes) starts bare,
-  // finds her own helm, and can't wear the Knight's ring without finding it.
-  assert.ok(r.profile.heroes.includes('archer'));
-  r = P.applyRun(r.profile, {...run, hero:'archer', gold:50, gear:{ring}, found:0});
-  assert.deepEqual(r.profile.gear, {knight:{ring}}, 'the Knight\'s ring is not hers');
-  r = P.applyRun(r.profile, {...run, hero:'archer', gold:50, gear:{helm}, found:1, realTime:420});
-  assert.deepEqual(r.profile.gear, {knight:{ring}, archer:{helm}});
-  // Sold on the way: the ring's price may be in the gold, beyond what the time allows.
-  const cap = P.goldCap({mode:'s15', time:300, realTime:300, found:0}, 1); // the cap at Armory Greed 0
-  r = P.applyRun(r.profile, {...run, gold:cap + I.itemPrice(ring), gear:{}, found:0});
-  assert.deepEqual(r.profile.gear, {archer:{helm}});
-  assert.equal(r.reward.collected, Math.round((cap + I.itemPrice(ring)) * 1.5));
-  assert.deepEqual(I.sanitizeGear(I.packGear({ring, helm})), {ring, helm}, 'packed for the cookie, then read back');
+  assert.deepEqual(I.sanitizeGear(I.packGear({ring, helm})), {ring, helm}, 'packed for the save, then read back');
   assert.deepEqual(I.sanitizeGear({ring:[3, 9, -1, 0, 4, 1, 99, 2, 15]}), {}, 'a packed item is checked like any other');
 });
 
@@ -756,7 +744,7 @@ test('a crypt\'s farthest side room holds a hoard keeper that pays a chest when 
   const lord = g.enemies.find(e => e.lord);
   assert.ok(Math.abs(k.maxHp - lord.maxHp * 0.5) < 1e-6, `half a lord's health (${k.maxHp} of ${lord.maxHp})`);
   // Marked on the map only once seen.
-  const marks = () => { const out = []; w.mapMarks(true, 2, (x, y, c) => out.push([x, y, c])); return out.filter(([x, y, c]) => c === '#feae34' && x === k.x && y === k.y); };
+  const marks = () => { const out = []; w.mapMarks(2, (x, y, c) => out.push([x, y, c])); return out.filter(([x, y, c]) => c === '#feae34' && x === k.x && y === k.y); };
   w.seen[Math.floor(k.y / T) * w.W + Math.floor(k.x / T)] = 0;
   assert.equal(marks().length, 0, 'unseen, unmarked');
   w.seen[Math.floor(k.y / T) * w.W + Math.floor(k.x / T)] = 1;

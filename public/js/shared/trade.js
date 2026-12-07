@@ -6,33 +6,20 @@
 // pure: it reads no screen, no clock and no shared dice.
 
 import { SLOTS, rollItem, itemPrice, weaponClass, sameItem } from './items.js';
-
-// A private copy of engine/util.js mulberry32 (its f() and f.int only), so shared code imports
-// no engine module. A test keeps the two streams equal.
-function mulberry(seed) {
-  let a = seed >>> 0;
-  const f = () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  f.int = (lo, hi) => Math.floor(lo + f() * (hi - lo + 1));
-  return f;
-}
+import { mulberry32, clamp } from '../engine/util.js';
 
 // Folds one key into the seed. Each step is a bijection of the running hash for a given key, so
 // two key lists of one length that differ anywhere give different seeds.
 const mix = (h, k) => { h = Math.imul(h ^ (k >>> 0), 0x85ebca6b); h ^= h >>> 13; return Math.imul(h, 0xc2b2ae35) >>> 0; };
-export const tradeRng = (...keys) => mulberry(keys.reduce(mix, 0x4e414e49));
+export const tradeRng = (...keys) => mulberry32(keys.reduce(mix, 0x4e414e49));
 // The first key of every stream, so the four kinds of roll never share dice. Append-only.
 export const TRADE = { village: 1, villageGamble: 2, stall: 3, stallGamble: 4 };
-// The gear report carried by a sealed run. A save server advertises the newest
-// version it can settle before the browser sends a run that could spend it.
+// The version of the trade block a sealed run carries (game/loot/kit.js report). Only this one is
+// settled (applyRun); the save server advertises it (server.js state), and the browser sends a run
+// that carries a trade only to a server that settles it (engine/storage.js, `max`).
 export const TRADE_REPORT_VERSION = 2;
 export const supportsTradeReport = (version, max = TRADE_REPORT_VERSION) =>
-  Number.isSafeInteger(version) && version >= 1 && Number.isSafeInteger(max) && version <= max;
+  version === TRADE_REPORT_VERSION && Number.isSafeInteger(max) && version <= max;
 
 // What can be bought or gambled, by kind number. Reports carry the number, so the list is
 // append-only. The two weapon kinds fix the weapon type through a hero of that class.
@@ -55,23 +42,26 @@ export const gamblePrice = (k) => GAMBLE_PRICE[k];
 export const GX_MAX = 999;
 // A stall visit's gear rows, its gambles and the gamble kinds that rotate beside his weapon's.
 export const STALL_SHELF = 3, STALL_GAMBLES = 3, STALL_KINDS = 4;
-// When the stall appears in a run: the same numbers as game/stall.js STALL, kept equal by a test.
+// When the stall sets up, in seconds on the run's clock: Survival's four at the night's lulls
+// (night), Ranked's at `first` and every `every` after it. The one source of these numbers: the
+// game's STALL (game/stall.js) is built from it, and the save's settlement reads it (stallVisits).
 export const STALL_CLOCK = { first: 150, every: 180, night: [215, 350, 490, 730] };
 
 // The minute each roll is made at, which sets its rarity odds, from numbers the save already has.
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 // The village shelf grows better with the player's longest run.
 export const villageMinute = (p) => clamp((p.best?.time || 0) / 60, 0, 15);
 // Kessa's legendary chance grows from 4.7% to 8.1% with the longest run.
 export const gambleMinute = (p) => clamp((p.best?.time || 0) / 60, 5, 10);
-// Stall n (1 for the first) stands at its own minute of the night: 2.5, 5.5, 8.5 ...
+// The minute stall n (1 for the first) rolls its wares at, in every mode: 2.5, 5.5, 8.5 ...,
+// where Ranked's stalls stand.
 export const stallMinute = (n) => (STALL_CLOCK.first + STALL_CLOCK.every * (n - 1)) / 60;
 // The stall's gamble: 4.7% legendary at the first stall, up to 11.1%.
 export const stallGambleMinute = (n) => clamp(stallMinute(n), 5, 15);
-// How many stalls a run could have reached by `time` (its real seconds, overtime included).
-export function stallVisits(mode, time, version = 2) {
-  if (mode === 's15' && version >= 2) return STALL_CLOCK.night.filter(at => time >= at).length;
-  if (mode !== 's15' && mode !== 'ranked') return 0;
+// How many stalls a run had set up by `time` on its clock: Survival's night has four at most, a
+// Dungeon Run none.
+export function stallVisits(mode, time) {
+  if (mode === 's15') return STALL_CLOCK.night.filter(at => time >= at).length;
+  if (mode !== 'ranked') return 0;
   return time >= STALL_CLOCK.first ? Math.floor((time - STALL_CLOCK.first) / STALL_CLOCK.every) + 1 : 0;
 }
 

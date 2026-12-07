@@ -1,47 +1,45 @@
 // Profile rules shared by the Node server and the browser.
 //
-// Everything a player owns lives in a cookie, so the profile is deliberately
-// tiny: gold, wins, a few records, per-hero achievements, the ranks bought
-// in the Armory, the gear each hero wears (shared/items.js; heroes don't
-// share it) and the stash, which every hero shares. Gold is one purse: the
-// bank here, spent and paid into in the village (villageTrade) and at the
-// night's stall, whose trades the run's report carries and applyRun settles
-// (settleTrades; the stock is rolled by shared/trade.js). Every function here
-// is pure and treats its input as untrusted.
+// The profile is deliberately tiny, as the Node server keeps it in a cookie (server.js; static
+// hosts and release builds keep it in browser storage, engine/storage.js): gold, wins, a few
+// records, per-hero achievements, the ranks bought in the Armory, the gear each hero wears
+// (shared/items.js; heroes don't share it) and the stash, which every hero shares. Gold is one
+// purse: the bank here, spent and paid into in the village (villageTrade) and at the night's
+// stall, whose trades the run's report carries and applyRun settles (settleTrades; the stock is
+// rolled by shared/trade.js). Every function here is pure and treats its input as untrusted.
 //
 // The ladder:
 //  1. Everyone starts with the Knight in 15-minute Survival.
-//  2. Five minutes on the clock with a hero unlock the next hero, all nine in turn
-//     (HERO_ORDER): the Necromancer's bring in the Paladin, and so on.
-//  3. Surviving the night with the Necromancer opens the Dungeon, for the Knight.
+//  2. A run with any hero that lasts the next hero's time on the clock (heroUnlockTime: five
+//     minutes, or a recruit's own) brings him in, in HERO_ORDER.
+//  3. A night won with any hero opens the Dungeon (modeUnlocked), first to the Knight.
 //  4. Beating the Dungeon with one of the ladder's five (LADDER) opens it for the next.
 //  5. Beating the Dungeon with the Necromancer opens Ranked: endless, any hero,
 //     personal bests.
-// The four after the Necromancer (20 October 2026) are extras beside the ladder: once the
-// Dungeon is open they may go down at once, and nothing waits on their clears.
+// The heroes after the ladder's five are extras beside it: once the Dungeon is open they may go
+// down at once, and nothing waits on their clears.
 //
-// Three difficulties (data/difficulty.js): Normal is recorded as the old Easy, Veteran as the old
-// Medium, Elite as the old Hard, so saves keep their shape (since 23 October 2026, when Normal
-// became Veteran and Veteran Elite, old Easy wins count as Normal's).
-// A Nightmare (three times the monsters, on Elite) is recorded as its difficulty, and pays a
-// little more gold (NIGHTMARE_GOLD).
+// Three difficulties (data/difficulty.js): Normal is kept as 'easy', Veteran as 'medium' and
+// Elite as 'hard', the ids the saves hold. A Nightmare (three times the monsters, on Elite) is
+// recorded as its difficulty, and pays a little more gold (NIGHTMARE_GOLD).
 //
-// The Survival maps (the owner's, 28 October 2026; data/maps.js): the night is spent on one of five,
-// each opened by a night won on the one before it on the ladder (shared/progress.js mapLadder), the
-// desert first (mo, mw; mapsEarned). Everything else counts a run on any of them alike: the next
-// hero's five minutes, the ultimates, the wins and their marks, the records and the milestones.
-
-// Progression (21 October 2026, shared/progress.js): weapons, relics and each hero's ultimate open
-// by milestones, kept as bits (ul: PROGRESS.locks in order; uu: HERO_ORDER in order); weapon and
-// relic slots are Armory ranks (Arsenal, Reliquary), as are all rerolls and banishes.
+// The Survival maps (data/maps.js): the night is spent on one of five, each opened by a night won
+// on the one before it on the ladder (shared/progress.js mapLadder), the desert first (mo, mw;
+// mapsEarned). Everything else counts a run on any of them alike: the next hero's time, the
+// ultimates, the wins and their marks, the records and the milestones.
+//
+// Progression (shared/progress.js): weapons, relics and each hero's ultimate open by milestones,
+// kept as bits (ul: PROGRESS.locks in order; uu: SAVE_HEROES in order); weapon and relic slots
+// are Armory ranks (Arsenal, Reliquary), as are all rerolls and banishes.
 
 import { RARITIES, LEGENDARY, MAX_LORDS, SLOTS, POOLS, sanitizeGear, sanitizeItem, packGear, sameItem, itemPrice, powerWorn, statRange, itemIdentified, canEquipItem } from './items.js';
 import { FLOORS } from '../data/waves.js';
 import { PASSIVES } from '../data/passives.js';
 import { MAX_HEAT, OATH_GOLDS, heatOf, oathGold, validOaths } from '../data/oaths.js';
+import { MAPS } from '../data/maps.js';
 import { PROGRESS, needText } from './progress.js';
 import { killCredit } from './population.js';
-import { MAX_CLAIMS, packSpoils, partitionRunSpoils, settledSpoils, unpackSpoils, validClaimIndices, validRunId } from './spoils.js';
+import { MAX_CLAIMS, packSpoils, partitionRunSpoils, unpackSpoils, validClaimIndices, validRunId } from './spoils.js';
 import { KINDS, GX_MAX, villageShelf, villageGambleItem, gamblePrice, stallVisits, stallWare, stallGambleItem, stallGambleKinds, buyPrice, STALL_SHELF, STALL_GAMBLES, supportsTradeReport } from './trade.js';
 import { RECRUITS } from '../expansion/roster.js';
 import { COPPER_IDS, COPPER_WEAPONS } from '../data/copper.js';
@@ -66,29 +64,30 @@ export const fromNewerBuild = (raw) => !!raw && typeof raw === 'object' && int(r
 export const DIFFICULTIES = ['easy', 'medium', 'hard'];
 export const MODES = ['s15', 'dungeon', 'ranked'];
 export const WIN_MODES = ['s15', 'dungeon']; // Ranked has no victory, only a time
-// Heroes unlock in this order: a run with one that lasts this long on the clock (seconds)
-// brings in the next.
+// The heroes in the order they unlock: the first roster's nine, then the recruits (expansion/
+// roster.js), each brought in by a run that lasts his time on the clock (heroUnlockTime, applyRun).
+// Ea-nāṣir comes last, earned by a victory with the cursed copper weapons (sanitizeRun copperVictory).
 const LEGACY_HEROES = ['knight', 'archer', 'mage', 'rogue', 'necromancer', 'paladin', 'druid', 'berserker', 'witchhunter'];
 const RECRUIT_ORDER = [...LEGACY_HEROES, ...RECRUITS.map(h => h.id)];
 export const HERO_ORDER = [...RECRUIT_ORDER, 'eanasir'];
 // The ladder's five, whose Dungeon clears each bring the next one into it and the last opens
 // Ranked; the heroes after them are extras (canPlay, nextGoal).
 export const LADDER = HERO_ORDER.slice(0, 5);
-export const BASE_HEROES = DEMO ? [...DEMO_HEROES] : ['knight'];
+// The heroes a new save has.
+const BASE_HEROES = DEMO ? [...DEMO_HEROES] : ['knight'];
+// How long a run must last on the clock (seconds) to bring in a hero: five minutes, or a recruit's
+// own minutes (expansion/roster.js).
 export const HERO_UNLOCK_TIME = 5 * 60;
 const recruitmentTime = new Map(RECRUITS.map(h => [h.id, h.minutes * 60]));
 export const heroUnlockTime = (id) => recruitmentTime.get(id) ?? HERO_UNLOCK_TIME;
 // The Survival maps by id, in the order the save keeps their bits (mo, mw), and in the order they
 // open in: the first open from the start, each after it once a night is won on the one before it.
-// The ids only, from shared/progress.js, which imports nothing: data/maps.js (the maps themselves,
-// with their rosters and the waves) stays out of this file, which data/difficulty.js and the server
-// import, so their imports never go round in a circle.
 const MAP_IDS = PROGRESS.maps, MAP_ORDER = PROGRESS.mapLadder;
-// Per-hero achievements, stored as bit flags. survivalHard is any night won
-// (once only Hard counted); dungeonHard (4) lingers in old saves, unused.
+// Per-hero achievements, stored as bit flags. survivalHard is any night won, on any difficulty;
+// dungeonHard (4) is never set, and an older save's means nothing.
 // evolved: his signature weapon evolved in a run (the Knight's opens the Phoenix Heart, shared/progress.js).
-// The rest are the marks of a win by difficulty (27 October 2026), for the hero and trial cards
-// only (ui/ladder.js featStars): a night or a Dungeon Run won on Veteran, on Elite, in a Nightmare.
+// The rest are the marks of a win by difficulty, for the hero and trial cards only (ui/ladder.js
+// featStars): a night or a Dungeon Run won on Veteran, on Elite, in a Nightmare.
 // A Nightmare's win marks Elite too; a Normal one only the any-win bit. They open nothing.
 export const FEAT = { survivalHard: 1, dungeon: 2, dungeonHard: 4, evolved: 8, nightVeteran: 16, nightElite: 32, nightNightmare: 64, dungeonVeteran: 128, dungeonElite: 256, dungeonNightmare: 512 };
 const ALL_FEATS = Object.values(FEAT).reduce((a, b) => a | b, 0);
@@ -106,7 +105,8 @@ export const RANKS = [
 // Permanent upgrades bought with gold. Rank n+1 costs `cost * (n + 1)`, the first rank half that
 // (PROGRESS.firstRank, upgradeCost).
 export const UPGRADES = [
-  // The owner's (21 October 2026): "the player doesn't start with 6 but starts with fewer".
+  // A new save has fewer weapon and relic slots than a run can hold (PROGRESS.weaponSlots,
+  // relicSlots); Arsenal and Reliquary buy the rest.
   { id: 'arsenal', name: 'Arsenal', desc: '+1 weapon slot', max: 3, cost: 400 },
   { id: 'reliquary', name: 'Reliquary', desc: '+1 relic slot', max: 3, cost: 300 },
   { id: 'might', name: 'Might', desc: '+5% damage', max: 8, cost: 150 },
@@ -132,13 +132,13 @@ export const UPGRADES = [
 
 // What the gold a run found is worth, by difficulty (runReward); the trial screen says so.
 export const DIFF_GOLD = { easy: 0.75, medium: 1, hard: 1.5 };
-// A Nightmare's gold is worth this much more again, on either difficulty: a modest bonus for the
-// harder night. Its victory bonus is the difficulty's.
+// A Nightmare's gold (on Elite only, sanitizeRun) is worth this much more again: a modest bonus for
+// the harder night. Its victory bonus is Elite's.
 export const NIGHTMARE_GOLD = 1.5;
 const VICTORY_BONUS = { s15: 200, dungeon: 400 };
 const DIFF_BONUS = { easy: 1, medium: 1.5, hard: 2.5 };
-// The first night won on each Survival map on each difficulty pays this once more (firstWin, ME-6 of
-// the 22 November 2026 review): a Nightmare counts as Elite; no oath raises it.
+// The first night won on each Survival map on each difficulty pays this once more (firstWin): a
+// Nightmare counts as Elite; no oath raises it.
 export const FIRST_WIN = { easy: 250, medium: 500, hard: 1000 };
 // Upper bounds used to reject absurd run reports.
 const MAX_TIME = { s15: 16 * 60, dungeon: 3 * 60 * 60, ranked: 4 * 60 * 60 };
@@ -151,11 +151,10 @@ const MAX_REAL_TIME = { s15: 2 * 60 * 60, dungeon: MAX_TIME.dungeon, ranked: MAX
 // reached: the one by the start, and one more every SECS_PER_CRYPT of its time.
 const SECS_PER_CRYPT = 45;
 // A Dungeon Run has no crypts, but each of its three floors' guardians leaves a piece of gear
-// (Game.bossDefeated, 27 October 2026).
+// (Game.bossDefeated).
 const DUNGEON_GEAR = 3;
-// The gold a run picks up in a second at the night's start with no greed, at most: 12 since the
-// first commit. goldCap grows it as a run's gold can grow (27 October 2026: the flat 12 cut real
-// gold from greedy builds and long Ranked runs).
+// The gold a run picks up in a second at the night's start with no greed, at most; goldCap grows
+// it as a run's gold can grow (the phase, greed, luck and the map's horde).
 const MAX_GOLD_PER_SEC = 12;
 // The most the hero's greed (Player.recompute) multiplies it beyond the Armory's: a legendary
 // ring's best roll of gold (one may be found and worn mid-run) and the Cursed Skulls, +50% each,
@@ -166,8 +165,7 @@ const RUN_GREED = (1 + statRange('greed', LEGENDARY)[1] / 100) * (1 + 0.5 * MOST
 // And the most the hero's luck (Player.recompute) multiplies it: luck multiplies the odds of the
 // horde's coin (Game.killEnemy) and of a chest's extra cards, gold among them when the run's
 // auto-pick is gold and nothing is left to raise (Game.rollChest), so it grows that gold by as much
-// as it is (27 October 2026: the cap once said luck weights no coin, and cut a lucky build's). A
-// box's coins and gold piles it only makes rarer (PROP_LOOT).
+// as it is. A box's coins and gold piles it only makes rarer (PROP_LOOT).
 // The most luck: the Rogue's (data/heroes.js, the luckiest hero), the Armory's Fortune at its top
 // rank, a full Lucky Clover and a legendary piece's best roll of luck in every slot that rolls it.
 const MOST_HERO_LUCK = 1.2;
@@ -186,28 +184,25 @@ function phaseAt(mode, time) {
 }
 
 // How many more monsters a Survival map sends than the Darkwood, where it sends more (data/maps.js
-// foe.horde, the Abyss's; 28 October 2026): a night there may slay that many more (sanitizeRun's
-// kills, countedKills) and pick up that much more of the horde's gold (goldCap). Their caps were
-// set for the Darkwood's horde, and Normal's kills count for more (effort): one
-// in the Abyss with every Cursed Skull, slaying all that came, could have come near the counted
-// kills' cap. Copied, as this file can't import data/maps.js (MAP_IDS); test/profile.test.js keeps
-// each at least what maps.js sends.
-const MAP_MORE = { hell: 1.2 };
-const mapMore = (id) => (Object.hasOwn(MAP_MORE, id) ? MAP_MORE[id] : 1);
+// foe.horde, the Abyss's): a night there may slay that many more (sanitizeRun's kills,
+// countedKills) and pick up that much more of the horde's gold (goldCap), whose caps are set for
+// the Darkwood's horde. A map that sends fewer, and any id that names no map, counts as the
+// Darkwood.
+const mapMore = (id) => (Object.hasOwn(MAPS, id) ? Math.max(1, MAPS[id].foe?.horde ?? 1) : 1);
 
 // The most gold a run could pick up (sanitizeRun): MAX_GOLD_PER_SEC for each second played, grown
 // as the filler purse grows with the phase (Game.filler, 1 + phase / 10), by the most greed the
 // run could have, its Armory's (`armory`, metaBonuses greed) times RUN_GREED, by the most luck
-// (RUN_LUCK) and by its map's more monsters (MAP_MORE); and what selling a crypt lord's gear could pay.
+// (RUN_LUCK) and by its map's more monsters (mapMore); and what selling a crypt lord's gear could pay.
 export function goldCap(run, armory = TOP_GREED) {
   const rate = MAX_GOLD_PER_SEC * (1 + phaseAt(run.mode, run.time) / 10) * armory * RUN_GREED * RUN_LUCK * mapMore(run.map);
   return Math.floor(100 + run.realTime * rate + run.found * RARITIES[LEGENDARY].price);
 }
-// A Dungeon win takes three floors and their guardians; 4:00 refused fast real clears as losses
-// while the results said VICTORY (the 29 November 2026 review, L9-03), so 1:30.
+// The least time on the clock a win is believed at (sanitizeRun): the night's fifteen minutes, a
+// few seconds spare; a Dungeon Run's three floors and their guardians, as fast as a real clear goes.
 const MIN_WIN_TIME = { s15: 15 * 60 - 5, dungeon: 90 };
-// What a won Dungeon Run was credited on the clock in saves from before version 4 (fromBefore),
-// kept at the old 4:00 so those saves keep their lock credit.
+// The time on the clock fromBefore credits a won Dungeon Run with in a save older than version 4:
+// 4:00, the credit those saves had, so they keep their locks.
 const OLD_DUNGEON_WIN_TIME = 4 * 60;
 // An evolution reported from a run shorter than this isn't believed (sanitizeRun): it takes eight
 // levels and a relic. Game.lockReached waits for it likewise (runLocks after).
@@ -230,30 +225,27 @@ export function defaultProfile() {
     deaths: 0, // runs that ended with the hero fallen (milestones: shared/progress.js deaths)
     // time: the longest run on the clock in any mode; gold: the most gold picked up in a run;
     // bosses: the most bosses (and crypt lords) slain in a run. Milestones read them (earnedBits).
-    // combo: the longest kill streak in a run (Game.stats.maxCombo), for the results' NEW BEST
-    // (28 October 2026); it opens nothing.
-    best: { s15: 0, dungeon: 0, kills: 0, level: 0, time: 0, gold: 0, bosses: 0, combo: 0 },
+    best: { s15: 0, dungeon: 0, kills: 0, level: 0, time: 0, gold: 0, bosses: 0 },
     up: {},
-    // Armory ranks a save from before was given (fromBefore); a refund pays them back as gold too.
-    gift: {},
     ul: DEMO ? PROGRESS.locks.reduce((bits, l, i) => bits + (l.type === 'relic' && DEMO_START_RELICS.includes(l.id) ? 2 ** i : 0), 0) : 0,
     uu: 0, // the heroes whose ultimate is open: bit i is SAVE_HEROES[i]
     // The Survival maps open (mo: bit i is PROGRESS.maps[i]; a new save's the ladder's first, the
     // desert) and the nights won on each (mw: bit 3i + d for maps[i] won on DIFFICULTIES[d], a
-    // Nightmare's as Elite's): 28 October 2026 (mapsEarned).
+    // Nightmare's as Elite's) (mapsEarned).
     mo: 2 ** MAP_IDS.indexOf(MAP_ORDER[0]),
     mw: 0,
     heroes: [...BASE_HEROES],
     feats: {}, // hero -> FEAT bits
     ranked: {}, // hero -> best Ranked time in seconds
-    // hero -> his longest run on the clock in seconds, in any mode (28 October 2026, the review's
-    // C4): the hero screen, the results' NEXT bar and the Codex's ultimate bars.
+    // hero -> his longest run on the clock in seconds, in any mode: the hero screen, the results'
+    // NEXT bar and the Codex's ultimate bars.
     bt: {},
-    // hero -> the most heat of oaths a night he won was sworn under (data/oaths.js, G4 of 21
-    // November 2026), kept as bt is.
+    // hero -> the most heat of oaths a night he won was sworn under (data/oaths.js), kept as bt is.
     oh: {},
     gear: {}, // hero -> slot -> the item that hero wears there (shared/items.js)
-    gearRev: {}, // incremented by transfers to reject outdated gear submissions
+    // hero -> a count bumped by every change to his gear (equip, unequip, transfer, a run's
+    // settlement), so a request or a run report made against older gear is caught.
+    gearRev: {},
     stash: [], // shared inventory, including items whose enchantments remain unknown
     identifications: 0, // every successful identification raises the next price by ten gold
     gx: 0, // Kessa's gambles since the last run (the next one's seed key), shared/trade.js
@@ -277,7 +269,8 @@ export function sanitizeProfile(raw) {
   }
   p.runs = int(raw.runs, 0, 1e7);
   p.kills = int(raw.kills, 0, 1e12);
-  // A save from before 27 October 2026 starts from its kills (before exclusionState reads it, below).
+  // A save that counts no effort (an older one) starts from its kills (before exclusionState reads
+  // it, below).
   p.effort = raw.effort === undefined ? p.kills : int(raw.effort, 0, 1e12);
   p.deaths = int(raw.deaths, 0, 1e7);
   p.best.s15 = int(raw.best?.s15, 0, MAX_TIME.s15);
@@ -287,12 +280,11 @@ export function sanitizeProfile(raw) {
   p.best.time = int(raw.best?.time, 0, MAX_TIME.ranked);
   p.best.gold = int(raw.best?.gold, 0, 1e9);
   p.best.bosses = int(raw.best?.bosses, 0, 9999);
-  p.best.combo = int(raw.best?.combo, 0, 1e7);
+  // Only the fields named here are read: an older save's longest kill streak (best.combo) and its
+  // record of given Armory ranks (gift) are left behind.
   for (const u of UPGRADES) {
     const r = int(raw.up?.[u.id], 0, u.max);
     if (r) p.up[u.id] = r;
-    const g = int(GIFTS.includes(u.id) ? giftOf(raw.gift, u.id) : 0, 0, r);
-    if (g) p.gift[u.id] = g;
   }
   p.ul = orBits(p.ul, int(raw.ul, 0, ALL_LOCKS));
   if (Array.isArray(raw.ev)) p.ev = EVO_IDS.filter((id) => raw.ev.includes(id));
@@ -300,7 +292,7 @@ export function sanitizeProfile(raw) {
   p.ek2 = int(raw.ek2, 0, ALL_EVOS_2);
   if (Array.isArray(raw.home)) p.home = SHARED_IDS.filter((id) => raw.home.includes(id)).slice(0, exclusionState(p).level);
   p.uu = int(raw.uu, 0, ALL_ULTS);
-  // A cookie keeps them as bits in SAVE_HEROES order (packProfile); one from before keeps a list.
+  // A cookie keeps them as bits in SAVE_HEROES order (packProfile); an older save, as a list.
   const heroes = typeof raw.heroes === 'number' ? HERO_ORDER.filter((h) => (raw.heroes & heroBit(h)) !== 0) : raw.heroes;
   if (Array.isArray(heroes)) {
     for (const h of heroes) if (HERO_ORDER.includes(h) && demoHeroAllowed(h) && !p.heroes.includes(h)) p.heroes.push(h);
@@ -311,28 +303,30 @@ export function sanitizeProfile(raw) {
     if (f) p.feats[h] = f;
     const t = int(perHero(raw.ranked, h), 0, MAX_TIME.ranked);
     if (t) p.ranked[h] = t;
-    // His longest run, any mode; a save from before 28 October 2026 has his Ranked best for it.
+    // His longest run, any mode, never shorter than his Ranked best (all an older save without bt
+    // has of it).
     const b = Math.max(t, int(perHero(raw.bt, h), 0, MAX_TIME.ranked));
     if (b) p.bt[h] = b;
     const oh = int(perHero(raw.oh, h), 0, MAX_HEAT);
     if (oh) p.oh[h] = oh;
   }
-  // The evolutions a save from before 27 October 2026 already tells of are known (SIGNATURE_EVO);
+  // The evolutions the save tells of are known: those a lock waits on (ev), and each hero's
+  // signature evolution once he has its mark (SIGNATURE_EVO, all an older save kept of them);
   // taken again every time, which changes nothing once they are in.
   for (const id of p.ev) discoverEvo(p, id);
   for (const [h, id] of Object.entries(SIGNATURE_EVO)) if (hasFeat(p, h, FEAT.evolved)) discoverEvo(p, id);
   // And those a lock waits on are read back from ek, which the cookie keeps in their place (packProfile).
   p.ev = EVO_IDS.filter((id) => hasEvo(p, EVOS.indexOf(id)));
-  // A hero who has won a night, or lasted five minutes in Ranked, has brought in the next
-  // (saves from when the next hero was bought with gold, after a night survived).
+  // A save holds every hero its records earned: the next after a hero who has won a night, whose
+  // Ranked best reached the next's time, or, when the next is a recruit, whose longest run did.
   for (const h of HERO_ORDER) {
     const next = unlocksNext(p, h);
     if (next && p.heroes.includes(h) && (hasFeat(p, h, FEAT.survivalHard) ||
         (p.ranked[h] || 0) >= heroUnlockTime(next) ||
         (recruitmentTime.has(next) && (p.bt[h] || 0) >= heroUnlockTime(next)))) p.heroes.push(next);
   }
-  // Each hero's own gear. Saves from before (2) kept one set for every hero: each hero keeps a
-  // copy of it.
+  // Each hero's own gear. A save of version 2 or older holds one set for every hero: each hero
+  // gets a copy of it.
   if (int(raw.v, 0, 99) >= 3) {
     for (const h of HERO_ORDER) {
       const g = sanitizeGear(raw.gear?.[h]);
@@ -347,8 +341,8 @@ export function sanitizeProfile(raw) {
   }
   const v = int(raw.v, 0, 99);
   if (v >= 1 && v < 4) fromBefore(p);
-  // The Survival maps open and the nights won on each (28 October 2026). A save from before them (no
-  // mo) that has played spent all its nights in the Darkwood: it keeps the Darkwood and every map
+  // The Survival maps open and the nights won on each. A save without them (no mo, an older one)
+  // that has played spent all its nights in the Darkwood: it keeps the Darkwood and every map
   // before it on the ladder, and its nights won are the Darkwood's, which opens the Abyss after it.
   // One that never played starts in the desert, as a new save does. Taken from the field, not the
   // version (a save may have none), and only once: the save keeps mo from then on, so a map opened
@@ -381,8 +375,7 @@ const LOCKS = PROGRESS.locks;
 const ALL_LOCKS = 2 ** LOCKS.length - 1;
 // The order a save keeps each hero's bit (heroes, uu) and list place (packPerHero) in: append-only,
 // apart from HERO_ORDER, the order they unlock in. A hero added to the roster lands at its end, so a
-// recruit put in ahead of Ea-nāṣir never moves the bits of a save made before (the review of 21
-// November 2026).
+// recruit put in ahead of Ea-nāṣir never moves the bits of an existing save.
 const SAVE_HEROES = ['knight', 'archer', 'mage', 'rogue', 'necromancer', 'paladin', 'druid', 'berserker', 'witchhunter',
   'footman', 'marksman', 'templar', 'trailblazer', 'thornkeeper', 'wraith', 'gravebinder', 'arcanist', 'praetorian',
   'seraph', 'boltguard', 'swordbearer', 'eanasir', 'sentinel'];
@@ -397,7 +390,7 @@ const orBits = (a, b) => LOCKS.reduce((n, _, i) => (hasBit(b, i) ? withBit(n, i)
 const lockOpen = (p, i) => !LOCKS[i].retired && hasBit(p.ul, i);
 const sum = (a) => a.reduce((s, x) => s + x, 0);
 
-// The Survival maps' bits (28 October 2026): mo's bit i is MAP_IDS[i] open, mw's bit 3i + d a night
+// The Survival maps' bits: mo's bit i is MAP_IDS[i] open, mw's bit 3i + d a night
 // won on it on DIFFICULTIES[d].
 const mapI = (m) => MAP_IDS.indexOf(m);
 const winBit = (m, d) => 3 * mapI(m) + d;
@@ -407,10 +400,10 @@ const ALL_MAPS = 2 ** MAP_IDS.length - 1, ALL_MAP_WINS = 2 ** (3 * MAP_IDS.lengt
 export const mapOpen = (p, m) => demoMapAllowed(m) && mapI(m) >= 0 && hasBit(p?.mo, mapI(m));
 export const mapWon = (p, m) => mapI(m) >= 0 && [0, 1, 2].some((d) => hasBit(p?.mw, winBit(m, d)));
 // And on one difficulty (d: DIFFICULTIES' index; a Nightmare is Elite's), and how many of the grid's
-// cells (maps times difficulties) are won: the trial screen's pips, the Records (ME-6).
+// cells (maps times difficulties) are won: the trial screen's pips, the Records.
 export const mapWonOn = (p, m, d) => mapI(m) >= 0 && d >= 0 && d < 3 && hasBit(p?.mw, winBit(m, d));
 export const mapWins = (p) => MAP_ORDER.reduce((n, m) => n + [0, 1, 2].filter((d) => mapWonOn(p, m, d)).length, 0);
-// A night won on an open map on a difficulty it was never won on before pays FIRST_WIN once (ME-6),
+// A night won on an open map on a difficulty it was never won on before pays FIRST_WIN once,
 // flat (no oath or Nightmare raises it), in the reward's bonus: 0 for any other run.
 export const firstWin = (p, run) => (run?.victory && run.mode === 's15' && mapOpen(p, run.map) && !mapWonOn(p, run.map, DIFFICULTIES.indexOf(run.diff)) ? FIRST_WIN[run.diff] || 0 : 0);
 // The maps a profile's nights have earned, on top of those open: the ladder's first, and every one
@@ -439,8 +432,8 @@ const hiddenLock = (l, m) => !!l.deep && !m.wins;
 const SHARED_IDS = [...PROGRESS.openWeapons, ...PROGRESS.locks.filter((l) => l.type === 'weapon').map((l) => l.id)];
 // The evolutions a lock waits on (need 'evolution'), the only ones a profile keeps (p.ev).
 const EVO_IDS = PROGRESS.locks.filter((l) => l.need === 'evolution').map((l) => l.of);
-// A JS number keeps exactly 53 bits. Preserve the original word so older saves retain their
-// discoveries, and start a second word for the Sentinel and later evolutions.
+// The evolutions known, a bit each in PROGRESS.evolutions' order: a JS number keeps exactly 53
+// bits, so the first 53 are ek's and the rest ek2's, and a save's bits never move.
 const EVOS = PROGRESS.evolutions, WORD_BITS = 53;
 const ALL_EVOS = 2 ** Math.min(WORD_BITS, EVOS.length) - 1;
 const ALL_EVOS_2 = 2 ** Math.max(0, EVOS.length - WORD_BITS) - 1;
@@ -450,12 +443,11 @@ function discoverEvo(p, id) {
   if (i >= WORD_BITS) p.ek2 = withBit(p.ek2, i - WORD_BITS);
   else if (i >= 0) p.ek = withBit(p.ek, i);
 }
-// A save from before 27 October 2026 kept only that a hero's signature had evolved (FEAT.evolved):
-// that evolution is known. The Necromancer's two can't be told apart, so neither is.
+// The evolution a hero's evolved mark (FEAT.evolved) makes known: his signature's. The
+// Necromancer's two can't be told apart, so neither is.
 const SIGNATURE_EVO = { knight: 'excalibur', archer: 'stormstring', mage: 'meteor', rogue: 'shadowstrike', paladin: 'judgement', druid: 'worldroot', berserker: 'bloodstorm', witchhunter: 'purifier' };
-// The evolutions a run before has made, in PROGRESS.evolutions' order. The owner's (27 October
-// 2026): "we dont know the evolution relics unless we have already achieved that evolution in the
-// past": until then a card, the pause screen and the Codex never name a weapon's relic (Game.evoKnown).
+// The evolutions a run before has made, in PROGRESS.evolutions' order: until a weapon's has been
+// made, a card, the pause screen and the Codex never name its relic (Game.evoKnown).
 export const knownEvos = (p) => EVOS.filter((id, i) => hasEvo(p, i));
 // Whether a lock's weapon or relic may be found: its milestone reached, and, one for sale, bought.
 const lockUsable = (p, i) => lockOpen(p, i) && (!LOCKS[i].buy || (p.up?.[LOCKS[i].id] || 0) > 0);
@@ -471,8 +463,7 @@ function earnedBits(p) {
 }
 
 // Whether a hero's records show a run with him of PROGRESS.ultTime: his longest run that long (bt),
-// a Ranked best that long, or a win with him (no win is that short). (A recruit after him no longer
-// tells it: since 29 November 2026 any hero's run brings one in. Saves keep the bits it gave: uu.)
+// a Ranked best that long, or a win with him (no win is that short).
 function ultEarned(p, h) {
   return (p.bt[h] || 0) >= PROGRESS.ultTime || (p.ranked[h] || 0) >= PROGRESS.ultTime || (p.feats[h] || 0) !== 0;
 }
@@ -482,8 +473,8 @@ function ultEarned(p, h) {
 // Phoenix Heart's, which a win opened then: it is for sale to them); every
 // hero it owns has his ultimate once any of its runs lasted PROGRESS.ultTime; the Armory's Arsenal
 // and Reliquary are full, so no slot is lost; Insight and Exile get two ranks more (to their max),
-// for the two free rerolls and banishes every run had. Those ranks are a gift (p.gift), given once;
-// Refund All takes them back as gold like the rest (refundUpgrades).
+// for the two free rerolls and banishes every run had. Those ranks go into p.up like any bought,
+// and Refund All pays them back as gold like the rest (refundUpgrades).
 function fromBefore(p) {
   const wins = sum(p.wins.s15) + sum(p.wins.dungeon);
   p.best.time = Math.max(p.best.time, p.best.s15, ...Object.values(p.ranked), sum(p.wins.dungeon) ? OLD_DUNGEON_WIN_TIME : 0, sum(p.wins.s15) ? MIN_WIN_TIME.s15 : 0);
@@ -493,9 +484,7 @@ function fromBefore(p) {
   if (p.best.time >= PROGRESS.ultTime) for (const h of p.heroes) p.uu |= heroBit(h);
   const give = (id, n) => {
     const u = UPGRADES.find((x) => x.id === id), had = p.up[id] || 0, add = Math.min(n, u.max - had);
-    if (add <= 0) return;
-    p.up[id] = had + add;
-    p.gift[id] = (p.gift[id] || 0) + add;
+    if (add > 0) p.up[id] = had + add;
   };
   give('arsenal', 3);
   give('reliquary', 3);
@@ -527,7 +516,7 @@ export function openFor(profile, hero) {
     if (lockUsable(p, i)) (l.type === 'weapon' ? weapons : relics).push(l.id);
   });
   // Those left at home stay there (setHome), but never all of them: a save that would leave every
-  // shared weapon at home keeps them all, and setHome refuses the last (27 October 2026).
+  // shared weapon at home keeps them all, and setHome refuses the last.
   const home = Array.isArray(p.home) ? p.home.filter(id => SHARED_IDS.includes(id)).slice(0, exclusionState(p).level) : [];
   const kept = weapons.filter((id) => !home.includes(id));
   return { weapons: kept.length ? kept : weapons, relics, ult: ((p.uu || 0) & heroBit(hero)) !== 0, evos: knownEvos(p) };
@@ -555,7 +544,7 @@ export function progressList(profile) {
   LOCKS.forEach((l, i) => {
     if (l.retired) return;
     const reached = lockOpen(p, i), open = lockUsable(p, i), forSale = reached && !open;
-    // A goal the demo can't reach (a Dungeon win: Grave Hollow) says where it is reached (L7-05).
+    // A goal the demo can't reach (a Dungeon win: Grave Hollow) says where it is reached.
     const need = forSale ? 'For sale in the Armory' : DEMO && l.need === 'dungeon' ? 'Available in the full game' : needText(l);
     const e = { type: l.type, id: l.id, open, need, progress: reached ? 1 : Math.min(1, measure(p, l, m) / l.at) };
     if (forSale) e.forSale = true;
@@ -576,8 +565,8 @@ export function progressList(profile) {
 // and the heroes who have won tell only as the run ends (the results).
 const RUN_NEEDS = ['time', 'level', 'gold', 'bosses', 'kills', 'evolution', 'evolve'];
 // The locks a run with this hero may still open as it goes, for the game to tell the moment it
-// reaches one (Game.checkLocks; the 27 October 2026 review, C12: "Reach level 15", "Slay 1 boss"
-// or "Pick up 500 gold" crossed mid-run said nothing until the results). These are every milestone
+// reaches one (Game.checkLocks), so "Reach level 15", "Slay 1 boss" or "Pick up 500 gold" crossed
+// mid-run is told then, not only at the results. These are every milestone
 // still shut whose need is one of RUN_NEEDS, leaving out one of the second circle before a night is
 // won (hidden, and shut whatever the records say) and another hero's evolution, plus his ultimate
 // if it is still shut. One for sale whose milestone is reached but not yet bought is left out too
@@ -597,8 +586,8 @@ export function runLocks(profile, hero) {
 }
 
 // The profile as its cookie keeps it, compactly: every hero's gear packed into a string (shared/
-// items.js packGear; an item kept as an array reads back too, sanitizeGear takes both), the gift
-// one number, the heroes one number (a bit each in SAVE_HEROES' order), each hero's Ranked best,
+// items.js packGear; an item kept as an array reads back too, sanitizeGear takes both), the
+// heroes one number (a bit each in SAVE_HEROES' order), each hero's Ranked best,
 // longest run, heat and gear revision a string (packPerHero), the stash a spoils string, the runs
 // banked last one string. The evolutions a lock waits on (ev) are told by ek and stay out, and so do
 // these fields while empty or zero: home, stash, oh, gearRev, rr, ek2, identifications and gx.
@@ -607,7 +596,7 @@ export function runLocks(profile, hero) {
 // reads a string as no marks at all.
 export function packProfile(p) {
   const { ev, ...rest } = p;
-  const out = { ...rest, heroes: p.heroes.reduce((n, h) => n | heroBit(h), 0), gift: packGift(p.gift), ranked: packPerHero(p.ranked), bt: packPerHero(p.bt), gear: Object.fromEntries(Object.entries(p.gear || {}).map(([h, g]) => [h, packGear(g)])) };
+  const out = { ...rest, heroes: p.heroes.reduce((n, h) => n | heroBit(h), 0), ranked: packPerHero(p.ranked), bt: packPerHero(p.bt), gear: Object.fromEntries(Object.entries(p.gear || {}).map(([h, g]) => [h, packGear(g)])) };
   if (p.rr?.length) out.rr = p.rr.join('.');
   else delete out.rr;
   if (!out.home?.length) delete out.home;
@@ -623,14 +612,9 @@ export function packProfile(p) {
   return out;
 }
 
-// The Armory ranks a save from before may have been given (fromBefore), two bits each in a cookie.
-const GIFTS = ['arsenal', 'reliquary', 'reroll', 'banish'];
-const packGift = (gift) => GIFTS.reduce((n, id, i) => n + Math.min(3, gift?.[id] || 0) * 4 ** i, 0);
-const giftOf = (raw, id) => (typeof raw === 'number' ? Math.floor(raw / 4 ** GIFTS.indexOf(id)) % 4 : raw?.[id]);
-// Each hero's time (ranked, bt) as a cookie keeps it: base 36 in SAVE_HEROES' order, '.' between,
-// none after the last kept (28 October 2026: nine heroes' Ranked bests as an object took 146
-// characters; packed, both lists take less than that one did). A save from before keeps an
-// object; both read back (perHero), and his marks (feats) either way too, though the cookie keeps
+// A number per hero (ranked, bt, oh, gearRev) as a cookie keeps it: base 36 in SAVE_HEROES' order,
+// '.' between, none after the last kept, far shorter than an object of them. An object (an older
+// save's) reads back too (perHero), and so do his marks (feats) either way, though the cookie keeps
 // those as an object (packProfile).
 const packPerHero = (o) => SAVE_HEROES.map((h) => (o?.[h] ? Math.floor(o[h]).toString(36) : '')).join('.').replace(/\.+$/, '');
 const perHero = (raw, h) => (typeof raw === 'string' ? parseInt(raw.slice(0, 200).split('.')[SAVE_HEROES.indexOf(h)] || '', 36) : raw?.[h]);
@@ -642,10 +626,9 @@ export const hasFeat = (p, hero, bit) => ((p.feats?.[hero] || 0) & bit) !== 0;
 export const TRANSFER_ACHIEVEMENT = 'Quartermaster · Clear the Dungeon with any hero';
 export const transferUnlocked = (p) => HERO_ORDER.some(h => hasFeat(p, h, FEAT.dungeon));
 export const gearRevision = (p, hero) => p.gearRev?.[hero] || 0;
-// What a transfer costs, in sale prices. Nothing: the shared stash already moves worn gear between
-// heroes for free (manageInventory), so a fee here was a trap (the review of 22 November 2026,
-// ME-8; 10 until then). Raise it and the transfer dialogs in ui/hero-selection.js must name the
-// price again.
+// What a transfer costs, in sale prices: nothing, as the shared stash already moves worn gear
+// between heroes for free (manageInventory). Raise it and the transfer dialogs in
+// ui/hero-selection.js must name the price.
 export const TRANSFER_FEE = 0;
 
 export function transferQuote(p, from, to, slot) {
@@ -685,8 +668,7 @@ const prevHero = (id) => HERO_ORDER[HERO_ORDER.indexOf(id) - 1] || null;
 export function modeUnlocked(p, mode) {
   if (!demoModeAllowed(mode)) return false;
   if (mode === 's15') return true;
-  // A night won with any hero opens the Dungeon (the owner's, 29 November 2026, on the review's L7-10;
-  // until then only the Necromancer's did). Its ladder of five and Ranked's gate stay.
+  // A night won with any hero opens the Dungeon; the ladder's five then go down in turn (canPlay).
   if (mode === 'dungeon') return HERO_ORDER.some((h) => hasFeat(p, h, FEAT.survivalHard));
   if (mode === 'ranked') return hasFeat(p, 'necromancer', FEAT.dungeon);
   return false;
@@ -700,7 +682,8 @@ export function canPlay(p, mode, hero) {
   return hasFeat(p, prevHero(hero), FEAT.dungeon);
 }
 
-// The hero that five minutes with `hero` would bring in, or null.
+// The hero after `hero` in RECRUIT_ORDER, if this build allows him and the save lacks him, or null.
+// sanitizeProfile fills in with it the heroes a save's records earned.
 export function unlocksNext(p, hero) {
   const i = RECRUIT_ORDER.indexOf(hero);
   const next = i >= 0 ? RECRUIT_ORDER[i + 1] : null;
@@ -726,7 +709,7 @@ export function nextGoal(p) {
     if (!hasFeat(p, h, FEAT.dungeon)) return { type: 'dungeon', hero: h, unlocks: LADDER[i + 1] || 'ranked' };
   }
   // Ranked is always Elite (data/difficulty.js diffFor); before it, one night won on Elite, so the
-  // endless night is not a player's first taste of it (the 27 October 2026 review, D10).
+  // endless night is not a player's first taste of it.
   return survive || (wonElite(p) ? null : { type: 'elite' });
 }
 
@@ -738,10 +721,9 @@ function openings(p) {
   if (modeUnlocked(p, 'dungeon')) {
     for (const h of LADDER.slice(1)) if (canPlay(p, 'dungeon', h)) out.push('dungeon:' + h);
   }
-  // Every Survival map open but the ladder's first, open from the start (28 October 2026; the
-  // results say "The Frostfell is open!", ui/ladder.js unlockText). A run without a map opens none,
-  // and a save from before the maps has its own open before the run begins (sanitizeProfile), so
-  // neither tells one.
+  // Every Survival map open but the ladder's first, open from the start (the results say "The
+  // Frostfell is open!", ui/ladder.js unlockText). A run without a map opens none, and a save older
+  // than the maps has its own open before the run begins (sanitizeProfile), so neither tells one.
   for (const m of MAP_ORDER.slice(1)) if (mapOpen(p, m)) out.push('map:' + m);
   return out;
 }
@@ -767,7 +749,7 @@ export function upgradeOpen(profile, u) {
 }
 
 // How many Armory upgrades the gold in hand buys a rank of now: for sale (upgradeOpen) and not at
-// their top (the results' armoryLine; the title's coin on UPGRADES, the review's C5, 28 October 2026).
+// their top (the results' armoryLine; the title's coin on UPGRADES).
 export function affordableRanks(p) {
   return UPGRADES.filter((u) => (p.up?.[u.id] || 0) < u.max && upgradeOpen(p, u) && upgradeCost(u.id, p.up?.[u.id] || 0) <= (p.gold || 0)).length;
 }
@@ -820,16 +802,14 @@ export function buyUpgrade(profile, id) {
   return { ok: true, profile: p };
 }
 
-// Every rank goes, and each is paid back at its price. The owner's (22 October 2026): Refund All
-// must reset the whole Armory; the ranks given to a save from before (gift) go too, paid back as
-// gold like the rest, so they can be bought again.
+// Refund All resets the whole Armory: every rank in p.up, those fromBefore gave an older save
+// included, is paid back at its price, so it can be bought again.
 export function refundUpgrades(profile) {
   const p = sanitizeProfile(profile);
   let refunded = 0;
   for (const [id, rank] of Object.entries(p.up)) for (let r = 0; r < rank; r++) refunded += upgradeCost(id, r);
   p.gold = int(p.gold + refunded, 0, 1e9);
   p.up = {};
-  p.gift = {};
   return { ok: true, profile: p, refunded };
 }
 
@@ -862,19 +842,18 @@ export function sanitizeRun(raw, armoryGreed = TOP_GREED) {
   // more monsters and the Restless's dead risen again may slay more.
   const oaths = validOaths(raw.oaths, raw.mode);
   const oathMore = (oaths.includes('horde') ? 1.25 : 1) * (oaths.includes('restless') ? 1.5 : 1);
-  // The Survival map the night was spent on (data/maps.js; 28 October 2026): one of shared/
-  // progress.js maps, in Survival only. None in another mode (Ranked and the Dungeon Run keep to the
-  // Darkwood) or where a report names none (an older client, the bots, the tools): that night was
-  // the Darkwood's, and credits no map (applyRun).
+  // The Survival map the night was spent on (data/maps.js): one of shared/progress.js maps, in
+  // Survival only. None in another mode (Ranked and the Dungeon Run keep to the Darkwood) or where
+  // a report names none (an older client, the bots, the tools): that night was the Darkwood's, and
+  // credits no map (applyRun).
   const map = raw.mode === 's15' && MAP_IDS.includes(raw.map) ? raw.map : null;
-  // 240 a second: four times the 60 it was, for the horde doubled twice (difficulty.js CROWD), and
-  // kept so with Veteran's now two thirds of that (VETERAN_CROWD); a Nightmare three times that, and
-  // a map that sends more its more (MAP_MORE).
+  // At most 240 kills a second of the clock, room for the largest horde (shared/population.js
+  // CROWD); a Nightmare's three times that, and a map that sends more its more (mapMore).
   const kills = int(raw.kills, 0, 50 + time * 240 * (nightmare ? 3 : 1) * mapMore(map) * oathMore);
   // The gold it holds at its end, which is what it banks, and the gold it found (Game.runReport's
-  // picked, 27 November 2026: the more of the two where some was spent at the night's stall), which
-  // the gold record and its milestones read (applyRun). Each within what a run of its length could
-  // pick up; a report without the second (an older client, the tools, the tests) found what it holds.
+  // picked: more than it holds where some was spent at the night's stall), which the gold record
+  // and its milestones read (applyRun). Each within what a run of its length could pick up; a
+  // report without the second (an older client, the tools, the tests) found what it holds.
   const cap = goldCap({ mode: raw.mode, time, realTime, found, map }, armoryGreed), gold = int(raw.gold, 0, cap);
   return {
     mode: raw.mode,
@@ -892,14 +871,10 @@ export function sanitizeRun(raw, armoryGreed = TOP_GREED) {
     // Fallen, not quit: never a win.
     died: !victory && raw.died === true,
     time,
-    // Selling what the crypts gave pays too; applyRun adds what selling worn gear paid.
     gold,
     picked: int(raw.picked ?? gold + int(raw.spent, 0, 1e9), gold, cap),
-    claim: int(raw.gold, 0, 1e9),
     kills,
     effort: countedKills(kills, time, diff, nightmare, map, raw.effort, raw.mode),
-    // His longest kill streak (Game.stats.maxCombo), for the record: never more than his kills.
-    combo: int(raw.combo, 0, kills),
     level: int(raw.level, 1, 999),
     // Bosses and crypt lords slain (Game.stats.bosses), for the milestones: no more than a boss a
     // minute and a few, and every lord of every crypt the run could have reached (as `found`).
@@ -913,7 +888,8 @@ export function sanitizeRun(raw, armoryGreed = TOP_GREED) {
     evos: time >= EVO_AFTER && Array.isArray(raw.evos) ? EVOS.filter((id) => raw.evos.includes(id)) : [],
     realTime,
     found,
-    // null keeps the gear on record (an older client sends none).
+    // The gear worn at the end, which the night's trades check against its sources (settleTrades);
+    // null where the report names none, which leaves the gear worn at the start.
     gear: raw.gear && typeof raw.gear === 'object' ? sanitizeGear(raw.gear) : null,
   };
 }
@@ -926,8 +902,8 @@ export function runReward(run) {
   // A wage for the time on the clock (PROGRESS.wage a second), at the same rate as the gold.
   const wage = Math.round(PROGRESS.wage * run.time * multiplier);
   const bonus = run.victory ? Math.round(VICTORY_BONUS[run.mode] * DIFF_BONUS[run.diff] * oath) : 0;
-  // `gold`: the gold credited, as picked up after the cap (sanitizeRun) and with any gear sold
-  // (applyRun), for the results line to print what was paid for, not what was claimed.
+  // `gold`: the gold credited, as picked up after the cap (sanitizeRun), for the results line to
+  // print what was paid for, not what was claimed.
   return { gold: run.gold, collected, wage, bonus, total: collected + wage + bonus, multiplier };
 }
 
@@ -965,9 +941,11 @@ function runKey(runId) {
 export const runBanked = (profile, runId) =>
   validRunId(runId) && (profile?.lastRun?.id === runId || (Array.isArray(profile?.rr) && profile.rr.includes(runKey(runId))));
 
-// The gold multipliers a run's reward can have (runReward): its difficulty's rate, a Nightmare's,
-// and its oaths' heat (data/oaths.js oathGold).
-const RECEIPT_MULTIPLIERS = [0.75, 1, 1.5, 2.25].flatMap((m) => OATH_GOLDS.map(g => m * g));
+// Every gold rate a run's reward can have (runReward): a difficulty's, times a Nightmare's where
+// there is one (on Elite only, sanitizeRun), times its oaths' (data/oaths.js OATH_GOLDS). A saved
+// receipt's rate is checked against this list.
+const RECEIPT_MULTIPLIERS = [...Object.values(DIFF_GOLD), DIFF_GOLD.hard * NIGHTMARE_GOLD]
+  .flatMap((m) => OATH_GOLDS.map((g) => m * g));
 
 function sanitizeReceipt(raw, runs) {
   if (!validRunId(raw?.id) || !HERO_ORDER.includes(raw.hero) || !Number.isInteger(raw.from) ||
@@ -1214,39 +1192,6 @@ export function villageTrade(profile, d = {}) {
 
 const sameSlot = (a, b) => !a && !b || sameItem(a, b);
 
-function settleRunGear(p, run, raw) {
-  const soldOnConflict = [];
-  if (!run.gear) return { soldOnConflict };
-  const current = p.gear[run.hero] || {};
-  const stale = (raw.gearRev ?? 0) !== gearRevision(p, run.hero);
-  if (stale && !raw.gearStart) return { gearConflict: true, soldOnConflict };
-  const start = stale ? sanitizeGear(raw.gearStart) : current;
-  const changed = SLOTS.filter(slot => !sameSlot(start[slot], run.gear[slot]));
-  if (changed.filter(slot => run.gear[slot]).length > run.found) return { gearConflict: stale, soldOnConflict };
-
-  const next = { ...current };
-  let legitimateSales = 0, disputedSales = 0, gearConflict = false;
-  const collected = stale ? unpackSpoils(raw.spoils, run.found) : [];
-  for (const slot of changed) {
-    const incoming = run.gear[slot], previous = start[slot];
-    const conflict = stale && (!sameSlot(current[slot], previous) || (incoming && powerWorn(next, incoming.power, slot)));
-    if (conflict) {
-      gearConflict = true;
-      if (previous) disputedSales += itemPrice(previous);
-      if (incoming && collected.some(e => e.state === 'worn' && sameItem(e.item, incoming))) soldOnConflict.push(incoming);
-      continue;
-    }
-    if (previous) legitimateSales += itemPrice(previous);
-    if (incoming) next[slot] = incoming;
-    else delete next[slot];
-  }
-  const claim = Math.max(0, run.claim - disputedSales);
-  run.gold = Math.min(claim, run.gold + legitimateSales) + soldOnConflict.reduce((n, it) => n + itemPrice(it), 0);
-  if (Object.keys(next).length) p.gear[run.hero] = next;
-  else delete p.gear[run.hero];
-  return { gearConflict, soldOnConflict };
-}
-
 // The night's trades (a sealed report's `trade` block, game/loot/kit.js report): the gear bought,
 // gambled, worn, stashed and sold at Nanni's stall and from the inventory, and the bank drawn.
 // Nothing in it is believed as told. Every purchase is rolled again here from its keys (shared/
@@ -1271,11 +1216,9 @@ function settleTrades(p, run, raw, earned) {
 
   // 1. The purchases: shelf buys [n, c], each cell once, and gambles [n, j, k], a visit's throws in
   // order from its first (j counts those kept before it), of a kind that stall offered. Only the
-  // stalls the surface clock reached. In Survival overtime the results clock stays at dawn.
-  // Earlier reports did not record surface overtime separately from time underground.
-  const surfaceTime = run.mode === 's15' && run.time >= 15 * 60
-    ? int(trade.surfaceTime ?? run.realTime, run.time, run.realTime) : run.time;
-  const visits = stallVisits(run.mode, surfaceTime, trade.v);
+  // stalls the run's clock reached: time underground never opens one, and the night's last stands
+  // before dawn, so its overtime opens none either.
+  const visits = stallVisits(run.mode, run.time);
   const claimed = Array.isArray(trade.deals) ? trade.deals.slice(0, visits * (STALL_SHELF + STALL_GAMBLES)) : [];
   const B = [], shelved = new Set(), thrown = new Map();
   for (const d of claimed) {
@@ -1387,10 +1330,15 @@ export function applyRun(profile, rawRun) {
   if (DEMO && (!demoHeroAllowed(rawRun?.hero) || !demoModeAllowed(rawRun?.mode) || !demoMapAllowed(rawRun?.map))) {
     return { ok: false, profile: p, error: 'This adventure is outside the free demo' };
   }
+  // A run with a receipt (runId, runFrom) is the game's: it holds its finds sealed for the results
+  // (sealedGear), and one that does not comes from no build of the game, so it is refused before it
+  // changes anything. A run without one (the tools', the tests') is paid and counted but changes no
+  // gear, keeps no receipt and reads no trade.
   const modern = rawRun?.runId !== undefined || rawRun?.runFrom !== undefined;
   if (modern) {
     const { runId, runFrom } = rawRun;
     if (!validRunId(runId) || !Number.isSafeInteger(runFrom) || runFrom < 0) return { ok: false, profile: p, error: 'Invalid run receipt' };
+    if (rawRun.sealedGear !== true) return { ok: false, profile: p, error: 'Update the game to save this run.' };
     if (p.lastRun?.id === runId && p.lastRun.from === runFrom) return { ok: true, profile: p, reward: p.lastRun.reward, repeated: true };
     // A receipt is paid once. A run that started before others banked (in another tab or window) is
     // paid as long as every run banked since it started is on the list of those banked last (rr),
@@ -1400,28 +1348,25 @@ export function applyRun(profile, rawRun) {
     // Another run's spoils wait to be revealed: this one is kept to save once they are (wait).
     if (p.lastRun?.pending) return { ok: false, profile: p, wait: true, error: 'Reveal the previous run spoils first' };
   }
-  const sealed = modern && rawRun.sealedGear === true;
-  if (sealed && rawRun.trade != null && !supportsTradeReport(rawRun.trade.v)) {
+  if (modern && rawRun.trade != null && !supportsTradeReport(rawRun.trade.v)) {
     return { ok: false, profile: p, tradeUpdate: true, error: 'Update the game to save this trade.' };
   }
-  // The caps at this save's own Armory Greed, and at its map's horde (MAP_MORE) only where that map is
-  // open to it: a report from one still shut, which marks no map (below), is held to the Darkwood's,
-  // as no night this save could have played sent more (the review of 28 October 2026).
+  // The caps at this save's own Armory Greed, and at its map's horde (mapMore) only where that map
+  // is open to it: a report from one still shut, which marks no map (below), is held to the
+  // Darkwood's, as no night this save could have played sent more.
   const run = sanitizeRun(rawRun && typeof rawRun === 'object' && !mapOpen(p, rawRun.map) ? { ...rawRun, map: null } : rawRun, metaBonuses(p).greed);
   if (!run) return { ok: false, profile: p, error: 'Invalid run' };
   if (!canPlay(p, run.mode, run.hero)) return { ok: false, profile: p, error: 'That mode is locked for this hero' };
   const before = new Set(openings(p));
   // The gold found, for the record (best.gold, below): the gold held unless some was spent (sanitizeRun).
   const ul0 = p.ul, uu0 = p.uu, pickedUp = run.picked;
-  // The gear the hero wears at the end is theirs to keep, as long as no more of it is new than
-  // the run found; whatever they wore coming in that is gone was sold, and its price may be in
-  // the gold. Other heroes' gear is theirs alone.
-  const sealedSpoils = sealed && partitionRunSpoils(rawRun.spoils, run.found, rawRun.claimIndices, rawRun.selectSpoils === true);
-  if (sealed && !sealedSpoils) return { ok: false, profile: p, error: 'Choose which collected items to keep first' };
-  const { gearConflict, soldOnConflict } = sealed ? {} : settleRunGear(p, run, rawRun);
-  // Five minutes on the clock (each recruit's own bar) bring in the next hero, a run with any hero
-  // (the owner's, 29 November 2026, on the review's L4-01 / L7-03: "hero times unlock the next one";
-  // until then only a run with the hero just before him counted). One recruit a run.
+  // The finds the run left undecided are its claims, revealed after it (resolveSpoil): MAX_CLAIMS at
+  // most, those chosen (claimIndices), and the rest sold (overflowGold). The finds it decided, and
+  // the gear and stash it changed, are its trade's to settle (settleTrades).
+  const sealedSpoils = modern && partitionRunSpoils(rawRun.spoils, run.found, rawRun.claimIndices, rawRun.selectSpoils === true);
+  if (modern && !sealedSpoils) return { ok: false, profile: p, error: 'Choose which collected items to keep first' };
+  // A run with any hero that lasts the next hero's time on the clock (heroUnlockTime) brings him in;
+  // one recruit a run.
   const next = nextHeroUnlock(p);
   const reward = runReward(run);
   if (next && run.time >= heroUnlockTime(next)) p.heroes.push(next);
@@ -1443,8 +1388,8 @@ export function applyRun(profile, rawRun) {
   }
   // Trade settlement credits the whole reward once, including a newly earned Armory grant
   // and any finds beyond the claim limit. It also reconciles sales and spending against the bank.
-  const traded = sealed && rawRun.trade ? settleTrades(p, run, rawRun, reward.total + sealedSpoils.overflowGold) : null;
-  if (gearConflict || traded?.gearConflict) reward.gearConflict = true;
+  const traded = modern && rawRun.trade ? settleTrades(p, run, rawRun, reward.total + sealedSpoils.overflowGold) : null;
+  if (traded?.gearConflict) reward.gearConflict = true;
   if (traded && traded.trade.some(Boolean)) reward.t = traded.trade;
   if (!traded) p.gold = int(p.gold + reward.total, 0, 1e9);
   if (run.died) p.deaths = int(p.deaths + 1, 0, 1e7);
@@ -1452,9 +1397,9 @@ export function applyRun(profile, rawRun) {
   if (run.victory) {
     p.wins[run.mode][DIFFICULTIES.indexOf(run.diff)] += 1;
     // A night won on a Survival map open to this save is its mark there, which opens the next on
-    // the ladder (mapsEarned, below). A run is never refused for its map (28 October 2026,
-    // test/profile.test.js): one without a map (the tests, the bots, an older client), or on a map
-    // still shut, is paid and counted as ever but marks no map.
+    // the ladder (mapsEarned, below). A run is never refused for its map (test/profile.test.js): one
+    // without a map (the tests, the bots, an older client), or on a map still shut, is paid and
+    // counted as any other but marks no map.
     if (run.map && mapOpen(p, run.map)) p.mw = withBit(p.mw, winBit(run.map, DIFFICULTIES.indexOf(run.diff)));
     let f = p.feats[run.hero] || 0;
     if (run.mode === 's15') f |= FEAT.survivalHard;
@@ -1483,7 +1428,7 @@ export function applyRun(profile, rawRun) {
   // His longest run, any mode (the clock that brings in the next hero and opens his ultimate).
   if (run.time > 0) p.bt[run.hero] = Math.max(p.bt[run.hero] || 0, run.time);
   // A night won under oaths: its heat, and whether it beat his best heat won (the results' NEW
-  // BEST); a reward without oaths has neither, as it had before them.
+  // BEST); a reward without oaths has neither.
   const heat = run.victory ? heatOf(run.oaths || []) : 0;
   if (heat) {
     reward.heat = heat;
@@ -1492,7 +1437,6 @@ export function applyRun(profile, rawRun) {
   }
   p.best.gold = Math.max(p.best.gold, pickedUp);
   p.best.bosses = Math.max(p.best.bosses, run.bosses);
-  p.best.combo = Math.max(p.best.combo, run.combo);
   p.mo = mapsEarned(p); // the map after one with a night won on it, told with the rest (openings)
   reward.unlocks = openings(p).filter((k) => !before.has(k));
   // The milestones this run reached (shared/progress.js), for the results screen to announce:
@@ -1512,16 +1456,14 @@ export function applyRun(profile, rawRun) {
   p.gold = int(p.gold + bounty - Math.min(bounty, traded?.short || 0), 0, 1e9);
   if (run.mode === 'ranked') reward.ranked = { time: run.time, best: p.ranked[run.hero] || 0, personalBest, title: rankTitle(run.time) };
   if (modern) {
-    const { claims, history, overflowGold } = sealed
-      ? sealedSpoils
-      : { history: settledSpoils(rawRun.spoils, run.found, p.gear[run.hero], soldOnConflict) };
+    const { claims, history, overflowGold } = sealedSpoils;
     if (overflowGold) {
       if (!traded) p.gold = int(p.gold + overflowGold, 0, 1e9); // settleTrades already paid it (above)
       reward.spoilsGold = overflowGold;
     }
     p.lastRun = { id: rawRun.runId, from: rawRun.runFrom, hero: run.hero, pending: !!(claims || history), spoils: history, reward, ...(claims && { claims }) };
     p.rr = [...p.rr, runKey(rawRun.runId)].slice(-RECENT_RUNS);
-    if (sealed && history && rawRun.claimIndices !== undefined) p.lastRun.claimIndices = [...rawRun.claimIndices];
+    if (history && rawRun.claimIndices !== undefined) p.lastRun.claimIndices = [...rawRun.claimIndices];
   }
   return { ok: true, profile: p, reward, run };
 }
@@ -1547,8 +1489,8 @@ export function metaBonuses(profile) {
     luck: 1 + 0.1 * r('fortune'),
     growth: 1 + 0.04 * r('wisdom'),
     greed: 1 + 0.1 * r('greed'),
-    // All of a run's rerolls and banishes (none without the Armory since 21 October 2026), and
-    // its weapon and relic slots (the game keeps to its six at most).
+    // All of a run's rerolls and banishes (PROGRESS gives none: they are the Armory's Insight and
+    // Exile), and its weapon and relic slots (the game keeps to its six at most).
     reroll: PROGRESS.rerolls + r('reroll'),
     banish: PROGRESS.banishes + r('banish'),
     weaponSlots: PROGRESS.weaponSlots + r('arsenal'),

@@ -19,26 +19,27 @@ const gear = [
   rollItem(mulberry32(21), { slot: 'helm' }),
 ];
 
-test('a fall reports replaced, worn and queued items in collection order; the existing payout settles them', () => {
+test('a fall reports each find in collection order: worn, stashed by the piece that replaced it, or still sealed', () => {
   const g = new Game({ hero: 'knight', mode: 's15', meta: metaBonuses(defaultProfile()), settings: {}, headless: true });
   g.time = 240;
   g.itemsFound = 3;
   for (const item of gear) g.queueItem(item);
-  g.wearItem(g.itemQueue.shift());
-  g.wearItem(g.itemQueue.shift());
+  assert.ok(g.kit.wear({ find: 0 }).ok);
+  assert.ok(g.kit.wear({ find: 1 }).ok, 'the second ring worn in its place, the first to the stash');
   g.state = 'dying';
   g.finish(false);
   const res = g.runReport();
   assert.equal(res.died, true);
-  assert.equal(res.gold, itemPrice(gear[0]) + itemPrice(gear[2]));
+  assert.equal(res.sealedGear, true);
+  assert.equal(res.gold, 0, 'neither a find nor a swap pays gold');
   assert.deepEqual(unpackSpoils(res.spoils), [
-    { item: gear[0], state: 'sold' }, { item: gear[1], state: 'worn' }, { item: gear[2], state: 'sold' },
+    { item: gear[0], state: 'stashed' }, { item: gear[1], state: 'worn' }, { item: gear[2], state: 'sealed' },
   ]);
-  assert.deepEqual(unpackSpoils(res.spoils, 1), [{ item: gear[0], state: 'sold' }]);
+  assert.deepEqual(unpackSpoils(res.spoils, 1), [{ item: gear[0], state: 'stashed' }]);
 });
 
 test('the saved receipt survives reload, rejects old replays, and acknowledgment leaves the earned rewards in place', () => {
-  const run = { mode: 's15', time: 300, hero: 'knight', gold: 16, found: 1, gear: { ring: gear[0] }, spoils: packSpoils([{ item: gear[0], state: 'worn' }]), runId: makeRunId(), runFrom: 0, gearRev: 0 };
+  const run = { mode: 's15', time: 300, hero: 'knight', gold: 16, found: 1, sealedGear: true, spoils: packSpoils([{ item: gear[0], state: 'sealed' }]), runId: makeRunId(), runFrom: 0 };
   const p = defaultProfile(), saved = applyRun(p, run);
   assert.ok(saved.ok);
   assert.equal(saved.profile.gold, saved.reward.total);
@@ -48,10 +49,13 @@ test('the saved receipt survives reload, rejects old replays, and acknowledgment
   const replay = applyRun(reloaded, run);
   assert.equal(replay.repeated, true);
   assert.deepEqual(replay.profile, reloaded);
-  const ack = acknowledgeReveal(replay.profile, run.runId);
+  const worn = resolveSpoil(replay.profile, { id: run.runId, index: 0, action: 'equip', expectedGearRev: 0 });
+  assert.ok(worn.ok, worn.error);
+  const ack = acknowledgeReveal(worn.profile, run.runId);
   assert.ok(ack.ok && !ack.profile.lastRun.pending);
   assert.equal(ack.profile.lastRun.spoils, '');
   assert.deepEqual(ack.profile.gear.knight.ring, gear[0]);
+  assert.equal(ack.profile.gold, saved.profile.gold, 'the earned rewards in place');
   assert.deepEqual(acknowledgeReveal(ack.profile, run.runId).profile, ack.profile);
   const next = applyRun(ack.profile, { ...run, spoils: '', runId: makeRunId(), runFrom: 1 });
   assert.ok(next.ok);
@@ -62,7 +66,7 @@ test('the saved receipt survives reload, rejects old replays, and acknowledgment
 test('collected pickups show their slot and rarity, keep current equipment in play, and settle exactly once after the run', () => {
   const p = defaultProfile();
   p.gear.knight = { ring: gear[1] };
-  const g = new Game({ hero: 'knight', mode: 's15', gear: p.gear.knight, sealedGear: true, meta: metaBonuses(p), settings: {}, headless: true });
+  const g = new Game({ hero: 'knight', mode: 's15', gear: p.gear.knight, meta: metaBonuses(p), settings: {}, headless: true });
   const pickup = g.addPickup('item', g.player.x, g.player.y, 0, { item: gear[0], pop: false });
   assert.equal(pickup.sprite.name, 'g_ring');
   assert.equal(pickup.glowColor, RARITIES[gear[0].rarity].color);
@@ -71,7 +75,7 @@ test('collected pickups show their slot and rarity, keep current equipment in pl
   g.queueItem(gear[2]);
   g.itemsFound = 2;
   g.time = 240;
-  assert.equal(g.itemQueue.length, 0);
+  assert.deepEqual(g.kit.finds().map((f) => f.item), [gear[0], gear[2]], 'both sealed among the finds');
   assert.deepEqual(g.gear.ring, gear[1]);
   g.finish(false);
   const id = makeRunId();

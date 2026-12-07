@@ -2,13 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { mulberry32 } from '../public/js/engine/util.js';
-import { STALL } from '../public/js/game/stall.js';
 import { RARITIES, LEGENDARY, SLOTS, rollItem, sanitizeItem, sameItem, itemPrice, weaponClass, legendaryChance } from '../public/js/shared/items.js';
 import {
   tradeRng, TRADE, KINDS, kindFor, TRADE_PRICE, GAMBLE_PRICE, buyPrice, gamblePrice, GX_MAX,
   STALL_SHELF, STALL_GAMBLES, STALL_KINDS, STALL_CLOCK, villageMinute, gambleMinute, stallMinute,
   stallGambleMinute, stallVisits, villageShelf, villageGambleItem, stallWare, stallShelf, stallGambleKinds,
-  stallGambleItem, owned, tradeOf,
+  stallGambleItem, owned, tradeOf, TRADE_REPORT_VERSION, supportsTradeReport,
 } from '../public/js/shared/trade.js';
 
 // The option mixes the other tests already roll gear with (crypts, spoils, gear menu,
@@ -181,10 +180,8 @@ test('stall and village gambles are never Common, and the kind chosen never chan
   assert.notDeepEqual(KINDS.map((_, k) => villageGambleItem({ ...p, runs: 13 }, k)), KINDS.map((_, k) => villageGambleItem(p, k)), 'a run moves the throw');
 });
 
-test('the stall clock matches the stall and counts the visits a run could reach', () => {
-  assert.equal(STALL_CLOCK.first, STALL.first);
-  assert.equal(STALL_CLOCK.every, STALL.every);
-  assert.deepEqual(STALL_CLOCK.night, STALL.night);
+test('the stall clock counts the visits a run could reach', () => {
+  assert.deepEqual(STALL_CLOCK.night, [215, 350, 490, 730], 'the night\'s four stalls');
   assert.equal(stallVisits('s15', 900), 4);
   assert.equal(stallVisits('s15', 1050), 4, 'the final boss\'s overtime');
   assert.equal(stallVisits('s15', 149), 0);
@@ -192,7 +189,6 @@ test('the stall clock matches the stall and counts the visits a run could reach'
   assert.equal(stallVisits('s15', 329), 1);
   assert.equal(stallVisits('s15', 349), 1);
   assert.equal(stallVisits('s15', 350), 2);
-  assert.equal(stallVisits('s15', 150, 1), 1);
   assert.equal(stallVisits('ranked', 149), 0);
   assert.equal(stallVisits('ranked', 1500), 8);
   assert.equal(stallVisits('dungeon', 900), 0);
@@ -202,6 +198,14 @@ test('the stall clock matches the stall and counts the visits a run could reach'
   assert.equal(gambleMinute({}), 5);
   assert.equal(gambleMinute(profile()), 9);
   assert.equal(gambleMinute(profile({ best: { time: 1000 } })), 10);
+});
+
+test('only the current trade report is settled, and only by a server that settles it', () => {
+  assert.equal(supportsTradeReport(TRADE_REPORT_VERSION), true);
+  for (const v of [undefined, null, 0, 1, TRADE_REPORT_VERSION + 1, '2', 2.5]) assert.equal(supportsTradeReport(v), false, `version ${v}`);
+  assert.equal(supportsTradeReport(TRADE_REPORT_VERSION, TRADE_REPORT_VERSION), true);
+  assert.equal(supportsTradeReport(TRADE_REPORT_VERSION, TRADE_REPORT_VERSION - 1), false, 'an older server');
+  assert.equal(supportsTradeReport(TRADE_REPORT_VERSION, 0), false, 'a server that settles no trade');
 });
 
 test('trading never pays: buying costs more than selling and a gamble more than its best expected sale', () => {
@@ -227,10 +231,11 @@ test('trading never pays: buying costs more than selling and a gamble more than 
   });
 });
 
-test('shared/trade.js is pure: one import, of items.js, and no shared dice, clock or page', () => {
+test('shared/trade.js is pure: it imports items.js and the engine\'s math, and no shared dice, clock or page', () => {
   const src = readFileSync(new URL('../public/js/shared/trade.js', import.meta.url), 'utf8');
   const imports = [...src.matchAll(/^\s*import\s[\s\S]*?from\s*['"]([^'"]+)['"]/gm)].map((m) => m[1]);
-  assert.deepEqual(imports, ['./items.js']);
+  assert.deepEqual(imports, ['./items.js', '../engine/util.js']);
+  assert.ok(/import\s*\{\s*mulberry32,\s*clamp\s*\}\s*from\s*'\.\.\/engine\/util\.js'/.test(src), 'only the seeded stream and the clamp from the engine');
   assert.ok(!/^\s*export\s[^\n]*\sfrom\s*['"]/m.test(src), 'no re-export from another module');
   assert.ok(!/\bimport\s*\(/.test(src), 'no dynamic import');
   for (const banned of [/Math\.random/, /\bDate\b/, /\bdocument\b/, /\bwindow\b/, /\bcrypto\b/, /performance\.now/]) {

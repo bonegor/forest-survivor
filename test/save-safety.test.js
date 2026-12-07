@@ -47,11 +47,11 @@ function fresh(t, profile) {
 
 let ids = 0;
 const nextId = () => (++ids).toString(16).padStart(24, 'e');
-// A run of five minutes with some gold, from a save at `runFrom` runs.
-const run = (runFrom, o = {}) => ({ mode: 's15', diff: 'easy', hero: 'knight', victory: false, time: 300, realTime: 300, gold: 40, picked: 40, kills: 60, level: 6, bosses: 0, floor: 1, runId: nextId(), runFrom, ...o });
+// A run of five minutes with some gold, from a save at `runFrom` runs, sealed as the game reports it.
+const run = (runFrom, o = {}) => ({ mode: 's15', diff: 'easy', hero: 'knight', victory: false, time: 300, realTime: 300, gold: 40, picked: 40, kills: 60, level: 6, bosses: 0, floor: 1, runId: nextId(), runFrom, sealedGear: true, ...o });
 const ring = rollItem(mulberry32(7), { slot: 'ring', minute: 9, maxRarity: 2 });
 // One whose find waits to be revealed (lastRun.pending).
-const revealing = (runFrom) => run(runFrom, { found: 1, gear: { ring }, spoils: packSpoils([{ item: ring, state: 'worn' }]), gearRev: 0 });
+const revealing = (runFrom) => run(runFrom, { found: 1, spoils: packSpoils([{ item: ring, state: 'sealed' }]) });
 const newerSave = (profile = { ...P.defaultProfile(), gold: 777 }) => P.encodeState({ ...P.packProfile(profile), v: P.VERSION + 1 });
 
 test('every save is written with the save version, and a higher one is a newer build\'s', () => {
@@ -190,6 +190,8 @@ test('a run ended while another run\'s spoils wait is parked, kept, and banked a
   assert.equal(P.decodeState(disk.get('fs_parked')).runId, ra.runId, 'kept in the browser, not only on screen');
   assert.equal(P.decodeState(disk.get('fs_spoils')).runId, rb.runId, 'beside the other run\'s report, which stays');
   assert.equal(a.pendingRun?.runId, ra.runId);
+  assert.equal(await b.acknowledgeReveal(rb.runId), false, 'not while its find is undecided');
+  assert.ok((await b.resolveSpoil({ id: rb.runId, index: 0, action: 'stash' })).ok);
   assert.ok(await b.acknowledgeReveal(rb.runId));
   const paid = await a.submitRun(ra);
   assert.ok(!paid.unsaved, paid.error);

@@ -46,7 +46,7 @@ const P = await mod('public/js/shared/profile.js');
 const { STALL } = await mod('public/js/game/stall.js');
 const { rollItem, sameItem, itemPrice } = await mod('public/js/shared/items.js');
 const { packSpoils } = await mod('public/js/shared/spoils.js');
-const { stallWare, buyPrice } = await mod('public/js/shared/trade.js');
+const { stallWare, buyPrice, TRADE_REPORT_VERSION } = await mod('public/js/shared/trade.js');
 
 const ctx = document.createElement('canvas').getContext('2d');
 Object.assign(view, { ctx, uctx: ctx, W: 480, H: 270, S: 1, pxW: 480, pxH: 270 });
@@ -127,7 +127,6 @@ async function playRun(mode, seconds, trade = false) {
         gs.overlay = null;
         g.pendingLevels = 0;
         g.chestQueue.length = 0;
-        g.itemQueue.length = 0;
         g.state = 'play';
       }
       if (mode === 'dungeon' && g.floor === 1 && t > 2) g.enterFloor(2); // down the stairs
@@ -261,7 +260,7 @@ test('a forged trade is settled without its unpaid purchase or its piece from no
     const report = {
       mode: 's15', diff: 'medium', hero: 'knight', time: 600, realTime: 600, gold: 0, picked: 0, kills: 0, level: 1,
       runId: 'f0'.repeat(12), runFrom, sealedGear: true, selectSpoils: true, gearRev: 0, gearStart: {}, gear: {}, spoils: '', found: 0,
-      trade: { v: 1, stash0: '', stash: packSpoils([X0, X1, minted].map((item) => ({ item, state: 'found' }))), deals: [[1, 0], [1, 1]], drawn: buyPrice(X0) },
+      trade: { v: TRADE_REPORT_VERSION, stash0: '', stash: packSpoils([X0, X1, minted].map((item) => ({ item, state: 'found' }))), deals: [[1, 0], [1, 1]], drawn: buyPrice(X0) },
     };
     const reward = await store.settleRun(report);
     assert.ok(!reward.unsaved, reward.error);

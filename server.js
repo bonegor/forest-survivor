@@ -19,8 +19,8 @@ import { TRADE_REPORT_VERSION } from './public/js/shared/trade.js';
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
 const PROFILE_COOKIE = 'fs_profile';
-// Runs are never saved (progress is kept only when a run ends), but the game once kept one
-// here to pick up again; one a player still has is deleted when the game loads.
+// A run in progress is never saved: progress is kept only when a run ends. A browser may still hold
+// this cookie from a build that kept one; the state request deletes it.
 const STALE_RUN_COOKIE = 'fs_run';
 const DEV_COOKIE = 'fs_dev';
 const DEV_SESSION = 12 * 60 * 60 * 1000; // a developer login lasts 12 hours
@@ -81,8 +81,8 @@ function loadSecret(root) {
 // Cookies are sealed with AES-256-GCM: unreadable and tamper-proof. The cookie
 // name is bound in as associated data, so one can't pose as another (a profile
 // as a developer session).
-// Cookies from before encryption (base64 JSON + HMAC signature) are still
-// accepted once and re-issued encrypted.
+// A profile cookie in the unencrypted format (base64 JSON + HMAC signature)
+// is accepted and re-issued encrypted.
 const SEALED = 'e1.';
 const COMPRESSED_SEAL = 'e2.';
 const IV_LEN = 12;
@@ -105,7 +105,7 @@ function sealer(secret) {
       const ct = Buffer.concat([c.update(payload), c.final()]);
       return format + Buffer.concat([iv, ct, c.getAuthTag()]).toString('base64url');
     },
-    // status: 'none' (no cookie), 'ok', 'legacy' (old signed format, valid) or 'bad'.
+    // status: 'none' (no cookie), 'ok', 'legacy' (the unencrypted signed format, valid) or 'bad'.
     open(name, value) {
       if (!value) return { status: 'none', data: null };
       if (value.length > MAX_COOKIE) return bad;
@@ -303,7 +303,7 @@ export function createServer({ secret = loadSecret(ROOT), publicDir = PUBLIC, de
       header = cookieHeader(req, PROFILE_COOKIE, box.seal(PROFILE_COOKIE, packed));
     }
     // A 4xx, not a 500: the same save fails the same way every time, and the game keeps
-    // retrying a run the server answered with a 5xx, so a 500 here never let the player go.
+    // retrying a run the server answered with a 5xx, so a 500 here would never let the player go.
     if (header.length > MAX_COOKIE) throw Object.assign(Error('The save no longer fits in its cookie'), { status: 413 });
     return header;
   };
@@ -357,6 +357,9 @@ export function createServer({ secret = loadSecret(ROOT), publicDir = PUBLIC, de
     if (P.fromNewerBuild(saved)) return sendJson(res, 409, { error: NEWER_SAVE, newerSave: true });
     const profile = P.sanitizeProfile(saved);
     switch (route) {
+      // A run that carries a stall trade comes to run/trades (engine/storage.js), so a server
+      // process running code without trade settlement answers 404 and the browser keeps the run to
+      // send again; on run, that server would bank the gold and drop the trade.
       case 'run/trades':
       case 'run': {
         const r = P.applyRun(profile, body);

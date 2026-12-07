@@ -11,7 +11,7 @@ import { SLOTS, rollItem, sameItem, itemPrice, canEquipItem, itemIdentified, pow
 import { MAX_CLAIMS, packSpoils, unpackSpoils, partitionRunSpoils, runSpoils } from '../public/js/shared/spoils.js';
 import {
   KINDS, STALL_SHELF, STALL_GAMBLES, stallVisits, stallWare, stallGambleItem, stallGambleKinds, buyPrice, gamblePrice,
-  villageShelf, tradeOf,
+  villageShelf, tradeOf, TRADE_REPORT_VERSION,
 } from '../public/js/shared/trade.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { OATH_IDS } from '../public/js/data/oaths.js';
@@ -36,7 +36,7 @@ function report(p, { start = p.gear[HERO] || {}, gear = start, stash0 = p.stash,
     mode: 's15', diff: 'medium', hero: HERO, victory: false, time: 600, realTime: 600, gold: 0, picked: 0, kills: 0, level: 1,
     runId: nextId(), runFrom: p.runs, sealedGear: true, selectSpoils: true, gearRev: P.gearRevision(p, HERO), gearStart: start, gear,
     spoils: packSpoils(finds), found: finds.length,
-    trade: { v: 1, stash0: pack(stash0), stash: pack(stash), deals, drawn },
+    trade: { v: TRADE_REPORT_VERSION, stash0: pack(stash0), stash: pack(stash), deals, drawn },
     ...o,
   };
 }
@@ -103,7 +103,7 @@ test('the sales are worked out whatever the report says of them, and never multi
   assert.ok(elite.reward.multiplier > 5, `the Elite Nightmare at full heat pays ${elite.reward.multiplier} times its gold`);
 });
 
-test('deals the stall never made are dropped, and their pieces with them; a deal in overtime is kept', () => {
+test('deals the stall never made are dropped, and their pieces with them; the night\'s fourth stall is its last', () => {
   const p = profile({ gold: 1e5, runs: 3 });
   const [k1, k2, k3] = [1, 2, 3].map((n) => stallGambleKinds(n, HERO));
   assert.ok(!k2.includes(2), 'the gloves are not thrown at the second stall');
@@ -139,24 +139,23 @@ test('deals the stall never made are dropped, and their pieces with them; a deal
   assert.ok(minted.reward.gearConflict);
   assert.equal(minted.reward.t, undefined, 'nothing drawn, sold or bought');
 
-  // Survival's clock stops at 15:00 while the stalls set up in the final boss's overtime: the sixth
-  // stall stands at 17:30 of real time, so a deal there is the run's own.
-  const o = profile({ gold: 1e4, runs: 5 }), X6 = stallWare(5, 6, 2, HERO);
-  const overtime = settle(o, report(o, { time: 900, realTime: 1060, stash: [X6], deals: [[6, 2]], drawn: buyPrice(X6) }));
-  sameList(overtime.profile.stash, [X6], 'the overtime purchase');
+  // Survival's clock stops at 15:00 while the final boss's overtime goes on, and no stall sets up
+  // after the fourth (12:10): a deal there stands at dawn however long the overtime ran, and a deal
+  // at a fifth stall is dropped.
+  const o = profile({ gold: 1e4, runs: 5 }), X4 = stallWare(5, 4, 2, HERO), X5 = stallWare(5, 5, 2, HERO);
+  const overtime = settle(o, report(o, { time: 900, realTime: 1060, stash: [X4], deals: [[4, 2]], drawn: buyPrice(X4) }));
+  sameList(overtime.profile.stash, [X4], 'the fourth stall\'s purchase');
   assert.ok(!overtime.reward.gearConflict);
-  assert.deepEqual(overtime.reward.t, [buyPrice(X6), 0, 1]);
-  const early = settle(o, report(o, { time: 900, realTime: 1020, stash: [X6], deals: [[6, 2]], drawn: buyPrice(X6) }));
-  assert.deepEqual(early.profile.stash, [], 'before 17:30 the sixth stall had not set up');
+  assert.deepEqual(overtime.reward.t, [buyPrice(X4), 0, 1]);
+  const fifth = settle(o, report(o, { time: 900, realTime: 7200, stash: [X5], deals: [[5, 2]], drawn: buyPrice(X5) }));
+  assert.deepEqual(fifth.profile.stash, [], 'the night has no fifth stall');
+  assert.ok(fifth.reward.gearConflict);
+  const early = settle(o, report(o, { time: 729, realTime: 729, stash: [X4], deals: [[4, 2]], drawn: buyPrice(X4) }));
+  assert.deepEqual(early.profile.stash, [], 'before 12:10 the fourth stall had not set up');
   assert.ok(early.reward.gearConflict);
 
   const crypt = report(o, { time: 60, realTime: 1200, deals: [[1, 0]], stash: [stallWare(5, 1, 0, HERO)], drawn: 500 });
   assert.deepEqual(settle(o, crypt).profile.stash, [], 'time underground cannot open a surface stall early');
-  const pausedOvertime = report(o, { time: 900, realTime: 1200, deals: [[6, 2]], stash: [X6], drawn: buyPrice(X6) });
-  pausedOvertime.trade.surfaceTime = 1000;
-  assert.deepEqual(settle(o, pausedOvertime).profile.stash, [], 'a current overtime report excludes the time underground');
-  pausedOvertime.trade.surfaceTime = 1050;
-  sameList(settle(o, pausedOvertime).profile.stash, [X6], 'the sixth stall opens at 17:30 of surface time');
 });
 
 test('purchases with no bank drawn are kept only as far as the night\'s own spent gold pays', () => {
@@ -174,8 +173,8 @@ test('purchases with no bank drawn are kept only as far as the night\'s own spen
 
 test('payment comes before delivery: a forged bank draw is paid by no deal at all', () => {
   const p = profile({ gold: 100, runs: 9 });
-  // 5:30 of the clock reaches two stalls; every piece and every throw of both, held at the end.
-  const visits = stallVisits('s15', 330, 1), deals = [];
+  // 5:50 of the clock reaches two stalls; every piece and every throw of both, held at the end.
+  const visits = stallVisits('s15', 350), deals = [];
   assert.equal(visits, 2);
   for (let n = 1; n <= visits; n++) {
     for (let c = 0; c < STALL_SHELF; c++) deals.push([n, c]);
@@ -184,7 +183,7 @@ test('payment comes before delivery: a forged bank draw is paid by no deal at al
   }
   const items = deals.map(([n, a, k]) => (k === undefined ? stallWare(9, n, a, HERO) : stallGambleItem(9, n, a, k, HERO)));
   assert.equal(items.length, P.MAX_STASH);
-  const r = settle(p, report(p, { time: 330, realTime: 330, stash: items, deals, drawn: 1e9 }));
+  const r = settle(p, report(p, { time: 350, realTime: 350, stash: items, deals, drawn: 1e9 }));
   assert.deepEqual(r.profile.stash, [], 'no deal\'s piece delivered');
   assert.equal(r.profile.gear.knight, undefined);
   assert.equal(r.reward.short, r.reward.t[0] - 100 - (r.reward.total - P.unlockGold(r.reward)), 'the draw the save could not cover');
@@ -198,7 +197,7 @@ test('a bank spent in another tab meanwhile is paid from the night\'s reward fir
   const c = P.upgradeCost('arsenal', 0);
   const at = (gold) => profile({ gold, runs: 4 });
   // The run bought both at the first stall, the bank paying all of it.
-  const rep = (p) => report(p, { time: 150, realTime: 150, stash: [X0, X1], deals: [[1, 0], [1, 1]], drawn: D });
+  const rep = (p) => report(p, { time: 215, realTime: 215, stash: [X0, X1], deals: [[1, 0], [1, 1]], drawn: D });
   const T = P.runReward(P.sanitizeRun(rep(at(0)))).total;
   assert.ok(c > T, `the other tab spent ${c}, more than the night's ${T}`);
 
@@ -308,10 +307,10 @@ test('a report without a trade settles, while an unknown trade leaves the run un
   assert.equal(a.reward.t, undefined);
   assert.equal(P.gearRevision(a.profile, HERO), 0);
 
-  // A bot's or a tool's report (no sealed gear) never reads a trade, even one of this version.
+  // A bot's or a tool's report (no receipt) never reads a trade, even one of this version.
   const bot = { mode: 's15', diff: 'medium', hero: HERO, time: 300, gold: 80, kills: 10, level: 5 };
-  const v1 = { v: 1, stash0: '', stash: pack([piece(71, 'boots')]), deals: [[1, 0]], drawn: 1e9 };
-  assert.deepEqual(P.applyRun(p, { ...bot, trade: v1 }), P.applyRun(p, bot));
+  const trade = { v: TRADE_REPORT_VERSION, stash0: '', stash: pack([piece(71, 'boots')]), deals: [[1, 0]], drawn: 1e9 };
+  assert.deepEqual(P.applyRun(p, { ...bot, trade }), P.applyRun(p, bot));
 });
 
 test('no run of trades, honest or forged, ends with more gold than it began with, its rewards and what was sold', () => {
@@ -344,7 +343,7 @@ test('no run of trades, honest or forged, ends with more gold than it began with
   // drawn under- or over-told, the night's gold said spent, a piece from nowhere, a deal never made.
   // `came` gets every piece that may honestly have come in; the forged ones stay out of it.
   function night(p, rng, s, came) {
-    const runFrom = p.runs, time = rng.int(60, 900), realTime = time + rng.int(0, 400), visits = stallVisits('s15', time, 1);
+    const runFrom = p.runs, time = rng.int(60, 900), realTime = time + rng.int(0, 400), visits = stallVisits('s15', time);
     const worn = { ...(p.gear[HERO] || {}) }, stash = [...p.stash], deals = [], finds = [], thrown = new Map();
     const room = () => stash.length < P.MAX_STASH;
     let bank = p.gold, drawn = 0;
@@ -416,7 +415,7 @@ test('no run of trades, honest or forged, ends with more gold than it began with
       mode: 's15', hero: HERO, time, realTime, gold, picked, kills: 0, level: 1, ...NIGHTS[s % NIGHTS.length],
       runId: nextId(), runFrom, sealedGear: true, selectSpoils: true, gearRev: P.gearRevision(p, HERO), gearStart: p.gear[HERO] || {},
       gear: worn, spoils: packSpoils(finds), found: finds.length,
-      trade: { v: 1, stash0: pack(p.stash), stash: pack(stash), deals, drawn },
+      trade: { v: TRADE_REPORT_VERSION, stash0: pack(p.stash), stash: pack(stash), deals, drawn },
     };
   }
 
@@ -491,16 +490,35 @@ test('undecided finds still become claims and decided ones never do; the trade l
   assert.deepEqual(again.reward.t, r.reward.t);
 });
 
-test('a saved legacy stall reports at 2:30; new Survival trades first settle at 3:35', () => {
+test('a Survival trade first settles at 3:35, and a trade of another version is left for an update', () => {
   const p = profile({ runs: 1, gold: 500 }), item = stallWare(p.runs, 1, 0, HERO);
-  const settleAt = (time, version) => {
-    const rep = report(p, { time, realTime: time, drawn: buyPrice(item), stash: [item], deals: [[1, 0]] });
-    rep.trade.v = version;
-    return settle(p, rep);
-  };
-  sameList(settleAt(150, 1).profile.stash, [item], 'older report');
-  const early = settleAt(214, 2);
+  const at = (time) => report(p, { time, realTime: time, drawn: buyPrice(item), stash: [item], deals: [[1, 0]] });
+  const early = settle(p, at(214));
   assert.deepEqual(early.profile.stash, []);
   assert.ok(early.reward.gearConflict);
-  sameList(settleAt(215, 2).profile.stash, [item], 'new report');
+  sameList(settle(p, at(215)).profile.stash, [item], 'the first stall\'s purchase');
+  for (const v of [1, TRADE_REPORT_VERSION + 1, undefined]) {
+    const rep = at(215);
+    rep.trade.v = v;
+    const r = P.applyRun(p, rep);
+    assert.equal(r.ok, false, `version ${v}`);
+    assert.equal(r.tradeUpdate, true);
+    assert.deepEqual(r.profile, p, 'the save unchanged, the run kept to send again');
+  }
+});
+
+test('gear moved to another hero while the run lasted is neither restored nor paid for, and the run\'s finds are kept', () => {
+  const moved = piece(141, 'ring'), R = piece(142, 'ring'), Bt = piece(143, 'boots');
+  const p = profile({ gold: 2000, heroes: [HERO, 'archer'], feats: { knight: P.FEAT.dungeon }, gear: { knight: { ring: moved } } });
+  // He wore both finds in the run, the new ring over the one another tab gave the archer meanwhile.
+  const rep = report(p, { gear: { ring: R, boots: Bt }, finds: [{ item: R, state: 'worn' }, { item: Bt, state: 'worn' }] });
+  const t = P.transferItem(p, { from: HERO, to: 'archer', slot: 'ring', expected: moved, fromRev: 0, toRev: 0 });
+  assert.ok(t.ok, t.error);
+  const r = settle(t.profile, rep);
+  sameGear(r.profile.gear.archer, { ring: moved }, 'the archer\'s');
+  assert.equal(r.profile.gear.knight, undefined, 'his gear as the transfer left it');
+  sameList(r.profile.stash, [Bt, R], 'both finds, to the stash, in the order of the slots');
+  assert.equal(r.profile.gold, t.profile.gold + r.reward.total, 'the moved ring sold by no one');
+  assert.ok(r.reward.gearConflict);
+  assert.equal(P.applyRun(r.profile, rep).repeated, true, 'and a retry changes nothing');
 });
