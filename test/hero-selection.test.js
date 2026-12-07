@@ -126,7 +126,7 @@ test('the showcase draws the selected hero one menu pixel per art pixel on phone
       preview.game.syncCam();
       preview.game.placePlayer({ ...preview.game.cam, x: 0, y: 0 });
       const [, , fieldW, fieldH] = preview.game.player._rect;
-      // Whole menu pixels (heroMenuScale 1), so none of the art is dropped: the field draws the
+      // One menu pixel per art pixel, so none of the art is dropped: the field draws the
       // same art at the camera's scale.
       const camS = preview.game.cam.S;
       assert.ok(Math.abs(menuW * camS - fieldW) <= camS);

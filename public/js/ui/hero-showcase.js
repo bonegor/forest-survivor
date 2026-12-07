@@ -21,13 +21,6 @@ export function showcaseAction(time) {
 }
 
 const extents = new Map();
-// Menu pixels per world pixel for a hero on the menus: a whole one, as the title's campfire
-// figure. Menus are drawn on the W×H UI canvas, one pixel per art pixel, and blown up by
-// view.S, so a smaller blit there (the gameplay-sized 0.8 this was) dropped whole rows and
-// columns of the art, a different set each frame.
-export function heroMenuScale() {
-  return 1;
-}
 
 export function showcaseBounds(spr) {
   if (extents.has(spr)) return extents.get(spr);
@@ -82,9 +75,11 @@ export class HeroShowcase {
     const g = this.game, p = g.player, h = p.hero, spr = SPR[h.sprite];
     const { x, y, w, h: height } = box;
     const { radius, top, bottom } = showcaseBounds(spr);
-    // Whole menu pixels (heroMenuScale); every hero fits the hero screen's stage at 1:1, and
-    // only a box too small for that shrinks him.
-    const scale = Math.min(heroMenuScale(), Math.max(1, w - 8) / (radius * 2),
+    // One menu pixel per art pixel, as the title's campfire figure: menus are drawn on the W×H UI
+    // canvas and blown up by view.S, so a smaller blit there drops whole rows and columns of the
+    // art, a different set each frame. Every hero fits the hero screen's stage at 1:1; only a box
+    // too small for that shrinks him.
+    const scale = Math.min(1, Math.max(1, w - 8) / (radius * 2),
       Math.max(1, height - 14) / Math.max(1, bottom - top));
     const foot = y + Math.round(Math.min(height - 8 - bottom * scale, Math.max(height * .80, 4 - top * scale)));
     const center = Math.round(x + w / 2);

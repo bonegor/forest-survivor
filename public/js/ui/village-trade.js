@@ -15,7 +15,7 @@
 // on Nanni's SELL tab (else it is the chest's), and `prize: true` for the piece a gamble just won.
 
 import { KINDS, villageShelf, gamblePrice, gambleMinute, GX_MAX } from '../shared/trade.js';
-import { SLOTS, SLOT_NAMES, RARITIES, POWERS, itemName, itemLines, itemIcon, itemPrice, itemIdentified, canEquipItem, powerWorn, weaponClass, legendaryChance } from '../shared/items.js';
+import { SLOTS, SLOT_NAMES, RARITIES, POWERS, itemName, itemLines, itemIcon, slotIcon, itemPrice, itemIdentified, canEquipItem, wearRefusal, weaponClass, legendaryChance, identifyLabel, sellLabel } from '../shared/items.js';
 import { MAX_STASH, gearRevision, identificationCost } from '../shared/profile.js';
 import { HEROES } from '../data/heroes.js';
 import { say as nanni } from '../data/nanni.js';
@@ -124,8 +124,8 @@ export class VillageTrade {
     const mark = (ref) => (sell ? { ...ref, sell: true } : ref);
     const priced = (c, it) => (sell && it ? { ...c, price: itemPrice(it) } : c);
     const worn = SLOTS.map((slot) => {
-      const it = gear[slot], ghost = slot === 'weapon' && weaponClass(this.hero) === 'ranged' ? 'g_bow' : 'g_' + slot;
-      return it ? priced(this.pieceCell('w' + slot, 'worn', mark({ worn: slot }), it), it) : blank('w' + slot, 'worn', ghost);
+      const it = gear[slot];
+      return it ? priced(this.pieceCell('w' + slot, 'worn', mark({ worn: slot }), it), it) : blank('w' + slot, 'worn', slotIcon(slot, this.hero));
     });
     const stash = Array.from({ length: MAX_STASH }, (_, i) => {
       const it = p.stash[i];
@@ -141,13 +141,9 @@ export class VillageTrade {
     };
   }
 
-  // Why the hero cannot wear a piece, or null: a weapon of the other fighting style, or a legendary
-  // power he already wears in another slot.
+  // Why the hero cannot wear a piece, or null (shared/items.js wearRefusal).
   wearWhy(it) {
-    const gear = this.profile.gear[this.hero] || {};
-    if (!canEquipItem(it, this.hero)) return 'That weapon does not fit this hero';
-    if (itemIdentified(it) && powerWorn(gear, it.power, it.slot)) return 'That legendary power is already equipped';
-    return null;
+    return wearRefusal(this.profile.gear[this.hero], it, this.hero);
   }
 
   // The hero screen and the stall compare the same level-one build. Keep the results for this
@@ -218,11 +214,11 @@ export class VillageTrade {
       return {
         title: 'Won',
         pane: piecePane(it, { why: wearNo, worn: compare }),
-        actions: [action('wearFrom', 'EQUIP NOW', { disabled: !!wearNo, why: wearNo }), action('sell', `SELL · ${price}`), action('keep', 'KEEP IN INVENTORY')],
+        actions: [action('wearFrom', 'EQUIP NOW', { disabled: !!wearNo, why: wearNo }), action('sell', sellLabel(it)), action('keep', 'KEEP IN INVENTORY')],
       };
     }
     if (r.sell || shop) {
-      return { title: 'Sell', pane: piecePane(it, { sub: `Nanni pays ${price} gold.`, worn: compare }), actions: [action('sell', `SELL · ${price}`, { confirm: true })] };
+      return { title: 'Sell', pane: piecePane(it, { sub: `Nanni pays ${price} gold.`, worn: compare }), actions: [action('sell', sellLabel(it), { confirm: true })] };
     }
     const actions = [];
     let why = null;
@@ -235,7 +231,7 @@ export class VillageTrade {
     }
     if (!itemIdentified(it)) {
       const cost = identificationCost(p), poor = p.gold < cost ? `Identification costs ${cost} gold` : null;
-      actions.push(action('identify', `IDENTIFY · ${cost}`, { disabled: !!poor, why: poor }));
+      actions.push(action('identify', identifyLabel(cost), { disabled: !!poor, why: poor }));
       why ||= poor;
     }
     return { title: fromStash ? 'In inventory' : 'Equipped', pane: piecePane(it, { why, worn: compare }), actions };
@@ -281,7 +277,7 @@ export class VillageTrade {
     return Object.hasOwn(r, 'worn') ? p.gear[this.hero]?.[r.worn] || null : p.stash[r.stash] || null;
   }
 
-  // The store call an action makes (5.6's table), or null for one it does not know. Every decision
+  // The store call an action makes, or null for one it does not know. Every decision
   // carries what the panel saw (the ware, the price, the gear's revision, the stash's size, the
   // throw's count), so a save changed meanwhile in another tab is refused, not traded blind.
   call(r, id) {

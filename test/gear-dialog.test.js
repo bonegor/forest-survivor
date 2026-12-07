@@ -6,8 +6,8 @@ import { MenuDialog } from '../public/js/ui/menu-dialog.js';
 import { input } from '../public/js/engine/input.js';
 import { UI } from '../public/js/ui/ui.js';
 import { mulberry32 } from '../public/js/engine/util.js';
-import { SLOTS, rollItem } from '../public/js/shared/items.js';
-import { defaultProfile, FEAT, MAX_STASH, transferItem } from '../public/js/shared/profile.js';
+import { SLOTS, LEGENDARY, WEAR_WHY, rollItem, itemPrice, sellLabel } from '../public/js/shared/items.js';
+import { defaultProfile, FEAT, MAX_STASH, transferItem, manageInventory } from '../public/js/shared/profile.js';
 import { HeroShowcase } from '../public/js/ui/hero-showcase.js';
 
 const ctx = document.createElement('canvas').getContext('2d');
@@ -30,6 +30,20 @@ function frame(screen, W = 640, H = 360, key) {
   try { screen.draw(ctx, W, H, 0.3); } finally { input.endFrame(); }
 }
 const twoWorn = () => ({ helm: rollItem(mulberry32(1), { slot: 'helm' }), ring: rollItem(mulberry32(49), { slot: 'ring' }) });
+// An identified legendary.
+const legend = (k, slot, o = {}) => ({ ...rollItem(mulberry32(k), { slot, minRarity: LEGENDARY }), identified: true, ...o });
+// The screen's store answering manageInventory as the save does, each decision kept.
+function saving(screen) {
+  const store = screen.app.store;
+  store.calls = [];
+  store.manageInventory = async function (decision) {
+    this.calls.push(decision);
+    const result = manageInventory(this.profile, decision);
+    this.profile = result.profile;
+    return result;
+  };
+  return store;
+}
 
 test('Equipment and Inventory lay their item cells and buttons out on screen, apart, from desktop to the smallest phone', () => {
   input.mouse.x = input.mouse.y = -1;
@@ -71,18 +85,18 @@ test('gear dialogs open on the useful button, and never on a spend, a sale or ju
   const { screen, ui, profile } = worn;
   screen.equipment('knight');
   assert.equal(ui.pending, 'detail_boots', 'the first worn slot');
-  screen.inspectOwned('knight', 'stash', { item: profile.stash[0], index: 0 }, 0);
+  screen.inspectOwned('knight', 'stash', { item: profile.stash[0], index: 0 });
   assert.equal(ui.pending, 'detail_equip');
-  screen.inspectOwned('knight', 'gear', { item: profile.gear.knight.ring, slot: 'ring' }, 0);
+  screen.inspectOwned('knight', 'gear', { item: profile.gear.knight.ring, slot: 'ring' });
   assert.equal(ui.pending, 'detail_compare', 'a worn item: its stats, never MOVE TO INVENTORY');
   screen.equipment('knight');
   assert.equal(ui.pending, 'detail_ring', 'back in Equipment, on the slot last looked at');
-  screen.inspectOwned('knight', 'stash', { item: profile.stash[0], index: 0 }, 0, { revealed: true });
+  screen.inspectOwned('knight', 'stash', { item: profile.stash[0], index: 0 }, { revealed: true });
   assert.equal(ui.pending, 'detail_close', 'a fast second Enter after a reveal does nothing');
-  screen.inspectOwned('knight', 'stash', { item: profile.stash[0], index: 0 }, 0, { error: 'Inventory changed.' });
+  screen.inspectOwned('knight', 'stash', { item: profile.stash[0], index: 0 }, { error: 'Inventory changed.' });
   assert.equal(ui.pending, 'detail_close');
   const bow = rollItem(mulberry32(7), { slot: 'weapon', hero: 'archer' });
-  screen.inspectOwned('knight', 'stash', { item: bow, index: 0 }, 0);
+  screen.inspectOwned('knight', 'stash', { item: bow, index: 0 });
   assert.equal(ui.pending, 'detail_close', 'a weapon of the other style offers no EQUIP');
   // Transfers: the choosing steps open on the first choice, the step that moves the item on BACK.
   profile.feats = { knight: 2 };
@@ -153,4 +167,62 @@ test('a transfer leaves the EQUIPPED STATS of the gear the hero still wears', as
   const bare = stats(new HeroShowcase('knight', store.profile, {}).game.player);
   assert.notDeepEqual(worn, bare, 'the ring counted while worn');
   assert.deepEqual(stats(screen.preview.game.player), bare, 'and no longer once handed over');
+});
+
+test('a stored legendary whose power the hero already wears offers no EQUIP and says why, and fits no empty slot', () => {
+  const amulet = legend(5, 'amulet'), ring = legend(6, 'ring', { power: amulet.power });
+  const { screen, ui, profile } = camp({ worn: { amulet } });
+  profile.stash.push(ring);
+  screen.inspectOwned('knight', 'stash', { item: ring, index: 0 });
+  assert.equal(screen.dialog.actions.find(a => a.id === 'equip').disabled, true);
+  assert.ok(screen.dialog.lines.includes(WEAR_WHY.power));
+  assert.equal(ui.pending, 'detail_close', 'the focus does not start on a greyed EQUIP');
+  screen.inventory('knight');
+  assert.equal(screen.dialog.cells[0].dim, true);
+  assert.ok(screen.dialog.cells[0].lines.includes(WEAR_WHY.power));
+  screen.equipment('knight');
+  assert.equal(screen.dialog.cells.find(c => c.id === 'ring').disabled, true, 'the empty ring slot counts no stored item that fits it');
+});
+
+test('a weapon of the other fighting style is refused in the same words as the village', () => {
+  const bow = rollItem(mulberry32(7), { slot: 'weapon', hero: 'archer' });
+  const { screen } = camp({ worn: { weapon: bow } });
+  screen.equipment('knight');
+  assert.ok(screen.dialog.cells.find(c => c.id === 'weapon').lines.some(l => l.text === WEAR_WHY.fit));
+  screen.inspectOwned('knight', 'gear', { item: bow, slot: 'weapon' });
+  assert.ok(screen.dialog.lines.includes(WEAR_WHY.fit));
+});
+
+test('an empty weapon slot shows a ranged hero a bow and a melee hero a sword', () => {
+  const { screen } = camp();
+  screen.equipment('archer');
+  assert.equal(screen.dialog.cells.find(c => c.id === 'weapon').icon, 'g_bow');
+  screen.equipment('knight');
+  assert.equal(screen.dialog.cells.find(c => c.id === 'weapon').icon, 'g_weapon');
+});
+
+test('SELL asks twice: the first press arms it, a focus moved off disarms it, the second press sells', async () => {
+  input.mouse.x = input.mouse.y = -1;
+  const { screen, ui } = camp({ stash: 2 });
+  const store = saving(screen), item = store.profile.stash[0], gold = store.profile.gold;
+  const sell = () => screen.dialog.actions.find(a => a.id === 'sell');
+  screen.inspectOwned('knight', 'stash', { item, index: 0 });
+  assert.equal(sell().label, sellLabel(item));
+  await screen.dialogAction('sell');
+  assert.equal(store.calls.length, 0, 'the first press sells nothing');
+  assert.equal(sell().label, 'SURE? ' + sellLabel(item));
+  assert.equal(ui.pending, 'detail_sell', 'armed, SELL holds the focus for the press that confirms it');
+  frame(screen);
+  ui.focusId = 'detail_compare';
+  frame(screen);
+  assert.equal(sell().label, sellLabel(item), 'disarmed once the focus leaves it');
+  await screen.dialogAction('sell');
+  assert.equal(store.calls.length, 0, 'disarmed, a press only arms it again');
+  await screen.dialogAction('sell');
+  assert.equal(store.calls.length, 1);
+  assert.equal(store.calls[0].action, 'sell');
+  assert.equal(store.calls[0].expectedStashSize, 2, 'a stored piece is sold by the stash the screen saw');
+  assert.equal(store.profile.stash.length, 1);
+  assert.equal(store.profile.gold, gold + itemPrice(item));
+  assert.match(screen.dialog.title, /^Inventory/);
 });

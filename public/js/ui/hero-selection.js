@@ -8,16 +8,16 @@ import { WEAPONS } from '../data/weapons.js';
 import { PROGRESS } from '../shared/progress.js';
 import { MAP_LADDER } from '../data/maps.js';
 import { nextHeroUnlock, nextGoal, openFor, heroUnlockTime, transferUnlocked, transferQuote, gearRevision, TRANSFER_ACHIEVEMENT, identificationCost, MAX_STASH } from '../shared/profile.js';
-import { SLOTS, SLOT_NAMES, itemName, itemLines, itemBaseLines, itemPrice, RARITIES, itemIdentified, canEquipItem, sameItem, itemIcon, powerWorn } from '../shared/items.js';
+import { SLOTS, SLOT_NAMES, itemName, itemLines, itemBaseLines, itemPrice, RARITIES, itemIdentified, canEquipItem, sameItem, itemIcon, slotIcon, wearRefusal, WEAR_WHY, identifyLabel, sellLabel } from '../shared/items.js';
 import { panel, button, dim, drawText, wrapText, textWidth, textCanvas } from './ui.js';
 import { heroCrop, mix } from './scenes.js';
 import { goalText, featStars } from './ladder.js';
 import { flank } from './skin.js';
 import { MenuDialog } from './menu-dialog.js';
-import { drawGearDoll, gearDollFits, DOLL_FOOT } from './gear-doll.js';
+import { drawGearDoll, gearDollFits, DOLL_FOOT, storedFits, slotLines } from './gear-doll.js';
 import { IDENTIFICATION_RULE } from './menu-copy.js';
 import { gearPreview } from './gear-preview.js';
-import { HeroShowcase, heroMenuScale } from './hero-showcase.js';
+import { HeroShowcase } from './hero-showcase.js';
 import { DEMO } from '../engine/build.js';
 import { DEMO_HEROES, DEMO_DETAILS } from '../shared/demo.js';
 
@@ -100,9 +100,8 @@ export class HeroScreen {
     playAfterJingle('title');
     app.ui.lock(0.2);
     // Back from a run (the results' RETURN TO VILLAGE, by way of the village's Esc): the hero is as
-    // he was, so the focus starts on PLAY, and the trial screen's on BEGIN. The way stays the
-    // owner's: every run passes the hero menu (db3987d), then the village (ui/village.js), whose
-    // gate leads on to the trial screen.
+    // he was, so the focus starts on PLAY, and the trial screen's on BEGIN. Every run passes the
+    // hero menu, then the village (ui/village.js), whose gate leads on to the trial screen.
     this.again = params.again && app.store.profile.heroes.includes(this.lastHero) ? this.lastHero : null;
     app.ui.focusId = this.again || owned.length < 2 ? 'hero_continue' : 'h_' + this.lastHero; // one hero: nothing to choose
   }
@@ -115,6 +114,8 @@ export class HeroScreen {
     heading(ctx, W);
     if (this.dialog) {
       const action = this.dialog.draw(ctx, ui, W, H, dt);
+      // An armed action (it reads SURE?) is disarmed as soon as the focus leaves it.
+      for (const a of this.dialog.actions) if (a.armed && !ui.focused('detail_' + a.id)) Object.assign(a, { armed: false, label: a.plain });
       if (action && !this.inventorySaving) {
         const handle = this.dialogAction;
         this.dialog = this.dialogAction = null;
@@ -138,7 +139,7 @@ export class HeroScreen {
     }
     this.preview.update(locked ? 0 : dt);
     const stage = L.stage;
-    this.preview.draw(ctx, stage, locked, app.settings);
+    this.preview.draw(ctx, stage, locked);
     if (ui.item('preview_attack', stage.x, stage.y, stage.w, stage.h, { disabled: locked })) this.preview.attack();
     if (ui.focused('preview_attack') && !locked) {
       const hint = input.device === 'pad' ? `${padKey('A')}: ATTACK` : input.device === 'touch' ? 'TAP TO ATTACK' : ui.focusSource === 'pointer' ? 'CLICK TO ATTACK' : 'ENTER: ATTACK';
@@ -257,11 +258,11 @@ export class HeroScreen {
     if (selected) { ctx.fillStyle = '#fee761';ctx.fillRect(x, y, 2, ROW_H); }
     const spr = SPR[h.sprite], crop = heroCrop(spr), frame = idleFrame(spr, Math.floor(this.t * SPR[h.pose].fps));
     const slot = Math.min(39, Math.floor(w * .36));
-    // At the menus' whole scale (heroMenuScale) wherever he is no wider than his slot: a smaller
-    // blit on the UI canvas drops whole rows and columns of the art. One taller than the row stands
-    // in it from the head down, his feet cut by the row's own edge, as by a portrait's frame. Only
-    // a slot too narrow for him (a phone held upright) still shrinks him, whole.
-    const whole = heroMenuScale() / (spr.hires || 1);
+    // One UI pixel per art pixel wherever he is no wider than his slot: a smaller blit on the UI
+    // canvas drops whole rows and columns of the art. One taller than the row stands in it from the
+    // head down, his feet cut by the row's own edge, as by a portrait's frame. Only a slot too
+    // narrow for him (a phone held upright) still shrinks him, whole.
+    const whole = 1 / (spr.hires || 1);
     ctx.globalAlpha = locked ? .55 : 1;
     if (crop.w * whole <= slot + 1) {
       const dw = Math.round(crop.w * whole), dy = Math.max(1, Math.round((ROW_H - crop.h * whole) / 2));
@@ -280,7 +281,7 @@ export class HeroScreen {
     drawText(ctx, fit(label, room), tx, y + (showSub ? 6 : 12), { color: selected ? '#fee761' : '#ead4aa' });
     if (showSub) drawText(ctx, sub, tx, y + 18, { color: locked ? '#e4a672' : '#8b9bb4' });
     if (locked && !h.unlock) {
-      // The longest run with any hero, for any hero's run brings the next in (29 November 2026).
+      // The longest run with any hero, for any hero's run brings the next in.
       const progress = clamp(longestAny(this.app.store.profile) / heroUnlockTime(id), 0, 1);
       ctx.fillStyle = '#3d3540';ctx.fillRect(tx, y + 29, room, 2);
       ctx.fillStyle = '#feae34';ctx.fillRect(tx, y + 29, Math.round(room * progress), 2);
@@ -313,8 +314,9 @@ export class HeroScreen {
     const weaponDesc = wrapText(h.startDesc || WEAPONS[h.weapon].desc, inner);
     const ownedUltimate = openFor(profile, h.id).ult;
     const next = nextHeroUnlock(profile);
-    // Each hero's longest run on the clock, any mode (profile bt, the review's C4, 28 October 2026):
-    // the next hero's note tells the save's longest run with any hero (any hero's run recruits him), a hero of the save his own under the note.
+    // Each hero's longest run on the clock, any mode (profile bt): the next hero's note tells the
+    // save's longest run with any hero (any hero's run recruits him), a hero of the save his own
+    // under the note.
     const longest = (hid) => profile.bt?.[hid] || 0;
     const prevRun = locked && h.id === next && longestAny(profile) ? ` Your longest run: ${fmtTime(longestAny(profile))}.` : '';
     const note = locked ? h.unlock || `Survive ${heroUnlockTime(h.id) / 60} minutes in one run, with any hero, to recruit this hero.${prevRun}` : !ownedUltimate ? `Survive ${fmtTime(PROGRESS.ultTime)} with this hero to use ${h.ultName} next run.` : goalText(nextGoal(profile));
@@ -382,21 +384,17 @@ export class HeroScreen {
     this.dialogFrom = 'equipment';
     const profile = this.app.store.profile, gear = profile.gear[id] || {};
     const lines = [{ text: `${HEROES[id].title}'s equipment · kept between runs`, color: '#fee761' }];
-    // The eight slots as cells, each worn item's lines shown while it has the focus (MX-8). An empty
-    // one opens the inventory on a stored item that fits it, if one does.
-    const fits = slot => profile.stash.findIndex(s => s.slot === slot && canEquipItem(s, id));
+    // The eight slots as cells, each one's lines (gear-doll.js slotLines) shown while it has the
+    // focus. An empty one opens the inventory on a stored item that fits it, and is greyed if none does.
     const cells = SLOTS.map(slot => {
-      const it = gear[slot], count = profile.stash.filter(s => s.slot === slot && canEquipItem(s, id)).length;
-      if (!it) return { id: slot, icon: 'g_' + slot, color: '#3a4466', dim: true, disabled: !count, lines: [{ text: `${SLOT_NAMES[slot]} · empty`, color: '#8b9bb4' },
-        ...(count ? [{ text: `${count} stored ${count === 1 ? 'item fits' : 'items fit'} here`, color: '#fee761' }] : [])] };
-      const color = RARITIES[it.rarity].color;
-      return { id: slot, icon: itemIcon(it), color, mark: itemIdentified(it) ? '' : '?', dim: !canEquipItem(it, id),
-        lines: [{ text: itemName(it), color }, ...itemLines(it), ...(canEquipItem(it, id) ? [] : ['This weapon belongs to another fighting style.'])] };
+      const it = gear[slot], told = slotLines(profile, slot, id);
+      if (!it) return { id: slot, icon: slotIcon(slot, id), color: '#3a4466', dim: true, disabled: !storedFits(profile, slot, id).length, lines: told };
+      return { id: slot, icon: itemIcon(it), color: RARITIES[it.rarity].color, mark: itemIdentified(it) ? '' : '?', dim: !canEquipItem(it, id), lines: told };
     });
     const unlocked = transferUnlocked(profile);
     lines.splice(1, 0, unlocked
       ? 'Quartermaster earned. Hand worn gear straight to a recruit with a free slot. It costs nothing.'
-      : `Transfer locked. ${DEMO ? 'Available in the full game' : TRANSFER_ACHIEVEMENT}.`); // no Dungeon in the demo (L7-05)
+      : `Transfer locked. ${DEMO ? 'Available in the full game' : TRANSFER_ACHIEVEMENT}.`); // the demo has no Dungeon to earn it in
     lines.splice(1, 0, `${profile.gold} gold · Next identification: ${identificationCost(profile)} gold`, IDENTIFICATION_RULE, `Inventory: ${profile.stash.length}/${MAX_STASH}. Replaced equipment is stored here.`);
     const actions = [
       { id: 'inventory', label: 'INVENTORY' },
@@ -408,15 +406,19 @@ export class HeroScreen {
       if (action === 'transfer') this.transferSlots(id);
       else if (action === 'inventory') this.inventory(id);
       else if (action === 'close') this.app.ui.focus('equipment');
-      else if (gear[action]) this.inspectOwned(id, 'gear', { item: gear[action], slot: action }, 0);
-      else if (fits(action) >= 0) {
-        this.gearAt = fits(action);
-        this.inventory(id);
+      else if (gear[action]) this.inspectOwned(id, 'gear', { item: gear[action], slot: action });
+      else {
+        const at = storedFits(profile, action, id)[0];
+        if (at !== undefined) {
+          this.gearAt = at;
+          this.inventory(id);
+        }
       }
     }, { cells, cols: 8, focus });
   }
 
-  // The shared inventory as a bag of twelve cells (MX-8), every stored item at once.
+  // The shared inventory as a bag of twelve cells, every stored item at once. source: where BACK
+  // from an item goes, the inventory or ('gear') the Equipment dialog.
   inventory(hero, source = 'stash') {
     if (source === 'gear') return this.equipment(hero);
     const profile = this.app.store.profile, items = profile.stash.map((item, index) => ({ item, index }));
@@ -425,45 +427,55 @@ export class HeroScreen {
     const cells = Array.from({ length: MAX_STASH }, (_, index) => {
       const item = profile.stash[index];
       if (!item) return { id: 'e' + index, inert: true };
-      const color = RARITIES[item.rarity].color, fits = canEquipItem(item, hero);
-      return { id: String(index), icon: itemIcon(item), color, mark: itemIdentified(item) ? '' : '?', dim: !fits,
-        lines: [{ text: `${SLOT_NAMES[item.slot]} · ${itemName(item)}`, color }, ...itemLines(item), ...(fits ? [] : ['This weapon belongs to another fighting style.'])] };
+      const color = RARITIES[item.rarity].color, refusal = wearRefusal(profile.gear[hero], item, hero);
+      return { id: String(index), icon: itemIcon(item), color, mark: itemIdentified(item) ? '' : '?', dim: !!refusal,
+        lines: [{ text: `${SLOT_NAMES[item.slot]} · ${itemName(item)}`, color }, ...itemLines(item), ...(refusal ? [refusal] : [])] };
     });
     const focus = Number.isInteger(this.gearAt) && profile.stash[this.gearAt] ? String(this.gearAt) : items.length ? '0' : 'close';
     this.gearDialog(`Inventory ${items.length}/${MAX_STASH}`, lines, [], action => {
       if (action === 'close') this.equipment(hero);
-      else if (items[Number(action)]) this.inspectOwned(hero, 'stash', items[Number(action)], 0);
+      else if (items[Number(action)]) this.inspectOwned(hero, 'stash', items[Number(action)]);
     }, { cells, cols: 6, focus });
   }
 
-  inspectOwned(hero, source, entry, page, { revealed = false, error, row = '0' } = {}) {
+  // A piece the hero owns, worn (source 'gear', entry { item, slot }) or stored (source 'stash',
+  // entry { item, index }): identify it, wear it or put it away, sell it, or see the next run's
+  // stats with it. revealed: just identified, its magic lit; error: why the last act was refused;
+  // armed: SELL was pressed once and reads SURE?, and the next press sells.
+  inspectOwned(hero, source, entry, { revealed = false, error, armed = false } = {}) {
     const profile = this.app.store.profile, { item } = entry, cost = identificationCost(profile);
     this.gearAt = entry.index ?? entry.slot;
     const accent = item.power || item.grant ? '#fee761' : '#63b8ff';
     const ordinary = itemBaseLines(item).length;
     const effects = itemLines(item).map((text, i) => revealed && i >= ordinary ? { text, color: accent } : text);
     const lines = [{ text: itemName(item), color: RARITIES[item.rarity].color }, ...effects, `${profile.gold} gold · Sell value ${itemPrice(item)} gold`];
-    if (!canEquipItem(item, hero)) lines.push('This weapon belongs to another fighting style.');
+    // Why it cannot be worn: a stored piece by every rule the save keeps, a worn one by its fighting style.
+    const refusal = source === 'stash' ? wearRefusal(profile.gear[hero], item, hero) : canEquipItem(item, hero) ? null : WEAR_WHY.fit;
+    if (refusal) lines.push(refusal);
     if (!itemIdentified(item)) lines.splice(1, 0, IDENTIFICATION_RULE);
     if (error) lines.unshift({ text: error, color: '#f6757a' });
+    // SELL asks twice, as the village's does: armed, it reads SURE?; the focus leaving it disarms it (draw).
+    const sale = sellLabel(item);
+    const sell = { id: 'sell', label: armed ? 'SURE? ' + sale : sale, plain: sale, armed, color: '#feae34' };
     const actions = [
-      { id: 'identify', label: itemIdentified(item) ? 'IDENTIFIED' : `IDENTIFY · ${cost} GOLD`, disabled: itemIdentified(item) || profile.gold < cost, color: '#63b8ff' },
-      source === 'stash' ? { id: 'equip', label: 'EQUIP NOW', disabled: !canEquipItem(item, hero) } : { id: 'stash', label: 'MOVE TO INVENTORY', disabled: profile.stash.length >= MAX_STASH },
-      { id: 'sell', label: `SELL · +${itemPrice(item)} GOLD`, color: '#feae34' },
+      { id: 'identify', label: itemIdentified(item) ? 'IDENTIFIED' : identifyLabel(cost), disabled: itemIdentified(item) || profile.gold < cost, color: '#63b8ff' },
+      source === 'stash' ? { id: 'equip', label: 'EQUIP NOW', disabled: !!refusal } : { id: 'stash', label: 'MOVE TO INVENTORY', disabled: profile.stash.length >= MAX_STASH },
+      sell,
       { id: 'compare', label: 'NEXT RUN STATS' },
     ];
-    const decision = { hero, source, index: entry.index, slot: entry.slot, expected: item, expectedGearRev: gearRevision(profile, hero), expectedCost: cost };
+    const decision = { hero, source, index: entry.index, slot: entry.slot, expected: item, expectedGearRev: gearRevision(profile, hero), expectedCost: cost,
+      ...(source === 'stash' && { expectedStashSize: profile.stash.length }) };
     // The focus starts on what costs nothing and undoes as easily: a stored item's EQUIP, a worn one's
-    // NEXT RUN STATS. Never on IDENTIFY or SELL, and on BACK just after a reveal or an error, so a
-    // fast second Enter does nothing.
-    const wearable = canEquipItem(item, hero) && !(itemIdentified(item) && powerWorn(profile.gear[hero], item.power, item.slot));
-    const focus = revealed || error ? undefined : source === 'stash' ? (wearable ? 'equip' : undefined) : 'compare';
+    // NEXT RUN STATS. Never on IDENTIFY, on SELL only once it is armed, and on BACK just after a
+    // reveal or an error, so a fast second Enter does nothing.
+    const focus = armed ? 'sell' : revealed || error ? undefined : source === 'stash' ? (refusal ? undefined : 'equip') : 'compare';
     this.gearDialog(revealed ? 'Magic revealed' : 'Inspect item', lines, actions, async action => {
-      if (action === 'close') return this.inventory(hero, source, page, row);
+      if (action === 'close') return this.inventory(hero, source);
+      if (action === 'sell' && !sell.armed) return this.inspectOwned(hero, source, entry, { revealed, armed: true });
       const { store } = this.app;
       if (action === 'compare') {
         this.gearDialog(`Next run · ${HEROES[hero].title}`, gearPreview(store.profile, hero, item, source === 'gear'), [],
-          () => this.inspectOwned(hero, source, entry, page, { revealed, error, row }));
+          () => this.inspectOwned(hero, source, entry, { revealed, error }));
         return;
       }
       this.inventorySaving = true;
@@ -475,24 +487,26 @@ export class HeroScreen {
         if (sameItem(current, { ...item, identified: true })) {
           this.preview = null;
           sfx(current.power || current.grant ? 'legendary' : 'reveal');
-          return this.inspectOwned(hero, source, { ...entry, item: current }, page, { revealed: true, row });
+          return this.inspectOwned(hero, source, { ...entry, item: current }, { revealed: true });
         }
-        if (!result.ok && sameItem(current, item)) return this.inspectOwned(hero, source, { ...entry, item: current }, page, { error: result.error, row });
+        if (!result.ok && sameItem(current, item)) return this.inspectOwned(hero, source, { ...entry, item: current }, { error: result.error });
       }
       if (result.ok) {
         this.preview = null;
         sfx(action === 'sell' ? 'coin' : 'pick');
-        this.inventory(hero, source, page);
-      } else this.gearDialog('Inventory unchanged', [result.error], [], () => this.inventory(hero, source, page));
+        this.inventory(hero, source);
+      } else this.gearDialog('Inventory unchanged', [result.error], [], () => this.inventory(hero, source));
     }, { focus });
-    if (revealed) this.app.ui.lock(0);
+    // Armed, a moment's lock before the press that sells, as an item sheet's (ui/loot-ui.js).
+    if (armed) this.app.ui.lock(0.35);
+    else if (revealed) this.app.ui.lock(0);
   }
 
   // opts: MenuDialog's, and focus: the action or cell the dialog opens on (BACK if none).
   gearDialog(title, lines, actions, handle, opts = {}) {
     this.dialog = new MenuDialog(title, lines, actions, opts);
     this.dialogAction = handle;
-    this.app.ui.focus('detail_' + (typeof opts === 'string' ? opts : opts.focus ?? 'close'));
+    this.app.ui.focus('detail_' + (opts.focus ?? 'close'));
     this.app.ui.lock(0.2);
   }
 
@@ -572,7 +586,7 @@ export class HeroScreen {
     ] : [
       { text: goalText(nextGoal(p)), color: '#fee761' },
       `${p.heroes.length} of ${HERO_ORDER.length} heroes recruited. Survive the time listed on each recruit's card.`,
-      // The Survival maps in the order they open (data/maps.js; 28 October 2026).
+      // The Survival maps in the order they open (data/maps.js).
       `Win a night in Survival to open the next land: ${MAP_LADDER.map((m) => m.name.replace(/^The /, 'the ')).join(', ').replace(/, (?=[^,]*$)/, ', then ')}.`,
       'Win a night with any hero to open the Dungeon for the Knight.',
       'Clear the Dungeon with Knight, Ranger, Sorcerer, Shadow, then Necromancer to open Ranked. The other heroes may enter once the Dungeon opens.',

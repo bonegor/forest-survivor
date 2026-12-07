@@ -82,6 +82,9 @@ export const weaponClass = hero => RANGED_HEROES.has(typeof hero === 'string' ? 
 export const itemIdentified = it => it?.identified !== false || (it.rarity === 0 && it.base !== undefined);
 export const canEquipItem = (it, hero) => !!it && (it.slot !== 'weapon' || !hero || !it.weaponType || it.weaponType === weaponClass(hero));
 export const itemIcon = it => it.slot === 'weapon' && it.weaponType === 'ranged' ? 'g_bow' : 'g_' + it.slot;
+// The faint icon an empty slot shows: what the hero would wear there, a bow in a ranged hero's
+// weapon slot.
+export const slotIcon = (slot, hero) => slot === 'weapon' && weaponClass(hero) === 'ranged' ? 'g_bow' : 'g_' + slot;
 
 // The deepest lord of these crypts has a recognizable weapon. Its workmanship
 // is visible even on an unidentified drop; its rarity and magic roll as usual.
@@ -279,6 +282,9 @@ export function itemName(it) {
 }
 
 export const itemPrice = (it) => RARITIES[it.rarity].price;
+// The buttons that identify and sell a piece the player owns, worded alike on every screen.
+export const identifyLabel = (cost) => `IDENTIFY · ${cost}`;
+export const sellLabel = (it) => `SELL · ${itemPrice(it)}`;
 
 // '+12% damage', '+2 armor', '+0.3 health per second', '-4% cooldowns'.
 export function statText(id, v) {
@@ -359,6 +365,14 @@ export function gearBonuses(gear, hero = null) {
 // Whether a power is already worn in another slot than `slot` (and so would add nothing).
 export const powerWorn = (gear, power, slot) => !!power && SLOTS.some((s) => s !== slot && gear && gear[s] && itemIdentified(gear[s]) && gear[s].power === power);
 
+// Why a hero cannot put a piece on, or null: a weapon of the other fighting style, or an identified
+// legendary whose power he already wears in another slot (it would add nothing). gear: the hero's
+// worn gear; whatever the piece would replace in its own slot does not count. The save refuses the
+// same (shared/profile.js), and the screens grey a piece's EQUIP by it.
+export const WEAR_WHY = { fit: 'That weapon does not fit this hero', power: 'That legendary power is already equipped' };
+export const wearRefusal = (gear, it, hero) =>
+  !canEquipItem(it, hero) ? WEAR_WHY.fit : itemIdentified(it) && powerWorn(gear, it.power, it.slot) ? WEAR_WHY.power : null;
+
 // --------------------------------------------------------------- checking --
 
 const int = (v) => (Number.isInteger(v) ? v : NaN);
@@ -421,7 +435,9 @@ export function sanitizeGear(raw) {
 // to fit): [rarity, seed, power, stat, value, stat, value, ...], the power and each stat by their
 // place in POWERS and in the slot's pool, and power -1 for none.
 const POWER_IDS = Object.keys(POWERS);
-// Append-only trailer on modern weapons. Zero high bits are older ordinary weapons.
+// Append-only trailer on modern weapons. Zero high bits are older ordinary weapons. A new id here,
+// as any new field packModernItem writes, is one an older build would misread: raise VERSION in
+// shared/profile.js with it.
 const ARM_IDS = [null, 'sunward', 'rimewake'];
 // Saved codes are append-only. Do not derive them from the roster: adding a hero
 // can insert weapon definitions before older ones and would change their codes.
@@ -447,7 +463,9 @@ const rangeBits = max => Math.ceil(Math.log2(max + 1));
 
 // Modern items use a base-36 bit field instead of verbose stat pairs and grant
 // names. Eight slots for all 21 heroes, inventory and unresolved loot must fit
-// the server's encrypted cookie together. '@' identifies this encoding version.
+// the server's encrypted cookie together. '@' identifies this encoding version. unpackModernItem
+// reads the fields back in this order; a field added here also raises VERSION in shared/profile.js,
+// so an older build never reads in nor writes over a save whose gear it would misread.
 function packModernItem(it) {
   let bits = 0n, offset = 0n;
   const put = (value, size) => { bits |= BigInt(value) << offset; offset += BigInt(size); };

@@ -188,8 +188,8 @@ export class VillageScreen {
     input.touchRegions = up ? null : this.regions;
   }
 
-  // The touch buttons, inside the screen's insets as the run's are: BACK top left, STASH and, in a
-  // zone, TALK (SET OUT at the gate) at the bottom right, over the thumb.
+  // The touch buttons, inside the screen's insets as the run's are: BACK top left and, in a zone,
+  // TALK (SET OUT at the gate) at the bottom right, over the thumb.
   touchButtons(W = view.W, H = view.H, safe = view.safe) {
     const out = [
       { action: 'back', rect: [safe.left + 4, 4, 36, 16], label: 'BACK' },
@@ -228,8 +228,8 @@ export class VillageScreen {
     ctx.clearRect(0, 0, W, H);
     let pressed = null;
     if (!up) {
-      // The kit's clock and lock run on with no widget of the village's registered: BACK and STASH
-      // are the mouse's alone (mouseButtons), so Enter or a pad's A never presses them.
+      // The kit's clock and lock run on with no widget of the village's registered: BACK is the
+      // mouse's alone (mouseButtons), so Enter or a pad's A never presses it.
       ui.begin(dt);
       ui.end();
       pressed = this.mouseButtons(ctx, W, !still);
@@ -334,7 +334,7 @@ export class VillageScreen {
     const arrived = this.arrived;
     this.arrived = null;
     if (pressed === 'back' || input.pressed('back')) return this.back();
-    if (pressed === 'stash' || input.pressed('bag')) return this.open('stash');
+    if (input.pressed('bag')) return this.open('stash');
     const hot = ROUTES.find(r => pressed === 'visit_' + r.id || input.pressed('visit_' + r.id) || input.pressed(r.key));
     if (hot) return this.visit(hot.id);
     const step = Number(input.pressed('tabR')) - Number(input.pressed('tabL'));
@@ -473,21 +473,18 @@ export class VillageScreen {
     this.figure.drawPlayerEmissive(ctx);
   }
 
-  // BACK and STASH for the keyboard's and the mouse's player: drawn as the menus' buttons, pressed by
-  // a click alone. live: they answer (no hold, no save). Returns 'back', 'stash' or null.
+  // BACK for the keyboard's and the mouse's player, drawn as the menus' buttons, and a click on it or
+  // on a route button. live: they answer (no hold, no save). Returns 'back', a route's 'visit_<id>'
+  // action, or null.
   mouseButtons(ctx, W, live) {
     const dev = input.device;
     if (dev !== 'kb' && dev !== 'mouse') return null;
-    const safe = view.safe;
-    const list = [['back', [safe.left + 4, 4, 36, 14], 'BACK']];
+    const r = [view.safe.left + 4, 4, 36, 14];
     const m = input.mouse;
-    let hit = null;
-    for (const [id, r, label] of list) {
-      const over = dev === 'mouse' && within(r, m.x, m.y), state = over && live ? 'focus' : 'idle';
-      buttonFace(ctx, r[0], r[1], r[2], r[3], state);
-      drawText(ctx, label, r[0] + r[2] / 2, r[1] + Math.floor((r[3] - 8) / 2), { align: 'center', color: over && live ? GOLD : WORDS, outline: null, shadow: buttonShade(state) });
-      if (live && m.clicked && within(r, m.x, m.y)) hit = id;
-    }
+    const over = dev === 'mouse' && within(r, m.x, m.y), state = over && live ? 'focus' : 'idle';
+    buttonFace(ctx, r[0], r[1], r[2], r[3], state);
+    drawText(ctx, 'BACK', r[0] + r[2] / 2, r[1] + Math.floor((r[3] - 8) / 2), { align: 'center', color: over && live ? GOLD : WORDS, outline: null, shadow: buttonShade(state) });
+    let hit = live && m.clicked && within(r, m.x, m.y) ? 'back' : null;
     if (!hit && live && m.clicked) hit = this.routeButtons().find(b => within(b.rect, m.x, m.y))?.action;
     if (hit) m.clicked = false;
     return hit;
