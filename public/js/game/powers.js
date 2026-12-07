@@ -127,7 +127,7 @@ export const Powers = {
     const p = this.player;
     const dur = ULT_DURATION[type];
     p.ult = { type, t: dur, max: dur, k: 0 };
-    // Its own kills and damage, for the live count and the receipt (T3: a shake, no white flash).
+    // Its own kills and damage, for the live count and the receipt; a shake, no white flash.
     this.ultRun = { type, name: p.hero.ultName, kills: 0, dmg: 0 };
     this.shake(0.4);
     this.effects.push(new Ring(this, p.x, p.y, 4, 90, 0.5, '#f6757a', true, 2));

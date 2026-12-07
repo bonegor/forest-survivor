@@ -1,8 +1,8 @@
 // Chests by tier (the reward ladder: a champion's < a crypt lord's < a boss's). One sprite, recoloured
 // in code: a champion's or a thief's (`elite`) wood and bronze, a lord's iron and silver, a boss's
-// gold and half again as big (in the world, drawn at that size: worldChest). Each tier has its own glow and light on the ground and its own room
-// light, rays and number of shakes on the chest screen. What a chest holds is drawn as before
-// (Game.rollChest); this only says how it is shown.
+// gold and half again as big (in the world, drawn at that size: worldChest). Each tier has its own
+// glow and light on the ground and its own room light, rays and number of shakes on the chest
+// screen. What a chest holds is drawn by Game.rollChest; this only says how it is shown.
 
 import { SPR, buildSprite } from '../engine/sprites.js';
 import { hexPack } from '../engine/pixels.js';
@@ -43,9 +43,9 @@ const recoloured = (fr, kind) => {
 
 // The shut chest as it lies in the world, drawn a px to an art px as the world is. A boss's, half
 // again as big (its tier's scale, 1.5), is the same chest drawn at that size (art/items.js chest,
-// 14x10, here 21x15): blown up by 1.5 as it was drawn, its px came out 1 and 2 art px wide side by
-// side, chunkier than the champion's and the lord's beside it (the graphics review of 22 November
-// 2026). The chest's screen (ui/gamescreen.js) still draws chestFrame at its tier's scale.
+// 14x10, here 21x15): the 14x10 chest blown up by 1.5 would have px 1 and 2 art px wide side by
+// side, chunkier than the champion's and the lord's beside it. The chest's screen (ui/chest.js)
+// still draws chestFrame at its tier's scale.
 const BIG_CHEST = {
   frames: [
     [
@@ -74,12 +74,12 @@ export function worldChest(kind) {
   return recoloured(bigChest.frames[0], kind);
 }
 
-// The chest opening on its screen (the review of 22 November 2026, AN-3): ajar with a line of
-// light, the lid half up over gold, the lid thrown back over a heap of it, 0.04 s a frame (ui/
-// gamescreen.js ChestOverlay). Three rows taller than the shut chest, its body (rows 8-12) the shut
-// chest's rows 5-9, so it never jumps. Wood, bands and lock in the tier's keys (b B y Y o), the
-// inside and the gold in keys no tier recolours (m, F, f, w): gold on every tier, where the old
-// open frame's strip came out tan on a champion's chest and white on a lord's and a boss's.
+// The chest opening on its screen: ajar with a line of light, the lid half up over gold, the lid
+// thrown back over a heap of it, 0.04 s a frame (ui/chest.js ChestOverlay). Three rows taller than
+// the shut chest, its body (rows 8-12) the shut chest's rows 5-9, so it never jumps. Wood, bands
+// and lock in the tier's keys (b B y Y o), the inside and the gold in keys no tier recolours (m, F,
+// f, w), so the gold stays gold on every tier: in the tier's keys it would come out tan on a
+// champion's chest and white on a lord's and a boss's.
 const OPEN_BODY = ['yyyyyyYYyyyyyy', 'bBBBBByoBBBBBb', 'bBBBBBBBBBBBBb', 'byBBBBBBBBBByb', 'bbbbbbbbbbbbbb'];
 export const OPEN_CHEST = {
   emissive: '',
@@ -98,7 +98,7 @@ export function chestOpenFrame(kind, i) {
 // The tease, always true: as many beams leak from the crack as the chest holds things, one of them
 // orange when it holds an evolution. And how rich the roll was (Game.rollChest draws one, three or
 // five, an evolution taking two of them): 0 one draw, 1 three (3 things, or 2 with an evolution), 2
-// five (5, or 4 with an evolution), for the screen to open a rich one louder (CB-2: a chime, or a
+// five (5, or 4 with an evolution), for the screen to open a rich one louder (a chime, or a
 // sting, more coins and HOARD!; the same timing). Read off the real items, so always true too.
 // fused: the evolution is a fusion (Game.fuse), its one orange beam white-hot at the core (a beam
 // still for each thing inside).
@@ -122,10 +122,9 @@ export function revealOrder(items) {
 
 // The places a chest's things take on its screen, in the order shown (revealOrder): things alike
 // share one, whose count climbs as each is shown: fillers of one kind (a maxed build's Blessings,
-// heals or purses, 28 October 2026), and the draws of one weapon or one relic (the review of 22
-// November 2026, CB-1: "Moonglaive LV 5, LV 6, LV 7, LV 8" took four places alike, the row pushed
-// down to the small size). An evolution has its own. Each place: the indices in `items` of its
-// things. What is drawn, and when each is shown, doesn't change.
+// heals or purses), and the draws of one weapon or one relic (four levels of one weapon take one
+// place, not four, so the row keeps its size). An evolution has its own. Each place: the indices
+// in `items` of its things. What is drawn, and when each is shown, doesn't change.
 export function chestSlots(items) {
   const slots = [], byKey = new Map();
   items.forEach((it, i) => {
@@ -180,14 +179,14 @@ export function chestTimeline(kind, n) {
   return { open, at, gold, end: gold + T.gold };
 }
 
-// An evolution's ceremony on the chest screen (T4, ≤2 s, then the chest's gold): the old icon
+// An evolution's ceremony on the chest screen (≤2 s, then the chest's gold): the old icon
 // trembles and cracks for `crack` s, one flash (≤0.6) of `flash` s, then the new icon with rays in
 // its colour, its name and what changed, until `dur`.
 export const CEREMONY = { crack: 0.6, flash: 0.25, dur: 2 };
 
 // The weapon each evolution grows from, by the evolution's id (WEAPONS' evo.into; an evolution
 // picked at random, evo.random, has no one form to map): the chest's reveal, grewFrom and a
-// fusion's partner (game.js), a weapon's sound (Weapon.soundId) and the Codex (ui/menu-copy.js).
+// fusion's partner (deck.js), a weapon's sound (Weapon.soundId) and the Codex (ui/menu-copy.js).
 export const BASE_OF = {};
 for (const k in WEAPONS) if (WEAPONS[k].evo?.into && !WEAPONS[k].evo.random) BASE_OF[WEAPONS[k].evo.into] = k;
 // The weapon an evolution grew from (its id), or null.

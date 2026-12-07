@@ -86,8 +86,8 @@ export const Horde = {
   // A boss comes (arrival.js). A night's boss or a Dungeon Run's guardian: the horde near it
   // recoils (never the hero), the music cuts and the boss piece slams in, its name card with the
   // letterbox, then its bar slams in (Hud.drawBoss, at e.slamAt). Ranked's returns the same,
-  // lighter: no letterbox, no cut, the bar sooner. A crypt's lord waking: its banner as before, a
-  // short sting and the bar slamming in at once.
+  // lighter: no letterbox, no cut, the bar sooner. A crypt's lord waking: its banner, a short
+  // sting and the bar slamming in at once.
   bossIntro(e) {
     e.sleeping = false;
     this.boss = e;
@@ -128,7 +128,7 @@ export const Horde = {
   summonRing(type, n, R, o = {}) {
     const p = this.player;
     // Of the map's own kind in their place where it has one (data/maps.js summons: the Lich's
-    // Wraiths rise as Dust Wraiths on the Sunscorch), the Darkwood's as they always were.
+    // Wraiths rise as Dust Wraiths on the Sunscorch); elsewhere the kind summoned.
     type = this.map.summons?.[type] ?? type;
     // Summoned round the hero by a boss: they know where he is (Enemy.aware), and at the cap they
     // come in full and are never the ones that make room (recycleFar).
@@ -203,7 +203,7 @@ export const Horde = {
           const d = Math.sqrt(d2), o = rr - d;
           a.x += (dx / d) * o * 0.5;
           a.y += (dy / d) * o * 0.5;
-          // A boss or a lord never moves him (the rule of 15 October: the Bone King shoved him).
+          // A boss or a lord never moves him.
           if (!a.boss && !a.lord) {
             sx -= (dx / d) * o;
             sy -= (dy / d) * o;

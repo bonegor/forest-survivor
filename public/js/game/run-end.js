@@ -35,7 +35,8 @@ export const RunEnd = {
     }
   },
 
-  // Five minutes on the clock bring in the next hero; the profile takes them in when the run ends.
+  // The next hero comes in once the clock passes his unlock time (heroUnlockTime: five minutes, or a
+  // recruit's own); the profile takes him in when the run ends.
   // A lock reached with him (Ram's Horn, also at 5:00) comes LOCK_GAP after, with its own sting
   // (checkLocks): in the same frame the unlock's limit would drop his.
   heroMilestone() {
@@ -198,9 +199,9 @@ export const RunEnd = {
     this.dawnLit = false;
     this.dawnFoes = 0;
     for (const e of this.enemies) if (!e.dead && !e.prop && !e.boss) this.dawnFoes++;
-    // The win's own fanfare (audio.js dawn). When the last blow is what won the night it waits
-    // out the boss's fall (its moment), so the two are heard in turn; the results piece rises under
-    // it with the sun.
+    // The win's own fanfare (engine/audio.js dawn). When the last blow is what won the night it
+    // waits out the boss's fall (its moment), so the two are heard in turn; the results piece rises
+    // under it with the sun.
     this.dawnSting = this.momentKind === 'boss' && this.momentT > 0 ? this.momentT : 0;
     if (!this.dawnSting) sfx('dawn');
     playMusic('results', { fade: 2.5 });

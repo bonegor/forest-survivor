@@ -1,7 +1,7 @@
-// The win staged in the world (the review of 22 November 2026, BS-3): as a night is won the light
-// sweeps the field from the east and every monster burns as it reaches it, under the DAWN BREAKS
-// logo and a count of how many burned (Game.update's dawn); on a map that has a dawn, rays from the
-// sun past the screen's east edge too. Draw code here, no dice.
+// The win staged in the world: as a night is won the light sweeps the field from the east and
+// every monster burns as it reaches it, under the DAWN BREAKS logo and a count of how many burned
+// (Game.tickDawn); on a map that has a dawn, rays from the sun past the screen's east edge too.
+// Draw code here, no dice.
 import { makeCanvas, ctx2d, clamp } from '../engine/util.js';
 
 // boss: seconds a boss still standing burns over (Game.burnBoss); sweep: seconds the light takes to

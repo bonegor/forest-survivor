@@ -1,6 +1,5 @@
-// The horde's pressure kinds (G10 of the 21 November 2026 gameplay review; the owner's "one by one,
-// work them"): a few of each in the later pockets (data/waves.js), each asking the hero to move
-// another way, each told by its look before it does anything:
+// The horde's pressure kinds: a few of each in the later pockets (data/waves.js), each asking the
+// hero to move another way, each told by its look before it does anything:
 // - Bloater: bursts where it dies into a cloud of gas that bites whoever stands in it (GAS), so a
 //   blade swung at it in the crowd costs; kill it from afar, or step out.
 // - Shieldbearer: its tower shield takes `def.shield` of every blow that comes from the hero's side of
@@ -10,7 +9,7 @@
 //   `rally.dur` s and mends `rally.heal` of its health: the one to kill first.
 // - Gem Eater: runs for the soul gems lying within `eats.r` of it, eats them (swelling, GLUTTON, the
 //   gem it holds shown over its head), and gives back what it ate as one gem where it falls (no
-//   more: a horde drop is the owner's to change).
+//   more: the horde drops only soul gems, the odd coin and fury orbs).
 // The map kinds stand for none of them: every map's night has these four as they are.
 import { sfx } from '../engine/audio.js';
 import { Ring } from './effects.js';
@@ -20,8 +19,9 @@ import { rand } from '../engine/util.js';
 
 export const GAS = { r: 34, dur: 4, dmg: 4, tick: 0.5, grow: 0.3, arm: 0.5 };
 
-// A foe the player can see, or nearly (the camera and 40 px about it, as gusts.js inView): only then
-// is a Shaman's rally or a Gem Eater's gulp heard, so the ones off the screen don't fill the night.
+// A foe the player can see, or nearly (the camera and 40 px about it, as hazards/gusts.js inView):
+// only then is a Shaman's rally or a Gem Eater's gulp heard, so the ones off the screen don't fill
+// the night.
 const heard = (g, e) => {
   const c = g.cam;
   return !!c && e.x > c.x - 40 && e.x < c.x + c.W + 40 && e.y > c.y - 40 && e.y < c.y + c.H + 40;
@@ -62,7 +62,7 @@ export class Gas {
     this.hitT -= dt;
     const r = GAS.r * Math.min(1, this.t / GAS.grow);
     // Its clock rests only on a breath that landed: one refused by his grace or a dodge is tried
-    // again the next frame, not lost for the whole tick (the 29 November 2026 review, L1-X1).
+    // again the next frame, not lost for the whole tick.
     if (this.hitT <= 0 && Math.hypot(p.x - this.x, (p.y - this.y) / 0.8) < r + p.r && p.hurt(GAS.dmg * g.dmgScale, null, "a Bloater's gas") > 0) this.hitT = GAS.tick;
     if (Math.random() < 6 * dt) g.particles.emit(this.x + rand(-r, r), this.y + rand(-r, r) * 0.8, 2, 0, -6, 0, 1, 1, PC.l, P.GLOW | P.FADE, 0);
     return this.t < GAS.dur;
@@ -105,9 +105,9 @@ export function shieldTakes(e, o, p) {
 // A Shaman: it walks at the hero as any walker, and every rally.every s rallies the horde about it.
 export function shamanAI(e, dt) {
   const g = e.g, R = e.def.rally;
-  e.data.rallyT ??= rand(0.5, R.every); // its first roll where it always was, for the seeded dice
-  // Frozen or stunned it neither rallies nor counts down: a rally burst out of an ice block (the 29
-  // November 2026 review, L5-12), as a frozen caster's spell no longer does (B6).
+  e.data.rallyT ??= rand(0.5, R.every); // rolled before the frozen check: seeded tests replay it
+  // Frozen or stunned it neither rallies nor counts down: no rally bursts out of an ice block, as no
+  // frozen caster's spell does.
   if (e.freezeT > 0 || e.stunT > 0) return [0, 0, 0];
   e.data.rallyT -= dt;
   if (e.data.rallyT <= 0) {
@@ -115,15 +115,16 @@ export function shamanAI(e, dt) {
     const near = g.grid.foes(e.x, e.y, R.r, NEAR);
     for (let i = 0; i < near.length; i++) {
       const f = near[i];
-      // Never the Gilded Thief (always catchable: the owner's, at least a fifth slower than the
-      // slowest hero) nor a sleeper.
+      // Never the Gilded Thief (always catchable: at least a fifth slower than the slowest hero)
+      // nor a sleeper.
       if (f.dead || f.prop || f.boss || f.lord || f.elite || f.sealed || f.def.rally || f.def.ai === 'flee' || f.sleeping || f.dormant || Math.hypot(f.x - e.x, f.y - e.y) > R.r) continue;
       f.hasteT = Math.max(f.hasteT, R.dur);
       f.hasteK = R.haste;
       f.hp = Math.min(f.maxHp, f.hp + f.maxHp * R.heal);
     }
     g.effects.push(new Ring(g, e.x, e.y, 6, R.r, 0.5, '#9ee562', false, 2));
-    // Its own grunts (audio.js rally), not the hero's heal chime, and only from one he can see.
+    // Its own grunts (engine/audio.js rally), not the hero's heal chime, and only from one he can
+    // see.
     if (heard(g, e)) sfx('rally', { pan: panOf(g, e) });
   }
   return aim(g.world.steer(e, g.player), 1);
@@ -135,15 +136,15 @@ export function shamanAI(e, dt) {
 // eating it on reaching it; else at the hero. It looks over every pickup each frame, so a gem as far
 // as the nearest one so far on either axis alone is passed over before its distance is taken (that
 // can't be nearer: the same gem is chosen, in the same order).
-// It swells as it eats (BW-7 of the 22 November 2026 pass), so the fat one in a pack is the one to
-// chase: its size (Enemy.resize: drawn, struck, its height) grows by the square root of the soul
-// gems' worth in it over `per`, at most `most` again (half again at 900), its touch (r) its own
-// still; each bite a gulp (a squash). What it ate shows over its head (enemies.js EATEN).
+// It swells as it eats, so the fat one in a pack is the one to chase: its size (Enemy.resize:
+// drawn, struck, its height) grows by the square root of the soul gems' worth in it over `per`, at
+// most `most` again (half again at 900), its touch (r) its own still; each bite a gulp (a squash).
+// What it ate shows over its head (enemies.js EATEN).
 export const GLUTTON = { per: 60, most: 0.5 };
 const TO = { x: 0, y: 0 };
 export function gemEaterAI(e, dt) {
   const g = e.g, E = e.def.eats, list = g.pickups, ex = e.x, ey = e.y;
-  if (e.freezeT > 0 || e.stunT > 0) return [0, 0, 0]; // frozen, it ate a gem beside it (L5-12)
+  if (e.freezeT > 0 || e.stunT > 0) return [0, 0, 0]; // frozen or stunned, it eats nothing
   let best = null, bd = E.r;
   for (let i = 0; i < list.length; i++) {
     const pk = list[i];
@@ -162,7 +163,7 @@ export function gemEaterAI(e, dt) {
     e.data.size ??= e.scale; // its size as it came
     e.resize(e.data.size * (1 + Math.min(GLUTTON.most, Math.sqrt(e.ate) / GLUTTON.per)));
     e.squash = 1;
-    // Its own gulp (audio.js), not the hero's gem ding, and only from one he can see.
+    // Its own gulp (engine/audio.js), not the hero's gem ding, and only from one he can see.
     if (heard(g, e)) sfx('gulp', { pan: panOf(g, e) });
   }
   if (!best) return aim(g.world.steer(e, g.player), 1);

@@ -3,20 +3,18 @@
 // slot machine's lights, and they and gold throw off twinkles. Rapid hits on the same target
 // merge into one growing number that re-pops.
 //
-// The owner's (28 October 2026), the kill streak's count taken off the screen: "Let us make sure to
-// nicely flash damage numbers instead", and "the damage should be shown when its dealt, not just when
-// monster dies ... not shown when deal on hero". Every number flashes white as it pops (POP_FLASH;
-// steady with FLASHES: SOFT), as a crit's always did; many more hits on the horde show at once
-// (PLAIN_MAX, CRIT_MAX, MAX), so a blow that doesn't kill is seen too in a thick night, and the clear
-// zone round the hero is no wider than his body (CLEAR), where the blows of a melee land. The hero's
-// own wounds show none (Player.hurt): the screen's red flash and his bar tell them.
+// Damage shows on every hit as it is dealt, not only on a kill. Every number flashes white as it
+// pops (POP_FLASH; steady with FLASHES: SOFT); many hits on the horde show at once (PLAIN_MAX,
+// CRIT_MAX, MAX), so a blow that doesn't kill is seen too in a thick night, and the clear zone round
+// the hero is no wider than his body (CLEAR), where the blows of a melee land. The hero's own wounds
+// show none (Player.hurt): the screen's red flash and his bar tell them.
 //
 // They have a hierarchy (TIER), so the late night's thousands of blows never bury the hero or a
-// boss: at most MAX alive. The big ones (the hero's wounds and heals, gold, words, and the one
-// number each boss, lord or champion holds over its head, HELD) always come. Crits on the horde
-// come while fewer than CRIT_MAX are alive, plain hits on it while fewer than PLAIN_MAX are; one
-// of a lower tier never pushes out one of a higher. No hit on the horde is shown within CLEAR px
-// of the hero, and no number but a boss's own is born on a boss's or a lord's body.
+// boss: at most MAX alive. The big ones (the hero's heals, gold, words, and the one number each
+// boss, lord or champion holds over its head, HELD) always come. Crits on the horde come while
+// fewer than CRIT_MAX are alive, plain hits on it while fewer than PLAIN_MAX are; one of a lower
+// tier never pushes out one of a higher. No hit on the horde is shown within CLEAR px of the hero,
+// and no number but a boss's own is born on a boss's or a lord's body.
 
 import { textCanvas, textWidth, digitLayers, digitsWidth, paintDigits } from '../engine/font.js';
 import { rand, ease, clamp, makeCanvas } from '../engine/util.js';
@@ -49,8 +47,8 @@ export const STYLES = {
   // What a boss, a lord or a champion has taken lately, held over its head (HELD).
   held: { color: ['#ffffff', '#fee761', '#f77622'], edge: '#733e39', scale: 0.85 },
 };
-// Each style's looks as the bold digits' layers (font.js digitLayers, for Sheet): its colours (each
-// of a crit's in turn), then the shine's white, then the flash's.
+// Each style's looks as the bold digits' layers (engine/font.js digitLayers, for Sheet): its
+// colours (each of a crit's in turn), then the shine's white, then the flash's.
 for (const st of Object.values(STYLES)) {
   const edge = st.edge || null;
   st.looks = (st.cycle || [st.color]).map((c) => digitLayers(c, '#181425', edge));
@@ -65,8 +63,8 @@ export const TIER = { plain: 0, crit: 1, big: 2 };
 export const MAX = 80;
 export const PLAIN_MAX = 40;
 export const CRIT_MAX = 20;
-// No hit on the horde is shown this near the hero's middle (world px): his body, no more (22 before
-// 28 October 2026, which hid the blows landing on the foes against him).
+// No hit on the horde is shown this near the hero's middle (world px): his body, no more, so the
+// blows landing on the foes against him still show.
 export const CLEAR = 10;
 // Hits on a boss, a lord or a champion within this many seconds of the last add up in its one
 // number over its head.
@@ -85,11 +83,11 @@ const POP_FLASH = 0.08, CRIT_FLASH = 0.09;
 
 // A number's looks in its style (its colours, each of a crit's, then the shine's white and the
 // flash's: STYLES' looks), one strip under another on a canvas of its own, painted when its string
-// or style changes and not again (a crit's colours flash by as strips). Each look had been a
-// textCanvas, and nearly every one new (a crit changes colour 16 times a second, a merged hit
-// changes its string): several ms a frame in a thick night, and the cache shared with the HUD's text
-// churned (the review of 22 November 2026). The canvas only grows (each strip is drawn from its
-// left, w × h of it). Anything but the bold digits and signs (a word) is still a textCanvas.
+// or style changes and not again (a crit's colours flash by as strips). A textCanvas for each look
+// would be made new nearly every frame (a crit changes colour 16 times a second, a merged hit
+// changes its string): several ms a frame in a thick night, churning the cache shared with the
+// HUD's text. The canvas only grows (each strip is drawn from its left, w × h of it). Anything but
+// the bold digits and signs (a word) is still a textCanvas.
 class Sheet {
   constructor() {
     this.c = null;

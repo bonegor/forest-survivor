@@ -1,4 +1,4 @@
-// How the reactions strike (their rules: data/reactions.js; G1 of the 21 November 2026 review):
+// How the reactions strike (their rules: data/reactions.js):
 // Game.hitEnemy asks before a blow whether it scalds and after it whether it sets off a Combust,
 // and react deals the splash, says the word over the foe and tells the hint.
 
@@ -73,7 +73,8 @@ export function react(g, e, kind, d, w) {
   const W = REACT_WORD[kind], at = g.reactSaid;
   if ((at[kind] ?? -Infinity) > g.clock - WORD_EVERY) return;
   at[kind] = g.clock;
-  // Its own sound with its word, damage numbers shown or not (audio.js; panned to where it went).
+  // Its own sound with its word, damage numbers shown or not, panned to where it went
+  // (engine/audio.js).
   HEARD.pan = Math.max(-1, Math.min(1, (e.x - g.player.x) / 200));
   sfx(kind, HEARD);
   // The word loud (Numbers.text), WORD_UP px over the foe's head: above where its splash's numbers

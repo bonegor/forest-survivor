@@ -364,7 +364,7 @@ export const SceneDraw = {
     this.light(p.x, p.y - 6, (this.mode === 'dungeon' ? 130 : 125) * flick, 'warm', 1);
     this.light(p.x, p.y - 8, 46, 'white', 0.7);
     // The Oath of the Dark dims the night's light outside the crypts (the monsters' own lift still
-    // reads the undimmed one, enemies.js nightFloor, so they stay as visible as ever).
+    // reads the undimmed one, enemies.js nightFloor, so they stay as visible as on any night).
     // By day the lights count only as far as the sun is dimmed (lighting.js dayLightShare), the
     // world's own sun: the Oath's dimming doesn't bring the night's lights back by day.
     const amb = this.world.ambient();
@@ -373,8 +373,8 @@ export const SceneDraw = {
     // lifted out of it, so the far monsters at the screen's edge stand out of the dark as the
     // near ones do (enemies.js NIGHT_EDGE); the glows, shots and numbers drawn after it go over it.
     // By day the fog and weather and then the vignette go over everything, last. Its colour and
-    // strength by night are the world's look's (game/biomes.js; the Darkwood's, and a crypt's or a
-    // Dungeon Run floor's, as they always were).
+    // strength by night are the world's look's (game/biomes.js); a crypt and a Dungeon Run floor,
+    // which have none, take the Darkwood's.
     const wv = this.world.vignette;
     const vig = vignette(256, 144, wv ? wv[0] : '8,6,16', this.world.daylight ? 0.18 : wv ? wv[1] : 0.7);
     if (!this.world.daylight) {
@@ -629,8 +629,8 @@ export const SceneDraw = {
     ctx.drawImage(glow(col), sx - sz / 4, sy - sz / 4, sz / 2, sz / 2);
     this.light(s.x, s.y - 12, 70, s.type === 'fury' ? 'red' : s.type === 'haste' ? 'cyan' : s.type === 'fortune' ? 'gold' : s.type === 'wisdom' ? 'purple' : 'green', 0.9);
     // A sparkle on a fifth of draws, but none put out while the particles stand still (paused,
-    // choosing, over: update stops short of them), where they piled up on the shrine. Its dice are
-    // rolled all the same, so the world's fall as they always have (seeded runs, the tests).
+    // choosing, over: update stops short of them), where they would pile up on the shrine. Its dice
+    // are rolled all the same, so the dice after them fall alike either way (seeded runs, the tests).
     if (Math.random() < 0.2) {
       const x = s.x + rand(-4, 4), life = rand(10, 25);
       const still = this.screenUp || this.state === 'over';

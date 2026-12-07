@@ -45,8 +45,9 @@ export const LORDS_WORD = ['No', 'One', 'Two', 'Three', 'Four'];
 // What a hand-struck weapon is called on to do, for the crypt's banner (Game.enterCrypt).
 const STRIKE_VERB = { bow: 'shoot', fireball: 'cast', meteor: 'cast', daggers: 'throw', summon: 'raise the dead', smite: 'smite', roots: 'call the roots', leap: 'leap', crossbow: 'shoot' };
 // The ultimates laid over the world rather than about the hero: Overgrowth's vines and the foes
-// they hold, the Arrow Rain's storm. A change of world (a crypt's door, the stairs, a faint) ends
-// them (Game.clearTransient); those about him (persistent effects) go with him.
+// they hold, the Arrow Rain's storm, Liquidation's copper rings. A change of world (a crypt's door,
+// the stairs, a faint) ends them (Game.clearTransient); those about him (persistent effects) go
+// with him.
 const WORLD_ULTS = new Set(['overgrowth', 'arrowstorm', 'liquidation']);
 
 export const Worlds = {
@@ -144,8 +145,9 @@ export const Worlds = {
   // The foe a blow struck by hand goes for, the way it goes and whether it lands (`lands`: false
   // only for a sword whose sideways swing can reach no foe near him, Hud.drawCryptStrike's STEP
   // BESIDE IT). The Knight's sword (rule: sideways only) goes first for the nearest foe its swing
-  // lands on, turned to it standing as Player.strike turns him; with none, for the nearest as before,
-  // so he still turns to one coming at him. Every other weapon as it always did. No dice.
+  // lands on, turned to it standing as Player.strike turns him; with none, for the nearest foe in
+  // sight, so he still turns to one coming at him. Every other weapon goes for the nearest foe in
+  // sight. No dice.
   strikeAim(w) {
     const p = this.player, sword = w.def.kind === 'sword', melee = sword || w.def.directional, W = this.world;
     // In sight; and for what flies, its way clear past a wall's corner too, where sight's coarser
@@ -265,7 +267,7 @@ export const Worlds = {
         w.fx = null;
         w.cd = Math.min(w.cd, 0.35);
       });
-      // A second finger held keeps striking, as a held key does (input.js).
+      // A second finger held keeps striking, as a held key does (engine/input.js).
       const keys = input.device === 'touch' ? 'Hold a second finger' : `Press or hold ${input.device === 'pad' ? padKey('RB') : 'X or Shift'}`;
       const copper = p.weapons.some(isCopper);
       this.banner(copper ? 'Copper follows you below' : `Your ${main ? main.def.name : 'weapon'} alone`, copper ? 'Copper discs attack automatically. Other weapons wait outside.' : `${keys} to ${STRIKE_VERB[main?.def.kind] || 'strike'}`, '#feae34', 4).cryptOnly = true;

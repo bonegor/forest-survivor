@@ -479,7 +479,7 @@ export const Combat = {
 
   // A rare find out of a box, just popped out (Pickup.update, PROP_HOLD after the break): a beam of
   // its own light where the box stood and its sound; the rarest also its name over where it lands,
-  // the Cursed Skull's in red and its sting lower. The odds are PROP_LOOT's as ever.
+  // the Cursed Skull's in red and its sting lower. The odds are PROP_LOOT's alone.
   boxFind(pk) {
     const F = BOX_FIND[pk.opts.find];
     if (!F) return;
@@ -568,7 +568,7 @@ export const Combat = {
     this.addPickup('goldpile', at.x, at.y, 60, { hold: BOSS_LOOT.pile });
     this.addPickup('elixir', at.x + rand(-10, 10), at.y + rand(-10, 10));
     // Its trophy beside its chest: walked over, a choice of boons the hero
-    // hasn't (data/boons.js, trophyCards), while any is left.
+    // hasn't (data/boons.js trophyChoices), while any is left.
     // On open floor, never in a wall (a Dungeon Run floor's, the Sunscorch's cliffs). The last boss of
     // a night already won (Survival's final boss in its overtime, the Dungeon Run's last guardian)
     // leaves no boon for a night that is over: its worth lies there as gold instead, a second pile
@@ -789,9 +789,10 @@ export const Combat = {
     const p = this.player;
     this.effects.push(new Ring(this, p.x, p.y, 6, 260, 0.8, '#fee761', false, 3));
     // Bosses, crypt lords and champions only take a heavy blow: a relic is no way past them. The
-    // blow grows and shrinks with their health (difficulty.js health, and the map's: data/maps.js foe
-    // hp), so it takes the same share of them on Normal as on Veteran, in the Sunscorch as in the
-    // Abyss: a flat 200 would take too large a share of a weakened Normal crypt lord.
+    // blow grows and shrinks with their health (data/difficulty.js health, and the map's:
+    // data/maps.js foe hp), so it takes the same share of them on Normal as on Veteran, in the
+    // Sunscorch as in the Abyss: a flat 200 would take too large a share of a weakened Normal
+    // crypt lord.
     for (const e of this.enemiesOnScreen()) {
       if (e.boss || e.elite) this.hitEnemy(e, 200 * this.diff.health * (e.lord ? this.map.foe.hp : foeAt(this, 'hp')), { type: 'holy' });
       else this.killEnemy(e, { noSplit: true });

@@ -2,12 +2,11 @@
 // move (a moment in), what a soul gem is (the first one picked up), that the weapons strike by
 // themselves (when the first level-up closes), the ultimate's key and name (the first time the
 // fury orb is full) and what a crypt is (the first time a crypt door is on screen); and a sixth,
-// the first level-up screen's footer (ui/gamescreen.js LevelUpOverlay teach). Each fits the device
+// the first level-up screen's footer (ui/levelup.js LevelUpOverlay teach). Each fits the device
 // in hand. Each counts as said only once its banner has played out in full, so one another banner
 // pushes out unseen is not lost; one pushed off or replaced comes again, in this run or a later
-// one. Which have been said is kept with the settings (settings.hints), and the settings cookie
-// keeps it when the run ends (nothing is written while a run lasts). The profile's shape doesn't
-// change.
+// one. Which have been said is kept with the settings (settings.hints), not in the profile, and
+// written to the browser's storage when the run ends (nothing is written while a run lasts).
 // In any run, not only the first: the first time each reaction is seen (data/reactions.js:
 // Shatter, Scald, Combust), its rule; a crypt far off, when its arrow first shows (on the
 // Sunscorch and the Frostfell the nearest is over a minute's walk); each map hazard the first time
@@ -197,9 +196,9 @@ export class Hints {
     if (rally && rallied) this.saw('shaman');
   }
 
-  // The run is over: what has played out in full counts as said, and the settings cookie
-  // remembers what is new. A hint never shown (a crypt's in a run that met none, the ultimate's
-  // while it is locked) comes in a later run.
+  // The run is over: what has played out in full counts as said, and the settings remember what
+  // is new. A hint never shown (a crypt's in a run that met none, the ultimate's while it is
+  // locked) comes in a later run.
   done() {
     for (const [id, b] of this.out) if (b.t >= b.dur) this.count(id);
     this.out.clear();

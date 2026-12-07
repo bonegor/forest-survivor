@@ -31,8 +31,8 @@ export const Rewards = {
       const from = w.id;
       if (w.evolve()) items.push({ type: 'evolve', w, from, id: w.id });
     } else {
-      // With no evolution due, a fusion (G2, data/fusions.js): an evolve item marked fusion, which the
-      // chest's screen tells as a fusion (ChestOverlay.fusion).
+      // With no evolution due, a fusion (data/fusions.js): an evolve item marked fusion, which the
+      // chest's screen tells as a fusion (ui/chest.js ChestOverlay.fusion).
       const fz = this.fusable();
       if (fz) {
         const [a, b, id] = fz, from = a.id;
@@ -147,7 +147,7 @@ export const Rewards = {
     return out;
   },
 
-  // A crypt's altar taken (pickups.js; G8): its three cards, to choose from as a trophy's are.
+  // A crypt's altar taken (pickups.js): its three cards, to choose from as a trophy's are.
   takeAltar() {
     this.trophyQueue.push({ title: 'ALTAR', cards: this.altarCards() });
   },

@@ -66,10 +66,11 @@ export { DEATH_KINDS } from './combat.js';
 export class Game {
   constructor(o) {
     this.mode = o.mode;
-    // Normal or Veteran (data/difficulty.js), as chosen; Veteran without.
+    // Normal, Veteran or Elite (data/difficulty.js diffFor), as chosen; Elite without a choice and
+    // always on Ranked.
     this.diff = diffFor(o.mode, o.diff);
     this.diffId = this.diff.id;
-    // A Nightmare, three times the monsters (data/difficulty.js NIGHTMARE), as chosen: Veteran only,
+    // A Nightmare, three times the monsters (data/difficulty.js NIGHTMARE), as chosen: Elite only,
     // never on Ranked.
     this.nightmare = nightmareFor(o.mode, o.nightmare, this.diffId);
     // The oaths the night is sworn under (data/oaths.js): flags (oath.iron
@@ -80,7 +81,7 @@ export class Game {
     this.map = mapFor(o.mode, o.map);
     this.settings = o.settings || {};
     // The run's seed (its weather, its crypts, an Abyss's lava or void), rolled; a Daily Night's
-    // own in its place (data/daily.js), the roll still made so the dice that follow fall as ever.
+    // own in its place (data/daily.js), the roll still made so the dice that follow fall the same.
     const rolled = Math.floor(Math.random() * 2 ** 31);
     this.seed = Number.isInteger(o.seed) ? o.seed >>> 0 : rolled;
     this.daily = typeof o.daily === 'string' ? o.daily : null; // the Daily Night's day, if it is one
@@ -110,7 +111,8 @@ export class Game {
     // The fusions this browser has seen made (shared/history.js knownFusions), whose recipes the
     // cards may name (fusionKnown); none given, all are (the tests, the bots).
     this.fusions = o.fusions || null;
-    // The hero five minutes on the clock bring in, announced as the clock passes them.
+    // The hero this run brings in once the clock passes his unlock time (shared/profile.js
+    // heroUnlockTime), announced as it does (heroMilestone).
     this.unlocks = o.unlocks || null;
     this.time = 0;
     this.floorTime = 0;
@@ -128,7 +130,7 @@ export class Game {
     this.gold = 0;
     this.stats = { damage: 0, damageTaken: 0, gold: 0, bosses: 0, chests: 0, minHp: 1, fromBoss: 0, fromMobs: 0, fromShots: 0, bossLog: [], killedBy: null, wounds: {} };
     // wounds: the damage taken by who dealt it, a foe by its kind, a boss by his name, a shot as its
-    // shooter's (Player.hurt), for the results' wounds line (ui/gamescreen.js woundLines).
+    // shooter's (Player.hurt), for the results' wounds line (ui/results.js woundLines).
     this.cam = { x: 0, y: 0, S: 4, W: 480, H: 270, pxW: 1920, pxH: 1080 };
     this.trauma = 0;
     this.hurtFlash = 0;
@@ -314,8 +316,7 @@ export class Game {
       this.player.addBuff('protection', o.blessing);
       this.banner("The caravan's blessing", `Half damage for your first ${o.blessing} seconds`, '#63c74d', 3);
     }
-    // The map's name over its night (The Darkwood's as it always was).
-    // A map spent in the sun (its look's sun) has no dawn to wait for.
+    // The map's name over its night; Ranked has its own.
     if (this.mode === 's15') this.banner(this.map.name, 'Survive 15 minutes and defeat the final boss', this.map.color, 3.5);
     else if (this.mode === 'ranked') {
       this.banner('The Endless Night', 'No dawn will come. Last as long as you can.', '#f6757a', 3.5);
@@ -470,9 +471,9 @@ export class Game {
     this.shake(big ? HAND_HIT.bigShake : HAND_HIT.shake);
   }
 
-  // An evolution (or a fusion) collected from its chest lands on the hero (ChestOverlay's COLLECT):
-  // a beam and a ring in the new weapon's colour. No dice, no push, no particles, no sound (its
-  // stinger has played).
+  // An evolution (or a fusion) collected from its chest lands on the hero (COLLECT on ui/chest.js's
+  // ChestOverlay): a beam and a ring in the new weapon's colour. No dice, no push, no particles, no
+  // sound (its stinger has played).
   evolutionLanded(color) {
     const p = this.player;
     this.effects.push(new Beam(this, p.x, p.y, color, 1.2, 150), new Ring(this, p.x, p.y, 4, 80, 0.6, color, true, 2));
@@ -634,8 +635,8 @@ export class Game {
     this.gemComboT -= dt;
     this.coinComboT -= dt;
     if (this.state === 'play') {
-      // A boss nearly done: a slow drum of its own (not the hero's quickening heart: the two had
-      // one sound and cut each other off), and its bar pulses (Hud.drawBoss).
+      // A boss nearly done: a slow drum of its own (not the hero's quickening heart's sound, so
+      // neither cuts the other off), and its bar pulses (Hud.drawBoss).
       const b = this.boss;
       if (b && !b.dead && b.hp < b.maxHp * LOW_HP) {
         this.bossBeatT -= rdt;
