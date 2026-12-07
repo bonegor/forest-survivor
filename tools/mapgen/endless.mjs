@@ -6,15 +6,16 @@
 // Another Survival map's look (public/js/game/biomes.js, 28 October 2026): --biome=desert (frozen,
 // meadow, hell) paints the same views as the game paints that look: its ground, what stands in
 // each place (biomeProp, its flora read from art/flora-<look>.js if defs.js has it not yet), its
-// crypt doors, its night's light and its cracks' glow, laid out from its map's world seed
+// crypt doors, its night's light and its terrain's glow, laid out from its map's world seed
 // (data/maps.js) unless --seed says otherwise; into tools/mapgen/out/endless-<look>.
 // --views-only: just the pictures (a smaller overview, no far one), without the checks and timing.
-// A look with a ground of its own (game/topology, 28 October 2026: the Sunscorch's and the Frostfell's
-// corridors, the Abyss's islands) is laid out and painted by it as the game does it: its overview a strip
-// of 128 x 12 chunks (x 4 for a band under 600 px) along a corridor round the start (its faces, road, caves or igloos, shrines and
-// patches marked) or a square of the islands (the gaps in lava red or void black, the bridges brown);
-// its views the start, the first crypt (cave, igloo, crypt), the nearest quicksand pool or ice pond, a
-// shrine, the road's sharpest bend, a landmark, the nearest bridge and isthmus, and one far out.
+// A look with a ground of its own (game/topology: the Sunscorch's and the Frostfell's corridors, the
+// Abyss's fault plates, the Bloomvale's quilt) is laid out and painted by it as the game does it: its
+// overview a strip of 128 x 12 chunks (x 4 for a band under 600 px) along a corridor round the start
+// (its faces, road, caves or igloos, shrines and patches marked) or a square round the start (the
+// plates' gaps in lava red or void black); its views the start, the first crypt (cave, igloo, crypt),
+// the nearest quicksand pool or ice pond, a shrine, the road's sharpest bend, a landmark, the plates'
+// nearest walkway, ford and lake, and one far out.
 // --run=<seed>: the run's seed (the Abyss's lava or void by it); --variant=lava|void sets it outright.
 
 import { mkdirSync } from 'node:fs';
@@ -125,15 +126,15 @@ function chunkScene(cd) {
   return { props, lights };
 }
 // A chunk laid out as the game lays it (with its topology, when the look has one).
-const lay = (kx, ky) => layoutChunk(kx, ky, null, LOOK.density, TOPO);
-// A chunk's ground as the look paints it, and its cracks' (or its lava's) glow if they glow (buf.glow);
-// its topology's terrain over it, as Forest.generate paints it.
+const lay = (kx, ky) => layoutChunk(kx, ky, LOOK.density, TOPO);
+// A chunk's ground as the look paints it, and its terrain's glow if it glows (look.terrain.glow: the
+// Abyss's lava and fissures, buf.glow); its topology's terrain over it, as Forest.generate paints it.
 const ground = (cd) => {
   const buf = makeBuf(CHUNK, CHUNK);
   cd.ground = GROUND;
-  if (GROUND.cracks || TOPO?.variant === 'lava') buf.glow = new Uint32Array(CHUNK * CHUNK);
+  if (LOOK.terrain?.glow) buf.glow = new Uint32Array(CHUNK * CHUNK);
   const tc = TOPO ? TOPO.terrain(cd.cx, cd.cy) : null;
-  paintChunk(cd, buf.d, buf.glow || null, groundRows(tc, LOOK, TOPO));
+  paintChunk(cd, buf.d, groundRows(tc, LOOK, TOPO));
   if (tc && tc.any) paintTerrain(tc, buf.d, buf.glow || null, LOOK, TOPO);
   if (SOWN && tc && tc.bloom) sowInto(SOWN, tc, buf.d);
   return buf;
@@ -181,7 +182,7 @@ const falloff = (t) => (t < 0.25 ? 1 - t * 0.72 : t < 0.5 ? 0.82 - (t - 0.25) * 
 // chunk by chunk exactly as the game would build it.
 function renderView(name, cx, cy, hero = null) {
   const w = 600, h = 338, x0 = Math.round(cx - w / 2), y0 = Math.round(cy - h / 2);
-  const buf = makeBuf(w, h), props = [], L = [], glow = GROUND.cracks || TOPO?.variant === 'lava' ? new Uint32Array(w * h) : null;
+  const buf = makeBuf(w, h), props = [], L = [], glow = LOOK.terrain?.glow ? new Uint32Array(w * h) : null;
   // Chunks a little beyond the screen too, for the trees that lean in and the lights that reach in.
   for (let ky = Math.floor((y0 - 120) / CHUNK); ky <= Math.floor((y0 + h + 120) / CHUNK); ky++) {
     for (let kx = Math.floor((x0 - 120) / CHUNK); kx <= Math.floor((x0 + w + 120) / CHUNK); kx++) {
@@ -214,9 +215,9 @@ function renderView(name, cx, cy, hero = null) {
   const near = L.filter(([x, y, r]) => x > x0 - r && x < x0 + w + r && y > y0 - r && y < y0 + h + r);
   near.push([cx, cy - 6, 125, 'warm', 1], [cx, cy - 8, 46, 'white', 0.7]); // the hero's own lantern glow
   const amb = LOOK.sun || nightAt(LOOK.night, U);
-  // The cracks' glow lights the night too (Forest.addLights, lighting.js glow, at the middle of its
+  // The terrain's glow lights the night too (Forest.addLights, lighting.js glow, at the middle of its
   // pulse): averaged into the light map's 2 px texels and spread smoothly over the screen, as the game's.
-  const lw = Math.ceil(w / 2) + 1, lh = Math.ceil(h / 2) + 1, GL = glow ? new Float32Array(lw * lh * 3) : null, gk = glow ? (GROUND.cracks || LOOK.terrain.lava).alpha : 0;
+  const lw = Math.ceil(w / 2) + 1, lh = Math.ceil(h / 2) + 1, GL = glow ? new Float32Array(lw * lh * 3) : null, gk = glow ? LOOK.terrain.glow.alpha : 0;
   if (GL) {
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
@@ -399,7 +400,7 @@ for (let k = 0; k < (VIEWS_ONLY ? 0 : 340); k++) {
 if (!VIEWS_ONLY) lap('timing 300 chunks');
 // The overview: a corridor's strip along its axis, else a square round the start.
 const ST = TOPO ? TOPO.start() : { x: 0, y: 0 };
-const HOME = TOPO?.kind === 'islands' || TOPO?.kind === 'plates' ? (VIEWS_ONLY ? 32 : 48) : VIEWS_ONLY ? 24 : 48;
+const HOME = TOPO?.kind === 'plates' ? (VIEWS_ONLY ? 32 : 48) : VIEWS_ONLY ? 24 : 48;
 // A corridor's strip is 12 chunks across, or 4 where its band is under 600 px (the Sunscorch's 300
 // since 29 October 2026), so the strip is the band and a little of each range, not rock round a thread.
 const ACROSS = TOPO?.kind === 'corridor' && TOPO.T.band < 600 ? 4 : 12;
@@ -409,7 +410,7 @@ const [NX, NY] = TOPO?.kind === 'corridor' ? (TOPO.axis === 'x' ? [128, ACROSS] 
 // the start cut off its right cliff; the Sunscorch's strip is the same either way).
 const home = TOPO?.kind === 'corridor' ? renderOverview('overview', TOPO.X(TOPO.U(ST.x, ST.y), 0), TOPO.Y(TOPO.U(ST.x, ST.y), 0), NX, NY) : renderOverview('overview', ST.x, ST.y, NX, NY);
 lap(`overview round the start (${NX}x${NY} chunks)`);
-// About 120,000 px from the start: along a corridor, or a crossroads (an island) far off.
+// About 120,000 px from the start: along a corridor, or a crossroads far off.
 const FAR = TOPO?.kind === 'corridor' ? (TOPO.axis === 'x' ? { x: 120000, y: 0 } : { x: 0, y: 120000 }) : { x: 67 * D, y: 47 * D };
 const far = VIEWS_ONLY ? null : TOPO?.kind === 'corridor' ? renderOverview('overview-far', FAR.x, FAR.y, TOPO.axis === 'x' ? 24 : ACROSS, TOPO.axis === 'x' ? ACROSS : 24) : renderOverview('overview-far', FAR.x, FAR.y, 24);
 if (!VIEWS_ONLY) lap(`overview far away`);
@@ -417,7 +418,7 @@ if (!VIEWS_ONLY) lap(`overview far away`);
 let bend = null;
 if (TOPO) {
   // A topology's views: its start, its first crypt, its nearest patch (and pond), a shrine, the road's
-  // sharpest bend, its landmarks, its edges; the islands' nearest bridge, isthmus and broad joining.
+  // sharpest bend, its landmarks, its edges; the plates' nearest walkway, ford, lake and shattered field.
   const T = TOPO, byNear = (a, b) => Math.hypot(a.x - ST.x, a.y - ST.y) - Math.hypot(b.x - ST.x, b.y - ST.y);
   renderView('start', ST.x, ST.y - 10, ST);
   const crypt = T.cryptsNear(ST.x, ST.y, 9000).filter((c) => c.key !== '0,0').sort(byNear)[0];
@@ -475,7 +476,7 @@ if (TOPO) {
     const fp = T.plotAt(67 * D, 47 * D);
     renderView('far', fp.x, fp.y);
   } else if (T.kind === 'plates') {
-    // The Abyss's fault plates (29 October 2026): the nearest walkway, ford and lake, a shattered field
+    // The Abyss's fault plates: the nearest walkway, ford and lake, a shattered field
     // (a coarse cell split 3x3) and a node's heart far off.
     const { geoms, polys } = T.near(ST.x - 2500, ST.y - 2500, ST.x + 2500, ST.y + 2500, 0);
     const d = (x, y) => Math.hypot(x - ST.x, y - ST.y), mid = (g) => [g.xs[g.xs.length >> 1], g.ys[g.xs.length >> 1]];
@@ -490,17 +491,6 @@ if (TOPO) {
     if (shat) renderView('shattered', shat.x, shat.y);
     const fh = T.home(FAR.x, FAR.y);
     renderView('far', fh.x, fh.y);
-  } else if (T.kind === 'islands') {
-    const links = [];
-    for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) for (const d of [0, 1]) if (T.link(i, j, d)) links.push(T.link(i, j, d));
-    const mid = (L) => L.pts[(L.mA + L.mB) >> 1];
-    links.sort((a, b) => Math.hypot(...mid(a)) - Math.hypot(...mid(b)));
-    for (const kind of ['bridge', 'isthmus', 'broad']) {
-      const L = links.find((q) => q.kind === kind);
-      if (L) renderView(kind, mid(L)[0], mid(L)[1]);
-    }
-    const I = T.island(20, 13);
-    renderView('far', I.x, I.y);
   }
 } else {
   const start = place(0, 0);
@@ -554,7 +544,7 @@ const cached = cacheSizes();
 let roadBytes = 0;
 for (const e of cached.roadList) roadBytes += e.xs.length * (8 + 8 + 4 + 1);
 setWorld(); // forgets every road and place it has worked out
-TOPO = newTopo(); // and the topology's every segment, island, joining and patch
+TOPO = newTopo(); // and the topology's every segment, plate, joining and patch
 const after = snap([...probe].reverse()).split('\n').reverse().join('\n');
 const sameOrder = before === after;
 // No two trees closer than the smallest spacing, seams included.
@@ -613,7 +603,7 @@ if (TOPO) {
   const sh = T.shrinesNear(ST.x, ST.y, 12000).map(from).sort((a, b) => a - b);
   const ms = (a) => `${pct(a, 0.5).toFixed(2)} ms median, ${pct(a, 0.9).toFixed(2)} ms at the 90th percentile, ${Math.max(...a).toFixed(2)} ms at most`;
   console.log(`
-${T.kind === 'corridor' ? `A corridor along ${T.axis}` : T.kind === 'quilt' ? `A quilt of fields ${T.T.col} x ${T.T.band} px, ${quiltShares()}` : T.kind === 'plates' ? `Fault plates over ${T.variant}` : `Islands over ${T.variant}`}; the start at ${ST.x}, ${ST.y}
+${T.kind === 'corridor' ? `A corridor along ${T.axis}` : T.kind === 'quilt' ? `A quilt of fields ${T.T.col} x ${T.T.band} px, ${quiltShares()}` : `Fault plates over ${T.variant}`}; the start at ${ST.x}, ${ST.y}
 Crypts from the start: ${cr.slice(0, 6).join(', ')} px (the nearest two ${cr.slice(0, 2).map((d) => Math.round(d / SPEED)).join(' and ')} s of walking at ${SPEED} px/s)
 Shrines from the start: ${sh.slice(0, 6).join(', ')} px${T.kind === 'corridor' ? `
 Sharpest bend near the start ${Math.round((bend.turn * 180) / Math.PI)}° over 200 px; ${T.patchesNear(ST.x, ST.y, 50000).length} patches within 50,000 px` : ''}

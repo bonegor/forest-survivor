@@ -1,11 +1,5 @@
-// The Abyss's ground, round 3 (game/topology, 29 October 2026): fault plates. The owner's words that
-// day: "the hell part is like, the land patches look kinda shitty. They are a bit too big but also, the
-// setup should be more like grey and the floow should resemble act 4 of diablo 2. Also, the patches of
-// land should have a better algorithm that makes it look just better than what we have now because the
-// patches rn look silly." So no beads on a grid and no round blobs: grey rock broken into jagged plates,
-// split by rivers of fire (or chasms over the void), with flat walkways across them, every patch about
-// half the old islands' size and every one with a way home. (topology/islands.js, the 28 October
-// islands, stays registered; nothing names it now.)
+// The Abyss's ground (game/topology): fault plates. Grey rock broken into jagged plates, split by rivers
+// of fire (or chasms over the void), with flat walkways across them, every patch of land with a way home.
 //
 // The ground is a Voronoi of plates (sites on a `G` px grid, each coarse cell left whole or split 2x2 or
 // 3x3 by a slow "shatter" noise). Plates are grouped into masses: an additively weighted Voronoi of a
@@ -33,11 +27,10 @@
 // every node reaches the start. Everything is made on demand from hashes of the cells it touches and
 // cached: no global flood fill, the same answer chunk by chunk and in any order.
 //
-// Ported from the round-3 prototype (scratchpad hell3/free/abyss.mjs and places.mjs) with the lead
-// designer's tuned parameters (biomes/hell.js topology). Pure: no canvas, no sprites.
+// Every number of the layout is in PLATES below. Pure: no canvas, no sprites.
 
 import { hash2, fbm, valueNoise } from '../../engine/util.js';
-import { SURFACE, TN, TSTEP, TMAX, TCHUNK, sampleField } from './terrain.js';
+import { SURFACE, TN, TSTEP, TMAX, TCHUNK, sampleField, tkey } from './terrain.js';
 import { dice, ss, clampT, settle, DEEP } from './shapes.js';
 import { shrineOrder, adder, walkPath, shrinePlace, startCamp, dress, bridgehead } from './places.js';
 
@@ -53,8 +46,9 @@ const ROOM_NUDGE = 24; // roomOf() also tries each point this far along either a
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 const lerp = (a, b, t) => a + (b - a) * t;
 
-// Everything biomes/hell.js's topology leaves out keeps the prototype's value.
-export const PLATES = {
+// The fault plates' tuning. A look's `topology` may override any key; biomes/hell.js sets only its
+// `kind` and `variants`.
+const PLATES = {
   G: 330, // the coarse cell (px): one plate, or 2x2, or 3x3
   split: [0.55, 0.67], // the shatter noise above which a coarse cell splits 2x2, 3x3
   shatterScale: 1300, // px across the shatter noise's features
@@ -96,7 +90,7 @@ export const PLATES = {
   },
 };
 
-export function siteId(ci, cj, k) {
+function siteId(ci, cj, k) {
   return ((ci + 4096) * 8192 + (cj + 4096)) * 16 + k;
 }
 const ROOT = siteId(0, 0, 0);
@@ -111,7 +105,7 @@ function circ(ax, ay, bx, by, cx, cy) {
 }
 
 // Signed px to a polygon's rim, + outside.
-export function polySdf(xs, ys, px, py) {
+function polySdf(xs, ys, px, py) {
   let d = Infinity, inside = false;
   const n = xs.length;
   for (let i = 0, j = n - 1; i < n; j = i++) {
@@ -149,8 +143,8 @@ export class Plates {
     this.roomSlack = (Math.SQRT2 * this.P.G * (1 + this.P.jit)) / 2 + ROOM_NUDGE;
     this.kind = 'plates';
     this.axis = null;
-    // Lava or the void, from the run's seed (islands.js's rule, verbatim): the layout is the map's
-    // alone, the same in both; lava without one (tools/mapgen/endless.mjs without --run).
+    // Lava or the void, from the run's seed: the layout is the map's alone, the same in both; lava
+    // without one (tools/mapgen/endless.mjs without --run).
     this.variant = runSeed === undefined || runSeed === null ? T.variants[0] : hash2(runSeed & 0xffff, runSeed >>> 16, 4049) < 0.5 ? T.variants[0] : T.variants[1];
     this.blocked = SURFACE.GAP;
     this.patchKind = 0;
@@ -176,7 +170,8 @@ export class Plates {
     this.room = new Map(); // a plate's best point and its room
     this.picks = new Map(); // places by lattice cell
     this.cache = new Map(); // place and landmark objects, bridgeheads, the start
-    this.tcs = new Map(); // terrain chunks (canStand reads them)
+    this.tcs = new Map(); // terrain chunks by tkey (terrain())
+    this.keepsTerrain = true; // so the Forest keeps no second copy of them (Forest.terrainOf)
     this.warm = new Set(); // prewarm(): the sites made ready
     this.warmKey = NaN;
     this.warmList = [];
@@ -512,7 +507,7 @@ export class Plates {
     if (!mi && !mj) return { x: 0, y: 0, w: P.startW * M };
     const x = (mi + (this.H(mi, mj, 21) - 0.5) * P.massJit) * M, y = (mj + (this.H(mi, mj, 22) - 0.5) * P.massJit) * M;
     // Where the plates run broad (the shatter noise low) some mass sites are left out, so a mass there
-    // holds two or three broad plates, not one (a net of one-plate islands is the old beads again).
+    // holds two or three broad plates, not one (a mass of one plate reads as a lone bead in the lava).
     if (this.dropped(mi, mj)) return null;
     return { x, y, w: (this.H(mi, mj, 23) - 0.5) * 2 * P.massW * M };
   }
@@ -1087,22 +1082,21 @@ export class Plates {
     return -TMAX;
   }
   // Whether a tree or a stone of the scatter may stand at (x, y): on land 12 px from any edge, off the
-  // decks, read from the cached lattice (29 October 2026: the analytic field is too dear per tree).
+  // decks, read from the chunk's lattice (the analytic field costs too much per tree).
   canStand(x, y) {
-    const tc = this.tcOf(Math.floor(x / TCHUNK), Math.floor(y / TCHUNK));
+    const tc = this.terrain(Math.floor(x / TCHUNK), Math.floor(y / TCHUNK));
     return sampleField(tc, tc.open, x, y, TMAX) >= 12 && sampleField(tc, tc.deck, x, y, -TMAX) <= -4;
   }
-  tcOf(cx, cy) {
-    return this.tcs.get((cx + 32768) * 65536 + (cy + 32768)) || this.terrain(cx, cy);
-  }
 
-  // A chunk's TerrainChunk (islands.js's shape): `open` (land and decks), `deck`, the walkways and the
-  // whole-lava tiles; and for the painter (topology/abyss.js) its fissures `seams` ({ xs, ys, glow }:
-  // glow 1 where a line carries on from lava, else a hash in [0, 1)), the plates' `sites` within 400 px
-  // ({ id, x, y, n }: the split level n 1-3) and the round places' `rounds` within 300 px ({ kind, x, y,
-  // r }: the start, shrines, crypts and landmarks, where the flagstones are laid).
+  // A chunk's TerrainChunk, as every topology's (topology/terrain.js): `open` (land and decks), `deck`,
+  // the walkways (`bridges`) and the whole-lava tiles; and for the painter (topology/abyss.js) its
+  // fissures `seams` ({ xs, ys, glow }: glow 1 where a line carries on from lava, else a hash in
+  // [0, 1)), the plates' `sites` within 400 px ({ id, x, y, n }: the split level n 1-3) and the round
+  // places' `rounds` within 300 px ({ kind, x, y, r }: the start, shrines, crypts and landmarks, where
+  // the flagstones are laid). Kept (tcs) until trim() lets it go: canStand asks for a chunk's many times
+  // over while the scatter is laid, so the Forest keeps none of its own (keepsTerrain).
   terrain(cx, cy) {
-    const key = (cx + 32768) * 65536 + (cy + 32768), had = this.tcs.get(key);
+    const key = tkey(cx, cy), had = this.tcs.get(key);
     if (had) return had;
     const x0 = cx * TCHUNK, y0 = cy * TCHUNK, x1 = x0 + TCHUNK, y1 = y0 + TCHUNK, R = this.P.reach, C = this.P.chip;
     const land = new Float32Array(TN * TN).fill(TMAX);
@@ -1157,7 +1151,7 @@ export class Plates {
         land[c] = o < -TMAX ? -TMAX : o;
       }
     }
-    // Decks: stamped into `deck` and (as islands.js) into `open`.
+    // Decks: stamped into `deck`, and into `open` (a deck is ground the hero stands on).
     const open = Float32Array.from(land), bridges = [];
     let deck = null;
     for (const B of this.decksNear(x0, y0, x1, y1)) {
@@ -1171,7 +1165,7 @@ export class Plates {
           if (v > open[c]) open[c] = v;
         }
       }
-      // as islands.js hands its decks to the painter: points every 4 px from end to end
+      // for the painter: points every 4 px along the deck's middle line, from end to end
       const n = Math.max(2, Math.ceil(B.len / 4) + 1), xs = new Float32Array(n), ys = new Float32Array(n);
       for (let k = 0; k < n; k++) {
         xs[k] = B.x1 + ((B.x2 - B.x1) * k) / (n - 1);
@@ -1187,7 +1181,7 @@ export class Plates {
     else if (allLand) o = null;
     if (deck && settle(deck, -TMAX)) deck = null;
     // The 32 px tiles wholly lava (all nine lattice points of the tile under -3, none on a deck): the
-    // ones draw.js animates with the crypts' baked lava; the rest stay as painted (islands.js's rule).
+    // ones draw.js animates with the crypts' baked lava; the rest stay as painted.
     let lava = false, lavaTiles = null;
     if (this.variant === 'lava' && o) {
       const list = [];
@@ -1336,7 +1330,7 @@ export class Plates {
     if (p && kind !== 'landmark' && Math.hypot(p.x, p.y) < 350) return null;
     return p;
   }
-  // The start: the camp at islands.js's offsets round the start's site (the fire to the south-east,
+  // The start: the camp round the start's site (the fire to the south-east,
   // the lantern north-east, the waystone south-west) and a crypt a step away to the north-west, its
   // door facing the plaza, a walk up to its steps. The painter lays the Sanctuary's tiles under it.
   startPlace() {
@@ -1542,8 +1536,10 @@ export class Plates {
       if (far(q.x, q.y)) m.delete(k);
     });
     for (const k of this.warm) if (farSite(k)) this.warm.delete(k);
+    // the terrain chunks more than four from the hero's, as the Forest keeps a topology's terrain
+    const pcx = Math.floor(x / TCHUNK), pcy = Math.floor(y / TCHUNK);
     this.tcs.forEach((t, k, m) => {
-      if (Math.abs(t.x0 + 128 - x) > 1600 || Math.abs(t.y0 + 128 - y) > 1600) m.delete(k);
+      if (Math.abs(t.cx - pcx) > 4 || Math.abs(t.cy - pcy) > 4) m.delete(k);
     });
   }
 }
@@ -1555,5 +1551,3 @@ function deckSdf(B, x, y) {
   u = u < 0 ? 0 : u > 1 ? 1 : u;
   return B.hw - Math.hypot(wx - ex * u, wy - ey * u);
 }
-
-export { ROOT };

@@ -17,7 +17,7 @@ export const DARKWOOD = {
   dropRoad: 0.16, // the odd road is left out, but every crossroads keeps three or four
   bend: 0.3, // the most a bend turns a road off its heading (tan of about 17°)
   trees: 1, // how thick the groves are
-  standing: 0.5, // the share of the groves' trees left standing: half since 15 October 2026
+  standing: 0.5, // the share of the groves' trees left standing
 };
 export const CHUNK = 256; // the game's chunk size
 const CELL = 8; // resolution of a chunk's fields
@@ -25,9 +25,8 @@ const RMAX = 176; // the fields only care how far a path is up to here (trees th
 const MARGIN = 112; // a chunk's fields reach this far beyond it, so trees just over the edge are known
 const GN = (CHUNK + 2 * MARGIN) / CELL;
 export const TREE_NAMES = new Set(['oak1', 'oak2', 'oak3', 'pine1', 'pine2', 'deadtree1', 'deadtree2']);
-// Exported (as pathOf, footpath, resample, chaikin and normalsOf below) for game/topology, which lays
-// the Sunscorch's, the Frostfell's and the Abyss's roads and places out in this file's own shapes (28
-// October 2026); nothing here changes by it.
+// pathOf and footpath (below) are exported for game/topology, which lays the Survival maps' roads and
+// places out in this file's own shapes.
 export const SHRINE_TYPES = ['fury', 'haste', 'fortune', 'wisdom', 'protection'];
 
 let SEED, D, JIT, h, rngOf, SHRINE_ORDER;
@@ -64,7 +63,7 @@ const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => 
 const lerp4 = (a, c, N, w00, w10, w01, w11) => a[c] * w00 + a[c + 1] * w10 + a[c + N] * w01 + a[c + N + 1] * w11;
 
 // Evenly spaced points along a polyline.
-export function resample(pts, step) {
+function resample(pts, step) {
   const n = pts.length, cum = [0];
   for (let i = 0; i < n - 1; i++) cum.push(cum[i] + Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]));
   const L = cum[n - 1], m = Math.max(2, Math.round(L / step)), out = [];
@@ -77,14 +76,14 @@ export function resample(pts, step) {
   }
   return out;
 }
-export const normalsOf = (pts) =>
+const normalsOf = (pts) =>
   pts.map((p, i) => {
     const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
     const tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty) || 1;
     return [ty / l, -tx / l];
   });
 // Corner cutting that keeps the two ends where they are.
-export function chaikin(p) {
+function chaikin(p) {
   const out = [p[0]];
   for (let k = 0; k < p.length - 1; k++) {
     const [ax, ay] = p[k], [bx, by] = p[k + 1];
@@ -316,8 +315,7 @@ export function footpath(ax, ay, bx, by, seed, wander) {
   return pathOf('footpath', xs, ys, hw);
 }
 // The woods between four roads (i + j odd) may hold a landmark, down a footpath from the nearest
-// road: a graveyard in the cursed woods, elsewhere one of these (the gallows clearing and the
-// sword's glade since 20 October 2026).
+// road: a graveyard in the cursed woods, elsewhere one of these.
 const LANDMARK_KINDS = ['circle', 'ruins', 'woodcamp', 'ruins', 'circle', 'gallows', 'glade'];
 export function landmark(i, j) {
   const key = `${i},${j}`;
@@ -349,9 +347,8 @@ export function landmark(i, j) {
 }
 // What stands at a landmark of the Darkwood's kinds (L: { x, y, kind, props: [] }), from its dice r
 // (int, range, pick) in their order; bx, where its footpath comes in (the gallows' gibbet stands on
-// the other side). Apart from landmark() since 28 October 2026, so game/topology dresses the
-// Sunscorch's, the Frostfell's and the Abyss's landmarks of these kinds as the Darkwood's are; an
-// unknown kind is a woodcamp.
+// the other side). Apart from landmark(), so game/topology dresses the Survival maps' landmarks of
+// these kinds as the Darkwood's are; an unknown kind is a woodcamp.
 export function dressLandmark(L, r, bx) {
   const { x, y, kind } = L;
   const add = (n, px, py, extra) => {
@@ -466,22 +463,22 @@ export const cacheSizes = () => ({ roads: roadCache.size, places: placeCache.siz
 const TC = 22; // trees are candidates on a 22 px jittered grid
 const TREE_GAP = 30;
 // The props whose feet stand in chunk (cx, cy), the shrines too, and the fields that paintChunk needs.
-// `knob`, a Survival map's look's density (game/biomes.js, 28 October 2026), thins or thickens what
-// stands without moving any of it: `standing` times the share of the groves' trees left standing
-// (so a sparser look's trees are some of the Darkwood's, each where it stood), and `bushes`,
-// `rocks`, `stumps` and `graves` times the odds of the scatter. Every draw is made as it always is,
-// whatever the knob, so nothing else in a chunk moves; without one the Darkwood keeps its original
-// distribution. The look picks what stands in each slot, such as a cactus for an oak (biomeProp).
-// `topo`, a Survival map's ground of its own (game/topology, 28 October 2026: the Sunscorch's and the
-// Frostfell's corridors, the Abyss's islands): its roads, places and landmarks in place of the
-// lattice's (topo.features, fetched per box), and no tree, bush
-// or stone of the scatter where the hero can't stand (topo.canStand: in the mountains, over the lava
-// or the void, in quicksand or on the ice, on a bridge). What the topology lays on purpose (its
-// places' and landmarks' props) stands where it is laid. Without one, the lattice as it always was.
-export function layoutChunk(cx, cy, scene = null, knob = null, topo = null) {
+// `knob`, a Survival map's look's density (game/biomes.js), thins or thickens what stands without
+// moving any of it: `standing` times the share of the groves' trees left standing (so a sparser
+// look's trees are some of the Darkwood's, each where it stood), and `bushes`, `rocks`, `stumps` and
+// `graves` times the odds of the scatter. Every draw is made whatever the knob, so nothing else in a
+// chunk moves; without one the Darkwood keeps its own distribution. The look picks what stands in
+// each slot, such as a cactus for an oak (biomeProp).
+// `topo`, a Survival map's ground of its own (game/topology: the Sunscorch's and the Frostfell's
+// corridors, the Abyss's fault plates, the Bloomvale's quilt): its roads, places and landmarks in place
+// of the lattice's (topo.features, fetched per box), and no tree, bush or stone of the scatter where
+// the hero can't stand (topo.canStand: in the mountains, over the lava or the void, in quicksand or on
+// the ice, on a walkway). What the topology lays on purpose (its places' and landmarks' props) stands
+// where it is laid. Without one, the Darkwood's lattice.
+export function layoutChunk(cx, cy, knob = null, topo = null) {
   const x0 = cx * CHUNK, y0 = cy * CHUNK, x1 = x0 + CHUNK, y1 = y0 + CHUNK;
   const gx0 = x0 - MARGIN, gy0 = y0 - MARGIN, gx1 = gx0 + GN * CELL, gy1 = gy0 + GN * CELL;
-  const F = scene || (topo ? topo.features(gx0 - RMAX, gy0 - RMAX, gx1 + RMAX, gy1 + RMAX) : features(gx0 - RMAX, gy0 - RMAX, gx1 + RMAX, gy1 + RMAX));
+  const F = topo ? topo.features(gx0 - RMAX, gy0 - RMAX, gx1 + RMAX, gy1 + RMAX) : features(gx0 - RMAX, gy0 - RMAX, gx1 + RMAX, gy1 + RMAX);
 
   // The paths as flat arrays, and how far each field cell is from the nearest path's edge.
   const PX = [], PY = [], PW = [], PID = [], AV = [], paths = [];
@@ -585,16 +582,19 @@ export function layoutChunk(cx, cy, scene = null, knob = null, topo = null) {
   // trees never crowd or double up along a seam.
   function treeDensity(x, y) {
     const c = cellOf(x, y), d = dist[c], open = 1 - clearF[c];
-    const roadF = scene ? ss(20, 75, d) : ss(55, 165, d); // narrower trails in custom scenes
+    const roadF = ss(55, 165, d);
     const zoneMul = 1 + pineF[c] * 0.2 - cursedF[c] * 0.45;
     const k = nearP[c];
     const avenue = k >= 0 && AV[k] && d > 36 && d < 52 ? 0.55 : 0;
-    const grove = scene ? Math.max(0.7, groveF[c]) : groveF[c];
-    return clamp((grove * 0.62 * roadF * open * zoneMul + 0.005 * roadF * open) * DARKWOOD.trees * 1.3 + avenue * open, 0, 1);
+    return clamp((groveF[c] * 0.62 * roadF * open * zoneMul + 0.005 * roadF * open) * DARKWOOD.trees * 1.3 + avenue * open, 0, 1);
   }
+  // The share of the contest's winners left standing (DARKWOOD.standing, times a look's knob). With
+  // none (the Bloomvale, whose quilt lays its own trees) there is no contest to hold: each cell's dice
+  // are its own (rngOf), so leaving them unrolled moves nothing else.
+  const standing = DARKWOOD.standing * (knob?.standing ?? 1);
   const cands = new Map();
   const ckey = (i, j) => i * 1048576 + j;
-  for (let gj = Math.ceil(gy0 / TC); gj < Math.floor(gy1 / TC); gj++) {
+  for (let gj = Math.ceil(gy0 / TC); standing > 0 && gj < Math.floor(gy1 / TC); gj++) {
     for (let gi = Math.ceil(gx0 / TC); gi < Math.floor(gx1 / TC); gi++) {
       const r = rngOf(gi, gj, 20);
       const x = gi * TC + r() * TC, y = gj * TC + r() * TC, u = r(), pri = r();
@@ -602,7 +602,7 @@ export function layoutChunk(cx, cy, scene = null, knob = null, topo = null) {
       cands.set(ckey(gi, gj), { x, y, pri, r, gi, gj, gap: TREE_GAP - 4 + 18 * valueNoise(x / 170, y / 170, SEED + 83) });
     }
   }
-  const trees = [], tgrid = new Map(), standing = DARKWOOD.standing * (knob?.standing ?? 1);
+  const trees = [], tgrid = new Map();
   for (const c of cands.values()) {
     if (c.x < x0 - 64 || c.x >= x1 + 64 || c.y < y0 - 64 || c.y >= y1 + 64) continue;
     let ok = true;
@@ -613,9 +613,8 @@ export function layoutChunk(cx, cy, scene = null, knob = null, topo = null) {
       }
     }
     if (!ok) continue;
-    // Then only some of them stand (DARKWOOD.standing, times a look's knob): picked by their own
-    // hash, so every chunk agrees, and after the spacing, so the groves thin out instead of filling
-    // the gaps again.
+    // Then only some of them stand (`standing`): picked by their own hash, so every chunk agrees,
+    // and after the spacing, so the groves thin out instead of filling the gaps again.
     if (h(c.gi, c.gj, 24) >= standing) continue;
     // A topology's ground: no tree in the rock, over a gap, in quicksand or on the ice. After the
     // contest, as the standing share is, so every chunk agrees and no other tree moves.
@@ -715,12 +714,6 @@ export const GRASS = {
   cursed: ['#202528', '#272c2d', '#2f3431', '#383c36', '#41443b'].map(H),
 };
 export const ROAD = ['#2c2420', '#3a2e28', '#463629', '#53412f', '#5f4b36'].map(H);
-const DAY_GRASS = [
-  ['#49643a', '#536f40', '#5e7b46', '#6b8950', '#789758'],
-  ['#3e5d3c', '#486844', '#53754b', '#5f8253', '#6c905c'],
-  ['#536044', '#5d6c4d', '#687956', '#74855f', '#809368'],
-].map((colors) => colors.map(H));
-const DAY_ROAD = ['#70563b', '#806345', '#92734e', '#a6875c', '#b49769'].map(H);
 const TUFT = { oak: ['#3a6a44', '#4a7d4e', '#2f5a3a'].map(H), pine: ['#2f5a46', '#3a6a52', '#264c3c'].map(H), cursed: ['#4a5048', '#575c52', '#3c4140'].map(H) };
 const LEAF = { oak: ['#7a4a2a', '#8f5a2e', '#5e3a24', '#a0642c'].map(H), pine: ['#4a3a2a', '#5a4632', '#3a3024'].map(H), cursed: ['#5a4e4a', '#6a5e56', '#4a4040'].map(H) };
 const FLOWER = ['#e8e8d0', '#feae34', '#f6757a', '#8fb8ff', '#c49bd9'].map(H);
@@ -731,10 +724,9 @@ const PEBBLE = ['#5a6988', '#3a4466', '#8b9bb4'].map(H);
 // light), the road's five, the trodden verge (`verge`, added to a tone within 5 px of a path: this
 // darker), and what is strewn over it, per chunk: tufts by zone (`sparse` of them left out off the
 // oak meadows), fallen leaves under the groves, flowers (on their `stem`) where a patch of meadow
-// is above `bloom`, and pebbles, mostly on the paths. The Survival maps' looks (game/biomes.js, 28
-// October 2026) are the same table in their own colours and counts, with what only they have:
-// `ripple` (the Sunscorch's dunes), `glint` (the Frostfell's snow catching the light), `cracks`
-// (the Abyss's, glowing). The daylight fallback overrides the zones and road.
+// is above `bloom`, and pebbles, mostly on the paths. The Survival maps' looks (game/biomes.js) are
+// the same table in their own colours and counts, with what only they have: `ripple` (the
+// Sunscorch's dunes), `glint` (the Frostfell's snow catching the light).
 export const GROUND = {
   zones: [GRASS.oak, GRASS.pine, GRASS.cursed],
   road: ROAD,
@@ -751,26 +743,24 @@ export const GROUND = {
   pebble: PEBBLE,
   pebbles: 90,
 };
-const DAY_GROUND = { ...GROUND, zones: DAY_GRASS, road: DAY_ROAD };
 // How much of the ground's zone edges (zb, zn) and tone steps (tb, tn) the 4 x 4 Bayer matrix decides
-// and how much the hash's noise. The Darkwood keeps its original values (test/biomes.test.js).
-// Every other look's mostly noise (graphics review
-// world-8, 22 November 2026): where a zone is weak but not gone its colour fell only on the matrix's
-// lowest cells, a regular dot every 4 px over the Frostfell's flat snow, a screen door, and moire at
-// a fractional scale.
+// and how much the hash's noise. The Darkwood keeps its own values (test/biomes.test.js pins its
+// pixels). Every other look's is mostly noise: where a zone is weak but not gone, a matrix would put
+// its colour only on its lowest cells, a regular dot every 4 px over the Frostfell's flat snow, a
+// screen door, and moire at a fractional scale.
 const DITHER = { darkwood: { zb: 0.9, zn: 0.3, tb: 0.22, tn: 0.12 }, look: { zb: 0.25, zn: 0.55, tb: 0.12, tn: 0.2 } };
 
-// Paints a chunk's ground into px, CHUNK x CHUNK packed pixels. The slow fields are sampled
-// every 8 px and interpolated; the exact distance to a path is worked out only near the paths.
-// The look's ground (cd.ground, GROUND without one); a look whose cracks glow paints their glow into
-// `glow` too (CHUNK x CHUNK, clear elsewhere), which the Forest adds to the night's light (addLights).
-// `rows` ([a, b), or null for all): the rows whose ground is painted pixel by pixel. The Sunscorch's
-// ranges paint every pixel of the rest over whole (29 October 2026, topology/paint.js groundRows), so
-// its rock chunks skip the sand no one would see; the tufts, leaves, flowers and pebbles are laid
-// all the same, so the rows painted are as they would be.
-export function paintChunk(cd, px, glow = null, rows = null) {
-  const G = cd.ground || (cd.daylight ? DAY_GROUND : GROUND), RP = G.ripple, GL = G.glint, CK = G.cracks;
-  const DZ = G.dither || (G === GROUND || G === DAY_GROUND ? DITHER.darkwood : DITHER.look);
+// Paints a chunk's ground into px, CHUNK x CHUNK packed pixels, in the look's ground (cd.ground,
+// GROUND without one). The slow fields are sampled every 8 px and interpolated; the exact distance to
+// a path is worked out only near the paths. `rows` ([a, b), or null for all): the rows whose ground
+// is painted pixel by pixel (topology/paint.js groundRows). A topology's terrain paints over the rest
+// whole (the Sunscorch's ranges, the Bloomvale's quilt, the Abyss's floor), so the ground no one would
+// see is skipped: the tufts, leaves, flowers and pebbles are laid all the same, so the rows painted are
+// as they would be, and with no row to paint, nothing is.
+export function paintChunk(cd, px, rows = null) {
+  if (rows && rows[0] >= rows[1]) return;
+  const G = cd.ground || GROUND, RP = G.ripple, GL = G.glint;
+  const DZ = G.dither || (G === GROUND ? DITHER.darkwood : DITHER.look);
   // The open mountain passes use compact, worn trail edges instead of the
   // forest's scattered grassy fringe. This changes their paint, never the path.
   const trail = G.trail, edgeGrain = trail?.edge ?? 1, roadGrain = trail?.grain ?? 1;
@@ -785,11 +775,6 @@ export function paintChunk(cd, px, glow = null, rows = null) {
   const groveG = grid((x, y) => sampleF(cd.groveF, x, y)), clearG = grid((x, y) => sampleF(cd.clearF, x, y));
   const pineG = grid((x, y) => sampleF(cd.pineF, x, y)), cursedG = grid((x, y) => sampleF(cd.cursedF, x, y));
   const distG = grid((x, y) => sampleF(cd.dist, x, y));
-  // The Abyss's cracks: where a slow noise crosses its middle (a wide one, and a fine one where the
-  // ground runs hottest), on the same grid, so no pixel works out a noise of its own.
-  const crackG = CK && grid((x, y) => valueNoise(x / CK.scale, y / CK.scale, SEED + 211));
-  const fineG = CK && grid((x, y) => valueNoise(x / CK.fine, y / CK.fine, SEED + 223));
-  const heatG = CK && grid((x, y) => fbm(x / CK.heat, y / CK.heat, SEED + 227, 2));
   const at = (a, x, y) => {
     const fx = (x - x0) / 8, fy = (y - y0) / 8, i = Math.min(N - 2, Math.floor(fx)), j = Math.min(N - 2, Math.floor(fy)), tx = fx - i, ty = fy - j, c = j * N + i;
     return (a[c] + (a[c + 1] - a[c]) * tx) * (1 - ty) + (a[c + N] + (a[c + N + 1] - a[c + N]) * tx) * ty;
@@ -836,18 +821,6 @@ export function paintChunk(cd, px, glow = null, rows = null) {
         }
         col = ZONES[z][clamp(Math.floor(t * 5), 0, 4)];
         if (GL && GL.zones[z] && n > 0.5 - GL.share) col = GL.color; // a grain of snow catching the light
-        if (CK && CK.zones[z] && d > CK.clear) {
-          // A crack, hot in the ground (its core, its edge; the fine ones dimmer), and the same in
-          // `glow`: the light it gives the night (the Forest's addLights), so it shines in the dark.
-          const heat = lerp4(heatG, c, N, w00, w10, w01, w11), wide = CK.width * (0.35 + heat) * CK.zones[z];
-          const cv = Math.abs(lerp4(crackG, c, N, w00, w10, w01, w11) - 0.5);
-          let hot = cv < wide + b * CK.width * 0.4 ? (cv < wide * 0.45 ? 2 : 1) : -1;
-          if (hot < 0 && heat > CK.fineAt && Math.abs(lerp4(fineG, c, N, w00, w10, w01, w11) - 0.5) < CK.fineWidth * CK.zones[z]) hot = 0;
-          if (hot >= 0) {
-            col = CK.glow[hot];
-            if (glow) glow[y * CHUNK + x] = CK.glow[hot];
-          }
-        }
       }
       px[y * CHUNK + x] = col;
     }

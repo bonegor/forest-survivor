@@ -1,9 +1,8 @@
-// The shapes game/topology's ground is stamped from (28 October 2026): blobs (noisy polar outlines:
-// the Abyss's islands, quicksand pools, ice sheets, an oasis's water), chains (points every 8 px with a
-// half width at each: isthmuses, broad joinings, bridge decks), the stamping of both onto a chunk's 4 px
-// lattice, and the topology's own dice. Each shape's signed distance is one function, read the same by
-// the analytic queries (topo.openAt, patchAt, canStand) and by the lattice (topo.terrain), so what is
-// stamped and what is asked agree exactly at every lattice point. Pure.
+// The shapes game/topology's ground is stamped from: blobs (noisy polar outlines: quicksand pools, ice
+// sheets, an oasis's water), their stamping onto a chunk's 4 px lattice, the lattice's fields, and the
+// topology's own dice. A blob's signed distance is one function, read the same by the analytic queries
+// (topo.openAt, patchAt, canStand) and by the lattice (topo.terrain), so what is stamped and what is
+// asked agree exactly at every lattice point. Pure.
 
 import { hash2, mulberry32, fbm, TAU } from '../../engine/util.js';
 import { TN, TSTEP, TMAX, TCHUNK } from './terrain.js';
@@ -25,7 +24,7 @@ export const ss = (a, b, v) => {
 export const clampT = (v) => (v < -TMAX ? -TMAX : v > TMAX ? TMAX : v);
 
 // ---- Blobs ---------------------------------------------------------------------------------------
-export const NR = 24; // polar radii round a blob
+const NR = 24; // polar radii round a blob
 const SAMPLES = 96;
 // A blob round (x, y): radius r, squashed across to ax of it (an ellipse r along, r * ax across) and
 // turned by rot; its outline rad[k] at the k-th 24th of a turn, R * (1 + amp * noise) smoothed `smooth`
@@ -112,54 +111,6 @@ export function stampBlob(f, x0, y0, b, reach = 40, sign = 1) {
   }
 }
 export const blobMeets = (b, x0, y0, reach = 40) => b.x + b.ext + reach >= x0 && b.x - b.ext - reach <= x0 + TCHUNK && b.y + b.ext + reach >= y0 && b.y - b.ext - reach <= y0 + TCHUNK;
-
-// ---- Chains ---------------------------------------------------------------------------------------
-// Points every 8 px (from a 4 px polyline, every other one) with a half width at each, and its box. A
-// chain's sdf at a point is the best hw - distance over its points within hw + 40 of it: the same
-// whether stamped point by point onto a lattice or asked at once.
-export const CHAIN_REACH = 40;
-export function makeChain(xs, ys, hw) {
-  let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
-  for (let k = 0; k < xs.length; k++) {
-    const R = hw[k] + CHAIN_REACH;
-    minx = Math.min(minx, xs[k] - R);
-    maxx = Math.max(maxx, xs[k] + R);
-    miny = Math.min(miny, ys[k] - R);
-    maxy = Math.max(maxy, ys[k] + R);
-  }
-  return { xs: Float32Array.from(xs), ys: Float32Array.from(ys), hw: Float32Array.from(hw), minx, miny, maxx, maxy };
-}
-export function chainSdf(ch, x, y) {
-  if (x < ch.minx || x > ch.maxx || y < ch.miny || y > ch.maxy) return -Infinity;
-  const { xs, ys, hw } = ch;
-  let best = -Infinity;
-  for (let k = 0; k < xs.length; k++) {
-    const dx = x - xs[k], dy = y - ys[k], R = hw[k] + CHAIN_REACH, d2 = dx * dx + dy * dy;
-    if (d2 > R * R) continue;
-    const v = hw[k] - Math.sqrt(d2);
-    if (v > best) best = v;
-  }
-  return best;
-}
-export const chainMeets = (ch, x0, y0) => ch.maxx >= x0 && ch.minx <= x0 + TCHUNK && ch.maxy >= y0 && ch.miny <= y0 + TCHUNK;
-export function stampChain(f, x0, y0, ch) {
-  const { xs, ys, hw } = ch;
-  for (let k = 0; k < xs.length; k++) {
-    const R = hw[k] + CHAIN_REACH, px = xs[k], py = ys[k];
-    if (px + R < x0 || px - R > x0 + TCHUNK || py + R < y0 || py - R > y0 + TCHUNK) continue;
-    const i0 = Math.max(0, Math.ceil((px - R - x0) / TSTEP)), i1 = Math.min(TN - 1, Math.floor((px + R - x0) / TSTEP));
-    const j0 = Math.max(0, Math.ceil((py - R - y0) / TSTEP)), j1 = Math.min(TN - 1, Math.floor((py + R - y0) / TSTEP));
-    for (let j = j0; j <= j1; j++) {
-      const dy = y0 + j * TSTEP - py;
-      for (let i = i0; i <= i1; i++) {
-        const dx = x0 + i * TSTEP - px, d2 = dx * dx + dy * dy;
-        if (d2 > R * R) continue;
-        const v = hw[k] - Math.sqrt(d2), c = j * TN + i;
-        if (v > f[c]) f[c] = v;
-      }
-    }
-  }
-}
 
 // A lattice field of a chunk, all at v.
 export const fieldOf = (v) => new Float32Array(TN * TN).fill(v);

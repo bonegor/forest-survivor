@@ -110,22 +110,26 @@ test("the rock is all painted in the ranges' own tones: the top range's wall at 
 });
 
 test("the band's sand is left as the ground painted it, past the wall's shade and the rim's", () => {
-  // Against the same chunk painted by round 2's painter (the look without its style): the quicksand,
-  // the oases and the sand alike, but for the shades along the edges (and the old painter's cave).
-  const T = topo(), plain = { ...LOOK, terrain: { ...P, style: undefined } };
+  // Every pixel of the band is the ground under it, or the band's own quicksand (its tones, its dry rim,
+  // its wet ring) and oases (the water, the wet rim round it): no stone, cap or shade.
+  const T = topo(), OWN = tones(P.quicksand, P.qsRim, P.qsWet, P.water);
+  let sand = 0;
   for (const cy of rowsOf(T)) {
     for (const cx of [-5, -1, 0, 2, 6]) {
-      const a = paint(T, cx, cy), b = paint(T, cx, cy, plain);
+      const a = paint(T, cx, cy);
       for (let x = 0; x < CH; x++) {
         const wx = cx * CH + x, lo = T.lo(wx), hi = T.hi(wx);
         if (T.cryptsNear(wx, lo, 40).length) continue;
         for (let y = 0; y < CH; y++) {
-          const wy = cy * CH + y;
-          if (wy > lo + 12 && wy < hi - 4) assert.equal(a[y * CH + x], b[y * CH + x], `${wx},${wy}: the band as it was`);
+          const wy = cy * CH + y, c = a[y * CH + x];
+          if (!(wy > lo + 12 && wy < hi - 4)) continue;
+          if (c === SAND) sand++;
+          else assert.ok(OWN.has(c | 0), `${wx},${wy}: the band as the ground and its pools painted it`);
         }
       }
     }
   }
+  assert.ok(sand > 100000, `${sand} band pixels left to the ground`);
 });
 
 test('the ground under the ranges is never painted, and no pixel is the other for it', () => {
@@ -134,11 +138,11 @@ test('the ground under the ranges is never painted, and no pixel is the other fo
   let skipped = 0;
   for (const cy of rowsOf(T)) {
     for (const cx of [-1, 0, cave(T)]) {
-      const lay = D.layoutChunk(cx, cy, null, LOOK.density, T), tc = T.terrain(cx, cy), rows = groundRows(tc, LOOK, T);
+      const lay = D.layoutChunk(cx, cy, LOOK.density, T), tc = T.terrain(cx, cy), rows = groundRows(tc, LOOK, T);
       lay.ground = ground;
       const all = new Uint32Array(CH * CH), some = new Uint32Array(CH * CH).fill(SAND);
-      D.paintChunk(lay, all, null);
-      D.paintChunk(lay, some, null, rows);
+      D.paintChunk(lay, all);
+      D.paintChunk(lay, some, rows);
       paintTerrain(tc, all, null, LOOK, T);
       paintTerrain(tc, some, null, LOOK, T);
       assert.deepEqual(some, all, `chunk ${cx},${cy}`);

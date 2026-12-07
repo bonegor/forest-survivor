@@ -3,10 +3,10 @@
 // comes from darkwood.js; this turns it into chunks of ground and props, keeps the shrines and
 // crypts in play, and lights the night.
 //
-// Every Survival map's night is spent in one (28 October 2026): the same endless map laid out from
-// the map's own world seed (data/maps.js seed) and dressed in its look (game/biomes.js): its ground,
-// what stands in each of the Darkwood's places, its light, fog, air and crypt doors. The Darkwood's
-// look is the forest as it always was.
+// Every Survival map's night is spent in one: the same endless map laid out from the map's own world
+// seed (data/maps.js seed) and dressed in its look (game/biomes.js): its ground, what stands in each of
+// the Darkwood's places, its light, fog, air and crypt doors, and on four of them a ground of their
+// own (game/topology). The Darkwood's look is the forest itself.
 
 import { SPR } from '../engine/sprites.js';
 import { makeCanvas, hash2, fbm, rand, lerp, clamp, pick, mulberry32 } from '../engine/util.js';
@@ -18,7 +18,7 @@ import { LANDMARK_SOLIDS, LANDMARK_TALL } from '../art/landmarks.js';
 import { FaeCourt } from './fae.js';
 import { TERRAIN_SOLIDS } from '../art/terrain.js';
 import { makeTopology, SURFACE, HERO_BLOCKED, FOE_SLOWED, TMAX } from './topology/index.js';
-import { sampleField, fieldGrad, surfaceOf } from './topology/terrain.js';
+import { sampleField, fieldGrad, surfaceOf, tkey } from './topology/terrain.js';
 import { blobSdf } from './topology/shapes.js';
 import { paintTerrain, groundRows } from './topology/paint.js';
 import { drawLavaTiles, drawSwirls, drawTells } from './topology/draw.js';
@@ -53,17 +53,24 @@ const roll = (r, v) => (typeof v === 'number' ? v : v[0] + r() * (v[1] - v[0]));
 // A crypt building's footprint round its door (x, y): w wide, up deep, its front steps px above
 // the door's line.
 export const CRYPT_BOX = { w: 24, up: 18, steps: 3 };
+// The box of a crypt's walls that holds the hero (Forest.collide) and that a leap may not land in
+// (Forest.open): its half width (the footprint and 3 px more each side) and half height, round
+// cryptWallY(d) below.
+const CRYPT_HALF_W = CRYPT_BOX.w / 2 + 3, CRYPT_HALF_H = CRYPT_BOX.up / 2;
+// The y of the middle of crypt d's walls: half its depth up from its steps.
+const cryptWallY = (d) => d.y - CRYPT_BOX.up / 2 - CRYPT_BOX.steps;
+// A trunk's foot is an ellipse this squat across its width (the ground is seen at an angle), in
+// collide and open alike.
+const TRUNK_SQUASH = 0.65;
 
 export class Forest {
-  // look: the map's (game/biomes.js), the Darkwood's without one. o.topology false: the look's
-  // ground without its topology.
-  constructor(g, seed, look = BIOMES.forest, o = {}) {
+  // look: the map's (game/biomes.js), the Darkwood's without one.
+  constructor(g, seed, look = BIOMES.forest) {
     this.g = g;
     this.seed = seed;
     this.look = look;
-    // A map spent by day (its look's sun: the owner's "only spend the night in the forest, make the
-    // desert and snow one be normal bright", 28 October 2026): lit as the road by day is, its ground
-    // its daytime one, drawn in the day's order (Game.draw), and still under its weather.
+    // A map spent by day (its look's sun: the Sunscorch and the Frostfell): lit by its sun the whole
+    // run, its ground its daytime one, drawn in the day's order (Game.draw), and still under its weather.
     this.daylight = !!look.sun;
     // The map's own world (data/maps.js seed: its roads, crossroads, groves and landmarks), the
     // Darkwood's 1 without a map. darkwood.js keeps the world it lays out as module state, so every
@@ -72,7 +79,7 @@ export class Forest {
     const world = g.map?.seed ?? 1;
     if (DARKWOOD.seed !== world) setWorld({ seed: world });
     this.chunks = new Map();
-    this.glowPad = null; // where a chunk's cracks' glow is painted full size (generate), made when first wanted
+    this.glowPad = null; // where a chunk's terrain's glow is painted full size (generate), made when first wanted
     // The hero's footsteps' dust, the dirt a monster rises from and a charger's dust (enemies.js:
     // null, the forest's own there).
     this.dustColor = look.dust.step;
@@ -88,13 +95,13 @@ export class Forest {
     // Math.random draws stay as they were.
     this.fxT = look.fx ? look.fx.map(() => 0) : null;
     this.fxRng = mulberry32((seed ^ 0x1f3a) >>> 0);
-    // A map's ground of its own (game/topology, 28 October 2026: the Sunscorch's and the Frostfell's
-    // corridors between their mountains and cliffs, the Abyss's islands over lava or the void): laid
-    // out from the map's world seed, its gaps from the run's. Null in the Darkwood (its look has none),
-    // and in Ranked. Every use of it below is guarded, so the Darkwood is
-    // what it was, pixel for pixel and draw for draw. Its terrain fields are kept per chunk by a
-    // number (terrainOf), the last one asked for remembered.
-    this.topo = o.topology === false ? null : makeTopology(look, world, g.seed);
+    // A map's ground of its own (game/topology: the Sunscorch's and the Frostfell's corridors between
+    // their mountains and cliffs, the Abyss's fault plates over lava or the void, the Bloomvale's
+    // quilt): laid out from the map's world seed, the Abyss's lava or void from the run's. Null in the
+    // Darkwood (its look has none), and in Ranked. Every use of it below is guarded, so the Darkwood
+    // is what it was, pixel for pixel and draw for draw. Its terrain fields are kept per chunk
+    // (terrainOf), the last one asked for remembered.
+    this.topo = makeTopology(look, world, g.seed);
     this.passage = !g.headless && this.topo?.kind === 'corridor' && (look.id === 'desert' || look.id === 'frozen')
       ? new PassageTracks(look.id === 'frozen') : null;
     // The ground under a boot, as the tracks ask it (update): made once, not a closure every frame.
@@ -104,28 +111,20 @@ export class Forest {
     this._tc = null;
     this.debrisT = 0;
     this.start = this.topo ? this.topo.start() : start();
-    this.mapShrines = true; // the spawner leaves the shrines to the map
     this.usedShrines = new Set();
     this.shrineT = 0;
-    // The Bloomvale's fae court (its look's `fae`: game/fae.js). The owner's (28 October 2026):
-    // "Meadow, IDK what to do with meadow, you guys figure out something, have some good game design
-    // idea how to make meadow not be identical to forest." Since 29 October 2026 it is the hero's
-    // own Fae Thread: a sowing's preview fill goes on the ground, the thread and the sown circles
-    // over the horde (Game.draw's drawGlow); marker gives no arrow now. Each the court's, on this
-    // world alone, after whatever the world draws there itself. No other look has a court, so the
-    // Darkwood's world has none of these of its own.
+    // The Bloomvale's fae court (its look's `fae`: game/fae.js), the hero's own Fae Thread: a sowing's
+    // preview fill goes on the ground after the world's own ground props, the thread and the sown
+    // circles over the horde (Game.draw's drawGlow). No other look has a court, so no other world has
+    // either of these of its own.
     this.court = look.fae ? new FaeCourt(g, this) : null;
     if (this.court) {
-      const court = this.court, ground = this.drawGroundProps, glow = this.drawGlow, mark = this.marker;
+      const court = this.court, ground = this.drawGroundProps;
       this.drawGroundProps = (ctx, cam, time) => {
-        if (ground) ground.call(this, ctx, cam, time);
+        ground.call(this, ctx, cam, time);
         court.drawGround(ctx, cam);
       };
-      this.drawGlow = (ctx, cam) => {
-        if (glow) glow.call(this, ctx, cam);
-        court.drawGlow(ctx, cam);
-      };
-      this.marker = () => court.marker() || (mark ? mark.call(this) : null);
+      this.drawGlow = (ctx, cam) => court.drawGlow(ctx, cam);
     }
   }
 
@@ -140,7 +139,6 @@ export class Forest {
       c = this.generate(cx, cy);
       this.chunks.set(k, c);
     }
-    c.used = this.g.frame;
     return c;
   }
 
@@ -152,8 +150,8 @@ export class Forest {
       this.passageFrame = g.frame;
       this.passage.update(dt, g.player, this.passageGround, g.weather?.shown ? g.weather.now.wind || 0 : 0, g.state !== 'travel');
     }
-    // A topology that builds its ground ahead of the hero (the Abyss's plates, 29 October 2026) does so
-    // for 1.5 ms a frame, so walking never meets a first build all at once.
+    // A topology that builds its ground ahead of the hero (the Abyss's plates) does so for 1.5 ms a
+    // frame, so walking never meets a first build all at once.
     if (this.topo?.prewarm) this.topo.prewarm(g.player.x, g.player.y, 1.5);
     // Pre-generate one chunk per frame around the view.
     const x0 = Math.floor((cam.x - 160) / CH), x1 = Math.floor((cam.x + cam.W + 160) / CH);
@@ -167,9 +165,9 @@ export class Forest {
         }
       }
     }
-    // The chunks within KEEP of the hero's stay. Only past (2·KEEP+1)² must one lie beyond: at 40, from
-    // 41 to 49 kept (all within), the trim and the caches' and topology's after it ran every frame
-    // and let nothing go.
+    // The chunks within KEEP of the hero's stay. The trim (and the caches' and the topology's after it)
+    // runs only past (2·KEEP+1)² chunks, when at least one must lie beyond: below that, with every one
+    // within, it would run each frame and let nothing go.
     const KEEP = 3;
     if (this.chunks.size > (2 * KEEP + 1) ** 2) {
       const pcx = Math.floor(g.player.x / CH), pcy = Math.floor(g.player.y / CH);
@@ -180,7 +178,8 @@ export class Forest {
       if (this.topo) this.topo.trim(g.player.x, g.player.y);
     }
     // A topology's terrain fields (each chunk's, asked for by the monsters' pace near the hero too):
-    // those more than four chunks from him go once there are more than 90.
+    // those more than four chunks from him go once there are more than 90. (A topology that keeps
+    // its own lets them go in its trim above, by the same rule.)
     if (this.topo && this.terrain.size > 90) {
       const pcx = Math.floor(g.player.x / CH), pcy = Math.floor(g.player.y / CH);
       for (const [k, t] of this.terrain) if (Math.abs(t.cx - pcx) > 4 || Math.abs(t.cy - pcy) > 4) this.terrain.delete(k);
@@ -236,8 +235,8 @@ export class Forest {
         g.particles.emit(x, y, roll(r, e.z), roll(r, e.vx) + wind * (e.wind || 0), roll(r, e.vy), roll(r, e.vz), roll(r, e.life), e.size, e.colors[Math.floor(r() * e.colors.length)], e.flags, e.drag || 0);
       }
     }
-    // The void's depth (the Abyss's, game/topology, 28 October 2026): now and then a faint speck of
-    // ash sinking away into the dark, where the fall is deep, on the look's own dice.
+    // The void's depth (the Abyss's, game/topology): now and then a faint speck of ash sinking away
+    // into the dark, where the fall is deep, on the look's own dice.
     if (this.topo && this.topo.variant === 'void') {
       this.debrisT -= dt;
       while (this.debrisT <= 0) {
@@ -283,7 +282,7 @@ export class Forest {
   }
 
   layout(cx, cy) {
-    return layoutChunk(cx, cy, null, this.look.density, this.topo);
+    return layoutChunk(cx, cy, this.look.density, this.topo);
   }
 
   generate(cx, cy) {
@@ -291,22 +290,22 @@ export class Forest {
     const ctx = c.getContext('2d');
     const img = ctx.createImageData(CH, CH);
     const lay = this.layout(cx, cy), look = this.look;
-    // Use the map's ground unless the layout specifies its own ground or daylight palette.
-    if (!lay.ground && !lay.daylight) lay.ground = look.sun ? look.day || look.ground : look.ground;
-    // A look whose cracks glow paints their glow apart: the light they give the night (addLights).
-    // Kept at the light map's grain (lighting.js LS, 2 world px a texel), all the light map ever
-    // takes of it: painted full size on the Forest's one pad, cleared for each chunk, then drawn down
-    // to half once, smoothly, which averages each 2 x 2 as the light map did when it took the full
-    // glow every frame. The same light, from a quarter of the pixels kept a chunk, nothing made and
-    // thrown away a chunk, and nothing filtered a frame (render lays it on pixel for pixel).
+    // The look's ground: its daytime one on a map spent by day.
+    lay.ground = look.sun ? look.day || look.ground : look.ground;
+    // A look whose terrain glows (the Abyss's lava and fissures: look.terrain.glow) paints the glow
+    // apart: the light it gives the night (addLights). Kept at the light map's grain (lighting.js LS,
+    // 2 world px a texel), all the light map ever takes of it: painted full size on the Forest's one
+    // pad, cleared for each chunk, then drawn down to half once, smoothly, averaging each 2 x 2. A
+    // quarter of the pixels kept a chunk, nothing made and thrown away a chunk, and nothing filtered
+    // a frame (render lays it on pixel for pixel).
     let glow = null;
     // A topology's terrain over the chunk (its mountains, gaps, patches and decks), painted over the
-    // ground below; the lava's glow goes on the pad with the cracks'.
+    // ground below.
     const tc = this.topo ? this.terrainOf(cx, cy) : null;
     // Headless, the layout (trees, props, colliders) is all that matters.
     if (!this.g.headless) {
       let pad = null;
-      if (lay.ground?.cracks || tc?.lava) {
+      if (look.terrain?.glow) {
         if (!this.glowPad) {
           const pc = makeCanvas(CH, CH), pg = pc.getContext('2d'), pimg = pg.createImageData(CH, CH);
           this.glowPad = { c: pc, g: pg, img: pimg, px: new Uint32Array(pimg.data.buffer) };
@@ -315,8 +314,8 @@ export class Forest {
         pad.px.fill(0);
       }
       const px32 = new Uint32Array(img.data.buffer);
-      // (No ground under what the terrain paints over whole: the Sunscorch's ranges.)
-      paintChunk(lay, px32, pad && pad.px, groundRows(tc, look, this.topo));
+      // (No ground under what the terrain paints over whole: groundRows.)
+      paintChunk(lay, px32, groundRows(tc, look, this.topo));
       if (tc && tc.any) paintTerrain(tc, px32, pad && pad.px, look, this.topo);
       if (this.court) this.court.paintInto(px32, cx, cy, tc);
       ctx.putImageData(img, 0, 0);
@@ -346,7 +345,7 @@ export class Forest {
       // rocks, bones and bridge posts (art/terrain.js).
       for (const [dx, dy, r] of LANDMARK_SOLIDS[q.n] || TERRAIN_SOLIDS[q.n] || []) trunks.push({ x: q.x + dx, y: q.y + dy, trunk: r });
     }
-    return { cx, cy, canvas: c, glow, props, trunks, used: 0, terrain: tc };
+    return { cx, cy, canvas: c, glow, props, trunks, terrain: tc };
   }
 
   forEachVisible(cam, margin, fn) {
@@ -396,7 +395,7 @@ export class Forest {
     if (alpha < 1) ctx.globalAlpha = 1;
     // Where it was drawn (drawPropEmissive, the night's cut: enemies.js nightCut), in one array a prop
     // filled again each frame, so no prop allocates a frame: the trees, nor the Bloomvale's moonblooms
-    // (game/fae.js collect; 28 October 2026).
+    // (game/fae.js collect).
     const r = p._rect || (p._rect = [0, 0, 0, 0, null]);
     r[0] = X;
     r[1] = Y;
@@ -413,14 +412,11 @@ export class Forest {
 
   // The props' lights: a fire's (and a look's embers', look.flicker) flickering, each key as bright
   // as its look burns it (look.lightK: the Darkwood's glowing mushrooms and stones at 0.55). A look
-  // whose cracks glow (the Abyss's) lights the night along them too, pulsing (lighting.js glow): what
-  // stands over a crack is lit by it, not painted over.
+  // whose terrain glows (the Abyss's lava and fissures) lights the night where it runs too, at its
+  // glow's alpha, pulsing (lighting.js glow): what stands over it is lit by it, not painted over.
   addLights(g) {
-    const t = g.time, flicker = this.flicker, K = this.look.lightK, CK = this.look.ground.cracks;
-    // The lava's glow (a topology's: game/topology) lights the night through the same pad, at the
-    // cracks' alpha where the look's ground cracks, else its own.
-    const LV = !CK && this.topo && this.look.terrain?.lava;
-    const hot = CK ? CK.alpha + CK.pulse * Math.sin(g.clock * 1.7) : LV ? LV.alpha + LV.pulse * Math.sin(g.clock * 1.7) : 0;
+    const t = g.time, flicker = this.flicker, K = this.look.lightK, GW = this.look.terrain?.glow;
+    const hot = GW ? GW.alpha + GW.pulse * Math.sin(g.clock * 1.7) : 0;
     this.forEachVisible(g.cam, 120, (c) => {
       for (const p of c.props) {
         if (!p.light) continue;
@@ -475,8 +471,7 @@ export class Forest {
     const moon = this.bloodMoon();
     if (moon > 0) {
       // A blood moon rises as the endless night turns lethal: red enough to be seen through the
-      // rain's dimming and the vignette (graphics review world-15, 22 November 2026; a lerp of 0.45
-      // to a muted mauve was lost under them).
+      // rain's dimming and the vignette (a muted mauve is lost under them).
       const r = moon * BLOOD_MOON.k, to = BLOOD_MOON.sky;
       c = [lerp(c[0], to[0], r), lerp(c[1], to[1], r), lerp(c[2], to[2], r)];
     }
@@ -528,8 +523,8 @@ export class Forest {
   // through, so the horde never snags on the woods (the user's rule: monsters bump into
   // nothing). A trunk is a squat ellipse at the foot of its tree, as the ground is seen at an
   // angle.
-  // On a topology's ground (game/topology, 28 October 2026) the mountains, cliffs, water, lava and
-  // the void hold him too (holdOut), before the crypts and trunks and again after them, so a trunk's
+  // On a topology's ground (game/topology) the mountains, cliffs, water, lava and the void hold him
+  // too (holdOut), before the crypts and trunks and again after them, so a trunk's
   // nudge never leaves him over a gap.
   collide(e) {
     const T = this.topo;
@@ -542,14 +537,14 @@ export class Forest {
     if (T) this.holdOut(e);
     // A crypt's walls: only its steps, below its door, can be stood on (Game's door check).
     for (const d of this.g.crypts) {
-      const dx = e.x - d.x, dy = e.y - (d.y - CRYPT_BOX.up / 2 - CRYPT_BOX.steps);
-      const px = CRYPT_BOX.w / 2 + 3 - Math.abs(dx), py = CRYPT_BOX.up / 2 - Math.abs(dy);
+      const dx = e.x - d.x, dy = e.y - cryptWallY(d);
+      const px = CRYPT_HALF_W - Math.abs(dx), py = CRYPT_HALF_H - Math.abs(dy);
       if (px <= 0 || py <= 0) continue;
       if (px < py) e.x += Math.sign(dx || 1) * px;
       else e.y += Math.sign(dy || 1) * py;
     }
     this.trunksNear(e.x, e.y, (p) => {
-      const rx = p.trunk + (e.r || 5), ry = rx * 0.65;
+      const rx = p.trunk + (e.r || 5), ry = rx * TRUNK_SQUASH;
       // In units where the ellipse is a circle of radius rx.
       const dx = e.x - p.x, dy = ((e.y - p.y) * rx) / ry;
       const d2 = dx * dx + dy * dy;
@@ -575,12 +570,12 @@ export class Forest {
   open(x, y, r = 5) {
     if (this.topo && this.fieldAt(x, y).open < r) return false;
     for (const d of this.g.crypts) {
-      const dx = x - d.x, dy = y - (d.y - CRYPT_BOX.up / 2 - CRYPT_BOX.steps);
-      if (Math.abs(dx) < CRYPT_BOX.w / 2 + 3 && Math.abs(dy) < CRYPT_BOX.up / 2) return false;
+      const dx = x - d.x, dy = y - cryptWallY(d);
+      if (Math.abs(dx) < CRYPT_HALF_W && Math.abs(dy) < CRYPT_HALF_H) return false;
     }
     let free = true;
     this.trunksNear(x, y, (t) => {
-      const rx = t.trunk + r, ry = rx * 0.65;
+      const rx = t.trunk + r, ry = rx * TRUNK_SQUASH;
       if ((x - t.x) ** 2 + (((y - t.y) * rx) / ry) ** 2 < rx * rx) free = false;
     });
     return free;
@@ -665,20 +660,23 @@ export class Forest {
   }
 
   // ------------------------------------------- a topology's ground (game/topology) --
-  // The Sunscorch's mountains, the Frostfell's cliffs and ice, the Abyss's lava or void and bridges
-  // (28 October 2026). Every query reads the chunk's terrain fields (topology/terrain.js), so what is
+  // The Sunscorch's mountains, the Frostfell's cliffs and ice, the Abyss's lava or void and walkways,
+  // the Bloomvale's quilt. Every query reads the chunk's terrain fields (topology/terrain.js), so what is
   // drawn, what holds the hero and what each asks agree; none makes anything per call, and without a
   // topology each answers the Darkwood's at once.
 
-  // The terrain fields of chunk (cx, cy), made on first asking and kept by a number; null without.
+  // The terrain fields of chunk (cx, cy), made on first asking and kept by its number (tkey); null
+  // without a topology. A topology that keeps its own (keepsTerrain: the Abyss's plates) is asked for
+  // them again instead, so no chunk's fields are kept twice.
   terrainOf(cx, cy) {
-    if (!this.topo) return null;
-    const k = (cx + 32768) * 65536 + (cy + 32768);
+    const T = this.topo;
+    if (!T) return null;
+    const k = tkey(cx, cy);
     if (k === this._tk) return this._tc;
     let t = this.terrain.get(k);
     if (!t) {
-      t = this.topo.terrain(cx, cy);
-      this.terrain.set(k, t);
+      t = T.terrain(cx, cy);
+      if (!T.keepsTerrain) this.terrain.set(k, t);
     }
     this._tk = k;
     this._tc = t;
@@ -731,29 +729,27 @@ export class Forest {
     return null;
   }
   // The land nearest (x, y), where what fell there is carried (Game.addPickup, a boss's loot): the
-  // point if the hero could stand there, else 8 ways out to 640 px; failing that, the middle of the
-  // nearest island or the road where it runs. A new { x, y } without a topology.
+  // point if the hero could stand there, else 8 ways out to 640 px; failing that, the nearest node's
+  // dry heart on the Abyss's fault plates, or a corridor's road where it runs. A new { x, y } without a
+  // topology, and on the Bloomvale's quilt, where nothing stops him.
   floorNear(x, y) {
     if (!this.topo || this.free(x, y)) return { x, y };
     const s = this.seek(x, y, 8, 640, 8, 8, false);
     if (s) return s;
     const T = this.topo;
-    if (T.home) return T.home(x, y); // the Abyss's fault plates (29 October 2026): the nearest node's dry heart
-    if (T.kind === 'islands') {
-      const I = T.island(Math.round(x / T.T.spacing), Math.round(y / T.T.spacing));
-      return { x: I.x, y: I.y };
-    }
+    if (T.home) return T.home(x, y);
+    if (T.kind !== 'corridor') return { x, y };
     const u = T.U(x, y), v = T.road(u);
     return { x: T.X(u, v), y: T.Y(u, v) };
   }
   // The nearest dry land within R px of (x, y) (8 ways, 16 px a step): where something that must
   // stand on land is put (a box of loot, the thief), or null. (x, y) itself without a topology.
   // In a corridor, none found there, it is looked for again straight across from it, 24 px in from
-  // the nearer face: the Sunscorch's band, narrower than the screen since 29 October 2026, leaves a
-  // box sent 190-260 px from the hero (Spawner.spawnProps) deep in the rock now and then (about one
-  // in 13 round a hero standing still), and it comes down on the sand still that far along the way.
-  // Only what found no land before is moved. The Frostfell, narrowed to about 520 px the same day
-  // (biomes/frozen.js), has its boxes and thief brought onto the snow across its band the same way.
+  // the nearer face: the Sunscorch's band, narrower than the screen, leaves a box sent 190-260 px from
+  // the hero (Spawner.spawnProps) deep in the rock now and then (about one in 13 round a hero standing
+  // still), and it comes down on the sand still that far along the way. Only what found no land before
+  // is moved. The Frostfell's band, about 520 px across (biomes/frozen.js), has its boxes and thief
+  // brought onto the snow the same way.
   landSpot(x, y, R = 160) {
     if (!this.topo) return { x, y };
     const s = this.seek(x, y, 16, R, 16, 8, true), T = this.topo;

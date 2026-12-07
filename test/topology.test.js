@@ -55,9 +55,21 @@ test("the Darkwood and a night without a map have no topology; the Bloomvale's i
   assert.deepEqual(g.world.start, D.start(), "the start is darkwood's");
   if (D.DARKWOOD.seed !== 1) D.setWorld({ seed: 1 });
   for (const [cx, cy] of [[0, 0], [9, 5], [11, -7], [-7, 12]]) {
-    const a = D.layoutChunk(cx, cy), b = D.layoutChunk(cx, cy, null, null, null);
+    const a = D.layoutChunk(cx, cy), b = D.layoutChunk(cx, cy, null, null);
     assert.deepEqual(b.props, a.props, `chunk ${cx},${cy}: the same props with a null topology`);
   }
+});
+
+// Every topology a look names is one makeTopology builds, and it builds no other: the Sunscorch's and
+// the Frostfell's corridors, the Abyss's fault plates, the Bloomvale's quilt.
+test("the looks' topologies are the corridors, the fault plates and the quilt, and no kind besides", () => {
+  const kinds = Object.fromEntries(Object.entries(BIOMES).map(([id, L]) => [id, L.topology?.kind ?? null]));
+  assert.deepEqual(kinds, { forest: null, desert: 'corridor', frozen: 'corridor', meadow: 'quilt', hell: 'plates' });
+  for (const id of ['desert', 'frozen', 'meadow', 'hell']) assert.equal(topo(id).kind, kinds[id], `${id}: built as named`);
+  assert.throws(() => makeTopology({ topology: { kind: 'islands' } }, 1, 7), /no topology 'islands'/);
+  // The Abyss's look names its kind and its variants only: every number of the plates' layout is
+  // topology/plates.js's own.
+  assert.deepEqual(Object.keys(BIOMES.hell.topology).sort(), ['kind', 'variants']);
 });
 
 test("dressLandmark's extraction keeps every Darkwood landmark as it stood (HEAD's, 28 October 2026)", () => {
@@ -90,7 +102,7 @@ test('a topology comes out the same in any order: its fields and its chunks, mad
     const snap = (T, order) => {
       const out = new Map();
       for (const [cx, cy] of order) {
-        const tc = T.terrain(cx, cy), lay = D.layoutChunk(cx, cy, null, BIOMES[id].density, T);
+        const tc = T.terrain(cx, cy), lay = D.layoutChunk(cx, cy, BIOMES[id].density, T);
         const f = (a) => (a ? Array.from(a).join(',') : 'none');
         out.set(`${cx},${cy}`, [f(tc.open), f(tc.patch), f(tc.deck), JSON.stringify(lay.props), JSON.stringify(lay.crypts)].join('|'));
       }
@@ -365,10 +377,7 @@ test("the Frostfell's cliffs retain snow and ice relief beyond the fields' reach
 });
 
 // ---- 8. The Abyss ----------------------------------------------------------------------------------
-// Fault plates since 29 October 2026 (topology/plates.js). The owner's that day: "the land patches look
-// kinda shitty. They are a bit too big ... the patches of land should have a better algorithm that makes
-// it look just better than what we have now because the patches rn look silly." Jagged plates split by
-// rivers of fire, about half the old islands' size, every patch with ways out.
+// Fault plates (topology/plates.js): jagged plates split by rivers of fire, every patch with ways out.
 const VIEW = 600 * 337; // the view in world px (engine/view.js at 1920 x 1080)
 // The lattice of the (2k x 2k) chunks round the start, `open` (land and decks) and `deck`, as one field.
 function boxField(T, k) {
@@ -459,7 +468,7 @@ test('the Abyss: patches about a view, two thirds land, walkways at every angle,
   const share = n / (N * N);
   assert.ok(share >= 0.55 && share <= 0.75, `land share ${share.toFixed(3)}`);
   // The mass a land point stands on, the median by area (fords join two masses into one here, so it
-  // runs a little above the masses' own: 1.19 view at the port, 29 October 2026; the islands' 1.2-3.5).
+  // runs a little above the masses' own, about 1.2 views).
   const sorted = [...areas].sort((a, b) => a - b), total = sorted.reduce((a, b) => a + b, 0);
   let acc = 0, med = 0;
   for (const a of sorted) {
@@ -676,10 +685,10 @@ test('every name the topologies lay out is drawn, or stands in; the new doors ar
   for (const id of ['desert', 'frozen', 'hell']) {
     const T = topo(id);
     D.setWorld({ seed: MAPS[id].seed });
-    for (let cy = -4; cy <= 4; cy++) for (let cx = -4; cx <= 4; cx++) for (const q of D.layoutChunk(cx, cy, null, BIOMES[id].density, T).props) if (q.src) names.add(q.n);
+    for (let cy = -4; cy <= 4; cy++) for (let cx = -4; cx <= 4; cx++) for (const q of D.layoutChunk(cx, cy, BIOMES[id].density, T).props) if (q.src) names.add(q.n);
     for (const n of T.T.spires?.name || []) names.add(n);
   }
-  for (const n of ['ice_rock1', 'ice_rock2', 'ice_rock3', 'sand_reeds', 'sand_ribcage', 'sand_skull', 'hell_post_wood', 'hell_post_bone', 'hell_post_stone', 'hell_post_iron']) names.add(n);
+  for (const n of ['ice_rock1', 'ice_rock2', 'ice_rock3', 'sand_reeds', 'sand_ribcage', 'sand_skull', 'hell_post_bone', 'hell_post_stone', 'hell_post_iron']) names.add(n);
   D.setWorld({ seed: 1 });
   for (const n of names) assert.ok(SPR[n], `${n} is drawn or stands in`);
   // The crypt's 26 x 29 art, 28 x 31 as built (the 1 px ink outline round it): as SPR.crypt.

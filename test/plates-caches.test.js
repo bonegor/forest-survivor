@@ -91,3 +91,27 @@ test('trim forgets what lies far off, every cache of it, and makes it again the 
   for (const k of CACHES) assert.equal(T[k].size, 0, `trim at 50 km: ${k} forgotten`);
   assert.deepEqual(snap(T), want, 'made again after all of it was forgotten');
 });
+
+// The plates keep the Abyss's terrain chunks (tcs) for canStand and the Forest; the Forest keeps no
+// second copy (Forest.terrainOf, keepsTerrain), and trim lets go of those more than four chunks from
+// the hero, as the Forest lets go of a topology's terrain.
+test("the Abyss's terrain chunks are kept once, by the plates, and let go more than four chunks from the hero", async () => {
+  const T = fresh();
+  assert.equal(T.keepsTerrain, true);
+  for (let cy = -6; cy <= 6; cy++) for (let cx = -6; cx <= 6; cx++) T.terrain(cx, cy);
+  assert.equal(T.terrain(3, -2), T.terrain(3, -2), 'one chunk, the same object');
+  T.trim(300, 300); // in chunk (1, 1)
+  const kept = [...T.tcs.values()].map((t) => `${t.cx},${t.cy}`).sort();
+  const want = [];
+  for (let cy = -3; cy <= 5; cy++) for (let cx = -3; cx <= 5; cx++) want.push(`${cx},${cy}`);
+  assert.deepEqual(kept, want.sort(), 'the chunks within four of the hero, and no others');
+  // The Forest asks the plates for them and keeps none of its own.
+  await import('../tools/headless.mjs');
+  const { Game } = await import('../public/js/game/game.js');
+  const { metaBonuses, defaultProfile } = await import('../public/js/shared/profile.js');
+  const g = new Game({ hero: 'knight', mode: 's15', meta: metaBonuses(defaultProfile()), settings: { numbers: false }, headless: true, map: 'hell' });
+  const W = g.world;
+  assert.equal(W.topo.kind, 'plates');
+  for (let cy = -2; cy <= 2; cy++) for (let cx = -2; cx <= 2; cx++) assert.equal(W.terrainOf(cx, cy), W.topo.terrain(cx, cy), `chunk ${cx},${cy}: the plates' own`);
+  assert.equal(W.terrain.size, 0, 'no second copy in the Forest');
+});

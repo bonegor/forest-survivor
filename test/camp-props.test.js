@@ -33,7 +33,7 @@ function night(map, seed = 5) {
 }
 // What layoutChunk lays out for the place's prop p: in the chunk its foot stands in, where it stands.
 const laid = (T, look, p) => {
-  const lay = D.layoutChunk(Math.floor(p.x / D.CHUNK), Math.floor(p.y / D.CHUNK), null, look.density, T);
+  const lay = D.layoutChunk(Math.floor(p.x / D.CHUNK), Math.floor(p.y / D.CHUNK), look.density, T);
   return { q: lay.props.find((q) => q.n === p.n && q.x === p.x && q.y === p.y), lay };
 };
 

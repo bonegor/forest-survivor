@@ -1,10 +1,10 @@
-// The places and landmarks of game/topology's maps (28 October 2026), in darkwood.js's shapes (its
+// The places and landmarks of game/topology's maps, in darkwood.js's shapes (its
 // scene: places with a plaza, props and a clearing; landmarks down a footpath), so layoutChunk lays them
 // out and the looks dress them (biomes.js biomeProp, by what each prop dresses: its src) as they do the
 // Darkwood's: the start camp, wayside shrines, crypt doors with a walk up to their steps, and the
 // landmarks. The Darkwood's kinds (circle, ruins, woodcamp, graveyard, gallows, glade) are dressed by
 // darkwood.dressLandmark; the topology's own are dressed here: an oasis and a giant's bones in the
-// Sunscorch, the rocks of an ice pond in the Frostfell, a bridgehead's posts in the Abyss, the spires
+// Sunscorch, the rocks of an ice pond in the Frostfell, a walkway's posts in the Abyss, the spires
 // on a range's ridges. Pure.
 
 import { TAU } from '../../engine/util.js';
@@ -68,9 +68,9 @@ export function dress(L, r, bx, o = {}) {
   const add = adder(L), { x, y } = L;
   if (L.kind === 'oasis') {
     // Water ringed with palms (a tree's slot: the Sunscorch's 'oasis:oak1' is a date palm), reeds at
-    // its rim, agave and scrub about it. Drawn in closer since the Sunscorch's band narrowed to 300 px
-    // (29 October 2026): the palms 12-24 px out from the water (14-30 before), the agave and scrub
-    // 28-48 (36-64), so the whole of it is about 130 px across and leaves the band open past it.
+    // its rim, agave and scrub about it: the palms 12-24 px out from the water, the agave and scrub
+    // 28-48, so the whole of it is about 130 px across and leaves the Sunscorch's 300 px band open
+    // past it.
     const pool = o.pool, R = pool.ext;
     for (let k = r.int(3, 5), a0 = r.range(0, TAU); k > 0; k--) {
       const a = a0 + (k / 5) * TAU + r.range(-0.3, 0.3), d = R + r.range(12, 24);
@@ -107,15 +107,13 @@ export function pondLandmark(p, i, j, rocks, r) {
   return L;
 }
 
-// A bridge's head on the land (the Abyss): its two posts either side of the deck, in its material
-// (art/terrain.js hell_post_*: a plank bridge's are the charred wood ones, hell_post_wood, as drawn on
-// 28 October 2026; the material's own name was no sprite, so half the bridges stood without posts), and at
-// one bridge in three a brazier burning beside one of them: the bridges' only lights. The fault plates'
-// walkways (topology/plates.js, 29 October 2026): an iron one's posts are hell_post_iron, and a rock
-// causeway, land that reaches across, has none.
+// A walkway's head on the land (the Abyss's fault plates, topology/plates.js): its two posts either
+// side of the deck, in its material (hell_post_stone and hell_post_bone in art/terrain.js,
+// hell_post_iron in art/flora-hell.js; a rock causeway, land that reaches across, has none), and where
+// `brazier` says, a brazier burning beside one of them.
 export function bridgehead(i, j, x, y, nx, ny, hw, material, brazier) {
   const L = { x, y, i, j, kind: 'bridgehead', props: [], clear: { x, y, r: 40 } };
-  const add = adder(L), n = 'hell_post_' + (material === 'planks' ? 'wood' : material), o = hw + 3;
+  const add = adder(L), n = 'hell_post_' + material, o = hw + 3;
   if (material !== 'rock') {
     add(n, x + nx * o, y + ny * o);
     add(n, x - nx * o, y - ny * o);

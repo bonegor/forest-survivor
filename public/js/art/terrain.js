@@ -96,9 +96,8 @@ const IGLOO_SEALED = [
 //                 swept back (the far one darker), a slanted eye socket under a heavy brow, its fangs
 //                 going down into the sand where the lower jaw lies buried.
 //   hell_ribcage, hell_skull: the same two charred (palette recolours of palette.js colours, no drawing
-//                 of their own), for the Abyss's islands if they want them ("Everything should look
-//                 dead", the owner, 28 October 2026): bone gone ash-grey, its shade burnt to char, the
-//                 horns black. Nothing lays them out yet.
+//                 of their own): bone gone ash-grey, its shade burnt to char, the horns black. No map
+//                 lays them out.
 const RIBCAGE = {
   frames: [
     [
@@ -493,41 +492,14 @@ export const TERRAIN_ART = {
   hell_ribcage: { ...RIBCAGE, palette: CHARRED, burst: false },
   hell_skull: { ...SKULL, palette: CHARRED, burst: false },
 
-  // ---- The Abyss's bridgehead posts, one at each end of a bridge. The owner's (28 October 2026): "for
-  // hell, it has to bean area made of patches of land connected by bridges ... Everything should look
-  // dead". So they are dead things too: wood burnt black, bones, cold basalt, in flora-hell.js's keys.
-  // Their glow is a few pixels (Hell's night is dark: what is seen there is what glows); the bone reads
-  // by its own whiteness, as the bone heaps do.
-  //   hell_post_wood   7 x 16  two charred planks split down the middle, burnt to a jagged point,
-  //                            lashed with three coils of singed rope, its loose end hanging; the tip
-  //                            and one crack still smoulder (o O)
+  // ---- The Abyss's walkway posts, one either side of each end of a walkway (topology/places.js
+  // bridgehead; the iron one is art/flora-hell.js hell_post_iron). Dead things, as everything there is:
+  // bones and cold basalt, in flora-hell.js's keys. Their glow is a few pixels (Hell's night is dark:
+  // what is seen there is what glows); the bone reads by its own whiteness, as the bone heaps do.
   //   hell_post_bone   7 x 18  a skull on a short spine: a small vertebra, a big winged one and a third
   //                            sunk in a heap of ash
   //   hell_post_stone  9 x 15  a mooring bollard of the spires' basalt, a chipped cap over a round neck,
   //                            a death rune cut in its face burning red (x its core, r its ends)
-  hell_post_wood: {
-    emissive: 'Oo',
-    frames: [
-      [
-        '.o.....',
-        '.AO....',
-        '.AAh.a.',
-        '.AAhah.',
-        'TCCDDHH',
-        'HHHIIJJ',
-        'TCCDDHH',
-        'HHHIIJJ',
-        'TCCDDHH',
-        '.AahahC',
-        '.AaOahD',
-        '.hahahC',
-        '.AahahD',
-        '.AahahH',
-        '.AAhahh',
-        'haaahhh',
-      ],
-    ],
-  },
   hell_post_bone: {
     frames: [
       [
@@ -829,7 +801,6 @@ export const TERRAIN_SOLIDS = {
   ice_rock3: [[0, -1, 4.5]],
   sand_ribcage: [[-15, -1, 4], [15, -1, 4]],
   sand_skull: [[0, -2, 7]],
-  hell_post_wood: [[0, -1, 2.5]],
   hell_post_bone: [[0, -1, 2.5]],
   hell_post_stone: [[0, -1, 3]],
 };

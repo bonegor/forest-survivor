@@ -1,12 +1,10 @@
 // The Abyss's look (data/maps.js 'hell'): the fifth and last of the Survival maps, the hardest
-// night. The owner's (28 October 2026): "And one more would be a dark, hellish, essentially dark,
-// hellish, demonic map." Ash where the Darkwood has its oak meadows, black basalt where it has its
-// pinewoods, blood-red fields where its woods are cursed, scorched causeways for its roads, and the
-// ground cracked, the cracks glowing through the dark. Charred trees with embers in their bark
-// stand where its oaks stand, obsidian spires where its pines do, black thorns where its dead
-// trees do (the flora, art/flora-hell.js); brimstone vents breathe fire where its mushrooms glow,
-// braziers burn for its lanterns. The darkest night (L 0.33 at its depth): what is seen there is
-// mostly what glows. Its crypts are the Inferno's.
+// night, a dark, demonic map. Its ground is grey fault plates over lava or the void (game/topology/
+// plates.js, painted whole by topology/abyss.js), the lava and the fissures glowing through the dark.
+// Ruins and charred trees stand in the Darkwood's slots, obsidian spires and broken pillars where its
+// pines do, black thorns and iron stakes where its dead trees do (the flora, art/flora-hell.js);
+// brimstone vents breathe fire where its mushrooms glow, braziers burn for its lanterns. What is seen
+// there at night is mostly what glows. Its crypts are the Inferno's.
 //
 // The fields are game/biomes.js's (its header says what each one is); this file is the Abyss's
 // alone, so its look can be refined without touching another map's.
@@ -23,40 +21,11 @@ const ground = {
   ],
   road: tones(['#2f2422', '#3b2d29', '#473630', '#544037', '#62493e']), // a scorched causeway
   verge: -0.2,
-  tuft: {
-    oak: tones(['#3a3030', '#4a3a36', '#2e2626']), // charred stubble
-    pine: tones(['#2e2a36', '#3a3444', '#24202c']),
-    cursed: tones(['#5a2228', '#6a2a30', '#4a1a20']),
-  },
-  // (Since 29 October 2026 none of the Darkwood's ground shows under the Abyss's floor, topology/abyss.js:
-  // no tufts, leaves, flowers or pebbles are laid for it to paint over.)
+  // Nothing strewn: the Abyss's floor (topology/abyss.js) covers every pixel of its ground.
   tufts: 0,
-  sparse: 0.4,
-  leaf: {
-    oak: tones(['#5a4e4a', '#6a5e56', '#4a4040']), // ash
-    pine: tones(['#4a4450', '#5a5462', '#3a3440']),
-    cursed: tones(['#4a2a2a', '#5a3434', '#3a2020']),
-  },
   leaves: 0,
-  flower: tones(['#f77622', '#feae34', '#be4a2f']), // embers in the ash (painted, lit as the ground)
-  stem: H('#2a1f2d'),
   flowers: 0,
-  bloom: 0.55,
-  pebble: tones(['#2c2c34', '#1e1c1e', '#44444e']), // grey grit (none laid now)
   pebbles: 0,
-  // The cracks (darkwood.js paintChunk): where a slow noise `scale` px across crosses its middle,
-  // `width` either side of it, wider where the ground runs hot (`heat`, a noise `heat` px across);
-  // fine ones (`fine` px, `fineWidth`) only where it runs hottest (`fineAt`). In the ash and the
-  // blood fields, barely in the basalt (`zones`), never within `clear` px of a path. Hot in the
-  // ground (`glow`: fine, edge, core), and lighting the night where they run as a fire would
-  // (forest.js addLights, lighting.js glow): their glow added to the light at `alpha`, pulsing by
-  // `pulse`, so they shine through the dark and light whatever stands over them. Since 29 October 2026
-  // in no zone: the floor's own fissures (topology/abyss.js) are the cracks now, painted into the same
-  // glow, which paintChunk still makes for a look with cracks, so they light the night as these did.
-  cracks: {
-    zones: [0, 0, 0], scale: 46, fine: 19, heat: 380, width: 0.011, fineWidth: 0.009, fineAt: 0.55, clear: 5,
-    glow: tones(['#7a2a22', '#be4a2f', '#f77622']), alpha: 0.7, pulse: 0.2,
-  },
 };
 
 // The climate (weather.js): clear nights, ash falling, and now and then an ember storm, embers
@@ -78,7 +47,7 @@ const weather = {
   bolt: { glow: '255,70,40', core: '255,226,200', light: 'red' },
   gap: [5, 13],
   motes: [
-    // (Grey ash, not mauve, since the floor went grey on 29 October 2026.)
+    // Grey ash, as grey as the floor it falls on.
     { key: 'flake', kind: 'flake', most: 240, fall: [16, 30], high: [30, 170], sway: 5, big: 0.25, colors: ['125,120,116', '75,72,74', '160,155,150'], alpha: 0.6, wind: 40 },
     { key: 'ember', kind: 'ember', most: 140, rise: [16, 40], high: [0, 12], top: 160, sway: 8, colors: ['247,118,34', '254,174,52', '228,59,68'], alpha: 0.85 },
   ],
@@ -87,8 +56,7 @@ const weather = {
 export const HELL = {
   id: 'hell',
   ground,
-  // The Act IV floor (29 October 2026): "the floow should resemble act 4 of diablo 2", a plain with
-  // almost nothing growing on it, so the forest's stands are thinned hard (`standing` 0.25, from 0.75)
+  // A plain with almost nothing growing on it: the forest's stands are thinned hard (`standing` 0.25)
   // and what stands in their slots is mostly ruin: broken pillars where its pines stand, iron stakes
   // among the thorns where its dead trees do, a fallen drum or a pillar stump for its bushes, wall ends
   // and an arch at the ruins, a seal stone in the circles (art/flora-hell.js). A few charred trees by
@@ -122,8 +90,7 @@ export const HELL = {
     'start:stump': 'bonepile',
     'woodcamp:stump': 'bonepile',
     // The stones of the circles and the start's waystone cast a blood-red light here (the waystone's
-    // runes are the menhir's own; the circles' stones are seal stones since 29 October 2026, their
-    // rune burning red).
+    // runes are the menhir's own; the circles' stones are seal stones, their rune burning red).
     'start:menhir': { n: 'menhir', light: ['red', 40] },
     'circle:menhir': { n: 'hell_seal', light: ['red', 34] },
     'circle:lm_monument': { n: 'lm_monument', light: ['red', 80] },
@@ -131,10 +98,9 @@ export const HELL = {
   trunks: { hell_tree1: 3.5, hell_tree2: 3.5, hell_spire1: 3, hell_spire2: 3, hell_thorn1: 2.5, hell_thorn2: 2.5, hell_pillar1: 3, hell_pillar2: 3, hell_pillar3: 3, hell_stake: 2 },
   // The embers in the charred trees and the lava in the spires cast a little light of their own.
   lit: { hell_tree1: ['ember', 22], hell_tree2: ['ember', 22], hell_spire1: ['ember', 16], hell_spire2: ['ember', 16] },
-  // The light (29 October 2026, with the grey Act IV floor: "the setup should be more like grey"): a
-  // near-neutral night, a hair warm at dusk and dawn, a grey fog and a vignette black with only a breath
-  // of red. The old night (L 0.33, magenta) turned every grey maroon; the lava and the fissures' glow
-  // are the reds now.
+  // The light: a near-neutral night, a hair warm at dusk and dawn, a grey fog and a vignette black with
+  // only a breath of red, so the grey floor stays grey (a coloured night would tint it); the lava and
+  // the fissures' glow are the reds.
   night: [
     [0, [150, 142, 144]],
     [0.1, [136, 130, 134]],
@@ -157,41 +123,27 @@ export const HELL = {
   crypt: { door: 'crypt_hell', inside: 'inferno', kinds: ['Pit', 'Abyss Gate'], light: 'fire', glow: '#f77622' },
   flicker: ['fire', 'ember'],
   lightK: { cyan: 0.55, ember: 0.8 },
-  // Its ground (game/topology/plates.js, 29 October 2026): fault plates. The owner's that day: "the hell
-  // part is like, the land patches look kinda shitty. They are a bit too big ... the patches of land
-  // should have a better algorithm that makes it look just better than what we have now because the
-  // patches rn look silly." (The 28 October islands, "patches of land connected by bridges and
-  // occasionally just land", "lava around these patches of land and below the bridges and the other has
-  // like a huge fall into the void", are kept in the lava or void below and the walkways over it.)
-  // Jagged plates grouped into masses on an `M` px lattice, rivers of fire between the masses (half
-  // width `hwMajor` by the heat, never under `hwMinMajor`, a broad `pBroad` of them `broad` times, else
-  // `seamF` times; narrowing to `taper[0]` where a river runs alone, `taper[2]` where three meet), a
-  // pinched mouth never under `capMin`; every node of land takes a way home and (`q2`) a second, a
-  // `pLoop` share of the other rivers are crossed too, by walkways of `materials`. Plates.js holds the
-  // rest of its numbers. Below: lava or the void, one or the other per run (`variants`, by the run's
-  // seed); the land and its walkways the same in both.
-  topology: {
-    kind: 'plates', M: 460, q2: [1, 1], pLoop: 0.15,
-    hwMajor: [22, 70], pBroad: 0.2, broad: 1.6, seamF: [0.7, 1.3], hwMinMajor: 16, capMin: 10, taper: [0.75, 1, 1.25],
-    materials: { stone: 0.6, rock: 0.2, iron: 0.15, bone: 0.05 },
-    variants: ['lava', 'void'],
-  },
-  // How the floor is painted (29 October 2026, game/topology/abyss.js, `style` 'abyss': every pixel, no
-  // Darkwood ground under it). The owner's that day: "the setup should be more like grey and the floow
-  // should resemble act 4 of diablo 2." The style study's grey Act IV palette (our own pixels): flagstones
-  // (`stone`, dark to lit, one in six `slate`), the bare rock's slabs (`rock`), dark joints (`mortar`,
-  // never a light chalk) and hairline cracks (`crack`), `rubble` and grit, an `ash` film, bone flecks
-  // (`bones`) and dried `blood`; the lava's `scorch` on the rock by it and by the fissures (`fissure`:
-  // edge, body, core, glowing into the night's light); the lava (its ramp, unchanged, glowing at
-  // `alpha`, pulsing `pulse`; its `crust`: cooled, ember, ember dark) and its cooled `floe`s (body,
-  // rim); the cliff under a south rim (`cliff`: its face high to low and its foot; `strata`, `under` its
-  // foot's glow over the lava) and the `lip` atop it; the void (deep, its near rim, a speck: neutral
-  // black, no violet); the walkways (`walk` stone slabs, `curb`, `joint`; `iron` plates and their
-  // `ironJoint`; flat slabs of `bone`) and the `shade` each casts; the Sanctuary's plaza under the camp
-  // (`tile` A, B, bevel; `grout`; `inlay` red and gold).
+  // Its ground: fault plates (game/topology/plates.js, whose PLATES holds every number of their layout):
+  // jagged plates grouped into masses, rivers of fire between the masses, every node of land with a way
+  // home, walkways over the rivers they cross. Below: lava or the void, one or the other per run by the
+  // run's seed (`variants`); the land and its walkways the same in both.
+  topology: { kind: 'plates', variants: ['lava', 'void'] },
+  // How the floor is painted (game/topology/abyss.js, `style` 'abyss': every pixel, no Darkwood ground
+  // under it), a grey hellscape palette (our own pixels): flagstones (`stone`, dark to lit, one in six
+  // `slate`), the bare rock's slabs (`rock`), dark joints (`mortar`, never a light chalk) and hairline
+  // cracks (`crack`), `rubble` and grit, an `ash` film, bone flecks (`bones`) and dried `blood`; the
+  // lava's `scorch` on the rock by it and by the fissures (`fissure`: edge, body, core); the lava (its
+  // `ramp`; its `crust`: cooled, ember, ember dark) and its cooled `floe`s (body, rim); the cliff under a
+  // south rim (`cliff`: its face high to low and its foot; `strata`, `under` its foot's glow over the
+  // lava) and the `lip` atop it; the void (deep, its near rim, a speck: neutral black, no violet); the
+  // walkways (`walk` stone slabs, `curb`, `joint`; `iron` plates and their `ironJoint`; flat slabs of
+  // `bone`) and the `shade` each casts; the Sanctuary's plaza under the camp (`tile` A, B, bevel;
+  // `grout`; `inlay` red and gold). The lava and the fissures glow into the chunk's glow pad
+  // (Forest.generate), which lights the night at `glow.alpha`, pulsing by `glow.pulse` (Forest.addLights).
   terrain: {
     style: 'abyss',
-    lava: { ramp: tones(['#be4a2f', '#f77622', '#feae34', '#fee761']), crust: tones(['#16110f', '#5c2418', '#3a1812']), alpha: 0.8, pulse: 0.15 },
+    glow: { alpha: 0.7, pulse: 0.2 },
+    lava: { ramp: tones(['#be4a2f', '#f77622', '#feae34', '#fee761']), crust: tones(['#16110f', '#5c2418', '#3a1812']) },
     stone: tones(['#3d3936', '#4f4a45', '#625c55', '#776f66', '#8e867b']),
     slate: tones(['#3a3b41', '#4a4b52', '#5c5d64', '#707178', '#85868c']),
     rock: tones(['#3a3633', '#46423e', '#57524c', '#6a645c', '#7c756b']),

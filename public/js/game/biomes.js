@@ -1,22 +1,21 @@
-// The looks of the Survival maps (28 October 2026): the ground each night is spent on, what stands
-// on it, its light, fog, air and weather, and its crypts. The owner's: "Okay, so now we basically
-// need a few more maps ... the desert map ... a frozen, you know, snowy map ... sort of like a
-// bright flower, colorful map ... a dark, hellish, essentially dark, hellish, demonic map", each a
-// map of data/maps.js (its `look` names one of these), the Darkwood's look the forest's own.
+// The looks of the Survival maps: the ground each night is spent on, what stands on it, its light,
+// fog, air and weather, and its crypts. Each is a map of data/maps.js (its `look` names one of these):
+// the Darkwood, the Sunscorch's desert, the Frostfell's snow, the Bloomvale's flower fields and the
+// Abyss.
 //
 // Every look is the Darkwood's map (darkwood.js: its roads, crossroads, shrines, crypts, groves and
 // landmarks, laid out from the map's world seed) dressed otherwise: its ground in its own colours,
 // its trees and props standing in the Darkwood's (the names darkwood.js lays out are the slots, and
 // biomeProp says what stands in each), lit by a night of its own. The Darkwood's entry is the
-// forest as it always was, built from the very tables it is painted and lit by (the rule: not a
-// pixel of it changes), and where one of its fields is null the forest keeps what it always had,
-// in code no other look runs. Pure data and one pure function: no canvas, no sprites, so the Node
+// forest's own, built from the very tables it is painted and lit by (test/biomes.test.js pins its
+// pixels), and where one of its fields is null the forest keeps its own, in code no other look
+// runs. Pure data and one pure function: no canvas, no sprites, so the Node
 // tools (tools/mapgen/endless.mjs) draw the looks as the game does. The four new looks each live in
 // a file of their own (biomes/<look>.js), so each can be refined without touching another.
 //
 // A look:
 //   ground    darkwood.js GROUND in the look's colours: paintChunk's zones, road, verge, strewn
-//             tufts, leaves, flowers and pebbles, and the look's patterns (ripple, glint, cracks)
+//             tufts, leaves, flowers and pebbles, and the look's patterns (ripple, glint)
 //   day       daylight ground colours for sunlit maps such as the Sunscorch and Frostfell
 //   density   darkwood.js layoutChunk's knob: { standing, bushes, rocks, stumps, graves }, the
 //             share standing and the scatter's odds (the Darkwood's, null: as they are)
@@ -47,18 +46,19 @@
 //             light an open door casts and its glow's colour (Game.draw; the Darkwood's violet without) }
 //   flicker   the light keys that flicker as a fire does (lighting.js LIGHT_COLORS)
 //   lightK    how bright a light key burns (1 unless given)
-//   topology  a ground of its own instead of the Darkwood's lattice (game/topology, 28 October 2026;
-//             absent: the lattice): { kind: 'corridor' (the Sunscorch along x, the Frostfell along y:
-//             its band, faces, road, crypts, shrines, landmarks, patches and spires) or 'islands' (the
-//             Abyss: its spacing, radii, joinings and variants) }, made by topology/index.js makeTopology
-//   terrain   how that ground is painted (topology/paint.js): its rock, cliff face, quicksand, water,
-//             ice, lava, void and bridge decks' colours, and the tells' colours round its patches
+//   topology  a ground of its own instead of the Darkwood's lattice (game/topology; absent: the
+//             lattice): { kind: 'corridor' (the Sunscorch along x, the Frostfell along y: its band,
+//             faces, road, crypts, shrines, landmarks, patches and spires), 'plates' (the Abyss's fault
+//             plates: its variants, lava or void) or 'quilt' (the Bloomvale's flower fields) }, made
+//             by topology/index.js makeTopology
+//   terrain   how that ground is painted (topology/paint.js, by its `style`): its rock, cliffs,
+//             quicksand, water, ice, lava, void and walkways' colours, the tells' colours round its
+//             patches, and `glow` { alpha, pulse }: how bright the light its lava and fissures give
+//             the night burns, and how much it pulses (Forest.addLights)
 //   hazards   what its sky does to the fight (game/hazards): the Frostfell's gusts, the Sunscorch's
 //             duststorm haze; absent: none
-//   fae       the Bloomvale's fae court: its Fae Thread's table (game/fae-thread.js THREAD, 29 October
-//             2026; game/fae.js brings it to life), absent elsewhere
-//   clearAt   (x, y) => whether nothing may stand there (biomeProp); no look uses it now (the
-//             Bloomvale's rings' clearings went with the rings, 29 October 2026)
+//   fae       whether the map holds a fae court, the hero's Fae Thread (game/fae.js FaeCourt, its
+//             numbers game/fae-thread.js THREAD): the Bloomvale's; absent elsewhere
 
 import { GROUND } from './darkwood.js';
 import { hash2 } from '../engine/util.js';
@@ -79,7 +79,7 @@ export const NIGHT = [
   [1, [240, 214, 190]],
 ];
 
-// The Darkwood as it always was.
+// The Darkwood's own look.
 export const FOREST = {
   id: 'forest',
   ground: GROUND,
@@ -113,9 +113,6 @@ export const BIOMES = { forest: FOREST, desert: DESERT, frozen: FROZEN, meadow: 
 export function biomeProp(look, q, lay = null) {
   const map = look.props;
   if (!map) return q;
-  // Nothing stands where a look keeps clear (look.clearAt; the Bloomvale's rings' clearings until 29
-  // October 2026, none now).
-  if (look.clearAt && look.clearAt(q.x, q.y)) return null;
   let e = q.src ? map[q.src + ':' + q.n] : undefined;
   if (e === undefined && q.src) e = map[q.src + ':*'];
   if (e === undefined) e = map[q.n];

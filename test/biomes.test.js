@@ -10,8 +10,8 @@ import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import * as D from '../public/js/game/darkwood.js';
 import { BIOMES, FOREST, NIGHT, biomeProp } from '../public/js/game/biomes.js';
-import { PC as KIT_PC } from '../public/js/game/biomes/kit.js';
-import { PC } from '../public/js/game/particles.js';
+import { PC as KIT_PC, P as KIT_P } from '../public/js/game/biomes/kit.js';
+import { PC, P } from '../public/js/game/particles.js';
 import { SPR } from '../public/js/engine/sprites.js';
 import { LIGHT_COLORS } from '../public/js/game/lighting.js';
 import { THEMES, cryptLook } from '../public/js/game/dungeon.js';
@@ -54,7 +54,7 @@ const FOREST_CHUNKS = [[0, 0, 'fe0886c5', '65b6a94d', 7], [9, 5, '38eb0446', 'e0
 test('a Darkwood chunk is laid out and painted as it always was, with the look or without', () => {
   if (D.DARKWOOD.seed !== 1) D.setWorld({ seed: 1 }); // whatever world an earlier night left
   for (const [cx, cy, pixels, props, n] of FOREST_CHUNKS) {
-    const lay = D.layoutChunk(cx, cy, null, FOREST.density), px = new Uint32Array(D.CHUNK * D.CHUNK);
+    const lay = D.layoutChunk(cx, cy, FOREST.density), px = new Uint32Array(D.CHUNK * D.CHUNK);
     D.paintChunk(lay, px);
     assert.equal(lay.props.length, n, `chunk ${cx},${cy}: its props`);
     assert.equal(textHash(propsText(lay)), props, `chunk ${cx},${cy}: where they stand`);
@@ -63,6 +63,23 @@ test('a Darkwood chunk is laid out and painted as it always was, with the look o
     lay.ground = FOREST.ground;
     D.paintChunk(lay, px.fill(0));
     assert.equal(pixelHash(px), pixels, `chunk ${cx},${cy}: its ground through the look`);
+  }
+});
+
+// A topology's terrain that paints over every row of a chunk (topology/paint.js groundRows: [0, 0])
+// leaves paintChunk nothing to paint, and it paints nothing. A look that leaves no tree standing (the
+// Bloomvale's) holds no contest for them, and nothing else in its chunks moves for it: the same props
+// as a look that lets almost none stand.
+test("paintChunk paints no row it is not given, and a look with no trees standing lays out the rest the same", () => {
+  if (D.DARKWOOD.seed !== 1) D.setWorld({ seed: 1 });
+  const lay = D.layoutChunk(9, 5), px = new Uint32Array(D.CHUNK * D.CHUNK).fill(0x00c0ffee);
+  D.paintChunk(lay, px, [0, 0]);
+  assert.ok(px.every((v) => v === 0x00c0ffee), 'no pixel painted');
+  const knob = { standing: 0, bushes: 1, rocks: 1, stumps: 1, graves: 1 };
+  for (const [cx, cy] of [[0, 0], [9, 5], [11, -7], [-7, 12]]) {
+    const none = D.layoutChunk(cx, cy, knob).props, few = D.layoutChunk(cx, cy, { ...knob, standing: 1e-12 }).props;
+    assert.ok(!few.some((q) => D.TREE_NAMES.has(q.n)), `chunk ${cx},${cy}: none of the few stands here`);
+    assert.deepEqual(none, few, `chunk ${cx},${cy}: the same props`);
   }
 });
 
@@ -86,8 +103,9 @@ test("the Darkwood's look is the forest's own tables, and its numbers as they we
   assert.equal(MAPS.forest.seed, 1);
 });
 
-test("the looks' particle colours are the particles' own (biomes/kit.js against particles.js)", () => {
-  assert.deepEqual(KIT_PC, PC);
+test("the looks' particle colours and flags are the particles' own tables (biomes/kit.js, particles.js)", () => {
+  assert.equal(KIT_PC, PC);
+  assert.equal(KIT_P, P);
 });
 
 test("every look dresses the Darkwood's places in sprites there are: its trees with trunks, its lights known", () => {
@@ -169,14 +187,11 @@ test("whatever stands in a tree's place is a tree: it stops the hero, fades over
     for (let cy = -2; cy <= 1; cy++) {
       for (let cx = -2; cx <= 1; cx++) {
         const at = new Map(g.world.chunk(cx, cy).props.map((p) => [`${p.x},${p.y}`, p]));
-        // Laid out on the map's own ground (game/topology, 28 October 2026: the Sunscorch's and the
-        // Frostfell's corridors, the Abyss's islands), as the Forest lays it: no tree in the rock or
-        // over a gap, and the topology's own places.
-        for (const q of D.layoutChunk(cx, cy, null, L.density, g.world.topo).props) {
+        // Laid out on the map's own ground (game/topology: the Sunscorch's and the Frostfell's
+        // corridors, the Abyss's fault plates, the Bloomvale's quilt), as the Forest lays it: no tree
+        // in the rock or over a gap, and the topology's own places.
+        for (const q of D.layoutChunk(cx, cy, L.density, g.world.topo).props) {
           if (!D.TREE_NAMES.has(q.n)) continue;
-          // Nothing stands where a look keeps clear (look.clearAt: the Bloomvale's rings' clearings
-          // until 29 October 2026; no look keeps any now).
-          if (L.clearAt?.(q.x, q.y)) continue;
           const p = at.get(`${q.x},${q.y}`);
           assert.ok(p, `${id}: what stands in the ${q.n} at ${q.x},${q.y}`);
           assert.ok(p.tree && p.trunk > 0, `${id}: the ${q.n} at ${q.x},${q.y} is a tree`);
@@ -190,7 +205,9 @@ test("whatever stands in a tree's place is a tree: it stops the hero, fades over
   }
 });
 
-test("the Abyss's cracks light the night where they run; the Darkwood's ground has none", () => {
+test("the Abyss's lava and fissures light the night through its terrain's glow; the Darkwood's ground has none", () => {
+  assert.deepEqual(BIOMES.hell.terrain.glow, { alpha: 0.7, pulse: 0.2 }, 'one glow, its light and pulse');
+  for (const id of LOOKS) assert.equal(BIOMES[id].ground.cracks, undefined, `${id}: no cracks in the ground`);
   const ctx = document.createElement('canvas').getContext('2d');
   const hell = night({ map: 'hell', headless: false });
   assert.ok(hell.world.chunk(0, 0).glow, 'their glow painted apart');
@@ -219,12 +236,15 @@ test("every look's ground is the Darkwood's table in its own colours, and its ni
     assert.ok(G.flower.length >= 1 && Number.isFinite(G.stem), `${id}: its flowers`);
     assert.equal(G.pebble.length, 3, `${id}: its pebbles`);
     for (const k of ['verge', 'tufts', 'sparse', 'leaves', 'flowers', 'bloom', 'pebbles']) assert.ok(Number.isFinite(G[k]), `${id}: ${k}`);
-    for (const k of ['ripple', 'glint', 'cracks']) if (G[k]) assert.equal(G[k].zones.length, 3, `${id}: its ${k} by zone`);
+    for (const k of ['ripple', 'glint']) if (G[k]) assert.equal(G[k].zones.length, 3, `${id}: its ${k} by zone`);
   }
   for (const id of LOOKS) {
     const L = BIOMES[id];
-    assert.deepEqual(L.night.map(([u]) => u), breaks, `${id}: the night's breakpoints, 0.5 among them`);
-    for (const [, c] of L.night) assert.ok(c.length === 3 && c.every((v) => v >= 0 && v <= 255), `${id}: its night's colours`);
+    // A map spent by day stands in its sun (Forest.ambient), so only a night map needs a night.
+    if (!L.sun) {
+      assert.deepEqual(L.night.map(([u]) => u), breaks, `${id}: the night's breakpoints, 0.5 among them`);
+      for (const [, c] of L.night) assert.ok(c.length === 3 && c.every((v) => v >= 0 && v <= 255), `${id}: its night's colours`);
+    }
     assert.equal(L.dawn.length, 3);
     assert.ok(typeof L.vignette[0] === 'string' && L.vignette[1] > 0, `${id}: its vignette`);
     for (const k of ['alpha', 'drift', 'rise']) assert.equal(L.fog[k].length, 2, `${id}: its fog's ${k}`);
@@ -244,7 +264,6 @@ test('the Sunscorch and the Frostfell are spent in the sun, under their weather;
     assert.ok(L.day && L.day.zones.length === 3, `${id}: its ground by day`);
     const g = night({ map: id });
     assert.equal(g.world.daylight, true, `${id}: drawn by day`);
-    assert.ok(!g.world.noWeather, `${id}: its weather still comes`);
     for (const t of [0, 300, 899]) {
       g.time = t;
       assert.deepEqual(g.world.ambient(), [...L.sun], `${id}: the same sun at ${t} s`);

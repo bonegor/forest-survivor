@@ -53,7 +53,7 @@ test('the quilt comes out the same in any order, and its chunks meet without a s
       const p = tc.plots[tc.plot[c]];
       ids.push(`${p.k},${p.m},${p.kind},${p.crop}`);
     }
-    const lay = D.layoutChunk(cx, cy, null, LOOK.density, T);
+    const lay = D.layoutChunk(cx, cy, LOOK.density, T);
     return { edge: Array.from(tc.edge), bloom: Array.from(tc.bloom), ids: ids.join('|'), props: JSON.stringify(lay.props), crypts: JSON.stringify(lay.crypts) };
   };
   try {
@@ -324,11 +324,11 @@ test('the ground under the quilt is painted only in the rows its plazas and walk
   try {
     D.setWorld({ seed: SEED });
     for (const [cx, cy] of chunks) {
-      const lay = D.layoutChunk(cx, cy, null, LOOK.density, T), tc = T.terrain(cx, cy), rows = groundRows(tc, LOOK, T);
+      const lay = D.layoutChunk(cx, cy, LOOK.density, T), tc = T.terrain(cx, cy), rows = groundRows(tc, LOOK, T);
       lay.ground = ground;
       const all = new Uint32Array(CH * CH), some = new Uint32Array(CH * CH).fill(0x00c0ffee);
-      D.paintChunk(lay, all, null);
-      D.paintChunk(lay, some, null, rows);
+      D.paintChunk(lay, all);
+      D.paintChunk(lay, some, rows);
       paintTerrain(tc, all, null, LOOK, T);
       paintTerrain(tc, some, null, LOOK, T);
       assert.ok(fnv(some) === fnv(all) && some.every((v, k) => v === all[k]), `chunk ${cx},${cy}: the same pixels with rows ${rows}`);
