@@ -1,7 +1,7 @@
-// Four shared weapons of 22 October 2026, each with its evolution: the Lighthouse Lantern (Beacon),
-// the Runestone (Runestorm), Reaper's Scythe (Harvest Moon) and Starfall (Comet Shower). Their
-// firing (KINDS, merged into game/weapons.js) and the effects they leave about. Kept apart so
-// that weapons.js and effects.js (which this one leans on) need no change but one line.
+// Four shared weapons, each with its evolution: the Lighthouse Lantern (Beacon), the Runestone
+// (Runestorm), Reaper's Scythe (Harvest Moon) and Starfall (Comet Shower). Their firing (KINDS,
+// merged into game/weapons.js) and the effects they leave about, in a module of their own that
+// leans on effects.js.
 //
 // Effect interface as in effects.js: update(dt) -> keep?; drawGround / draw / drawGlow(ctx, cam).
 
@@ -75,9 +75,9 @@ export class Lantern {
     return true;
   }
 
-  // The beams in art px, blown up a px to an art px as the sprites are (the graphics review of 22
-  // November 2026: a smooth gradient at the screen's size, off the pixel grid): each a cone in
-  // LAMP_BANDS of light, brightest at the lamp, drawn into a canvas of art px round him (lampLayer).
+  // The beams in art px, blown up a px to an art px as the sprites are, so they sit on the pixel
+  // grid rather than as a smooth gradient at the screen's size: each a cone in LAMP_BANDS of
+  // light, brightest at the lamp, drawn into a canvas of art px round him (lampLayer).
   drawGlow(ctx, cam) {
     const g = this.g, p = g.player, s = this.w.s, n = Math.round(s.amount), half = this.half, S = cam.S;
     const R = this.reach, col = s.mark ? '190,235,255' : '255,244,214';
@@ -114,9 +114,9 @@ export class Lantern {
   }
 }
 
-// A beam's light in bands, widest first: out to a share of its reach, how strong (the gradient it
-// was drawn in: 0.6 at the lamp, 0.3 at 0.55 of the reach, none at its end); and the canvas they
-// are drawn in, art px, one for every lantern and grown as a beam needs.
+// A beam's light in bands, widest first: out to a share of its reach, how strong (steps down a
+// gradient of about 0.6 at the lamp, 0.3 at 0.55 of the reach, none at its end); and the canvas
+// they are drawn in, art px, one for every lantern and grown as a beam needs.
 const LAMP_BANDS = [[1, 0.05], [0.85, 0.15], [0.7, 0.25], [0.55, 0.34], [0.4, 0.43], [0.22, 0.54]];
 let lamp = null;
 function lampLayer(D) {
@@ -224,9 +224,9 @@ export class Rune {
 // ------------------------------------------------------------------- scythe --
 
 // A reaper's sweep once round the hero, slow and wide, nothing like the Longsword's quick cut in
-// front (the owner's, 22 October 2026: "scythe and sword look the same"): SCYTHE.turn s a circuit
-// at speed 1, the blade's point R px out at area 1 (the sword's, 30). Each foe in its path is cut
-// once and, if mortal and low enough, taken outright: its soul rises and a skull marks the spot.
+// front: SCYTHE.turn s a circuit at speed 1, the blade's point R px out at area 1 (the sword's,
+// 30). Each foe in its path is cut once and, if mortal and low enough, taken outright: its soul
+// rises and a skull marks the spot.
 // Harvest Moon swings `blades` (two) evenly spread, each going its share of the way round.
 // The blade: a dark iron crescent on a long haft, its edge and wake in ghost-light (SCYTHE_LOOK).
 export const SCYTHE = { turn: 1.5, R: 54, pad: 0.04, blade: 0.5 };
@@ -307,11 +307,10 @@ export class Sweep {
     return this.t < this.dur;
   }
 
-  // Drawn in art px and blown up a px to an art px, as the sprites are (the graphics review of 22
-  // November 2026: drawn as paths at the screen's size, its haft a hairline and its wake a smooth
-  // arc, it was the one thing on the field off the pixel grid): the blades drawn as before into a
-  // canvas of art px round him (sweepLayer), every px of them made whole (none half see-through),
-  // and the wake laid under them px by px in its bands.
+  // Drawn in art px and blown up a px to an art px, as the sprites are, so it sits on the pixel
+  // grid like everything else on the field (paths at the screen's size would draw a hairline haft
+  // and a smooth wake): the blades drawn into a canvas of art px round him (sweepLayer), every px
+  // of them made whole (none half see-through), and the wake laid under them px by px in its bands.
   draw(ctx, cam) {
     const p = this.g.player, S = cam.S, R = this.R, k0 = this.alpha, n = this.n;
     const cx = p.x, cy = p.y - 3, D = Math.ceil(2 * R + 16);
@@ -476,12 +475,11 @@ class ReapMark {
 // Its light is cool starlight (ring: the burst's), apart from Smite's gold and the lightning's cyan.
 export const STAR = { fall: 0.3, R: 13, dx: 46, h: 120, tail: 0.45, ring: '#c4d0ff' };
 
-// A star's flare (Sprite Fusion's sparkle, baked: vfx.js, 28 October 2026), in place of the two
-// crossed bars it was: an eight-point flare, long arms graded from white, popping in, turning,
-// twinkling, with satellites and motes. Its head as it falls (vfx_starhead, looping); where it
-// lands, Starfall's in moonlight (vfx_star), Comet Shower's in gold (vfx_comet). Light itself:
-// drawn in the glow pass, adding light; but by day (the Sunscorch, the Frostfell) laid over as it
-// is, as light added to bright sand and snow washes out (the critic's, 28 October 2026), its
+// A star's flare (Sprite Fusion's sparkle, baked: vfx.js): an eight-point flare, long arms graded
+// from white, popping in, turning, twinkling, with satellites and motes. Its head as it falls
+// (vfx_starhead, looping); where it lands, Starfall's in moonlight (vfx_star), Comet Shower's in
+// gold (vfx_comet). Light itself: drawn in the glow pass, adding light; but by day (the Sunscorch,
+// the Frostfell) laid over as it is, as light added to bright sand and snow washes out, its
 // lavender, slate and gold arms then standing out on them.
 function flare(ctx, cam, fr, v, x, y, flip, day) {
   const S = cam.S, op = ctx.globalCompositeOperation;

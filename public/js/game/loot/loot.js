@@ -310,7 +310,7 @@ export class Loot {
     return { ok: true, item };
   }
 
-  // One of Nanni's four services, by its id: the card is made anew here (Game.stallCards) and
+  // One of Nanni's services, by its id: the card is made anew here (Game.stallCards) and
   // taken by Game.takeCard, which pays it from the purse; the gold is only counted here. No card
   // is kept from one press to the next: a Whetstone's card for a weapon changed since would be
   // stale. LOOT.services a visit, and no Healing Draught at full health. What is kept of the job

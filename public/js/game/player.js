@@ -24,9 +24,8 @@ export const BASE_MAGNET = 42;
 // The floor every cooldown multiplier has (derived), however many relics, Armory ranks and
 // Blessings of Haste press it down: past it a Blessing of Haste gives nothing (Game.blessingCapped).
 export const COOLDOWN_FLOOR = 0.35;
-// Armor, the user's: "10% + min 1 damage (but just denote that as armor +1) ... it can only stop
-// 95% damage". Each point takes ARMOR_CUT off what is left of a blow, or 1 if that is more, and
-// all of it together never more than ARMOR_MOST of the blow: every point adds a little less.
+// Armor: each point takes ARMOR_CUT off what is left of a blow, or 1 if that is more, and all of
+// it together never more than ARMOR_MOST of the blow: every point adds a little less.
 export const ARMOR_CUT = 0.1;
 export const ARMOR_MOST = 0.95;
 // Armor that takes at least PLATE.share of a blow rings and sparks (Player.hurt), at most once in
@@ -34,8 +33,8 @@ export const ARMOR_MOST = 0.95;
 export const PLATE = { share: 0.4, rest: 0.45 };
 
 // A blow told by the share of his health it took (Player.hurt), as he has no number for his
-// wounds: one of `from` or less shakes and flashes as every blow always did (a crowd lands 4.5
-// a second, and 0.35 of shake a blow is what the shake loses in a grace, so its nibbles never
+// wounds: one of `from` or less shakes and flashes only a little (a crowd lands about 4.5 a
+// second, and 0.35 of shake a blow is what the shake loses in a grace, so its nibbles never
 // build it up or strobe the screen red); a heavier one, up to `full` of his health, shakes up to
 // `shake` more and flashes up to `flash` more (FLASHES: SOFT keeps every flash a nibble's). Its
 // sound grows with the share as well (audio.js hurt, its size), and his bar shows what it took
@@ -60,16 +59,15 @@ export function lowHealthAlpha(low, since, soft) {
 const HEART_SOUND = { size: 1 }; // sfx('heartbeat')'s options: 1 at LOW_HEALTH.at, 2 at none
 const WARD_TICK = { pitch: 1.5 }; // sfx('buffout')'s, the Ward Bubble's last second (Player.update)
 
-// The fury orb, out of 100: what fills it. The owner's, 16 October 2026: it "should not be
-// permanently ready, pressing it should be a decision". It was 0.75 a kill, and at thousands of
-// kills a minute it was full every few seconds from about minute 5.
+// The fury orb, out of 100: what fills it. It is never permanently ready: pressing it is a
+// decision, even at thousands of kills a minute.
 // - kill: a kill of the horde while the hero kills slowly. The faster he kills, the less each is
 //   worth: kill / (1 + kills a minute / pace), the kills a minute counted over about the last
 //   `window` seconds (killShare). So the horde's kills fill no more than kill × pace a minute
 //   (30, an orb every 3 1/3 minutes) however many fall, and its odd fury orb (hordeOrb, the chance
 //   for a lone kill) thins out the same way, but never below orbFloor of it, so the horde still
-//   drops one now and then (the owner's rule: gems, the odd coin and fury orbs): 0.1 to 0.4 orbs
-//   a minute at the late night's 1000 to 4000 kills.
+//   drops one now and then (the horde drops only gems, the odd coin and fury orbs): about 0.1 to
+//   0.4 orbs a minute at the late night's 1000 to 4000 kills.
 // - boss, lord, champion: what killing one gives.
 // - hit: what striking one down from full health to nothing gives, a blow its share of that (a
 //   boss: the orb over the fight, a boss's tool). The ultimate's own blows give none.
@@ -179,8 +177,7 @@ export class Player {
     this.flash = 0;
     this.buffs = new Map(); // id -> { t, max }
     this.revivals = meta.revival || 0;
-    // All from the Armory's Insight and Exile since 21 October 2026 (two free of each before):
-    // shared/profile.js metaBonuses.
+    // All from the Armory's Insight and Exile: shared/profile.js metaBonuses.
     this.rerolls = meta.reroll || 0;
     this.banishes = meta.banish || 0; // a card out of the run for good (the level-up's BANISH)
     this.ultLocked = false; // the hero's ultimate not yet opened (Game: open.ult): no fury, no ultimate
@@ -216,8 +213,8 @@ export class Player {
   }
 
   // Whether he holds a relic: learned, or granted by worn gear (gearRanks), which counts as an
-  // evolution's partner too: a legendary naming it took it off the cards, and with it every evolution
-  // it pairs (the 29 November 2026 review, J3-05).
+  // evolution's partner too: a legendary naming it takes it off the cards, and with it every
+  // evolution it pairs.
   hasRelic(id) {
     return this.passives.has(id) || this.gearRanks.passives.has(id);
   }
@@ -247,7 +244,7 @@ export class Player {
   // The hero's stats as his relics, worn gear (gearB, as recompute last took it), the Armory and
   // his Blessings make them; his level gives nothing, only the cards a level-up offers do.
   // `passives` in place of his own shows what a relic card would make of them, changing nothing
-  // (ui/gamescreen.js cardChange); recompute takes them for good.
+  // (ui/card-info.js cardChange); recompute takes them for good.
   derived(passives = this.passives) {
     const h = this.hero.stats, m = this.meta, q = this.gearB;
     // Worn gear adds to the relics' sums.
@@ -351,7 +348,7 @@ export class Player {
   }
 
   // A buff taken never cuts one already running short (a Protection shrine under the caravan's
-  // blessing, FH-11): the longer stays.
+  // blessing): the longer stays.
   addBuff(id, t) {
     if (!(this.buffs.get(id)?.t > t)) this.buffs.set(id, { t, max: t });
   }
@@ -369,10 +366,10 @@ export class Player {
 
   // The Twin Axes' leap (weapons.js LEAP): to (x, y) over LEAP.dur s, onLand then. The leap is his
   // own blow carrying him, never a blow shoving him, and it only goes where the weapon found open.
-  // Frozen by a gust's frost (28 October 2026) he can't leap out of it: the blow falls where he
-  // stands (onLand at once), so the axes keep chopping while he is held, as every other weapon keeps
-  // firing. Out of quicksand he leaps as far as ever, as it never holds him (29 October 2026). A leap
-  // from a slide ends the slide (he lands standing: update). Whether he leapt.
+  // Frozen by a gust's frost he can't leap out of it: the blow falls where he stands (onLand at
+  // once), so the axes keep chopping while he is held, as every other weapon keeps firing. Out of
+  // quicksand he leaps his full length, as it never holds him. A leap from a slide ends the slide
+  // (he lands standing: update). Whether he leapt.
   leapTo(x, y, onLand, dur = 0.16) {
     if (this.held) {
       onLand();
@@ -416,7 +413,7 @@ export class Player {
   // The ground's clocks: the gust's grace runs down, and its hold run out lets him go into the grace
   // (FROST.grace), to walk away from where the gust blew. They stand still with everything else under
   // a level-up's cards, a chest, a find or the pause (Game.update). Quicksand has no clock: it never
-  // holds him (29 October 2026).
+  // holds him.
   holdClock(dt) {
     if (this.frostFree > 0) this.frostFree -= dt;
     const h = this.held;
@@ -528,13 +525,13 @@ export class Player {
     }
     // Movement. A Survival map's ground may slow him (WADING in quicksand), hold him (FROZEN by a
     // gust) or carry him (SLIDING on ice): its clocks first, then the player's steering, unless the
-    // ground has him. In the Darkwood none of it is ever set, and he steers exactly as he always did.
+    // ground has him. In the Darkwood none of it is ever set.
     this.holdClock(dt);
     const ax = input.axis();
     const sp = this.moveSpeed;
     const pressed = Math.abs(ax.x) + Math.abs(ax.y) > 0.1;
     // Standing on ice, stopped by something solid or come down on it: a direction pressed sends him
-    // sliding that way, from this frame (the owner's "can decide where to slide next").
+    // sliding that way, from this frame.
     let fresh = false;
     if (this.onIce && !this.slide && !this.held && !this.leap && pressed) {
       const l = Math.hypot(ax.x, ax.y);
@@ -560,8 +557,8 @@ export class Player {
       this.vy = 0;
       this.moving = false;
     } else {
-      // Walking; wading in quicksand, at as little as QUICKSAND.pace of his pace (sandPace: 1 out of it,
-      // so the Darkwood's steps are exactly as they were).
+      // Walking; wading in quicksand, at as little as QUICKSAND.pace of his pace (sandPace: exactly 1
+      // out of it).
       const pace = sp * this.sandPace;
       this.vx = damp(this.vx, ax.x * pace, 16, dt);
       this.vy = damp(this.vy, ax.y * pace, 16, dt);
@@ -605,8 +602,7 @@ export class Player {
       if (S && way > 0 && (this.x - x0) * S.x + (this.y - y0) * S.y < ICE.block * way) {
         // One pressed from standing and stopped at once (pressed into what he stands against) goes
         // nowhere: he stays where he stood, rather than creeping along it a frame's step at a time,
-        // steered as if he walked (28 October 2026, the owner's "continues sliding until reaches
-        // regular ground"). Never on ice in the Darkwood.
+        // steered as if he walked. Never on ice in the Darkwood.
         if (fresh) {
           this.x = x0;
           this.y = y0;
@@ -632,7 +628,7 @@ export class Player {
     } else if (this.walking && this.moving && !floating) {
       // Steered steps only: the coast after a release throws no dust and rolls no dice (seeded runs).
       // Wading in quicksand: the wet sand he churns thrown up about his shins, as often however slowly
-      // he goes (29 October 2026). Never out of it, so the Darkwood's dice fall as they did.
+      // he goes. Never out of it, so the Darkwood's seeded dice are untouched.
       if (this.wade > 0.5 && (this.sprayT -= dt) <= 0) {
         this.sprayT = 0.1;
         g.particles.emit(this.x + rand(-4, 4), this.y + rand(-1, 1), 0, rand(-12, 12), rand(-4, 4), rand(14, 26), 0.35, 1, rand(1) < 0.5 ? PC.b : PC.S, P.FADE | P.GROUND, 3, 80);
@@ -735,9 +731,8 @@ export class Player {
   hurt(amount, src, by = null, boss = null, kind = null) {
     const g = this.g;
     // kind 'warned': a boss's blow shown before it lands (a slam's, a sweep's, a stamp's circle, his
-    // hedge or fault). It lands through the grace a bite or a stray shot opened (graceT), for a red
-    // circle that did nothing because a bat bit him first read as a broken promise (the owner's, 29
-    // November 2026, on the review's L1-01: "what is the more high quality approach"). Any other
+    // hedge or fault). It lands through the grace a bite or a stray shot opened (graceT), as a red
+    // circle that did nothing because a bat bit him first would read as a broken promise. Any other
     // grace still holds it off: a dodge's, a revival's, a launch's, another warned blow's.
     const graced = kind === 'warned' && this.invuln <= (this.graceT || 0);
     if (this.dead || (graced ? this.shielded : this.untouchable) || this.devGod || g.state === 'faint') return 0;
@@ -769,8 +764,8 @@ export class Player {
     this.flash = 0.12;
     this.addFury((FURY.hurt * dmg) / this.maxHp);
     g.stats.damageTaken += dmg;
-    // A boss's slams and shots are his as much as his touch (27 October 2026: they counted as the
-    // horde's shots, and the results' tip for a boss came only when his touch had done the most).
+    // A boss's slams and shots count as his as much as his touch, in the share of the wounds the
+    // results' tip weighs (ui/results.js).
     if ((src && src.boss) || boss) g.stats.fromBoss += dmg;
     else if (src) g.stats.fromMobs += dmg;
     else g.stats.fromShots += dmg;
@@ -798,8 +793,8 @@ export class Player {
       const side = (src && Math.sign(src.x - this.x)) || this.face;
       vfxBurst(g, 'vfx_silver_small', this.x + side * 6, this.y - 9, { to: 2, fps: 20, flip: side < 0 });
     }
-    // Thrown from the side the blow came from, so a bite from behind him shows its side (L1-11): the
-    // same burst and the same dice, from a shifted origin.
+    // Thrown from the side the blow came from, so a bite from behind him shows its side: the same
+    // burst and the same dice, from a shifted origin.
     const fromX = src ? clamp((src.x - this.x) / 2, -6, 6) : 0, fromY = src ? clamp((src.y - this.y) / 2, -5, 5) : 0;
     g.particles.burst(this.x + fromX, this.y - 8 + fromY, 6, 10, [PC.r, PC.R, PC.x], 60, 0.5, 1, P.GROUND | P.FADE, { grav: 200, vz: 60 });
     // Shove nearby enemies back so a crowd can't stun-lock you.

@@ -132,7 +132,8 @@ export function discSprite(r, colors, edge = 0.35) {
 // palette: dark -> light, last entry is the edge highlight.
 // Slash arcs come in as many radii as Reach and a cut's own growth make (an expansion hero's cuts, a
 // Chop or Whirl past its baked ones), a canvas a frame: kept by last use, the oldest let go past
-// SLASH_MAX (unbounded, a Footman stacking Reach made some 15 MB of them a step, kept across runs).
+// SLASH_MAX (unbounded, a Footman stacking Reach would make some 15 MB of them a step, kept across
+// runs).
 const slashes = new Map(), SLASH_MAX = 480;
 export function slashFrame(radius, arc, angleIdx, f, n, palette) {
   radius = Math.round(radius);
@@ -150,10 +151,10 @@ export function slashFrame(radius, arc, angleIdx, f, n, palette) {
   return c;
 }
 
-// A thin band, not a fan (the graphics review of 22 November 2026: the recruits' cuts, flat wedges
-// up to two thirds of the reach deep and solid, hid the foe they struck): at most about a third of
-// the reach deep, a bright edge of a px along its outside where the steel passed, and the body
-// breaking into dither from its inner side back to the tail, so the foe shows through it.
+// A thin band, not a fan (a flat solid wedge up to two thirds of the reach deep hides the foe it
+// strikes): at most about a third of the reach deep, a bright edge of a px along its outside where
+// the steel passed, and the body breaking into dither from its inner side back to the tail, so the
+// foe shows through it.
 function drawSlash(radius, arc, angleIdx, f, n, palette) {
   const s = radius * 2 + 4;
   const cx = s / 2, cy = s / 2;
@@ -291,8 +292,8 @@ const SPLAT = {
   ash: ['#4b3d44', '#7d6a6a', '#2a1f2d'],
   ecto: ['#0099db', '#2ce8f5', '#124e89'],
   wood: ['#733e39', '#b86f50', '#3e2731'],
-  // The new maps' deaths (Game.deathFx, 28 October 2026): a drift of sand, a frozen puddle, amber
-  // sap with a green rim.
+  // The Survival maps' deaths (Game.deathFx): a drift of sand, a frozen puddle, amber sap with a
+  // green rim.
   sand: ['#9e8c60', '#d2c393', '#6e5f43'],
   ice: ['#6fb8b0', '#c8f4ec', '#124e89'],
   sap: ['#3e8948', '#feae34', '#265c42'],

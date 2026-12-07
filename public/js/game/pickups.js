@@ -21,8 +21,8 @@ const GEM_TIERS = [
 // Soul gems are drawn half again their sprites' size; their shadow, glow and twinkles grow with them.
 const GEM_SIZE = 1.5;
 // Past this many soul gems on screen the blue and green ones share this many gems' worth of halo and
-// light (drawBling): stacked, they bloomed to white over the monsters among them. Red and gold keep
-// theirs, and every gem its beat and its glints. Infinity: the old look.
+// light (drawBling): stacked, they would bloom to white over the monsters among them. Red and gold
+// keep theirs, and every gem its beat and its glints. Infinity: every gem its own halo and light.
 export const GEM_GLOW_BUDGET = 48;
 
 const LOOK = {
@@ -64,18 +64,18 @@ export const leaveMedicine = (kind, player, loot) => (kind === 'potion' || kind 
 // its speed and stops; carry is how far that takes it per px/s of its speed.
 const TOSS = { vz: 80, carry: (2 * 80) / 320 + 0.4 * ((2 * 80 * 0.35) / 320) };
 // A dropped chest lies on the ground this long (game seconds) before it can be opened, even under
-// the hero, so it is seen before its screen comes up: 0.82 s, as it was when the clock ran faster.
+// the hero, so it is seen before its screen comes up.
 export const CHEST_SETTLE = 0.82;
 // A run of coins picked up climbs in pitch as soul gems do (Game.coinCombo): each within `window`
-// s of the last a `step` up, at most `cap` steps, so a boss's fountain rings up the scale (28
-// October 2026). Sound only.
+// s of the last a `step` up, at most `cap` steps, so a boss's fountain rings up the scale. Sound
+// only.
 export const COIN_COMBO = { window: 0.35, cap: 16, step: 0.04 };
 // The soul gems' chime (Pickup.collect): each gem within `window` s of the last a `step` up, `cap`
-// steps at most, as ever. Past that climb it no longer sits on its top note for the rest of the night
-// (the review of 22 November 2026, CF-3): every `thin`-th gem sounds, a rung at a time up an octave of
-// five-note scale (`roll`: semitones under the top) and round again. Sound only: gemCombo, which the
-// twinkles count by, stays capped (Game.gemRoll counts past it). A red or gold gem rings one bell of
-// its own over it (AU-7: audio.js gemrich, by its rank), at a fixed pitch.
+// steps at most. Past that climb it never sits on its top note for the rest of the night: every
+// `thin`-th gem sounds, a rung at a time up an octave of five-note scale (`roll`: semitones under
+// the top) and round again. Sound only: gemCombo, which the twinkles count by, stays capped
+// (Game.gemRoll counts past it). A red or gold gem rings one bell of its own over it (audio.js
+// gemrich, by its rank), at a fixed pitch.
 export const GEM_CHIME = { window: 0.35, cap: 24, step: 0.035, thin: 2, roll: [-12, -9, -7, -5, -2, 0] };
 const GEM_ROLL = GEM_CHIME.roll.map((s) => (1 + GEM_CHIME.cap * GEM_CHIME.step) * 2 ** (s / 12)); // 0.92 ... 1.84
 const GEM_BELL = [null, null, { size: 2 }, { size: 3 }]; // by rank; made once, so no gem makes one
@@ -86,7 +86,7 @@ export function gemPitch(combo, roll) {
 // How far the hero steps off the merchant's stall before walking up to it asks again (px).
 export const STALL_AWAY = 24;
 // A champion's chest landing (the thief's too): a thud and a glint off its lid for `glint` seconds
-// (drawGlow), for its only cue was the fall all big monsters share (the 27 October 2026 review, C6).
+// (drawGlow), as its only other cue is the fall all big monsters share.
 export const CHEST_LAND = { glint: 0.45 };
 
 // The shadows pickups cast: a chest's, a soul gem's and the rest's, made on first use.
@@ -266,8 +266,8 @@ export class Pickup {
         g.findGold(v);
         g.coinCombo = g.coinComboT > 0 ? Math.min(g.coinCombo + 1, COIN_COMBO.cap) : 0;
         g.coinComboT = COIN_COMBO.window;
-        // A gold pile rings as a purse (AU-7), a long one for a pile of 25 or more (a boss's, the
-        // thief's, a lord's, the map's purse); a coin as ever.
+        // A gold pile rings as a purse, a long one for a pile of 25 or more (a boss's, the thief's, a
+        // lord's, the map's purse); a coin with its own clink.
         sfx(this.kind === 'goldpile' ? 'purse' : 'coin', { pitch: 1 + g.coinCombo * COIN_COMBO.step, size: this.kind === 'goldpile' && this.value >= 25 ? 2 : 1 });
         if (p.goldFury) p.addFury(this.kind === 'goldpile' ? MISER_FURY.pile : MISER_FURY.coin); // Miser's Ring
         if (this.kind === 'goldpile') g.numbers.add(p.x, p.y - 20, v, 'gold');

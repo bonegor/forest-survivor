@@ -23,7 +23,7 @@ import { BASE_OF } from './chests.js';
 const STAT_DEFAULTS = { dmg: 0, cd: 1, amount: 1, area: 1, speed: 1, dur: 1, pierce: 0, kb: 1, tick: 0.5, chains: 0, slow: 0, freeze: 0 };
 // A weapon's stats at a level as this hero (p) fires it: his area, cooldown, projectile speed,
 // duration and extra projectiles are in them (Weapon.recompute; a level-up card's before and
-// after, ui/gamescreen.js cardChange). Damage takes his might as it strikes (Game.hitEnemy).
+// after, ui/card-info.js cardChange). Damage takes his might as it strikes (Game.hitEnemy).
 export function heroStats(def, level, p) {
   const b = statsAt(def, level, STAT_DEFAULTS);
   return {
@@ -123,7 +123,7 @@ export class Weapon {
 
   recompute() {
     this.s = heroStats(this.def, this.effectiveRank(), this.g.player);
-    // Overcharged (G9): its blows, and any poison it leaves, the stronger, its reach a little wider.
+    // Overcharged: its blows, and any poison it leaves, the stronger, its reach a little wider.
     if (this.over > 0) {
       const k = 1 + overDamage(this.over);
       if (this.s.dmg) this.s.dmg *= k;
@@ -190,8 +190,8 @@ export class Weapon {
     if (!K.fire) return;
     this.cd -= dt * this.haste;
     // A blow struck by hand waits for the sprite's blow frame, by the clock it is drawn by, with the
-    // same hair of slack the frame count has (Game.drawPlayer's 1e-6), so a clock a rounding short
-    // never shows the blow a frame before it lands.
+    // same hair of slack the frame count has (hero-animation.js heroAttackPose's 1e-6), so a clock a
+    // rounding short never shows the blow a frame before it lands.
     if (this.handAt !== null) {
       if (this.g.clock < this.handAt - 1e-6) return;
       this.handAt = null;
@@ -275,7 +275,7 @@ const panOf = (g, x) => Math.max(-1, Math.min(1, (x - g.player.x) / 200));
 const fan = (i, step) => Math.ceil(i / 2) * (i % 2 ? 1 : -1) * step;
 // A burst's targets (Weapon.targets), kept with the id each had when picked: a fallen foe's body
 // goes back to the pool and comes out again as another monster, with a new id (as Telegraph and the
-// bosses' still() check), and a later shot of the burst would fly at that one (27 October 2026).
+// bosses' still() check), and a later shot of the burst would fly at that one.
 function setTargets(w, list) {
   w.targets = list;
   w.targetIds = list.map((t) => (t ? t.id : -1));
@@ -318,7 +318,7 @@ function hexCurse(g, w, e) {
   if (e.curse(w.s.dur, w.s.share, w)) g.effects.push(new Ring(g, e.x, e.y, 3, 14, 0.4, '#b55088', false, 2));
 }
 
-// ------------------------------------------ the four of 20 October 2026 --
+// --------------------------- the Paladin, Druid, Berserker and Witch Hunter --
 
 // A blow struck by hand that found no foe (Smite, the Roots, the Gravebinder's raven with none in
 // reach) is ready again once its swing has played, not after the weapon's whole cooldown: the
@@ -402,8 +402,7 @@ function chops(w) {
 }
 
 // A sword's swing: straight out to the side the hero's sprite faces (face: -1 left, 1 right), its
-// cut 45° across in all (the owner's, 23 October 2026: "make it like only 45 degrees in total";
-// 2.4 radians, some 137°, before).
+// cut 45° across in all.
 export const sideways = (p) => (p.face < 0 ? Math.PI : 0);
 export const SWORD_ARC = Math.PI / 4;
 // Its cut's reach at area 1 (KINDS.sword; the crypt's aim asks it too: Game.strikeAim).
@@ -433,10 +432,9 @@ export const KINDS = {
   sword: {
     fire(w) {
       // Swing straight out to the side his sprite faces, seeking no foe: one on the other side
-      // takes his turning round (the owner's, 21 October 2026). The owner's (23 October 2026):
-      // "The sword should not point to where the hero is moving, but only towards right or left,
-      // depending on which way the sprite is painted". A blow struck by hand in a crypt too, once
-      // he has turned to the foe it is struck at (Weapon.strike).
+      // takes his turning round. The sword never points the way he moves, only left or right, as
+      // his sprite is painted. A blow struck by hand in a crypt too, once he has turned to the foe
+      // it is struck at (Weapon.strike).
       w.aimAng = sideways(w.g.player);
       w.burst(w.s.amount, 0.11);
     },
@@ -485,7 +483,7 @@ export const KINDS = {
       // her bow, about 21 px tip to tip.
       const arrow = (a) => {
         // The shaft leaves the forward bow hand, not the middle of her torso.
-        // Its 8.75px half-length now starts ahead of her rather than across her
+        // Its 8.75px half-length starts ahead of her rather than across her
         // back. Never move the muzzle through a nearby crypt wall.
         const x = m.x + Math.cos(a) * 18, y = m.y + Math.sin(a) * 18;
         if (!g.world.lineOfSight(m.x, m.y, x, y)) return;
@@ -535,8 +533,8 @@ export const KINDS = {
     fire(w) {
       const g = w.g;
       // In a crypt only foes awake and in sight, so no meteor falls through a wall or wakes a room;
-      // struck by hand, every second one at the foe struck at (the 29 November 2026 review, J2-01).
-      // The dice are drawn as ever, so a night replays the same.
+      // struck by hand, every second one (the first, the third ...) at the foe struck at. Every
+      // meteor draws its pick either way, so the dice stay the same and a seeded night replays.
       let picks = g.enemiesOnScreen();
       if (g.inCrypt) picks = picks.filter((e) => !e.dormant && !e.sleeping && g.inView(e));
       const aimed = w.hand && w.handTarget && !w.handTarget.dead ? w.handTarget : null;
@@ -636,8 +634,8 @@ export const KINDS = {
     shoot(w) {
       const g = w.g, p = g.player;
       // The `near` nearest not yet struck, the nearest first, kept as it goes (by squared distance)
-      // rather than every foe on the screen sorted for each bolt: about 1.4 ms a bolt with 1,500
-      // standing (27 October 2026). Ties keep the screen's order, as the sort did.
+      // rather than every foe on the screen sorted for each bolt (an estimated 1.4 ms a bolt with
+      // 1,500 standing). Ties keep the screen's order, as a stable sort would.
       const n = KINDS.lightning.near, near = [], d2s = [];
       for (const e of g.enemiesOnScreen()) {
         if (w.struck.has(e) || e.prop) continue;
@@ -716,9 +714,9 @@ export const KINDS = {
       else w.baseAng = aimAt(p, g.nearestEnemy(p.x, p.y, w.reach));
       w.burst(w.s.amount, w.s.radial ? 0.02 : 0.045);
     },
-    // Struck by hand the blades fly as a fan at the foe struck at; Shadowstrike's ring too, which flew
-    // all round and gave a kiting crypt lord a quarter of the fan's damage (the 29 November 2026
-    // review, L3-09). By itself in the night the ring is as ever.
+    // Struck by hand the blades fly as a fan at the foe struck at; Shadowstrike's ring too, as a
+    // ring all round would give a kiting crypt lord a quarter of the fan's damage. By itself in the
+    // night the ring flies all round.
     aim(w, t) {
       const p = w.g.player;
       if (!t) return;
@@ -852,7 +850,7 @@ export const KINDS = {
       const g = w.g, p = g.player;
       // By true distance: its chain cuts through walls, so a foe in the rock is no worse a mark,
       // and the nearer-first of the open ones (nearestEnemies, IN_ROCK) would leave one in a
-      // wall last, taken as the "farthest" (27 October 2026).
+      // wall last, taken as the "farthest".
       const foes = g.nearestEnemies(p.x, p.y, 999, w.reach * w.s.area);
       foes.sort((a, b) => (a.x - p.x) ** 2 + (a.y - p.y) ** 2 - ((b.x - p.x) ** 2 + (b.y - p.y) ** 2));
       if (!foes.length) return false;
@@ -901,7 +899,7 @@ export const KINDS = {
     },
   },
 
-  // Frost Nova (WB-5, 22 November 2026): every tenth shard freezes what it strikes, from level 1,
+  // Frost Nova: every tenth shard freezes what it strikes, from level 1,
   // by count, not dice (a freeze of 1 rolls nothing in Game.hitEnemy), so Shatter and Scald happen
   // early; once the weapon has a freeze chance of its own (level 6), that chance rolls instead.
   frost: {

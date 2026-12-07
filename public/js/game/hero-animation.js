@@ -5,8 +5,8 @@ import { WALK_ART_MOVE } from '../data/difficulty.js';
 import { HEROES } from '../data/heroes.js';
 import { clamp } from '../engine/util.js';
 
-// Player advances by seven steps per base-speed second and drawPlayer samples
-// the walk at 1.4 poses per step. Match the sheet's fps at the speed it was drawn for.
+// Player advances by seven steps per base-speed second and placeHero (hero-stage.js)
+// samples the walk at 1.4 poses per step. Match the sheet's fps at the speed it was drawn for.
 export function normalWalkRate(id, fps) {
   const speed = clamp(WALK_ART_MOVE * (HEROES[id]?.stats.speed || 1), 0.6, 1.6);
   return fps / (7 * 1.4 * speed);

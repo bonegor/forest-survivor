@@ -12,8 +12,8 @@ import { packedPalette } from '../art/palette.js';
 import { Frame } from '../engine/sprites.js';
 import { hash2, TAU } from '../engine/util.js';
 
-// A sprite of effects.js, or of vfx.js (the weapons' effects baked from Sprite Fusion's, 28 October
-// 2026: tools/vfx/bake.mjs), whose `em` palette keys glow unlit at night (Frame's emissive).
+// A sprite of effects.js, or of vfx.js (the weapons' effects baked from Sprite Fusion's:
+// tools/vfx/bake.mjs), whose `em` palette keys glow unlit at night (Frame's emissive).
 const made = {};
 export function fxFrames(name) {
   const v = FX[name] ? null : VFX[name];
@@ -23,9 +23,9 @@ const unlitKeys = (keys) => (keys ? new Set([...keys].map((k) => packedPalette()
 
 // A vfx.js sprite's glow frames (its light, baked at half size: drawn twice as big, adding light),
 // or null if it has none. Baked in 7 levels dithered between, the light doubled with nearest
-// sampling (and then by the world's scale) laid a checker of 2 art px round every zap, meteor and
-// ult (the graphics review of 22 November 2026): softened once here (softLight) and drawn smoothed
-// (VfxBurst.drawGlow), it is light again, no grid. Its strength is the same: the blur keeps it.
+// sampling (and then by the world's scale) would lay a checker of 2 art px round every zap, meteor
+// and ult: softened once here (softLight) and drawn smoothed (VfxBurst.drawGlow), it reads as
+// light, no grid. Its strength is the same: the blur keeps it.
 const glows = {};
 export function glowFrames(name) {
   const g = VFX[name] && VFX[name].glow;
@@ -170,9 +170,8 @@ export function fxBurst(g, name, x, y, o = {}) {
 
 // ------------------------------------------------------------- vfx burst --
 
-// The owner's (28 October 2026): "see what of their effects we can use for weapons and bake it in
-// with our approach". Sprite Fusion's effects, baked into vfx.js, are played as sprites: drawn by
-// their own origin (the point the effect was drawn round, vfx.js ox, oy), their light in the glow
+// Sprite Fusion's effects, baked into vfx.js, are played as sprites: drawn by their own origin
+// (the point the effect was drawn round, vfx.js ox, oy), their light in the glow
 // pass from their glow frames (half size, drawn twice as big) and their unlit keys (em), or, an
 // additive one (a star's flare, light itself), drawn whole in the glow pass. Cosmetic only, as every
 // burst: none strikes, and none throws the game's dice. o: as fxBurst's (from, to: frames of one

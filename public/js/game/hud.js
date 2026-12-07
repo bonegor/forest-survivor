@@ -29,7 +29,7 @@ const ORB_R = 21, ORB_S = ORB_R * 2 + 6;
 export const FURY_ORB = { almost: 85, glow: 0.45, burst: 0.55 };
 // What blows just took off the hero's health, in the bar under him (Hud.trackHp): an amber span, as
 // a boss's bar shows his, held `hold` s after the last blow, then easing away (`ease` of it left a
-// frame at 60 fps). No number (the owner's: none on his wounds).
+// frame at 60 fps). No number: damage numbers never show on the hero.
 export const HP_TRAIL = { hold: 0.35, ease: 0.9, color: '#feae34' };
 
 // An orb's shape, the same for every orb and every frame: what each pixel of its square is. The
@@ -51,7 +51,7 @@ const GLASS = new Uint8Array(ORB_S * ORB_S);
       else {
         SHAPE[p] = LIQUID;
         // The sheen, a crescent up on the lit side: its circle less the same circle moved about 2 px
-        // toward the middle (a whole lightened disc read as a sticker on the glass).
+        // toward the middle (a whole lightened disc reads as a sticker on the glass).
         const hx = dx + R * 0.38, hy = dy + R * 0.42;
         if (Math.hypot(hx, hy) < R * 0.28 && Math.hypot(hx - 1.3, hy - 1.5) >= R * 0.28) GLASS[p] = 1;
         else if (r > R - 2.5 && dx + dy > R * 0.6) GLASS[p] = 2;
@@ -77,7 +77,7 @@ class Orb {
     // Each tone (deep, mid, top, foam, then the empty dark) under clear glass, its sheen and its
     // shaded edge, as red, green, blue; and the same lit by the glow of a full orb, each frame. The
     // sheen lifts the liquid a third toward white, the empty dark only a little (a third of the way
-    // made a grey moon on every empty or low orb).
+    // would make a grey moon on every empty or low orb).
     const rgb = [...this.colors, EMPTY_RGB];
     this.tones = new Float64Array(rgb.length * 9);
     rgb.forEach((col, k) => {
@@ -103,7 +103,8 @@ class Orb {
     }
   }
 
-  // glow: how much the liquid shines, pulsing (0 none; the fury orb's ALMOST and FULL, FURY_GLOW).
+  // glow: how much the liquid shines, pulsing (0 none; the fury orb's ALMOST and FULL:
+  // FURY_ORB.glow).
   // The liquid eases toward its level by time: 15% of the way a frame at 60 fps, at any frame rate.
   render(frac, t, glow, dt = 1 / 60) {
     this.shown += (frac - this.shown) * (1 - Math.pow(0.85, dt * 60));
@@ -119,8 +120,8 @@ class Orb {
       BUBBLE[x] = Math.floor((t * 7 + x * 13) % 9) === 0 ? 1 : 0;
     }
     // The tones by depth over the liquid there is, at least half an orb's: a low orb darkens toward
-    // its foot as a full one does (by the whole orb's depth it was all foam and top, paler than full),
-    // and a sliver of one still never goes all to the deepest.
+    // its foot as a full one does (by the whole orb's depth it would be all foam and top, paler than
+    // full), and a sliver of one still never goes all to the deepest.
     const deep = Math.max(R, cy + R - level);
     for (let y = 0; y < s; y++) {
       const depth = (y - level) / deep;
@@ -149,8 +150,8 @@ function orbRing(ctx, cx, cy, r, color) {
 }
 
 // The fury orb not open yet (Player.ultLocked): the same glass, opaque as every other piece of the
-// HUD (it was the orb at 45%, the grass showing through it), in quiet slate rims round a flat dark
-// inside with its shaded edge, no sheen and no liquid; its padlock goes over it. Made once.
+// HUD, in quiet slate rims round a flat dark inside with its shaded edge, no sheen and no liquid;
+// its padlock goes over it. Made once.
 let LOCKED_ORB = null;
 function lockedOrb() {
   if (LOCKED_ORB) return LOCKED_ORB;
@@ -207,7 +208,7 @@ function solidRows(c) {
   return r;
 }
 
-// The ultimate's name for its cut-in, never drawn below its own size (a fraction dropped rows and
+// The ultimate's name for its cut-in, never drawn below its own size (a fraction drops rows and
 // columns of its letters): the logo if it fits w across, else on two lines split nearest the middle
 // if they fit h; the same with the bold logo at half the size; else the bold text itself.
 const ULT_COLORS = ['#ffffff', '#fee761', '#f6757a', '#be4a2f', '#73172d'];
@@ -242,7 +243,7 @@ function ultLogo(text, w, h) {
 }
 
 // The edge markers' arrows and the crypt's aim chevron in whole pixels, never a rotated path (its
-// edges came out as half-tone pixels on the HUD's canvas, then blown up S×S): for each of TURNS
+// edges come out as half-tone pixels on the HUD's canvas, then blown up S×S): for each of TURNS
 // headings, the runs of ink and of colour round the point they are drawn at. inside(u, v), in the
 // shape's own frame (u along its heading): 2 its colour, 1 its ink, 0 clear; any clear pixel beside
 // its colour is ink too, so the rim is closed all round.
@@ -320,11 +321,10 @@ const lineBottom = (y) => y + GLYPH_H + 1;
 const BAR_W = (W) => Math.min(72, W - 24);
 const BAR_NAME = ['#fee761', '#feae34', '#be4a2f'];
 export const BAR_FALL = { hold: 0.8, flash: 0.15, drop: 0.7, pieces: 22 };
-// The experience bar's wrap (28 October 2026, the 27 October review's C3: it snapped down to what
-// was left): levels gained at once run it to its end at `fill` bars a second, flash it white for
-// `flash` s (FLASHES: SOFT: FLASH_SOFT) and start it again from nought, one by one; within a level
-// it eases to the hero's at `ease` a second (it was a quarter a frame); of a burst of many (the
-// developer's +10) only the last `most` are run.
+// The experience bar's wrap, so a level gained never snaps the bar down to what is left: levels
+// gained at once run it to its end at `fill` bars a second, flash it white for `flash` s (FLASHES:
+// SOFT: FLASH_SOFT) and start it again from nought, one by one; within a level it eases to the
+// hero's at `ease` a second; of a burst of many (the developer's +10) only the last `most` are run.
 export const XP_WRAP = { fill: 5, flash: 0.1, ease: 17, most: 3 };
 function barFrame(ctx, x, y, w) {
   ctx.fillStyle = '#181425';
@@ -489,7 +489,7 @@ function nearest(into, dist, n, thing, d) {
 // Over a foe's head, in HUD pixels (overHead).
 const AT = { x: 0, y: 0 };
 // How much higher a flyer's head is, in world px: it is drawn off the ground and bobs (enemies.js
-// HOVER, up 6 and bob 2), and its name and bar sat on its body.
+// HOVER, up 6 and bob 2), and its name and bar would otherwise sit on its body.
 const FLY_LIFT = 8;
 // What the elites' names keep off this frame (drawNames): the bars, the hero and the names placed
 // before, each [x, y, w, h]. Reused from frame to frame.
@@ -532,7 +532,7 @@ export function heldBuild(g) {
   };
 }
 
-// How long a slot a chest has just raised stays lit (ChestOverlay): seconds.
+// How long a slot a chest has just raised stays lit (ui/chest.js ChestOverlay): seconds.
 export const SLOT_LIT = 0.3;
 
 // One thing a chest gave (an item of Game.rollChest), now shown on a held build: an evolution, a
@@ -669,8 +669,9 @@ export class Hud {
     this.lastDt = dt;
     this.trackHp(p, dt);
     // What belongs to the world first, under the HUD's own chrome: the rings on the ground, the
-    // ultimate's dimming, the elites' names and the hero's bar (they printed over the plates and
-    // orbs), and a night boss's letterbox bars (they cut the orbs and plates in half).
+    // ultimate's dimming, the elites' names and the hero's bar (drawn later, they would print over
+    // the plates and orbs), and a night boss's letterbox bars (they would cut the orbs and plates in
+    // half).
     this.drawRingWarnings(ctx, W, H, t);
     this.drawUltDim(ctx, W, H);
     this.drawNames(ctx, W, H);
@@ -680,7 +681,7 @@ export class Hud {
     this.drawXp(ctx, W, p, dt);
     drawLoadout(ctx, belt, t);
     this.drawTop(ctx, W, t, dt);
-    if (input.device === 'touch') this.drawTouchHp(ctx, W, p, t); // HR-8: the orb's corner is under the steering thumb
+    if (input.device === 'touch') this.drawTouchHp(ctx, W, p, t); // the orb's corner is under the steering thumb
     this.drawOrbs(ctx, W, H, p, t, belt, dt);
     drawPotions(ctx, this, W, H, t); // the potions over the health orb, once the run has had one
     this.layoutBanners(W, H); // once a frame: the block the boss's bar keeps off, and what drawBanners draws
@@ -694,8 +695,9 @@ export class Hud {
     this.drawArrival(ctx, W, H);
     this.drawSlain(ctx, W, H);
     if (g.showMap && g.world.drawMap) g.world.drawMap(ctx, W, H);
-    // The ultimate's cut-in over all of it (its band hid nothing: the hero's bar, the markers, the
-    // banners and its own name printed across it); the touch stick stays over it, as he still moves.
+    // The ultimate's cut-in over all of it (drawn under them, the hero's bar, the markers, the
+    // banners and its own name would print across its band); the touch stick stays over it, as he
+    // still moves.
     this.drawUltBand(ctx, W, H);
     if (input.device === 'touch') this.drawTouch(ctx, W, H, p);
     if (g.state === 'dying') this.drawDepartingSoul(ctx);
@@ -777,7 +779,7 @@ export class Hud {
     // at its own size (the clock stays small), as the tick sounds (Game.update).
     const last = g.mode === 's15' && g.finalBossDefeated && remain > 0 && remain <= DAWN_COUNT;
     const color = last && Math.ceil(remain) - remain < 0.2 ? '#ffffff' : base;
-    // On the level's line (topLines): at 8 its outline ran into the experience bar's frame.
+    // On the level's line (topLines): at 8 its outline would run into the experience bar's frame.
     drawText(ctx, fmtTime(remain), Math.floor(W / 2), 9, { align: 'center', color });
     // Gold, rolling up to what it is (never down: a fresh run, or a shown chest's held gold, snaps).
     const want = this.held ? this.held.gold : g.gold;
@@ -790,10 +792,10 @@ export class Hud {
     this.goldPulse = Math.max(0, this.goldPulse - dt);
   }
 
-  // Touch only (HR-8 of the 22 November 2026 review): a small health bar at the top left, clear of
-  // the steering thumb that grips the orb's corner, its number beside it as the orb shows it, bright
-  // red and pulsing under 30% with the vignette's beat (steady with FLASHES: SOFT). It ends at y 20,
-  // above the edge markers' band (topLines() + 2), so no marker need keep off it.
+  // Touch only: a small health bar at the top left, clear of the steering thumb that grips the orb's
+  // corner, its number beside it as the orb shows it, bright red and pulsing under 30% with the
+  // vignette's beat (steady with FLASHES: SOFT). It ends at y 20, above the edge markers' band
+  // (topLines() + 2), so no marker need keep off it.
   drawTouchHp(ctx, W, p, t) {
     const x = 5 + view.safe.left, y = 11, w = Math.min(64, Math.floor(W / 2) - 52 - view.safe.left);
     if (w < 24) return;
@@ -911,8 +913,9 @@ export class Hud {
       orbRing(ctx, ocx, ocy, ORB_R + 2, '#ffffff');
       ctx.globalAlpha = 1;
     }
-    // The ultimate's name above the orb, flush with its right edge (centred, a long one ran off);
-    // not while its cut-in is up, which shows it big (its band's rule ran through this one).
+    // The ultimate's name above the orb, flush with its right edge (centred, a long one would run
+    // off); not while its cut-in is up, which shows it big (its band's rule would run through this
+    // one).
     const cutIn = (this.ultT() ?? Infinity) < ULT_LAUNCH.dur;
     if (p.ultLocked) {
       // Over a locked orb, only where this run opens it: its name and the time to that, slate, the
@@ -983,8 +986,7 @@ export class Hud {
 
   // The clock and level sit just below the experience bar; the weapon row is reserved separately.
   // A Dungeon Run floor's seal shows over its guardian (drawSeal), not on a line under the clock:
-  // the top stays the clock's (the owner's 13 November 2026 call), and a line there told the seal
-  // a second time.
+  // the top stays the clock's, and a line there would tell the seal a second time.
   topLines() {
     return lineBottom(9);
   }
@@ -1002,12 +1004,13 @@ export class Hud {
       this.barFall(ctx, W, dt, H);
       return;
     }
-    // While it speaks too (its bar went away for every line, often just as an attack wound up): its
-    // words then take its name's place over the bar (drawSpeech).
+    // While it speaks too (else its bar would go away for every line, often just as an attack
+    // winds up): its words then take its name's place over the bar (drawSpeech).
     if (!b || !seenBy(g, b)) return;
     // Over his head while that is on the screen; with his head off it but the point his edge marker
-    // stands aside for on it (a tall boss coming down from the top: neither bar nor marker showed),
-    // held on the screen under the clock. Off the screen, his marker carries his health (pointer).
+    // stands aside for on it (a tall boss coming down from the top would show neither bar nor
+    // marker), held on the screen under the clock. Off the screen, his marker carries his health
+    // (pointer).
     const head = this.overHead(b, W, H) && AT.x >= 0 && AT.y >= 0 && AT.x <= W && AT.y <= H;
     if (!head && !markOn(g, b.x, b.y - 10, W, H)) return;
     // It slams in at its time (Game.bossIntro: after a night boss's name card), dropping from
@@ -1062,7 +1065,7 @@ export class Hud {
   }
 
   // The box of a boss's bar and what stands over it, from (x0, y0) to (x1, y1), which the edge
-  // markers keep off this frame (markerBand): a crypt's marker stood in the middle of a lord's name.
+  // markers keep off this frame (markerBand), so a crypt's marker never stands in a lord's name.
   barKeep(x0, y0, x1, y1) {
     const b = this.barBox;
     b[0] = Math.floor(x0);
@@ -1074,8 +1077,8 @@ export class Hud {
 
   // Where a boss's bar at y (its name over it, centred on cx) stands clear of the banners
   // (bannerSpan): at y if they don't meet; else just above their block or just below it, whichever
-  // is nearer and on the screen. The banners keep their line (a slain, dawn or swarm banner ran
-  // across the bar and its name); the bar, which moves with its boss anyway, gives way.
+  // is nearer and on the screen. The banners keep their line (else a slain, dawn or swarm banner
+  // would run across the bar and its name); the bar, which moves with its boss anyway, gives way.
   barClear(cx, w, label, y, H = view.H) {
     const span = this.bannerSpan;
     if (!span) return y;
@@ -1116,7 +1119,7 @@ export class Hud {
     const t = this.ultT(), T = ULT_LAUNCH;
     if (t == null || t >= T.dur) return;
     const hero = this.g.player.hero, pose = SPR[hero.pose] || SPR[hero.sprite], pf = pose.frames[0].c;
-    // The pose a whole number of pixels to each of its own (at a fraction some rows and columns came
+    // The pose a whole number of pixels to each of its own (at a fraction some rows and columns come
     // out a pixel wider than the rest), as near the band's own height as that allows, by the rows
     // that are really there (solidRows); the band as tall as it must be to hold him under its top,
     // at most 40% of the screen, and its foot kept above the orbs.
@@ -1139,7 +1142,7 @@ export class Hud {
     ctx.fillRect(0, by + bh - 3, W, 2);
     ctx.fillRect(0, by + 4, W, 1);
     ctx.globalAlpha = 1;
-    // He stands on the lower rule, his head under the band's top (it rose over the upper rule).
+    // He stands on the lower rule, his head under the band's top, never over the upper rule.
     const pw = pf.width * ps, ph = pf.height * ps;
     ctx.drawImage(pf, Math.round(W * 0.18 - pw / 2), by + bh - 3 - (solid.bottom + 1) * ps, pw, ph);
     const left = Math.round(W * 0.34), name = ultLogo(hero.ultName.toUpperCase(), W - left - 6, bh - 8);
@@ -1148,8 +1151,8 @@ export class Hud {
   }
 
   // A night boss's letterbox bars as it comes (arrival.js), drawn before the HUD's chrome: over the
-  // world alone, the XP bar, clock, orbs and plates sitting whole on them (drawn last, they cut the
-  // orbs and plates in half along their edge).
+  // world alone, the XP bar, clock, orbs and plates sitting whole on them (drawn last, they would
+  // cut the orbs and plates in half along their edge).
   drawLetterbox(ctx, W, H) {
     const c = this.g.card;
     if (!c || !c.letterbox) return;
@@ -1169,7 +1172,7 @@ export class Hud {
     return Math.round(H * ARRIVAL.bars * ease.outCubic(k));
   }
 
-  // A boss coming in beyond the screen's edge (BS-11): while his name card is up, that edge glows in
+  // A boss coming in beyond the screen's edge: while his name card is up, that edge glows in
   // his colour where he will step in, a stepped mound of whole-pixel bands just inside the letterbox
   // bars (following them as they go), fading with the card and as he reaches the edge. Under the
   // HUD's chrome (drawn after the letterbox). Nothing allocated.
@@ -1223,7 +1226,7 @@ export class Hud {
     const t = c.t, gone = c.end != null ? clamp(1 - (t - c.end) / CARD_END, 0, 1) : 1;
     const a = gone * (t < 0.12 ? t / 0.12 : clamp((ARRIVAL.card - t) / 0.6, 0, 1));
     const name = textCanvas(c.name.toUpperCase(), ['#ffffff', c.color, c.color], '#181425', null, 'bold');
-    // Its pop in whole steps, one size up then its own (a fraction drew some strokes a pixel wider
+    // Its pop in whole steps, one size up then its own (a fraction draws some strokes a pixel wider
     // than others), and never wider than the screen.
     const big = c.letterbox ? 3 : 2, pop = t < 0.2 ? 1 + 0.6 * (1 - ease.outCubic(t / 0.2)) : 1;
     const s2 = Math.max(1, Math.min(big + 1, Math.round(big * pop), Math.floor((W - 20) / name.width)));
@@ -1334,8 +1337,8 @@ export class Hud {
         ctx.fillStyle = '#feae34';
         ctx.fillRect(Math.round(x - w / 2), Math.round(y + 2), Math.round(w * f), 2);
         // Its escape clock (THIEF.time): a sliver under its health that runs down, red its last
-        // THIEF.warn seconds (the 27 October 2026 review, C10: the near miss shown as it is). A
-        // steady colour, never a blink, so FLASHES has nothing to hold back.
+        // THIEF.warn seconds (the near miss shown as it is). A steady colour, never a blink, so
+        // FLASHES has nothing to hold back.
         const left = clamp(THIEF.time - e.life, 0, THIEF.time);
         ctx.fillStyle = left < THIEF.warn ? '#e43b44' : '#c0cbdc';
         ctx.fillRect(Math.round(x - w / 2), Math.round(y + 5), Math.round((w * left) / THIEF.time), 1);
@@ -1349,15 +1352,16 @@ export class Hud {
     }
     // The hero's own bar, drawn last (below): a name whose line crosses it goes up a line where one
     // is free beside him or between his body and the bar; where none is (a champion right under him
-    // at the usual world scale), it stays over its own bar as before, and his bar, drawn after,
-    // stays whole on it.
+    // at the usual world scale), it stays over its own bar, and his bar, drawn after, stays whole
+    // on it.
     if (!p.dead) take(Math.round((p.x - cam.x) * z) - 10, Math.round((p.y - cam.y + 3) * z) - 1, 20, 6);
     // A Dungeon Run floor's seal over its frozen guardian, which the names keep off too.
     this.drawSeal(ctx, W, H);
     // The names, nearest first, each kept whole on the screen, never cut at its edge: over its own
-    // bar, or a line or two higher where that is taken (a pack's names printed over one another, and
-    // over the hero). Never lifted onto the hero (over him it read as his): one that can only go on
-    // him is left out, its bar still there; one with no other line free stays over its bar, as ever.
+    // bar, or a line or two higher where that is taken (else a pack's names would print over one
+    // another, and over the hero). Never lifted onto the hero (over him it would read as his): one
+    // that can only go on him is left out, its bar still there; one with no other line free stays
+    // over its bar.
     for (const e of NEAR) {
       if (!e || !this.overHead(e, W, H)) continue;
       const half = textWidth(e.name) / 2 + 2, x = Math.round(clamp(AT.x, half, W - half));
@@ -1695,7 +1699,7 @@ export class Hud {
       const x = Math.round((g.player.x - cam.x) * z), y = Math.round((g.player.y - 4 - cam.y) * z), r = Math.round(Math.min(W, H) * (0.46 - 0.12 * k));
       ctx.globalAlpha = (0.18 + 0.22 * k) * (0.75 + 0.25 * Math.sin(t * 12));
       ctx.fillStyle = '#e43b44';
-      ringBand(ctx, x, y, r, Math.round(r * 0.8), 2); // whole pixels: a stroked ellipse came out in half-tones
+      ringBand(ctx, x, y, r, Math.round(r * 0.8), 2); // whole pixels: a stroked ellipse comes out in half-tones
       ctx.globalAlpha = 1;
     }
   }
@@ -1727,7 +1731,8 @@ export class Hud {
       const tw = textWidth(lt);
       keep(W - view.safe.right - 5 - tw, this.ultLabelY(W, H, belt, lt) - 1, tw + 2, GLYPH_H + 2);
     }
-    // The ultimate's kill count beside the fury orb (a marker landed on its ×3 for the whole ult).
+    // The ultimate's kill count beside the fury orb (else a marker could sit on its ×3 for the
+    // whole ult).
     const kb = this.killBox;
     if (kb && g.ultRun?.kills > 0) keep(kb[0] - 2, kb[1] - 2, kb[2] + 4, kb[3] + 4);
     const mapHint = this.mapHint();
@@ -1781,8 +1786,8 @@ export class Hud {
 
   // A marker's icon where world point (wx, wy) stands on the screen (HUD point sx, sy), when it is
   // lost in the duststorm's sand: more than hazeR + 16 world px from the hero (the haze's clear sight,
-  // and a little), pulsing, without an arrow (the owner's "duststorm with effect reduced visibility",
-  // 28 October 2026: the sand hides the boss, a shrine, a crypt, a chest, the thief, never their place).
+  // and a little), pulsing, without an arrow: the sand hides the boss, a shrine, a crypt, a chest,
+  // the thief, never their place.
   hazeMark(ctx, t, wx, wy, sx, sy, icon) {
     const p = this.g.player;
     if (Math.hypot(wx - p.x, wy - p.y) <= this.hazeR + 16) return;
@@ -1866,10 +1871,10 @@ export class Hud {
     for (const b of g.banners) {
       if (b.hint && held) continue; // a first-run hint waits its turn (Game.hintsHeld)
       // Twice its size where that fits the screen, else at its own (as drawSlain), cut short only
-      // if even that is too wide; its sub-line cut to the screen (an ultimate's receipt ran off both
-      // edges of a phone).
-      // A night won's (b.logo, Game.victory) in the big logo's letters where it fits (BS-3), made once
-      // and kept on the banner.
+      // if even that is too wide; its sub-line cut to the screen (an ultimate's receipt would run
+      // off both edges of a phone).
+      // A night won's (b.logo, Game.victory) in the big logo's letters where it fits, made once and
+      // kept on the banner.
       let c, s;
       if (b.logo && (b.art ??= logo(b.title.toUpperCase(), DAWN_LOGO)).width <= W - 8) {
         c = b.art;
@@ -1896,9 +1901,10 @@ export class Hud {
     }
     if (rows.length) {
       // The newest (the last: Game.banner pushes) holds the line at 22% of the height, and an older
-      // one stands above it, never over the lines at the top (a boss's own banner came down on its
-      // name). Laid downward from there, a second banner's sub-line came down on the hero's head
-      // and his bar, mid-screen. Only on a screen too short for that does the block run down.
+      // one stands above it, never over the lines at the top (a boss's own banner would come down
+      // on its name). Not laid downward from there, where a second banner's sub-line would come down
+      // on the hero's head and his bar, mid-screen. Only on a screen too short for that does the
+      // block run down.
       const span = (this.span ??= {}), last = rows[rows.length - 1];
       const top = Math.max(this.topLines() + 4, Math.round(H * 0.22) - last.y);
       for (const r of rows) r.y += top;
@@ -1917,14 +1923,14 @@ export class Hud {
     for (const r of this.bannerRows) {
       const b = r.b, c = r.c, u = b.t / b.dur;
       const a = clamp(u < 0.12 ? u / 0.12 : u > 0.8 ? (1 - u) / 0.2 : 1, 0, 1);
-      // By day (the Sunscorch, the Frostfell) the light ground took the white of the letters and the
-      // sub-line's grey: a dark backing behind each banner, stepped at its ends.
+      // By day (the Sunscorch, the Frostfell) the light ground swallows the white of the letters and
+      // the sub-line's grey: a dark backing behind each banner, stepped at its ends.
       if (sun) {
         const w = r.w + 8;
         ctx.globalAlpha = 0.5 * a;
         stepBacking(ctx, Math.round(W / 2 - w / 2), r.y - 1, w, r.h + 2);
       }
-      // It pops in one size up, then its own, in whole steps (a fraction drew some strokes a pixel
+      // It pops in one size up, then its own, in whole steps (a fraction draws some strokes a pixel
       // wider than others), the step up only where it fits.
       const pop = u < 0.12 ? 1.6 - ease.outCubic(u / 0.12) * 0.6 : 1;
       let s = Math.round(r.s * pop);
@@ -1940,7 +1946,7 @@ export class Hud {
     H -= view.safe.bottom;
     const s = input.stick;
     if (s.active) {
-      // Crisp pixel discs, still see-through (canvas arcs came out with soft half-tone rims): the
+      // Crisp pixel discs, still see-through (canvas arcs come out with soft half-tone rims): the
       // base a ring round a faint fill, the knob solid.
       const base = ringSprite(22, '#c0cbdc', 1, ['#c0cbdc', 128]), knob = ringSprite(9, '#c0cbdc', 99);
       const dx = s.x - s.ox, dy = s.y - s.oy, l = Math.hypot(dx, dy), k = Math.min(1, 22 / (l || 1));
@@ -1950,8 +1956,9 @@ export class Hud {
       ctx.drawImage(knob, Math.round(s.ox + dx * k - knob.width / 2), Math.round(s.oy + dy * k - knob.height / 2));
       ctx.globalAlpha = 1;
     }
-    // Pause button, on whole pixels at any width (at an odd one, W / 2 put its edges on half pixels):
-    // as tall as the MAP button beside it (HR-8, its touch region the bigger with it: GameScreen regions).
+    // Pause button, on whole pixels at any width (at an odd one, W / 2 puts its edges on half
+    // pixels): as tall as the MAP button beside it (its touch region the bigger with it: GameScreen
+    // regions).
     const cx = Math.floor(W / 2);
     ctx.fillStyle = '#181425';
     ctx.fillRect(cx - 13, H - 20, 26, 18);
