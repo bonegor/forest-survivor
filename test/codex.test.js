@@ -1,20 +1,22 @@
 // The progression's screens (shared/progress.js): the Codex's tiles fit a desktop, a laptop and a
 // phone held upright, scrolled where a tab runs over; the results' UNLOCKED rows keep inside the
-// panel and the nearest locks are the furthest along; the HUD draws the slots and the ultimate a
-// run hasn't opened locked.
+// panel and the nearest locks are the furthest along; the HUD's plates hold only the slots a run can
+// fill, and the ultimate a run hasn't opened stays locked.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
 import { CodexScreen, codexLayout, codexTab, codexDetail, CODEX_TILE, menuEntries } from '../public/js/ui/screens.js';
-import { evolutionName, evolutionSummary, relicEvolutions } from '../public/js/ui/menu-copy.js';
+import { evolutionName, evolutionSummary, relicEvolutions, codexSummary } from '../public/js/ui/menu-copy.js';
 import { PROGRESS } from '../public/js/shared/progress.js';
 import { PASSIVES } from '../public/js/data/passives.js';
 import { chipRows, chipPages, chipView, TALLY } from '../public/js/ui/gamescreen.js';
-import { codexEntries, codexRecord, nearestLocks } from '../public/js/ui/ladder.js';
+import { codexEntries, codexRecord, nearestLocks, goalText } from '../public/js/ui/ladder.js';
+import { HEROES } from '../public/js/data/heroes.js';
 import { UI } from '../public/js/ui/ui.js';
 import { buildSprites, SPR } from '../public/js/engine/sprites.js';
 import { input } from '../public/js/engine/input.js';
+import { loadoutItems } from '../public/js/game/loadout.js';
 import { mulberry32, fmtTime } from '../public/js/engine/util.js';
 import { MAX_WEAPONS, MAX_RELICS, WEAPONS } from '../public/js/data/weapons.js';
 import { defaultProfile, metaBonuses, openFor, openEverything, HERO_ORDER, runLocks } from '../public/js/shared/profile.js';
@@ -115,7 +117,7 @@ test("the results' UNLOCKED rows come a page at a time, their chips one by one",
   assert.equal(chipView([rows.slice(0, 1)], 1e3).shown, chips(rows.slice(0, 1)), 'a single page stays whole');
 });
 
-test('the HUD draws the slots a run hasn\'t opened and a shut ultimate locked', () => {
+test('the HUD\'s plates hold only the slots a run can fill, and a shut ultimate stays locked', () => {
   const oldRandom = Math.random, oldBot = input.bot;
   Math.random = mulberry32(3);
   try {
@@ -125,17 +127,11 @@ test('the HUD draws the slots a run hasn\'t opened and a shut ultimate locked', 
     g.player.devGod = true;
     g.spawner.update = () => {};
     g.update(1 / 60);
-    let locked = 0;
-    const slot = g.hud.lockedSlot.bind(g.hud);
-    g.hud.lockedSlot = (...a) => {
-      locked++;
-      slot(...a);
-    };
     g.hud.draw(ctx, 480, 270, 1);
-    assert.equal(locked, 0, 'the active HUD hides build slots');
-    g.hud.drawSlots(ctx, g.player);
-    assert.equal(locked, MAX_WEAPONS - g.maxWeapons + MAX_RELICS - g.maxRelics, 'the chest build view still marks unopened slots');
-    assert.ok(locked > 0, 'a new player has fewer than six of each');
+    assert.ok(g.maxWeapons < MAX_WEAPONS && g.maxRelics < MAX_RELICS, 'a new player has fewer than six of each');
+    const { weapons } = loadoutItems(g, null);
+    assert.equal(weapons.length, g.maxWeapons, 'the weapons plate: the slots this run can fill, no more');
+    assert.equal(weapons.filter(Boolean).length, g.player.weapons.length, 'his weapon, the rest empty');
     assert.ok(g.player.ultLocked, 'his ultimate shut');
     const before = g.hud.comets?.length || 0;
     g.hud.comet(g.player.x + 40, g.player.y, 0);
@@ -265,4 +261,16 @@ test("the Codex's EVOLUTIONS: every evolution, unnamed and its relic untold unti
   for (let i = 0; i < 3; i++) s.draw(ctx, 480, 270, 1 / 60);
   assert.equal(s.tab, 'evo');
   assert.ok(app.ui.items.some((i) => i.id === 'cx_evo_whirlwind'));
+});
+
+test("every ultimate's and relic's tile has its short line, never the whole description", () => {
+  for (const id of HERO_ORDER) assert.notEqual(codexSummary({ type: 'ult', id, open: true }), HEROES[id].ultDesc, id);
+  for (const id of Object.keys(PASSIVES)) assert.notEqual(codexSummary({ type: 'relic', id, open: true }), PASSIVES[id].desc.replace(/[{}]/g, ''), id);
+  assert.equal(codexSummary({ type: 'ult', id: 'footman', open: true }), codexSummary({ type: 'ult', id: 'knight', open: true }), 'one line for one ultimate');
+});
+
+test("the NEXT line: a recruit's time and the Dungeon's night with any hero, a Dungeon clear with the named one", () => {
+  assert.equal(goalText({ type: 'survive', hero: null, unlocks: 'archer', minutes: 5 }), 'Survive 5 minutes in one run with any hero to unlock the Ranger');
+  assert.equal(goalText({ type: 'survivalHard', hero: null, unlocks: 'dungeon' }), 'Win a night with any hero to open the Dungeon');
+  assert.equal(goalText({ type: 'dungeon', hero: 'knight', unlocks: 'archer' }), 'Beat the Dungeon with the Knight to bring the Ranger into it');
 });

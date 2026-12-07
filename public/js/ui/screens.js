@@ -3,12 +3,12 @@
 import { input, padKey } from '../engine/input.js';
 import { sfx, playMusic, playAfterJingle, initAudio, setCombatMusic } from '../engine/audio.js';
 import { SPR } from '../engine/sprites.js';
-import { saveSettings, DEBUG, seenBox } from '../engine/storage.js';
+import { saveSettings, DEBUG, seenBox, NEWER, NEWER_SHORT, newerFix } from '../engine/storage.js';
 import { presentBackdrop } from '../engine/view.js';
 import { campTop } from './background.js';
 import { fmtTime, fmtNum, clamp } from '../engine/util.js';
 import { HEROES, HERO_ORDER } from '../data/heroes.js';
-import { trialScene, SCENE, heroCrop, PORTRAIT } from './scenes.js';
+import { trialScene, SCENE } from './scenes.js';
 import { MODES, NORMAL, VETERAN, ELITE, NIGHTMARE } from '../data/difficulty.js';
 import { MAPS, MAP_LADDER, FIRST_MAP } from '../data/maps.js';
 import { UPGRADES, upgradeCost, upgradeOpen, totalWins, nextGoal, canPlay, rankTitle, modeUnlocked, wonElite, affordableRanks, mapOpen, mapWonOn, mapWins, FIRST_WIN, DIFFICULTIES } from '../shared/profile.js';
@@ -239,8 +239,7 @@ export class TitleScreen {
     let next = goal && `NEXT · ${goalText(goal)}`;
     if (goal?.type === 'survive' && textWidth(next) > goalWidth) {
       const recruit = HEROES[goal.unlocks].title, time = fmtTime(goal.minutes * 60);
-      const hero = goal.hero ? HEROES[goal.hero].title : 'any hero';
-      next = [`Recruit ${recruit} · Survive ${time} with ${hero}`, `${recruit} · ${time} with ${hero}`]
+      next = [`Recruit ${recruit} · Survive ${time} with any hero`, `${recruit} · ${time} with any hero`]
         .find(line => textWidth(line) <= goalWidth) || `${recruit} · ${time}`;
     }
     if (under) {
@@ -249,15 +248,13 @@ export class TitleScreen {
     }
     ui.end();
     // Footer.
-    const p = app.store.profile;
+    const p = app.store.profile, warning = saveWarning(app, W - 112);
     goldTag(ctx, app, 6, H - 13, 'left');
     const wins = totalWins(p);
     ctx.drawImage(SPR.h_trophy.frames[0].c, W - 14 - textWidth(String(wins)), H - 13);
     drawText(ctx, String(wins), W - 5, H - 12, { align: 'right', color: '#fee761' });
     if (DEBUG) drawText(ctx, 'Debug: everything unlocked, saved apart from your own progress', W / 2, H - 12, { align: 'center', color: '#feae34' });
-    // The browser refused the last save (store.kept; L7-01 of the 29 November 2026 review): said
-    // here before the next run is played on it, with where to keep a copy.
-    else if (app.store.mode === 'local' && app.store.kept === false) drawText(ctx, fitLine(`This browser could not save${saveFiles(app) ? ' · SAVE FILE in Options' : ' your progress'}`, W - 112), W / 2, H - 12, { align: 'center', color: '#f6757a' });
+    else if (warning) drawText(ctx, warning, W / 2, H - 12, { align: 'center', color: '#f6757a' });
     else if (goal && !under) drawText(ctx, fitLine(next, goalWidth), W / 2, H - 12, { align: 'center', color: '#fee761' });
     else if (this.marks.daily) drawText(ctx, fitLine(`Today's Daily Night · ${MAPS[this.marks.daily.map].name} · heat ${heatOf(this.marks.daily.oaths)}${this.dailyVia === 'records' ? ' · in RECORDS' : ''}`, W - 112), W / 2, H - 12, { align: 'center', color: '#8fb8ff' });
     else drawText(ctx, 'Progress saved automatically after each run', W / 2, H - 12, { align: 'center', color: '#8b9bb4', outline: null });
@@ -365,35 +362,26 @@ export class TitleScreen {
     else if (id === 'codex') app.go('codex');
     else if (id === 'records') app.go('records', this.dailyVia === 'records' ? { tab: 'daily' } : {}); // its mark leads to what is new
     else if (id === 'daily') app.go('records', { tab: 'daily', from: 'daily' });
-    else if (id === 'options') app.go('options', { back: 'title' });
+    else if (id === 'options') app.go('options');
   }
 }
 
+// The title's footer while the save in hand is not the one kept, said before the next run is played
+// on it: a save a newer build of the game wrote, with the way to that build (storage.js newerFix);
+// else a browser that refused the last write (store.kept), with where to keep a copy. The longest
+// form that fits w; null while the save is kept.
+export function saveWarning(app, w) {
+  const store = app.store;
+  if (store.newerSave) {
+    const fix = newerFix(store.mode);
+    const forms = [`${NEWER}. ${fix}.`, `${NEWER_SHORT} · ${fix}`, `Newer save · ${fix}`];
+    return forms.find((line) => textWidth(line) <= w) || fitLine(forms[2], w);
+  }
+  if (store.mode === 'local' && store.kept === false) return fitLine(`This browser could not save${saveFiles(app) ? ' · SAVE FILE in Options' : ' your progress'}`, w);
+  return null;
+}
+
 // ------------------------------------------------------------------- hero --
-
-// The hero screen's cards and portrait draw every hero at one whole-number scale, from the largest
-// crop of any hero's idle frames (heroCrop), so they all stand alike.
-function heroesCrop() {
-  const crops = HERO_ORDER.map(id => {
-    const spr = SPR[HEROES[id].sprite], crop = heroCrop(spr), density = spr.hires || 1;
-    return { w: crop.w / density, h: crop.h / density };
-  });
-  return { w: Math.max(...crops.map((c) => c.w)), h: Math.max(...crops.map((c) => c.h)) };
-}
-
-// The cards' one scale for a card cw x ch: the hero with room at the sides and his name under him.
-export const cardScale = (cw, ch) => {
-  const c = heroesCrop();
-  return Math.max(1, Math.min(3, Math.floor((cw - 8) / c.w), Math.floor((ch - 18) / c.h)));
-};
-
-// The portrait frame's scale for a frame fh tall and at most maxW wide, and where his feet stand
-// in it (foot, from its top): over the floor, under the glow.
-export function portraitFit(fh, maxW) {
-  const c = heroesCrop();
-  const floorH = Math.max(4, Math.round(fh * PORTRAIT.floor)), foot = fh - Math.round(floorH * 0.55);
-  return { s: Math.max(1, Math.min(6, Math.floor((foot - 6) / c.h), Math.floor((maxW - 12) / c.w))), foot };
-}
 
 export { HeroScreen } from './hero-selection.js';
 
@@ -746,16 +734,17 @@ export function upgradeEffect(p, id) {
   return `${pct >= 0 ? '+' : ''}${pct}%`;
 }
 export class ArmoryScreen {
-  enter(app, { focus, back, afterRun = false } = {}) {
+  enter(app, { focus, afterRun = false } = {}) {
     this.afterRun = afterRun;
     const group = UPGRADE_GROUPS.find(([, , ids]) => ids.includes(focus));
-    this.app = app;this.selected = group ? focus : DEBUG || !app.store?.profile ? 'might' : armoryStartRow(app.store.profile);this.busy = false;this.scroll = 0;this.seen = null;this.drag = null;this.back = back === 'hero' ? 'hero' : 'title';
+    this.app = app;this.selected = group ? focus : DEBUG || !app.store?.profile ? 'might' : armoryStartRow(app.store.profile);this.busy = false;this.scroll = 0;this.seen = null;this.drag = null;
     this.bought = null; // the rank just bought, for its beat (armory-fx.js)
     app.ui.lock(0.2);app.ui.focusId = 'u_' + this.selected;playMusic('title');
   }
+  // Back where it was opened from: the title, onto UPGRADES; or, after a run's results, the village gate.
   exit() {
     if (this.afterRun) this.app.go('village', { again: true, atGate: true });
-    else this.app.go(this.back, this.back === 'hero' ? { again: true } : { focus: 'armory' });
+    else this.app.go('title', { focus: 'armory' });
   }
   buy(u) {
     this.selected = u.id;
@@ -781,7 +770,6 @@ export class ArmoryScreen {
       .catch(() => { this.message = 'Purchase failed. Please try again.'; })
       .finally(() => { this.busy = false; });
   }
-  // Back where it was opened from: the title, onto UPGRADES; or, from a run's results, the hero screen with PLAY in focus.
   draw(ctx, W, H, dt) {
     const app = this.app, ui = app.ui, p = app.store.profile;
     if (this.bought && (this.bought.t += dt) > BUY_FX.life) this.bought = null;
@@ -1043,9 +1031,8 @@ export function codexDetail(e, prof) {
 }
 
 export class CodexScreen {
-  enter(app, params = {}) {
+  enter(app) {
     this.app = app;
-    this.back = params.back || 'title';
     this.scroll = 0; // horizontal pixels, easing to want
     this.want = 0;
     this.drag = null; // a press in the grid: where it began, and whether it has become a drag
@@ -1146,7 +1133,7 @@ export class CodexScreen {
   exit() {
     seenBox.add('codex', this.looked || []);
     codexLastTab = this.tab;
-    this.app.go(this.back, this.back === 'title' ? { focus: 'codex' } : {});
+    this.app.go('title', { focus: 'codex' });
   }
 
   // Another tab: its grid from the top, its panel on its first tile.
@@ -1591,9 +1578,8 @@ function pickSaveFile() {
 }
 
 export class OptionsScreen {
-  enter(app, params = {}) {
+  enter(app) {
     this.app = app;
-    this.back = params.back || 'title';
     this.confirmReset = false;
     this.musicMenu = null;
     this.dialog = null;
@@ -1619,19 +1605,27 @@ export class OptionsScreen {
     else this.say('Save file', ['This browser would not download the save.']);
   }
 
-  // LOAD FROM FILE: a file picked, read as a save, then a confirmation naming what it holds.
+  // LOAD FROM FILE: a file picked, then offered (offerSave).
   importSave() {
-    const visit = this.visit, app = this.app;
+    const visit = this.visit;
     pickSaveFile().then((text) => {
-      if (text === null || visit !== this.visit) return;
-      const prof = app.store.readSaveFile(text);
-      if (!prof) return this.say('Load from file', ['That file is not a Forest Survivor save. Nothing was changed.']);
-      this.incoming = prof;
-      this.say('Load this save?', [
-        { text: `${fmtNum(prof.gold)} gold · ${prof.heroes.length}/${HERO_ORDER.length} heroes · ${fmtNum(prof.runs)} run${prof.runs === 1 ? '' : 's'}`, color: '#fee761' },
-        'This replaces your gold, heroes, equipment, upgrades and records. Recent run history clears. Save your profile to a file first to keep a copy.',
-      ], [{ id: 'load', label: 'LOAD THIS SAVE', color: '#f6757a' }], 'o_savefile', 'close');
+      if (text !== null && visit === this.visit) this.offerSave(text);
     });
+  }
+
+  // A file's text read as a save: a confirmation naming what it holds, or why it can't be loaded (a
+  // save a newer build of the game wrote loads once the page is reloaded into that build).
+  offerSave(text) {
+    const store = this.app.store, prof = store.readSaveFile(text);
+    if (!prof) {
+      const why = store.newerSaveFile(text) ? `${NEWER}. Reload the page, then load it.` : 'That file is not a Forest Survivor save. Nothing was changed.';
+      return this.say('Load from file', [why]);
+    }
+    this.incoming = prof;
+    this.say('Load this save?', [
+      { text: `${fmtNum(prof.gold)} gold · ${prof.heroes.length}/${HERO_ORDER.length} heroes · ${fmtNum(prof.runs)} run${prof.runs === 1 ? '' : 's'}`, color: '#fee761' },
+      'This replaces your gold, heroes, equipment, upgrades and records. Recent run history clears. Save your profile to a file first to keep a copy.',
+    ], [{ id: 'load', label: 'LOAD THIS SAVE', color: '#f6757a' }], 'o_savefile', 'close');
   }
 
   // LOAD THIS SAVE: in place of this browser's, and the settings' memory of the old one forgotten
@@ -1763,7 +1757,7 @@ export class OptionsScreen {
     }
     if (button(ctx, ui, 'back', 14, H - 20, 50, 13, 'BACK', { fallback: true }) || input.pressed('back')) {
       if (embedded) return 'close';
-      return app.go(this.back, this.back === 'title' ? { focus: 'options' } : {});
+      return app.go('title', { focus: 'options' });
     }
     if (button(ctx, ui, 'controls', W / 2 - 104, H - 44, 100, 15, 'CONTROLS')) {
       this.dialogFrom = 'controls';
@@ -1773,7 +1767,7 @@ export class OptionsScreen {
     if (button(ctx, ui, 'credits', W / 2 + 4, H - 44, 100, 15, 'CREDITS')) {
       this.dialogFrom = 'credits';
       this.dialog = new MenuDialog('Credits', [
-        'Choose regular battle music before BEGIN. Options and Pause offer separate MENU, BATTLE, BOSS and CRYPT tracks, with ten-second previews. Music credits: audio/music/CREDITS.md',
+        'Music: original pieces made for the game; CC0 tracks by nene, Juhani Junkala, cynicmusic, MintoDog, Umplix and Cal McEachern. Full music credits: audio/music/CREDITS.md',
         'Sound effects: 0 A.D. by Wildfire Games, Flare, UFO: Alien Invasion, MegaGlest, Ardentryst, HyperRogue (CC BY-SA); OpenClonk by K-Pone (CC BY); artisticdude, Ogrebane, Jan Schupke, Stendhal, Endless Sky, M.A.R.S. (CC0 / public domain)',
         'UI: Foozle Lucifer RPG UI and Kenney Fantasy UI Borders (CC0).',
         'Fonts: Pixtura12 by eishiya; Jacquard by Sarah Cadigan-Fried (SIL OFL).',

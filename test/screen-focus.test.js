@@ -1,8 +1,7 @@
-// Menus remember where they were opened from (FH-2 and MX-4 of the 22 November 2026 review): the
-// Armory opened from a run's results opens on the rank they named and its BACK returns to the hero
-// screen with PLAY in focus; opened from the title, BACK lands on UPGRADES, as Records and Options
-// land on their own buttons; a Ranked row's dialog closes back onto its row; a save with one hero
-// opens the hero screen on PLAY.
+// Menus remember where they were opened from: the Armory opened from a run's results opens on the
+// rank they named and its BACK returns to the village gate; opened from the title, BACK lands on
+// UPGRADES, as Records and Options land on their own buttons; a Ranked row's dialog closes back onto
+// its row; a save with one hero opens the hero screen on PLAY.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
@@ -63,7 +62,7 @@ test('the Armory opened from the title goes back onto UPGRADES; Records and Opti
   a = app();
   Object.assign(a.settings, { music: 0.5, sfx: 0.5 });
   const o = new OptionsScreen();
-  o.enter(a, { back: 'title' });
+  o.enter(a);
   draw(o, a);
   press(o, a, 'Escape');
   assert.deepEqual(a.went.at(-1), ['title', { focus: 'options' }]);

@@ -9,12 +9,14 @@ import * as P from '../public/js/shared/profile.js';
 // The browser as the published game sees it at gamevibe.si/?<the debug flag>: its cookies in a jar, and
 // no game server (nor should it be asked).
 const jar = new Map();
+let refuse = null; // (name) => true for a cookie the browser will not write
 globalThis.document = {
   get cookie() {
     return [...jar].map(([k, v]) => `${k}=${v}`).join('; ');
   },
   set cookie(s) {
     const pair = s.split(';')[0], i = pair.indexOf('=');
+    if (refuse?.(pair.slice(0, i))) return;
     if (/Max-Age=0\b/.test(s)) jar.delete(pair.slice(0, i));
     else jar.set(pair.slice(0, i), pair.slice(i + 1));
   },
@@ -95,6 +97,23 @@ test('at the debug flag the Armory is set freely, at no cost', async () => {
   assert.deepEqual(store.profile.up, { ...slots, might: 3, revival: 2, armor: 6 }, 'kept in the debug save');
   assert.equal(P.metaBonuses(store.profile).revival, 2, 'and the runs get them');
   assert.equal(jar.get('fs_lprofile'), own);
+});
+
+test('at the debug flag an Armory or panel change the browser does not keep is undone in hand', async () => {
+  await store.init();
+  const up = { ...store.profile.up }, gold = store.profile.gold;
+  refuse = (name) => name.startsWith('fs_dprofile');
+  try {
+    assert.equal(store.setUpgrades({ might: 5 }), false);
+    assert.deepEqual(store.profile.up, up, 'the ranks as they were');
+    await assert.rejects(() => store.devSaveProfile({ ...store.profile, gold: gold + 999 }), /Could not save/);
+    assert.equal(store.profile.gold, gold);
+    assert.equal(store.kept, true, 'the save in hand is still the one kept');
+  } finally {
+    refuse = null;
+  }
+  assert.ok(store.setUpgrades({ might: 5 }));
+  assert.equal(store.profile.up.might, 5);
 });
 
 test('at the debug flag the run history, the fusions seen and the settings are kept apart too', async () => {

@@ -31,18 +31,15 @@ const RELIC_SUMMARY = {
   thornmail: 'Struck: spikes hit foes close by', cloak: '4% dodge chance', ember: '5% burn chance',
   ramhorn: '+15% knockback', fang: '0.4% damage as healing', rime: 'Freeze foes when hit',
   amount: '+1 projectile', growth: '+7% experience', phoenix: 'Revive + evolution aid',
+  bulwarkseal: 'Big hits deal 8% less', wardrum: '+7% fury from strong foes', pilgrimcord: 'Walking heals 0.5% health',
 };
-
-export const HERO_SUMMARY = {
-  knight: ['Armored · strong regeneration', 'Spinning attack · less melee damage'],
-  archer: ['Fast attacks · high critical chance', 'Arrow rain across the screen'],
-  mage: ['Faster spells · more area and XP', 'Meteors across the battlefield'],
-  rogue: ['Fast movement · critical hits and luck', 'Invulnerable blade storm'],
-  necromancer: ['Longer-lived minions · more XP', 'Summon empowered death knights'],
-  paladin: ['Stronger healing · kills restore health', 'Healing dome burns and stuns foes'],
-  druid: ['Stronger near trees · regeneration', 'Roots every foe on screen'],
-  berserker: ['Low health boosts damage and attacks', 'Relentless swings · kills heal'],
-  witchhunter: ['Bonus damage to bosses and elites', 'Slows foes · triple explosive bolts'],
+// By ultimate (data/heroes.js ult), so every hero who shares one has its line.
+const ULT_SUMMARY = {
+  whirlwind: 'Spinning attack · less melee damage', arrowstorm: 'Arrow rain across the screen',
+  cataclysm: 'Meteors across the battlefield', shadowdance: 'Invulnerable blade storm',
+  deadrise: 'Summon empowered death knights', sanctum: 'Healing dome burns and stuns foes',
+  overgrowth: 'Roots every foe on screen', frenzy: 'Relentless swings · kills heal',
+  purge: 'Slows foes · triple explosive bolts', liquidation: 'Copper rings pull foes in',
 };
 
 export function shortNeed(text = '') {
@@ -56,7 +53,7 @@ export function codexSummary(e) {
   if (!e.open) return shortNeed(e.need);
   if (e.type === 'weapon') return WEAPON_SUMMARY[e.id] || WEAPONS[e.id].desc;
   if (e.type === 'relic') return RELIC_SUMMARY[e.id] || PASSIVES[e.id].desc.replace(/[{}]/g, '');
-  return HERO_SUMMARY[e.id]?.[1] ?? HEROES[e.id].ultDesc;
+  return ULT_SUMMARY[HEROES[e.id].ult] || HEROES[e.id].ultDesc;
 }
 
 // How the kills that open things are counted (shared/progress.js effort, 27 October 2026), for the

@@ -11,7 +11,6 @@ import { tierOf, chestFrame, chestOpenFrame, chestTease, revealOrder, chestSlots
 import { clockCountsDown, clockTime, heldBuild, revealOn, SHRINE_INFO, SLOT_LIT } from '../game/hud.js';
 import { drawLoadout, loadoutItems } from '../game/loadout.js';
 import { takenFlyer, drawTaken } from './taken.js';
-import { levelBonus } from '../game/player.js';
 import { heroStats } from '../game/weapons.js';
 import { WEAPONS, MAX_WEAPON_LEVEL, RANDOM_EVOLUTION } from '../data/weapons.js';
 import { PASSIVES, FILLERS, BLESSING, OVERCHARGE, overDamage } from '../data/passives.js';
@@ -19,7 +18,7 @@ import { HEROES } from '../data/heroes.js';
 import { MODES, NIGHTMARE, DIFFS, blessingFor } from '../data/difficulty.js';
 import { MAPS } from '../data/maps.js';
 import { BIOMES } from '../game/biomes.js';
-import { metaBonuses, openFor, rankTitle, nextHeroUnlock, heroUnlockTime, nextGoal, UPGRADES, upgradeCost, upgradeOpen, PROGRESS, needText, runLocks, unlocksNext, bountyOf, firstWin } from '../shared/profile.js';
+import { metaBonuses, openFor, rankTitle, nextHeroUnlock, heroUnlockTime, nextGoal, UPGRADES, upgradeCost, upgradeOpen, PROGRESS, needText, runLocks, bountyOf, firstWin } from '../shared/profile.js';
 import { rankGrantName, itemIdentified, canEquipItem, CRYPT_ARMS } from '../shared/items.js';
 import { unlockText, goalText, nearestLocks, codexName, codexRecord, codexIcon } from './ladder.js';
 import { UnlockReveal, unlockCards } from './recruit.js';
@@ -37,7 +36,6 @@ import { TrophyOverlay } from './trophy.js';
 import { ShopOverlay } from './shop.js';
 import { BagPanel } from './bag.js';
 import { potionRegion } from '../game/loot/potion-hud.js';
-import { demoChoice } from '../shared/demo.js';
 import { cardReaction } from '../data/reactions.js';
 import { heatOf, OATH_OF } from '../data/oaths.js';
 import { recordDaily } from '../data/daily.js';
@@ -58,15 +56,13 @@ export const STRONGBOX = { runs: 3, dx: 36, dy: 0 };
 export class GameScreen {
   enter(app) {
     this.app = app;
-    // Enforce the edition's choices on entry, including retries.
-    app.choice = demoChoice(app.choice);
     const { hero, mode } = app.choice;
     this.runId = makeRunId();
     this.runFrom = app.store.profile.runs;
     this.gearRev = app.store.profile.gearRev?.[hero] || 0;
     this.gearStart = app.store.profile.gear[hero] || {};
     // The Daily Night (data/daily.js), when the Records' DAILY started this run: its map, Veteran,
-    // its oaths and its seed in place of the trial screen's, for this run alone (not a retry).
+    // its oaths and its seed in place of the trial screen's, for this run alone.
     const daily = app.choice.daily || null;
     app.choice.daily = null;
     this.daily = daily;
@@ -108,7 +104,7 @@ export class GameScreen {
     if (this.game.hints && !app.store.profile.bt?.[hero] && FIELD_TARGETING[hero]) this.game.hints.aim = [this.game.player.weapons[0].def.name, FIELD_TARGETING[hero]];
     if (this.runFrom < STRONGBOX.runs && this.game.mode === 's15' && !daily) {
       const g = this.game, p = g.player;
-      const at = g.world.freeSpot ? g.world.freeSpot(p.x + STRONGBOX.dx, p.y + STRONGBOX.dy) : { x: p.x + STRONGBOX.dx, y: p.y + STRONGBOX.dy };
+      const at = g.world.freeSpot(p.x + STRONGBOX.dx, p.y + STRONGBOX.dy);
       // t: 0, lying still: the pickup draws no random number (Pickup), so seeded runs keep their dice.
       // Settled already (CHEST_SETTLE is for a chest that has just dropped): the hero setting off
       // past it at once opens it, rather than walking through it before it would open.
@@ -147,7 +143,6 @@ export class GameScreen {
     input.touchRegions = null;
     input.stick.active = false;
     input.stick.lost = -1;
-    this.app.ui.noSpace = false;
   }
 
   open(overlay) {
@@ -801,21 +796,9 @@ export class LevelUpOverlay {
     const pop = this.t < 0.25 ? 1.6 - 0.6 * ease.outBack(this.t / 0.25) : 1;
     const s = Math.min(1, (W - 40) / L.width) * pop;
     ctx.drawImage(L, Math.round(W / 2 - (L.width * s) / 2), Math.round(18 - (L.height * (s - 1)) / 2), Math.round(L.width * s), Math.round(L.height * s));
-    // The level, and what the levels themselves have given the hero by now (Player levelBonus):
-    // only the gains that aren't nought. Since the owner's "set change to 0" (21 October 2026)
-    // there are none, and "+0% damage · +0% health" told of a gain there isn't: then "choose one".
-    const lb = levelBonus(lvl), pct = (v) => Math.round((v - 1) * 100);
-    const gains = [], short = [];
-    if (pct(lb.might) > 0) gains.push(`+${pct(lb.might)}% damage`), short.push(`+${pct(lb.might)}% dmg`);
-    if (pct(lb.hp) > 0) gains.push(`+${pct(lb.hp)}% health`), short.push(`+${pct(lb.hp)}% hp`);
-    if (lb.armor) gains.push(`+${lb.armor} armor`), short.push(`+${lb.armor} arm`);
-    let line = mile ? 'MILESTONE' : `LEVEL ${lvl}`;
-    if (!gains.length) line += ' · choose one';
-    else {
-      const long = [line, ...gains].join(' · ');
-      line = textWidth(long) <= W - 8 ? long : [line, ...short].join(' · ');
-    }
-    drawText(ctx, line, W / 2, 18 + L.height + 2, { align: 'center', color: mile ? '#feae34' : '#8b9bb4' });
+    // Levels give the hero no stats of their own: the line under the title names the level and asks
+    // for a card.
+    drawText(ctx, `${mile ? 'MILESTONE' : `LEVEL ${lvl}`} · choose one`, W / 2, 18 + L.height + 2, { align: 'center', color: mile ? '#feae34' : '#8b9bb4' });
     // Four cards: LUCKY!, stamped beside the title (where the screen is narrow, over its right end,
     // clear of the line under it).
     if (this.choices.length === 4 && !this.fillersOnly) {
@@ -2099,7 +2082,7 @@ export class PauseOverlay {
     const gearX = x + pw - 71, optsX = grants.length ? Math.min(bx, gearX - bw - 5) : bx;
     if (button(ctx, ui, 'opts', optsX, row(2), bw, tall ? 17 : 13, 'OPTIONS')) {
       this.options = new OptionsScreen();
-      this.options.enter(app, { back: null });
+      this.options.enter(app);
     }
     if (grants.length && button(ctx, ui, 'rank_gear', gearX, row(2), 62, 13, 'GEAR RANKS', { color: '#cdb3ee' })) {
       const lines = grants.map(grant => `+1 rank · ${rankGrantName(grant)}`);
@@ -2178,16 +2161,15 @@ export function armoryLine(p, next = recommendedArmoryRank(p)) {
   return `${next.name} · ${fmtNum(next.cost)} gold · ${next.desc}`;
 }
 
-// The review's C4 (28 October 2026): when the next goal is a time with the hero just played (the
-// next hero's five minutes), the NEXT line is that distance, as a bar: '04:31 of 05:00 with the
-// Knight · 29 s from the Ranger'. This run's time, the real distance only; a run that made it has
+// When the next goal is a time to survive (the next recruit's minutes, with any hero: shared/profile.js
+// nextGoal), the results' NEXT line is this run's distance from it, as a bar: '04:31 of 05:00 with
+// the Knight · 29 s from the Ranger'. This run's time, the real distance only; a run that made it has
 // its unlock told above and the goal has moved on. Null for any other goal. Its text the longest of
-// three forms that fits w (28 October 2026: "with the Berserker" cut "from the Witch Hunter" to
-// "Witch Hu…" on the widest panel): the hero played goes first, the bar telling it, then the times;
-// the hero the goal opens stays.
+// three forms that fits w: the hero played goes first, the bar telling it, then the times; the hero
+// the goal opens stays.
 //   { k: this run's share of the goal, need: its seconds, text }
 export function heroGoalBar(goal, res, w = Infinity) {
-  if (goal?.type !== 'survive' || (goal.hero && goal.hero !== res.hero)) return null; // hero null: any hero's run
+  if (goal?.type !== 'survive') return null;
   const need = goal.minutes * 60, left = need - res.time;
   if (left <= 0) return null;
   const gap = `${left < 60 ? `${left} s` : fmtTime(left)} from the ${HEROES[goal.unlocks].title}`, times = `${fmtTime(res.time)} of ${fmtTime(need)}`;
@@ -2369,6 +2351,22 @@ const SPARE_ROWS = ['Damage dealt', SOLD_ROW, SPENT_ROW];
 // The results' note on what the night's trades did to the bank (shared/trade.js tradeOf of the
 // receipt): what the purchases took from it and what the sales paid into it.
 const tradeLine = (t) => 'Nanni: ' + [t.drawn && `-${fmtNum(t.drawn)} from the bank`, t.sold && `+${fmtNum(t.sold)} for gear`].filter(Boolean).join(' · ');
+// The bank another window spent while this run drew on it (the receipt's short, shared/profile.js
+// settleTrades): paid from the unlock bounty as far as the bounty reaches. Null for none.
+export function shortLine(r) {
+  if (!(r?.short > 0)) return null;
+  const paid = Math.min(r.short, bountyOf(r));
+  return `Bank spent in another window${paid ? ` · -${fmtNum(paid)} from the unlock bounty` : ''}`;
+}
+
+// What the results say of a run the store did not save: one kept to save again for a reason the
+// player can act on (the store's retry: a newer save, another run's spoils waiting, a trade waiting
+// for an update) in the store's own words; else that its gold isn't saved, and why.
+export function unsavedNotice(r) {
+  if (r.retry) return r.error;
+  const why = r.down ? "the game server can't be reached" : r.error;
+  return `This run's gold isn't saved${why ? `: ${why}` : ''}`;
+}
 
 class ResultsOverlay {
   constructor(gs) {
@@ -2701,6 +2699,8 @@ class ResultsOverlay {
       if (this.reward.spoilsGold) notes.push([`Excess gear sold · +${fmtNum(this.reward.spoilsGold)} gold`, '#feae34']);
       const t = tradeOf(this.reward);
       if (t && (t.drawn || t.sold)) notes.push([tradeLine(t), '#feae34']);
+      const short = shortLine(this.reward);
+      if (short) notes.push([short, '#c28569']);
       // The first night won reveals the second circle (the review's C5, 28 October 2026): told here,
       // its weapons marked NEW in the Codex (ui/ladder.js isNewEntry).
       const circle = this.firstNight && !this.reward.unsaved;
@@ -2837,9 +2837,7 @@ class ResultsOverlay {
     const unsaved = this.reward?.unsaved;
     const counting = this.reward && !unsaved && this.t >= this.rowsEnd + TALLY.gap;
     if (unsaved) {
-      const why = this.reward.down ? 'the game server can\'t be reached' : this.reward.error;
-      const notice = this.reward.tradeUpdate ? this.reward.error : `This run's gold isn't saved${why ? `: ${why}` : ''}`;
-      drawText(ctx, fitText(notice, pw - 12), W / 2, gy, { align: 'center', color: '#e43b44' });
+      drawText(ctx, fitText(unsavedNotice(this.reward), pw - 12), W / 2, gy, { align: 'center', color: '#e43b44' });
       this.landed = true;
     } else if (counting) {
       // The gold picked up, the wage for the time on the clock (shared/progress.js wage) and a

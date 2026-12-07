@@ -33,9 +33,14 @@ const LOCAL_PROFILE = DEMO ? 'fs_demo_profile' : DEBUG ? 'fs_dprofile' : 'fs_lpr
 const RUN_OUTBOX = DEMO ? 'fs_demo_spoils' : DEBUG ? 'fs_dspoils' : 'fs_spoils';
 const RUN_PARKED = DEMO ? 'fs_demo_parked' : DEBUG ? 'fs_dparked' : 'fs_parked';
 const REPORTS = [RUN_OUTBOX, RUN_PARKED];
-// Said while the save is one a newer build of the game wrote (store.newerSave).
-const NEWER = 'This save is from a newer version of the game';
-const NEWER_SAVE = `${NEWER}. Reload the page.`;
+// Said while the save is one a newer build of the game wrote (store.newerSave), in full and in short,
+// with the way to the newer build for the store's mode: a reload of the page, or the game server
+// updated.
+export const NEWER = 'This save is from a newer version of the game';
+export const NEWER_SHORT = 'Save from a newer version';
+export const newerFix = (mode) => (mode === 'server' ? 'Update the game server' : 'Reload the page');
+// Said when a change could not be saved and trying again may help.
+const SAVE_FAILED = 'Could not save. Try again.';
 let queuedProfileWrite = Promise.resolve();
 
 export async function withProfileLock(callback) {
@@ -313,6 +318,9 @@ const retryLater = (error) => ({ ...unsavedRun(error, true), retry: true });
 // A run this build is too old to save (a trade report, or a save from a newer build): kept to save
 // again once the game is updated (tradeUpdate).
 const waitingForUpdate = (error = 'Update the server to save this trade.') => ({ ...retryLater(error), tradeUpdate: true });
+// A server-mode change whose request failed: what the server sent with its refusal (a profile, its
+// error), else why there is no answer.
+const failedAnswer = (e) => ({ ...e.data, error: e.data?.error || e.message || "The game server can't be reached" });
 
 function savedReport(key = RUN_OUTBOX) {
   const raw = saveBox.read(key);
@@ -507,7 +515,14 @@ export const store = {
 
   // Why a change was not saved, for the screens.
   get unsavedChange() {
-    return this.newerSave ? NEWER_SAVE : 'Could not save. Try again.';
+    return this.newerSave ? `${NEWER}. ${newerFix(this.mode)}.` : SAVE_FAILED;
+  },
+
+  // A server-mode decision the server refused or never answered: the profile it sent with the
+  // refusal taken in, and why, for the screens.
+  refused(error) {
+    if (error.data?.profile) this.profile = P.sanitizeProfile(error.data.profile);
+    return { ok: false, error: serverDown(error) ? SAVE_FAILED : error.message };
   },
 
   // The browser's save as another tab of the game may have left it (local mode). Every change starts
@@ -547,7 +562,7 @@ export const store = {
     // the page is reloaded (or, in server mode, the game server updated).
     if (this.newerSave) {
       if (modern) this.stow(run);
-      return waitingForUpdate(`${NEWER}. ${this.mode === 'server' ? 'Update the game server' : 'Reload the page'} to save this run.`);
+      return waitingForUpdate(`${NEWER_SHORT} · ${newerFix(this.mode)} to save this run`);
     }
     if (modern) {
       // Another run's report fills the outbox until it is saved and its spoils are revealed (a
@@ -650,8 +665,7 @@ export const store = {
           if (!this.profile.lastRun.pending) this.clearReport(decision.id);
           return { ok: true };
         } catch (error) {
-          if (error.data?.profile) this.profile = P.sanitizeProfile(error.data.profile);
-          return { ok: false, error: serverDown(error) ? 'Could not save. Try again.' : error.message };
+          return this.refused(error);
         }
       }
       const r = P.resolveSpoil(this.profile, decision);
@@ -671,8 +685,7 @@ export const store = {
           this.profile = P.sanitizeProfile(data.profile);
           return { ok: true };
         } catch (error) {
-          if (error.data?.profile) this.profile = P.sanitizeProfile(error.data.profile);
-          return { ok: false, error: serverDown(error) ? 'Could not save. Try again.' : error.message };
+          return this.refused(error);
         }
       }
       const r = P.manageInventory(this.profile, decision);
@@ -694,8 +707,7 @@ export const store = {
           this.profile = P.sanitizeProfile(data.profile);
           return { ok: true, item: data.item };
         } catch (error) {
-          if (error.data?.profile) this.profile = P.sanitizeProfile(error.data.profile);
-          return { ok: false, error: serverDown(error) ? 'Could not save. Try again.' : error.message };
+          return this.refused(error);
         }
       }
       const r = P.villageTrade(this.profile, decision);
@@ -709,7 +721,7 @@ export const store = {
     return withProfileLock(async () => {
       if (this.mode === 'server') {
         // No answer (a dropped connection, a 5xx) is a failure too, never a purchase.
-        const data = await profileApi('buy', { id }).catch((e) => ({ ...e.data, error: e.data?.error || e.message || "The game server can't be reached" }));
+        const data = await profileApi('buy', { id }).catch(failedAnswer);
         if (data.profile) this.profile = P.sanitizeProfile(data.profile);
         return !data.error;
       }
@@ -722,7 +734,7 @@ export const store = {
   async transfer(action) {
     return withProfileLock(async () => {
       if (this.mode === 'server') {
-        const data = await profileApi('transfer', action).catch(e => ({ ...e.data, error: e.data?.error || e.message }));
+        const data = await profileApi('transfer', action).catch(failedAnswer);
         if (data.profile) this.profile = P.sanitizeProfile(data.profile);
         return { ok: !!data.profile && !data.error, error: data.error || (!data.profile ? 'The transfer response was interrupted' : null), cost: data.cost };
       }
@@ -738,7 +750,7 @@ export const store = {
   async setHome(id, on) {
     return withProfileLock(async () => {
       if (this.mode === 'server') {
-        const data = await profileApi('home', { id, on }).catch((e) => ({ ...e.data, error: e.data?.error || e.message || "The game server can't be reached" }));
+        const data = await profileApi('home', { id, on }).catch(failedAnswer);
         if (data.profile) this.profile = P.sanitizeProfile(data.profile);
         return !data.error;
       }
@@ -748,19 +760,20 @@ export const store = {
     });
   },
 
-  // Debug only (the debug flag): upgrades set to any ranks, { id: rank }, at no cost.
+  // Debug only (the debug flag): upgrades set to any ranks, { id: rank }, at no cost. False, and
+  // nothing changed, where the browser did not keep it (commitLocal).
   setUpgrades(ranks) {
     if (!DEBUG) return false;
     this.reload();
+    const up = { ...this.profile.up };
     for (const [id, r] of Object.entries(ranks)) {
       const u = P.UPGRADES.find((x) => x.id === id);
       if (!u) continue;
       const rank = Math.max(0, Math.min(u.max, Math.floor(r)));
-      if (rank) this.profile.up[id] = rank;
-      else delete this.profile.up[id];
+      if (rank) up[id] = rank;
+      else delete up[id];
     }
-    this.saveLocal();
-    return true;
+    return this.commitLocal({ ...this.profile, up });
   },
 
   async refund() {
@@ -803,15 +816,13 @@ export const store = {
     return api('dev/logout', {});
   },
 
-  // Replace the whole profile with anything (it is still sanitized).
+  // Replace the whole profile with anything (it is still sanitized). Rejects, nothing changed, where
+  // the browser did not keep it (commitLocal).
   async devSaveProfile(profile) {
     if (this.mode === 'server') {
       const data = await profileApi('dev/profile', { profile });
       this.profile = P.sanitizeProfile(data.profile);
-    } else {
-      this.profile = P.sanitizeProfile(profile);
-      this.saveLocal();
-    }
+    } else if (!this.commitLocal(P.sanitizeProfile(profile))) throw new Error(this.unsavedChange);
     return this.profile;
   },
 
@@ -829,6 +840,11 @@ export const store = {
   // or null for anything that isn't one, and for a save a newer build of the game wrote.
   readSaveFile(text) {
     return openSave(text)?.profile || null;
+  },
+
+  // Whether a file's text is a save a newer build of the game wrote, which readSaveFile reads as none.
+  newerSaveFile(text) {
+    return openSave(text)?.newer === true;
   },
 
   // A save read from a file (readSaveFile) in place of this browser's: the NEW marks, the fusions
@@ -877,7 +893,7 @@ export const store = {
         this.profile = P.sanitizeProfile(data.profile);
         for (const key of REPORTS) saveBox.write(key, null);
       } else {
-        if (this.newerSave) throw new Error(NEWER_SAVE);
+        if (this.newerSave) throw new Error(this.unsavedChange);
         if (!this.replaceLocal(null)) {
           throw new Error('The saved adventure could not be erased. Try again.');
         }

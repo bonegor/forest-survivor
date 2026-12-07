@@ -443,21 +443,20 @@ test("a boss's every blow is one line of the wounds, and counts as a boss's", ()
   }
 });
 
-// The review's C4 (28 October 2026): where the next goal is a time with the hero just played, the
-// NEXT line is the real distance, as a bar; a run that made it, another hero or another goal, none.
-test("the results' NEXT line is the distance to the next hero, where it is this hero's time", () => {
-  const goal = { type: 'survive', hero: 'knight', unlocks: 'archer', minutes: 5 };
+// Where the next goal is a time to survive with any hero (shared/profile.js nextGoal), the NEXT line
+// is this run's real distance from it, as a bar; a run that made it, or another goal, none.
+test("the results' NEXT line is this run's distance to the next recruit's time", () => {
+  const goal = { type: 'survive', hero: null, unlocks: 'archer', minutes: 5 };
   const bar = heroGoalBar(goal, { hero: 'knight', time: 271 });
   assert.equal(bar.text, '04:31 of 05:00 with the Knight · 29 s from the Ranger');
   assert.ok(Math.abs(bar.k - 271 / 300) < 1e-9);
   assert.match(heroGoalBar(goal, { hero: 'knight', time: 100 }).text, /03:20 from the Ranger$/, 'a minute or more told as a time');
-  assert.equal(heroGoalBar(goal, { hero: 'archer', time: 271 }), null, 'another hero');
   assert.equal(heroGoalBar(goal, { hero: 'knight', time: 300 }), null, 'made it');
   assert.equal(heroGoalBar({ type: 'dungeon', hero: 'knight', unlocks: 'archer' }, { hero: 'knight', time: 271 }), null, 'another goal');
-  // Since 29 November 2026 a run with any hero brings the next in (nextGoal's hero: null): every hero's run has the bar.
-  assert.equal(heroGoalBar({ ...goal, hero: null, unlocks: 'mage' }, { hero: 'archer', time: 271 }).text, '04:31 of 05:00 with the Ranger · 29 s from the Sorcerer');
-  // Its words in the longest form that fits the room (28 October 2026): the hero played goes first,
-  // then the times; the hero the goal opens stays.
+  // Every hero's run has the bar, with the hero played named.
+  assert.equal(heroGoalBar({ ...goal, unlocks: 'mage' }, { hero: 'archer', time: 271 }).text, '04:31 of 05:00 with the Ranger · 29 s from the Sorcerer');
+  // Its words in the longest form that fits the room: the hero played goes first, then the times;
+  // the hero the goal opens stays.
   const run = { hero: 'knight', time: 271 };
   assert.equal(heroGoalBar(goal, run, textWidth(bar.text)).text, bar.text, 'the whole where it fits');
   assert.equal(heroGoalBar(goal, run, textWidth(bar.text) - 1).text, '04:31 of 05:00 · 29 s from the Ranger');

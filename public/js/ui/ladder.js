@@ -20,21 +20,17 @@ const prevHero = (id) => HERO_ORDER[HERO_ORDER.indexOf(id) - 1];
 // A Survival map's name within a sentence: 'the Sunscorch' (data/maps.js).
 const land = (id) => MAPS[id].name.replace(/^The /, 'the ');
 
-// One line describing the player's next goal (see nextGoal()).
+// One line describing the player's next goal (shared/profile.js nextGoal). A survive goal and the
+// night that opens the Dungeon are any hero's; a Dungeon clear is the named hero's.
 export function goalText(goal) {
   if (!goal) return 'Every trial is open. Climb the Ranked ladder!';
   switch (goal.type) {
     case 'demo':
       return goal.complete ? 'Demo mastered! Try new builds and hunt rare crypt gear.' : 'Survive the Sunscorch with each of the three demo heroes';
     case 'survive':
-      return goal.hero
-        ? `Survive ${goal.minutes} minutes with ${title(goal.hero)} to unlock ${title(goal.unlocks)}`
-        : `Survive ${goal.minutes} minutes in one run with any hero to unlock ${title(goal.unlocks)}`;
+      return `Survive ${goal.minutes} minutes in one run with any hero to unlock ${title(goal.unlocks)}`;
     case 'survivalHard':
-      if (!goal.hero) return goal.unlocks === 'dungeon' ? 'Win a night with any hero to open the Dungeon' : `Win a night with any hero to unlock ${title(goal.unlocks)}`;
-      return goal.unlocks === 'dungeon'
-        ? `Survive 15 minutes with ${title(goal.hero)} to open the Dungeon`
-        : `Survive 15 minutes with ${title(goal.hero)} to unlock ${title(goal.unlocks)}`;
+      return 'Win a night with any hero to open the Dungeon';
     case 'dungeon':
       return goal.unlocks === 'ranked'
         ? `Beat the Dungeon with ${title(goal.hero)} to unlock Ranked`

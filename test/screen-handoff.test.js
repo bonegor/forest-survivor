@@ -1,8 +1,8 @@
 // An outgoing button may finish drawing after it changes screens. The incoming screen keeps its
-// own focus, including the selected hero and trial when setting out from the village.
+// own focus, including the selected hero and trial when setting out from the village: each screen
+// draws on the UI it was entered with (main.js go makes a fresh one for every screen).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
 // The browser, as far as the settings need one: an address and a cookie jar (ModeScreen saves).
 globalThis.location = { protocol: 'http:', hostname: 'localhost', search: '' };
@@ -53,7 +53,7 @@ function makeApp(profile, choice = {}) {
   return {
     ui: new UI(), scene: { draw() {} }, store: { profile }, settings: { ...loadSettings() }, audioUnlocked: true,
     choice: { hero: 'knight', mode: 's15', diff: 'easy', nightmare: false, ...choice }, screen: null, entered: [],
-    // As main.js's go: the focus cleared, the new screen's enter(), the snapshot.
+    // As main.js's go: the old screen left, a fresh UI, then the new screen's enter().
     go(name, params = {}) {
       this.screen?.leave?.();
       this.screen = new SCREENS[name]();
@@ -61,19 +61,17 @@ function makeApp(profile, choice = {}) {
       this.ui = new UI();
       this.screen.enter(this, params);
       this.entered.push([name, this.ui.focusId]);
-      this.ui.handoff();
     },
     startRun() {
       this.started = { ...this.choice };
     },
   };
 }
-// One frame as main.js's loop runs it: the screen's draw, then the snapshot given back if it changed.
+// One frame as main.js's loop runs it: the screen's draw.
 function frame(app) {
   const s = app.screen;
   if (s.frame) s.frame(0.05);
   else s.draw(ctx, 480, 270, 0.3);
-  if (app.screen !== s) app.ui.settle();
   input.endFrame();
   Object.assign(input.mouse, { clicked: false, moved: false, wheel: 0 });
 }
@@ -86,29 +84,6 @@ function everyone() {
   p.heroes = [...HERO_ORDER];
   return p;
 }
-
-test('handoff keeps the focus and the pending one through a frame; settle gives them back once', () => {
-  const ui = new UI();
-  ui.begin(0);
-  ui.item('camp', 0, 0, 10, 10);
-  ui.focusId = 'hero_continue';
-  ui.handoff();
-  ui.item('upgrades', 20, 0, 10, 10);
-  ui.end();
-  assert.equal(ui.focusId, 'camp', "the leaving screen's end() moved it, as it did");
-  ui.settle();
-  assert.equal(ui.focusId, 'hero_continue');
-  assert.equal(ui.pending, undefined);
-  ui.focusId = 'x';
-  ui.settle();
-  assert.equal(ui.focusId, 'x', 'a second settle changes nothing');
-  // A pending focus set by enter() (ui.focus) is kept too.
-  ui.focus('reveal');
-  ui.handoff();
-  ui.pending = undefined;
-  ui.settle();
-  assert.equal(ui.pending, 'reveal');
-});
 
 test("returning to the village and setting out keeps the hero and difficulty", () => {
   const app = makeApp(everyone(), { hero: 'mage', diff: 'hard' });
@@ -173,10 +148,4 @@ test('the Armory opened mid-frame on a rank keeps it; the Codex keeps its first 
   assert.ok(first, 'the Codex chose a tile');
   frame(app);
   assert.equal(app.ui.focusId, first, 'on its first tile, not on a tab');
-});
-
-test('main.js gives the hand-off its two lines: the snapshot in go(), the settle after a frame', () => {
-  const src = readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
-  assert.match(src, /this\.screen\.enter\(this, params\);\s*this\.ui\.handoff\(\);/);
-  assert.match(src, /if \(app\.screen !== s\) app\.ui\.settle\(\)/);
 });

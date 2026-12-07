@@ -713,6 +713,11 @@ export class SpoilsReveal {
   }
 }
 
+// What the spoils screen says of a run it could not save: one kept to save again for a reason the
+// player can act on (the store's retry: a newer save, another run's spoils waiting, a trade waiting
+// for an update) in the store's own words; else that it was not saved.
+export const unsavedLine = (error) => (error?.retry ? error.error : 'The last run could not be saved.');
+
 // The same reveal resumes after closing the tab. If the original request had no
 // response, the store sends the exact same run id before showing any items.
 export class SpoilsScreen {
@@ -764,8 +769,7 @@ export class SpoilsScreen {
     }
     dim(ctx, W, H, 0.8);
     const center = Math.round(W / 2), y = Math.round(H / 2);
-    const notice = this.error?.tradeUpdate ? this.error.error : 'The last run could not be saved.';
-    drawText(ctx, this.saving ? 'Saving your spoils…' : notice, center, y - 24, { align: 'center', color: '#fee761' });
+    drawText(ctx, this.saving ? 'Saving your spoils…' : unsavedLine(this.error), center, y - 24, { align: 'center', color: '#fee761' });
     ui.begin(dt);
     if (this.error?.down && !this.saving && button(ctx, ui, 'resume_run', center - 48, y - 7, 96, 15, 'SAVE AGAIN')) this.resume();
     if (!this.saving && button(ctx, ui, 'back', center - 48, y + 13, 96, 15, 'BACK TO CAMP')) app.go('title');
