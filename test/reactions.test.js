@@ -98,8 +98,8 @@ test('a burn, a poison and a bleed each keep a slot of their own; the strongest 
   a.addDot('bleed', 2, 1);
   assert.ok(a.dots.poison.t > 0 && a.dots.fire.t > 0 && a.dots.bleed.t > 0, 'none puts out another');
   assert.equal(a.dotType, 'fire');
-  assert.equal(a.dotDps, 9);
-  assert.equal(a.dotT, 3);
+  assert.equal(a.dots.fire.dps, 9);
+  assert.equal(a.dots.fire.t, 3);
   const hp = a.hp;
   for (let i = 0; i < 31; i++) a.update(1 / 60);
   assert.equal(hp - a.hp, 1 + 5 + 2, 'each ticks for itself: half a second of each');

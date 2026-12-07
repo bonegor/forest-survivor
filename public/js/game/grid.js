@@ -26,7 +26,6 @@ export class SpatialGrid {
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
       const c = this.index(e.x, e.y);
-      e._cell = c;
       this.next[i] = this.head[c];
       this.head[c] = i;
       if (e.reach > FOE_REACH) this.big.push(e);

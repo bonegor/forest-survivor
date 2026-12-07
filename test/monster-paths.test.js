@@ -182,10 +182,19 @@ test('on a Dungeon Run floor the horde hunts the hero from anywhere, straight at
     assert.equal(foe.aware, true, 'it knows where he is without seeing him');
     assert.ok(!g.world.lineOfSight(foe.x, foe.y, p.x, p.y), 'out of sight');
     const d0 = Math.hypot(foe.x - p.x, foe.y - p.y);
+    // The heading the floor steers it along each frame (Dungeon.steer, whose pair the next call refills).
+    const steer = g.world.steer;
+    let heading = null;
+    g.world.steer = function (e, target) {
+      const d = steer.call(this, e, target);
+      if (e === foe) heading = [d[0], d[1]];
+      return d;
+    };
     for (let i = 0; i < 60; i++) {
       const dx = p.x - foe.x, dy = p.y - foe.y, l = Math.hypot(dx, dy);
+      heading = null;
       g.update(1 / 60);
-      if (l > 24) assert.ok((foe.dirX * dx + foe.dirY * dy) / l > 0.999, 'heading straight at him, round no wall');
+      if (l > 24) assert.ok(heading && (heading[0] * dx + heading[1] * dy) / l > 0.999, 'heading straight at him, round no wall');
     }
     const d1 = Math.hypot(foe.x - p.x, foe.y - p.y);
     assert.ok(d1 < d0 - 20 || d1 < 16, `it comes straight on (${d0.toFixed(0)} px off, now ${d1.toFixed(0)})`);

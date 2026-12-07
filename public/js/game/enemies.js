@@ -16,6 +16,7 @@ import { shadowSprite, glow } from './fxsprites.js';
 import { PC, P } from './particles.js';
 import { EnemyShot, SHOT_LOOK } from './projectiles.js';
 import { bossAI } from './bosses.js';
+import { bossGrowth } from './boss-common.js';
 import { shamanAI, gemEaterAI } from './pressure.js';
 import { bossFrame, poseClock } from './boss-animation.js';
 import { merchantAI, ENRAGED_UP } from './eanasir-boss.js';
@@ -123,7 +124,7 @@ export const PACE_CLASS = { swift: 1, quick: 0.9, steady: 0.8, slow: 0.7 };
 export const PACE_OF = {
   bat: 'swift', rat: 'swift', imp: 'swift', hellhound: 'swift',
   wolf: 'quick', spider: 'quick', goblin: 'quick', slimelet: 'quick',
-  skeleton: 'steady', ghost: 'steady', deathknight: 'steady', slime: 'steady', skeletonarcher: 'steady', skeletonmage: 'steady', eanasir: 'steady',
+  skeleton: 'steady', ghost: 'steady', deathknight: 'steady', slime: 'steady',
   zombie: 'slow', ogre: 'slow', orc: 'slow', cultist: 'slow',
   // The pressure kinds (game/pressure.js).
   gemeater: 'quick', shieldbearer: 'steady', bloater: 'slow', shaman: 'slow',
@@ -210,7 +211,6 @@ export class Enemy {
     this.killCrit = false;
     this.wallShots = 0; // a lord's shots in a row a wall took (EnemyShot), and its time coming round to him (caster: LORD_CLOSE)
     this.closeT = 0;
-    this._cell = undefined; // grid.js
     this._shown = undefined; // hud.js, a boss's health shown
     this._mTick = undefined; // minions.js
     this._mOn = undefined;
@@ -310,6 +310,7 @@ export class Enemy {
     this.blowW = null;
     this.state = 'move';
     this.stateT = 0;
+    this.stateMax = 0; // the length its state began with, where its poses play across it (boss-animation.js)
     this.cdT = rand(1, 2.5);
     this.cd2 = rand(4, 7);
     this.cd3 = rand(8, 12);
@@ -318,8 +319,6 @@ export class Enemy {
       this.cd2 = 0.8;
       this.cd3 = 3.5;
     }
-    this.dirX = 0;
-    this.dirY = 0;
     this.lockX = 0;
     this.lockY = 0;
     this.lockT = o.lockT || 0;
@@ -654,8 +653,6 @@ export class Enemy {
       }
     }
 
-    this.dirX = dx;
-    this.dirY = dy;
     this.x += (dx * sp + this.kx) * dt;
     this.y += (dy * sp + this.ky) * dt;
     const kd = Math.exp(-9 * dt);
@@ -676,7 +673,7 @@ export class Enemy {
       const rr = this.r + p.r;
       if ((p.x - this.x) ** 2 + (p.y - this.y) ** 2 < rr * rr) {
         // It costs the hero health only: no blow, a boss's included, shoves him (Player.update).
-        p.hurt(this.dmg * (this.boss ? (1 + (g.dmgScale - 1) * 0.6) * g.bossPower : g.dmgScale) * (this.state === 'dash' ? 1.4 : 1), this);
+        p.hurt(this.dmg * (this.boss ? bossGrowth(g) : g.dmgScale) * (this.state === 'dash' ? 1.4 : 1), this);
       }
     }
   }
@@ -695,20 +692,9 @@ export class Enemy {
     d.t = Math.max(d.t, t);
   }
 
-  // The damage over time as one, for what asks of it so (tests, the hook's twin cut): how long the
-  // longest lasts, and the strongest's kind, damage and weapon.
-  get dotT() {
-    const D = this.dots;
-    return Math.max(D.fire.t, D.poison.t, D.bleed.t);
-  }
+  // The kind of the strongest damage over time on it ('fire' when none): its sparks' colours (DOT_SPARKS).
   get dotType() {
     return strongestDot(this.dots);
-  }
-  get dotDps() {
-    return this.dots[strongestDot(this.dots)].dps;
-  }
-  get dotW() {
-    return this.dots[strongestDot(this.dots)].w;
   }
 
   // The horde alone is shoved, scared or dragged about: never a boss, a crypt's lord, a champion,

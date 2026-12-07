@@ -8,33 +8,27 @@ import { WARN } from './events.js';
 import { ENEMIES, CRYPT_LORD, CHAMPION_PREFIX, CHAMPION_SUFFIX, CHAMPION_MODS } from '../data/enemies.js';
 import { rand, randi, pick, weighted, TAU, chance } from '../engine/util.js';
 import { sfx } from '../engine/audio.js';
-import { NIGHTMARE } from '../data/difficulty.js';
 import { foeAt } from '../data/maps.js';
-import { steadyRate, minuteMore, lateMore } from '../shared/population.js';
+import { steadyRate, minuteMore, lateMore, nightmareMore, NIGHTMARE_DOUBLE_AT } from '../shared/population.js';
 import { PACE_OF } from './enemies.js';
 
 // The monsters that shoot (Cultists) or lunge (Dire Wolves, Orc Brutes, Hellhounds), of which
 // Normal sends a third as many (difficulty.js few).
 export const isFew = (type) => !!(ENEMIES[type]?.shot || ENEMIES[type]?.charge);
 
-// How many times the night's monsters the rules send at a phase: Normal's late horde, 30% more
-// from minute 9 of the night on (difficulty.js late), in the steady horde and the timed swarms,
-// rings and packs alike. Veteran (and so Ranked) never.
-export { lateMore } from '../shared/population.js';
-
-// The owner's (21 October 2026): "late game should have more monsters ... for every minute passed,
-// increase the monster generation by 5%": the horde grows by PER_MINUTE of its first size each
-// minute of the night (1.75 times it at 15:00), the steady horde and the timed swarms alike.
-export { PER_MINUTE, minuteMore } from '../shared/population.js';
-
-// Timed groups also grow with the current phase. Nightmare's doubling uses the run clock because
-// a Dungeon floor's phase does not track its elapsed time.
+// How many times its count the rules send a timed group at a phase: the horde's growth by the
+// minute of the night (shared/population.js minuteMore, 1.75 times at 15:00), Normal's and
+// Veteran's late horde (lateMore, 30% more from minute 9) and the run's own (runMore), as the steady
+// horde grows. Nightmare's doubling uses the run clock because a Dungeon floor's phase does not
+// track its elapsed time.
 export const hordeMore = (g, phase) => minuteMore(phase) * lateMore(g.diff, phase) * runMore(g);
-const nightmareLateFactor = (g) => g.nightmare && g.time >= NIGHTMARE.doubleAt ? 2 : 1;
-// Nightmare, Cursed Skulls, the Oath of the Horde (data/oaths.js: a quarter more, as a skull's) and
-// the map (as it stands at the night's clock: data/maps.js foeAt) multiply the steady rate after its
-// soft cap.
-export const runMore = (g) => (g.nightmare ? NIGHTMARE.more : 1) * (1 + 0.25 * (g.skulls || 0)) * (g.oath?.horde ? 1.25 : 1) * foeAt(g, 'horde') * nightmareLateFactor(g);
+// Nightmare's doubling alone (2 once NIGHTMARE_DOUBLE_AT s of the run are past, else 1), which
+// timedHordeCount rounds before so a doubled group stays an even count.
+const nightmareDoubling = (g) => g.nightmare && g.time >= NIGHTMARE_DOUBLE_AT ? 2 : 1;
+// Nightmare (x3, x6 once doubled: nightmareMore), Cursed Skulls, the Oath of the Horde (data/oaths.js:
+// a quarter more, as a skull's) and the map (as it stands at the night's clock: data/maps.js foeAt)
+// multiply the steady rate after its soft cap.
+export const runMore = (g) => (g.nightmare ? nightmareMore(g.time) : 1) * (1 + 0.25 * (g.skulls || 0)) * (g.oath?.horde ? 1.25 : 1) * foeAt(g, 'horde');
 
 // "make it more wave like, the generation of monsters ... it is too constant", then "not full on
 // waves, just occasionally ... base line, + wave every once in a while" (21 October 2026): the
@@ -67,7 +61,7 @@ export function timedHordeCount(g, ev, phase) {
   const minimum = ev.type === 'pack' ? PACK_LEAST : 1;
   // Jolts already account for rare types when choosing which monster to send.
   const few = isFew(ev.enemy) && !ev.picked ? g.diff.few : 1;
-  const doubling = nightmareLateFactor(g);
+  const doubling = nightmareDoubling(g);
   const beforeDoubling = ev.count * g.diff.horde * few * (hordeMore(g, phase) / doubling);
   return Math.max(minimum, Math.round(beforeDoubling)) * doubling;
 }
@@ -96,6 +90,17 @@ const FRY = Object.keys(ENEMIES).filter((type) => ENEMIES[type].fry);
 // Skeleton as an Ogre, x13 of 12 or 16 health, and died inside its own name's banner. One die as ever.
 const byWeight = (row) => row[1];
 export const CHAMPION_BY = ([type, w]) => w * ENEMIES[type].hp;
+
+// A champion's affix and name: three draws of `dice`, the affix (CHAMPION_MODS), then the name's
+// prefix and suffix. A lord's affix is never Stoneskin, whose damage cut would take a third off
+// every blow, nor Swift, which would outrun the pace it is tuned to.
+const LORD_MODS = CHAMPION_MODS.filter((m) => m.id !== 'stone' && m.id !== 'swift');
+export function rollChampion(dice = Math.random, lord = false) {
+  const at = (list) => list[Math.floor(dice() * list.length)];
+  const mod = at(lord ? LORD_MODS : CHAMPION_MODS);
+  const name = at(CHAMPION_PREFIX) + at(CHAMPION_SUFFIX);
+  return { mod, name };
+}
 
 // n kinds by weight ([kind, weight] rows), spread evenly: each slot goes to the kind furthest behind
 // its share so far (a smooth weighted round-robin), so each comes within one of n times its share of
@@ -261,12 +266,12 @@ export class Spawner {
     return this.rate(phase) * waveAt(this.waveClock);
   }
 
+  // What a night or floor opens owing: its difficulty's headStart seconds of the rate (HORDE_RATE's
+  // head ones without), at the rate before Nightmare's part of it, so a Nightmare night does not open
+  // with three or six times the crowd at once; its tripled stream takes over from the first frame.
   // Used by the live spawner and the pressure calculator, including floors that start late.
-  // Before Nightmare's part of the rate: owed at its x3 (and x6 once doubled), a Nightmare night opened
-  // with 552 rats in a second and a half (the 29 November 2026 review, L2-10). The tripled stream
-  // takes over at once.
   initialOwed(phase) {
-    const g = this.g, nightmare = g.nightmare ? NIGHTMARE.more * nightmareLateFactor(g) : 1;
+    const g = this.g, nightmare = g.nightmare ? nightmareMore(g.time) : 1;
     return this.rate(phase) * (g.diff.headStart ?? (phase < 1 ? HORDE_RATE.head : HORDE_RATE.headLate)) / nightmare;
   }
 
@@ -560,9 +565,8 @@ export class Spawner {
     const type = this.pickType(phase, FRY, CHAMPION_BY);
     const pt = at || g.world.spawnPoint(g, 20);
     if (!pt) return null;
-    const mod = pick(CHAMPION_MODS);
-    const name = `${pick(CHAMPION_PREFIX)}${pick(CHAMPION_SUFFIX)}`;
-    Math.random(); // The removed epithet used one draw; keep seeded spawns and loot unchanged.
+    const { mod, name } = rollChampion();
+    Math.random(); // unused: keeps the seeded dice in step
     const st = this.stats(phase);
     const e = g.spawnEnemy(type, pt.x, pt.y, {
       hpMul: st.hpMul * 13 * (mod.id === 'stone' ? 1.4 : 1),
@@ -582,19 +586,18 @@ export class Spawner {
     return e;
   }
 
-  // A crypt's lord: a named Skeleton Archer, drawn boss-sized, asleep in a room of its own until the
-  // hero comes, at its own health whenever the crypt is entered (data/enemies.js) as the difficulty
-  // weighs it (difficulty.js health: 20% more, as every monster since 20 October 2026, and on
-  // Normal 70% less on top) and its map (data/maps.js foe hp), and never Stoneskin, which would take
-  // a third off every blow.
+  // A crypt's lord: a named Skeleton Archer or Mage, or Ea-nāṣir, drawn boss-sized, asleep in a room
+  // of its own until the hero comes, at its own health whenever the crypt is entered (data/enemies.js)
+  // as the difficulty (difficulty.js health) and its map (data/maps.js foe hp) weigh it. Its affix
+  // and name are a lord's (rollChampion); Ea-nāṣir keeps his own name and has no affix.
   spawnLord(x, y, type = 'skeletonarcher') {
     const g = this.g;
-    // No Stoneskin damage cut or Swift variant that outruns the calibrated pace.
-    const rolledMod = pick(CHAMPION_MODS.filter((m) => m.id !== 'stone' && m.id !== 'swift'));
-    const rolledName = `${pick(CHAMPION_PREFIX)}${pick(CHAMPION_SUFFIX)}`;
-    const mod = type === 'eanasir' ? null : rolledMod;
-    const name = type === 'eanasir' ? ENEMIES.eanasir.name : rolledName;
-    Math.random(); // Keep the existing seeded crypt layout and encounters after removing titles.
+    // Rolled for Ea-nāṣir too and dropped, so every lord draws the same dice and the crypt built
+    // round it (dungeon.js) replays the same.
+    const rolled = rollChampion(Math.random, true);
+    const mod = type === 'eanasir' ? null : rolled.mod;
+    const name = type === 'eanasir' ? ENEMIES.eanasir.name : rolled.name;
+    Math.random(); // unused: keeps the seeded dice in step
     const e = g.spawnEnemy(type, x, y, {
       hpMul: g.diff.health * g.map.foe.hp * CRYPT_LORD.health,
       dmgMul: 1.5 * CRYPT_LORD.damage,

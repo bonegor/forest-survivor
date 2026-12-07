@@ -8,11 +8,11 @@ export const foeName = (e) => (e.boss ? e.def.name : e.name || e.def.name);
 export const SHOT_NOUN = { darkbolt: 'bolt', arrow: 'arrow', bone: 'bone', skullbolt: 'skull', firebolt: 'firebolt', cryptfireball: 'fireball', pqc: 'poor quality copper', iceshard: 'shard', thornbolt: 'thorn', queenthorn: 'thorn' };
 
 // A shot as its shooter's ("Cultist's bolt", a boss's by its name alone: "Ossarian's bone").
-export const shotName = (e, kind) => `${e.boss ? e.def.name : e.name || e.def.name}'s ${SHOT_NOUN[kind] || 'shot'}`;
+export const shotName = (e, kind) => `${foeName(e)}'s ${SHOT_NOUN[kind] || 'shot'}`;
 
 // A boss's name alone, for the results' wounds (Player.hurt): his slams and his shots are counted
-// with his touch under it, so one boss fills one place of the three and his blows from afar count
-// as a boss's (27 October 2026: "King Ossarian", "King Ossarian, The Bone King" and "King
-// Ossarian's bone" could take all three). Null for any other foe. Taken when the blow sets off,
-// for a boss's body may walk again as another foe before his shot lands.
+// with his touch under it, so one boss fills one place of the three, not three ("King Ossarian",
+// "King Ossarian, The Bone King" and "King Ossarian's bone"), and his blows from afar count as a
+// boss's. Null for any other foe. Taken when the blow sets off, for a boss's body may walk again as
+// another foe before his shot lands.
 export const bossOf = (e) => (e.boss ? e.def.name : null);

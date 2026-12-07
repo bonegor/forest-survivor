@@ -51,6 +51,11 @@ const HIT_SPARKS = [PC.w, PC.G];
 const WISP_SPARKS = new Map();
 const wispSparks = (trail) => WISP_SPARKS.get(trail) || WISP_SPARKS.set(trail, [PC.w, trail]).get(trail);
 
+// The grid's answer for a missile's blows (Projectile.update), one list for every missile: only
+// Game's updateList moves a missile on, never anything its blows set off (a kill's blast asks the
+// grid into a list of its own), so no other missile's blows refill it mid-loop.
+const NEAR = [];
+
 // Missiles drawn turning, or round, whatever way they fly (draw): struck with as a disc as wide as
 // they are drawn at any turn. Any other with a sprite points the way it flies, a bar as long and
 // as thick as it is drawn (Projectile.shape).
@@ -285,7 +290,7 @@ export class Projectile {
       const ax = ox - ux, ay = oy - oz - uy, bx = this.x + ux, by = this.y - this.z + uy;
       const far = Math.hypot(this.x - ox, this.y - oy) / 2 + this.hl + this.hw + Math.max(this.z, oz);
       const mx = (ox + this.x) / 2, my = (oy + this.y) / 2;
-      const cands = g.grid.foes(mx, my, far);
+      const cands = g.grid.foes(mx, my, far, NEAR);
       for (let i = 0; i < cands.length; i++) {
         const e = cands[i];
         if (e.dead || (e.x - mx) ** 2 + (e.y - my) ** 2 > (far + e.reach) ** 2) continue;

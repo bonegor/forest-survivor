@@ -1,14 +1,13 @@
-// A boss's warned blows are warned as much longer as the hero walks slower (bosses.js warnSlow, the
-// 22 November 2026 review): on Normal (pace 0.56) the first slam left a hero beside the Butcher a
-// tenth of a second to react and the Demon Lord's nova none, against 0.4 s on Elite. Now getting out
-// takes as many of his steps on every difficulty, and Elite's warnings are exactly as they were.
+// A boss's warned blows are warned as much longer as the hero walks slower (boss-common.js
+// warnSlow), so getting out of the red takes as many of his steps on every difficulty, Elite's
+// warnings being the tuned ones; and his poses play across the warnings they go with.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
 import { Telegraph } from '../public/js/game/effects.js';
 import { MECH } from '../public/js/game/boss-mechanics.js';
-import { warnSlow } from '../public/js/game/bosses.js';
+import { warnSlow } from '../public/js/game/boss-common.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
@@ -145,6 +144,33 @@ test('the Butcher aims 1 / pace as long and his charge pose ends as he dashes', 
     assert.equal(boss.frameIndex(), charge[0], `${diff}: winding from the first charge frame`);
     boss.stateT = 0.01;
     assert.equal(boss.frameIndex(), charge[charge.length - 1], `${diff}: the last charge frame as he goes`);
+  }
+}));
+
+test('the Butcher’s charge and recovery poses play on when his phase turns mid-state', () => seeded(() => {
+  for (const diff of DIFFS) {
+    for (const state of ['aim', 'recover']) {
+      const { g, boss } = arena(diff, 'butcher', (b) => { b.cdT = 0; b.cd2 = 99; }, 120);
+      input.bot = { x: 0, y: 0 };
+      g.update(DT);
+      assert.equal(boss.state, 'aim');
+      // Each state run out at once, on to the one wanted: his aim, or the recovery after his dash.
+      while (boss.state !== state) {
+        boss.stateT = 1e-6;
+        g.update(DT);
+      }
+      const seq = boss.spr.poses[state === 'aim' ? 'charge' : 'recover'];
+      assert.equal(boss.phase, 0);
+      boss.stateT = boss.stateMax / 2;
+      const before = seq.indexOf(boss.frameIndex());
+      assert.equal(before, seq.length / 2, `${diff} ${state}: half through, the middle frame`);
+      // Struck below his turn (PHASE_AT 0.3): his second phase, mid-state.
+      boss.hp = boss.maxHp * 0.2;
+      g.update(DT);
+      assert.equal(boss.phase, 1);
+      assert.equal(boss.state, state);
+      assert.ok(seq.indexOf(boss.frameIndex()) >= before, `${diff} ${state}: no frame back for the turn`);
+    }
   }
 }));
 

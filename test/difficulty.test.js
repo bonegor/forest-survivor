@@ -9,9 +9,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
-import { Spawner, isFew, minuteMore, WAVE, waveAt, PACK_LEAST } from '../public/js/game/spawner.js';
+import { Spawner, isFew, WAVE, waveAt, PACK_LEAST } from '../public/js/game/spawner.js';
 import { armored, BASE_SPEED } from '../public/js/game/player.js';
-import { NORMAL, VETERAN, ELITE, GAME_SPEED, HARDER, CROWD, VETERAN_CROWD, ELITE_CROWD, NORMAL_XP, moveFor } from '../public/js/data/difficulty.js';
+import { NORMAL, VETERAN, ELITE, GAME_SPEED, HARDER, NORMAL_XP, moveFor } from '../public/js/data/difficulty.js';
+import { minuteMore, CROWD, VETERAN_CROWD, ELITE_CROWD } from '../public/js/shared/population.js';
 import { monsterHp, nightHpScale, hpScale } from '../public/js/data/waves.js';
 import { ENEMIES, CRYPT_LORD } from '../public/js/data/enemies.js';
 import { MAPS } from '../public/js/data/maps.js';
@@ -354,9 +355,11 @@ test('on Veteran every monster walks 10% slower than the same monster on a run a
 
 test('the horde walks in four speed classes with a faster pace for bats and their map variants', async () => {
   const { hordePace, PACE_OF, NIGHTMARE_PACE } = await import('../public/js/game/enemies.js');
-  const { ENEMIES } = await import('../public/js/data/enemies.js');
+  const { ENEMIES, CRYPT_LORD_TYPES } = await import('../public/js/data/enemies.js');
   const { HEROES } = await import('../public/js/data/heroes.js');
   const knight = 70 * HEROES.knight.stats.speed;
+  // A crypt's lords come only as lords (Spawner.spawnLord), which walk at their own pace (Enemy.update).
+  const lords = [...CRYPT_LORD_TYPES, 'eanasir'];
   for (const [runner, flyer] of [['rat', 'bat'], ['scarab', 'vulture'], ['lemming', 'snowowl'], ['rabbit', 'bee'], ['cinderrat', 'flameskull']]) {
     assert.equal(hordePace(runner), knight);
     assert.equal(hordePace(flyer), hordePace(runner) * 1.18);
@@ -366,8 +369,9 @@ test('the horde walks in four speed classes with a faster pace for bats and thei
   for (let i = 1; i < order.length; i++) assert.ok(order[i] < order[i - 1], 'each class slower than the last');
   assert.ok(Math.abs(hordePace('cultist') - hordePace('zombie') * 0.9) < 1e-9, 'the Cultist a tenth slower than its class');
   for (const [id, d] of Object.entries(ENEMIES)) {
-    if (!(d.boss || d.prop || d.ai === 'flee' || d.ai === 'static' || !d.spd)) assert.ok(PACE_OF[id], `${id} has a class`);
+    if (!(lords.includes(id) || d.boss || d.prop || d.ai === 'flee' || d.ai === 'static' || !d.spd)) assert.ok(PACE_OF[id], `${id} has a class`);
   }
+  for (const id of lords) assert.equal(PACE_OF[id], undefined, `${id} is in no horde class`);
   for (const id of ['boneking', 'lich', 'thief']) assert.equal(hordePace(id), ENEMIES[id].spd);
   assert.equal(hordePace('skeletonarcher', { lord: true }), ENEMIES.skeletonarcher.spd);
   assert.ok(hordePace('thief') * ELITE.speed <= 0.8 * 70 + 1e-9, 'the thief a fifth slower than the slowest hero');

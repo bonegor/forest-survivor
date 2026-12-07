@@ -24,7 +24,8 @@ Object.defineProperty(document, 'cookie', {
   },
 });
 const { Game } = await import('../public/js/game/game.js');
-const { lateMore, isFew, minuteMore, RING } = await import('../public/js/game/spawner.js');
+const { isFew, RING } = await import('../public/js/game/spawner.js');
+const { lateMore, minuteMore } = await import('../public/js/shared/population.js');
 const { VETERAN, ELITE, NIGHTMARE, GAME_SPEED, MODES } = await import('../public/js/data/difficulty.js');
 const { EVENTS } = await import('../public/js/data/waves.js');
 const { mulberry32 } = await import('../public/js/engine/util.js');

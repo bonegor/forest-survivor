@@ -135,7 +135,7 @@ test('Miasma lays a trail of pools that sink away as the Necromancer walks, none
     const hp = f.hp;
     step(g, 60);
     assert.ok(f.hp < hp, 'the cloud hurts a foe that comes close');
-    assert.ok(f.dotT > 0 && f.dotType === 'poison', 'and leaves it poisoned');
+    assert.ok(f.dots.poison.t > 0 && f.dotType === 'poison', 'and leaves it poisoned');
     f.dead = true;
     input.bot = { x: 1, y: 0 };
     step(g, 60);

@@ -19,6 +19,7 @@ import { PC, P } from './particles.js';
 import { faceAttack } from './facing.js';
 import { foeName, shotName, bossOf } from './names.js';
 import { runMech } from './boss-mechanics.js';
+import { still, bossDamage, warnSlow } from './boss-common.js';
 
 const distP = (e) => Math.hypot(e.g.player.x - e.x, e.g.player.y - e.y);
 const angP = (e) => Math.atan2(e.g.player.y - e.y, e.g.player.x - e.x);
@@ -32,24 +33,12 @@ const ENGAGE_RANGE = 280;
 // The Butcher's charge: BUTCHER_DASH.spd px/s at the pace the night's monsters walk (Enemy.update: the
 // difficulty's speed, the run's walking speed, Normal's foePace) for BUTCHER_DASH.t s. Its red line is
 // as long as that and his touch beyond it (e.r + p.r past where the charge stops), and as wide as his
-// touch reaches (e.r + p.r each side), so every charge can be dodged by stepping out of the red
-// (27 October 2026: it was a fixed 200 x 26).
+// touch reaches (e.r + p.r each side), so every charge can be dodged by stepping out of the red.
+// Each of his charge's states (aim, dash, recover) keeps the length it began with in e.stateMax, which
+// his poses play across (boss-animation.js bossFrame).
 const BUTCHER_DASH = { spd: 290, t: 0.7 };
-
-// A boss's telegraphed blow lands only while that same boss stands. Once it falls, its body
-// goes back to the pool and may come out again as another monster, with a new id.
-const still = (e, id) => !e.dead && e.id === id;
-const bossDamage = (g, damage) => damage * (1 + (g.dmgScale - 1) * 0.6) * g.bossPower;
 const BONE_KING_SWEEP_WINDUP = 0.7;
 const BONE_KING_SWEEP_DAMAGE = 20;
-// How many times longer than Elite's a boss's warned blow is warned: as much longer as the hero
-// walks slower (the difficulty's pace: Veteran's 0.8, Normal's 0.56), so he has as many steps to
-// get out of the red on every difficulty, Elite's being the tuned ones (the 22 November 2026
-// review: on Normal the first slam left a tenth of a second, the Demon Lord's nova none). Elite,
-// Ranked and Nightmare have no pace: exactly 1, every warning as it was. From the difficulty, not
-// g.move, which tests and tools set as they like. The boss's hold and pose stretch with it; his
-// cooldowns, damage and reach do not.
-export const warnSlow = (g) => 1 / (g.diff?.pace ?? 1);
 // The fans that flew unwarned (Azgaroth's, and Neferkhet's and Belzakor's in their second phase)
 // show each bolt's lane in red for FAN.wind s first, aimed where the hero stood as they rose and
 // held there, FAN.len px out from the chest (the 22 November 2026 review).
@@ -65,15 +54,24 @@ export const PHASE_AT = { boneking: [0.5], butcher: [0.3], lich: [0.5], demonlor
 const NO_MARKS = [];
 export const phaseMarks = (e) => (e.boss && PHASE_AT[e.def.kit ?? e.type]) || NO_MARKS;
 
-// A boss's fight turning (the review of 22 November 2026: five of the eight changed phase in
-// silence): his line, the boss horn, a shake and a ring in his colour, as the Demon Lord always had.
-// Nothing rolls and nothing moves (no shove: a seeded run's dice stay where they were).
+// A boss's fight turning: his line, the boss horn, a shake and a ring in his colour. Nothing rolls
+// and nothing moves (no shove), so a seeded run's dice stay where they are.
 function enrage(e, text) {
   const g = e.g;
   say(e, text);
   sfx('boss');
   g.shake(0.6);
   g.effects.push(new Ring(g, e.x, e.y, 6, 120, 0.7, e.def.color, false, 3));
+}
+
+// A one-turn kit's phase (PHASE_AT): his second below `at` of his health, or from the first under
+// the Oath of Kings (fierce), told once as it comes (enrage) in his own line or the kit's `line`.
+function phaseCheck(e, at, line) {
+  e.phase = e.fierce || e.hp / e.maxHp < at ? 1 : 0;
+  if (e.phase && !e.data.enraged) {
+    e.data.enraged = true;
+    enrage(e, e.def.lines?.enrage ?? line);
+  }
 }
 
 // A boss's own particle colours (def.sparks, palette keys), as the particles take them: worked out
@@ -104,8 +102,7 @@ function blast(g, x, y, r, dmg, style, by, boss = null) {
   g.effects.push(new Explosion(g, x, y, r, style, undefined, BLAST_LOOK[style]));
   g.effects.push(new Ring(g, x, y, 4, r * 1.1, 0.4, BLAST_RING[style] || '#f6757a'));
   const p = g.player;
-  // As a boss's touch grows with the night (Enemy.update): 0.6 of the night's own growth (Game.dmgScale), so a
-  // warned slam late in the night never hurts less than a stray bolt (27 October 2026).
+  // Grown with the night as his touch is (bossDamage).
   if (Math.hypot(p.x - x, p.y - y) < r + p.r) p.hurt(bossDamage(g, dmg), null, by, boss, 'warned');
   g.shake(0.45);
   sfx('slam');
@@ -256,13 +253,7 @@ export function bossAI(def, type) {
 export const BOSS_AI = {
   boneking(e, dt, distance = distP(e)) {
     const g = e.g;
-    // His second phase below half his health, or from the first under the Oath of Kings (fierce),
-    // told as it comes (enrage).
-    e.phase = e.fierce || e.hp / e.maxHp < PHASE_AT.boneking[0] ? 1 : 0;
-    if (e.phase && !e.data.enraged) {
-      e.data.enraged = true;
-      enrage(e, e.def.lines?.enrage ?? 'THE CROWN DOES NOT FALL!');
-    }
+    phaseCheck(e, PHASE_AT.boneking[0], 'THE CROWN DOES NOT FALL!');
     const inCast = casting(e, dt);
     // His cooldowns run on through his five-bone attack (the sword sweep, the warned fan), so it
     // comes every 3.75 s as it did when the fan flew unwarned.
@@ -309,11 +300,7 @@ export const BOSS_AI = {
 
   butcher(e, dt, d = distP(e)) {
     const g = e.g, p = g.player;
-    e.phase = e.fierce || e.hp / e.maxHp < PHASE_AT.butcher[0] ? 1 : 0;
-    if (e.phase && !e.data.enraged) {
-      e.data.enraged = true;
-      enrage(e, e.def.lines?.enrage ?? 'NOW I AM ANGRY!');
-    }
+    phaseCheck(e, PHASE_AT.butcher[0], 'NOW I AM ANGRY!');
     e.cdT -= dt;
     e.cd2 -= dt;
     switch (e.state) {
@@ -322,7 +309,7 @@ export const BOSS_AI = {
         e.shake = 1;
         if (e.stateT <= 0) {
           e.state = 'dash';
-          e.stateT = BUTCHER_DASH.t;
+          e.stateMax = e.stateT = BUTCHER_DASH.t;
           e.shake = 0;
           sfx('charge');
         }
@@ -335,7 +322,7 @@ export const BOSS_AI = {
         if (r < 0.8) g.particles.emit(e.x + rand(-6, 6), e.y, 0, -e.lockX * 40, -e.lockY * 40, 10, 0.4, 2, dust ? dust[Math.floor(r * 10) % dust.length] : PC.a, P.FADE, 2);
         if (e.stateT <= 0) {
           e.state = 'recover';
-          e.stateT = e.phase ? 0.3 : 0.6;
+          e.stateMax = e.stateT = e.phase ? 0.3 : 0.6;
           g.shake(0.25);
         }
         return [e.lockX, e.lockY, BUTCHER_DASH.spd / e.spd];
@@ -354,7 +341,7 @@ export const BOSS_AI = {
       e.cdT = e.phase ? 2.8 : 4.6;
       e.state = 'aim';
       // Aimed as much longer as the hero walks slower (warnSlow): the line to step out of is as wide.
-      e.stateT = (e.phase ? 0.55 : 0.8) * warnSlow(g);
+      e.stateMax = e.stateT = (e.phase ? 0.55 : 0.8) * warnSlow(g);
       const a = angP(e);
       e.lockX = Math.cos(a);
       e.lockY = Math.sin(a);
@@ -381,11 +368,7 @@ export const BOSS_AI = {
 
   lich(e, dt, d = distP(e)) {
     const g = e.g, p = g.player;
-    e.phase = e.fierce || e.hp / e.maxHp < PHASE_AT.lich[0] ? 1 : 0;
-    if (e.phase && !e.data.enraged) {
-      e.data.enraged = true;
-      enrage(e, e.def.lines?.enrage ?? 'DEATH HAS MORE TO SHOW YOU.');
-    }
+    phaseCheck(e, PHASE_AT.lich[0], 'DEATH HAS MORE TO SHOW YOU.');
     if (casting(e, dt)) return [0, 0, 0];
     e.cdT -= dt;
     e.cd2 -= dt;
