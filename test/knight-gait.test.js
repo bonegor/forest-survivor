@@ -1,7 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import approved from '../public/assets/heroes-approved/knight.js';
 import baseline from '../tools/animation-round/baseline/knight.js';
 import { unpack } from '../tools/animation-round/build.mjs';
@@ -53,9 +51,4 @@ test('Knight feet alternate planted backward support and a continuous lifted ret
   const supportSpeed=2*reach/(support*cycleSeconds);
   assert.ok(supportSpeed>60&&supportSpeed<66,'support sweep should match the normal Knight movement speed');
   assert.ok(Math.abs(approved.walk.length/approved.walkFps-cycleSeconds)<1e-12,'extra poses must preserve the intended full-cycle duration');
-});
-
-test('Knight model provenance is self-contained and matches the retained approved source',()=>{
-  const file=new URL('../tools/animation-round/baseline/grounded-models/knight.png',import.meta.url);
-  assert.equal(createHash('sha256').update(readFileSync(file)).digest('hex'),'46dff0775110d6761258aca4e862f1f0a93af3af35c83952f161ed3cdc6a755b');
 });

@@ -10,42 +10,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pathToFileURL, fileURLToPath } from 'node:url';
+import { fakeGL } from './helpers/fake-gl.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const G = await import(pathToFileURL(root + 'public/js/engine/glbatch.js').href);
 const { GLBatch, gpuBatch, gpuWhy, MASK_SHOW, MASK_CUT, MASK_SKIP } = G;
-
-// A WebGL2 context that records what it is asked: constants are their own names, every call is
-// logged with the blend, depth and uniforms in force. proto: what it is an instance of; params:
-// what getParameter answers, by the constant's name.
-function fakeGL(proto = Object.prototype, params = {}) {
-  const log = [], state = { blend: null, depthFunc: null, depthMask: null, depthTest: false, uniforms: {} };
-  const uploads = [];
-  let id = 0;
-  const fns = {
-    getParameter: (p) => params[p],
-    createTexture: () => ({ tex: ++id }),
-    createShader: () => ({}),
-    createProgram: () => ({}),
-    createBuffer: () => ({}),
-    createVertexArray: () => ({}),
-    getShaderParameter: () => true,
-    getProgramParameter: () => true,
-    getUniformLocation: (p, name) => name,
-    getExtension: () => null,
-    uniform1i: (loc, v) => (state.uniforms[loc] = v),
-    blendFunc: (a, b) => (state.blend = `${a},${b}`),
-    depthFunc: (f) => (state.depthFunc = f),
-    depthMask: (m) => (state.depthMask = m),
-    enable: (x) => x === 'DEPTH_TEST' && (state.depthTest = true),
-    disable: (x) => x === 'DEPTH_TEST' && (state.depthTest = false),
-    texSubImage2D: (...a) => uploads.push(a),
-    clear: (bits) => log.push({ call: 'clear', bits, depthMask: state.depthMask }),
-    drawArraysInstanced: (mode, first, count, n) => log.push({ call: 'draw', n, blend: state.blend, phase: state.uniforms.phase, mask: state.uniforms.maskPass, depth: state.depthTest ? state.depthFunc : null }),
-  };
-  const gl = new Proxy(Object.create(proto), { get: (t, k) => (typeof k === 'string' && /^[A-Z0-9_]+$/.test(k) ? k : fns[k] || (() => {})) });
-  return { gl, log, uploads, fns };
-}
 
 function batch(w = 800, h = 600) {
   const f = fakeGL();
@@ -74,6 +43,26 @@ test('in Node there is no WebGL2: no batch, the game draws the 2D way', () => {
   G.holdGpu(true);
   assert.equal(gpuBatch(), null);
   G.holdGpu(false);
+});
+
+test('a batch given in place of the game\'s own is the one handed out, held back as ever; none given, the machine decides again', () => {
+  const b = new GLBatch({ width: 1, height: 1, addEventListener() {} }, fakeGL().gl);
+  G.useBatch(b);
+  try {
+    assert.equal(gpuBatch(), b);
+    assert.equal(gpuWhy(), 'on: given');
+    G.holdGpu(true);
+    assert.equal(gpuBatch(), null);
+    G.holdGpu(false);
+    b.lost = true;
+    assert.equal(gpuBatch(), null, 'not while its context is lost');
+    assert.equal(gpuWhy(), 'context lost');
+    b.lost = false;
+  } finally {
+    G.useBatch(null);
+  }
+  assert.equal(gpuBatch(), null);
+  assert.match(gpuWhy(), /no WebGL2/);
 });
 
 test('drawImage queues one quad where the 2D canvas would draw it, from the picture\'s texels in the atlas', () => {

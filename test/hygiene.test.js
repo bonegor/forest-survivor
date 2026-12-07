@@ -3,31 +3,22 @@
 // nothing counts a kill or XP once the hero has fallen.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import '../tools/headless.mjs';
-import { Game, BANNERS_MOST } from '../public/js/game/game.js';
-import { input } from '../public/js/engine/input.js';
-import { mulberry32 } from '../public/js/engine/util.js';
-import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
+import { seededGame } from './helpers/game.js';
+import { BANNERS_MOST } from '../public/js/game/game.js';
 import { CRYPT_LORD } from '../public/js/data/enemies.js';
 
 const step = (g, n = 1) => {
   for (let i = 0; i < n; i++) g.update(1 / 60);
 };
 
-function gameCase(fn, seed = 7) {
-  const oldRandom = Math.random, oldBot = input.bot;
-  Math.random = mulberry32(seed);
-  try {
-    input.bot = { x: 0, y: 0 };
-    const g = new Game({ hero: 'knight', mode: 's15', meta: metaBonuses(defaultProfile()), settings: { numbers: false } });
+// An unkillable Knight two frames into a Survival night.
+const gameCase = (fn, seed = 7) => seededGame(fn, {
+  seed,
+  setup: (g) => {
     g.player.devGod = true;
     step(g, 2);
-    return fn(g, g.player);
-  } finally {
-    input.bot = oldBot;
-    Math.random = oldRandom;
-  }
-}
+  },
+});
 
 test('at most two banners; one with the same title replaces its twin; they wait under the cards', () =>
   gameCase((g) => {

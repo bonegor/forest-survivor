@@ -6,8 +6,11 @@
 // game's own draw code runs on it unchanged: each picture is copied once into an atlas page on the
 // GPU, each call only appends a quad, and the quads go out in order in two instanced draws when the
 // canvas is read (`canvas`). Game.draw then lays that canvas over the scene where the pass's own
-// layer went. Pixels as the 2D canvas's: nearest texels at the quad's pixel centres, premultiplied
-// alpha. A destination-out quad (a cut: what stands in front cutting out what is behind it) can't
+// layer went. The atlas knows a picture by the object and copies it in only once, so a picture
+// these passes draw is never painted again afterwards (each comes from a cache, built once): a
+// canvas repainted later would go on showing its first picture here. What the passes ask of the
+// batch is checked against what it answers in test/glbatch-passes.test.js. Pixels as the 2D
+// canvas's: nearest texels at the quad's pixel centres, premultiplied alpha. A destination-out quad (a cut: what stands in front cutting out what is behind it) can't
 // share a blend with source-over, so a run of quads goes out as its cuts first, each erasing what
 // earlier runs drew and writing its place in the run to the depth buffer, then the rest in order,
 // each drawn only where no later cut lies (depth GREATER). A cut that erases only in part (its
@@ -178,7 +181,7 @@ export class GLBatch {
     this.rest = 0;
     this.runs = 0; // runs drawn this pass (the mask replays only a pass of one)
     this.replayable = true; // false once the atlas was emptied within the pass (its first quads' texels are gone)
-    this.unsupported = new Set(); // what the draw code asked that the batch can't do (dev: window.__fs)
+    this.unsupported = new Set(); // what the draw code asked that the batch can't do (tools/perf-browser.mjs prints it)
     this.w = 0;
     this.h = 0;
     this.uploads = 0;
@@ -583,6 +586,13 @@ let batch, why = '', whyOn = '', held = false;
 // The 2D way for a while (tools/gl-compare.mjs draws one frame both ways): true holds the batch back.
 export function holdGpu(on) {
   held = !!on;
+}
+// A batch of the caller's in place of the game's own (test/glbatch-passes.test.js draws a game's
+// passes on one over a stand-in context, where Node has no WebGL2); null hands the choice back to
+// the machine, the batch made anew the next time it is asked for.
+export function useBatch(b) {
+  batch = b || undefined;
+  whyOn = b ? 'on: given' : '';
 }
 // The game's one GLBatch, made the first time it is asked for; null where the 2D canvas draws (see
 // the head of this file), and while its context is lost. why(): the reason, for the dev panel and

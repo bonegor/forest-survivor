@@ -4,11 +4,14 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HEROES } from '../public/js/data/heroes.js';
-import { portraitRoster } from '../tools/hero-portraits/catalog.mjs';
+import { BRIEFS, portraitRoster } from '../tools/hero-portraits/catalog.mjs';
 import { generatePortrait, parseOptions } from '../tools/hero-portraits/generate.mjs';
 
-test('portrait jobs cover the shipping roster and reject an unknown hero', () => {
-  assert.deepEqual(portraitRoster().map((h) => h.id), Object.keys(HEROES));
+// The portrait tool's briefs name heroes of the game; a hero may come to the game before its brief.
+test('every portrait brief is for a hero of the game, each makes a job, and an unknown hero is refused', () => {
+  const ids = Object.keys(BRIEFS);
+  assert.deepEqual(ids.filter((id) => !Object.hasOwn(HEROES, id)), [], 'briefs for heroes the game has not');
+  assert.deepEqual(portraitRoster(ids).map((h) => h.id), ids);
   assert.throws(() => portraitRoster(['old-skin']), /No portrait brief/);
   assert.equal(parseOptions([]).generate, false);
   assert.deepEqual(parseOptions(['--hero', 'knight,mage', '--hero', 'knight']).ids, ['knight', 'mage']);

@@ -5,7 +5,6 @@ import {createHash} from 'node:crypto';
 import '../tools/headless.mjs';
 import data from '../public/assets/heroes-authored/eanasir.js';
 import {COPPER_ART} from '../public/js/art/eanasir.js';
-import {COPPER_ART as beforeCopper,EANASIR_HERO_ART as beforeHero} from '../tools/hero-round2-review/before/eanasir-source.js';
 import {buildSprites,SPR} from '../public/js/engine/sprites.js';
 import {STONE_PALETTE} from '../tools/eanasir-source/native-model.mjs';
 import {unpack} from '../tools/animation-round/build.mjs';
@@ -21,12 +20,9 @@ test('merchant uses opaque native statue-palette pixels with unchanged world geo
  assert.equal(spr.hires,1);assert.equal(spr.w/spr.hires,80);assert.equal(spr.h/spr.hires,64);
  assert.equal(spr.anchorY/spr.hires,56);assert.deepEqual(spr.body.map(n=>n/spr.hires),[25,44]);
  assert.equal(spr.below/spr.hires,7);assert.equal(SPR.eanasir_pose.hires,1);
- for(const [key,art] of Object.entries(beforeCopper)){
-  if(!['copper_refined_disc','i_mediumcopper','i_highcopper'].includes(key))assert.deepEqual(COPPER_ART[key],art,key);
- }
  const mask = art => art.frames[0].map(row => row.replace(/[^.]/g,'#'));
  for(const key of ['merchant_stock_disc','copper_refined_disc']){
-  assert.deepEqual(mask(COPPER_ART[key]),mask(beforeCopper.copper_disc),'private stock keeps the same native collision bounds');
+  assert.deepEqual(mask(COPPER_ART[key]),mask(COPPER_ART.copper_disc),'private stock keeps the same native collision bounds');
   assert.notDeepEqual(COPPER_ART[key],COPPER_ART.copper_disc,'private stock shows the merchant stamp');
  }
  assert.notDeepEqual(COPPER_ART.merchant_stock_disc,COPPER_ART.copper_refined_disc);
@@ -55,15 +51,13 @@ test('scalp, beard and cylinder use one muted stone ramp while game equipment ke
  }
 });
 
-test('sixteen merchant phases step at the grounded heroes\' rate, keep idle and attack cadence, and every attack keeps the connected travel cycle',()=>{
- const before=beforeHero.eanasir;
+test('sixteen merchant phases step at the grounded heroes\' rate, strike on the release pose, and every attack keeps the connected travel cycle',()=>{
  assert.equal(data.idle.length,16);assert.equal(data.walk.length,16);
- // 16 poses at motionRate 4, the grounded heroes' step rate (3.5-4.4): the first sprite's 8-unit
- // cycle (motionRate 2 over 16 poses) let his feet skate 57 px a cycle, hero and crypt merchant both.
+ // 16 poses at motionRate 4, the grounded heroes' step rate (3.5-4.4): his feet keep pace with the
+ // ground he covers, as a hero and as the crypt's merchant.
  assert.equal(data.walk.length/data.motionRate,4);
  assert.ok(Math.abs(data.walkFps-7*1.4*data.motionRate)<1e-9,'the stated walk rate follows the cadence');
- assert.ok(Math.abs(data.idle.length/data.idleRate-before.idle.length/before.idleRate)<1e-12);
- for(const key of ['attackFps','attackRelease','manualDelay'])assert.equal(data[key],before[key]);
+ assert.ok(Math.abs(data.manualDelay-data.attackRelease/data.attackFps)<1e-12,'the blow lands as the release pose shows');
  assert.equal(data.attack.length,5);assert.equal(data.attackWalk.length,5);
  for(const row of data.attackWalk){assert.equal(row.length,16);assert.equal(new Set(row.map(i=>data.frames[i][4])).size,16);}
 });

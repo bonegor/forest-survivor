@@ -3,30 +3,15 @@
 // draws themselves unchanged; each tier's screen keeps within its hold.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import '../tools/headless.mjs';
-import { Game } from '../public/js/game/game.js';
+import { seededGame } from './helpers/game.js';
 import { chestTease, revealOrder, chestSlots, chestTop, slotLevels, chestTimeline, CHEST_TIERS, OPEN_CHEST, chestOpenFrame } from '../public/js/game/chests.js';
-import { input } from '../public/js/engine/input.js';
-import { mulberry32 } from '../public/js/engine/util.js';
-import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
 import { PICKUP_ART } from '../public/js/art/items.js';
 import { PAL } from '../public/js/art/palette.js';
 import { MAX_WEAPON_LEVEL } from '../public/js/data/weapons.js';
 import { PASSIVES } from '../public/js/data/passives.js';
 
-function game(fn, seed) {
-  const random = Math.random, bot = input.bot;
-  Math.random = mulberry32(seed);
-  try {
-    input.bot = { x: 0, y: 0 };
-    const g = new Game({ hero: 'knight', mode: 's15', diff: 'medium', meta: metaBonuses(defaultProfile()), settings: { numbers: false } });
-    g.update(1 / 60);
-    return fn(g, g.player);
-  } finally {
-    input.bot = bot;
-    Math.random = random;
-  }
-}
+// A Knight on Veteran one frame into a Survival night, on the dice of `seed`.
+const game = (fn, seed) => seededGame(fn, { seed, diff: 'medium', setup: (g) => g.update(1 / 60) });
 
 test('investing in Greed increases coins paid by every chest tier', () => game((g, p) => {
   Math.random = () => 0.2; // base payout 20 at dusk

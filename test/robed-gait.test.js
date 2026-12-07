@@ -42,6 +42,15 @@ test('robed support soles match gameplay distance and return continuously throug
   }
 });
 
+test('every robed walker on foot walks in the game as its gait builds it, pose for pose',()=>{
+  for(const [id,rig]of Object.entries(ROBED_WALK)){
+    if(rig.float)continue;
+    const result=gait(id),data=approved[id];
+    assert.equal(result.frames.length,data.walk.length);
+    for(const [i,frame]of result.frames.entries())assert.deepEqual(frame.d,unpack(data,data.frames[data.walk[i]]).d,`${id}: walk pose ${i}`);
+  }
+});
+
 test('every robed or spectral cycle preserves native palette, bounds and distinct poses',()=>{
   for(const [id,rig]of Object.entries(ROBED_WALK)){
     const result=gait(id),palette=new Set(baseline[id].palette);

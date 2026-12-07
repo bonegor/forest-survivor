@@ -9,30 +9,22 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const mod = (file) => import(pathToFileURL(root + file).href);
-await mod('tools/headless.mjs');
-const { Game } = await mod('public/js/game/game.js');
+const { seededGame } = await import('./helpers/game.js');
 const { FURY } = await mod('public/js/game/player.js');
 const { HEROES } = await mod('public/js/data/heroes.js');
-const { input } = await mod('public/js/engine/input.js');
-const { mulberry32 } = await mod('public/js/engine/util.js');
-const P = await mod('public/js/shared/profile.js');
 
 // A Knight on Veteran, standing still, with no spawner: only what a test puts there.
-function game(fn, o = {}) {
-  const oldRandom = Math.random, oldBot = input.bot;
-  Math.random = mulberry32(3);
-  try {
-    input.bot = { x: 0, y: 0 };
-    const g = new Game({ hero: 'knight', mode: 's15', diff: 'medium', meta: P.metaBonuses(P.defaultProfile()), settings: { numbers: false }, crypts: false, ...o });
+const game = (fn, o = {}) => seededGame(fn, {
+  seed: 3,
+  diff: 'medium',
+  crypts: false,
+  ...o,
+  setup: (g) => {
     g.spawner.update = () => {};
     g.update(1 / 60); // the first frame builds what a blow looks up (the grid)
     g.player.fury = 0;
-    return fn(g, g.player);
-  } finally {
-    input.bot = oldBot;
-    Math.random = oldRandom;
-  }
-}
+  },
+});
 const near = (got, want, eps, what) => assert.ok(Math.abs(got - want) <= eps, `${what}: ${got} vs ${want}`);
 const bat = { boss: false, lord: false, elite: false };
 
