@@ -1,7 +1,7 @@
 // Menu screens: title, hero select, trial select, armory, records, options.
 
 import { input, padKey } from '../engine/input.js';
-import { sfx, playMusic, playAfterJingle, initAudio, setCombatMusic } from '../engine/audio.js';
+import { sfx, playMusic, initAudio, setCombatMusic } from '../engine/audio.js';
 import { SPR } from '../engine/sprites.js';
 import { saveSettings, DEBUG, seenBox, NEWER, NEWER_SHORT, newerFix } from '../engine/storage.js';
 import { presentBackdrop } from '../engine/view.js';
@@ -409,7 +409,7 @@ export class ModeScreen {
     app.settings.combatMusic = normalizeCombatMusic(app.settings.combatMusic);
     app.settings.musicTracks = normalizeMusicTracks(app.settings.musicTracks, app.settings.combatMusic);
     setCombatMusic(app.settings.combatMusic);
-    playAfterJingle('title'); // as on the hero screen (HeroScreen.enter)
+    playMusic('title'); // as on the hero screen (HeroScreen.enter)
     app.ui.lock(0.2);
     // A trial this hero can't enter (yet) falls back to Survival.
     const kept = canPlay(app.store.profile, app.choice.mode, app.choice.hero);

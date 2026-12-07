@@ -33,6 +33,7 @@ import { makeRunId } from '../shared/spoils.js';
 import { tradeOf } from '../shared/trade.js';
 import { SpoilsReveal, SpoilsSelection, drawRewardReel, reelProgress } from './reward-reels.js';
 import { TrophyOverlay } from './trophy.js';
+import { FLIP, drawCardBack, drawRays, flipCard, stepPitch } from './card-fx.js';
 import { ShopOverlay } from './shop.js';
 import { BagPanel } from './bag.js';
 import { potionRegion } from '../game/loot/potion-hud.js';
@@ -88,7 +89,6 @@ export class GameScreen {
       open: openFor(app.store.profile, hero), // the weapons, relics and ultimate opened so far
       fusions: knownFusions(), // the fusions this browser has seen made, whose recipes are told (Game.fuseState)
       gear: this.gearStart, // this hero's own
-      sealedGear: true,
       // The shared stash and the bank as the run begins: the run's kit (game/loot/kit.js) works on
       // copies of them, and the report settles them when the run ends (shared/profile.js applyRun).
       stash: app.store.profile.stash,
@@ -531,9 +531,9 @@ function footButton(ctx, ui, id, x, y, w, label, o) {
   return hit;
 }
 
-// The cards come face down and flip up FLIP.gap apart, each in FLIP.dur; they can be taken once the
-// last is up. A press before that is dropped, not kept.
-export const FLIP = { first: 0.05, gap: 0.1, dur: 0.1 };
+// The cards come face down and flip up FLIP.gap apart, each in FLIP.dur (ui/card-fx.js, shared with a
+// trophy's); they can be taken once the last is up. A press before that is dropped, not kept.
+export { FLIP };
 const flipAt = (i) => FLIP.first + i * FLIP.gap;
 export const cardsReadyAt = (n) => flipAt(n - 1) + FLIP.dur;
 // The screen pops up mid-fight, where Space, E or Q is the ultimate and a number key may be under a
@@ -779,20 +779,7 @@ export class LevelUpOverlay {
     ctx.fillRect(-L.width, -L.width, L.width * 2, L.width * 2);
     ctx.restore();
     // Rotating light rays behind the title.
-    ctx.save();
-    ctx.translate(W / 2, 28);
-    ctx.globalAlpha = mile ? 0.18 : 0.12;
-    ctx.fillStyle = mile ? '#feae34' : '#2ce8f5';
-    for (let i = 0; i < 12; i++) {
-      ctx.rotate(TAU / 12);
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(W, -14 + Math.sin(this.t * 2 + i) * 4);
-      ctx.lineTo(W, 14);
-      ctx.fill();
-    }
-    ctx.restore();
-    ctx.globalAlpha = 1;
+    drawRays(ctx, W / 2, 28, W, this.t, mile ? '#feae34' : '#2ce8f5', mile ? 0.18 : 0.12);
     const pop = this.t < 0.25 ? 1.6 - 0.6 * ease.outBack(this.t / 0.25) : 1;
     const s = Math.min(1, (W - 40) / L.width) * pop;
     ctx.drawImage(L, Math.round(W / 2 - (L.width * s) / 2), Math.round(18 - (L.height * (s - 1)) / 2), Math.round(L.width * s), Math.round(L.height * s));
@@ -906,13 +893,13 @@ export class LevelUpOverlay {
       if (this.gone && this.t < this.flips[i]) continue;
       // Face down, then flipping up (half its width gone, back to the front).
       const fk = clamp((this.t - this.flips[i]) / FLIP.dur, 0, 1), face = fk >= 0.5;
-      // Its note as it turns face up, a step up the chest's scale a card (SCALE), as big as its back
+      // Its note as it turns face up, a step up the run a card (stepPitch), as big as its back
       // (backSize: NEW rings, gold chimes); the lucky fourth card dealt a run of notes over it. A
       // maxed build's fillers turn in silence: the same five every level.
       if (face && this.heard && !this.heard[i]) {
         this.heard[i] = true;
         if (!this.fillersOnly) {
-          sfx('flip', { pitch: SCALE[Math.min(SCALE.length - 1, i)], size: backSize(this.backs[i]) });
+          sfx('flip', { pitch: stepPitch(i), size: backSize(this.backs[i]) });
           if (i === 3 && n === 4 && !this.luckyHeard) {
             this.luckyHeard = true;
             sfx('lucky');
@@ -920,10 +907,7 @@ export class LevelUpOverlay {
         }
       }
       ctx.save();
-      ctx.translate(x + w / 2, 0);
-      ctx.scale(Math.max(0.05, face ? fk * 2 - 1 : 1 - fk * 2), 1);
-      ctx.translate(-(x + w / 2), 0);
-      if (!face) {
+      if (!flipCard(ctx, x, w, fk)) {
         this.drawBack(ctx, x, y, w, h, this.backs[i]);
         ctx.restore();
         continue;
@@ -959,9 +943,9 @@ export class LevelUpOverlay {
       const icon = SPR[info.icon].frames[0];
       const blink = Math.floor(this.t * 4) % 2;
       // FIRST FIND in green over NEW's gold (firstFind); its short form where the card is narrow. Its
-      // white blink held steady green with FLASHES: SOFT (28 October 2026), as the combo's word is.
-      // A card that takes the last free slot says so in orange in NEW's place (lastSlot, J4-02), its
-      // short form LAST SLOT; a FIRST FIND keeps its own word.
+      // white blink holds steady green with FLASHES: SOFT. A card that takes the last free slot says
+      // so in orange in NEW's place (lastSlot), its short form LAST SLOT; a FIRST FIND keeps its own
+      // word.
       const first = this.first?.[i], full = first ? 'FIRST FIND' : info.tag, short = first ? 'FIRST!' : info.short || (info.isNew ? 'NEW!' : info.tag);
       const tagColor = first ? (blink && this.g.settings.softFlash !== true ? '#ffffff' : '#9ee562') : info.last ? (blink ? '#f77622' : '#feae34') : info.isNew ? (blink ? '#fee761' : '#feae34') : '#8b9bb4';
       if (vertical) {
@@ -1194,16 +1178,10 @@ export class LevelUpOverlay {
     ctx.restore();
   }
 
-  // A card face down: its kind's colours (BACKS) in a lattice, a mark in the middle.
+  // A card face down in its kind's colours (BACKS): a ? in the middle, a gold one's a ★ and rivets.
   drawBack(ctx, x, y, w, h, kind) {
-    const [fill, trim, mark] = BACKS[kind];
-    panel(ctx, x, y, w, h, { trim: [trim, '#181425'], fill, rivets: kind === 'gold' });
-    ctx.fillStyle = mark;
-    ctx.globalAlpha = 0.35;
-    for (let yy = y + 6; yy < y + h - 6; yy += 8) for (let xx = x + 6 + ((yy - y) % 16 ? 4 : 0); xx < x + w - 6; xx += 8) ctx.fillRect(xx, yy, 2, 2);
-    ctx.globalAlpha = 1;
-    const c = textCanvas(kind === 'gold' ? '★' : '?', ['#ffffff', trim, mark], '#181425');
-    ctx.drawImage(c, Math.round(x + w / 2 - c.width), Math.round(y + h / 2 - c.height), c.width * 2, c.height * 2);
+    const back = BACKS[kind], gold = kind === 'gold';
+    drawCardBack(ctx, x, y, w, h, back, textCanvas(gold ? '★' : '?', ['#ffffff', back[1], back[2]], '#181425'), 2, gold);
   }
 }
 
@@ -1312,13 +1290,12 @@ export class ChestOverlay {
     // An evolution's ceremony (drawCeremony), and EVOLUTION! over the screen's top once it is over.
     const ceremony = this.evo && t >= this.evoAt && t < this.evoAt + CEREMONY.dur;
     const evoLogo = this.evo && t >= this.evoAt + CEREMONY.dur ? evolutionLogo(W, this.fusion) : null;
-    // What the chest gives lands on the build as the HUD shows it (28 October 2026): each cell of
-    // the WEAPONS and POWERS plates it raises comes up out of the dim in full light for a moment
-    // (SLOT_LIT), framed and washed in white, fading back as the next comes (litCell; until the
-    // plates came, a strip of the old slots was drawn at the top left for this, in their old skin).
-    // The gold counter again over the dim, its gold coming in coin by coin (drawFlyers). Not while
-    // an evolution's ceremony plays: its cell holds the new weapon from the first crack, which the
-    // ceremony is there to show, so it waits under its dim with the rest.
+    // What the chest gives lands on the build as the HUD shows it: each cell of the WEAPONS and
+    // POWERS plates it raises comes up out of the dim in full light for a moment (SLOT_LIT), framed
+    // and washed in white, fading back as the next comes (litCell). The gold counter shows over the
+    // dim too, its gold coming in coin by coin (drawFlyers). Not while an evolution's ceremony plays:
+    // its cell holds the new weapon from the first crack, which the ceremony is there to show, so it
+    // waits under its dim with the rest.
     if (!ceremony) {
       const lit = new Map();
       for (const l of this.lit) {
@@ -1440,7 +1417,7 @@ export class ChestOverlay {
       if (raised) this.lit.push({ ...raised, at: it.type === 'evolve' ? Math.max(t, this.evoAt + CEREMONY.dur) : t });
       // An evolution's sound and flash are its ceremony's.
       if (it.type === 'evolve') continue;
-      sfx(it.isNew ? 'revealnew' : 'reveal', { pitch: SCALE[Math.min(SCALE.length - 1, this.revealed - 1)] });
+      sfx(it.isNew ? 'revealnew' : 'reveal', { pitch: stepPitch(this.revealed - 1) });
       // The last of a five-draw roll's things: its sting again, higher, and a fountain of coins (no
       // dice). An evolution last has its ceremony, which owns that moment.
       if (rich === 2 && this.revealed === items.length) {
@@ -1783,8 +1760,6 @@ export class ChestOverlay {
   }
 }
 
-// A note a step up for each thing a chest shows (a major pentatonic run).
-const SCALE = [1, 1.122, 1.26, 1.498, 1.682, 2, 2.245];
 // The chest's lid: seconds a frame as it flies up (chestOpenFrame), and the cells of its open
 // frame's heap of gold a glint steps across while it stands open ([x, y] in art pixels).
 const CHEST_OPEN = 0.04;
@@ -2430,8 +2405,6 @@ class ResultsOverlay {
     rows.push(
       ['Level', String(res.level), res.level > (b.level || 0)],
       ['Kills', fmtNum(res.kills), res.kills > (b.kills || 0)],
-      // No Best combo row since the kill streak left the screen (28 October 2026, game.js COMBO: "the
-      // combo counter ... doesn't make sense"); the save still keeps the longest (best.combo).
       ['Bosses slain', String(st.bosses), st.bosses > (b.bosses || 0)],
       ['Gold found', fmtNum(found), found > (b.gold || 0)],
     );
@@ -2460,7 +2433,7 @@ class ResultsOverlay {
     this.stamped = 0;
     this.stampAt = null;
     this.report ??= {
-      mode: res.mode, map: res.map, diff: res.diff, nightmare: res.nightmare, oaths: res.oaths, hero: res.hero, victory: res.victory, died: res.died, time: res.time, gold: res.gold, picked: res.picked, kills: res.kills, combo: res.combo, level: res.level, bosses: res.bosses, evolved: res.evolved, evos: res.evos, floor: res.floor,
+      mode: res.mode, map: res.map, diff: res.diff, nightmare: res.nightmare, oaths: res.oaths, hero: res.hero, victory: res.victory, died: res.died, time: res.time, gold: res.gold, picked: res.picked, kills: res.kills, level: res.level, bosses: res.bosses, evolved: res.evolved, evos: res.evos, floor: res.floor,
       gear: res.gear, realTime: res.realTime, found: res.found, copperWeapons: res.copperWeapons,
       effort: res.effort,
       spoils: res.spoils, sealedGear: res.sealedGear, selectSpoils: true, runId: this.gs.runId, runFrom: this.gs.runFrom, gearRev: this.gs.gearRev, gearStart: this.gs.gearStart,
@@ -2656,9 +2629,8 @@ class ResultsOverlay {
     ctx.globalAlpha = clamp(this.t * (res.victory ? 8 : 2), 0, 1);
     ctx.drawImage(L, Math.round(W / 2 - (L.width * ts) / 2), Math.round(8 + (L.height * (s - ts)) / 2), Math.round(L.width * ts), Math.round(L.height * ts));
     ctx.globalAlpha = 1;
-    const ranked = res.mode === 'ranked';
-    // In Survival the map the night was spent on ('Sir Aldric · The Frostfell'; data/maps.js, 28
-    // October 2026), each map's the same 15-minute night; elsewhere the trial and its length.
+    // In Survival the map the night was spent on ('Sir Aldric · The Frostfell'; data/maps.js), each
+    // map's the same 15-minute night; elsewhere the trial and its length.
     const where = res.mode === 's15' && Object.hasOwn(MAPS, res.map ?? '') ? MAPS[res.map].name : `${MODES[res.mode].name} ${MODES[res.mode].sub}`;
     // And the heat of its oaths (data/oaths.js), if it was sworn under any.
     const heat = heatOf(res.oaths || []);
@@ -2816,7 +2788,7 @@ class ResultsOverlay {
             this.announced = true;
             sfx('unlock');
           }
-          sfx('reveal', { pitch: SCALE[Math.min(SCALE.length - 1, this.chipsHeard++)] });
+          sfx('reveal', { pitch: stepPitch(this.chipsHeard++) });
         }
       }
       const rows = pages[view.page], tail = pages.length > 1 ? `${view.page + 1}/${pages.length}` : '';
@@ -2852,7 +2824,7 @@ class ResultsOverlay {
         while (this.stamped < plan.stamps.length && at >= plan.stamps[this.stamped].at) {
           this.shown = plan.stamps[this.stamped++].to;
           this.stampAt = this.t;
-          sfx('stamp', { pitch: SCALE[Math.min(SCALE.length - 1, 3 + this.stamped)] });
+          sfx('stamp', { pitch: stepPitch(3 + this.stamped) });
         }
         if (at >= plan.end) {
           this.shown = total;

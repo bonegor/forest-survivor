@@ -149,7 +149,7 @@ test('the Dark Bargain, which says nothing of itself, is still taken and held', 
 // What the trophy's screen draws as a level-up's does (ui/card-fx.js): the same flip timing, a card
 // face down for the first half of its flip, and the alpha left as each piece found it.
 test("the trophy's cards flip as a level-up's, and the shared drawing leaves the alpha as it was", () => {
-  assert.deepEqual(FLIP, LEVEL_FLIP);
+  assert.equal(FLIP, LEVEL_FLIP, 'the one FLIP both screens time their flips by');
   assert.equal(flipCard(ctx, 0, 40, 0.4), false, 'face down before half its flip');
   assert.equal(flipCard(ctx, 0, 40, 0.5), true, 'face up from half of it');
   ctx.globalAlpha = 0.4;

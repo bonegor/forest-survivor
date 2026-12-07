@@ -15,7 +15,7 @@ import { SPR } from '../engine/sprites.js';
 import { clamp, ease } from '../engine/util.js';
 import { Beam, Ring } from '../game/effects.js';
 import { FLASH_SOFT } from '../game/game.js';
-import { FLIP, drawCardBack, drawRays, flipCard } from './card-fx.js';
+import { FLIP, drawCardBack, drawRays, flipCard, stepPitch } from './card-fx.js';
 import { button, dim, drawRich, drawText, logo, panel, textCanvas, textWidth, wrapText } from './ui.js';
 
 // The cards come face down and flip up as a level-up's do (FLIP), all of them up by READY.
@@ -24,13 +24,12 @@ export const READY = 0.5; // s before a card can be taken: it opens mid-fight, a
 // s the card taken stays up in its flash, the others falling away, before the night goes on. It is
 // given at once; only the close waits, the keys locked, so nothing is taken twice.
 export const HOLD = 0.25;
-// Each card's flip a note up the screen's scale, from its key (THEME): the level-up's steps.
-const STEP = [1, 1.122, 1.26, 1.498, 1.682];
 const KEYS = ['one', 'two', 'three', 'four', 'five', 'six']; // a card's number (engine/input.js)
 // Each screen's colours and sounds: its title's, its rays' and focus ring's (ray), its cards' backs
 // [fill, trim, mark], the light of the beam at the hero, the cue it opens with [name, pitch] and the
-// key its flips ring in. A trophy's 'treasure' is G major and its flips go up G's scale; the altar's
-// at 0.561 is the A major of the shrine its pickup rings that frame (pickups.js), its flips in A.
+// key its flips ring in, each card's a step up the level-up's run from it (stepPitch). A trophy's
+// 'treasure' is G major and its flips go up G's scale; the altar's at 0.561 is the A major of the
+// shrine its pickup rings that frame (pickups.js), its flips in A.
 // Rung as the screen opens, so one that waited behind a level-up or a chest still sounds when it
 // comes.
 const THEME = {
@@ -171,7 +170,7 @@ export class TrophyOverlay {
     // Each card's flip rings as it turns face up, a note up the screen's scale; a boon's with a glint.
     while (this.heard < n && this.t >= this.flipAt(this.heard) + FLIP.dur / 2) {
       const i = this.heard++;
-      sfx('flip', { pitch: th.key * STEP[Math.min(STEP.length - 1, i)], size: this.cards[i].kind === 'boon' ? 2 : 1 });
+      sfx('flip', { pitch: th.key * stepPitch(i), size: this.cards[i].kind === 'boon' ? 2 : 1 });
     }
     let pick; // the card taken this frame; null: none
     for (let i = 0; i < n; i++) {

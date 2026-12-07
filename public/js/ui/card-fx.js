@@ -1,11 +1,19 @@
 // What the level-up's screen and a trophy's or an altar's screen draw alike (ui/gamescreen.js
 // LevelUpOverlay, ui/trophy.js): the light rays turning behind the title, a card's flip from face
-// down, and a card's back. Draw only, no die thrown. It imports neither screen, so both import it.
+// down, a card's back, and the run of pitches the flips ring at (which a chest's things, the
+// results' chips and stamps and the Armory's ranks bought climb too). No die thrown. It imports
+// neither screen, so both import it.
 import { TAU } from '../engine/util.js';
 import { panel } from './ui.js';
 
 // The cards come face down and flip up FLIP.gap apart from FLIP.first, each in FLIP.dur.
 export const FLIP = { first: 0.05, gap: 0.1, dur: 0.1 };
+
+// The run of sfx pitches a screen's notes climb a step at a time: a major pentatonic from the root
+// up to the second above its octave.
+export const STEPS = [1, 1.122, 1.26, 1.498, 1.682, 2, 2.245];
+// Step i of the run (0 the root), held on the top step past its end.
+export const stepPitch = (i) => STEPS[Math.min(STEPS.length - 1, i)];
 
 // Twelve light rays turning about (cx, cy), W px long, in `color` at `alpha`, by the screen's
 // clock t. The alpha is 1 again after.

@@ -40,7 +40,7 @@ const app = {
   scene: new MenuScene(),
   store,
   settings: loadSettings(),
-  choice: { hero: 'knight', mode: 's15', diff: 'medium', nightmare: false }, // diff, nightmare, map: as last chosen (settings), below
+  choice: { hero: 'knight', mode: 's15' }, // the difficulty, Nightmare, oaths and map: as last chosen (settings), below
   screen: null,
   screenName: '',
   audioUnlocked: false,
@@ -56,11 +56,11 @@ const app = {
     try {
       this.screen = new S();
       this.screenName = name;
-      // The outgoing screen can still finish its draw after go(). Give its widgets
-      // their own frame so they cannot overwrite the incoming screen's focus.
+      // The screen being left still finishes its frame after go(), on the ui it took at the top of
+      // its draw: the new screen gets a fresh one, so the old one's later widgets and end() cannot
+      // move the focus its enter() sets.
       this.ui = new UI();
       this.screen.enter(this, params);
-      this.ui.handoff();
     } catch (e) {
       // A screen that fails to open is not left as the current one, half entered: the one before
       // stays, and the throw goes on to the caller (the loop's frameGuard, or boot).
@@ -199,7 +199,6 @@ function loop(now) {
     if (input.pressed('fullscreen') && (input.justDown.has('F11') || app.screen?.game?.state !== 'play')) app.toggleFullscreen();
     if (s.frame) s.frame(dt);
     else s.draw(view.uctx, view.W, view.H, dt);
-    if (app.screen !== s) app.ui.settle(); // the screen changed mid-frame: the focus its enter() set (ui.js handoff)
     presentUI();
     if (app.settings.crt) scanlines(view.ctx);
     if (app.settings.fps) {

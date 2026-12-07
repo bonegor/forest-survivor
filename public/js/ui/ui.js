@@ -13,6 +13,10 @@ import { panelFrame, PANEL_MIN, buttonFace, buttonShade, pointer } from './skin.
 // on none, presses it (UI.end): on a phone a 13-high row is some 17 CSS pixels, under a thumb.
 export const TAP_SLOP = 5, TAP_SMALL = 24;
 
+// One UI for each screen opened (main.js go makes a fresh one). A screen's draw takes the app's ui
+// once, at its top, and keeps to it: a press that changes screens mid-frame (app.go) leaves the rest
+// of the old screen's widgets and its end() on its own ui, not on the new screen's, whose focus its
+// enter() has just set.
 export class UI {
   constructor() {
     this.items = [];
@@ -22,7 +26,6 @@ export class UI {
     this.lockT = 0;
     this.noSpace = false; // Space doesn't confirm: a choice that popped up mid-fight, where Space is the ultimate
     this.taken = new Set(); // directions a widget in focus uses itself this frame (take): they don't move the focus
-    this.handed = null; // the focus a screen's enter() chose in mid-frame, given back once the frame is over (handoff)
     this.hot = null; // the pointer-only button under the mouse this frame (item opts.pointerOnly)
     this.tap = null; // a tap that missed every widget, given to the small one beside it, this frame (end: tap slop)
     this.tapNext = null;
@@ -46,22 +49,6 @@ export class UI {
   // Move focus to a widget that will exist next frame (e.g. a dialog).
   focus(id) {
     this.pending = id;
-  }
-
-  // A screen change in the middle of a frame (a button's press calls app.go): the screen being left
-  // still draws the rest of its frame, and its other items and its end() would move the focus the
-  // new screen's enter() has just set onto one of its own; the new screen then fell to its first
-  // item (the hero screen to its top row, the trial screen to Normal). handoff keeps what enter()
-  // asked for, settle puts it back once that frame is over (main.js go and loop).
-  handoff() {
-    this.handed = { focusId: this.focusId, pending: this.pending };
-  }
-
-  settle() {
-    if (!this.handed) return;
-    this.focusId = this.handed.focusId;
-    this.pending = this.handed.pending;
-    this.handed = null;
   }
 
   // The focused widget uses these directions itself this frame (a stepper's left and right), so

@@ -172,8 +172,7 @@ test('a Veteran run is reported as Veteran, and paid ×1', async () => {
   assert.equal(reward.total, 120 + reward.wage, 'and the wage for its time (shared/progress.js)');
   assert.ok(!reward.unsaved);
   assert.equal(app.store.profile.gold, reward.total);
-  // Its longest kill streak goes with it, for the record; the gold found is one (28 October 2026).
-  assert.equal(app.sent[0].combo, gs.game.stats.maxCombo);
+  // The gold found is a record of its own.
   assert.deepEqual(gs.overlay.rows.find(([k]) => k === 'Gold found'), ['Gold found', '120', true], 'the first gold on record');
   // And an Elite one as Elite.
   const vet = makeApp({ hero: 'knight', mode: 's15', diff: 'hard' });

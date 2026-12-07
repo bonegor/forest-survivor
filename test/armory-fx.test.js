@@ -1,15 +1,14 @@
-// The Armory's purchase beat (CB-8 of the 22 November 2026 review, ui/armory-fx.js): a rank bought was
-// a number swapped in a frame under the champion chest's sound. Now the gold counts down to the
-// purse, each rank rings a step higher, and the beat (row, icon, Current line, pips, coins, MAXED)
-// lives on the screen's own clock, gone after BUY_FX.life; a failed buy starts none, and nothing in
-// it holds the next buy up.
+// The Armory's purchase beat (ui/armory-fx.js): the gold counts down to the purse, each rank rings a
+// step higher, and the beat (row, icon, Current line, pips, coins, MAXED) lives on the screen's own
+// clock, gone after BUY_FX.life; a failed buy starts none, and nothing in it holds the next buy up.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { UI } from '../public/js/ui/ui.js';
 import { input } from '../public/js/engine/input.js';
 import { ArmoryScreen } from '../public/js/ui/screens.js';
-import { BUY_FX, BUY_STEPS, buyPitch, shownGold, iconScale, currentLine } from '../public/js/ui/armory-fx.js';
+import { BUY_FX, buyPitch, shownGold, iconScale, currentLine } from '../public/js/ui/armory-fx.js';
+import { STEPS } from '../public/js/ui/card-fx.js';
 import { defaultProfile, upgradeCost } from '../public/js/shared/profile.js';
 
 const ctx = document.createElement('canvas').getContext('2d');
@@ -37,8 +36,8 @@ test('the gold counts down to the purse, and each rank rings a step higher', () 
   const mid = shownGold({ t: BUY_FX.count / 2, from: 115 }, 40);
   assert.ok(mid > 40 && mid < 115, `${mid}`);
   assert.equal(shownGold({ t: BUY_FX.count, from: 115 }, 40), 40, 'and lands on the purse exactly');
-  for (let r = 2; r <= BUY_STEPS.length; r++) assert.ok(buyPitch(r) > buyPitch(r - 1), `rank ${r}`);
-  assert.equal(buyPitch(10), buyPitch(BUY_STEPS.length), 'held at the top');
+  for (let r = 2; r <= STEPS.length; r++) assert.ok(buyPitch(r) > buyPitch(r - 1), `rank ${r}`);
+  assert.equal(buyPitch(10), buyPitch(STEPS.length), 'held at the top');
   assert.equal(buyPitch(1), 1);
   assert.equal(iconScale(null, 'might'), 3);
   assert.equal(iconScale({ id: 'might', t: 0 }, 'might'), 3.6, 'the icon pops');

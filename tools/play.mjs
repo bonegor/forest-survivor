@@ -129,7 +129,7 @@ const scripts = {
     await page.evaluate(() => window.__fs.app.go('records'));
     await wait(400);
     await shot('ui-records');
-    await page.evaluate(() => window.__fs.app.go('options', { back: 'title' }));
+    await page.evaluate(() => window.__fs.app.go('options'));
     await wait(400);
     await shot('ui-options');
     // In-game overlays.
