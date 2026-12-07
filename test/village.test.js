@@ -486,9 +486,44 @@ test('destination keys route to trade and gambling, stash opens on the spot, and
       step(s, 22);
       assert.equal(s.panel, null);
     }
-    press(s, 'Digit4');
+    press(s, 'Digit5');
     for (let f = 0; f < 240 && app.screenName === 'village'; f++) step(s);
     assert.deepEqual(app.visits.at(-1), ['mode', { again: true }]);
+  } finally { s.leave(); restore(); }
+});
+
+// The lodge is the Armory's door: the village is where the gold is spent, so the permanent
+// upgrades are a stop of its own there, and coming back from them he stands where he went in.
+test("the fourth stop walks to the lodge and opens the Armory, which hands him back before its door", () => {
+  const { app, s } = openVillage({}, { again: true });
+  try {
+    press(s, 'Digit4');
+    assert.equal(s.walkTo?.zone, 'armory', 'he sets off for the lodge');
+    for (let f = 0; f < 600 && app.screenName === 'village'; f++) step(s);
+    assert.deepEqual(app.visits, [['armory', { from: 'village', again: true }]]);
+  } finally { s.leave(); restore(); }
+  const back = openVillage({}, { again: true, at: 'armory' });
+  try {
+    const z = zone(back.s, 'armory'), p = back.s.figure.player;
+    assert.deepEqual([p.x, p.y], [z.x, z.y], 'before the door');
+    press(back.s, 'Enter');
+    assert.deepEqual(back.app.visits, [], 'the press that left the Armory opens nothing');
+    step(back.s, 30);
+    assert.equal(back.s.near?.id, 'armory');
+    press(back.s, 'Enter');
+    assert.deepEqual(back.app.visits, [['armory', { from: 'village', again: true }]], 'Enter at the door goes in again');
+  } finally { back.s.leave(); restore(); }
+});
+
+test('a stop asked for a second time on the way is reached at once', () => {
+  const { app, s } = openVillage();
+  try {
+    press(s, 'Digit5');
+    assert.equal(s.walkTo?.zone, 'gate');
+    assert.deepEqual(app.visits, []);
+    step(s, 20); // past the lock the village opens with
+    press(s, 'Digit5');
+    assert.deepEqual(app.visits, [['mode', { again: false }]]);
   } finally { s.leave(); restore(); }
 });
 
@@ -579,7 +614,7 @@ test("the prompt over whoever he stands by stays inside the screen's insets at 2
       const { s } = openVillage();
       try {
         input.device = device;
-        for (const id of ['nanni', 'kessa', 'stash', 'gate']) {
+        for (const id of ['nanni', 'kessa', 'stash', 'armory', 'gate']) {
           standIn(s, id);
           const r = s.promptRect;
           assert.ok(r, `${id}: a prompt`);

@@ -1,6 +1,7 @@
 // The village between runs: a small walled town at
 // dusk where the hero chosen in the hero menu walks up to Nanni (buy and sell gear), Kessa
-// Knucklebones (gamble it), the stash chest every hero shares, and the gate out to the night.
+// Knucklebones (gamble it), the stash chest every hero shares, the lodge that is the Armory's door
+// (the permanent upgrades), and the gate out to the night.
 // This is its world only: the fixed layout, the ground baked once, the collision grid, the props,
 // the people and their lights. The screen that steers the hero, follows him and opens the panels
 // is ui/village.js.
@@ -80,6 +81,8 @@ const ZONES = [
   { id: 'nanni', x: 136, y: 140, r: 20, label: 'NANNI · TRADE', verb: 'TALK' },
   { id: 'kessa', x: 268, y: 138, r: 19, label: 'KESSA · GAMBLE', verb: 'TALK' },
   { id: 'stash', x: 117, y: 241, r: 17, label: 'INVENTORY', verb: 'OPEN' },
+  // Before the lodge's door: the Armory's screen opens from it (ui/village.js).
+  { id: 'armory', x: 73, y: 238, r: 14, label: 'ARMORY · UPGRADES', verb: 'OPEN' },
   { id: 'gate', x: 392, y: 159, r: 20, label: 'SET OUT', verb: 'SET OUT' },
 ];
 // Both approaches face the square. A returning hero is still one short walk from the gate.
@@ -320,6 +323,7 @@ export class Village {
     this.props = [];
     this.lights = [];
     this.gate = null;
+    this.lodge = null;
     for (const q of PLAN) this.place(q);
     for (const [n, x, y] of woodsPlan()) this.addProp({ n, x, y, fade: true });
     this.fence();
@@ -343,7 +347,7 @@ export class Village {
     });
     this.zones = ZONES.map((z) => ({ ...z, x: z.x + MX, y: z.y + MY }));
     // What each zone belongs to, whose drawn box (_rect, screen px, once drawn) a click on it hits.
-    const of = { nanni: this.npcs.find((p) => p.id === 'nanni'), kessa: this.npcs.find((p) => p.id === 'kessa'), stash: this.chest, gate: this.gate };
+    const of = { nanni: this.npcs.find((p) => p.id === 'nanni'), kessa: this.npcs.find((p) => p.id === 'kessa'), stash: this.chest, armory: this.lodge, gate: this.gate };
     for (const z of this.zones) z.prop = of[z.id] || null;
   }
 
@@ -375,6 +379,7 @@ export class Village {
     if (!q.n) return;
     const p = this.addProp(q);
     if (q.n === 'v_gate') this.gate = p;
+    if (q.n === 'v_lodge') this.lodge = p;
   }
 
   // A prop at town (x, y), in world px; a name whose sprite is not built is left out (only the
@@ -479,8 +484,11 @@ export class Village {
     return best;
   }
 
-  // Where the hero stands as the village opens (world px), and which way he faces.
-  spawn(atGate) {
+  // Where the hero stands as the village opens (world px), and which way he faces: in the square,
+  // or just inside the gate, or (at: a zone's id) in that zone, as back from the Armory's screen.
+  spawn(atGate, at = null) {
+    const z = at ? this.zones.find((zone) => zone.id === at) : null;
+    if (z) return { x: z.x, y: z.y, face: 1 };
     const s = atGate ? SPAWN.gate : SPAWN.home;
     return { x: s.x + MX, y: s.y + MY, face: s.face };
   }

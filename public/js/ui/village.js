@@ -1,8 +1,9 @@
 // The village between runs: the screen where the hero chosen in the hero menu walks a small town
 // at dusk (game/village.js holds the town itself) up to Nanni, who buys and sells gear, Kessa
-// Knucklebones, who gambles it, and the stash chest every hero shares, and out by the gate to the
-// trial screen. The hero menu's PLAY leads here, and so does the results' RETURN TO VILLAGE; Esc
-// goes back to the hero menu, the gate on to the trial screen.
+// Knucklebones, who gambles it, the stash chest every hero shares and the lodge, whose door opens
+// the Armory's screen (the permanent upgrades), and out by the gate to the trial screen. The hero
+// menu's ENTER VILLAGE leads here, and so does the results' RETURN TO VILLAGE; Esc goes back to
+// the hero menu, the gate on to the trial screen.
 //
 // The screen steers the hero, follows him with the camera, draws the town and him in it, floats a
 // prompt over whoever he stands by and opens their panel (ui/village-shop.js). Every trade there is
@@ -21,9 +22,9 @@ import { sfx, playMusic } from '../engine/audio.js';
 import { view } from '../engine/view.js';
 import { saveSettings } from '../engine/storage.js';
 import { clamp, damp } from '../engine/util.js';
-import { drawText, textWidth, wrapText, dim } from './ui.js';
+import { drawText, textWidth, wrapText, fitText, dim } from './ui.js';
 import { buttonFace, buttonShade } from './skin.js';
-import { goldTag, keysHint } from './screens.js';
+import { goldTag } from './screens.js';
 import { HeroStage } from '../game/hero-stage.js';
 import { faceAlong } from '../game/facing.js';
 import { Lighting } from '../game/lighting.js';
@@ -36,21 +37,26 @@ import { VillageTrade } from './village-trade.js';
 import { VillagePanel } from './village-shop.js';
 
 // The line a first visit ever shows, for WELCOME seconds.
-const WELCOME_TEXT = 'Choose a destination to walk there.';
+const WELCOME_TEXT = 'Your village between runs. Pick a stop below, or walk there.';
+// The village's stops, in the order of their buttons along the foot and of their number keys: who
+// trades, the chest, the Armory's door, and last the way out. label: the button's word (short: on a
+// button too narrow for it); sign: the plate at the place itself, dx world px off the zone's middle
+// (the lodge and the chest stand side by side).
 const ROUTES = [
   { id: 'nanni', label: 'Trade', sign: 'Nanni', ink: '#f5bc8d', key: 'one' },
   { id: 'kessa', label: 'Gamble', sign: 'Kessa', ink: '#d8b7f0', key: 'two' },
-  { id: 'stash', label: 'Inventory', sign: 'Inventory', ink: '#d5dfac', key: 'three' },
-  { id: 'gate', label: 'Set out', sign: 'East gate', ink: '#c4dbe6', key: 'four' },
+  { id: 'stash', label: 'Inventory', short: 'Items', sign: 'Inventory', ink: '#d5dfac', key: 'three', dx: 4 },
+  { id: 'armory', label: 'Upgrades', short: 'Armory', sign: 'Armory', ink: '#f2d27a', key: 'four', dx: -4 },
+  { id: 'gate', label: 'Set out', sign: 'East gate', ink: '#c4dbe6', key: 'five' },
 ];
-const WELCOME = 5;
+const WELCOME = 8;
 // After a panel closes, the village reads nothing for HOLD seconds: the press that closed it is no
 // press here (a second Esc to the hero menu, an Enter that reopens it, a click that walks).
 const HOLD = 0.25;
 // A walk by the mouse gives up once the hero has been held this long by something in his way.
 const STUCK = 0.25;
 // The foot line's words, the menus' way (ui/screens.js keysHint).
-const KEYS = 'Arrows walk   Enter talk   1-4 destinations   Esc heroes';
+const KEYS = `Arrows walk   Enter talk   1-${ROUTES.length} go there   Esc heroes`;
 const padKeys = () => `Stick walk   ${padKey('LB')}/${padKey('RB')} choose   ${padKey('A')} visit   ${padKey('B')} heroes`;
 const WORDS = '#ead4aa', GOLD = '#fee761';
 // The eight ways a walk by the mouse steps from cell to cell.
@@ -100,6 +106,8 @@ export class VillageScreen {
     // menu (their focus on BEGIN and PLAY): never true of the village's own.
     this.again = params.again === true;
     this.atGate = params.atGate === true;
+    // Back from the Armory's screen: before the lodge's door, where he went in.
+    const at = params.at === 'armory' ? 'armory' : null;
     this.village = new Village({ heroes: profile.heroes.filter(demoHeroAllowed), hero });
     this.model = new VillageTrade(app, hero);
     this.returnTip = this.atGate && profile.runs > 0 ? this.model.returnTip() : null;
@@ -127,7 +135,8 @@ export class VillageScreen {
       const sign = this.village.zones.find(z => within(z.signRect, x, y));
       return sign ? 'visit_' + sign.id : null;
     };
-    this.makeFigure(this.village.spawn(this.atGate));
+    this.makeFigure(this.village.spawn(this.atGate, at));
+    if (at) this.hold = HOLD; // the press that left the Armory is no press here
     this.syncCam(0, true);
     // The first visit ever says what the village is for, once (a client setting, as hints are).
     this.welcome = 0;
@@ -196,9 +205,9 @@ export class VillageScreen {
   }
 
   routeButtons(W = view.W, H = view.H, safe = view.safe) {
-    const gap = 3, h = input.device === 'touch' ? 29 : 19;
-    const w = Math.min(75, Math.floor((W - safe.left - safe.right - 14 - 3 * gap) / 4));
-    const x = safe.left + Math.floor((W - safe.left - safe.right - 4 * w - 3 * gap) / 2);
+    const gap = 3, h = input.device === 'touch' ? 29 : 19, n = ROUTES.length;
+    const w = Math.min(75, Math.floor((W - safe.left - safe.right - 14 - (n - 1) * gap) / n));
+    const x = safe.left + Math.floor((W - safe.left - safe.right - n * w - (n - 1) * gap) / 2);
     const y = H - safe.bottom - h - (input.device === 'touch' ? 6 : 17);
     return ROUTES.map((r, i) => ({ ...r, action: 'visit_' + r.id, rect: [x + i * (w + gap), y, w, h] }));
   }
@@ -206,7 +215,9 @@ export class VillageScreen {
   visit(id) {
     const z = this.village.zones.find(zone => zone.id === id);
     this.routeFocus = -1;
-    if (this.near === z || id === 'stash') return this.activate(z);
+    // There already, or asked for a second time on the way: at once, without the rest of the walk
+    // (the inventory always: it is the hero's own, wherever he stands).
+    if (this.near === z || id === 'stash' || this.walkTo?.zone === id) return this.activate(z);
     this.walk(z.x, z.y, id);
     sfx('select');
     return false;
@@ -364,9 +375,10 @@ export class VillageScreen {
     return false;
   }
 
-  // Into a zone: the gate sets out; anyone else's panel opens.
+  // Into a zone: the gate sets out; the lodge's door opens the Armory; anyone else's panel opens.
   activate(z) {
     if (z.id === 'gate') return this.setOut();
+    if (z.id === 'armory') return this.toArmory();
     return this.open(z.id);
   }
 
@@ -393,6 +405,15 @@ export class VillageScreen {
     if (this.busy || this.hold > 0) return false;
     sfx('select');
     this.app.go('mode', { again: this.again });
+    return true;
+  }
+
+  // In by the lodge's door to the Armory's screen, once nothing is saving; its RETURN TO VILLAGE
+  // comes back to the door (enter's at).
+  toArmory() {
+    if (this.busy || this.hold > 0) return false;
+    sfx('select');
+    this.app.go('armory', { from: 'village', again: this.again });
     return true;
   }
 
@@ -492,11 +513,12 @@ export class VillageScreen {
     const app = this.app, safe = view.safe, dev = input.device;
     const c = this.cam, m = input.mouse;
     const signs = [];
-    for (const [i, z] of this.village.zones.entries()) {
+    for (const z of this.village.zones) {
       z.signRect = null;
-      if (this.near === z) continue;
-      const r = ROUTES[i], w = textWidth(r.sign) + 10;
-      const projected = Math.round(((z.x - c.x) * c.S) / view.S - w / 2);
+      const r = ROUTES.find(route => route.id === z.id);
+      if (this.near === z || !r) continue;
+      const w = textWidth(r.sign) + 10;
+      const projected = Math.round(((z.x + (r.dx || 0) - c.x) * c.S) / view.S - w / 2);
       const x = clamp(projected, safe.left + 5, W - safe.right - w - 5);
       let y = Math.round(((z.y + 2 - c.y) * c.S) / view.S);
       while (signs.some(([sx, sy, sw]) => x < sx + sw && x + w > sx && Math.abs(y - sy) < 12)) y -= 13;
@@ -520,15 +542,37 @@ export class VillageScreen {
       const chosen = this.walkTo?.zone === r.id || dev === 'pad' && this.routeFocus === i;
       const hover = dev === 'mouse' && within(r.rect, m.x, m.y);
       buttonFace(ctx, x, y, w, h, chosen ? 'on' : hover ? 'focus' : 'idle');
-      drawText(ctx, r.label, x + w / 2, y + Math.floor((h - 8) / 2), { align: 'center', color: chosen ? GOLD : r.ink });
+      // With a keyboard in hand, the number key that goes there before its word, where both fit;
+      // its short word on a button too narrow for the full one (a phone held upright).
+      const keyed = (dev === 'kb' || dev === 'mouse') && textWidth(r.label) + 22 <= w;
+      const label = textWidth(r.label) + 8 <= w ? r.label : r.short || r.label;
+      const ty = y + Math.floor((h - 8) / 2);
+      if (keyed) drawText(ctx, String(i + 1), x + 8, ty, { color: chosen ? GOLD : '#8b9bb4' });
+      drawText(ctx, label, x + w / 2 + (keyed ? 4 : 0), ty, { align: 'center', color: chosen ? GOLD : r.ink });
     }
     if (this.welcome > 0 && !this.walkTo && !this.tipRect) {
-      const y = destinations[0].rect[1] - 12;
-      drawText(ctx, WELCOME_TEXT, W / 2, y, { align: 'center', color: WORDS });
+      // Along the top, between BACK and the purse: over the stops' buttons it would cover a sign.
+      const text = fitText(WELCOME_TEXT, W - safe.left - safe.right - 2 * 46), y = 7;
+      this.plate(ctx, W / 2, y, textWidth(text));
+      drawText(ctx, text, W / 2, y, { align: 'center', color: WORDS });
     }
-    if (dev === 'pad') keysHint(ctx, W, H, padKeys());
-    else if (dev !== 'touch') keysHint(ctx, W, H, KEYS);
-    else this.drawTouch(ctx, W, H);
+    if (dev === 'touch') this.drawTouch(ctx, W, H);
+    else {
+      // The keys, on a plate of their own: the town behind them is no menu's dark ground.
+      const text = dev === 'pad' ? padKeys() : KEYS;
+      if (textWidth(text) <= W - safe.left - safe.right - 12) {
+        this.plate(ctx, W / 2, H - 16, textWidth(text));
+        drawText(ctx, text, W / 2, H - 16, { align: 'center', color: '#c0cbdc', outline: null });
+      }
+    }
+  }
+
+  // A dark plate behind a line of words centred on cx, so they read over the town.
+  plate(ctx, cx, y, w) {
+    ctx.globalAlpha = 0.72;
+    ctx.fillStyle = '#0d0b14';
+    ctx.fillRect(Math.round(cx - w / 2) - 5, y - 2, w + 10, 12);
+    ctx.globalAlpha = 1;
   }
 
   drawReturnTip(ctx, W) {

@@ -42,11 +42,11 @@ const VEIL = 'rgba(8,6,16,0.45)', SAVING = 'rgba(8,6,16,0.6)';
 
 // What the pane says while nothing is chosen: how a cell is read and taken with the device in hand.
 const HINT = {
-  touch: 'Tap a thing to read it. Tap it again to trade.',
-  mouse: 'Click a thing to read it. Click it again to trade.',
-  kb: 'The arrows choose a thing. Enter trades.',
+  touch: 'Tap an item to read it. Tap it again to choose what to do.',
+  mouse: 'Click an item to read it. Click it again to choose what to do.',
+  kb: 'Arrows pick an item. Enter chooses what to do with it. Esc leaves.',
 };
-const hint = () => HINT[input.device] || `The stick chooses a thing. ${padKey('A')} trades.`;
+const hint = () => HINT[input.device] || `The stick picks an item. ${padKey('A')} chooses what to do with it.`;
 
 // "Saving...", centred over a rect veiled dark: a trade waits on the store.
 function saving(ctx, [x, y, w, h]) {

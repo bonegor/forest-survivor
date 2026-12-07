@@ -195,7 +195,8 @@ export function controlLines(device = input.device) {
   if (device === 'touch') {
     return ['Move: put a finger down anywhere and drag', 'Ultimate: tap the fury orb, bottom right',
       'Crypt strike: hold a second finger down; it keeps striking while held', 'Pause: the pause button, bottom centre', 'Potion: tap the flask · Inventory: BAG in Pause or Inventory in the village',
-      `Map: the map button beside it ${MAP_WHERE}`, 'Menus: tap to choose', 'Level-up: tap a card to take it; REROLL and BANISH under the cards',
+      `Map: the map button beside it ${MAP_WHERE}`, 'Menus: tap to choose', 'Village: drag to walk, or tap a stop along the foot of the screen to go there',
+      'Level-up: tap a card to take it; REROLL and BANISH under the cards',
       note('A keyboard\'s or a gamepad\'s controls show here once one is used.')];
   }
   if (device === 'pad') {
@@ -203,6 +204,7 @@ export function controlLines(device = input.device) {
     return [`Move: left stick / ${move}`, `Ultimate: ${buttons('ult')}`, `Crypt strike: ${buttons('strike')}; held, it keeps striking`,
       `Pause: ${buttons('pause')}`, `Potion: ${buttons('potion')} · Inventory: BAG in Pause`, `Map: ${buttons('map')} ${MAP_WHERE}`,
       `Menus: D-pad or stick to browse · ${buttons('confirm')} to choose · ${buttons('back')} to go back · ${buttons('tabPrev')} / ${buttons('tabNext')} tabs`,
+      `Village: stick to walk · ${buttons('tabL')} / ${buttons('tabR')} pick a stop · ${buttons('select')} goes there or talks · ${buttons('back')} to the heroes`,
       `Level-up: ${buttons('select')} takes the card in focus · ${buttons('reroll')} reroll · ${buttons('banishArm')} arms BANISH`,
       note('A keyboard\'s or touch controls show here once one is used.')];
   }
@@ -211,6 +213,7 @@ export function controlLines(device = input.device) {
     `Pause: ${keys('pause')}`, `Potion: ${keys('potion')} · Inventory: ${keys('bag')}`, `Map: ${keys('map')} ${MAP_WHERE}`,
     `Fullscreen: ${fullscreen.join(' / ')}${fullscreen.includes('F11') && fullscreen.length > 1 ? ' · in a fight, F11 only' : ''} · Frame rate: ${keys('fps')} in a run`,
     `Menus: arrows to browse · ${keys('confirm')} to choose · ${keys('back')} to go back · ${keys('tabPrev')} / ${keys('tabNext')} tabs · ${keys('pageUp')} / ${keys('pageDown')} a page`,
+    `Village: ${moveKeys()} to walk · ${keys('select')} to talk · number keys go to a stop · ${keys('bag')} inventory · ${keys('back')} to the heroes`,
     `Level-up: 1–${n} take a card · ${keys('always')} + number takes it at every level-up (ALWAYS) · ${keys('reroll')} reroll · ${keys('banish')} banish`,
     note('A gamepad\'s or touch controls show here once one is used.')];
 

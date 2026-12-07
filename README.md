@@ -68,6 +68,7 @@ Never publish an older tree to undo a bad release. Saves are at version 5 (`VERS
 | Inventory (in the village: the stash) | I, or BAG in the pause menu | BAG in the pause menu | BAG in the pause menu (the STASH button in the village) |
 | Nanni's shop, and the village's panels: the tab before or after | Page Up / Page Down, or Left / Right on the tab row | LB / RB | tap the tab |
 | In the village: talk, or set out at the gate | Enter | A | TALK (SET OUT at the gate) |
+| In the village: go to a stop (Trade, Gamble, Inventory, Upgrades, Set out); pressed again on the way, at once | 1–5, or click its button | LB / RB to pick, A to go | tap its button |
 | In the village: back to the hero menu | Esc / Backspace | B | BACK |
 | Pick a level-up card | 1–6, arrows + Enter, click | d-pad + A | tap |
 | Reroll level-up | R | Y | button |
@@ -77,7 +78,7 @@ Never publish an older tree to undo a bad release. Saves are at version 5 (`VERS
 
 **Options → CONTROLS** lists the controls for the device in hand, read from the bindings in `public/js/engine/input.js` (`controlLines` in `public/js/ui/menu-copy.js`).
 
-**Begin Adventure** starts a new player's first run: 15-minute Survival in the Sunscorch as Sir Aldric, the Knight, on Normal. Later, **Start Run** picks a hero, walks him through the village and out of its gate, and on to the trial screen. A Survival night on Normal among a save's first three runs opens with a minute of protection (`BLESSING` in `public/js/data/difficulty.js`).
+**Begin Adventure** starts a new player's first run: 15-minute Survival in the Sunscorch as Sir Aldric, the Knight, on Normal. Later, **Play** picks a hero, walks him through the village and out of its gate, and on to the trial screen. A Survival night on Normal among a save's first three runs opens with a minute of protection (`BLESSING` in `public/js/data/difficulty.js`).
 
 **Weapons fire by themselves**, except in the crypts. Monsters drop soul gems; every level offers cards: new weapons (the hero's own signature and the shared ones), weapon levels and relics. Levels give the hero nothing by themselves: only the cards make him stronger. The level-up screen pops up mid-fight, so its cards stay greyed for their first 0.75 s and a press then takes nothing (`LEVELUP_DELAY` in `public/js/ui/levelup.js`); Space, the ultimate's key, never takes a card. Rerolls and banishes come from the Armory's Insight and Exile ranks; a banished weapon or relic is never offered again that run. Once few upgrades are left, fillers fill the cards (`FILLERS` in `public/js/data/passives.js`): Blessings of Valor, Haste and Reach, an Overcharge for the strongest weapon at its top, Roast Chicken and a Purse of Gold. **ALWAYS** under a filler takes it at every later level-up without a screen, for the rest of the run (the pause menu's **ASK AGAIN** undoes it). Chests level the weapons and relics already held, and evolve a level-8 weapon whose relic is held.
 
@@ -174,7 +175,7 @@ Weapons and relics open by milestones (`locks` in `public/js/shared/progress.js`
 
 ### The village, gear and the stash
 
-Between runs the hero walks a walled market square (`public/js/game/village.js`, `public/js/ui/village.js`): **Nanni**'s stall sells nine identified pieces of gear, one of each kind and never Legendary, and buys anything for its value; **Kessa Knucklebones** gambles wrapped bundles whose kind is told but not their rarity, never Common; the **stash chest** opens the shared stash; the **gate** sets out to the trial screen. Every village trade is saved at once.
+Between runs the hero walks a walled market square (`public/js/game/village.js`, `public/js/ui/village.js`): **Nanni**'s stall sells nine identified pieces of gear, one of each kind and never Legendary, and buys anything for its value; **Kessa Knucklebones** gambles wrapped bundles whose kind is told but not their rarity, never Common; the **stash chest** opens the shared stash; the **lodge** is the Armory's door (the permanent upgrades, which the title's UPGRADES and the results' also open), and its RETURN TO VILLAGE comes back to that door; the **gate** sets out to the trial screen. Every village trade is saved at once.
 
 Gear (helm, armor, gloves, boots, shield, weapon, amulet, ring) is Common, Enchanted or Legendary (`public/js/shared/items.js`). Crypt lords drop it unidentified: its base bonus works at once, its magic only once identified (10 gold, then 10 more each time across the save). There is one gold purse and one shared store of gear, the **stash** or inventory: 12 cells (`MAX_STASH`), open to every hero at any time, in the village, on the hero screen (**GEAR**) and mid-run (**I**, or BAG in the pause menu). Each hero keeps his own eight worn slots. Gear worn mid-run takes effect at once.
 

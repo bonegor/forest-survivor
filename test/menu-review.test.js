@@ -69,6 +69,20 @@ test('the Armory returns to its title button or brings the replaying hero back t
   }
 });
 
+// Opened by the lodge's door in the village (ui/village.js toArmory): BACK reads RETURN TO VILLAGE
+// and hands the hero back before that door, the village's own flag with him.
+test("the Armory opened from the village's lodge returns to its door", () => {
+  for (const again of [false, true]) {
+    const a = app(), screen = new ArmoryScreen();
+    a.go = (...args) => { a.destination = args; };
+    screen.enter(a, { from: 'village', again });
+    draw(screen, a);
+    input.justDown.add('Escape');
+    draw(screen, a);
+    assert.deepEqual(a.destination, ['village', { again, at: 'armory' }]);
+  }
+});
+
 test('closing a page of Options returns to the control that opened it', () => {
   const a = app(), screen = new OptionsScreen();
   screen.enter(a);

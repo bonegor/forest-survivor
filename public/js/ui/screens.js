@@ -100,7 +100,7 @@ export class TitleScreen {
     this.ready = app.audioUnlocked;
     this.marksFor = null; // the NEW marks taken anew (draw)
     if (this.ready) playMusic('title');
-    // Back from a menu: on the button that opened it (params.focus), not on START RUN.
+    // Back from a menu: on the button that opened it (params.focus), not on PLAY.
     if (params.focus) app.ui.focusId = params.focus;
     app.ui.lock(0.3);
   }
@@ -194,7 +194,8 @@ export class TitleScreen {
     // A deferred receipt takes the existing first row, so returning to collected
     // gear is explicit without growing the menu or pretending a run can resume.
     ui.begin(dt);
-    const first = app.store.pendingReveal ? ['spoils', 'COLLECTED GEAR'] : app.store.pendingRun ? ['spoils', 'RECOVER RUN'] : ['play', this.firstRun ? 'BEGIN ADVENTURE' : 'START RUN'];
+    // PLAY, not START RUN: it leads to the hero menu and the village, where a run is set out on.
+    const first = app.store.pendingReveal ? ['spoils', 'COLLECTED GEAR'] : app.store.pendingRun ? ['spoils', 'RECOVER RUN'] : ['play', this.firstRun ? 'BEGIN ADVENTURE' : 'PLAY'];
     const items = [first, ['armory', 'UPGRADES'], ['codex', 'CODEX'], DEMO ? ['demo', 'ABOUT THE DEMO'] : ['records', 'RECORDS'], ['options', 'OPTIONS']];
     // The buttons and the NEXT line under them stay above the campfire's ring (background.js
     // campTop), which stands on a share of the screen's height while they are centred on it: on a
@@ -392,6 +393,14 @@ export function shownMap(profile, chosen) {
   if (mapOpen(profile, 'forest')) return 'forest';
   return [...MAP_LADDER].reverse().find((m) => mapOpen(profile, m.id))?.id || FIRST_MAP;
 }
+// A dark plate behind centred lines of words (9 px apart, the first's top at y + 2), as wide as the
+// longest: the trial screen's land and sky behind them can be as pale as the words themselves.
+function wordsPlate(ctx, W, y, lines) {
+  if (!lines.length) return;
+  const w = Math.max(...lines.map((line) => textWidth(line))) + 12;
+  ctx.fillStyle = 'rgba(13,11,20,0.62)';
+  ctx.fillRect(Math.round(W / 2 - w / 2), y, w, lines.length * 9 + 4);
+}
 // The map row's height and the gap under it: what the row moves the rest of the screen down by.
 const MAP_ROW = 17;
 // A map tab's pips, a night won on Normal, Veteran, Elite: the stars' colours.
@@ -554,6 +563,8 @@ export class ModeScreen {
     // (rowDescN: the lines kept under the map row, which BEGIN's place keeps room for, below.)
     const rowDescN = H < 250 ? 1 : 2, descN = row ? rowDescN : 2, lines = wrapText(desc, tw);
     if (lines.length > descN) lines[descN - 1] = fitText(lines.slice(descN - 1).join(' '), tw);
+    // On a dark plate: a day map's sky behind it (the Sunscorch's, the Frostfell's) is as pale as the words.
+    wordsPlate(ctx, W, y + ch + 3 + row, lines.slice(0, descN));
     lines.slice(0, descN).forEach((line, i) => drawText(ctx, line, W / 2, y + ch + 5 + row + i * 9, { align: 'center', color: shutMap || lockedFocus ? '#feae34' : '#c0cbdc' }));
     this.desc = desc; // what the slot tells (test/trial-maps.test.js reads it)
     const nextY = Math.min(H - 45, y + ch + row + 48);
@@ -623,9 +634,14 @@ export class ModeScreen {
       }
       if (mode === 's15') this.oathPicker.draw(ctx, ui, boxX + boxW + 8, ty + 24, oathW, app.choice.oaths || []);
       const d = diffs.find(d => d.id === app.choice.diff) || NORMAL;
-      const lines = wrapText(d.desc, width - 8);
-      lines.slice(0, 3).forEach((line, i) => drawText(ctx, line, W / 2, ty + 43 + i * 9, { align: 'center', color: '#8b9bb4' }));
-      if (nightmare) drawText(ctx, fitText(NIGHTMARE.desc, width - 8), W / 2, ty + 72, { align: 'center', color: '#f6757a' });
+      const lines = wrapText(d.desc, width - 8).slice(0, 3);
+      wordsPlate(ctx, W, ty + 41, lines);
+      lines.forEach((line, i) => drawText(ctx, line, W / 2, ty + 43 + i * 9, { align: 'center', color: '#c0cbdc' }));
+      if (nightmare) {
+        const line = fitText(NIGHTMARE.desc, width - 8);
+        wordsPlate(ctx, W, ty + 70, [line]);
+        drawText(ctx, line, W / 2, ty + 72, { align: 'center', color: '#f6757a' });
+      }
     }
     const controlsY = Math.min(H - 45, 186), musicW = Math.min(210, W - 140);
     const musicX = Math.round((W - musicW - 108) / 2), beginX = musicX + musicW + 8;
@@ -725,16 +741,22 @@ export function upgradeEffect(p, id) {
   return `${pct >= 0 ? '+' : ''}${pct}%`;
 }
 export class ArmoryScreen {
-  enter(app, { focus, afterRun = false } = {}) {
+  // afterRun: opened from a run's results; from: 'village', opened by the lodge's door there
+  // (again: the village's own flag, handed back to it). Either way BACK returns to the village.
+  enter(app, { focus, afterRun = false, from = null, again = false } = {}) {
     this.afterRun = afterRun;
+    this.fromVillage = from === 'village';
+    this.again = again === true;
     const group = UPGRADE_GROUPS.find(([, , ids]) => ids.includes(focus));
     this.app = app;this.selected = group ? focus : DEBUG || !app.store?.profile ? 'might' : armoryStartRow(app.store.profile);this.busy = false;this.scroll = 0;this.seen = null;this.drag = null;
     this.bought = null; // the rank just bought, for its beat (armory-fx.js)
     app.ui.lock(0.2);app.ui.focusId = 'u_' + this.selected;playMusic('title');
   }
-  // Back where it was opened from: the title, onto UPGRADES; or, after a run's results, the village gate.
+  // Back where it was opened from: the title, onto UPGRADES; the village, before the lodge's door;
+  // or, after a run's results, the village gate.
   exit() {
-    if (this.afterRun) this.app.go('village', { again: true, atGate: true });
+    if (this.fromVillage) this.app.go('village', { again: this.again, at: 'armory' });
+    else if (this.afterRun) this.app.go('village', { again: true, atGate: true });
     else this.app.go('title', { focus: 'armory' });
   }
   buy(u) {
@@ -776,7 +798,7 @@ export class ArmoryScreen {
     ui.begin(dt);
     const grantAt = PROGRESS.exclusionAt[0];
     const owned = UPGRADES.reduce((n, u) => n + Math.min(p.up[u.id] || 0, u.max), 0);
-    const subtitle = p.effort < grantAt ? `First grant +${PROGRESS.armoryGrant} gold · ${p.effort}/${grantAt} counted kills` : `Permanent upgrades · all heroes · ${owned}/${ALL_RANKS} ranks`;
+    const subtitle = p.effort < grantAt ? `A gift of ${PROGRESS.armoryGrant} gold for your first kills · ${Math.floor(p.effort)}/${grantAt}` : `Permanent upgrades · all heroes · ${owned}/${ALL_RANKS} ranks`;
     drawText(ctx, subtitle, W / 2, 26, { align: 'center', color: p.effort < grantAt ? '#fee761' : '#8b9bb4' });
     const ids = UPGRADE_GROUPS.flatMap(g => g[2]), rows = UPGRADE_ROWS;
     // The list's rows 20 high, so the small frame's inner lines (ui.js panel) clear every 16-pixel
@@ -877,7 +899,8 @@ export class ArmoryScreen {
     }
 
     this.seen = ui.focusId;
-    if (button(ctx, ui, 'back', 14, H - 20, this.afterRun ? 102 : 50, 13, this.afterRun ? 'RETURN TO VILLAGE' : 'BACK', { fallback: true })) return this.exit();
+    const toVillage = this.afterRun || this.fromVillage;
+    if (button(ctx, ui, 'back', 14, H - 20, toVillage ? 102 : 50, 13, toVillage ? 'RETURN TO VILLAGE' : 'BACK', { fallback: true })) return this.exit();
     // The keys, between BACK and REFUND ALL where both leave them room (the debug build's MAX ALL stands there).
     if (!DEBUG && W >= 400) keysHint(ctx, W, H, 'ARROWS move · ENTER buy · ESC back');
     if (this.message) drawText(ctx, this.message, W / 2, H - 34, { align: 'center', color: '#f6757a' });
@@ -1105,7 +1128,8 @@ export class CodexScreen {
       ui.focus('detail_close');
       ui.lock(0.2);
     }
-    const weapon = at >= 0 && list[at].type === 'weapon' && list[at].open;
+    // ENTER's word only on a weapon it would switch (codexSwitchable): on any other tile it does nothing.
+    const weapon = at >= 0 && codexSwitchable(list[at], prof);
     keysHint(ctx, W, H, clipped ? 'Q/E tabs · ESC back' : `ARROWS move · Q/E tabs · ${weapon ? `ENTER ${list[at].home ? 'include' : 'exclude'} · ` : ''}ESC back`);
     if (at >= 0 && ui.lockT <= 0) {
       const dir = input.pressed('right') - input.pressed('left');
@@ -1348,10 +1372,8 @@ export class RecordsScreen {
       ['Dungeons cleared', String(p.wins.dungeon.reduce((a,b) => a+b, 0))],
       ['Runs played', fmtNum(p.runs)], ['Monsters slain', fmtNum(p.kills)],
       ['Most kills / run', fmtNum(p.best.kills)], ['Highest level', String(p.best.level)],
+      // The heroes recruited and the evolutions found are told among the Journey's parts above.
       ['Longest night', fmtTime(p.best.s15)], ['Deepest floor', p.best.dungeon >= 4 ? 'Conquered' : String(p.best.dungeon || '—')],
-      ['Heroes recruited', `${p.heroes.length}/${HERO_ORDER.length}`],
-      // How many of the evolutions a run has made.
-      ['Evolutions found', ((evos) => `${evos.filter((e) => e.open).length}/${evos.length}`)(evolutionEntries(p))],
     ] : HERO_ORDER.map(h => [HEROES[h].title, p.ranked[h] ? `${fmtTime(p.ranked[h])} · ${rankTitle(p.ranked[h])}` : 'No record']);
     // RANKED's heroes in two columns where one would squeeze them under a line's height and the
     // screen is wide enough (8 px rows at 270 high, each stripe wiping the name above). Every stripe
