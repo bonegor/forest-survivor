@@ -34,7 +34,7 @@ import { ICE } from '../player.js';
 // width, drawn and frozen alike); a gust's motes; its colour.
 export const BLAST = 0.35;
 export const CLEAR = 60;
-export const FLAT = 0.55;
+const FLAT = 0.55;
 const MOTES = 14;
 const TELL_RGB = '#c8f4ec';
 

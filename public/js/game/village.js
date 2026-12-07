@@ -14,6 +14,7 @@
 import { SPR, idleFrame } from '../engine/sprites.js';
 import { makeCanvas, clamp, hash2, fbm, valueNoise } from '../engine/util.js';
 import { hexPack } from '../engine/pixels.js';
+import { BAYER } from './topology/pixel.js';
 import { GRASS } from './darkwood.js';
 import { worldChest } from './chests.js';
 import { glow, shadowSprite } from './fxsprites.js';
@@ -108,7 +109,6 @@ const PEBBLE = P(['#5a6988', '#3a4466', '#8b9bb4']);
 const ASH = P(['#1d1918', '#2a2522', '#3a3430']);
 const EMBER = P(['#be4a2f', '#f77622', '#feae34']);
 const SEED = 0x5e771e;
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => v / 16 - 0.5);
 // What each ground pixel is, for what is strewn over it.
 const GROUND = 0, VERGE_K = 1, ROAD_K = 2, FLAGS = 3, WOODS = 4, ASH_K = 5;
 
@@ -281,10 +281,21 @@ function woodsPlan() {
   return out;
 }
 
+// Where a prop or person was drawn, [X, Y, w, h, frame] (screen px), in one array each keeps and
+// fills again each frame (Village.drawProp), so drawing allocates nothing.
+function setRect(p, X, Y, w, h, fr) {
+  const r = p._rect || (p._rect = [0, 0, 0, 0, null]);
+  r[0] = X;
+  r[1] = Y;
+  r[2] = w;
+  r[3] = h;
+  r[4] = fr;
+}
+
 export class Village {
   // heroes: the profile's recruited heroes (the folk are the first VILLAGE.folk of them other than
-  // hero, the player's); skins: the settings' (data/heroes.js heroLook), for the folk's looks.
-  constructor({ heroes = [], hero = null, skins = null } = {}) {
+  // hero, the player's).
+  constructor({ heroes = [], hero = null } = {}) {
     this.hero = hero;
     this.W = BAKE_W;
     this.H = BAKE_H;
@@ -326,7 +337,7 @@ export class Village {
     const folk = heroes.filter((id) => id !== hero && HEROES[id]).slice(0, VILLAGE.folk);
     folk.forEach((id, k) => {
       const a = (FOLK.at[k] * Math.PI) / 180, x = Math.round(FOLK.x + Math.cos(a) * FOLK.r), y = Math.round(FOLK.y + Math.sin(a) * FOLK.r);
-      const spr = SPR[heroLook(id, skins).sprite], face = x < FOLK.x ? 1 : -1;
+      const spr = SPR[heroLook(id).sprite], face = x < FOLK.x ? 1 : -1;
       this.blockFoot(x, y);
       if (spr) this.npcs.push({ id: 'folk', hero: id, spr, x: x + MX, y: y + MY, face, flip: face < 0, phase: 0.4 + k * 0.9, npc: true });
     });
@@ -576,7 +587,7 @@ export class Village {
       const d = spr.hires || 1, w = (img.width * S) / d, h = (img.height * S) / d;
       const X = Math.round((p.x - cam.x) * S) - Math.round(w / 2), Y = Math.round((p.y - cam.y) * S) - Math.round((spr.anchorY / d) * S);
       ctx.drawImage(img, X, Y, w, h);
-      p._rect = [X, Y, w, h, fr];
+      setRect(p, X, Y, w, h, fr);
       return;
     }
     const frames = p.spr.frames, fr = p.anim ? frames[Math.floor(time * p.anim + p.t) % frames.length] : frames[p.frame] || frames[0];
@@ -586,7 +597,7 @@ export class Village {
     if (behind) ctx.globalAlpha = 0.45;
     ctx.drawImage(img, X, Y, w, h);
     if (behind) ctx.globalAlpha = 1;
-    p._rect = [X, Y, w, h, fr];
+    setRect(p, X, Y, w, h, fr);
   }
 
   // Its unlit pixels over the lit scene (lit windows, lamp flames), then the soft glows of its

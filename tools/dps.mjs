@@ -123,7 +123,7 @@ async function worker() {
         for (let i = foes.length - 1; i >= 0; i--) if (foes[i].dead) foes.splice(i, 1);
         while (foes.length < S.n) {
           const a = ringRand() * Math.PI * 2, R = S.R[0] + ringRand() * (S.R[1] - S.R[0]);
-          const e = g.spawnEnemy(S.type, p.x + Math.cos(a) * R, p.y + Math.sin(a) * R * 0.85, { instant: true, always: true, aware: true, hpMul, elite: !!S.elite, spdMul: S.spd ?? 1 });
+          const e = g.spawnEnemy(S.type, p.x + Math.cos(a) * R, p.y + Math.sin(a) * R * 0.85, { instant: true, always: true, aware: true, hpMul, elite: !!S.elite });
           if (!e) break;
           foes.push(e);
           foeHp ||= e.maxHp;

@@ -63,6 +63,36 @@ const cryptWallY = (d) => d.y - CRYPT_BOX.up / 2 - CRYPT_BOX.steps;
 // collide and open alike.
 const TRUNK_SQUASH = 0.65;
 
+// A prop standing on its foot (p.x, p.y), the crypts' too (dungeon.js): its frame (its flame's,
+// `anim` a second, else its first), faded to 0.45 while `hero` stands behind a tree or a fading prop
+// (a canopy that hides him). Where it was drawn (drawFootPropEmissive, the night's cut: enemies.js
+// nightCut) goes into one array the prop keeps and fills again each frame, so no prop allocates a
+// frame: the trees, nor the Bloomvale's moonblooms (game/fae.js collect).
+export function drawFootProp(ctx, cam, p, time, hero = null) {
+  const S = cam.S;
+  const fr = p.anim ? p.spr.frames[Math.floor(time * p.anim + p.t) % p.spr.frames.length] : p.spr.frames[0];
+  const img = fr.c;
+  const w = img.width * S, h = img.height * S;
+  const X = Math.round((p.x - cam.x) * S - w / 2), Y = Math.round((p.y - cam.y) * S - h + S);
+  const behind = hero && (p.tree || p.fade) && hero.y < p.y - 2 && hero.y > p.y - img.height + 4 && Math.abs(hero.x - p.x) < img.width / 2;
+  if (behind) ctx.globalAlpha = 0.45;
+  ctx.drawImage(img, X, Y, w, h);
+  if (behind) ctx.globalAlpha = 1;
+  const r = p._rect || (p._rect = [0, 0, 0, 0, null]);
+  r[0] = X;
+  r[1] = Y;
+  r[2] = w;
+  r[3] = h;
+  r[4] = fr;
+}
+
+// A prop's unlit pixels (its fire, its glowing stones) where drawFootProp last drew it.
+export function drawFootPropEmissive(ctx, p) {
+  if (!p._rect) return;
+  const [X, Y, w, h, fr] = p._rect;
+  if (fr.em) ctx.drawImage(fr.em, X, Y, w, h);
+}
+
 export class Forest {
   // look: the map's (game/biomes.js), the Darkwood's without one.
   constructor(g, seed, look = BIOMES.forest) {
@@ -378,36 +408,13 @@ export class Forest {
     if (this.court) this.court.collect(cam, list);
   }
 
+  // A prop on its foot, its canopy faded while it hides the hero (drawFootProp).
   drawProp(ctx, cam, p, time) {
-    const S = cam.S;
-    const fr = p.anim ? p.spr.frames[Math.floor(time * p.anim + p.t) % p.spr.frames.length] : p.spr.frames[0];
-    const img = fr.c;
-    const w = img.width * S, h = img.height * S;
-    const X = Math.round((p.x - cam.x) * S - w / 2), Y = Math.round((p.y - cam.y) * S - h + S);
-    let alpha = 1;
-    if (p.tree || p.fade) {
-      // Fade canopies that hide the hero.
-      const pl = this.g.player;
-      if (pl.y < p.y - 2 && pl.y > p.y - img.height + 4 && Math.abs(pl.x - p.x) < img.width / 2) alpha = 0.45;
-    }
-    if (alpha < 1) ctx.globalAlpha = alpha;
-    ctx.drawImage(img, X, Y, w, h);
-    if (alpha < 1) ctx.globalAlpha = 1;
-    // Where it was drawn (drawPropEmissive, the night's cut: enemies.js nightCut), in one array a prop
-    // filled again each frame, so no prop allocates a frame: the trees, nor the Bloomvale's moonblooms
-    // (game/fae.js collect).
-    const r = p._rect || (p._rect = [0, 0, 0, 0, null]);
-    r[0] = X;
-    r[1] = Y;
-    r[2] = w;
-    r[3] = h;
-    r[4] = fr;
+    drawFootProp(ctx, cam, p, time, this.g.player);
   }
 
   drawPropEmissive(ctx, p) {
-    if (!p._rect) return;
-    const [X, Y, w, h, fr] = p._rect;
-    if (fr.em) ctx.drawImage(fr.em, X, Y, w, h);
+    drawFootPropEmissive(ctx, p);
   }
 
   // The props' lights: a fire's (and a look's embers', look.flicker) flickering, each key as bright

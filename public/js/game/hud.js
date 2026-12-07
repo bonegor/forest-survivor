@@ -1856,9 +1856,9 @@ export class Hud {
     const g = this.g, rows = this.bannerRows, pool = (this.bannerPool ??= []);
     rows.length = 0;
     this.bannerSpan = null;
-    // Under a card, chest or pause screen they stay hidden (they still run out, but for a first-run
-    // hint and a lock of the Codex reached, which wait: Game.fadeReal).
-    if (g.state === 'levelup' || g.state === 'chest' || g.state === 'paused') return rows;
+    // Under a card, chest or pause screen (Game.screenUp) they stay hidden (they still run out, but
+    // for a first-run hint and a lock of the Codex reached, which wait: Game.fadeReal).
+    if (g.screenUp) return rows;
     if (g.card) return rows; // a boss's name card has the screen; they wait (Game.fadeReal)
     // Laid out from nought, then set in place below (the block's top).
     const held = g.hintsHeld;

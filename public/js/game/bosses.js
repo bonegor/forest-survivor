@@ -20,6 +20,7 @@ import { faceAttack } from './facing.js';
 import { foeName, shotName, bossOf } from './names.js';
 import { runMech } from './boss-mechanics.js';
 import { still, bossDamage, warnSlow } from './boss-common.js';
+import { FOE_SPEED } from '../data/difficulty.js';
 
 const distP = (e) => Math.hypot(e.g.player.x - e.x, e.g.player.y - e.y);
 const angP = (e) => Math.atan2(e.g.player.y - e.y, e.g.player.x - e.x);
@@ -30,8 +31,8 @@ function pursue(e, speed) {
 // A boss left several rooms behind must approach before starting another
 // attack at the hero's feet. World distance keeps the fight consistent on phones.
 const ENGAGE_RANGE = 280;
-// The Butcher's charge: BUTCHER_DASH.spd px/s at the pace the night's monsters walk (Enemy.update: the
-// difficulty's speed, the run's walking speed, Normal's foePace) for BUTCHER_DASH.t s. Its red line is
+// The Butcher's charge: BUTCHER_DASH.spd px/s at the pace the night's monsters walk (Enemy.update:
+// FOE_SPEED, the run's walking speed, the difficulty's foePace) for BUTCHER_DASH.t s. Its red line is
 // as long as that and his touch beyond it (e.r + p.r past where the charge stops), and as wide as his
 // touch reaches (e.r + p.r each side), so every charge can be dodged by stepping out of the red.
 // Each of his charge's states (aim, dash, recover) keeps the length it began with in e.stateMax, which
@@ -346,7 +347,7 @@ export const BOSS_AI = {
       e.lockX = Math.cos(a);
       e.lockY = Math.sin(a);
       e.face = faceAttack(e.face, false, e.lockX, e.lockY);
-      const len = BUTCHER_DASH.spd * g.diff.speed * g.move * (g.diff.foePace ?? 1) * BUTCHER_DASH.t + e.r + p.r;
+      const len = BUTCHER_DASH.spd * FOE_SPEED * g.move * (g.diff.foePace ?? 1) * BUTCHER_DASH.t + e.r + p.r;
       g.effects.push(new Telegraph(g, { shape: 'line', x: e.x, y: e.y, ang: a, len, w: 2 * (e.r + p.r), dur: e.stateT }));
       if (Math.random() < 0.35) say(e, pick(e.def.lines?.dash ?? ['FRESH MEAT!', 'COME HERE!', 'MEAT FOR THE HOOKS!']), 1.6);
       return [0, 0, 0];

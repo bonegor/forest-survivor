@@ -11,6 +11,7 @@ import { sfx } from '../engine/audio.js';
 import { foeAt } from '../data/maps.js';
 import { steadyRate, minuteMore, lateMore, nightmareMore, NIGHTMARE_DOUBLE_AT } from '../shared/population.js';
 import { PACE_OF } from './enemies.js';
+import { CHAMPION_RATE } from '../data/difficulty.js';
 
 // The monsters that shoot (Cultists) or lunge (Dire Wolves, Orc Brutes, Hellhounds), of which
 // Normal sends a third as many (difficulty.js few).
@@ -242,11 +243,11 @@ export class Spawner {
   }
 
   // The horde's health at a phase: the night's growth, the difficulty's and its map's (data/maps.js
-  // foe hp, last, as it stands at the night's clock: foeAt; 28 October 2026). Champions and a crypt's
-  // packs take it too.
+  // foe hp, last, as it stands at the night's clock: foeAt). Champions and a crypt's packs take it
+  // too.
   stats(phase) {
     const d = this.g.diff;
-    return { hpMul: monsterHp(phase, this.g.mode) * d.hp * foeAt(this.g, 'hp'), dmgMul: 1 };
+    return { hpMul: monsterHp(phase, this.g.mode) * d.hp * foeAt(this.g, 'hp') };
   }
 
   // How many monsters a second the steady horde sends at a phase (data/waves.js hordeRate), however
@@ -314,8 +315,8 @@ export class Spawner {
     // whole one comes at a spawn point at the screen's edge (a kind that comes in a group with the
     // rest of it, data/enemies.js group: a Goblin with two more, all three counted). The night's or
     // floor's first comes with the difficulty's headStart seconds' worth (zero on Normal), or
-    // HORDE_RATE.head / .headLate by default. Its experience is the difficulty's and its map's: more where
-    // fewer come (data/maps.js foe xp); Normal now pays base monster XP.
+    // HORDE_RATE.head / .headLate by default. Its experience is its map's: more where fewer come
+    // (data/maps.js foe xp).
     if (this.acc > 0) this.acc -= dt;
     else {
       const R = HORDE_RATE, rate = this.waveRate(phase);
@@ -329,7 +330,7 @@ export class Spawner {
       // screen (room: Game.recycleFar as for what is sent).
       const full = g.enemies.length - g.propCount >= HORDE_CAP.most - R.room;
       if (full && this.shown() >= R.thin) this.owed = Math.min(this.owed, 0);
-      const st = this.owed >= 1 ? { ...this.stats(phase), steady: true, room: full, xpMul: (g.diff.xp ?? 1) * g.map.foe.xp } : null;
+      const st = this.owed >= 1 ? { ...this.stats(phase), steady: true, room: full, xpMul: g.map.foe.xp } : null;
       // perFrame a 60th of a second, so the frame rate doesn't set the stream (L2-12): 6 at 60 Hz as
       // ever, 14 at 144 Hz, 12 at the game's slowest step (1/30 s).
       const most = Math.max(1, Math.round(R.perFrame * Math.min(dt, 1 / 30) * 60));
@@ -390,7 +391,7 @@ export class Spawner {
     }
 
     // Champions.
-    this.eliteT -= dt * g.diff.elite;
+    this.eliteT -= dt * CHAMPION_RATE;
     if (this.eliteT <= 0 && (g.mode === 'dungeon' || g.time >= CHAMPION.first)) {
       // Twice as often under the Oath of the Hunted (data/oaths.js).
       this.eliteT = rand(...CHAMPION.every) / (g.oath?.hunted ? 2 : 1);
@@ -478,13 +479,13 @@ export class Spawner {
 
   // A timed swarm, ring or pack, or the night's last stand. At the cap of monsters it comes in full
   // all the same (sent: Game.recycleFar), each of them in the place of one off the screen. A pack
-  // comes at least PACK_LEAST strong, and the horde it sends pays the difficulty's xp (Normal's
-  // NORMAL_XP) and its map's (data/maps.js foe xp; a crypt's packs, which take stats, as ever).
+  // comes at least PACK_LEAST strong, and the horde it sends pays its map's experience (data/maps.js
+  // foe xp; a crypt's packs, which take stats alone, pay their base experience).
   fire(ev, phase) {
     const g = this.g, p = g.player;
     g.warnings = g.warnings.filter((w) => w.ev !== ev);
     ev = { ...ev, count: timedHordeCount(g, ev, phase) };
-    const st = { ...this.stats(phase), xpMul: (g.diff.xp ?? 1) * g.map.foe.xp };
+    const st = { ...this.stats(phase), xpMul: g.map.foe.xp };
     const cam = g.cam;
     // At the cap a refused spawn means no one is left off the screen to make room (Game.recycleFar),
     // so none of the rest would come this frame either: the event stops asking. Only at the cap, so

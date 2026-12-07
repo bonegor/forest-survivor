@@ -374,6 +374,32 @@ test('a boss walks FOE_SPEED times his own speed and the champions\' timer runs 
   }
 });
 
+test("the Butcher's red line runs as far as his charge carries him, and his touch past it, on every difficulty", async () => {
+  const { Telegraph } = await import('../public/js/game/effects.js');
+  for (const diff of Object.keys(DIFFS)) {
+    const g = game({ diff }), p = g.player;
+    g.enemies.length = 0;
+    const b = g.spawnEnemy('butcher', p.x + 150, p.y, { instant: true, aware: true });
+    b.cdT = 0;
+    b.cd2 = 99;
+    b.update(1 / 60);
+    assert.equal(b.state, 'aim', `${diff}: he aims`);
+    const line = g.effects.find((f) => f instanceof Telegraph && f.o.shape === 'line');
+    assert.ok(Number.isFinite(line.o.len), `${diff}: a red line of ${line.o.len} px`);
+    for (let i = 0; i < 600 && b.state === 'aim'; i++) b.update(1 / 60);
+    // How far the charge carries him, to within one frame's stride of it.
+    const x0 = b.x, y0 = b.y;
+    let stride = 0;
+    for (let i = 0; i < 600 && b.state === 'dash'; i++) {
+      const x = b.x, y = b.y;
+      b.update(1 / 60);
+      stride = Math.max(stride, Math.hypot(b.x - x, b.y - y));
+    }
+    const ran = Math.hypot(b.x - x0, b.y - y0), want = line.o.len - b.r - p.r;
+    assert.ok(stride > 0 && Math.abs(ran - want) <= stride + 1e-9, `${diff}: charged ${ran.toFixed(1)} px of a ${want.toFixed(1)} px line`);
+  }
+});
+
 test('the horde walks in four speed classes with a faster pace for bats and their map variants', async () => {
   const { hordePace, PACE_OF, NIGHTMARE_PACE } = await import('../public/js/game/enemies.js');
   const { ENEMIES, CRYPT_LORD_TYPES } = await import('../public/js/data/enemies.js');
@@ -521,7 +547,7 @@ test('the horde pays its map\'s experience on every difficulty; champions, crypt
     }).find((o) => o.steady);
     assert.equal(steady.xpMul, k, `${diff}: the steady horde's`);
     assert.equal(asks(g, () => s.spawnElite(10))[0].xpMul, undefined, `${diff}: a champion's as ever`);
-    assert.equal(s.stats(5).xpMul, undefined, `${diff}: a crypt's packs as ever (they take stats)`);
+    assert.deepEqual(Object.keys(s.stats(5)), ['hpMul'], `${diff}: a crypt's packs take their health alone (stats), so their base experience`);
     delete g.spawnEnemy; // back to the game's own
     assert.equal(g.spawnEnemy('skeleton', p.x + 60, p.y, { instant: true, xpMul: k }).xp, 2 * k, `${diff}: a skeleton's 2, times ${k}`);
     assert.equal(g.spawnBoss('boneking', p.x + 80, p.y, { sleeping: true }).xp, ENEMIES.boneking.xp, `${diff}: a boss's as ever`);

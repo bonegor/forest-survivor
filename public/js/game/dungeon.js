@@ -24,6 +24,7 @@ import { CRYPT_LORD_TYPES, EA_NASIR_CHANCE, ENEMIES, CRYPT_LORD, openingTomb } f
 import { rollChampion } from './spawner.js';
 import { SHRINE_TYPES } from './darkwood.js';
 import { BAYER } from './topology/pixel.js';
+import { drawFootProp, drawFootPropEmissive } from './forest.js';
 import { PC, P } from './particles.js';
 import { glow } from './fxsprites.js';
 import { sfx } from '../engine/audio.js';
@@ -1902,27 +1903,13 @@ export class Dungeon {
     }
   }
 
-  // A prop or torch standing on its foot. Where it was drawn (drawPropEmissive, the night's cut:
-  // enemies.js nightCut) goes into one array the prop keeps and fills again each frame.
+  // A prop or torch standing on its foot, as the forest's stand (forest.js drawFootProp); none fades.
   drawProp(ctx, cam, p, time) {
-    const S = cam.S;
-    const fr = p.anim ? p.spr.frames[Math.floor(time * p.anim + p.t) % p.spr.frames.length] : p.spr.frames[0];
-    const img = fr.c;
-    const w = img.width * S, h = img.height * S;
-    const X = Math.round((p.x - cam.x) * S - w / 2), Y = Math.round((p.y - cam.y) * S - h + S);
-    ctx.drawImage(img, X, Y, w, h);
-    const r = p._rect || (p._rect = [0, 0, 0, 0, null]);
-    r[0] = X;
-    r[1] = Y;
-    r[2] = w;
-    r[3] = h;
-    r[4] = fr;
+    drawFootProp(ctx, cam, p, time);
   }
 
   drawPropEmissive(ctx, p) {
-    if (!p._rect) return;
-    const [X, Y, w, h, fr] = p._rect;
-    if (fr.em) ctx.drawImage(fr.em, X, Y, w, h);
+    drawFootPropEmissive(ctx, p);
   }
 
   addLights(g) {
