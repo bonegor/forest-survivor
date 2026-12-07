@@ -1,7 +1,7 @@
 {
   "name": "forest-survivor",
   "version": "1.0.0",
-  "description": "A medieval, Diablo-flavoured survivors-like for the browser. Zero-dependency Node server; all player state lives in encrypted cookies.",
+  "description": "A medieval, Diablo-flavoured survivors-like for the browser. Saves live in the browser's storage, or in an encrypted cookie with the optional zero-dependency Node server.",
   "type": "module",
   "private": true,
   "scripts": {

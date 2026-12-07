@@ -6,8 +6,10 @@ recognisable hook. These are local auditions; this folder does not change the
 live game's music or publish anything.
 
 The approved Spark Rush v1, Clockwork Charge v2 and Rally Run heavy-guitars v1
-MP3s are preserved in `public/audio/music/handmade/`, with exact-copy hashes and
-credits. The active game playlist is configured separately.
+MP3s, with their exact-copy hashes and credits, are kept in git history:
+`git show 2ec68b4^:public/audio/music/handmade/spark-rush.mp3` (beside it
+`clockwork-charge.mp3`, `rally-run-heavy-guitars.mp3`, `manifest.json` and
+`README.md`). The game's playlist is `public/js/engine/combat-music.js`.
 
 | Source | Tempo / harmony | Drum and bass foundation | Instruments / approximate length |
 | --- | --- | --- | --- |
@@ -78,8 +80,8 @@ source folder.
 
 Targets are around -13 LUFS, with peak and activity measurements saved by the
 rendering pipeline. Measurements establish signal levels and technical checks;
-they do not establish musical quality or suitability. I measured levels and
-balance; I did not listen. The user's listening feedback is the final check.
+they do not establish musical quality or suitability. Listening is the final
+check.
 
 ## Fifteen-minute compositions
 
