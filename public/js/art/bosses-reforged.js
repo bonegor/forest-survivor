@@ -1,6 +1,6 @@
 // Original detailed models with authored, connected animation rigs.
 // See tools/boss-art/build.mjs for source, joints, complete pose cycles, and
-// the conversion preserving each boss's pre-existing world size and AI scale.
+// the conversion that keeps each boss's world size and AI scale.
 import butcher from '../../assets/art/bosses-reforged/butcher.js';
 import lich from '../../assets/art/bosses-reforged/lich.js';
 import pharaoh from '../../assets/art/bosses-reforged/pharaoh.js';

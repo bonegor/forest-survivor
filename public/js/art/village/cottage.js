@@ -1,10 +1,11 @@
-// The village's cottage (round 2 of the loot layer, 28 November 2026; game/village.js stands it at town
-// (496, 336), foot-anchored, its bottom 24 rows blocked). A small fieldstone cottage at dusk, 56 x 48 at
-// world density: a weathered shingle roof gone green with moss in clumps and hanging off the eave, a
+// The village's cottage (game/village.js stands two, foot-anchored, their bottom 24 rows blocked). A
+// small fieldstone cottage at dusk, 56 x 48 at world density: a weathered shingle roof gone green
+// with moss in clumps and hanging off the eave, a
 // stone chimney through its right side, a plank door under a stone arch with two iron bands and a ring
 // pull, a round window with a wooden cross lit from within over a box of red and pink flowers, and a
 // woodpile of split logs under a plank lean-to against the left wall. Only the window's glass glows
-// (f Y y, used nowhere else in it); its centre (40, 34) sits under the village's warm light at (508, 324).
+// (f Y y, used nowhere else in it); its centre (40, 34) sits under the village's warm light, 12 px
+// right of the foot and 12 above it.
 // The sprite builder adds the one-pixel outline round it.
 export const v_cottage = {
   emissive: 'fYy',

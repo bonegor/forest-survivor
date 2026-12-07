@@ -186,7 +186,7 @@ export const PROJECTILE_ART = {
   },
   skullbolt: { emissive: 'lz', frames: [['..lll..', '.lzzzl.', 'lzkzkzl', 'lzzzzzl', '.zkzkz.', '..lll..']] },
   firebolt: { emissive: 'oyYf', outline: false, frames: [['....oyy..', '..ooyYYy.', 'ooyyYffYy', '..ooyYYy.', '....oyy..']] },
-  // The new maps' casters' shots (28 October 2026). The Frost Witch's: a crystal of black ice round
+  // The Survival maps' casters' shots. The Frost Witch's: a crystal of black ice round
   // a cold white heart, rime on its upper facets, its dark rim reading on snow; an orb like the
   // Cultist's, never a needle like the hero's own Frost shard.
   iceshard: { emissive: 'cwX', outline: false, frames: [['...u...', '..uXu..', '.uXcUu.', 'uUcwcUu', '.uUcUu.', '..uUu..', '...u...']] },
@@ -428,11 +428,11 @@ export const ICON_ART = {
   ...SIGNATURE_ICONS,
   i_phoenix: PHOENIX_HEART_ICON,
   i_banish: EXILE_ICON,
-  // The boons and a boss's trophy (data/boons.js, 21 November 2026).
+  // The boons and a boss's trophy (data/boons.js).
   ...BOON_ICONS,
-  // The fusions' (data/fusions.js, 21 November 2026).
+  // The fusions' (data/fusions.js).
   ...FUSION_ICONS,
-  // The loot layer's: Nanni's face, a wrapped bundle, the belt pouch and the pack (28 November 2026).
+  // The loot layer's: Nanni's face, a wrapped bundle, the belt pouch and the pack.
   ...LOOT_ICONS,
   // ---------------------------------------------------------------- weapons
   i_sword: {
@@ -1436,7 +1436,7 @@ export const ICON_ART = {
       '..............',
     ]],
   },
-  // Four shared weapons of 22 October 2026, and their evolutions.
+  // Four shared weapons and their evolutions.
   i_lantern: {
     emissive: 'Yyw',
     frames: [[

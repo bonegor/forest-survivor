@@ -1,12 +1,12 @@
-// The village tavern's front (72 x 60, one frame), drawn for the walkable village of the loot layer
-// (game/village.js stands it with its feet at town (288, 72)). A two-storey timber-and-plaster
-// house: a dark slate roof with a stone chimney, an upper storey jettied out over the street with
+// The village tavern's front (72 x 60, one frame; game/village.js stands it, foot-anchored). A
+// two-storey timber-and-plaster house: a dark slate roof with a stone chimney, an upper storey
+// jettied out over the street with
 // two shuttered windows and the tavern's board hung between them, painted with a clay tablet; below,
 // a heavy iron-banded door between two lit windows with flower boxes, a chalked slate of the day's
 // fare over a bench, an ale barrel at the corner, all on a stone plinth.
 // The ground-floor panes and the lamplight leaking through the shutters' cuts (keys f, F and o,
 // used nowhere else in the drawing) glow unlit at dusk; the village's two fire lights sit at the
-// windows' foot, sprite (24, 48) and (48, 48). Lit from the top left like the rest of the art; the
+// windows' foot (game/village.js). Lit from the top left like the rest of the art; the
 // sprite builder adds the one-pixel outline round it.
 export const v_tavern = {
   emissive: 'fFo',

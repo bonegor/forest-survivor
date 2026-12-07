@@ -11,8 +11,8 @@
 // The sprite builder adds the one-pixel ink outline. The window's glass and the shutters' crack are
 // the only emissive keys (f, F), drawn unlit so they keep glowing under the village's dusk. The lit
 // window's centre is 12 px right of the foot and 14 px above it, by the lodge's warm light in
-// game/village.js (town px (84, 324) against the foot's (72, 336)). The straw is drawn in the
-// bronze ramp (C D H I J) so it reads apart from the warm brown logs.
+// game/village.js. The straw is drawn in the bronze ramp (C D H I J) so it reads apart from the
+// warm brown logs.
 export const v_lodge = {
   emissive: 'fF',
   frames: [[

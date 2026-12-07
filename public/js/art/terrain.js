@@ -7,28 +7,25 @@
 
 // ---- The crypts' doors -------------------------------------------------------------------------------
 // Both the crypt's own 26 x 29 and its two frames (props.js crypt: open, then sealed once the hero has
-// been in and come out), so CRYPT_BOX (forest.js), CRYPT_STEPS (game.js), the prompt over the door and
-// Game.drawCryptGlow's d.y - 7 all hold unchanged; the foot row (28) is where the hero's steps begin,
-// and the treads glow the crypts' own violet 'j' (the one emissive key), so a door the hero may enter
-// reads the same on every map.
+// been in and come out), so CRYPT_BOX (forest.js), CRYPT_STEPS (tuning.js), the prompt over the door
+// and Game.drawCryptGlow's d.y - 7 hold for every door; the foot row (28) is where the hero's steps
+// begin, and the treads glow the crypts' own violet 'j' (the one emissive key), so a door the hero
+// may enter reads the same on every map.
 
-// The Sunscorch's: a cave mouth at the foot of the top range. The owner's (28 October 2026): "At the
-// top, there is an entrance of a cave every once in a while 2 mins walk apart roughly and that is
-// basicallly the crypt." A natural arch cut dark into the rock, its right wall in the sun and its left
+// The Sunscorch's: a cave mouth at the foot of the top range (biomes/desert.js spaces them about two
+// minutes' walk apart). A natural arch cut dark into the rock, its right wall in the sun and its left
 // in shade; a worn lintel stone across its springing; under it sandstone steps going down into the
 // dark, each tread lit faint lavender from below; a trodden sill at the foot. Sealed: the mouth choked
-// by boulders fallen from the crown, one rolled out onto the sill, nothing glowing. The rock is the
-// cliff's own: `palette` draws its eight keys in the Sunscorch's terrain tones, so the door sits in the
-// painted wall as the same stone; the lintel, risers and sill keep the game's T, I, H. Since the walls
-// became dry stone (29 October 2026, game/topology/stone.js) those are the walls' grey-brown stones
-// (look.terrain: 1 2 3 4 B = stone[2..6]), the pale cobbles of their caps (t s o = cap[3..5]) and the
-// joints' dark (b = stone[1]). Its ink too (k, the outline the build draws round it and the dark of its
-// mouth) is the stones' own outline, stone[0], not the game's navy (its judging, 29 October 2026: the
-// navy outline "clashes with the warm R0 outlines of the stones around it").
+// by boulders fallen from the crown, one rolled out onto the sill, nothing glowing. The rock is dry
+// stone (game/topology/stone.js): `palette` draws its keys in grey-brown stone tones (1 2 3 4 B the
+// wall's stones, t s o the pale cobbles of a cap, b the joints' dark), so the door sits in the cliff
+// as stone; the lintel, risers and sill keep the game's T, I, H. Its ink too (k, the outline the build
+// draws round it and the dark of its mouth) is a warm stone outline, not the game's navy, which
+// clashes with the warm outlines of the stones around it.
 const CAVE_PALETTE = { 1: '#46302a', 2: '#54392f', 3: '#61463a', 4: '#7d5e4a', B: '#9b7c60', t: '#9b7c60', s: '#a98b6d', o: '#b89b7a', b: '#3a2622', k: '#2b1b1c' };
 
-// The Frostfell's: an igloo. The owner's (28 October 2026): "Entrance to crypts are iglus here and
-// there, some 2 minutes apart." A dome of five courses of snow blocks and a cap, each course sagging
+// The Frostfell's: an igloo (biomes/frozen.js stands one beside the road about every two minutes'
+// walk). A dome of five courses of snow blocks and a cap, each course sagging
 // towards the viewer, its joints a tone under its blocks (g on the sunlit G and w of the upper left, N
 // and n on the blue shade of the lower right); an entrance tunnel running out of its foot towards the
 // viewer, its roof a second, lower arch catching the sun, its front a ring of voussoirs round a dark
@@ -222,12 +219,11 @@ export const TERRAIN_ART = {
   crypt_igloo: { emissive: 'j', frames: [IGLOO_OPEN, IGLOO_SEALED] },
 
   // ---- The Frostfell's ice rocks: outcrops crusted with ice and snow in and beside its ice sheets,
-  // solid to the hero (TERRAIN_SOLIDS), so a slide ends against them. The owner's (28 October 2026):
-  // "hero steps on the ice and continues sliding until reaches regular ground. If hits wall while
-  // sliding will stop and can decide where to slide next." Slate (K n N g, the spires' and snow_rock's
-  // ramp) under a thick snow cap (w G) with a scalloped hem, the ice in the Frostfell's ramp (X c U u):
-  // a glaze down each shaded flank and a collar where the rock is frozen into the sheet. Darker than
-  // snow and ice alike, so each reads at a glance as the thing a slide stops on. No glow.
+  // solid to the hero (TERRAIN_SOLIDS), so a slide ends against them. Slate (K n N g, the spires'
+  // and snow_rock's ramp) under a thick snow cap (w G) with a scalloped hem, the ice in the
+  // Frostfell's ramp (X c U u): a glaze down each shaded flank and a collar where the rock is frozen
+  // into the sheet. Darker than snow and ice alike, so each reads at a glance as the thing a slide
+  // stops on. No glow.
   //   ice_rock1  16 x 12  an outcrop, a chunky block and a lower step beside it
   //   ice_rock2  22 x 16  two boulders bound by a frozen cascade between them
   //   ice_rock3  12 x 9   a small one: a single stone, an icicle at its foot
@@ -367,8 +363,7 @@ export const TERRAIN_ART = {
       '..ttddddddBBBbbmBbbm',
     ]],
   },
-  // The Frostfell's crags, the owner's (28 October 2026): "The frost map goes up and down feel free to
-  // add details to it like ice here and there". Slate (g N lit, n shade, K cracks), snow on every ledge
+  // The Frostfell's crags: slate (g N lit, n shade, K cracks), snow on every ledge
   // (w, G turning from the light, g its hem), ice in the ramp of its monsters and crypt (X U u, one c
   // glint), a drift at each foot so they stand in the ridge's snow. No glow: day props.
   //   ice_spire1  14 x 32  a slate needle, its tip snow-capped and glazed blue down its shaded flank, a
@@ -537,9 +532,8 @@ export const TERRAIN_ART = {
 
   // ---- The swirls: ground marks (no outline, as cobweb and stairs), played on a clock over the trap.
   // fx_quicksand, 24 x 14, the sinking swirl over every quicksand pool (topology/draw.js drawSwirls, at
-  // alpha 0.55; Game.drawHold at up to 0.8 under a wading hero's feet). The owner's (28 October 2026): "feel
-  // free to add quicksand, hero steps in and cannot move for a few seconds", and every trap readable at
-  // a glance: a pit seen from three quarters, a black eye (h) under its far rim in shade (m), its near
+  // alpha 0.55; Game.drawHold at up to 0.8 under a wading hero's feet). Every trap reads at a glance:
+  // a pit seen from three quarters, a black eye (h) under its far rim in shade (m), its near
   // lip in the sun (B t), and two grooves of wet sand spiralling down into it, breaking into dots at
   // their tails, each with a ridge on its inner side lit by how the pit's wall faces the light (T on
   // the lower right, t at the sides, B on the upper left), so it reads as a hollow, not a mound. Frame
@@ -617,9 +611,9 @@ export const TERRAIN_ART = {
     ],
   },
   // fx_gust, 40 x 22, a frost gust's telegraph (hazards/gusts.js drawGround, at twice its size over the
-  // ring it gathers in). The owner's (28 October 2026): "Weather is snow blizzard, gusts here and there
-  // freeze monsters or hero." So it must be read before it freezes anyone, by day on the snow: pale,
-  // but in the snow's own blue-grey shading so it stands off the near-white ground. Seen from the 3/4
+  // ring it gathers in). A gust freezes the monsters or the hero it catches, so it must be read before
+  // it freezes anyone, by day on the snow: pale, but in the snow's own blue-grey shading so it stands
+  // off the near-white ground. Seen from the 3/4
   // view as the ground ring is (r x 0.55r): three spiral arms of blown snow (white crests w, their
   // blue-grey shadow g, a darker N where they curl in on the lower right, G on a thick arm's lower-right
   // edge), wisps at the rim in a single G line, broken into dashes in the outer third, a fleck or two of

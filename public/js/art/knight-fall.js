@@ -3,7 +3,7 @@ import {
   mix, paint, segment, turn,
 } from './original-fall.js';
 
-// The Sentinel wears the original steel Knight's approved sheet and falls on its pivot. The sword
+// The Sentinel wears the steel Knight's approved sheet and falls on its pivot. The sword
 // tip stays in the same patch of earth as the hand slips away and the shield lands.
 // For a hero adopted from the Field Studio (field-picks.js), the game draws the fall frames baked
 // in assets/field-heroes and takes only the rig's timing, cues and soul; the Field Studio and

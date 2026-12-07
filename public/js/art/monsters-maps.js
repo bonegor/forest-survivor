@@ -1,10 +1,8 @@
-// The horde of the new Survival maps (data/maps.js), facing right, lit from the top-left, in the
-// palette of art/palette.js like art/monsters.js. The owner's (28 October 2026): "make a few new
-// sprites for the monsters, sure and you can also sometimes reuse sprites in different maps, but do
-// not alter their health by too much". Each was drawn by its own artist agent, then looked over by
-// a critic and given one more pass; each takes the stats of the forest kind whose place it takes
-// (data/enemies.js). Below them, the recolours: the forest's own sprites in a map's colours
-// (def.palette, as the sprite tuner bakes), the same shape, frames and stats.
+// The horde of the Survival maps (data/maps.js), facing right, lit from the top-left, in the
+// palette of art/palette.js like art/monsters.js. Each takes the stats of the forest kind whose
+// place it takes (data/enemies.js MAP_KINDS); the map's foe factors (data/maps.js foe, foeAt) then
+// scale its horde as a whole. Below them, the recolours: the forest's own sprites in a map's
+// colours (def.palette, as the sprite tuner bakes), the same shape, frames and stats.
 
 import { MONSTER_ART } from './monsters.js';
 
@@ -190,13 +188,12 @@ export const MAP_MONSTER_ART = {
     ],
   },
 
-  // The Anubite was drawn in three flat greys laid in stripes, its jackal head the same value as
-  // its body (the graphics review of 22 November 2026). Now its black hide is shaded as lit from
-  // the top-left, cool in the light and dark in the folds: g on the ear tips, the crown, the
+  // The Anubite: a black jackal whose hide is shaded as lit from the top-left, cool in the light
+  // and dark in the folds, so its head reads apart from its body: g on the ear tips, the crown, the
   // snout's ridge, the near shoulder and chest and the knees, Q down the lit side, W and V round
   // the turn, K and the warm black h in the deepest creases. Its gold runs y down to o, its kilt
   // U down to u, the snout narrows to the nose, and its fist closes round the khopesh's grip, the
-  // pommel showing under it. The same black jackal, size, frames and reach.
+  // pommel showing under it.
   anubite: {
     emissive: 'Y',
     frames: [
@@ -314,13 +311,11 @@ export const MAP_MONSTER_ART = {
     ],
   },
 
-  // The Frost Witch's robe was a straight slab, ten pixels wide from the collar to the hem and
-  // mostly one blue, so in a crowd she read as a blue box (the graphics review of 22 November
-  // 2026). Now the robe flares from narrow shoulders to the fur hem like a bell, lit from the
-  // top-left (U at the shoulders, thinning to a rim down the left) and dark on the right (n, K),
-  // two folds opening toward the hem; the hood is lit on its top-left with the point bent back,
-  // the chin a shade under the collar, and a pale fist (GG) grips the crystal's shaft (N). The
-  // same blues, crystal, frames and size; frame 1 still bobs her down a row.
+  // The Frost Witch's robe flares from narrow shoulders to the fur hem like a bell, so in a crowd
+  // she never reads as a blue box: lit from the top-left (U at the shoulders, thinning to a rim
+  // down the left) and dark on the right (n, K), two folds opening toward the hem; the hood is lit
+  // on its top-left with the point bent back, the chin a shade under the collar, and a pale fist
+  // (GG) grips the crystal's shaft (N). Frame 1 bobs her down a row.
   frostwitch: {
     emissive: 'cw',
     frames: [
@@ -808,11 +803,10 @@ export const MAP_MONSTER_ART = {
     ],
   },
 
-  // The Fiendling was drawn in the imp's own reds with a grey fork, and the Abyss sends the Darkwood's
-  // imps too: a crowd of the two read as one red mass, the fork lost on the grey floor (the graphics
-  // review of 22 November 2026). So its hide is magenta shaded down to violet (P p q, its lit left
-  // edge i), and its fork is red-hot (y o O, the tips and tines glowing): told from the imp by its
-  // colour and by the fork it carries. The same shape, size and frames.
+  // The Fiendling: the Abyss sends the Darkwood's imps too, so it is told from the imp by its colour
+  // and by the fork it carries, and a crowd of the two never reads as one red mass: its hide is
+  // magenta shaded down to violet (P p q, its lit left edge i), and its fork is red-hot (y o O, the
+  // tips and tines glowing) so it shows on the grey floor.
   fiend: {
     emissive: 'Yyo',
     frames: [
@@ -978,7 +972,7 @@ MAP_MONSTER_ART.petalslime = { ...MONSTER_ART.slime, palette: { l: '#ffc2e6', L:
 MAP_MONSTER_ART.petalslimelet = { ...MONSTER_ART.slimelet, palette: { l: '#ffc2e6', L: '#e978b9', e: '#8f5bb0', E: '#68386c' } };
 // The Thorn Witch's robe shades green into a cool deep teal (v), one cloth with a real fold step
 // (L* 42 to 23) that stays teal against green by night; violet is kept for the lining (p) alone,
-// as the old violet shadow (R '#68386c', a step of 11 in luma) read as green-and-purple blotches.
+// as a violet shadow (a step of 11 in luma) reads as green-and-purple blotches.
 MAP_MONSTER_ART.thornwitch = { ...MONSTER_ART.cultist, palette: { r: '#2e6e50', R: '#193c3e', p: '#3b2346', d: '#ffc2e6', T: '#e978b9' } };
 MAP_MONSTER_ART.thornknight = { ...MONSTER_ART.deathknight, palette: { G: '#d2c393', g: '#949f56', N: '#47522c', n: '#2b331f', K: '#2c2721', c: '#9ee562', R: '#e978b9', m: '#b55088', y: '#ffc2e6', O: '#b55088' } };
 // hell

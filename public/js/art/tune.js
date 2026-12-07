@@ -1,4 +1,4 @@
-// Sprite colour tunes, shared by the sprite tuner (an unlisted page: the owner's link list has it)
+// Sprite colour tunes, shared by the sprite tuner (an unlisted tool page)
 // and tools/bake-tune.mjs. A tune moves a sprite's colours, never its pixels: each colour it is
 // drawn in (a palette key, or one of a hero sheet's own colours) goes through the sliders; the
 // ink, its outline's colour, can be swapped for another; and a rim rings it with 1 px outside the
@@ -169,7 +169,7 @@ export function combine(group, own) {
 }
 
 // Mean luma (0 to 255) of the frames' pixels, leaving out the colours in `skip` (packed: the ink
-// and the rim). The review found monsters at 60 to 90 lost in the night.
+// and the rim). A monster whose mean luma is 60 to 90 is lost in the night.
 export function meanLuma(frames, skip = new Set()) {
   let sum = 0, n = 0;
   for (const b of frames) {

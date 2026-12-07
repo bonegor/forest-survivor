@@ -2,8 +2,8 @@ import { EANASIR_MODEL_ART } from './eanasir-source.js';
 import { merchantFall } from './eanasir-fall.js';
 
 // Ea-nāṣir's meme likeness: the standing, bearded Mesopotamian worshipper
-// requested by the player (Met 40.156, as pictured on Wikipedia). The complete
-// source model and rig live in tools/eanasir-source.
+// (Met 40.156, as pictured on Wikipedia). The complete source model and rig
+// live in tools/eanasir-source.
 const W = 80, H = 64;
 const blank = (w = W, h = H) => Array.from({ length: h }, () => Array(w).fill('.'));
 const rows = a => a.map(r => r.join(''));
@@ -50,7 +50,7 @@ REFINED_DISC[1] = '..btYyddb..';
 REFINED_DISC[2] = '.btzttdddb.';
 REFINED_DISC[3] = 'btyYYyYddbb';
 
-// Hero motion is reconstructed from the retained statue source model.
+// The copper's icons by quality: poor (a plain disc), medium (stock) and high (refined).
 const icon = blank(16, 16);
 stamp(icon, 3, 3, DISC);
 // A fleck of green patina makes poor quality visible without changing its shape.

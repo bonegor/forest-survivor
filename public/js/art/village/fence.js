@@ -1,4 +1,4 @@
-// The village palisade (game/village.js lays a piece every 16 px round the town's edge): sharpened
+// The village palisade (game/village.js lays its pieces round the town's edge): sharpened
 // stakes of weathered brown timber, split and greyed here and there, lashed together by two runs of
 // hemp rope, their feet sunk in tufts of grass. Frame 0 is a plain run of four stakes, each 3 px
 // wide with a 1 px gap, the last gap at the right edge, so pieces laid 16 px apart join into one

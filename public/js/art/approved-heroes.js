@@ -10,7 +10,7 @@ export const SHEET_HEADER = ['anchorY', 'hires', 'idle', 'walk', 'attack', 'atta
 export function approvedSprite(id, data) {
   const { anchorY, idle, walk, attack, attackRelease, attackFps, walkFps, idleFps, floating } = data;
   return {
-    // The original steel sheet starts the downswing with its sword raised.
+    // The steel Knight's sheet starts the downswing with its sword raised.
     attackStart: id === 'knight' ? attackRelease - 1 : null,
     anchorY, hires: data.hires || 1, idle, walk, attack, attackRelease, attackFps, floating, attackWalk: data.attackWalk,
     motionRate: normalWalkRate(id, walkFps),

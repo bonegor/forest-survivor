@@ -46,7 +46,7 @@ export const PROP_ART = {
     ]],
   },
   // The Ranked trial card's own picture: a gravestone with a skull carved in it, its eyes burning
-  // red, on blood-red grass (the card's blood moon is drawn beside it, screens.js moon).
+  // red, on blood-red grass (the card's blood moon is drawn beside it, ui/scenes.js bloodMoon).
   ranked_grave: {
     outline: false,
     emissive: 'x',

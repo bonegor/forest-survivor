@@ -1,4 +1,4 @@
-// Kessa Knucklebones, the village's old dice-woman (SPEC2 5.7, 5.9): wiry and stooped on a stool,
+// Kessa Knucklebones, the village's old dice-woman: wiry and stooped on a stool,
 // seen three-quarter from the front and facing left, in a patched indigo hooded shawl with a grey
 // braid over her shoulder and a cord of bone dice round her neck. Her barrel-top table (v_table) is
 // drawn in front of her, so her lap and stool below row 20 sit behind its board.
