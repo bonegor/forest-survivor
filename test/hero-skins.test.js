@@ -6,11 +6,12 @@ import { HEROES, heroLook } from '../public/js/data/heroes.js';
 import { HERO_ART } from '../public/js/art/heroes.js';
 import { APPROVED_HERO_ART } from '../public/js/art/approved-heroes.js';
 import { buildSprite, SPR } from '../public/js/engine/sprites.js';
-import { FIELD_HERO_PICKS } from '../public/js/art/field-picks.js';
 import { bounds, snapAlpha } from '../public/js/engine/pixels.js';
 import { releaseFiles } from '../tools/build-itch.mjs';
 import approved from '../public/assets/heroes-approved/index.js';
 import plumed from '../public/assets/knight-plumed/recoloured.js';
+import walkingLegs from '../public/assets/hero-legs/index.js';
+import { deltaBuffers } from '../public/js/art/baked.js';
 import { APPROVED_DESIGNS } from '../public/js/expansion/roster.js';
 
 test('registered hero art contains one look and matching pose per hero', () => {
@@ -27,7 +28,7 @@ test('packed sheets reconstruct the native art underlying every registered sprit
     assert.equal(data.design, APPROVED_DESIGNS[id]);
     assert.match(data.sha256, /^[a-f0-9]{64}$/);
     const hero = id === 'knight' ? 'sentinel' : id;
-    const spr = FIELD_HERO_PICKS[hero] ? buildSprite(hero, HERO_ART[hero]) : SPR[hero];
+    const spr = buildSprite(hero, HERO_ART[hero]);
     assert.equal(spr.frames.length,data.frames.length,id);
     // Trail wears her hood over this native sheet. The hood art test checks
     // the final silhouette, registration and weapon pixels of every pose.
@@ -45,16 +46,18 @@ test('packed sheets reconstruct the native art underlying every registered sprit
   }
 });
 
-test('the starter uses the original plumed idle, walk and swing, with the same knight on the menu', () => {
+test('the starter keeps its plumed poses and selected walking legs, with the same knight on the menu', () => {
   const { knight, knight_pose: pose } = SPR;
   assert.deepEqual(knight.idle, plumed.animations.idle);
   assert.deepEqual(knight.walk, plumed.animations.walk);
   assert.deepEqual([...new Set(knight.attack)], plumed.animations.attack);
+  const legs = walkingLegs.knight, revised = legs ? deltaBuffers(legs) : [];
+  const selected = new Map((legs?.indices || []).map((index, i) => [index, revised[i]]));
   for (const [i, encoded] of plumed.frames.entries()) {
     const bytes = Buffer.from(encoded, 'base64');
     const expected = Uint32Array.from({ length: plumed.w * plumed.h }, (_, p) =>
       plumed.palette[bytes.readUIntLE(p * plumed.indexBytes, plumed.indexBytes)]);
-    assert.deepEqual(knight.frames[i].buf.d, snapAlpha({ d: expected }).d, 'source pose ' + i);
+    assert.deepEqual(knight.frames[i].buf.d, selected.get(i)?.d || snapAlpha({ d: expected }).d, 'selected pose ' + i);
   }
   const idle = knight.idle.map(i => knight.frames[i].buf);
   const boxes = idle.map(bounds);

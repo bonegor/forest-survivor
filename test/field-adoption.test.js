@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,19 +16,44 @@ import { proposalSprite } from '../public/field-studio/runtime.js';
 import sheets from '../public/assets/field-heroes/index.js';
 import approved from '../public/assets/heroes-approved/index.js';
 import decoded from '../public/assets/heroes-approved/game.js';
+import walkingLegs from '../public/assets/hero-legs/index.js';
+import { deltaBuffers } from '../public/js/art/baked.js';
 import { bakeLook } from '../tools/bake-field-picks.mjs';
 
 const BAKE = 'run node tools/bake-field-picks.mjs';
+const legDecisions = JSON.parse(readFileSync(new URL('../tools/leg-offset-review/decisions.json', import.meta.url), 'utf8')).heroes;
+const spriteHash = sprite => {
+  const hash = createHash('sha256');
+  for (const { buf } of sprite.frames) hash.update(Buffer.from(buf.d.buffer, buf.d.byteOffset, buf.d.byteLength));
+  return hash.digest('hex');
+};
 
-test('only the adopted hero sheets and their animated poses replace the existing game art', () => {
+test('the game draws its adopted hero sheets with only the selected travelling leg replacements', () => {
   assert.deepEqual(Object.keys(sheets).sort(), Object.keys(FIELD_HERO_PICKS).sort(), BAKE);
   assert.deepEqual(Object.keys(GAME_HERO_ART).sort(), Object.keys(HERO_ART).sort(), BAKE);
+  assert.deepEqual(legDecisions.map(d => d.hero).sort(), HERO_ORDER.filter(id => id !== 'archer').sort(), 'every other hero has an independent leg review');
+  assert.deepEqual(Object.keys(walkingLegs).sort(), legDecisions.filter(d => d.changedFrames > 0).map(d => d.hero).sort(), 'every selected change is loaded');
+  for (const decision of legDecisions)
+    assert.equal(spriteHash(buildSprite(decision.hero, ART[decision.hero])), decision.selectedHash, decision.hero + ': the game draws the recorded review winner');
   for (const id of HERO_ORDER) {
-    for (const key of [id, id + '_pose']) assert.equal(DRAWN[key], GAME_HERO_ART[key], key + ': the game draws the game table');
+    assert.equal(DRAWN[id + '_pose'], GAME_HERO_ART[id + '_pose'], id + ': the menu pose stays on the game table');
+    const legs = walkingLegs[id];
+    if (legs) {
+      const source = buildSprite(id, GAME_HERO_ART[id]), actual = buildSprite(id, DRAWN[id]);
+      assert.equal(spriteHash(source), legs.sourceHash, id + ': the baked leg registration matches its reviewed source');
+      const legFrames = deltaBuffers(legs), revised = new Map(legs.indices.map((index, i) => [index, legFrames[i]]));
+      for (const [index, frame] of actual.frames.entries())
+        assert.deepEqual(frame.buf.d, (revised.get(index) || source.frames[index].buf).d, id + ': selected pixels ' + index);
+      for (const index of [...source.idle, ...source.attack])
+        assert.deepEqual(actual.frames[index].buf.d, source.frames[index].buf.d, id + ': standing pose ' + index);
+      const { gen: sourceGen, ...sourceMeta } = GAME_HERO_ART[id];
+      const { gen: actualGen, ...actualMeta } = DRAWN[id];
+      assert.deepEqual(actualMeta, sourceMeta, id + ': registration preserves every motion and fall setting');
+    } else assert.equal(DRAWN[id], GAME_HERO_ART[id], id + ': the game draws the game table');
     if (FIELD_HERO_PICKS[id]) {
       assert.equal(sheets[id].look, FIELD_HERO_PICKS[id]);
     } else {
-      assert.equal(ART[id], HERO_ART[id], id);
+      if (!legs) assert.equal(ART[id], HERO_ART[id], id);
       assert.equal(ART[id + '_pose'], HERO_ART[id + '_pose'], id + ' pose');
     }
   }
@@ -77,9 +103,9 @@ test("the game's hero table loads only the approved sheets it decodes", () => {
 const timeline = frameAt => Array.from({ length: 4201 }, (_, ms) => frameAt(ms / 1000));
 
 for (const [id, look] of Object.entries(FIELD_HERO_PICKS)) {
-  test(id + ' reproduces its selected Field Studio poses, gear and motion clocks in the game', () => {
+  test(id + ' source reproduces its selected Field Studio poses, gear and motion clocks', () => {
     const expected = proposalSprite(id, look, buildSprite(id, HERO_ART[id]));
-    const actual = buildSprite(id, ART[id]);
+    const actual = buildSprite(id, GAME_HERO_ART[id]);
     const sameFrames = (a, b, label) => {
       assert.equal(a.frames.length, b.frames.length, label);
       for (let i = 0; i < a.frames.length; i++) {
