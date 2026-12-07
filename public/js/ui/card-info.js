@@ -177,8 +177,9 @@ export function lastSlot(g, c) {
 
 // What a card shows: its name, icon and text; its tag (a NEW weapon or relic, the last free slot it
 // takes, or the level it brings) and colour; what it evolves with (evoHint); its change in numbers
-// (cardChange); its synergy with the hero's perk (cardSynergy) or a reaction with what he holds
-// (cardReactionLine); and how many levels it has, for its pips (max: 0 for a filler).
+// (cardChange); its synergy with the hero's perk (cardSynergy), a reaction with what he holds
+// (cardReactionLine) or a fusion (cardFusionLine); and how many levels it has, for its pips (max: 0
+// for a filler).
 export function choiceInfo(g, c) {
   const p = g.player, last = lastSlot(g, c);
   if (c.type === 'weapon') {

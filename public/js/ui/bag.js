@@ -1,10 +1,11 @@
 // The inventory: what the hero has tonight, as cells. WORN: his eight slots, whose pieces take effect
-// the moment they are put on or taken off. STASH: the twelve places every hero shares, a copy of
-// the saved stash that the run's end report settles (game/loot/kit.js). BELT: the potions. FINDS:
-// the gear picked up tonight and not yet worn, stashed or sold; one still undecided when the night
-// ends becomes a claim on the spoils screen. Opened by I, in play or in the pause menu, or by that
-// menu's BAG, it is a sub-screen of PauseOverlay (ui/gamescreen.js) under the pause's own state:
-// drawn instead of the PAUSED panel while it is up, as the pause's dialogs are.
+// the moment they are put on or taken off. STASH (captioned INVENTORY, STORED in the small layout):
+// the twelve places every hero shares, a copy of the saved stash that the run's end report settles
+// (game/loot/kit.js). BELT: the potions. FINDS: the gear picked up tonight and not yet worn,
+// stashed or sold; one still undecided when the night ends becomes a claim on the spoils screen.
+// Opened by I, in play or in the pause menu, or by that menu's BAG, it is a sub-screen of
+// PauseOverlay (ui/pause.js) under the pause's own state: drawn instead of the PAUSED panel while
+// it is up, as the pause's dialogs are.
 //
 // It holds no rule. The cells, what the pane says of each and what may be done with it are Loot's
 // (cells, sheet); the acts are an ItemSheet's (ui/loot-ui.js), which makes them through Loot.act.
@@ -79,8 +80,8 @@ export class BagPanel {
     // The title line: the screen's name and the purse (tonight's gold and the bank), kept off the
     // frame's corners: its ends 8 px inside the frame, and never less than 3 px under the title's
     // top. In the small layout that top is 2 px under the panel's, and a line 4 px down has its
-    // outline on the panel's row 3, where the corner brackets run inward to column 12: it cut a
-    // row out of each.
+    // outline on the panel's row 3, where the corner brackets run inward to column 12: it would
+    // cut a row out of each.
     const [tx, ty, tw, th] = lay.title, line = ty + Math.max(3, (th - 7) >> 1);
     drawText(ctx, 'INVENTORY', Math.max(tx, px + 8), line, { color: '#feae34' });
     priceTag(ctx, g.purse(), Math.min(tx + tw, px + pw - 8), line, false, 'right');

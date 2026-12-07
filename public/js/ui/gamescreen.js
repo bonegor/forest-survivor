@@ -110,7 +110,8 @@ export class GameScreen {
     this.finishRect = null;
     this.away = false; // the game was left; the run pauses once it is back in play (frame)
     this.veilT = 0; // real seconds on this screen, for the opening veil (frame)
-    // The touch buttons in play: pause, map underground, and the fury orb (touchFor).
+    // The touch buttons in play: FINISH on a cleared level, pause, map underground, the flask and
+    // the fury orb (touchFor).
     this.regions = (x, y) => {
       const r = this.finishRect;
       if (this.game.state === 'cleared' && r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return 'finish-level';

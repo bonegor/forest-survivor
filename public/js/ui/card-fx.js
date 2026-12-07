@@ -1,5 +1,5 @@
-// What the level-up's screen and a trophy's or an altar's screen draw alike (ui/gamescreen.js
-// LevelUpOverlay, ui/trophy.js): the light rays turning behind the title, a card's flip from face
+// What the level-up's screen and a trophy's or an altar's screen draw alike (ui/levelup.js,
+// ui/trophy.js): the light rays turning behind the title, a card's flip from face
 // down, a card's back, and the run of pitches the flips ring at (which a chest's things, the
 // results' chips and stamps and the Armory's ranks bought climb too). No die thrown. It imports
 // neither screen, so both import it.

@@ -477,7 +477,7 @@ export class LevelUpOverlay {
           else drawText(ctx, '?', hx + 6, hy + 4, { color: '#8b9bb4' });
         }
       } else {
-        // Twice its size, each pixel a block of four, as the merchant's, the chest's and the
+        // Twice its size, each pixel a block of four, as a trophy's, the chest's and the
         // evolution's icons are (no Scale2x here alone).
         const ic = icon.c;
         ctx.drawImage(ic, Math.round(x + w / 2 - ic.width), y + lift + 8, ic.width * 2, ic.height * 2);

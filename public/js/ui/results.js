@@ -91,8 +91,7 @@ export function heroGoalBar(goal, res, w = Infinity) {
 // opened paid (shared/profile.js bountyOf). All in about the span of a single count (goldFor). What
 // is paid is runReward's and the bounty.
 // A first win on a map and difficulty (r.first, shared/profile.js firstWin) is paid in the bonus:
-// told as a stamp of its own after the victory bonus, where the bonus holds it (an older server's
-// bonus may not).
+// told as a stamp of its own after the victory bonus, where the bonus holds it.
 //   { count: its seconds, countTo, stamps: [{ key: 'mult' | 'wage' | 'bonus' | 'first' | 'bounty', to, at }], end, first }
 export function goldSteps(r, span) {
   const up = r.multiplier > 1 && r.gold > 0, wage = r.wage || 0, bonus = r.bonus || 0, bounty = bountyOf(r), stamps = [];
@@ -338,7 +337,7 @@ export class ResultsOverlay {
     const rows = [[ranked ? 'Survived' : 'Time', fmtTime(res.time), res.mode === 's15' && res.time > (b.s15 || 0)]];
     if (ranked) rows.push(['Rank', rankTitle(res.time), false]);
     // A won Dungeon Run counts as its fourth floor, as the save keeps it (applyRun best.dungeon) and
-    // the Records say Conquered; its row is 'Dungeon', as 'Floor reached' ran into the word.
+    // the Records say Conquered; its row is 'Dungeon', as 'Floor reached' would run into the word.
     if (res.mode === 'dungeon') rows.push(res.victory ? ['Dungeon', 'Conquered', 4 > (b.dungeon || 0)] : ['Floor reached', String(res.floor), res.floor > (b.dungeon || 0)]);
     rows.push(
       ['Level', String(res.level), res.level > (b.level || 0)],
@@ -615,7 +614,7 @@ export class ResultsOverlay {
     }
     // The weapons beside the rows, or under them on a narrow screen.
     const pw = Math.min(W - 16, 340), side = pw >= 330, nw = Math.min(6, res.weapons.length);
-    // What the run opened (shared/progress.js: reward.unlocked), in rows of an icon and a name each
+    // What the run opened (reward.unlocked, from applyRun), in rows of an icon and a name each
     // under UNLOCKED, and the one or two locks nearest to opening, told under the gold. Their room
     // is kept from the moment the store answers, so nothing moves when they show. They take the
     // room the rows and weapons leave (tight: what those, the notes and the gold need), the panel
@@ -745,7 +744,7 @@ export class ResultsOverlay {
     } else if (counting) {
       // The gold picked up, the wage for the time on the clock (shared/progress.js wage) and a
       // win's bonus, as a cascade (goldSteps). The gold as credited (runReward gold: within the cap,
-      // with gear sold), so the line adds up; an older server's reward says only what was picked up.
+      // with gear sold), so the line adds up; a reward without it falls back to what was picked up.
       const r = this.reward, total = r.total, gold = r.gold ?? res.gold;
       this.goldAt ??= this.t;
       const plan = (this.plan ??= goldSteps({ ...r, gold, first: this.first }, this.goldFor(total))), at = this.t - this.goldAt;

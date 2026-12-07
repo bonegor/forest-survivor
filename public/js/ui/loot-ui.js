@@ -31,8 +31,8 @@ const LINE = 10; // a line of text and the room under it
 const iconOf = (name) => SPR[name]?.frames[0].c || null;
 
 // A price: the coin and the number, in gold, or red where he has not the gold for it. Right-aligned
-// to x (align 'right'), from x on ('left'), or centred on it, as ui/trophy.js sets a ware's. Returns
-// its width, for what stands beside it.
+// to x (align 'right'), from x on ('left'), or centred on it. Returns its width, for what stands
+// beside it.
 export function priceTag(ctx, n, x, y, poor, align) {
   const s = String(n), w = 10 + textWidth(s);
   const left = align === 'right' ? x - w : align === 'left' ? x : Math.round(x - w / 2);
@@ -301,7 +301,7 @@ export function panelHead(ctx, lay, o) {
   const [hx, hy, hw, hh] = lay.head, [px, py, pw] = lay.panel;
   // One line: centred in the header, but never less than 3 px under its top. The small layout's
   // header starts 2 px under the panel's, and a line 4 px down has its outline on the panel's row
-  // 3, where the frame's corner brackets run inward to column 12: it cut a row out of each.
+  // 3, where the frame's corner brackets run inward to column 12: it would cut a row out of each.
   const lines = hh >= 30, y1 = lines ? hy + 2 : hy + Math.max(3, Math.floor((hh - 8) / 2));
   // A line that starts in the rows of the frame's corner brackets (the small layout's header,
   // 5 px under the panel's top) keeps its ends 8 px inside the frame, as the inventory's title does.

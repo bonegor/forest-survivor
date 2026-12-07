@@ -147,7 +147,7 @@ export function shopLayout(W, H, touch, safe, plates = null, finds = 0) {
   // foot). On a phone too low for that (under about 500 px with two rows of powers) it would stand
   // on the plates' captions and leave the rest of them showing under its foot: there it goes down
   // to the screen's foot and covers them whole, and the orbs at their sides with them, as the
-  // pause panel covers the plates whole rather than half (ui/gamescreen.js).
+  // pause panel covers the plates whole rather than half (ui/pause.js).
   const base = plates ? Math.floor(plates.y) : sh; // the row the panel must end above to stand clear
   const py = tall ? Math.max(2, (2 + ph <= base ? base - 4 : sh - 2) - ph) : 2;
 
