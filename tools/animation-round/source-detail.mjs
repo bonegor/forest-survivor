@@ -63,7 +63,8 @@ export function sourceDetail(id,{base,frames,idle,walk,attack,attackWalk,idleFie
  if(canonical.length!==base.frames.length)throw Error(id+' canonical source frame count changed');
  const detailed=Array(frames.length);canonical.forEach((frame,i)=>detailed[i]=frame);
  idle.forEach((index,i)=>detailed[index]=warp(standing,idleField(i)));
- const gait=buildGroundedWalk(id,base.palette,standing,{version,density:D});
+ // Ranger's walking legs sit one native pixel back beneath her body.
+ const gait=buildGroundedWalk(id,base.palette,standing,{version,density:D,legOffsetX:id==='archer'?-1:0});
  walk.forEach((index,i)=>detailed[index]=gait.frames[i]);
  attackWalk.forEach((row,a)=>row.forEach((index,step)=>detailed[index]=movingAttack(detailed[attack[a]],gait.lowerFrames[step],id,a)));
  if(detailed.includes(undefined))throw Error(id+' source detail has an unassigned frame');

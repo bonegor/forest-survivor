@@ -174,7 +174,7 @@ function prepare(config,source,foregroundImage) {
   return {foreground,legs};
 }
 
-export function buildTextureWalk(config,source,palette,standing,foregroundImage,{density=1}={}) {
+export function buildTextureWalk(config,source,palette,standing,foregroundImage,{density=1,legOffsetX=0}={}) {
   if(!Number.isInteger(density)||density<1||density>4)throw Error('Gait density must be an integer from 1 to 4.');
   const W=80*density,H=64*density;
   if(standing.w!==W||standing.h!==H)throw Error('Grounded walks require the registered 80×64 native canvas.');
@@ -240,6 +240,16 @@ export function buildTextureWalk(config,source,palette,standing,foregroundImage,
       }
       renderLeg(d,leg,target,config.scale,density);targets.push({name:leg.name,...target,...foot});
     }
+    // Register the complete leg layer before clothing and equipment cover it.
+    // Integer native offsets preserve every hip, knee and boot in the stride.
+    if(legOffsetX) {
+      const original=d.slice(),dx=Math.round(legOffsetX*density);
+      d.fill(0);
+      for(let y=0;y<H;y++)for(let x=Math.max(0,-dx);x<Math.min(W,W-dx);x++)
+        d[y*W+x+dx]=original[y*W+x];
+      for(const target of targets)for(const joint of [target.hip,target.knee,target.ankle])
+        joint[0]+=dx/density;
+    }
     const lower=d.slice();
     for(let y=44*density;y<56*density;y++)for(let x=0;x<W;x++) {
       const sy=y-shift*density;if(sy<44*density)continue;
@@ -258,11 +268,11 @@ export function buildTextureWalk(config,source,palette,standing,foregroundImage,
   return {frames,lowerFrames,poses,fps:m.frames/m.cycleSeconds,motion:m};
 }
 
-export function buildGroundedWalk(id,palette,standing,{version='v1',density=1}={}) {
+export function buildGroundedWalk(id,palette,standing,{version='v1',density=1,legOffsetX=0}={}) {
   const base=GROUNDED_MODELS[id];if(!base)return null;
   if(version!=='v1'&&version!=='v2')throw Error('Unknown grounded walk version: '+version);
   const config=version==='v2'?groundedV2Config(base):base;
   if(!cache.has(id))cache.set(id,{source:readPng(new URL('./baseline/grounded-models/'+config.source,import.meta.url)),foreground:config.foregroundImage?readPng(new URL('./baseline/grounded-models/'+config.foregroundImage,import.meta.url)):null});
   const {source,foreground}=cache.get(id);
-  return buildTextureWalk(config,source,palette,standing,foreground,{density});
+  return buildTextureWalk(config,source,palette,standing,foreground,{density,legOffsetX});
 }

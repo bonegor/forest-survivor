@@ -32,7 +32,7 @@ test('the original grounded models retain their source identity and complete reg
     const original=native?readPng(source):null;
     const standing=native?reduceSource(original,[0,0,original.w,original.h],model.pivot,model.scale):unpack(data,data.frames[0]);
     const sourcePalette=id==='trailblazer'?trailWalkPalette(base.palette,standing):base.palette;
-    const gait=buildGroundedWalk(id,sourcePalette,standing,{density}),palette=new Set(native?[0,...Object.values(packedPalette())]:sourcePalette);
+    const gait=buildGroundedWalk(id,sourcePalette,standing,{density,legOffsetX:id==='archer'?-1:0}),palette=new Set(native?[0,...Object.values(packedPalette())]:sourcePalette);
     if(id==='archer')for(const color of baseline.trailblazer.palette)palette.add(color);
     assert.equal(data.walk.length,16,id+' visits all authored phases');
     assert.equal(gait.lowerFrames.length,16);
