@@ -14,7 +14,7 @@
 //                    mushrooms' place (emissive 'zXY')
 //   sand_cairn       a cairn of piled stones over a grave, the gravestones' place
 //
-// Painted like procgen.js: pixel buffers in palette tones, lit from the top-left and dithered
+// Painted with procgen.js's kit: pixel buffers in palette tones, lit from the top-left and dithered
 // with the same Bayer matrix, so they sit beside the Darkwood's own at its level of detail. One
 // family of colours: sun-dried greens (v E e and the ranger's olive 4 3 2 1) for what lives,
 // the knight's khaki (J I H D C) for bark and old wood, bone (z T) for what the sun has
@@ -23,21 +23,7 @@
 import { makeBuf } from '../engine/pixels.js';
 import { packedPalette } from './palette.js';
 import { mulberry32 } from '../engine/util.js';
-
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => v / 16 - 0.5);
-const bayer = (x, y) => BAYER[(y & 3) * 4 + (x & 3)];
-
-// Light from the top-left, slightly towards the viewer (as procgen.js).
-const LX = -0.5, LY = -0.72, LZ = 0.48;
-
-function set(buf, x, y, c) {
-  if (x >= 0 && y >= 0 && x < buf.w && y < buf.h) buf.d[y * buf.w + x] = c;
-}
-function get(buf, x, y) {
-  return x >= 0 && y >= 0 && x < buf.w && y < buf.h ? buf.d[y * buf.w + x] : 0;
-}
-// A tone from a lightness 0..1: tones dark -> light.
-const toneOf = (tones, lum) => tones[Math.max(0, Math.min(tones.length - 1, Math.floor(lum * tones.length)))];
+import { bayer, LX, LY, LZ, set, get, tone, paintBlobs } from './procgen.js';
 
 // A limb: a polyline of [x, y, r] (r its half-width there) painted as a round tube lit from the
 // top-left, each pixel shaded by its offset from the nearest point of the line (a straight
@@ -87,54 +73,19 @@ function tube(buf, pts, tones, opts = {}) {
       if (opts.tex) lum += opts.tex(x, y, s, at);
       const idx = y * buf.w + x;
       if (own && own[idx] >= 0 && own[idx] !== id && best > 1 - 1.1 / r) buf.d[idx] = sep;
-      else buf.d[idx] = toneOf(tones, lum);
+      else buf.d[idx] = tone(tones, lum);
       if (own) own[idx] = id;
     }
   }
 }
 
-// A 1 px line, its colour from tone(t) along it (t 0..1; a falsy colour leaves a pixel be).
-function line(buf, x0, y0, x1, y1, tone) {
+// A 1 px line, its colour from colourAt(t) along it (t 0..1; a falsy colour leaves a pixel be).
+function line(buf, x0, y0, x1, y1, colourAt) {
   const n = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * 1.5));
   for (let i = 0; i <= n; i++) {
-    const t = i / n, c = tone(t);
+    const t = i / n, c = colourAt(t);
     if (c) set(buf, Math.floor(x0 + (x1 - x0) * t), Math.floor(y0 + (y1 - y0) * t), c);
   }
-}
-
-// Sphere-shaded blobs back to front (procgen.js paintBlobs), each with its own tones if it
-// gives them, a thin dark seam where a front blob overlaps one behind. A blob with `flat` is cut
-// off level above that row, its top face (`face` rows deep) in its `top` tones.
-function paintBlobs(buf, blobs, tones, rng, opts = {}) {
-  const owner = new Int16Array(buf.w * buf.h).fill(-1);
-  blobs.forEach((b, i) => {
-    const ts = b.tones || tones, sep = opts.separator ?? ts[0];
-    const x0 = Math.floor(b.x - b.rx - 1), x1 = Math.ceil(b.x + b.rx + 1);
-    const y0 = Math.floor(b.y - b.ry - 1), y1 = Math.ceil(b.y + b.ry + 1);
-    for (let y = y0; y <= y1; y++) {
-      for (let x = x0; x <= x1; x++) {
-        if (x < 0 || y < 0 || x >= buf.w || y >= buf.h) continue;
-        if (b.flat != null && y < b.flat) continue;
-        const nx = (x + 0.5 - b.x) / b.rx, ny = (y + 0.5 - b.y) / b.ry;
-        const ang = Math.atan2(ny, nx);
-        const wob = opts.wobble ? 1 + Math.sin(ang * b.lobes + b.phase) * opts.wobble : 1;
-        const d2 = nx * nx + ny * ny;
-        if (d2 > wob * wob) continue;
-        const idx = y * buf.w + x;
-        const nz = Math.sqrt(Math.max(0, 1 - d2));
-        let lum = (nx * LX + ny * LY + nz * LZ) * 0.5 + 0.5 + (opts.lift || 0);
-        lum += bayer(x, y) * (opts.dither ?? 0.28);
-        if (opts.speckle && rng() < opts.speckle) lum += (rng() - 0.5) * 0.5;
-        const edge = Math.sqrt(d2) > wob - 1.2 / Math.min(b.rx, b.ry);
-        const face = b.flat != null && y < b.flat + (b.face ?? 1);
-        if (!face && opts.tex) lum += opts.tex(x, y, b);
-        if (owner[idx] >= 0 && edge && ny > -0.2) buf.d[idx] = sep;
-        else if (face) buf.d[idx] = toneOf(b.top, lum - 0.1 + (y - b.flat) * -0.3);
-        else buf.d[idx] = toneOf(ts, lum);
-        owner[idx] = i;
-      }
-    }
-  });
 }
 
 // ---- Saguaros ------------------------------------------------------------------------------------
@@ -193,7 +144,7 @@ function rosette(buf, cx, cy, R, rng, pal) {
   spikes.sort((p, q) => q.L - p.L);
   for (const { a, L } of spikes) {
     const ux = Math.cos(a), uy = Math.sin(a), face = -(ux * LX + uy * LY); // > 0 facing the light
-    line(buf, cx, cy, cx + ux * L, cy + uy * L, (t) => toneOf(live, 0.18 + 0.32 * face + 0.5 * t - (L > R * 0.85 ? 0.1 : 0)));
+    line(buf, cx, cy, cx + ux * L, cy + uy * L, (t) => tone(live, 0.18 + 0.32 * face + 0.5 * t - (L > R * 0.85 ? 0.1 : 0)));
   }
 }
 
@@ -234,7 +185,7 @@ function frond(buf, x0, y0, [deg, L, droop, wMax = 3], tones) {
     walked += Math.hypot(x - qx, y - qy);
     qx = x;
     qy = y;
-    set(buf, Math.floor(x), Math.floor(y), toneOf(tones, 0.86 + lit - 0.3 * t));
+    set(buf, Math.floor(x), Math.floor(y), tone(tones, 0.86 + lit - 0.3 * t));
     if (walked < k + 1) continue;
     k = Math.floor(walked);
     if (t < 0.16) continue; // the bare stalk out of the crown
@@ -255,7 +206,7 @@ function frond(buf, x0, y0, [deg, L, droop, wMax = 3], tones) {
     const len = Math.max(1, Math.round(k & 1 ? w : w * 0.55));
     for (let j = 1; j <= len; j++) {
       const px = Math.floor(x + dx * j), py = Math.floor(y + dy * j);
-      set(buf, px, py, toneOf(tones, 0.74 + lit - (0.48 * j) / len - 0.18 * t + bayer(px, py) * 0.16));
+      set(buf, px, py, tone(tones, 0.74 + lit - (0.48 * j) / len - 0.18 * t + bayer(px, py) * 0.16));
     }
   }
 }

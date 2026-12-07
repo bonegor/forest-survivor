@@ -1,11 +1,9 @@
-// The sprites of the Survival maps' new ground (game/topology, 28 October 2026): the Sunscorch's cave
-// mouths and the Frostfell's igloos (its crypts' doors: 26 x 29, open and sealed, as the crypt's own),
-// the rocks frozen into its ice ponds, the spires on both maps' ranges, an oasis's reeds, a giant's
-// ribcage and skull, the Abyss's bridge posts, and the quicksand's and a gust's swirls. Drawn by the
-// artists one sprite each (the owner's way since 26 October 2026) and gathered here, all of them now
-// (a name not here would be drawn as its stand-in, art/fallbacks.js; without a swirl, a pool or a gust
-// would show its tells and rings alone: topology/draw.js, hazards/gusts.js). Pure data, as the rest of art/defs.js's table. Lit from the
-// top-left as all the art; the 1 px ink outline is the build's (engine/sprites.js), none drawn here.
+// The sprites of the Survival maps' ground (game/topology): the Sunscorch's cave mouths and the
+// Frostfell's igloos (its crypts' doors: 26 x 29, open and sealed, as the crypt's own), the rocks
+// frozen into its ice ponds, the spires on both maps' ranges, an oasis's reeds, a giant's ribcage and
+// skull, the Abyss's bridge posts, and the quicksand's and a gust's swirls, one sprite each. Pure
+// data, as the rest of art/defs.js's table. Lit from the top-left as all the art; the 1 px ink
+// outline is the build's (engine/sprites.js), none drawn here.
 
 // ---- The crypts' doors -------------------------------------------------------------------------------
 // Both the crypt's own 26 x 29 and its two frames (props.js crypt: open, then sealed once the hero has
@@ -95,9 +93,6 @@ const IGLOO_SEALED = [
 //   sand_skull    24 x 16: its skull sunk to the jaw, a long, low dragon's head facing right, two horns
 //                 swept back (the far one darker), a slanted eye socket under a heavy brow, its fangs
 //                 going down into the sand where the lower jaw lies buried.
-//   hell_ribcage, hell_skull: the same two charred (palette recolours of palette.js colours, no drawing
-//                 of their own): bone gone ash-grey, its shade burnt to char, the horns black. No map
-//                 lays them out.
 const RIBCAGE = {
   frames: [
     [
@@ -151,11 +146,6 @@ const SKULL = {
       '...........zT..z...z....',
     ],
   ],
-};
-// Charred: bone white to bone grey, its warm half-tone to ash, its shade to char, the horns to soot.
-const CHARRED = {
-  w: '#a8b5b2', z: '#a8b5b2', T: '#7d6a6a', Z: '#4b3d44', Q: '#2a1f2d', K: '#181425',
-  C: '#6c6c78', D: '#44444e', H: '#2c2c34', I: '#181425',
 };
 
 export const TERRAIN_ART = {
@@ -295,7 +285,7 @@ export const TERRAIN_ART = {
   // Frostfell (the look's `spires`, one every 120 or 140 px of each ridge, 40-220 px into the rock),
   // y-sorted, never solid (the hero can't climb up to them). Darker and more saturated than the painted
   // ridge round them and outlined, so they read as crags standing on the range, not its paint.
-  // The Sunscorch's hoodoos, in the desert's sandstone (m b B d t, as sand_rock and crypt_desert),
+  // The Sunscorch's hoodoos, in the desert's sandstone (m b B d t, as sand_rock),
   // banded like a canyon wall: pale hard beds (b S t T) jutting out as ledges that catch the sun, a rust
   // bed (m b O d) between, the soft beds weathered back so every ledge throws a dark line below it.
   //   mtn_spire1  16 x 30  a hoodoo, its top broken off on a slant, a talus stone at its foot
@@ -489,8 +479,6 @@ export const TERRAIN_ART = {
   },
   sand_ribcage: RIBCAGE,
   sand_skull: SKULL,
-  hell_ribcage: { ...RIBCAGE, palette: CHARRED, burst: false },
-  hell_skull: { ...SKULL, palette: CHARRED, burst: false },
 
   // ---- The Abyss's walkway posts, one either side of each end of a walkway (topology/places.js
   // bridgehead; the iron one is art/flora-hell.js hell_post_iron). Dead things, as everything there is:

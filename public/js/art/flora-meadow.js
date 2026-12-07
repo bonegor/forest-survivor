@@ -1,11 +1,10 @@
 // The Bloomvale's flora: the trees, bushes, stones and small props of the meadow look (MAPS.meadow,
-// the third of the five Survival maps, after the Sunscorch and the Frostfell). The owner's (28
-// October 2026): "And another would be sort of like a bright flower, colorful map." Painted as
-// procgen.js paints the Darkwood's (pixel buffers lit from the top left, dithered with the same
-// Bayer matrix, in palette tones only so they tune and burst like the rest, outlined in ink by
-// the build), the smallest drawn as palette strings as props.js draws its. Each stands in a slot
-// of the Darkwood's own layout (darkwood.js layoutChunk), about the size of what it replaces, its
-// bottom row on its foot:
+// the third of the five Survival maps, after the Sunscorch and the Frostfell), a bright, colourful
+// map in flower. Painted with procgen.js's kit as the Darkwood's are (pixel buffers lit from the top
+// left, dithered with the same Bayer matrix, in palette tones only so they tune and burst like the
+// rest, outlined in ink by the build), the smallest drawn as palette strings as props.js draws its.
+// Each stands in a slot of the Darkwood's own layout (darkwood.js layoutChunk), about the size of what
+// it replaces, its bottom row on its foot:
 //   bloom_tree1..3    blossom trees: a pink cherry, a white apple blushed pink, a lilac wisteria
 //                     hung with racemes (34x44, the oaks' size): the oaks
 //   bloom_shroom1..2  giant mushrooms: a red fly agaric with a skirt, a violet parasol whose
@@ -34,16 +33,13 @@
 import { makeBuf, blit } from '../engine/pixels.js';
 import { packedPalette } from './palette.js';
 import { mulberry32 } from '../engine/util.js';
+import { bayer, LX, LY, LZ, toneIndex, paintBlobs, trunk } from './procgen.js';
 
 const pal = packedPalette();
 const tones = (keys) => [...keys].map((k) => pal[k]);
 
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => v / 16 - 0.5);
-const bayer = (x, y) => BAYER[(y & 3) * 4 + (x & 3)];
-
-// Light from the top-left, slightly towards the viewer (as procgen.js).
-const LX = -0.5, LY = -0.72, LZ = 0.48;
-
+// A pixel put and read at the nearest whole coordinates (the flowers, limbs and vines here are
+// placed at fractional ones), nothing outside the buffer.
 function set(buf, x, y, c) {
   x = Math.round(x);
   y = Math.round(y);
@@ -59,55 +55,6 @@ function stamp(buf, rows, ox = 0, oy = 0) {
   rows.forEach((row, y) => {
     for (let x = 0; x < row.length; x++) if (row[x] !== '.') set(buf, ox + x, oy + y, pal[row[x]]);
   });
-}
-const clampT = (v, n) => Math.max(0, Math.min(n - 1, Math.floor(v * n)));
-
-// Paints sphere-shaded blobs back to front (procgen.js's), tones darkest -> brightest. Also:
-// opts.owner, the blobs painted before (a layer behind), so a front blob's lower edge draws its
-// seam over them too; opts.accent(t, x, y), a colour put in place of tone t (blossoms, leaves).
-function paintBlobs(buf, blobs, tns, rng, opts = {}) {
-  const owner = opts.owner || new Int16Array(buf.w * buf.h).fill(-1);
-  const sep = opts.separator ?? tns[0];
-  const base = opts.base ?? 0;
-  blobs.forEach((b, i) => {
-    const x0 = Math.floor(b.x - b.rx - 1), x1 = Math.ceil(b.x + b.rx + 1);
-    const y0 = Math.floor(b.y - b.ry - 1), y1 = Math.ceil(b.y + b.ry + 1);
-    for (let y = y0; y <= y1; y++) {
-      for (let x = x0; x <= x1; x++) {
-        if (x < 0 || y < 0 || x >= buf.w || y >= buf.h) continue;
-        const nx = (x + 0.5 - b.x) / b.rx, ny = (y + 0.5 - b.y) / b.ry;
-        const ang = Math.atan2(ny, nx);
-        const wob = opts.wobble ? 1 + Math.sin(ang * b.lobes + b.phase) * opts.wobble : 1;
-        const d2 = nx * nx + ny * ny;
-        if (d2 > wob * wob) continue;
-        const idx = y * buf.w + x;
-        const nz = Math.sqrt(Math.max(0, 1 - d2));
-        let lum = nx * LX + ny * LY + nz * LZ;
-        lum = lum * 0.5 + 0.5 + (opts.lift || 0) + (b.lift || 0);
-        lum += bayer(x, y) * (opts.dither ?? 0.28);
-        if (opts.speckle && rng() < opts.speckle) lum += (rng() - 0.5) * 0.5;
-        const t = clampT(lum, tns.length);
-        const edge = Math.sqrt(d2) > wob - 1.2 / Math.min(b.rx, b.ry);
-        if (owner[idx] >= 0 && edge && ny > -0.2) buf.d[idx] = sep;
-        else buf.d[idx] = (opts.accent && opts.accent(t, x, y)) || tns[t];
-        owner[idx] = base + i;
-      }
-    }
-  });
-  return owner;
-}
-
-function trunk(buf, cx, top, bottom, w, bark, rng) {
-  for (let y = top; y <= bottom; y++) {
-    const flare = y > bottom - 3 ? bottom - 3 - y : 0; // roots widen
-    const half = w / 2 - flare * 0.8;
-    for (let x = Math.floor(cx - half); x < Math.ceil(cx + half); x++) {
-      const u = (x + 0.5 - (cx - half)) / (half * 2); // 0..1 across
-      let t = u < 0.3 ? 2 : u < 0.72 ? 1 : 0;
-      if (rng() < 0.12) t = Math.max(0, t - 1); // bark grain
-      set(buf, x, y, bark[t]);
-    }
-  }
 }
 
 // A limb from (x0, y0) to (x1, y1) tapering from w0 to w1 px, lit on its top-left side.
@@ -208,7 +155,7 @@ function genShroom(seed, o) {
       if (nx * nx + ny * ny > 1) continue;
       const line = Math.round((x + 0.5 - ccx) * 0.9) % 2 === 0;
       const lum = 0.55 - nx * 0.3 - ny * 0.3 + bayer(x, y) * 0.2 - (line ? 0.25 : 0);
-      set(buf, x, y, gill[clampT(lum, gill.length)]);
+      set(buf, x, y, gill[toneIndex(lum, gill.length)]);
     }
   }
   const stemAt = (y) => {
@@ -220,7 +167,7 @@ function genShroom(seed, o) {
     for (let x = Math.floor(mid - half); x < Math.ceil(mid + half); x++) {
       const u = (x + 0.5 - mid) / half;
       const lum = 0.62 - u * 0.42 + bayer(x, y) * 0.3 - (y < rim + o.gd + 2 ? 0.35 : 0);
-      set(buf, x, y, stem[clampT(lum, stem.length)]);
+      set(buf, x, y, stem[toneIndex(lum, stem.length)]);
     }
   }
   if (o.skirt) {
@@ -239,7 +186,7 @@ function genShroom(seed, o) {
       let lum = (nx * LX + ny * LY + nz * LZ) * 0.5 + 0.5 + bayer(x, y) * 0.26 + (o.capLift || 0);
       if (rng() < 0.06) lum += (rng() - 0.5) * 0.4;
       const lip = y === rim || d2 > 0.86;
-      set(buf, x, y, lip && ny > 0.1 ? cap[0] : cap[clampT(lum, cap.length)]);
+      set(buf, x, y, lip && ny > 0.1 ? cap[0] : cap[toneIndex(lum, cap.length)]);
     }
   }
   for (const [sx, sy, shape] of o.warts) {
@@ -586,16 +533,13 @@ const IVY = [
 // The ink edge, the dark doorway and the glowing stairs are left as they are: only stone grows over.
 const overgrow = (rows) => rows.map((row, y) => [...row].map((c, x) => (IVY[y][x] !== '.' && !'.khqj'.includes(c) ? IVY[y][x] : c)).join(''));
 
-// ---- The Fae Court's moonblooms (game/fae.js, 28 October 2026) ----------------------------------
-// The owner's (28 October 2026): "Meadow, IDK what to do with meadow, you guys figure out something,
-// have some good game design idea how to make meadow not be identical to forest." The judge's pick,
-// the Fae Court: ten moonblooms round each ring at radius 50 (FAE.bloomR in game/fae-rings.js, gone since), "not
-// mushroom caps", so a ring never reads as the Puffcap Spores' Fairy Ring round the hero. Ivory petals
-// edged pink round a gold heart that glows: unlike any weapon effect, and the Bloomvale's own flower.
-// Four frames each, never played on a clock: game/fae.js picks the frame by the ring's state, so the
-// blooms are the ring's countdown. The rings went on 29 October 2026 for the Fae Thread (the hero's
-// own path, a loop of it sown into a circle that puts what it holds to sleep): the same four frames
-// now open along a sowing's rim, bud to open as it is sown, bright through the lull, then wilted.
+// ---- The Fae Court's moonblooms (game/fae.js) ----------------------------------------------------
+// Ivory petals edged pink round a gold heart that glows: unlike any weapon effect, and the
+// Bloomvale's own flower, not a mushroom cap, so they never read as the Puffcap Spores' Fairy Ring
+// round the hero. Four frames each, never played on a clock: game/fae.js picks the frame by the
+// state of a Fae Thread's sowing (the hero's own path, a loop of it sown into a circle that puts what
+// it holds to sleep), so they open along a sowing's rim, bud to open as it is sown, bright through
+// the lull, then wilted.
 //   0 bud      asleep: a closed ivory bud (w z T) in green sepals, on its stem over a leaf rosette;
 //              none of the glowing keys (Y y i), so a sleeping ring is quiet by night
 //   1 open     opening one by one as the ring stirs, clockwise like a clock filling: five petals
@@ -761,11 +705,11 @@ function genSquareBales() {
         const x = x0 + i, y = y0 + j, u = i / (w - 1), band = twine.includes(i);
         let t;
         if (j < top) { // the top, under the sky
-          t = clampT(0.86 - u * 0.3 + bayer(x, y) * 0.26 - (hashXY(x >> 1, y) < 0.2 ? 0.12 : 0), 6);
+          t = toneIndex(0.86 - u * 0.3 + bayer(x, y) * 0.26 - (hashXY(x >> 1, y) < 0.2 ? 0.12 : 0), 6);
           if (band) { set(buf, x, y, pal.b); continue; }
         } else { // the cut end: short strokes of straw
           const v = (j - top) / (front - 1);
-          t = clampT(0.72 - u * 0.26 - v * 0.22 + bayer(x, y) * 0.25 - (hashXY((x + (y & 1)) >> 1, y) < 0.3 ? 0.16 : 0), 6);
+          t = toneIndex(0.72 - u * 0.26 - v * 0.22 + bayer(x, y) * 0.25 - (hashXY((x + (y & 1)) >> 1, y) < 0.3 ? 0.16 : 0), 6);
           if (j === top) t = Math.min(5, t + 1); // the lit edge where the top turns down
           if (i === w - 1 || j === top + front - 1) t = Math.min(t, 1);
           if (band) { set(buf, x, y, j === top ? pal.B : hay[0]); continue; } // cinched into the straw

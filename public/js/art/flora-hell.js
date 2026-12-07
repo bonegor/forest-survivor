@@ -36,22 +36,9 @@
 import { makeBuf } from '../engine/pixels.js';
 import { packedPalette } from './palette.js';
 import { mulberry32 } from '../engine/util.js';
-
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => v / 16 - 0.5);
-const bayer = (x, y) => BAYER[(y & 3) * 4 + (x & 3)];
-
-// Light from the top-left, slightly towards the viewer (as procgen.js).
-const LX = -0.5, LY = -0.72, LZ = 0.48;
+import { bayer, LX, LY, LZ, set, get, tone, paintBlobs } from './procgen.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const tone = (tones, lum) => tones[clamp(Math.floor(lum * tones.length), 0, tones.length - 1)];
-
-function set(buf, x, y, c) {
-  if (x >= 0 && y >= 0 && x < buf.w && y < buf.h) buf.d[y * buf.w + x] = c;
-}
-function get(buf, x, y) {
-  return x >= 0 && y >= 0 && x < buf.w && y < buf.h ? buf.d[y * buf.w + x] : 0;
-}
 
 // The pixels of a 1 px line from (x0, y0) to (x1, y1), each once, in order.
 function linePts(x0, y0, x1, y1) {
@@ -63,36 +50,6 @@ function linePts(x0, y0, x1, y1) {
     if (!l || l[0] !== x || l[1] !== y) out.push([x, y]);
   }
   return out;
-}
-
-// Paints sphere-shaded blobs back to front (procgen.js's, as it is). tones: darkest -> brightest.
-function paintBlobs(buf, blobs, tones, rng, opts = {}) {
-  const owner = new Int16Array(buf.w * buf.h).fill(-1);
-  const sep = opts.separator ?? tones[0];
-  blobs.forEach((b, i) => {
-    const x0 = Math.floor(b.x - b.rx - 1), x1 = Math.ceil(b.x + b.rx + 1);
-    const y0 = Math.floor(b.y - b.ry - 1), y1 = Math.ceil(b.y + b.ry + 1);
-    for (let y = y0; y <= y1; y++) {
-      for (let x = x0; x <= x1; x++) {
-        if (x < 0 || y < 0 || x >= buf.w || y >= buf.h) continue;
-        const nx = (x + 0.5 - b.x) / b.rx, ny = (y + 0.5 - b.y) / b.ry;
-        const ang = Math.atan2(ny, nx);
-        const wob = opts.wobble ? 1 + Math.sin(ang * b.lobes + b.phase) * opts.wobble : 1;
-        const d2 = nx * nx + ny * ny;
-        if (d2 > wob * wob) continue;
-        const idx = y * buf.w + x;
-        const nz = Math.sqrt(Math.max(0, 1 - d2));
-        let lum = nx * LX + ny * LY + nz * LZ;
-        lum = lum * 0.5 + 0.5 + (opts.lift || 0);
-        lum += bayer(x, y) * (opts.dither ?? 0.28);
-        if (opts.speckle && rng() < opts.speckle) lum += (rng() - 0.5) * 0.5;
-        const edge = Math.sqrt(d2) > wob - 1.2 / Math.min(b.rx, b.ry);
-        if (owner[idx] >= 0 && edge && ny > -0.2) buf.d[idx] = sep;
-        else buf.d[idx] = tone(tones, lum);
-        owner[idx] = i;
-      }
-    }
-  });
 }
 
 // A tapered limb from (x0, y0) to (x1, y1), w0 thick at its root and w1 at its end, shaded round
@@ -152,7 +109,7 @@ function genCharredTree(seed = 1, o = {}) {
   const W = 34, H = 44;
   const buf = makeBuf(W, H);
   const mask = new Uint8Array(W * H);
-  const WOOD = [pal.k, pal.V, pal.W, pal.Q]; // charcoal (29 October 2026), not warm brown
+  const WOOD = [pal.k, pal.V, pal.W, pal.Q]; // charcoal, not warm brown
   const lean = o.lean || 0;
   const top = o.top ?? 24; // where the crown splits from the trunk
   const tips = [];
@@ -291,7 +248,7 @@ function genObsidianSpire(seed = 1) {
   const W = 26, H = 46;
   const buf = makeBuf(W, H);
   const mask = new Uint8Array(W * H);
-  const GLASS = [pal.k, pal.V, pal.W, pal.Q]; // a grey basalt shard since 29 October 2026, not violet glass
+  const GLASS = [pal.k, pal.V, pal.W, pal.Q]; // a grey basalt shard, not violet glass
   const cx = W / 2;
   // Back shards first, then the tallest, then the small ones in front.
   const shards = [
@@ -409,7 +366,7 @@ function bough(buf, p0, p1, p2, w0, w1, tones, mask, o = {}) {
 // A black tree grown like bone: thorn1 twisted up into a claw, its boughs hooking in at their
 // points; thorn2 a spine whose ribs arch out and droop, a weeping cage of them, shorter toward
 // the top. Thorns rake along them toward their ends, and the points are pale as old bone.
-// Black on the black ash it vanished by night (28 October 2026), so it is lit as the charred
+// Black on the black ash it would vanish by night, so it is lit as the charred
 // trees are: the fires' warm light catches its edges facing up and to the left (an ember rim,
 // lit as the rest of it is), its highest points smoulder and a crack up its trunk glows with
 // them (the ember keys, unlit), and its wood is a shade less black. None of the glow in its
@@ -420,7 +377,7 @@ function genThornTree(seed = 1, kind = 'claw') {
   const W = 28, H = 38;
   const buf = makeBuf(W, H);
   const mask = new Uint8Array(W * H);
-  const BLACK = [pal.k, pal.V, pal.W, pal.Q], DARK = { lift: -0.12 }; // charcoal (29 October 2026)
+  const BLACK = [pal.k, pal.V, pal.W, pal.Q], DARK = { lift: -0.12 }; // charcoal
   const j = (v) => v + rng.range(-0.6, 0.6);
   const runs = []; // [points along it, thorns on it (-1: only its pale point)]
   if (kind === 'claw') {
@@ -538,7 +495,7 @@ function genObsidianRock(seed = 1, size = 1) {
   const rng = mulberry32(seed);
   const W = Math.round(12 * size + 2), H = Math.round(9 * size + 2);
   const buf = makeBuf(W, H);
-  const GLASS = [pal.k, pal.V, pal.W, pal.Q]; // a grey slate lump since 29 October 2026
+  const GLASS = [pal.k, pal.V, pal.W, pal.Q]; // a grey slate lump
   // The lump: a squat dome, a little lopsided, its foot on the bottom row.
   const cx = W / 2 + rng.range(-0.5, 0.5), cy = H - 1, rx = W / 2 - 0.4, ry = H - 1.2;
   const ph = rng() * 6;
@@ -652,7 +609,7 @@ const BONES = [
 
 // A vent in the brimstone: a squat chimney of crusted rock, sulphur running down it from the lip,
 // the fire in its mouth and a jet of flame leaping out (three frames, for a light's anim). Its rock
-// charcoal since 29 October 2026 (V W Q for h a A), its sulphur and fire as they were.
+// is charcoal (V W Q).
 const VENT_BASE = [
   '....TYffyCD...',
   '...TCoyyoCD...',
@@ -691,8 +648,8 @@ const VENT = [
 // falls on them and orange where the fire below does, the same 26x29 as props.js crypt
 // (forest.js CRYPT_BOX goes by it). Open, its stairs burn up out of the dark, the deeper the
 // hotter, and the sigil over the door burns with them (o and y glow, def.emissive); sealed, a
-// door of black iron shuts it, banded, with a seal of blood on it, and the sigil is cold. Grey masonry
-// since 29 October 2026 (W Q V for its red-black m b R): the stairs' fire, the sigil and the seal kept.
+// door of black iron shuts it, banded, with a seal of blood on it, and the sigil is cold. Its masonry
+// is grey (W Q V) round the stairs' fire, the sigil and the seal.
 const gateTop = (sigil) => [
   '...........kkkk...........',
   '.........kkVQQVkk.........',
@@ -754,7 +711,7 @@ const CRYPT_HELL = [
   ],
 ];
 
-// ---------------------------------------------------------------- the ruins (29 October 2026) --
+// ---------------------------------------------------------------------------------- the ruins --
 
 // Act IV's masonry, studied for its style only (the Outer Steppes: "ruined arches, rows of cracked
 // pillars, and crumbling walls"), in our own keys: charcoal and slate (V W Q, g where the sky lights a

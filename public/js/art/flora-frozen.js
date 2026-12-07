@@ -24,21 +24,7 @@
 import { makeBuf } from '../engine/pixels.js';
 import { packedPalette } from './palette.js';
 import { mulberry32 } from '../engine/util.js';
-
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => v / 16 - 0.5);
-const bayer = (x, y) => BAYER[(y & 3) * 4 + (x & 3)];
-
-// Light from the top-left, slightly towards the viewer (as procgen.js).
-const LX = -0.5, LY = -0.72, LZ = 0.48;
-
-function set(buf, x, y, c) {
-  if (x >= 0 && y >= 0 && x < buf.w && y < buf.h) buf.d[y * buf.w + x] = c;
-}
-function get(buf, x, y) {
-  return x >= 0 && y >= 0 && x < buf.w && y < buf.h ? buf.d[y * buf.w + x] : 0;
-}
-// The tone a 0..1 lightness falls on, darkest first.
-const tone = (tones, lum) => tones[Math.max(0, Math.min(tones.length - 1, Math.floor(lum * tones.length)))];
+import { bayer, LX, LY, LZ, set, get, tone, trunk } from './procgen.js';
 
 // The ramps, darkest first: snow, the leaves under it, bark, frosted ash, stone.
 function ramps() {
@@ -112,19 +98,6 @@ function paintSnowBlobs(buf, blobs, tones, snow, rng, opts = {}) {
     }
   }
   return white;
-}
-
-function trunk(buf, cx, top, bottom, w, tones, rng) {
-  for (let y = top; y <= bottom; y++) {
-    const flare = y > bottom - 3 ? bottom - 3 - y : 0; // roots widen
-    const half = w / 2 - flare * 0.8;
-    for (let x = Math.floor(cx - half); x < Math.ceil(cx + half); x++) {
-      const u = (x + 0.5 - (cx - half)) / (half * 2); // 0..1 across
-      let t = u < 0.3 ? 2 : u < 0.72 ? 1 : 0;
-      if (rng() < 0.12) t = Math.max(0, t - 1); // bark grain
-      set(buf, x, y, tones[t]);
-    }
-  }
 }
 
 // Snow banked against a foot: a low mound across [xa, xb] on the bottom rows, lit from the left,

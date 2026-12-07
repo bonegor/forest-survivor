@@ -21,10 +21,26 @@ export function deltaBuffers({ w, h, palette, frames }) {
   });
 }
 
+// One frame packed as palette indices, [x, y, w, h, encoded] (w x h pixels whose top left is (x, y)),
+// as a { w, h, d } buffer the size of `box` ({ x, y, w, h }, the frame's own if not given) with the
+// frame put back at its place in it: packing may trim a frame's clear margins, and a larger box
+// restores them. The indices are one byte per pixel, or two (little-endian) past 256 colours
+// (data.indexBytes 2).
+export function indexedBuffer(data, [x, y, w, h, encoded], box = { x, y, w, h }) {
+  const bytes = atob(encoded), n = data.indexBytes || 1, d = new Uint32Array(box.w * box.h);
+  for (let iy = 0; iy < h; iy++) {
+    for (let ix = 0; ix < w; ix++) {
+      const i = (iy * w + ix) * n;
+      d[(iy + y - box.y) * box.w + ix + x - box.x] = data.palette[n === 2 ? bytes.charCodeAt(i) | (bytes.charCodeAt(i + 1) << 8) : bytes.charCodeAt(i)];
+    }
+  }
+  return { w: box.w, h: box.h, d };
+}
+
 // One baked sprite's frames as { w, h, d } buffers (packed RGBA, as the engine's).
 export function bakedBuffers(data) {
-  // Run-length coded (rle: 1, tools/vfx/bake.mjs, 28 October 2026: the weapons' effects, mostly
-  // clear): a byte under 128 is one pixel of that colour; one of 128 or more, a run of (byte - 126)
+  // Run-length coded (rle: 1, tools/vfx/bake.mjs, for art that is mostly clear such as the weapons'
+  // effects): a byte under 128 is one pixel of that colour; one of 128 or more, a run of (byte - 126)
   // pixels of the colour in the next byte.
   if (data.rle) {
     return data.frames.map((encoded) => {
@@ -40,13 +56,7 @@ export function bakedBuffers(data) {
       return { w: data.w, h: data.h, d };
     });
   }
-  // Palette indices are one byte per pixel, or two (little-endian) past 256 colours.
-  const n = data.indexBytes || 1;
-  return data.frames.map((encoded) => {
-    const bytes = atob(encoded), d = new Uint32Array(data.w * data.h);
-    for (let i = 0; i < d.length; i++) d[i] = data.palette[n === 2 ? bytes.charCodeAt(2 * i) | (bytes.charCodeAt(2 * i + 1) << 8) : bytes.charCodeAt(i)];
-    return { w: data.w, h: data.h, d };
-  });
+  return data.frames.map((encoded) => indexedBuffer(data, [0, 0, data.w, data.h, encoded]));
 }
 
 // A sprite definition (art/defs.js) for one: its frames made when SPR is built, with no outline

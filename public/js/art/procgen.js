@@ -1,33 +1,58 @@
 // Procedurally painted scenery (trees, bushes, rocks). Pure pixel buffers so
 // the Node preview tool can render them too.
+//
+// The painter's kit below (the dither, the light, set/get, the tone lookup, the blob and trunk
+// painters) is the one the Survival maps' flora paints with too (flora-*.js), so every tree, bush and
+// rock in the game is lit from the same side and dithered alike.
 
 import { makeBuf } from '../engine/pixels.js';
 import { packedPalette } from './palette.js';
 import { mulberry32 } from '../engine/util.js';
+import { BAYER } from '../game/topology/pixel.js';
 
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => v / 16 - 0.5);
-const bayer = (x, y) => BAYER[(y & 3) * 4 + (x & 3)];
+// The 4 x 4 Bayer dither at pixel (x, y), in [-0.5, 0.5).
+export const bayer = (x, y) => BAYER[(y & 3) * 4 + (x & 3)];
 
 // Light from the top-left, slightly towards the viewer.
-const LX = -0.5, LY = -0.72, LZ = 0.48;
+export const LX = -0.5, LY = -0.72, LZ = 0.48;
 
-function set(buf, x, y, c) {
+// A pixel put and read by whole coordinates, nothing outside the buffer.
+export function set(buf, x, y, c) {
   if (x >= 0 && y >= 0 && x < buf.w && y < buf.h) buf.d[y * buf.w + x] = c;
 }
-function get(buf, x, y) {
+export function get(buf, x, y) {
   return x >= 0 && y >= 0 && x < buf.w && y < buf.h ? buf.d[y * buf.w + x] : 0;
 }
 
-// Paints sphere-shaded blobs back to front. tones: darkest -> brightest.
-function paintBlobs(buf, blobs, tones, rng, opts = {}) {
-  const owner = new Int16Array(buf.w * buf.h).fill(-1);
-  const sep = opts.separator ?? tones[0];
+// Which of n tones (darkest first) a lightness 0..1 falls on, and that tone of tones.
+export const toneIndex = (lum, n) => Math.max(0, Math.min(n - 1, Math.floor(lum * n)));
+export const tone = (tones, lum) => tones[toneIndex(lum, tones.length)];
+
+// Paints sphere-shaded blobs back to front in tones (darkest -> brightest), each lit from the
+// top-left and dithered, with a thin dark seam (opts.separator, else the blob's darkest tone) where
+// a front blob's lower edge overlaps one behind. opts:
+//   wobble            a leafy edge, each blob's `lobes` and `phase` setting its waves
+//   lift              added to every pixel's lightness
+//   dither            the dither's strength (0.28 if not given)
+//   speckle           the chance a pixel is lightened or darkened at random
+//   tex(x, y, b)      added to a pixel's lightness (not on a flat top's face)
+//   accent(t, x, y)   a colour put in place of tone t, or falsy to keep it
+//   owner, base       a layer painted before (the owner array returned for it) and the number this
+//                     layer's blobs count from, so a front layer's seams fall over the one behind
+// A blob may carry its own `tones` and `lift`; one with `flat` is cut off level above that row, its
+// top face (`face` rows deep, 1 if not given) in its `top` tones. Returns the owner array: the blob
+// each pixel is from, -1 where none.
+export function paintBlobs(buf, blobs, tones, rng, opts = {}) {
+  const owner = opts.owner || new Int16Array(buf.w * buf.h).fill(-1);
+  const base = opts.base ?? 0;
   blobs.forEach((b, i) => {
+    const ts = b.tones || tones, sep = opts.separator ?? ts[0];
     const x0 = Math.floor(b.x - b.rx - 1), x1 = Math.ceil(b.x + b.rx + 1);
     const y0 = Math.floor(b.y - b.ry - 1), y1 = Math.ceil(b.y + b.ry + 1);
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         if (x < 0 || y < 0 || x >= buf.w || y >= buf.h) continue;
+        if (b.flat != null && y < b.flat) continue;
         const nx = (x + 0.5 - b.x) / b.rx, ny = (y + 0.5 - b.y) / b.ry;
         // Wobbly edge for a leafy silhouette.
         const ang = Math.atan2(ny, nx);
@@ -36,24 +61,29 @@ function paintBlobs(buf, blobs, tones, rng, opts = {}) {
         if (d2 > wob * wob) continue;
         const idx = y * buf.w + x;
         const nz = Math.sqrt(Math.max(0, 1 - d2));
-        let lum = nx * LX + ny * LY + nz * LZ; // -1..1
-        lum = lum * 0.5 + 0.5 + (opts.lift || 0);
+        let lum = (nx * LX + ny * LY + nz * LZ) * 0.5 + 0.5 + (opts.lift || 0) + (b.lift || 0);
         lum += bayer(x, y) * (opts.dither ?? 0.28);
         if (opts.speckle && rng() < opts.speckle) lum += (rng() - 0.5) * 0.5;
-        let t = Math.floor(lum * tones.length);
-        t = Math.max(0, Math.min(tones.length - 1, t));
         // Thin dark seam where a front blob overlaps the one behind it.
         const edge = Math.sqrt(d2) > wob - 1.2 / Math.min(b.rx, b.ry);
+        const face = b.flat != null && y < b.flat + (b.face ?? 1);
+        if (!face && opts.tex) lum += opts.tex(x, y, b);
         if (owner[idx] >= 0 && edge && ny > -0.2) buf.d[idx] = sep;
-        else buf.d[idx] = tones[t];
-        owner[idx] = i;
+        else if (face) buf.d[idx] = tone(b.top, lum - 0.1 + (y - b.flat) * -0.3);
+        else {
+          const t = toneIndex(lum, ts.length);
+          buf.d[idx] = (opts.accent && opts.accent(t, x, y)) || ts[t];
+        }
+        owner[idx] = base + i;
       }
     }
   });
+  return owner;
 }
 
-function trunk(buf, cx, top, bottom, w, pal, rng) {
-  const tones = [pal.m, pal.b, pal.B];
+// A trunk from row top down to row bottom, w px wide about cx, its roots flaring over the last
+// three rows, lit on its left in tones [shade, mid, light], with a seeded bark grain.
+export function trunk(buf, cx, top, bottom, w, tones, rng) {
   for (let y = top; y <= bottom; y++) {
     const flare = y > bottom - 3 ? bottom - 3 - y : 0; // roots widen
     const half = w / 2 - flare * 0.8;
@@ -72,7 +102,7 @@ export function genOak(seed = 1) {
   const W = 34, H = 44;
   const buf = makeBuf(W, H);
   const cx = W / 2;
-  trunk(buf, cx, 24, H - 1, 6, pal, rng);
+  trunk(buf, cx, 24, H - 1, 6, [pal.m, pal.b, pal.B], rng);
   // A couple of branches poking into the canopy.
   for (let i = 0; i < 4; i++) set(buf, Math.round(cx - 2 - i), 24 - i, pal.b);
   for (let i = 0; i < 3; i++) set(buf, Math.round(cx + 2 + i), 23 - i, pal.m);
@@ -95,7 +125,7 @@ export function genPine(seed = 1) {
   const W = 26, H = 46;
   const buf = makeBuf(W, H);
   const cx = W / 2;
-  trunk(buf, cx, 36, H - 1, 4, pal, rng);
+  trunk(buf, cx, 36, H - 1, 4, [pal.m, pal.b, pal.B], rng);
   const layers = 5;
   const tones = [pal.v, pal.E, pal.e, pal.L];
   for (let i = 0; i < layers; i++) {
@@ -111,8 +141,7 @@ export function genPine(seed = 1) {
         let lum = 0.62 - u * 0.42 - t * 0.25 + bayer(x, y) * 0.3;
         if (y > bot - 1.5) lum -= 0.4; // shadow on each skirt's lower edge
         if (rng() < 0.05) lum += 0.3;
-        const k = Math.max(0, Math.min(3, Math.floor(lum * 4)));
-        set(buf, x, y, tones[k]);
+        set(buf, x, y, tone(tones, lum));
       }
     }
   }
@@ -126,12 +155,12 @@ export function genDeadTree(seed = 1) {
   const rng = mulberry32(seed);
   const W = 28, H = 38;
   const buf = makeBuf(W, H);
-  const line = (x0, y0, x1, y1, w, tone) => {
+  const line = (x0, y0, x1, y1, w, colour) => {
     const steps = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2);
     for (let s = 0; s <= steps; s++) {
       const t = s / steps;
       const x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
-      for (let k = 0; k < w; k++) set(buf, Math.round(x - w / 2 + k), Math.round(y), k === 0 ? pal.A : tone);
+      for (let k = 0; k < w; k++) set(buf, Math.round(x - w / 2 + k), Math.round(y), k === 0 ? pal.A : colour);
     }
   };
   const branch = (x, y, ang, len, w, depth) => {
@@ -198,7 +227,7 @@ export function genStump(seed = 1) {
   const pal = packedPalette();
   const rng = mulberry32(seed);
   const buf = makeBuf(12, 9);
-  trunk(buf, 6, 2, 8, 8, pal, rng);
+  trunk(buf, 6, 2, 8, 8, [pal.m, pal.b, pal.B], rng);
   for (let x = 2; x < 10; x++) set(buf, x, 2, x < 4 || x > 7 ? pal.b : pal.t);
   for (let x = 3; x < 9; x++) set(buf, x, 1, pal.b);
   set(buf, 5, 2, pal.B);

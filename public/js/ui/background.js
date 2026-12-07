@@ -1,18 +1,17 @@
 // Animated menu backdrop: moonlit sky, parallax pine silhouettes, drifting
 // mist, and the heroes resting around a campfire.
 // Behind the trial screen while Survival is the trial chosen, the land it will be spent in
-// (o.biome: a map's look, data/maps.js, for the five maps the same word as the map's id; the
-// owner's five maps of 28 October 2026: "the desert map ... a frozen, you know, snowy map ... a
-// bright flower, colorful map ... a dark, hellish, demonic map"): the Sunscorch's dunes and tombs
-// under the sun high in a blue sky, sand on the wind; the Frostfell's crags of ice and firs under
-// snow in a cold sun, snow falling (both by day since the owner's word of the same day, at their
-// THEMES below); the Bloomvale's round hills in blossom at twilight, petals on the breeze; the
-// Abyss's spires of rock under the black sun, the fire glowing up from below and embers rising.
-// Without one, or with 'forest' (the title, every other menu), it is the Darkwood it always was,
-// the title's campfire and all.
+// (o.biome: a map's look, data/maps.js, for the five maps the same word as the map's id): the
+// Sunscorch's dunes and tombs under the sun high in a blue sky, sand on the wind; the Frostfell's
+// crags of ice and firs under snow in a cold sun, snow falling (both by day, at their THEMES
+// below); the Bloomvale's round hills in blossom at twilight, petals on the breeze; the Abyss's
+// spires of rock under the black sun, the fire glowing up from below and embers rising. Without
+// one, or with 'forest' (the title, every other menu), it is the Darkwood, the title's campfire
+// and all.
 
 import { SPR, idleFrame, buildSprite } from '../engine/sprites.js';
 import { makeCanvas, mulberry32, clamp, rand, TAU, hexToRgb } from '../engine/util.js';
+import { BAYER } from '../game/topology/pixel.js';
 
 // The campfire's heroes in a ring round it: their sheet, how far across from the fire (left of
 // it facing right, right of it facing left) and how far down from its base (up is beyond it),
@@ -113,8 +112,6 @@ export function campTop(H) {
   }
   return campY(H) - reach;
 }
-
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => v / 16 - 0.5);
 
 function gradientCanvas(W, H, stops) {
   const c = makeCanvas(W, H);
@@ -433,7 +430,7 @@ function cracks(g, W, H, base, rng, cols) {
   for (let i = 0; i < pts.length; i += 2) if (rng() < 0.08) wrapRect(g, W, pts[i], pts[i + 1], 1, 1);
 }
 
-// The moon as the Darkwood's always was (its craters, its rim, its shaded and its lit side) in the
+// The Darkwood's moon (its craters, its rim, its shaded and its lit side) in the
 // look's colours; or the sun high in the day's sky (o.sun), white-hot at its heart; or the black
 // sun (o.dark), a burning ring round the dark, as on the Abyss's trial card (scenes.js). Drawn
 // once, at radius r; cols: crater, rim, shade, light (the sun's rim, body and heart; the black
@@ -490,8 +487,7 @@ const THEMES = {
     ],
     mist: { y: 0.68, dy: 0.08, rgb: '120,100,170' },
   },
-  // The Sunscorch by day (the owner's, 28 October 2026: "we will have to only have to spend the
-  // night in the forest, make the desert and snow one be normal bright"): the sun high and
+  // The Sunscorch by day (it and the Frostfell are played in daylight): the sun high and
   // white-hot in a clear blue sky, up in the corner the trial cards leave open, the sky paler down
   // to the haze on the sand; the dunes and the tombs lighter the further off they lie, the nearest
   // in its own shade, dark under the trial screen's line of keys (drawn without an outline);
@@ -509,7 +505,7 @@ const THEMES = {
     motes: { kind: 'sand', seed: 5, per: 2600, y: [0.45, 1], vx: [35, 80], vy: [-3, 3], sway: 4, cols: ['#e8c890', '#d4a868', '#fff0cc'] },
     vignette: 'rgba(5,4,10,0.15)',
   },
-  // The Frostfell by day (the same word of the owner's): a pale cold sun up in the other corner,
+  // The Frostfell by day: a pale cold sun up in the other corner,
   // over crags of ice blue in their shade and white on their heads, the snowfield at their feet, a
   // wood of firs under snow in front, its floor dark under that line of keys, snow falling.
   frozen: {
