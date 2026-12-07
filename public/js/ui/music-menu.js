@@ -2,8 +2,7 @@ import { input, padKey } from '../engine/input.js';
 import { MUSIC_ROLES, normalizeMusicTrack, musicTracksForRole } from '../engine/combat-music.js';
 import { previewMusicTrack, stopMusicPreview, musicPreview, setMusicTrack } from '../engine/audio.js';
 import { saveSettings } from '../engine/storage.js';
-import { button, dim, drawText, panel, textWidth } from './ui.js';
-import { fitText } from './loot-ui.js';
+import { button, dim, drawText, fitText, panel, textWidth } from './ui.js';
 
 const optionId = (id) => 'soundtrack_' + id;
 const roleId = (id) => 'music_role_' + id;

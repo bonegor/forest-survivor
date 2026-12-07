@@ -10,13 +10,12 @@
 
 import { MAX_STASH } from '../../shared/profile.js';
 import { TRADE_REPORT_VERSION } from '../../shared/trade.js';
-import { sanitizeItem, canEquipItem, powerWorn, itemIdentified, SLOTS } from '../../shared/items.js';
+import { sanitizeItem, wearRefusal, SLOTS } from '../../shared/items.js';
 import { packSpoils } from '../../shared/spoils.js';
 
-// Why an act was refused. The screens show these as they are.
+// Why an act was refused, beside the wear rule's own reasons (shared/items.js WEAR_WHY). The
+// screens show these as they are.
 const WHY = {
-  fit: 'That weapon does not fit this hero',
-  power: 'That legendary power is already worn',
   full: 'Your inventory is full.',
   none: 'Nothing there.',
 };
@@ -74,14 +73,14 @@ export class Kit {
     g.stats.sold = (g.stats.sold || 0) + n;
   }
 
-  // Whether the hero may put this piece on now: a weapon of his class, and not a legendary power
-  // he already wears in another slot.
+  // Whether the hero may put this piece on now, by the wear rule every screen and the save keep
+  // (shared/items.js wearRefusal): a weapon of his class, and not a legendary power he already
+  // wears in another slot.
   canWear(it) {
     const g = this.g;
     if (!it) return no(WHY.none);
-    if (!canEquipItem(it, g.player.id)) return no(WHY.fit);
-    if (itemIdentified(it) && powerWorn(g.gear, it.power, it.slot)) return no(WHY.power);
-    return OK;
+    const why = wearRefusal(g.gear, it, g.player.id);
+    return why ? no(why) : OK;
   }
 
   // Whether a piece from outside the stash (a purchase, a find) can go 'wear' or 'stash' now:

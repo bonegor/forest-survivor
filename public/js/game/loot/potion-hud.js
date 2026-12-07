@@ -15,6 +15,7 @@ import { view } from '../../engine/view.js';
 import { input, padKey } from '../../engine/input.js';
 import { clamp } from '../../engine/util.js';
 import { LOOT } from '../../data/loot.js';
+import { NARROW } from '../loadout.js';
 
 // The row stands over the health orb, whose box starts 52 px over the screen's foot (Hud.drawOrbs):
 // LEFT px in from the safe edge, its top FOOT px up, a place every PITCH px (a flask is 9 x 11).
@@ -24,10 +25,10 @@ const LEFT = 5, FOOT = 65, PITCH = 10;
 const DRINK = { flash: 0.15, shown: 0.9 };
 // Under this share of his health, with a potion held, the key that drinks blinks.
 const LOW = 0.35;
-// Where the revive feather's box starts from the safe left edge (Hud.drawOrbs), and the safe width
-// under which the plates stand above the orbs (loadout.js loadoutLayout), their foot on the line
-// over the row.
-const FEATHER = 46, NARROW = 228;
+// Where the revive feather's box starts from the safe left edge (Hud.drawOrbs). Under the safe
+// width NARROW the plates stand above the orbs (game/loadout.js loadoutLayout), their foot on the
+// line over the row.
+const FEATHER = 46;
 
 // The row: a flask for each place on the belt, an empty place faint, and after them the key that
 // drinks one. Through the wait after a drink (LOOT.potion.wait) the flasks held are at half

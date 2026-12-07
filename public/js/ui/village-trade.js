@@ -6,55 +6,36 @@
 // from the save's own numbers (shared/trade.js). Nothing here rolls a die or reads a clock.
 //
 // It answers the shapes the run's Loot answers (game/loot/loot.js: a Cell, a Pane, a Sheet with its
-// Actions, act(ref, id)), so ui/loot-ui.js draws both and its ItemSheet takes either. The one
-// difference: an act here waits on the store. act() answers { ok: false, pending: true } at once;
-// `busy` holds while the call runs; the answer is handed over once by take().
+// Actions, act(ref, id)), and builds its panes and actions with Loot's own (pane, action, piecePane,
+// wornLine), so a piece reads the same at the stall and in the village, ui/loot-ui.js draws both and
+// its ItemSheet takes either. The one difference: an act here waits on the store. act() answers
+// { ok: false, pending: true } at once; `busy` holds while the call runs; the answer is handed over
+// once by take().
 //
 // Refs: { shelf: k } a ware of Nanni's shelf; { kind: k } one of Kessa's wrapped kinds; { worn: slot }
 // a piece the hero wears; { stash: i } a piece in the stash. A worn or stash ref carries `sell: true`
 // on Nanni's SELL tab (else it is the chest's), and `prize: true` for the piece a gamble just won.
 
 import { KINDS, villageShelf, gamblePrice, gambleMinute, GX_MAX } from '../shared/trade.js';
-import { SLOTS, SLOT_NAMES, RARITIES, POWERS, itemName, itemLines, itemIcon, slotIcon, itemPrice, itemIdentified, canEquipItem, wearRefusal, weaponClass, legendaryChance, identifyLabel, sellLabel } from '../shared/items.js';
+import { SLOTS, SLOT_NAMES, RARITIES, itemName, itemIcon, slotIcon, itemPrice, itemIdentified, canEquipItem, wearRefusal, weaponClass, legendaryChance, identifyLabel, sellLabel } from '../shared/items.js';
 import { MAX_STASH, gearRevision, identificationCost } from '../shared/profile.js';
 import { HEROES } from '../data/heroes.js';
 import { say as nanni } from '../data/nanni.js';
 import { say as kessa } from '../data/kessa.js';
+import { pane, action, piecePane, wornLine, raritySlot, kindName } from '../game/loot/loot.js';
+import { STASH_ROW } from './loot-layout.js';
 import { gearPreview } from './gear-preview.js';
 import { unkept } from './screens.js';
 
-const PLAIN = '#c0cbdc', DIM = '#8b9bb4', GOLD = '#fee761', WRAPPED = '#5a6988';
+const DIM = '#8b9bb4', WRAPPED = '#5a6988';
 const FULL = 'Your inventory is full.';
 const FAILED = 'Could not save. Try again.';
 
-// Each kind's name as a gamble tells it: a weapon by its fighting style, the rest by their slot.
-const KIND_NAME = KINDS.map((k) => (k.id === 'melee' ? 'Melee Weapon' : k.id === 'ranged' ? 'Ranged Weapon' : SLOT_NAMES[k.slot]));
-
-// The shapes, with every field always there (a Pane also carries the run's fields the loot widgets
-// may still read, empty).
-const pane = (o) => ({ title: '', color: PLAIN, sub: '', will: null, late: null, why: null, power: null, lines: [], hand: null, worn: null, ...o });
-const action = (id, label, o = {}) => ({ id, label, disabled: false, why: null, confirm: false, ...o });
+// An empty cell, every field there; a piece's or a wrapped kind's cell spreads its own fields over it.
 const blank = (key, kind, icon = null) => ({
   key, kind, ref: null, icon, q: 0, rarity: 0, color: null, empty: true, cover: false, unidentified: false, sold: false, price: null, poor: false, pane: null,
 });
 const refKey = (ref) => JSON.stringify(ref || {});
-
-// A piece of gear as a pane: its name in its rarity's colour, a line under it, its lines (a
-// legendary's power apart, for the pane shows it first), why it cannot be had, and the piece worn
-// in its slot to compare.
-function piecePane(it, o = {}) {
-  const power = itemIdentified(it) && it.power ? POWERS[it.power].text : null;
-  const lines = itemLines(it).filter((t) => t !== power).map((text) => ({ text, color: PLAIN }));
-  return pane({ title: itemName(it), color: RARITIES[it.rarity].color, sub: `${RARITIES[it.rarity].name} ${SLOT_NAMES[it.slot]}`, lines, power: power && { text: power, color: GOLD }, ...o });
-}
-
-// The compare line: the piece worn where this one would go, or null where that slot is empty.
-function wornLine(gear, it) {
-  const w = gear[it.slot];
-  if (!w) return null;
-  const first = itemLines(w)[0];
-  return `Worn: ${itemName(w)}${first ? ' · ' + first : ''}`;
-}
 
 export class VillageTrade {
   // hero: the hero walking the village, whose slots the panels show and fill.
@@ -131,7 +112,7 @@ export class VillageTrade {
       const it = p.stash[i];
       return it ? priced(this.pieceCell('s' + i, 'stash', mark({ stash: i }), it), it) : blank('s' + i, 'stash');
     });
-    return [worn, stash.slice(0, 6), stash.slice(6)];
+    return [worn, stash.slice(0, STASH_ROW), stash.slice(STASH_ROW)];
   }
 
   pieceCell(key, kind, ref, it) {
@@ -184,7 +165,7 @@ export class VillageTrade {
       const wearNo = common || this.wearWhy(it) || (worn && full ? FULL : null), stashNo = common || (full ? FULL : null);
       return {
         title: 'For sale',
-        pane: piecePane(it, { sub: `${RARITIES[it.rarity].name} ${SLOT_NAMES[it.slot]} · ${w.price} gold`, why: common || wearNo || stashNo, worn: wornLine(gear, it) }),
+        pane: piecePane(it, { sub: `${raritySlot(it)} · ${w.price} gold`, why: common || wearNo || stashNo, worn: wornLine(worn) }),
         actions: [
           action('wear', `BUY · EQUIP · ${w.price}`, { disabled: !!wearNo, why: wearNo, confirm: !!worn }),
           action('stash', `INVENTORY · ${w.price}`, { disabled: !!stashNo, why: stashNo }),
@@ -202,14 +183,14 @@ export class VillageTrade {
       }
       return {
         title: 'Wrapped',
-        pane: pane({ title: `A wrapped ${KIND_NAME[k]}`, sub: `Never plain. Legendary ${chance}%.`, lines, why: no }),
+        pane: pane({ title: 'Wrapped ' + kindName(kind.slot, kind.id), sub: `Never plain. Legendary ${chance}%.`, lines, why: no }),
         actions: [action('gamble', `GAMBLE · ${price}`, { disabled: !!no, why: no })],
       };
     }
     const it = Object.hasOwn(r, 'worn') ? gear[r.worn] : Number.isInteger(r.stash) ? p.stash[r.stash] : null;
     if (!it) return { title: 'Empty', pane: pane({ title: 'Nothing there.', color: DIM }), actions: [] };
     const fromStash = !Object.hasOwn(r, 'worn'), price = itemPrice(it), wearNo = this.wearWhy(it);
-    const compare = fromStash ? wornLine(gear, it) : null;
+    const compare = fromStash ? wornLine(gear[it.slot]) : null;
     if (r.prize || sure) {
       return {
         title: 'Won',

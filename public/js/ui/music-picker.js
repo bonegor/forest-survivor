@@ -2,18 +2,13 @@ import { input } from '../engine/input.js';
 import { COMBAT_MUSIC, normalizeCombatMusic } from '../engine/combat-music.js';
 import { previewCombatMusic, stopCombatMusicPreview } from '../engine/audio.js';
 import { clamp } from '../engine/util.js';
-import { button, dim, drawText, panel, textWidth } from './ui.js';
+import { button, dim, drawText, fitText, panel, textWidth } from './ui.js';
 import { buttonFace, buttonShade } from './skin.js';
+import { trackLength } from './music-menu.js';
 
 const ROW = 18, PAD = 4, HEAD = 12, FOOT = 20;
 const optionId = (id) => 'music_' + id;
 const inside = (point, rect) => point.x >= rect.x && point.y >= rect.y && point.x < rect.x + rect.w && point.y < rect.y + rect.h;
-const duration = (track) => track.seconds > 0 ? `${Math.floor(track.seconds / 60)}:${String(Math.floor(track.seconds % 60)).padStart(2, '0')}` : 'LOOP';
-function fit(text, width) {
-  if (textWidth(text) <= width) return text;
-  while (text.length && textWidth(text + '...') > width) text = text.slice(0, -1);
-  return text + '...';
-}
 
 // A canvas dropdown, using the same input and focus rules as the other menus.
 // The screen owns ui.begin/end and isolates this menu's items while it is open.
@@ -46,7 +41,7 @@ export class CombatMusicPicker {
   face(ctx, track, lit) {
     const r = this.rect, y = r.y + Math.floor((r.h - 8) / 2), shade = { outline: null, shadow: buttonShade(lit ? 'focus' : 'idle') };
     drawText(ctx, 'MUSIC', r.x + 9, y, { color: lit ? '#fee761' : '#ead4aa', ...shade });
-    drawText(ctx, fit(track.name, r.w - 64), r.x + 43, y, { color: lit ? '#ffffff' : '#c0cbdc', ...shade });
+    drawText(ctx, fitText(track.name, r.w - 64), r.x + 43, y, { color: lit ? '#ffffff' : '#c0cbdc', ...shade });
     ctx.fillStyle = '#feae34';
     for (let row = 0; row < 3; row++) ctx.fillRect(r.x + r.w - 13 + row, r.y + Math.floor(r.h / 2) - 1 + row, 5 - row * 2, 1);
   }
@@ -54,8 +49,8 @@ export class CombatMusicPicker {
   menuBounds(W, H) {
     if (!this.rect) return null;
     const w = Math.min(Math.max(this.rect.w, 178), W - 12);
-    // The list keeps off the top 34, where the screen's title and its step line stand (rows 7-33):
-    // it cut through them, half a glyph showing.
+    // The list keeps off the top 34, where the screen's title and its step line stand (rows 7-33),
+    // so it never cuts through them.
     const below = this.rect.y + this.rect.h + 2;
     const available = Math.max(this.rect.y - 36, H - below - 6);
     const allHeight = PAD * 2 + HEAD + COMBAT_MUSIC.length * ROW;
@@ -127,8 +122,8 @@ export class CombatMusicPicker {
         ctx.fillRect(x, y, w, ROW - 1);
       }
       drawText(ctx, active ? '>' : ' ', x + 3, y + 5, { color: '#fee761' });
-      const label = duration(track), durationWidth = textWidth(label);
-      drawText(ctx, fit(track.name, w - durationWidth - 27), x + 13, y + 5, { color: ui.focused(id) ? '#ffffff' : active ? '#fee761' : '#c0cbdc' });
+      const label = trackLength(track), durationWidth = textWidth(label);
+      drawText(ctx, fitText(track.name, w - durationWidth - 27), x + 13, y + 5, { color: ui.focused(id) ? '#ffffff' : active ? '#fee761' : '#c0cbdc' });
       if (w >= 160) drawText(ctx, label, x + w - 5, y + 5, { align: 'right', color: '#8b9bb4' });
       if (hit) {
         this.audio.preview(track.id);

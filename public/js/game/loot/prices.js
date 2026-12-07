@@ -1,7 +1,8 @@
 // What Nanni asks for the belt's wares at the in-run stall: a potion and the pouch that holds one
-// more. m is the visit's price multiplier (game/loot/stock.js rollVisit: 1 + the run's phase / 10),
-// and every number is data/loot.js's. Gear is priced elsewhere, by shared/trade.js and
-// shared/items.js, the same on the server. Nothing here is saved and nothing rolls a die.
+// more. m is the visit's price multiplier (game/loot/stock.js rollVisit: game/stall.js priceMul at
+// the run's phase), and every number is data/loot.js's. Gear is priced elsewhere, by
+// shared/trade.js and shared/items.js, the same on the server. Nothing here is saved and nothing
+// rolls a die.
 
 import { LOOT } from '../../data/loot.js';
 

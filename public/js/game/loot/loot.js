@@ -21,8 +21,8 @@ import { isCopper } from '../../data/copper.js';
 import { sfx } from '../../engine/audio.js';
 import { MAX_STASH } from '../../shared/profile.js';
 import {
-  RARITIES, LEGENDARY, SLOTS, SLOT_NAMES, POWERS, itemIcon, itemName, itemLines, itemPrice, itemIdentified, legendaryChance,
-  weaponClass,
+  RARITIES, LEGENDARY, SLOTS, SLOT_NAMES, POWERS, itemIcon, slotIcon, itemName, itemLines, itemPrice, itemIdentified,
+  legendaryChance, sellLabel,
 } from '../../shared/items.js';
 import { KINDS, STALL_GAMBLES, stallGambleMinute, stallGambleItem } from '../../shared/trade.js';
 
@@ -173,15 +173,14 @@ export class Loot {
 
   // What he carries, as cells: WORN (his eight slots in SLOTS order), the STASH's twelve, the
   // BELT's places and the FINDS still undecided. With a shop open a piece's cell carries what
-  // Nanni pays for it. An empty worn slot carries its faint outline icon (a bow for a ranged hero's
-  // weapon), as the village's chest and stall draw it, so each of the eight reads as its slot.
+  // Nanni pays for it. An empty worn slot carries its faint outline icon (shared/items.js slotIcon:
+  // a bow for a ranged hero's weapon), so each of the eight reads as its slot.
   cells() {
     const g = this.g, kit = g.kit, shop = !!this.visit;
-    const bow = weaponClass(g.player.id) === 'ranged';
     const worn = SLOTS.map((slot) => {
       const it = g.gear[slot];
       return it ? gearCell(this, 'w' + slot, 'worn', { worn: slot }, it, shop, gearPane(this, it, { compare: false }), { slot })
-        : cell('w' + slot, 'worn', { slot, icon: slot === 'weapon' && bow ? 'g_bow' : 'g_' + slot });
+        : cell('w' + slot, 'worn', { slot, icon: slotIcon(slot, g.player.id) });
     });
     const stash = [], belt = [];
     for (let i = 0; i < MAX_STASH; i++) {
@@ -207,7 +206,7 @@ export class Loot {
     const r = ref || {}, g = this.g, kit = g.kit, selling = shop && !!this.visit;
     const sale = (it) => {
       const can = this.canSell(r);
-      return action('sell', 'SELL · ' + itemPrice(it), { disabled: !can.ok, why: can.why || null, confirm: it.rarity >= 2 });
+      return action('sell', sellLabel(it), { disabled: !can.ok, why: can.why || null, confirm: it.rarity >= 2 });
     };
     const named = (it, p, actions) => ({ title: itemName(it), color: RARITIES[it.rarity].color, pane: p, actions });
     if (SLOTS.includes(r.worn)) {

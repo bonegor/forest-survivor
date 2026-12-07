@@ -1,9 +1,9 @@
-// A new hero, land or trial opened by a run gets a card of its own on the results (CB-9 of the 22
-// November 2026 review), after the gold lands and before the spoils: rays in its colour turning
-// behind it, NEW RECRUIT / NEW LAND / NEW TRIAL stamped over it, the hero standing at his idle (or
-// the land's or trial's own picture, as the trial screen paints it), his name in the logo's
-// letters, his weapons and his perk; one press each. What else a run opens (a hero let into the
-// Dungeon, the Quartermaster) keeps its line among the results' notes. Nothing here is saved.
+// A new hero, land or trial opened by a run gets a card of its own on the results, after the gold
+// lands and before the spoils: rays in its colour turning behind it, NEW RECRUIT / NEW LAND / NEW
+// TRIAL stamped over it, the hero standing at his idle (or the land's or trial's own picture, as the
+// trial screen paints it), his name in the logo's letters, his weapons and his perk; one press each.
+// What else a run opens (a hero let into the Dungeon, the Quartermaster) keeps its line among the
+// results' notes. Nothing here is saved.
 
 import { input } from '../engine/input.js';
 import { sfx } from '../engine/audio.js';
@@ -14,7 +14,7 @@ import { WEAPONS } from '../data/weapons.js';
 import { MAPS } from '../data/maps.js';
 import { MODES } from '../data/difficulty.js';
 import { heroCrop, trialScene, SCENE } from './scenes.js';
-import { button, dim, drawText, wrapText, textWidth, textCanvas, logo } from './ui.js';
+import { button, dim, drawText, wrapText, textWidth, fitText, textCanvas, logo } from './ui.js';
 
 // The cards for a run's unlock keys (shared/profile.js openings), in their order: a hero, a map, the
 // Dungeon or Ranked. Any other key (a hero let into the Dungeon, an achievement, an id unknown) has none.
@@ -37,13 +37,6 @@ export const RECRUIT = { lock: 0.75, stamp: 0.3, rays: 0.28, fps: 8 };
 const KICKER = { hero: 'NEW RECRUIT', map: 'NEW LAND', mode: 'NEW TRIAL' };
 const MODE_COLOR = { dungeon: '#be4a2f', ranked: '#e43b44' };
 const NAME_INK = ['#ffffff', '#fee761', '#feae34', '#f77622', '#be4a2f'];
-
-// A line cut to fit a width, with an ellipsis.
-function fit(s, w) {
-  if (textWidth(s) <= w) return s;
-  while (s.length > 1 && textWidth(s + '…') > w) s = s.slice(0, -1);
-  return s + '…';
-}
 
 export class UnlockReveal {
   constructor(app, cards) {
@@ -149,12 +142,12 @@ export class UnlockReveal {
     ctx.drawImage(L, Math.round(cx - (L.width * ls) / 2), y, Math.round(L.width * ls), lh);
     y += lh + 2;
     if (lk.sub) {
-      drawText(ctx, fit(lk.sub, W - 16), cx, y, { align: 'center', color: '#ead4aa' });
+      drawText(ctx, fitText(lk.sub, W - 16), cx, y, { align: 'center', color: '#ead4aa' });
       y += 11;
     }
     // A hero's weapons, a row each: the icon, then the name.
     for (const id of lk.weapons) {
-      const def = WEAPONS[id], icon = SPR[def?.icon]?.frames[0].c, name = fit(def?.name || id, W - 40);
+      const def = WEAPONS[id], icon = SPR[def?.icon]?.frames[0].c, name = fitText(def?.name || id, W - 40);
       const rw = (icon ? 18 : 0) + textWidth(name), rx = Math.round(cx - rw / 2);
       if (icon) ctx.drawImage(icon, rx, y);
       drawText(ctx, name, rx + (icon ? 18 : 0), y + 4, { color: '#fee761' });

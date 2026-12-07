@@ -1,11 +1,10 @@
-// Where Nanni's shop, the inventory and the village's panels stand (the loot layer of 27 November
-// 2026, gear and the shared stash since 28 November; ui/loot-layout.js, ui/village-layout.js): pure
-// arithmetic, so every size the game is played at is walked here. At each size, with a finger and
-// without, and with a phone's insets: every number whole, every rect on the screen inside its
-// insets, nothing a press lands on over another, the layout told from the screen inside the insets
-// (not from a list of sizes), the small layout's strip three to seven lines high, the pane of the
-// two larger layouts ten lines high, and SELL's four rows (WORN, the STASH's two, FINDS) inside the
-// body the shop's six rows take.
+// Where Nanni's shop, the inventory and the village's panels stand (ui/loot-layout.js,
+// ui/village-layout.js): pure arithmetic, so every size the game is played at is walked here. At
+// each size, with a finger and without, and with a phone's insets: every number whole, every rect
+// on the screen inside its insets, nothing a press lands on over another, the layout told from the
+// screen inside the insets (not from a list of sizes), the small layout's strip three to seven lines
+// high, the pane of the two larger layouts ten lines high, and SELL's four rows (WORN, the STASH's
+// two, FINDS) inside the body the shop's six rows take.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { shopLayout, bagLayout } from '../public/js/ui/loot-layout.js';
@@ -27,7 +26,8 @@ const name = (c) => `${c.W}x${c.H}${c.touch ? ' touch' : ''}${c.safe === INSETS 
 // The finds SELL is asked to show in the walks below.
 const FINDS = 5;
 
-// The layout the screen inside its insets calls for, as 5.2 defines it.
+// The layout the screen inside its insets calls for: wide from 400 across, else tall from 400 high,
+// else small.
 function modeOf(W, H, safe) {
   const sw = W - safe.left - safe.right, sh = H - safe.bottom;
   return sw >= 400 ? 'wide' : sh >= 400 ? 'tall' : 'small';

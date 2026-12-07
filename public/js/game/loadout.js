@@ -10,6 +10,10 @@ const CELL = 19, ROW = 20, BORDER = 4, HEADER = 11, GUTTER = 5;
 // A plate's top without its caption (loadoutLayout, on a short screen).
 const BARE = 3;
 const SHRINES = { fury:'i_might', haste:'i_cooldown', fortune:'i_greed', wisdom:'i_growth', protection:'i_armor' };
+// The safe width under which the plates stand above the orbs instead of between them
+// (loadoutLayout). loot/potion-hud.js reads it too: there the plates' foot takes the line over
+// the potion row, where a drink's figure would go.
+export const NARROW = 228;
 export const blessingTypes = Object.values(FILLERS).filter(def => def.count);
 
 // Only persistent choices occupy build slots. A timed pickup occupies a slot
@@ -49,15 +53,15 @@ export function loadoutItems(g, held) {
 }
 
 // Leave the orb glass and its touch target clear. When those two corners leave
-// too little room, wrap at the full width just above them instead.
+// too little room (under NARROW), wrap at the full width just above them instead.
 // Stacked plates on a short screen leave the hero clear (at 240x210 a full build's
-// plates came up past the middle, where the camera keeps him, over his feet and
-// his bar): until they end below `clear`, first their captions go, then the
+// plates would reach past the middle, where the camera keeps him, over his feet
+// and his bar): until they end below `clear`, first their captions go, then the
 // powers past the rows that fit show as one last '+N' cell (the pause menu lists
 // them all).
 export function loadoutLayout(W, H, touch, items, safe) {
   const width = W - safe.left - safe.right;
-  const aboveOrbs = width < 228;
+  const aboveOrbs = width < NARROW;
   const room = Math.max(CELL + 2 * BORDER, width - (aboveOrbs ? 8 : 112));
   const bottom = H - safe.bottom - (aboveOrbs ? 69 : touch ? 25 : 3);
   const clear = Math.ceil(H / 2) + 24;

@@ -7,8 +7,7 @@
 import { input } from '../engine/input.js';
 import { SPR } from '../engine/sprites.js';
 import { SLOTS, SLOT_NAMES, RARITIES, LEGENDARY, WEAR_WHY, itemName, itemLines, itemIcon, slotIcon, itemIdentified, canEquipItem, wearRefusal } from '../shared/items.js';
-import { panel, drawText, textWidth, newDot } from './ui.js';
-import { fitText } from './loot-ui.js';
+import { panel, drawText, textWidth, fitText, newDot } from './ui.js';
 
 const DOLL_BOX = 18, DOLL_GAP = 2;
 export const DOLL_W = SLOTS.length * (DOLL_BOX + DOLL_GAP) - DOLL_GAP;

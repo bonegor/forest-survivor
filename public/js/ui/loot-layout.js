@@ -1,8 +1,7 @@
-// Where the loot layer's two screens stand (27 November 2026; gear and the shared stash since 28
-// November): Nanni's shop (ui/shop.js) and the inventory (ui/bag.js). Arithmetic alone: no canvas,
-// no import, nothing read but the numbers handed in, so a test can walk every size a screen comes
-// in. A rect is [x, y, w, h], whole pixels. The village's panels build on `inside` and `cellRow`
-// (ui/village-layout.js).
+// Where the loot layer's two screens stand: Nanni's shop (ui/shop.js) and the inventory
+// (ui/bag.js). Arithmetic alone: no canvas, nothing read but the numbers handed in and the stash's
+// size, so a test can walk every size a screen comes in. A rect is [x, y, w, h], whole pixels. The
+// village's panels build on `panelFrame`, `panelParts` and `cellRow` (ui/village-layout.js).
 //
 // Three layouts, told from the screen that is left inside its insets (a phone's notch and home
 // bar: view.safe) and never from W and H themselves: 427 x 240 is wide, and with 20 px lost on
@@ -13,12 +12,62 @@
 // - small (anything else, down to 228 x 172): the pane is a strip under the list, and what does
 //   not fit a strip is read on the item's sheet (ui/loot-ui.js ItemSheet).
 
+import { MAX_STASH } from '../shared/profile.js';
+
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+// The stash's cells in a row: it shows as two rows of this many, in the shop, the inventory and the
+// village's chest and stall (ui/village-trade.js cells).
+export const STASH_ROW = MAX_STASH / 2;
 
 // The screen inside its insets: where it starts, how wide and how high it is, and its layout.
 export function inside(W, H, safe) {
   const sw = W - safe.left - safe.right, sh = H - safe.bottom;
   return { x0: safe.left, sw, sh, mode: sw >= 400 ? 'wide' : sh >= 400 ? 'tall' : 'small' };
+}
+
+// The frame a trading panel (Nanni's shop here, the village's panels in ui/village-layout.js)
+// stands in across the screen inside its insets: its layout, its width pw and left px, the list's
+// width lw (the left part beside the pane on a wide screen, else the panel's inside), and its
+// spacings. pad: from the panel's top to the header; edge: from its sides to what it holds; gap:
+// between two tabs, and between the tabs, the body, the pane and the buttons; foot: under the last
+// button.
+export function panelFrame(W, H, safe) {
+  const { x0, sw, sh, mode } = inside(W, H, safe);
+  const wide = mode === 'wide', tall = mode === 'tall', small = mode === 'small';
+  const pw = wide ? Math.min(sw - 8, 464) : tall ? sw - 8 : sw - 4;
+  const px = wide ? x0 + Math.floor((sw - pw) / 2) : tall ? x0 + 4 : x0 + 2;
+  const pad = small ? 2 : 4, edge = small ? 4 : 6, gap = small ? 2 : 3, foot = small ? 3 : 4;
+  const lw = wide ? Math.floor((pw - 16) * 0.52) : pw - 2 * edge;
+  return { sh, mode, wide, tall, small, pw, px, pad, edge, gap, foot, lw };
+}
+
+// A trading panel's parts from its top py down, in a frame (panelFrame): the header, headH high,
+// with the speaker's face where that is 34; the tabs' line ty, tabH high; the body from by, bodyH
+// high; the pane beside it or under it, paneH high; where a gamble's reveal plays (over the pane, or
+// in the small layout over the body and the strip together, a strip being too low for a name and
+// its stamped lines); and the action bar of buttons btnH high: PRIMARY, SECONDARY (secondW wide on
+// a wide screen) and LEAVE, or LEAVE alone in the small layout. Returns { ty, by, head, face (null
+// without one), pane, reveal, primary, secondary (both null in the small layout), leave }.
+export function panelParts(f, py, headH, tabH, bodyH, paneH, btnH, secondW) {
+  const { wide, tall, small, pw, px, pad, edge, gap, lw } = f;
+  const ty = py + pad + headH + 2, by = ty + tabH + gap;
+  const head = [px + edge, py + pad, pw - 2 * edge, headH];
+  const face = headH >= 34 ? [px + edge, py + pad + 1, 32, 32] : null;
+  const pane = wide ? [px + 10 + lw, by, pw - 16 - lw, paneH] : [px + edge, by + bodyH + gap, pw - 2 * edge, paneH];
+  const reveal = small ? [px + edge, by, pw - 2 * edge, bodyH + gap + paneH] : pane;
+  const ay = wide ? by + bodyH + gap : pane[1] + paneH + gap;
+  let primary = null, secondary = null, leave;
+  if (wide) {
+    primary = [px + 6, ay, 150, btnH];
+    secondary = [px + 160, ay, secondW, btnH];
+    leave = [px + pw - 96, ay, 90, btnH];
+  } else if (tall) {
+    primary = [px + 6, ay, pw - 12, btnH];
+    secondary = [px + 6, ay + btnH + 3, pw - 12, btnH];
+    leave = [px + 6, ay + 2 * (btnH + 3), pw - 12, btnH];
+  } else leave = [px + pw - 94, ay, 90, btnH];
+  return { ty, by, head, face, pane, reveal, primary, secondary, leave };
 }
 
 // n square cells in a row from (x, y), each cs a side and step from one's left edge to the next's.
@@ -33,11 +82,11 @@ function findsFit(n, x, end, c, step) {
 }
 
 // SELL's cells in the body's room (from y `by`, `6 * rowH` high), from the list's x `lx` and
-// within its width `lw`: four rows, WORN (8), STASH (two rows of 6) and FINDS (as many of `finds`
-// as fit). With captions above (the wide layout only, where a cell of 18 or more and the caption
-// lines fit the body), a 10 px caption over WORN, one over both STASH rows and one over FINDS,
-// 2 px between a row and the next caption or row. Beside (every other case: the small and tall
-// layouts, and a wide screen too low for the captions' lines), the captions stand in the 38 px
+// within its width `lw`: four rows, WORN (8), STASH (two rows of STASH_ROW) and FINDS (as many of
+// `finds` as fit). With captions above (the wide layout only, where a cell of 18 or more and the
+// caption lines fit the body), a 10 px caption over WORN, one over both STASH rows and one over
+// FINDS, 2 px between a row and the next caption or row. Beside (every other case: the small and
+// tall layouts, and a wide screen too low for the captions' lines), the captions stand in the 38 px
 // left of the cells, as the inventory's small layout has them. Returns { worn, stash, finds, more,
 // cs, captions, findsAt: where the first find stands, also when there is none to show }.
 function sellCells(mode, touch, by, rowH, lx, lw, finds) {
@@ -48,7 +97,7 @@ function sellCells(mode, touch, by, rowH, lx, lw, finds) {
       const step = c + 2, x = lx + 4, fy = by + 36 + 3 * c, shown = findsFit(finds, x, lx + lw - 4, c, step);
       return {
         worn: cellRow(8, x, by + 10, c, step),
-        stash: [...cellRow(6, x, by + 22 + c, c, step), ...cellRow(6, x, by + 24 + 2 * c, c, step)],
+        stash: [...cellRow(STASH_ROW, x, by + 22 + c, c, step), ...cellRow(STASH_ROW, x, by + 24 + 2 * c, c, step)],
         finds: cellRow(shown, x, fy, c, step), more: finds - shown, cs: c, captions: 'above', findsAt: [x, fy],
       };
     }
@@ -57,7 +106,7 @@ function sellCells(mode, touch, by, rowH, lx, lw, finds) {
   const step = c + 2, pitch = c + 3, x = lx + 38, fy = by + 3 * pitch, shown = findsFit(finds, x, lx + lw - 4, c, step);
   return {
     worn: cellRow(8, x, by, c, step),
-    stash: [...cellRow(6, x, by + pitch, c, step), ...cellRow(6, x, by + 2 * pitch, c, step)],
+    stash: [...cellRow(STASH_ROW, x, by + pitch, c, step), ...cellRow(STASH_ROW, x, by + 2 * pitch, c, step)],
     finds: cellRow(shown, x, fy, c, step), more: finds - shown, cs: c, captions: 'beside', findsAt: [x, fy],
   };
 }
@@ -73,18 +122,12 @@ function sellCells(mode, touch, by, rowH, lx, lw, finds) {
 // stash: [12], finds (those that fit), more (the finds not shown), captions ('above' or 'beside'
 // SELL's rows), findsAt (where FINDS starts), rowH, cs (SELL's cell side) }.
 export function shopLayout(W, H, touch, safe, plates = null, finds = 0) {
-  const { x0, sw, sh, mode } = inside(W, H, safe);
-  const wide = mode === 'wide', tall = mode === 'tall', small = mode === 'small';
-  const pw = wide ? Math.min(sw - 8, 464) : tall ? sw - 8 : sw - 4;
-  const px = wide ? x0 + Math.floor((sw - pw) / 2) : tall ? x0 + 4 : x0 + 2;
+  const f = panelFrame(W, H, safe), { sh, mode, wide, tall, small, pw, px, pad, edge, gap, foot, lw } = f;
   // A finger wants taller rows and buttons than a pointer.
   let rowH = touch ? (wide ? 20 : tall ? 24 : 18) : small ? 15 : 18;
   let btnH = touch ? (wide ? 18 : tall ? 22 : 16) : small ? 13 : 14;
   let headH = small ? 12 : 34; // 34 holds his face at twice its size; 12 his name and the purse alone
   const tabH = wide ? 13 : tall ? 16 : 12;
-  // pad: from the panel's top to the header; edge: from its sides to what it holds; gap: between
-  // two tabs, and between the tabs, the body, the pane and the buttons; foot: under the last button.
-  const pad = small ? 2 : 4, edge = small ? 4 : 6, gap = small ? 2 : 3, foot = small ? 3 : 4;
   // From the panel's top down to the body.
   const lead = () => pad + headH + 2 + tabH + gap;
   // A wide screen too low for it all (under 203 px with a finger's rows): lower rows and buttons
@@ -108,9 +151,7 @@ export function shopLayout(W, H, touch, safe, plates = null, finds = 0) {
   const base = plates ? Math.floor(plates.y) : sh; // the row the panel must end above to stand clear
   const py = tall ? Math.max(2, (2 + ph <= base ? base - 4 : sh - 2) - ph) : 2;
 
-  const ty = py + pad + headH + 2, by = ty + tabH + gap;
-  const head = [px + edge, py + pad, pw - 2 * edge, headH];
-  const face = headH >= 34 ? [px + edge, py + pad + 1, 32, 32] : null;
+  const parts = panelParts(f, py, headH, tabH, 6 * rowH, paneH, btnH, 80), { ty, by } = parts;
   // BUY, SELL, GAMBLE, SERVICES: as wide as their words, or four alike across a phone.
   const widths = wide ? [50, 50, 62, 74] : tall ? Array(4).fill(Math.floor((pw - 21) / 4)) : [38, 44, 58, 70];
   const tabs = [];
@@ -119,31 +160,16 @@ export function shopLayout(W, H, touch, safe, plates = null, finds = 0) {
     tabs.push([tx, ty, tw, tabH]);
     tx += tw + gap;
   }
-  const lw = wide ? Math.floor((pw - 16) * 0.52) : pw - 2 * edge; // the list's width
   const rows = Array.from({ length: 6 }, (_, i) => [px + edge, by + i * rowH, lw, rowH]);
-  const pane = wide ? [px + 10 + lw, by, pw - 16 - lw, paneH] : [px + edge, by + 6 * rowH + gap, pw - 2 * edge, paneH];
-  // A reveal plays over the pane; a strip is too low for a name and four stamped lines, so in the
-  // small layout it takes the rows and the strip together.
-  const reveal = small ? [px + edge, by, pw - 2 * edge, 6 * rowH + gap + paneH] : pane;
-  const ay = wide ? by + 6 * rowH + gap : pane[1] + paneH + gap;
-  let primary = null, secondary = null, leave;
-  if (wide) {
-    primary = [px + 6, ay, 150, btnH];
-    secondary = [px + 160, ay, 80, btnH];
-    leave = [px + pw - 96, ay, 90, btnH];
-  } else if (tall) {
-    primary = [px + 6, ay, pw - 12, btnH];
-    secondary = [px + 6, ay + btnH + 3, pw - 12, btnH];
-    leave = [px + 6, ay + 2 * (btnH + 3), pw - 12, btnH];
-  } else leave = [px + pw - 94, ay, 90, btnH];
   // SELL: what he wears, the stash and the night's undecided finds, in the body's room.
   const sell = sellCells(mode, touch, by, rowH, rows[0][0], lw, finds);
+  const { face, head, pane, reveal, primary, secondary, leave } = parts;
   return { mode, panel: [px, py, pw, ph], face, head, tabs, rows, pane, reveal, primary, secondary, leave, ...sell, rowH };
 }
 
 // The inventory: a title line (INVENTORY and the purse), four rows of cells (WORN; STASH, two rows
-// of six; BELT with the FINDS after it), the pane and BACK. counts: how many cells each row has to
-// show, { worn: 8, stash: 12, belt, finds }.
+// of STASH_ROW; BELT with the FINDS after it), the pane and BACK. counts: how many cells each row
+// has to show, { worn: 8, stash: MAX_STASH, belt, finds }.
 // Returns { mode, panel, title, worn, stash, belt, finds (those that fit), more (the finds not
 // shown), pane, back, cs }.
 // Captions are the screen's to draw. In the wide and tall layouts a row's caption is 10 px above
@@ -177,7 +203,7 @@ export function bagLayout(W, H, touch, safe, counts) {
   const rowY = (r) => top + r * pitch + (small ? 0 : 10);
   // WORN: his eight slots, and in the small layout no more than stand beside the caption.
   const worn = Math.min(counts.worn, 8, small ? Math.floor((pw - 44) / 20) : 8);
-  const stash = Math.min(counts.stash, 12);
+  const stash = Math.min(counts.stash, MAX_STASH);
   // The finds share the belt's row: four cells in (wide, tall), or after the belt and their own
   // caption (small), as far as the cells' room goes: to the pane beside them in the wide layout,
   // to the panel's edge in the others.
@@ -193,7 +219,9 @@ export function bagLayout(W, H, touch, safe, counts) {
   return {
     mode, panel: [px, py, pw, ph], title: [px + edge, py + pad, pw - 2 * edge, titleH],
     worn: cellRow(worn, cx, rowY(0), cs, step),
-    stash: [...cellRow(Math.min(stash, 6), cx, rowY(1), cs, step), ...cellRow(stash - 6, cx, rowY(2), cs, step)],
+    stash: [
+      ...cellRow(Math.min(stash, STASH_ROW), cx, rowY(1), cs, step), ...cellRow(stash - STASH_ROW, cx, rowY(2), cs, step),
+    ],
     belt: cellRow(counts.belt, cx, rowY(3), cs, step), finds: cellRow(fit, sx, rowY(3), cs, step),
     more: counts.finds - fit, pane, back, cs,
   };

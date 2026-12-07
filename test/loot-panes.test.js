@@ -1,8 +1,9 @@
 // The parts the loot screens share (game/loot/loot.js's panes, ui/loot-ui.js's widgets): a piece of
-// gear reads one way in every pane, as piecePane words it, in the run's shop and inventory and in a
-// gamble's reveal (the village's model builds its panes from it too); the header draws a village
-// panel's speaker from its options alone, with no run, and counts the purse up; the tab keys step
-// one tab; an armed button reads SURE?.
+// gear reads one way in every pane, as piecePane words it, in the run's shop and inventory, in a
+// gamble's reveal and in the village's chest, stall and gambles (ui/village-trade.js); the run's
+// kit refuses a piece by the wear rule every screen keeps; the header draws a village panel's
+// speaker from its options alone, with no run, and counts the purse up; the tab keys step one tab;
+// an armed button reads SURE?.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
@@ -13,11 +14,13 @@ import { view } from '../public/js/engine/view.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { textCanvas } from '../public/js/engine/font.js';
 import { defaultProfile, metaBonuses, MAX_STASH } from '../public/js/shared/profile.js';
-import { rollItem, itemName, itemLines, RARITIES, LEGENDARY, POWERS } from '../public/js/shared/items.js';
+import { rollItem, itemName, itemLines, itemPrice, RARITIES, LEGENDARY, POWERS, SLOTS, WEAR_WHY } from '../public/js/shared/items.js';
 import { KINDS } from '../public/js/shared/trade.js';
 import { piecePane, wornLine, raritySlot, kindName } from '../public/js/game/loot/loot.js';
 import { Reveal, panelHead, tabStep, armedLabel } from '../public/js/ui/loot-ui.js';
 import { villageLayout } from '../public/js/ui/village-layout.js';
+import { STASH_ROW } from '../public/js/ui/loot-layout.js';
+import { VillageTrade } from '../public/js/ui/village-trade.js';
 
 // A Knight's night with no horde of its own, who cannot die (the pattern of test/loot-shop.test.js).
 function gameCase(fn) {
@@ -80,6 +83,37 @@ test("the run's shop and inventory build every piece's pane with piecePane, and 
     assert.equal(r.title, 'Wrapped ' + kindName(K.slot, K.id));
     assert.equal(r.pane.worn, wornLine(g.gear[K.slot]));
   });
+}));
+
+test("the village words a piece as the run's piecePane does, and names its gambles as the run's are named", () => {
+  const p = defaultProfile(), ring = { ...piece(8, 'ring', { minRarity: LEGENDARY }), identified: true }, helm = piece(9, 'helm');
+  const worn = piece(10, 'helm');
+  p.gear.knight = { helm: worn };
+  p.stash = [ring, helm];
+  const trade = new VillageTrade({ store: { profile: p } }, 'knight');
+  assert.deepEqual(trade.sheet({ stash: 0 }).pane, piecePane(ring), "the chest's piece, with nothing worn in its slot");
+  const sold = piecePane(helm, { sub: `Nanni pays ${itemPrice(helm)} gold.`, worn: wornLine(worn) });
+  assert.deepEqual(trade.sheet({ stash: 1, sell: true }).pane, sold, "Nanni's SELL, the worn helm to compare");
+  trade.shelf().forEach((w, k) => {
+    const pane = trade.sheet({ shelf: k }).pane, run = piecePane(w.item);
+    assert.deepEqual([pane.title, pane.color, pane.power], [run.title, run.color, run.power], `ware ${k}`);
+    assert.equal(pane.sub, `${raritySlot(w.item)} · ${w.price} gold`);
+  });
+  KINDS.forEach((K, k) => assert.equal(trade.sheet({ kind: k }).pane.title, 'Wrapped ' + kindName(K.slot, K.id)));
+  assert.deepEqual(trade.cells('stash', 'stash').map((row) => row.length), [SLOTS.length, STASH_ROW, MAX_STASH - STASH_ROW],
+    'the stash in two rows, as the layouts lay it');
+});
+
+test("the run's kit refuses a piece by the wear rule every screen keeps, in its words", () => gameCase((g, p, L) => {
+  const amulet = { ...piece(11, 'amulet', { minRarity: LEGENDARY }), identified: true };
+  const ring = { ...piece(12, 'ring', { minRarity: LEGENDARY }), identified: true, power: amulet.power };
+  const bow = piece(13, 'weapon', { hero: 'archer' });
+  g.gear.amulet = amulet;
+  g.kit.stash.push(ring, bow);
+  assert.deepEqual(g.kit.canWear(ring), { ok: false, why: WEAR_WHY.power });
+  assert.deepEqual(g.kit.canWear(bow), { ok: false, why: WEAR_WHY.fit });
+  const equip = L.sheet({ stash: 0 }).actions.find((a) => a.id === 'wearFrom');
+  assert.deepEqual([equip.disabled, equip.why], [true, WEAR_WHY.power]);
 }));
 
 test("a gamble's reveal words the piece as its pane does, and its kind while it is wrapped", () => {

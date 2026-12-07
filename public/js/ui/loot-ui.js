@@ -32,8 +32,9 @@ const iconOf = (name) => SPR[name]?.frames[0].c || null;
 // A line without its {highlight} marks, which take no width (engine/font.js wrapText).
 const bare = (s) => String(s).replace(/[{}]/g, '');
 
+// engine/font.js fitText, for the screens built from these parts (ui/shop.js, ui/village-shop.js).
 export { fitText };
-// The same for a line that may hold {highlight} marks.
+// fitText for a line that may hold {highlight} marks (drawn by drawRich): measured without them.
 function fitRich(str, w) {
   let s = String(str);
   if (textWidth(bare(s)) <= w) return s;
