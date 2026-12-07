@@ -1,7 +1,6 @@
-// Nanni's shop (the loot layer of 27 November 2026, reworked on 28 November 2026 around persistent
-// gear; game/loot/stock.js, game/loot/loot.js): what his stall holds at a visit, rolled as the shop
-// opens from shared/trade.js's private stream, and every rule of buying, gambling, selling and his
-// four old services, paid from the one purse (tonight's gold and the bank, the bank first). The
+// Nanni's shop (game/loot/stock.js, game/loot/loot.js): what his stall holds at a visit, rolled as
+// the shop opens from shared/trade.js's private stream, and every rule of buying, gambling, selling
+// and his four services, paid from the one purse (tonight's gold and the bank, the bank first). The
 // screens draw what these give and ask through them, so the rules are tested here without a screen
 // (SPEC2 section 8.2, loot-shop).
 import test from 'node:test';
@@ -132,7 +131,6 @@ test('a purchase costs exactly its price, the bank first, never moves the gold f
       assert.equal(act().ok, true);
       spent += price;
       assert.deepEqual(purse(g), { gold: before.gold, bank: before.bank - price, found, spent }, 'from the bank');
-      assert.equal(L.stats.spent, spent);
       assert.equal(g.kit.drawn, spent, 'drawn from the bank, gross');
     };
     const w = v.gear[0], k = v.kinds[0];
@@ -145,7 +143,7 @@ test('a purchase costs exactly its price, the bank first, never moves the gold f
     pays(k.price, () => L.gamble(0));
     pays(v.pouchPrice, () => L.buySundry('pouch'));
     pays(v.potionPrice, () => L.buySundry('potion'));
-    assert.equal(L.stats.gambles, 1);
+    assert.equal(v.gambled, 1);
     assert.equal(g.kit.bank, 2000 - spent);
     assert.equal(g.gold, 300, "tonight's gold untouched");
   }, { bank: 2000 });
@@ -278,7 +276,7 @@ test('one of the stall services a visit, by its id, through takeCard; the rows a
   }
 }));
 
-test('act({ service: \'heal\' }, \'buy\') is serve(\'heal\'): a Healing Draught, never at full health', () => gameCase((g, p, L) => {
+test('act({ service: \'heal\' }, \'serve\') is serve(\'heal\'): a Healing Draught, never at full health; no row answers BUY', () => gameCase((g, p, L) => {
   g.gold = 5000;
   at(g, 1);
   p.hp = p.maxHp;
@@ -292,7 +290,10 @@ test('act({ service: \'heal\' }, \'buy\') is serve(\'heal\'): a Healing Draught,
   try {
     p.hp = Math.round(p.maxHp / 4);
     const hp = p.hp, price = g.stallCards()[0].price;
-    assert.equal(L.act({ service: 'heal' }, 'buy').ok, true);
+    assert.deepEqual(L.act({ service: 'heal' }, 'buy'), { ok: false, why: 'The stall is gone.' }, 'BUY is no service\'s id');
+    assert.deepEqual(L.act({ sundry: 'potion' }, 'buy'), { ok: false, why: 'The stall is gone.' }, 'nor a potion\'s');
+    assert.deepEqual(asked, [], 'so nothing is served');
+    assert.equal(L.act({ service: 'heal' }, 'serve').ok, true);
     assert.deepEqual(asked, ['heal']);
     assert.ok(p.hp > hp, 'healed');
     assert.equal(g.gold, 5000 - price);
@@ -346,7 +347,6 @@ test('the belt is potionCap cells of potions, and a potion\'s sheet has no actio
 test('the free sample comes once a run, at the first shop', () => gameCase((g, p, L) => {
   const v = at(g, 1);
   assert.equal(L.potions, 1);
-  assert.equal(L.sampled, true);
   assert.equal(L.seen, true);
   assert.equal(v.said, say('sample'));
   for (const n of [2, 3]) {

@@ -16,5 +16,8 @@ export const WARES = {
   // and its draws the chest's own. Dearer than a Whetstone, which is sure and aimed.
   casket: { name: 'Sealed Casket', icon: 'chest', base: 150, desc: "A champion's chest, still sealed. Luck decides what is inside." },
 };
-// What a ware costs at a phase of the night: its base at dusk, three times it by dawn.
-export const price = (id, phase) => Math.round(WARES[id].base * (1 + phase / 10));
+// What the stall's prices are multiplied by at a phase of the night, 1 at dusk and 3 by dawn: the
+// services' below, and a visit's potion and pouch (game/loot/stock.js rollVisit).
+export const priceMul = (phase) => 1 + phase / 10;
+// What a ware costs at a phase of the night.
+export const price = (id, phase) => Math.round(WARES[id].base * priceMul(phase));

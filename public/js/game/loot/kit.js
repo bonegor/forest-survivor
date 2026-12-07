@@ -33,10 +33,9 @@ export class Kit {
     this.g = g;
     this.stash0 = (Array.isArray(stash) ? stash : []).map((it) => sanitizeItem(it)).filter(Boolean).slice(0, MAX_STASH);
     this.stash = [...this.stash0];
-    this.bank0 = Number.isFinite(bank) ? Math.max(0, Math.floor(bank)) : 0;
-    this.bank = this.bank0; // always bank0 - drawn + sold
+    // The banked gold left: the bank as the run began, less what was drawn, plus what sales paid in.
+    this.bank = Number.isFinite(bank) ? Math.max(0, Math.floor(bank)) : 0;
     this.drawn = 0; // gold taken from the bank, gross
-    this.sold = 0; // gold paid into the bank for gear sold
     this.deals = []; // purchases [n, c] and gambles [n, j, k], in the order made
     this.decided = new Set(); // indices of g.collectedGear the player has acted on
     this.touched = false; // a gear act succeeded: only then does the report carry `trade` (with drawn)
@@ -66,13 +65,12 @@ export class Kit {
     return true;
   }
 
-  // Gold for a sale: into the bank at face value, and counted for the results. Tonight's gold and
-  // gold found do not move, so a sale never raises the night's reward or a milestone.
+  // Gold for a sale: into the bank at face value, and counted for the results (g.stats.sold).
+  // Tonight's gold and gold found do not move, so a sale never raises the night's reward or a
+  // milestone.
   credit(n) {
     const g = this.g;
     this.bank += n;
-    this.sold += n;
-    g.loot.stats.sold += n;
     g.stats.sold = (g.stats.sold || 0) + n;
   }
 
@@ -254,7 +252,7 @@ export class Kit {
   }
 
   // The report's `trade` block (shared/profile.js settleTrades), or null while no gear act was made
-  // and the bank was not drawn on: then the report is exactly what it was before trading existed.
+  // and the bank was not drawn on: then the report carries no `trade` at all.
   report() {
     if (!this.touched && !this.drawn) return null;
     const pack = (items) => packSpoils(items.map((item) => ({ item, state: 'found' })));

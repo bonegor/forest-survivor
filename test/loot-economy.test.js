@@ -132,7 +132,7 @@ test('a seeded walk of 500 acts never moves the gold found, never makes gold out
   const L = g.loot, kit = g.kit, walk = mulberry32(20261128);
   for (const [k, slot] of [[41, 'gloves'], [42, 'boots'], [43, 'ring'], [44, 'amulet'], [45, 'shield']]) g.queueItem(piece(k, slot));
   g.gold = 6000;
-  const start = g.purse(), found = g.stats.gold;
+  const start = g.purse(), found = g.stats.gold, bank0 = kit.bank;
   assert.equal(start, 8000, '6,000 tonight and 2,000 banked');
   const pick = (list) => (list.length ? list[Math.floor(walk() * list.length)] : undefined);
   const worn = () => SLOTS.filter((s) => g.gear[s]);
@@ -165,7 +165,7 @@ test('a seeded walk of 500 acts never moves the gold found, never makes gold out
       assert.equal(g.stats.gold, found, `${at}: gold found is untouched`);
       assert.ok(g.gold >= 0 && kit.bank >= 0, `${at}: never in debt`);
       assert.equal(g.purse() + (g.stats.spent || 0) - (g.stats.sold || 0), start, `${at}: every coin paid or got is counted`);
-      assert.equal(kit.bank, kit.bank0 - kit.drawn + kit.sold, `${at}: the bank's own account`);
+      assert.equal(kit.bank, bank0 - kit.drawn + (g.stats.sold || 0), `${at}: the bank's own account`);
       assert.ok(kit.stash.length <= MAX_STASH, `${at}: the stash holds at most ${MAX_STASH}`);
       const held = [...worn().map((s) => g.gear[s]), ...kit.stash, ...kit.finds().map((f) => f.item)];
       assert.equal(new Set(held).size, held.length, `${at}: no piece in two places`);

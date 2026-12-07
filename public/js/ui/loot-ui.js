@@ -1,10 +1,10 @@
-// What the loot layer's screens are made of (27 November 2026; gear and the shared stash since 28
-// November): Nanni's shop (ui/shop.js), the inventory (ui/bag.js) and the village's panels
-// (ui/village-shop.js). A list's row and a grid's cell, the pane that tells of the thing chosen,
-// the speaker's header, the reveal of a gamble, and the item's sheet, the one dialog every act on
-// a piece of gear is made from. It draws what the models say (game/loot/loot.js in a run,
-// ui/village-trade.js between runs: a Row, a Cell, a Pane, a Sheet) and holds no rule of its own;
-// where a thing stands is ui/loot-layout.js.
+// What the loot layer's screens are made of: Nanni's shop (ui/shop.js), the inventory (ui/bag.js)
+// and the village's panels (ui/village-shop.js). A list's row and a grid's cell, the pane that
+// tells of the thing chosen and the well it stands in, the speaker's header, the step between
+// tabs, the reveal of a gamble, and the item's sheet, the one dialog every act on a piece of gear
+// is made from. It draws what the models say (game/loot/loot.js in a run, ui/village-trade.js
+// between runs: a Row, a Cell, a Pane, a Sheet) and holds no rule of its own; where a thing
+// stands is ui/loot-layout.js.
 //
 // Three habits of the screens live here, because the run's two open in the middle of a fight:
 // - select, then act (press): a first press on a row or cell only shows it, the second takes it;
@@ -14,14 +14,16 @@
 // Nothing here rolls a die or reads a clock: the reveal runs on the frame's dt.
 
 import { sfx } from '../engine/audio.js';
+import { input } from '../engine/input.js';
 import { SPR } from '../engine/sprites.js';
 import { drawText, drawRich, wrapText, textWidth } from '../engine/font.js';
-import { RARITIES, LEGENDARY, SLOT_NAMES, POWERS, itemName, itemLines, itemIcon } from '../shared/items.js';
+import { RARITIES, LEGENDARY, POWERS, itemName, itemLines, itemIcon } from '../shared/items.js';
 import { MAX_STASH } from '../shared/profile.js';
+import { raritySlot, kindName } from '../game/loot/loot.js';
 import { MenuDialog } from './menu-dialog.js';
 
 const DIM = '#8b9bb4', GOLD = '#fee761', AMBER = '#feae34', RED = '#e43b44', WHITE = '#ffffff', TEXT = '#c0cbdc';
-const WELL = '#15131f', INK = '#0d0b14', CHOSEN = '#2a1f2d';
+const WELL = '#15131f', INK = '#0d0b14', CHOSEN = '#2a1f2d', RIM = '#3a4466', FAINT = '#5a6988';
 const VEIL = 'rgba(8,6,16,0.45)';
 const LINE = 10; // a line of text and the room under it
 
@@ -82,6 +84,18 @@ function press(ui, id, x, y, w, h, held) {
   if (ui.item(id, x, y, w, h, { held })) return 'act';
   return ui.fired && !fired ? 'select' : null;
 }
+
+// The step to the tab before or after that the keys ask for this frame, -1 or 1, or 0 for none:
+// a pad's shoulders and PageUp / PageDown from anywhere, Left and Right while a tab's button has the
+// focus (onTab). Not Q and E: those are the ultimate's. The screen does not wrap it.
+export function tabStep(onTab) {
+  const by = (next, prev) => (input.pressed(next) ? 1 : 0) - (input.pressed(prev) ? 1 : 0);
+  return by('tabR', 'tabL') || by('pageDown', 'pageUp') || (onTab ? by('right', 'left') : 0);
+}
+
+// A button armed by its first press: SURE? before its label, or SURE? alone where the two do not
+// fit a face w wide.
+export const armedLabel = (label, w) => (textWidth('SURE? ' + label) <= w ? 'SURE? ' + label : 'SURE?');
 
 // A row's icon in its 16 px place from x: centred there (a flask is 9 x 11) and on the row's
 // height. A row lower than the icon (the small layout's 15 px under a 16 px icon) shows it without
@@ -150,7 +164,7 @@ export function drawRow(ctx, ui, id, rect, row, o = {}) {
 export function itemCell(ctx, ui, id, rect, cell, o = {}) {
   const [x, y, w, h] = rect;
   const got = press(ui, id, x, y, w, h, !!o.held || !o.selected);
-  ctx.fillStyle = cell.empty ? '#3a4466' : cell.color || RARITIES[cell.q || 0].color;
+  ctx.fillStyle = cell.empty ? RIM : cell.color || RARITIES[cell.q || 0].color;
   ctx.fillRect(x, y, w, h);
   ctx.fillStyle = o.selected ? '#45283c' : WELL;
   ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
@@ -189,6 +203,21 @@ export function itemCell(ctx, ui, id, rect, cell, o = {}) {
   }
   if (ui.focused(id)) frame(ctx, x - 1, y - 1, w + 2, h + 2, focusRim(ui));
   return got;
+}
+
+// The pane's ground: a dark well in a thin rim, there whether or not a thing is chosen, so the
+// panel does not change shape as the choice comes and goes.
+export function paneWell(ctx, [x, y, w, h]) {
+  ctx.fillStyle = RIM;
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = WELL;
+  ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
+}
+
+// A quiet line in the pane where there is no thing to show, wrapped, as many rows as the pane has.
+export function paneNote(ctx, [x, y, w, h], text) {
+  const rows = Math.max(1, Math.floor((h - 6) / LINE));
+  wrapText(text, w - 8).slice(0, rows).forEach((line, i) => drawText(ctx, line, x + 4, y + 4 + i * LINE, { color: FAINT }));
 }
 
 // One entry of a pane as the rows it takes at a width: { text, color, hi (what {marks} are in) }.
@@ -264,31 +293,29 @@ export function paneLines(pane) {
 }
 
 // The gold the header shows: after a purchase or a sale it runs to the purse over a few frames, a
-// sixth of what is left each time it is drawn, and does not jump. Kept by the visit (or whatever
-// object a village panel hands in for its own), so it dies with it; nothing reads it but the
+// sixth of what is left each time it is drawn, and does not jump. Kept by the object the screen
+// hands in (the run's visit, a village panel), so it dies with it; nothing reads it but the
 // header. With no such object the purse is shown as it is.
 const counted = new WeakMap();
-function goldShown(visit, gold) {
-  if (!visit || typeof visit !== 'object') return gold;
-  const was = counted.get(visit);
+function goldShown(key, gold) {
+  if (!key || typeof key !== 'object') return gold;
+  const was = counted.get(key);
   const now = was === undefined ? gold : was + Math.sign(gold - was) * Math.ceil(Math.abs(gold - was) / 6);
-  counted.set(visit, now);
+  counted.set(key, now);
   return now;
 }
 
-// The shop's header in the layout's head (lay: ui/loot-layout.js shopLayout, or a village panel's
-// layout of the same shape): the speaker's face at twice its size where the layout has one, the
-// name, the purse with its coin at the right, how full the stash (and in a run the belt) is, and
-// what is said: in a run Nanni's word on the last action while the shop keeps it (visit.said,
-// which the shop clears), else his greeting (visit.line). With the face there are three lines:
-// the words take two when the counts fit beside the purse, one when they must stand under them.
-// Without it one line: the small layout's has no room for words.
-// g: the Game in a run (the purse is Game.purse: tonight's gold and the bank; the stash and belt
-// are the run's), or null in the village. o, for the village's panels: { face (a sprite's name,
-// 'i_nanni' unless given), name ('NANNI' unless given), line (the words, in place of the
-// visit's), purse, stash (the stash's pieces, or their count) }; each given one is used in place
-// of the run's.
-export function nanniHead(ctx, lay, visit, g, o = {}) {
+// A panel's header in the layout's head (lay: ui/loot-layout.js shopLayout, or ui/village-layout.js
+// villageLayout, of the same shape), for Nanni's shop in a run and for each of the village's
+// panels: the speaker's face, at up to twice its size and centred in its place, where the layout
+// has one; the name, the purse with its coin at the right, how full the stash (and in a run the
+// belt) is, and the speaker's words. With the face there are three lines: the words take two when
+// the counts fit beside the purse, one when they must stand under them. Without it one line, and
+// the small layout's has no room for words.
+// o: { face (a sprite's name), name, words, purse, stash (how many pieces it holds), belt
+// ([potions, places], in a run), key (the object the purse's count-up is kept by: the run's
+// visit, or the village's panel) }.
+export function panelHead(ctx, lay, o) {
   const [hx, hy, hw, hh] = lay.head, [px, py, pw] = lay.panel;
   // One line: centred in the header, but never less than 3 px under its top. The small layout's
   // header starts 2 px under the panel's, and a line 4 px down has its outline on the panel's row
@@ -299,16 +326,18 @@ export function nanniHead(ctx, lay, visit, g, o = {}) {
   const snug = y1 - py < 6, right = snug ? Math.min(hx + hw, px + pw - 8) : hx + hw;
   let tx = snug ? Math.max(hx, px + 8) : hx;
   if (lay.face) {
-    const [fx, fy, fw, fh] = lay.face, face = iconOf(o.face || 'i_nanni');
-    if (face) ctx.drawImage(face, fx, fy, fw, fh);
+    const [fx, fy, fw, fh] = lay.face, face = iconOf(o.face);
+    if (face) {
+      const w = Math.min(fw, face.width * 2), h = Math.min(fh, face.height * 2);
+      ctx.drawImage(face, fx + ((fw - w) >> 1), fy + ((fh - h) >> 1), w, h);
+    }
     tx = fx + fw + 4;
   }
-  const said = o.line ?? (visit?.said || visit?.line || ''), words = { color: '#ead4aa', hi: GOLD };
-  const held = o.stash ?? g.kit.stash, stash = Array.isArray(held) ? held.length : held;
-  const counts = `INVENTORY ${stash}/${MAX_STASH}` + (g ? ` · BELT ${g.loot.potions}/${g.loot.potionCap}` : '');
-  const purse = o.purse ?? g.purse();
-  const nw = drawText(ctx, o.name || 'NANNI', tx, y1, { color: AMBER });
-  const shown = goldShown(visit, purse);
+  const said = o.words || '', words = { color: '#ead4aa', hi: GOLD };
+  const counts = `INVENTORY ${o.stash}/${MAX_STASH}` + (o.belt ? ` · BELT ${o.belt[0]}/${o.belt[1]}` : '');
+  const purse = o.purse;
+  const nw = drawText(ctx, o.name, tx, y1, { color: AMBER });
+  const shown = goldShown(o.key, purse);
   priceTag(ctx, shown, right, y1, false, 'right');
   // The counts stand left of the purse's place, and that place is as wide as the figure's digits
   // at their widest, not as the figure drawn: a 1 is two pixels narrower than any other digit, so
@@ -336,7 +365,7 @@ export function nanniHead(ctx, lay, visit, g, o = {}) {
 // press after `skip` seconds goes straight to the end; `flash`: how long a step's frame and a
 // stamped line stand white (not at all under FLASHES: SOFT).
 const REVEAL = { step: 0.45, skip: 0.3, type: 40, stamp: 0.18, rest: 0.25, flash: 0.12 };
-const WRAPPED = '#5a6988';
+const WRAPPED = FAINT;
 const CLIMB = [0, 2, LEGENDARY]; // the rarities the frame climbs through, in turn
 
 export class Reveal {
@@ -351,8 +380,9 @@ export class Reveal {
     this.q = q;
     this.ink = RARITIES[item.rarity].color;
     this.title = itemName(item);
-    this.sub = `${RARITIES[item.rarity].name} ${SLOT_NAMES[item.slot]}`;
-    this.wrapped = 'Wrapped ' + SLOT_NAMES[item.slot];
+    // Its rarity and slot, and while it is wrapped its kind, as the panes word them (game/loot/loot.js).
+    this.sub = raritySlot(item);
+    this.wrapped = 'Wrapped ' + kindName(item.slot, item.weaponType);
     // Its lines, a legendary's power in that ink and the rest in the plain one.
     const power = item.power ? POWERS[item.power]?.text : null;
     this.lines = itemLines(item).map((text) => ({ text, color: text === power ? POWER_INK : TEXT }));

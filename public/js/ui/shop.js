@@ -26,9 +26,11 @@ import { view } from '../engine/view.js';
 import { LOOT } from '../data/loot.js';
 import { say } from '../data/nanni.js';
 import { RARITIES } from '../shared/items.js';
-import { panel, button, dim, drawText, wrapText, textWidth } from './ui.js';
+import { panel, button, dim, drawText } from './ui.js';
 import { shopLayout } from './loot-layout.js';
-import { fitText, priceTag, drawRow, itemCell, itemPane, nanniHead, Reveal, ItemSheet } from './loot-ui.js';
+import {
+  fitText, priceTag, drawRow, itemCell, itemPane, paneWell, paneNote, panelHead, tabStep, armedLabel, Reveal, ItemSheet,
+} from './loot-ui.js';
 
 const TABS = ['BUY', 'SELL', 'GAMBLE', 'SERVICES'];
 const LISTS = ['buy', null, 'gamble', 'services']; // Loot.rows' name for each tab's list; SELL is cells (Loot.cells)
@@ -51,29 +53,10 @@ const hint = (numbered) => numbered > 0 && input.device === 'kb'
   ? `${numbered > 1 ? '1–' + numbered : '1'} or arrows to inspect. Enter or the same number to trade.`
   : HINT[input.device] || `The stick chooses a thing. ${padKey('A')} trades.`;
 
-// A button armed by its first press: SURE? before its label, or SURE? alone where the two do not
-// fit a face w wide (TO STASH's, 80 px in the wide layout: "SURE? TO STASH" would be cut short).
-const sure = (label, w) => (textWidth('SURE? ' + label) <= w ? 'SURE? ' + label : 'SURE?');
-
 // What a row's action reads on the action bar. A piece of gear's primary says it is a purchase and
-// where it goes (BUY · WEAR, BUY · REPLACE); every other action reads its own short word (TO
-// STASH, GAMBLE, BUY).
+// where it goes (BUY · EQUIP, BUY · REPLACE); every other action reads its own short word
+// (INVENTORY, GAMBLE, BUY).
 const barLabel = (row, a) => (row.kind === 'ware' && a === row.primary ? 'BUY · ' + a.short : a.short || a.id.toUpperCase());
-
-// The pane's ground: a dark well in a thin rim, as the inventory's is (ui/bag.js), there whether
-// or not a thing is chosen.
-function well(ctx, [x, y, w, h]) {
-  ctx.fillStyle = '#3a4466';
-  ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = '#15131f';
-  ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
-}
-
-// A quiet line in the pane where there is no item to show, wrapped, as many rows as the pane has.
-function note(ctx, [x, y, w, h], text) {
-  const rows = Math.max(1, Math.floor((h - 6) / 10));
-  wrapText(text, w - 8).slice(0, rows).forEach((line, i) => drawText(ctx, line, x + 4, y + 4 + i * 10, { color: FAINT }));
-}
 
 export class ShopOverlay {
   // entry: the stall's { title: 'MERCHANT', cards } (Game.takeStall). Its cards, priced as the stall was touched, are not read: SERVICES asks Loot for them afresh at every press.
@@ -132,7 +115,11 @@ export class ShopOverlay {
     dim(ctx, W, H, 0.62);
     panel(ctx, px, py, pw, ph);
     this.speak();
-    nanniHead(ctx, lay, this.visit, g);
+    const v = this.visit;
+    panelHead(ctx, lay, {
+      face: 'i_nanni', name: 'NANNI', words: v.said || v.line, purse: g.purse(), stash: g.kit.stash.length,
+      belt: [loot.potions, loot.potionCap], key: v,
+    });
 
     ui.begin(dt);
     this.settle(ui);
@@ -144,10 +131,7 @@ export class ShopOverlay {
     const onTab = TABS.some((name, i) => ui.focused('shop_tab' + i));
     if (onTab) ui.take('left', 'right');
     if (keys) {
-      // The tab before or after, without wrapping: a pad's shoulders and PageUp / PageDown from
-      // anywhere, Left and Right on the tab row. (Not Q and E: those are the ultimate.)
-      const by = (next, prev) => (input.pressed(next) ? 1 : 0) - (input.pressed(prev) ? 1 : 0);
-      const step = by('tabR', 'tabL') || by('pageDown', 'pageUp') || (onTab ? by('right', 'left') : 0);
+      const step = tabStep(onTab);
       if (step && TABS[this.tab + step]) this.setTab(ui, this.tab + step);
       // Back from anywhere is a press on LEAVE, and puts the focus on it.
       if (input.pressed('back')) {
@@ -198,7 +182,7 @@ export class ShopOverlay {
         ? itemCell(ctx, ui, th.id, th.rect, th.m, { selected, held })
         : drawRow(ctx, ui, th.id, th.rect, th.m, { selected, held, armed: selected && this.armed === 'shop_primary', purse });
       // A row in focus keeps Left and Right: by the kit's geometry either would land on a tab.
-      // Right reaches TO STASH (below). SELL's cells keep nothing, the arrows walk their grid; but
+      // Right reaches INVENTORY (below). SELL's cells keep nothing, the arrows walk their grid; but
       // the last cell of a row keeps Right, for nothing lies that way but a tab either.
       if (ui.focused(th.id)) {
         if (!th.cell) ui.take('left', 'right');
@@ -214,7 +198,7 @@ export class ShopOverlay {
       whole = this.showPane(ctx, lay.pane, cur, numbered);
     }
 
-    // The action bar. PRIMARY is the press on the chosen row, as a button; SECONDARY is TO STASH.
+    // The action bar. PRIMARY is the press on the chosen row, as a button; SECONDARY is INVENTORY.
     // Both are drawn only for a chosen row and only where the layout has them (not the small one).
     // A row the pane could not show whole is not bought from here: PRIMARY reads DETAILS and
     // opens its sheet, and there is no SECONDARY.
@@ -225,13 +209,13 @@ export class ShopOverlay {
     if (keys && second && input.pressed('right') && things.some((th) => !th.cell && ui.focused(th.id))) ui.focusId = 'shop_secondary';
     if (first) {
       const [x, y, w, h] = first, a = row.primary;
-      const label = !direct ? 'DETAILS' : this.armed === 'shop_primary' ? sure(barLabel(row, a), w - 12) : barLabel(row, a);
+      const label = !direct ? 'DETAILS' : this.armed === 'shop_primary' ? armedLabel(barLabel(row, a), w - 12) : barLabel(row, a);
       const o = { held, disabled: direct && (a.disabled ?? row.disabled), color: '#fee761', pointer: false };
       if (button(ctx, ui, 'shop_primary', x, y, w, h, fitText(label, w - 12), o)) act = { th: cur };
     }
     if (second) {
       const [x, y, w, h] = second, a = row.secondary;
-      const label = this.armed === 'shop_secondary' ? sure(barLabel(row, a), w - 12) : barLabel(row, a);
+      const label = this.armed === 'shop_secondary' ? armedLabel(barLabel(row, a), w - 12) : barLabel(row, a);
       const o = { held, disabled: a.disabled ?? row.disabled, pointer: false };
       if (button(ctx, ui, 'shop_secondary', x, y, w, h, fitText(label, w - 12), o)) act = { th: cur, second: true };
     }
@@ -332,9 +316,9 @@ export class ShopOverlay {
   // item's own lines standing over it. With nothing chosen it says how to choose: numbered, how
   // many rows a number key reaches.
   showPane(ctx, rect, cur, numbered) {
-    well(ctx, rect);
+    paneWell(ctx, rect);
     if (!cur || !cur.m.pane) {
-      note(ctx, rect, cur ? 'Empty.' : hint(numbered));
+      paneNote(ctx, rect, cur ? 'Empty.' : hint(numbered));
       return false;
     }
     const pays = cur.cell ? cur.m.price : null;
@@ -346,7 +330,7 @@ export class ShopOverlay {
   }
 
   // Nanni's word on an action stands SAID seconds, then his greeting is back. The visit holds it
-  // for nanniHead to draw, and Loot leaves the timing to the screen (it sets saidAt to 0 with
+  // for panelHead to draw, and Loot leaves the timing to the screen (it sets saidAt to 0 with
   // every word, the same one twice too): the time is the shop's own, for the run's clocks stand
   // still under it.
   speak() {

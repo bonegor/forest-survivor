@@ -62,7 +62,7 @@ test('the kit copies the stash and the bank as the run begins, reads no player a
     assert.notEqual(kit.stash0[0], HELM, 'a copy, not the save\'s own piece');
     assert.deepEqual(kit.stash.map((it, i) => it === kit.stash0[i]), Array(MAX_STASH).fill(true), 'the live stash starts as the same pieces');
     assert.notEqual(kit.stash, kit.stash0);
-    assert.deepEqual([kit.bank0, kit.bank, kit.drawn, kit.sold, kit.room], [300, 300, 0, 0, 0]);
+    assert.deepEqual([kit.bank, kit.drawn, kit.room], [300, 0, 0]);
     assert.deepEqual([kit.deals, kit.touched, kit.rise], [[], false, null]);
     for (const bank of [-5, NaN, undefined, 'x']) assert.equal(new Kit(g, { bank }).bank, 0, `bank ${String(bank)}`);
     assert.deepEqual(new Kit(g).stash, []);
@@ -220,8 +220,8 @@ test("the purse pays the bank first, then tonight's gold; a sale goes to the ban
   assert.equal(kit.pay(-1), false);
   assert.deepEqual([g.gold, kit.bank, kit.drawn], [90, 0, 300], 'nothing moved');
   kit.credit(120);
-  assert.deepEqual([g.gold, kit.bank, kit.sold, g.stats.sold, g.loot.stats.sold], [90, 120, 120, 120, 120], 'a sale into the bank');
-  assert.equal(kit.bank, kit.bank0 - kit.drawn + kit.sold);
+  assert.deepEqual([g.gold, kit.bank, g.stats.sold], [90, 120, 120], 'a sale into the bank, counted for the results');
+  assert.equal(kit.bank, 300 - kit.drawn + g.stats.sold, 'the bank as the run began, less what was drawn, plus what sales paid in');
   assert.equal(g.stats.gold, found, 'gold found untouched');
   assert.equal(kit.touched, false, 'paying and crediting touch nothing');
 }, { bank: 300 }));

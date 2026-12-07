@@ -19,11 +19,11 @@
 import { input, padKey } from '../engine/input.js';
 import { sfx } from '../engine/audio.js';
 import { view } from '../engine/view.js';
-import { SPR } from '../engine/sprites.js';
-import { UI, panel, button, drawText, drawRich, wrapText, textWidth } from './ui.js';
+import { UI, panel, button, drawText } from './ui.js';
 import { villageLayout } from './village-layout.js';
-import { fitText, priceTag, itemCell, drawRow, itemPane, Reveal, ItemSheet } from './loot-ui.js';
-import { MAX_STASH } from '../shared/profile.js';
+import {
+  fitText, itemCell, drawRow, itemPane, paneWell, paneNote, panelHead, tabStep, armedLabel, Reveal, ItemSheet,
+} from './loot-ui.js';
 import { LEGENDARY, sameItem } from '../shared/items.js';
 import { say as nanni } from '../data/nanni.js';
 import { say as kessa } from '../data/kessa.js';
@@ -37,7 +37,7 @@ const WHO = {
 };
 const SAID = 2.5; // s a word on an action stands before the greeting is back
 const PRIZE_LOCK = 0.5; // s the sheet after a reveal holds its buttons, so a press mashed through the reveal lands on nothing
-const CAPTION = '#8b9bb4', FAINT = '#5a6988', AMBER = '#feae34', WORDS = '#ead4aa', GOLD = '#fee761';
+const CAPTION = '#8b9bb4', AMBER = '#feae34', GOLD = '#fee761';
 const VEIL = 'rgba(8,6,16,0.45)', SAVING = 'rgba(8,6,16,0.6)';
 
 // What the pane says while nothing is chosen: how a cell is read and taken with the device in hand.
@@ -47,23 +47,6 @@ const HINT = {
   kb: 'The arrows choose a thing. Enter trades.',
 };
 const hint = () => HINT[input.device] || `The stick chooses a thing. ${padKey('A')} trades.`;
-
-// A button armed by its first press: SURE? before its label, or SURE? alone where both do not fit.
-const sure = (label, w) => (textWidth('SURE? ' + label) <= w ? 'SURE? ' + label : 'SURE?');
-
-// The pane's ground, there whether or not a cell is chosen, so the panel keeps its shape.
-function well(ctx, [x, y, w, h]) {
-  ctx.fillStyle = '#3a4466';
-  ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = '#15131f';
-  ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
-}
-
-// A quiet line in the pane where there is no piece to show, wrapped, as many rows as the pane has.
-function note(ctx, [x, y, w, h], text) {
-  const rows = Math.max(1, Math.floor((h - 6) / 10));
-  wrapText(text, w - 8).slice(0, rows).forEach((line, i) => drawText(ctx, line, x + 4, y + 4 + i * 10, { color: FAINT }));
-}
 
 // "Saving...", centred over a rect veiled dark: a trade waits on the store.
 function saving(ctx, [x, y, w, h]) {
@@ -159,10 +142,7 @@ export class VillagePanel {
     const onTab = tabs.some((_, i) => kit.focused('vp_tab' + i));
     if (onTab) kit.take('left', 'right');
     if (keys) {
-      // The tab before or after: a pad's shoulders and PageUp / PageDown from anywhere, Left and
-      // Right on the tab row (not Q and E, the ultimate's keys).
-      const by = (next, prev) => (input.pressed(next) ? 1 : 0) - (input.pressed(prev) ? 1 : 0);
-      const step = by('tabR', 'tabL') || by('pageDown', 'pageUp') || (onTab ? by('right', 'left') : 0);
+      const step = tabStep(onTab);
       if (step && tabs[this.tab + step]) this.setTab(kit, this.tab + step);
       if (input.pressed('back') || (this.who === 'stash' && input.pressed('bag'))) leave = true;
     }
@@ -173,7 +153,7 @@ export class VillagePanel {
 
     // The cells, under the ids the kit knows them by, each chosen by a first press.
     const shown = new Map(), flat = rows.flat();
-    if (lay.list) well(ctx, lay.body);
+    if (lay.list) paneWell(ctx, lay.body);
     flat.forEach((cell, i) => {
       const rect = lay.grid[i];
       if (!rect) return;
@@ -196,19 +176,19 @@ export class VillagePanel {
     if (this.armed && this.sel !== this.armSel) this.armed = null;
 
     // The pane, then the action bar of what it showed whole.
-    well(ctx, lay.pane);
+    paneWell(ctx, lay.pane);
     const sheet = inspect?.ref && !inspect.empty ? m.sheet(inspect.ref, { shop: this.tabName === 'sell' }) : null;
     let whole = false;
     if (!this.reveal) {
       if (sheet) whole = itemPane(ctx, lay.pane, sheet.pane);
-      else note(ctx, lay.pane, cur ? 'Empty.' : hint());
+      else paneNote(ctx, lay.pane, cur ? 'Empty.' : hint());
     }
     if (lay.primary && cur && sheet && !this.reveal) {
       const acts = sheet.actions.filter((a) => a.id !== 'keep');
       const bar = [[lay.primary, acts[0], 'vp_primary'], [lay.secondary, whole ? acts[1] : null, 'vp_secondary']];
       for (const [[x, y, w, h], a, id] of bar) {
         if (!a) continue;
-        const label = !whole ? 'DETAILS' : this.armed === id ? sure(a.label, w - 12) : a.label;
+        const label = !whole ? 'DETAILS' : this.armed === id ? armedLabel(a.label, w - 12) : a.label;
         const o = { held, disabled: whole && a.disabled, color: id === 'vp_primary' ? GOLD : undefined, pointer: false };
         if (button(ctx, kit, id, x, y, w, h, fitText(label, w - 12), o)) act = { cell: cur, a: whole ? a : null, id };
       }
@@ -266,41 +246,14 @@ export class VillagePanel {
     return false;
   }
 
-  // The header in the layout's head: the face at twice its size where there is room, the name, the
-  // purse and the stash's count at the right, and the speaker's words: the last action's while
-  // they stand, else the greeting. Two lines of words under the name with the face; one beside the
-  // name, where it fits, without.
+  // The header (ui/loot-ui.js panelHead, as the run's shop draws Nanni's): the speaker's face and
+  // name, the purse and the stash's count, and the speaker's words: the last action's while they
+  // stand, else the greeting.
   head(ctx, lay) {
-    const [hx, hy, hw, hh] = lay.head, [px, py, pw] = lay.panel, p = this.model.profile;
-    const lines = hh >= 30, y1 = lines ? hy + 2 : hy + Math.max(3, Math.floor((hh - 8) / 2));
-    // A line in the rows of the frame's corner brackets keeps its ends 8 px inside the frame.
-    const snug = y1 - py < 6, right = snug ? Math.min(hx + hw, px + pw - 8) : hx + hw;
-    let tx = snug ? Math.max(hx, px + 8) : hx;
-    if (lay.face) {
-      const [fx, fy, fw, fh] = lay.face, img = SPR[this.def.face]?.frames[0].c;
-      if (img) {
-        const w = Math.min(fw, img.width * 2), h = Math.min(fh, img.height * 2);
-        ctx.drawImage(img, fx + ((fw - w) >> 1), fy + ((fh - h) >> 1), w, h);
-      }
-      tx = fx + fw + 4;
-    }
-    const words = this.said || this.greeting || '';
-    const nw = drawText(ctx, this.def.name, tx, y1, { color: AMBER });
-    const gw = priceTag(ctx, p.gold, right, y1, false, 'right');
-    const count = `INVENTORY ${p.stash.length}/${MAX_STASH}`, cw = textWidth(count), cx = right - gw - 8 - cw;
-    const beside = cx >= tx + nw + 8;
-    if (beside) drawText(ctx, count, cx, y1, { color: CAPTION });
-    const ink = { color: WORDS, hi: GOLD };
-    if (lines && beside) {
-      const rows = wrapText(words, right - tx);
-      if (rows.length > 2) rows[1] = fitText(rows.slice(1).join(' '), right - tx);
-      rows.slice(0, 2).forEach((row, i) => drawRich(ctx, row, tx, hy + 13 + i * 11, ink));
-    } else if (lines) {
-      drawRich(ctx, fitText(words, right - tx), tx, hy + 13, ink);
-      drawText(ctx, count, tx, hy + 24, { color: CAPTION });
-    } else if (beside && cx - tx - nw - 16 >= 60) {
-      drawRich(ctx, fitText(words, cx - tx - nw - 16), tx + nw + 8, y1, ink);
-    }
+    const p = this.model.profile;
+    panelHead(ctx, lay, {
+      face: this.def.face, name: this.def.name, words: this.said || this.greeting, purse: p.gold, stash: p.stash.length, key: this,
+    });
   }
 
   // WORN over the hero's slots and STASH over the stash's rows, above them or, in the small layout,

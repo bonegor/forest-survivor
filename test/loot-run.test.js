@@ -157,10 +157,9 @@ test("a night at Nanni's stall played through the game screen, its report, and t
       assert.equal(overlay(gs), 'ShopOverlay', 'the stall\'s entry opens the shop');
       assert.equal(g.state, 'chest');
       const v = L.visit;
-      assert.ok(v && v.n === 1 && v.tier === 1 && L.visits === 1, 'the first stall\'s visit');
+      assert.ok(v && v.n === 1 && L.visits === 1, 'the first stall\'s visit');
 
       // Nanni's first gift: a potion on the belt for nothing.
-      assert.equal(L.sampled, true);
       assert.equal(L.potions, 1);
       let paid = 0, sold = 0;
       const deals = [];
@@ -210,7 +209,7 @@ test("a night at Nanni's stall played through the game screen, its report, and t
       const won = pays(bundle.price, () => L.act(bundle.ref, bundle.primary.id));
       deals.push([1, 0, v.kinds[bundle.ref.kind].k]);
       assert.ok(kit.stash.includes(won.item) && won.item.rarity >= 2, 'never plain, in the stash');
-      assert.equal(L.stats.gambles, 1);
+      assert.equal(v.gambled, 1);
       frame(gs, 3);
 
       // A sale: the gamble's piece, its price into the bank.
@@ -233,11 +232,9 @@ test("a night at Nanni's stall played through the game screen, its report, and t
       assert.equal(L.rows('services').find((r) => r.id === 'reroll').tag, 'DONE');
       frame(gs, 3);
 
-      assert.equal(L.stats.spent, paid);
-      assert.equal(L.stats.sold, sold);
       assert.equal(g.stats.spent, paid, 'what was paid, gross');
       assert.equal(g.stats.sold, sold, 'and what Nanni paid');
-      assert.deepEqual([kit.bank, kit.drawn, kit.sold], [BANK - paid + sold, paid, sold]);
+      assert.deepEqual([kit.bank, kit.drawn], [BANK - paid + sold, paid]);
       assert.equal(g.stats.gold, 1000, 'nothing bought or sold is gold found');
       assert.equal(L.goldFound(), 1000);
       assert.equal(g.purse(), 1000 + BANK - paid + sold);
@@ -296,7 +293,7 @@ test("a night at Nanni's stall played through the game screen, its report, and t
       g.takeStall();
       frame(gs);
       assert.equal(overlay(gs), 'ShopOverlay');
-      assert.ok(L.visit && L.visit.n === 2 && L.visit.tier === 2, 'the second stall\'s visit');
+      assert.ok(L.visit && L.visit.n === 2, 'the second stall\'s visit');
       assert.equal(L.visits, 2);
       assert.equal(L.potions, potions, 'the gift is the first visit\'s alone');
       frame(gs, 20);

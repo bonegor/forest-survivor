@@ -55,10 +55,10 @@ export const MAGNETIC = new Set(['gem', 'coin', 'goldpile', 'potion', 'fury']);
 
 // Whether a potion or an elixir stays where it lies, for the hero to come back for: under the Blood
 // Pact (potionMul 0) it would do nothing, and at full health an elixir would be wasted, as would a
-// potion with no room on the belt (loot: Game.loot, where a potion at full health goes; without
-// one, a potion at full health stays too).
+// potion the belt cannot take (loot: Game.loot, where a potion at full health goes, Loot.canTuck;
+// without one, a potion at full health stays too).
 export const leaveMedicine = (kind, player, loot) => (kind === 'potion' || kind === 'elixir') &&
-  (player.potionMul <= 0 || (player.hp >= player.maxHp && !(kind === 'potion' && loot && loot.potions < loot.potionCap)));
+  (player.potionMul <= 0 || (player.hp >= player.maxHp && !(kind === 'potion' && loot?.canTuck())));
 // A toss (opts.toss): thrown up at vz, it flies 2·vz/320 s, bounces once at 0.35 of that with 0.4 of
 // its speed and stops; carry is how far that takes it per px/s of its speed.
 const TOSS = { vz: 80, carry: (2 * 80) / 320 + 0.4 * ((2 * 80 * 0.35) / 320) };
@@ -272,10 +272,7 @@ export class Pickup {
         // thief's, a lord's, the map's purse); a coin as ever.
         sfx(this.kind === 'goldpile' ? 'purse' : 'coin', { pitch: 1 + g.coinCombo * COIN_COMBO.step, size: this.kind === 'goldpile' && this.value >= 25 ? 2 : 1 });
         if (p.goldFury) p.addFury(this.kind === 'goldpile' ? MISER_FURY.pile : MISER_FURY.coin); // Miser's Ring
-        if (this.kind === 'goldpile') {
-          g.numbers.add(p.x, p.y - 20, v, 'gold');
-          g.hud.fling(this.x, this.y); // a coin off the pile to the gold counter
-        }
+        if (this.kind === 'goldpile') g.numbers.add(p.x, p.y - 20, v, 'gold');
         g.particles.burst(p.x, p.y - 8, 2, 5, [PC.Y, PC.y], 40, 0.35, 1, P.GLOW | P.FADE, { vz: 40 });
         break;
       }

@@ -93,3 +93,19 @@ test('without a belt to tuck into, a potion at full health is left (the bots rea
   p.hp = p.maxHp - 1;
   assert.equal(leaveMedicine('potion', p), false, 'hurt: taken');
 }));
+
+test('Loot.canTuck is the belt\'s answer the ground reads: room on it, and no Blood Pact', () => gameCase((g, p, L) => {
+  p.hp = p.maxHp;
+  assert.equal(L.canTuck(), true, 'room on the belt');
+  assert.equal(leaveMedicine('potion', p, L), false);
+  L.potions = L.potionCap;
+  assert.equal(L.canTuck(), false, 'the belt full');
+  assert.equal(L.tuck(), false);
+  assert.equal(leaveMedicine('potion', p, L), true);
+  L.potions = 0;
+  p.boons.add('bloodpact');
+  p.recompute();
+  assert.equal(L.canTuck(), false, 'under the Blood Pact');
+  assert.equal(L.tuck(), false);
+  assert.equal(L.potions, 0);
+}));

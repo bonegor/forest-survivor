@@ -1,7 +1,9 @@
 // The run's loot: the belt of potions and every rule of Nanni's shop at his stall. What may be
 // bought, gambled, sold, worn or put away, what each row, cell and sheet of the two screens says
 // (ui/shop.js, ui/bag.js), and every move of gold are here, so the screens hold no rule: they draw
-// what they are given and ask through act.
+// what they are given and ask through act. The shapes they draw (a Pane, a Cell, an Action) and the
+// pane of a piece of gear are exported for the village's model too (ui/village-trade.js), so one
+// piece reads the same at the stall and in the village.
 // Gear moves through the run's kit (Game.kit, game/loot/kit.js): its copy of the shared stash, the
 // worn gear and the bank. Nothing is saved while the run lasts: the run's report carries the
 // moves and the save settles them when the run ends (shared/profile.js). The belt is never saved.
@@ -51,13 +53,13 @@ function notes(v) {
   return n;
 }
 
-// The three shapes the screens draw, each with every field always there.
-const pane = (o) => ({ title: '', color: TEXT, sub: '', lines: [], why: null, power: null, worn: null, ...o });
-const cell = (key, kind, o) => ({
+// The three shapes the screens draw (ui/loot-ui.js), each with every field always there.
+export const pane = (o) => ({ title: '', color: TEXT, sub: '', lines: [], why: null, power: null, worn: null, ...o });
+export const cell = (key, kind, o) => ({
   key, kind, ref: null, icon: null, q: 0, color: RARITIES[0].color, empty: true, price: null, cover: false,
   unidentified: false, sold: false, pane: null, ...o,
 });
-const action = (id, label, o) => ({ id, label, disabled: false, why: null, confirm: false, ...o });
+export const action = (id, label, o) => ({ id, label, disabled: false, why: null, confirm: false, ...o });
 // A row's button: why is the reason it cannot be pressed now, or null.
 const button = (id, label, short, confirm, why = null) => ({ id, label, short, confirm, disabled: !!why, why });
 
@@ -73,18 +75,21 @@ export class Loot {
     this.healed = 0; // and what that drink healed, for the HUD's +N
     this.visits = 0; // shops opened this run
     this.visit = null; // the shop open now (stock.js rollVisit)
-    this.sampled = false; // the first shop's free potion was given
-    // Gold paid at Nanni's from either side of the purse, gold he paid for gear, gambles thrown,
-    // potions drunk.
-    this.stats = { spent: 0, sold: 0, gambles: 0, drunk: 0 };
+    this.lastShop = null; // the last stall's visit: reopened, its shop keeps its stock
   }
 
   // ------------------------------------------------------------ potions --
 
-  // A potion walked over at full health (pickups.js): onto the belt while there is room, instead
-  // of being wasted. Never under the Blood Pact, where a potion does nothing. True if it was kept.
+  // Whether a potion walked over at full health would go onto the belt: there is room on it, and
+  // the Blood Pact, under which a potion does nothing, is not sworn.
+  canTuck() {
+    return this.g.player.potionMul > 0 && this.potions < this.potionCap;
+  }
+
+  // A potion walked over at full health (pickups.js): onto the belt while it can be (canTuck),
+  // instead of being wasted. True if it was kept.
   tuck() {
-    if (this.g.player.potionMul <= 0 || this.potions >= this.potionCap) return false;
+    if (!this.canTuck()) return false;
     this.potions++;
     this.seen = true;
     sfx('tuck');
@@ -117,7 +122,6 @@ export class Loot {
     this.potions--;
     this.healed = p.heal(Math.round(p.maxHp * LOOT.potion.heal * p.potionMul), true);
     this.drinkAt = g.clock;
-    this.stats.drunk++;
     sfx('drinkPotion');
     return true;
   }
@@ -141,7 +145,6 @@ export class Loot {
     if (this.visits === 1 && LOOT.potion.sample && !dry(g) && this.potions < this.potionCap) {
       this.potions++;
       this.seen = true;
-      this.sampled = true;
       tell(this, say('sample'));
     }
     return v;
@@ -304,12 +307,11 @@ export class Loot {
     if (!pay(this, kind.price)) return refuse(this, say('poor'));
     g.kit.deal(d, item, 'stash');
     v.gambled++;
-    this.stats.gambles++;
     tell(this, say('bundle'));
     return { ok: true, item };
   }
 
-  // One of Nanni's four old services, by its id: the card is made anew here (Game.stallCards) and
+  // One of Nanni's four services, by its id: the card is made anew here (Game.stallCards) and
   // taken by Game.takeCard, which pays it from the purse; the gold is only counted here. No card
   // is kept from one press to the next: a Whetstone's card for a weapon changed since would be
   // stale. LOOT.services a visit, and no Healing Draught at full health. What is kept of the job
@@ -328,7 +330,6 @@ export class Loot {
     v.served++;
     notes(v).jobs.push(id);
     notes(v).done[id] = serviceRow(this, v, c, info, true);
-    this.stats.spent += c.price;
     g.stats.spent = (g.stats.spent || 0) + c.price;
     return { ok: true, said: tell(this, `${told.name} · ${told.sub}`) };
   }
@@ -399,12 +400,11 @@ function refuse(L, why) {
   tell(L, why);
   return { ok: false, why };
 }
-// Gold paid to Nanni from the purse (Kit.pay: the bank first), and counted as spent at his stall,
-// from whichever side it came. False, with nothing moved, if the purse is short.
+// Gold paid to Nanni from the purse (Kit.pay: the bank first), and counted as spent at his stall
+// (g.stats.spent), from whichever side it came. False, with nothing moved, if the purse is short.
 function pay(L, n) {
   const g = L.g;
   if (!g.kit.pay(n)) return false;
-  L.stats.spent += n;
   g.stats.spent = (g.stats.spent || 0) + n;
   return true;
 }
@@ -436,14 +436,13 @@ function pieceAt(L, ref) {
   return Number.isInteger(ref.find) ? g.kit.findAt(ref.find) : null;
 }
 
-// What act does for each action's id, and its answer in act's own keys. A service and a potion
-// also answer 'buy', the id their rows had before gear came to the stall.
+// What act does for each action's id, and its answer in act's own keys.
 function run(L, ref, id) {
   const kit = L.g.kit;
   if ((id === 'wear' || id === 'stash') && Number.isInteger(ref.ware)) return L.buy(ref.ware, id);
   if (id === 'gamble' && Number.isInteger(ref.kind)) return L.gamble(ref.kind);
-  if ((id === 'sundry' || id === 'buy') && ref.sundry) return L.buySundry(ref.sundry);
-  if ((id === 'serve' || id === 'buy') && ref.service) return L.serve(ref.service);
+  if (id === 'sundry' && ref.sundry) return L.buySundry(ref.sundry);
+  if (id === 'serve' && ref.service) return L.serve(ref.service);
   if (id === 'sell') {
     const sale = L.sell(ref);
     return sale.ok ? { ok: true } : { ok: false, why: sale.why };
@@ -496,26 +495,40 @@ function serviceBar(L, v, c) {
 
 // ----------------------------------------------- rows, cells and sheets --
 
-// The compare line of a pane: the piece worn in that slot and its first line.
-function wornLine(it) {
-  const first = itemLines(it)[0];
-  return `Worn: ${itemName(it)}${first ? ' · ' + first : ''}`;
-}
-// A kind's name as a gamble row tells it.
-const kindName = (K) => (K.slot === 'weapon' ? (K.id === 'ranged' ? 'Ranged weapon' : 'Melee weapon') : SLOT_NAMES[K.slot]);
+// A piece's rarity and slot, as the line under its name: 'Epic Helm'.
+export const raritySlot = (it) => `${RARITIES[it.rarity].name} ${SLOT_NAMES[it.slot]}`;
+// What a piece is called before its rarity is known, as a gamble tells it: a weapon by its
+// fighting style where it has one, the rest by their slot. type: a piece's weaponType, or a gamble
+// kind's id (shared/trade.js KINDS), which is 'melee' or 'ranged' for a weapon's kinds.
+export const kindName = (slot, type) => (slot === 'weapon' && type === 'ranged' ? 'Ranged Weapon'
+  : slot === 'weapon' && type === 'melee' ? 'Melee Weapon' : SLOT_NAMES[slot]);
 
-// A piece of gear as a pane: its name in its rarity's colour, its rarity and slot, its lines, a
-// legendary's power apart, and the piece worn in its slot to compare (o.compare false: none, as
-// for a worn piece itself). o: the reason it cannot be worn, or another sub-line.
-function gearPane(L, it, { compare = true, ...o } = {}) {
-  const power = itemIdentified(it) && it.power ? POWERS[it.power].text : null, worn = L.g.gear[it.slot];
+// The compare line of a pane: the piece worn where this one would go and its first line, or null
+// where that slot is empty.
+export function wornLine(w) {
+  if (!w) return null;
+  const first = itemLines(w)[0];
+  return `Worn: ${itemName(w)}${first ? ' · ' + first : ''}`;
+}
+
+// A piece of gear as a pane, the same at the stall and in the village: its name in its rarity's
+// colour, its rarity and slot, its lines, and a legendary's power apart, for the pane shows it
+// first. o: why it cannot be had, the compare line (worn), or any field in place of these.
+export function piecePane(it, o = {}) {
+  const power = itemIdentified(it) && it.power ? POWERS[it.power].text : null;
   return pane({
-    title: itemName(it), color: RARITIES[it.rarity].color, sub: `${RARITIES[it.rarity].name} ${SLOT_NAMES[it.slot].toLowerCase()}`,
+    title: itemName(it), color: RARITIES[it.rarity].color, sub: raritySlot(it),
     lines: itemLines(it).filter((text) => text !== power).map((text) => ({ text, color: TEXT })),
     power: power ? { text: power, color: RARITIES[LEGENDARY].color } : null,
-    worn: compare && worn && worn !== it ? wornLine(worn) : null,
     ...o,
   });
+}
+
+// A piece as the run's pane: the piece worn in its slot to compare (o.compare false: none, as for
+// a worn piece itself). o: the reason it cannot be worn, or another sub-line.
+function gearPane(L, it, { compare = true, ...o } = {}) {
+  const worn = L.g.gear[it.slot];
+  return piecePane(it, { worn: compare && worn !== it ? wornLine(worn) : null, ...o });
 }
 // A find of tonight's, as a pane: what it is, and what can be done with it.
 const findPane = (L, it) => gearPane(L, it, { sub: 'Equip to wear now, or keep in shared inventory.', why: L.g.kit.canWear(it).why || null });
@@ -553,16 +566,16 @@ function wareRow(L, v, c) {
 // A gamble's row on GAMBLE: the kind is told, under its cloth; the rarity and the enchantments are
 // not, only the chance of a legendary at this stall's minute (a gamble is never Common).
 function bundleRow(L, v, j) {
-  const g = L.g, kind = v.kinds[j], K = KINDS[kind.k], why = gambleBar(L, v, kind), worn = g.gear[K.slot];
+  const g = L.g, kind = v.kinds[j], K = KINDS[kind.k], why = gambleBar(L, v, kind);
   const line = `Never plain · Legendary ${(legendaryChance(stallGambleMinute(v.n)) * 100).toFixed(1)}%`;
-  const title = 'Wrapped ' + kindName(K).toLowerCase();
+  const title = 'Wrapped ' + kindName(K.slot, K.id);
   return {
     key: 'k' + j, kind: 'bundle', ref: { kind: j }, icon: itemIcon({ slot: K.slot, weaponType: K.slot === 'weapon' ? K.id : undefined }),
     cover: true, q: 0, color: TEXT, title, line, tag: '', price: kind.price, poor: g.purse() < kind.price, sold: false,
     disabled: !!why, why,
     pane: pane({
       title, sub: 'Its rarity and enchantments show once bought. It goes to your inventory, identified.',
-      lines: [{ text: line, color: DIM }], why, worn: worn ? wornLine(worn) : null,
+      lines: [{ text: line, color: DIM }], why, worn: wornLine(g.gear[K.slot]),
     }),
     primary: button('gamble', 'GAMBLE', 'GAMBLE', false, why),
     secondary: null,
@@ -586,7 +599,7 @@ function sundryRow(L, v, id) {
   };
 }
 
-// One of Nanni's old services as a row, from its card and what the game says of it (Game.cardInfo):
+// One of Nanni's services as a row, from its card and what the game says of it (Game.cardInfo):
 // the price is cut from the card's text, where it stands last, as the card's own screen cuts it
 // (ui/trophy.js), and the text's braces, which mark its figures there, are dropped. done: it was
 // taken at this visit.

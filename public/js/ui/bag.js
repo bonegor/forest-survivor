@@ -1,5 +1,4 @@
-// The inventory (the loot layer of 27 November 2026; persistent gear and the shared stash since 28
-// November): what the hero has tonight, as cells. WORN: his eight slots, whose pieces take effect
+// The inventory: what the hero has tonight, as cells. WORN: his eight slots, whose pieces take effect
 // the moment they are put on or taken off. STASH: the twelve places every hero shares, a copy of
 // the saved stash that the run's end report settles (game/loot/kit.js). BELT: the potions. FINDS:
 // the gear picked up tonight and not yet worn, stashed or sold; one still undecided when the night
@@ -16,9 +15,9 @@
 import { input, padKey } from '../engine/input.js';
 import { view } from '../engine/view.js';
 import { fmtNum } from '../engine/util.js';
-import { panel, button, dim, drawText, wrapText, textWidth } from './ui.js';
+import { panel, button, dim, drawText, textWidth } from './ui.js';
 import { bagLayout } from './loot-layout.js';
-import { itemCell, itemPane, priceTag, ItemSheet } from './loot-ui.js';
+import { itemCell, itemPane, paneWell, paneNote, priceTag, ItemSheet } from './loot-ui.js';
 
 const CAPTION = '#8b9bb4', FAINT = '#5a6988';
 
@@ -31,21 +30,6 @@ const HINT = {
 };
 const hint = () => HINT[input.device] || `The stick chooses a thing. ${padKey('A')} opens it.`;
 const purseLine = (g) => `Purse: ${fmtNum(g.gold)} tonight + ${fmtNum(g.kit.bank)} banked.`;
-
-// The pane's ground: a dark well in a thin rim, there whether or not a cell is chosen, so the
-// panel does not change shape as the choice comes and goes.
-function well(ctx, [x, y, w, h]) {
-  ctx.fillStyle = '#3a4466';
-  ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = '#15131f';
-  ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
-}
-
-// A quiet line in the pane where there is no item to show, wrapped, as many rows as the pane has.
-function note(ctx, [x, y, w, h], text) {
-  const rows = Math.max(1, Math.floor((h - 6) / 10));
-  wrapText(text, w - 8).slice(0, rows).forEach((line, i) => drawText(ctx, line, x + 4, y + 4 + i * 10, { color: FAINT }));
-}
 
 export class BagPanel {
   // direct: opened by I straight from the fight, so closing it goes back there and not to the
@@ -160,9 +144,9 @@ export class BagPanel {
     if (this.sel && !shown.has('bag_' + this.sel)) this.sel = null; // its cell is gone (a resize, a find decided)
     // The pane shows the chosen cell, never the focus; with none chosen, the purse and the hint.
     const chosen = shown.get('bag_' + this.sel);
-    well(ctx, lay.pane);
+    paneWell(ctx, lay.pane);
     if (chosen?.pane) itemPane(ctx, lay.pane, chosen.pane);
-    else note(ctx, lay.pane, chosen ? 'Empty.' : `Equip to wear now. Inventory is shared between heroes. ${purseLine(g)} ${hint()}`);
+    else paneNote(ctx, lay.pane, chosen ? 'Empty.' : `Equip to wear now. Inventory is shared between heroes. ${purseLine(g)} ${hint()}`);
 
     if (leave) {
       ui.noSpace = false;
