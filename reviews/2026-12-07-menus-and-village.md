@@ -31,7 +31,7 @@ The test suite was not run. Screens were only looked at.
    it lacks as a hyphen, which also mends the run shop's "1–3" line and the gear preview.
 7. **The Controls page said nothing of the village.** It has a line for each device now.
 8. **The trial screen's descriptions were pale words on a pale sky** in the Sunscorch and the
-   Frostmarch. They stand on a dark plate.
+   Frostfell. They stand on a dark plate.
 9. **The Armory's first line was jargon** ("First grant +75 gold · 0/10 counted kills"). Now "A gift
    of 75 gold for your first kills · 0/10".
 10. **The Codex offered "ENTER exclude" where Enter did nothing** (a new save has no exclusion
