@@ -87,8 +87,8 @@ export function snapAlpha(buf) {
 }
 
 // A flat silhouette in `color` (the hit flash's white). Each pixel keeps its own alpha, so it
-// covers just what is drawn: with every faint pixel made solid, the flash swallowed the Druid's
-// staff and the Arcanist's brim and stood a block over the Knight's shield.
+// covers just what is drawn: with every faint pixel made solid, the flash would swallow the Druid's
+// staff and the Arcanist's brim and stand a block over the Knight's shield.
 export function silhouette(buf, color) {
   const out = makeBuf(buf.w, buf.h), rgb = color & 0xffffff;
   for (let i = 0; i < buf.d.length; i++) {

@@ -14,7 +14,7 @@ const MUSIC_DIR = 'audio/music/';
 // Recorded music is mastered loud; this keeps it level with the sound effects.
 const FILE_LEVEL = 0.55;
 
-// The music ducks under the biggest beats (the reward ladder's T4 and T5: an evolution or a fusion, an Epic or
+// The music ducks under the biggest beats (the top of the reward ladder: an evolution or a fusion, an Epic or
 // Legendary piece, a boss slain, a night won, a revive, a record, an unlock): DUCK.db for DUCK.secs,
 // back smoothly. The stingers that do it:
 export const DUCK = { db: -8, secs: 1.2, down: 0.08, up: 0.4 };
@@ -25,10 +25,10 @@ export const ducks = (name, size = 1) => DUCKED.has(name) || (name === 'gear' &&
 
 // The fight's own sounds (blows, blasts, deaths) go through a bus of their own, which dips
 // COMBAT_DUCK.db under the cues that tell the player something: CUTS[name] seconds each (gear by
-// rarity, GEAR_CUT). Measured in a dense fight (Veteran Knight at 6:00, 150-450 foes, 22 November
-// 2026): the combat bed at -22 dB RMS at the effects bus, while the fury chime, a rare find, Enchanted
+// rarity, GEAR_CUT). Measured in a dense fight (Veteran Knight at 6:00, 150-450 foes): the combat
+// bed at -22 dB RMS at the effects bus, while the fury chime, a rare find, Enchanted
 // gear, a lord's waking, the level-up, the warnings and the hero's own hurt came to -36 to -21 dB over
-// their loudest 40 ms, under it or level with it. The ultimate's launch and the T4/T5 stingers are
+// their loudest 40 ms, under it or level with it. The ultimate's launch and the DUCKED stingers are
 // 4-8 dB over it already and dip nothing. Gems, coins, enemy shots, chargers and slams stay out of the
 // bus: pips the player counts and tells he must hear. db: 0 turns the dip off.
 export const COMBAT = new Set(['hit', 'crit', 'slash', 'whoosh', 'reap', 'arrow', 'dagger', 'fireball', 'explode', 'zap', 'axe', 'shard', 'flask', 'burn', 'blade', 'aura', 'die', 'bones', 'goo', 'bigdie', 'wood', 'scald', 'combust', 'shatter']);
@@ -36,8 +36,8 @@ export const COMBAT_DUCK = { db: -6, down: 0.03, up: 0.2 };
 // The hurt's dip outlasts the 0.22 s grace after a hit, so a hero hit over and over holds the bed
 // down (between about -6 and -3.5 dB) instead of fluttering it. The heartbeats (the hero's under 30%
 // health every 0.9 to 0.55 s, a boss's drum in its last tenth every 0.7 s) dip for less than a
-// beat, so the fight breathes with them. A champion's horn and the thief's coins (2026-11-22 pass)
-// dip like a lord's waking.
+// beat, so the fight breathes with them. A champion's horn and the thief's coins dip like a lord's
+// waking.
 export const CUTS = { furyready: 0.6, find: 0.5, treasure: 0.8, chestland: 0.4, levelup: 0.6, milestone: 1, lordsting: 0.6, champion: 0.8, thief: 0.8,
   warnswarm: 0.9, warnring: 0.9, warnpack: 1, warnstand: 1.2, rumble: 1.6, boss: 1.4, hurt: 0.35, heartbeat: 0.3, bossbeat: 0.3 };
 export const GEAR_CUT = { rarity: 2, secs: 0.6 };
@@ -82,7 +82,7 @@ if (typeof fetch === 'function' && typeof document !== 'undefined' && typeof Aud
     .catch(() => (A.files = {}));
 }
 
-// Debug only (the debug flag): the music audition page (an unlisted page, see the owner's link list) can pick one of the menu-music
+// Debug only (the debug flag): the music audition page (an unlisted page) can pick one of the menu-music
 // candidates in audio/music/menu/ to play as the title piece, so it is heard on the real menus.
 // It keeps the choice in localStorage as { file, gain }.
 function menuOverride() {
@@ -124,7 +124,7 @@ export function initAudio() {
   A.duck = ctx.createGain();
   A.musicBus.connect(A.duck);
   A.duck.connect(A.comp);
-  // Made after the others, so their order stays as it was (test/music-playback.test.js counts them).
+  // Made after the others: test/music-playback.test.js finds them by their order of creation.
   A.combatBus = ctx.createGain();
   A.combatBus.connect(A.sfxBus);
   A.comp.connect(A.master);
@@ -168,7 +168,7 @@ const SAMPLES = {
 };
 // The sounds whose recording, once in, plays instead of their synthesised self (the weapons'). The
 // files are levelled alike (peak 100 ms loudness, K-weighted, at -16 dB) and play at RECORDED.vol,
-// the level they were picked at. A recording follows the game's pitch at RECORDED.pitch of its
+// the level they were auditioned at. A recording follows the game's pitch at RECORDED.pitch of its
 // spread, so a high or low call doesn't turn it into a chipmunk or a growl, and a bigger blast
 // (`size`) plays deeper.
 const RECORDED = { names: new Set(['slash', 'hit', 'crit', 'arrow', 'axe', 'dagger', 'fireball', 'explode', 'zap', 'flask', 'shard', 'blade', 'whoosh', 'wood']), vol: 0.55, pitch: 0.4 };
@@ -341,7 +341,7 @@ const LIMITS = {
   scald: [0.4, 1], combust: [0.4, 1], shatter: [0.4, 1],
   levelup: [0.15, 1], chest: [0.3, 1], bossslain: [1, 1], lordslain: [0.6, 1], champslain: [0.5, 1], revive: [1, 1], record: [1, 1], unlock: [1, 1], dawn: [2, 1],
   thud: [0.12, 2], // a blow by hand landing in a crypt (Game.handLanded)
-  // The payouts' own (AU-7, 22 November 2026): a rich gem's bell, a gold pile's purse, a chest's lid by
+  // The payouts' own: a rich gem's bell, a gold pile's purse, a chest's lid by
   // tier, a NEW thing a chest shows.
   gemrich: [0.07, 2], purse: [0.06, 3], chestlid: [0.3, 1], revealnew: [0.05, 2],
   thaw: [0.5, 1], banish: [0.1, 1], find: [0.12, 2], treasure: [0.5, 1], chestland: [0.15, 2], coinland: [0.02, 6],
@@ -350,17 +350,17 @@ const LIMITS = {
   // unwrapped and one potion drunk at a time; coins, climbs, hammer blows and clinks may overlap.
   shopbell: [1, 1], buy: [0.05, 3], sell: [0.05, 3], wrap: [0.2, 1], tierup: [0.05, 3], forge: [0.1, 2], drinkPotion: [0.3, 1], tuck: [0.08, 2],
   // The spoils reels land 0.22 s apart (reward-reels GAP), so each Epic and Legendary on a page
-  // rings; one frame's (STOP REELS) still fold into one. At [1, 1] the second Epic on a page was mute.
+  // rings; one frame's (STOP REELS) still fold into one. At [1, 1] the second Epic on a page would be mute.
   epic: [0.15, 2], legendary: [0.15, 2],
   // Deaths by kind, as 'die': a screen cleared at once is one rattle and one squelch a frame, not
-  // one per skeleton or slime (a skeleton ring made 360 audio nodes in a frame, a slime pack pulled
-  // the mix down 7 dB). The Necromancer's raise and the Gravebinder share 'bones', so its interval is
-  // under a frame: the next frame's launch still sounds (2026-11-22 pass).
+  // one per skeleton or slime (unlimited, a skeleton ring makes some 360 audio nodes in a frame and a
+  // slime pack pulls the mix down about 7 dB). The Necromancer's raise and the Gravebinder share
+  // 'bones', so its interval is under a frame: the next frame's launch still sounds.
   bones: [0.012, 6], goo: [0.04, 4],
   // One-shots a frame can ask for several times over: fury orbs drawn in together, a boss's circles
   // ending at once, gusts, two Holy Relics in one magnet's pull.
   pick: [0.05, 2], freeze: [0.3, 1], slam: [0.1, 2], teleport: [0.1, 2], boss: [0.4, 1], bell: [0.3, 2], shrine: [0.3, 1], relic: [0.5, 1], chestopen: [0.2, 1],
-  // Cues of their own (2026-11-22 pass): a Shaman's rally, the Gem Eater's gulp, a champion's horn,
+  // Cues of their own: a Shaman's rally, the Gem Eater's gulp, a champion's horn,
   // the thief's coins, a boss's boon taken, a level-up card flipping face up and the lucky fourth.
   rally: [0.9, 1], gulp: [0.12, 2], champion: [0.5, 1], thief: [1, 1], boon: [0.5, 1], flip: [0.04, 4], lucky: [0.5, 1],
 };
@@ -380,7 +380,7 @@ const RAIN_LEVEL = 0.4;
 const WET_STEP = 0.15;
 
 // Each ultimate's chord in its launch (SFX.ult): the four notes, their wave and pace, at the
-// launch's level; the Whirlwind's as the one chord was.
+// launch's level. The Whirlwind's stands in for a kind with none of its own.
 const ULT_VOICE = {
   whirlwind: { notes: [262, 392, 523, 784], type: 'sawtooth', step: 0.06, vol: 0.06 },
   arrowstorm: { notes: [523, 659, 784, 1047], type: 'triangle', step: 0.045, vol: 0.09 },
@@ -452,13 +452,13 @@ const SFX = {
   },
   // The guardian's seal breaking (Dungeon.thawBurst): the synthesised ice shards over the synthesised
   // wood's snap, a crack. A name of its own: the blow that broke it plays 'shard' in the same moment,
-  // and that sound's limit swallowed this one.
+  // and that sound's limit would swallow this one.
   thaw: (t, o) => {
     SFX.shard(t, o);
     SFX.wood(t, o);
   },
-  // A card banished at the level-up: the shards as they were synthesised, not the frost weapon's
-  // recording (the weapons keep the sounds the owner picked, 27 October 2026).
+  // A card banished at the level-up: the synthesised shards, never the frost weapon's recording,
+  // which stays the weapon's own.
   banish: (t, o) => SFX.shard(t, o),
   flask: (t, o) => {
     noise(t, { filter: 'highpass', f0: 3500, dur: 0.08, vol: 0.16, pan: o.pan });
@@ -478,10 +478,9 @@ const SFX = {
   },
   // A chest's coin landing on the gold counter (ChestOverlay.drawFlyers), each a step higher: the
   // coin's own chime, with a limit of its own (LIMITS) that lets all ten through, two or three
-  // frames apart at 60 Hz, where the coin's 0.04 s dropped those two frames after the last (28
-  // October 2026).
+  // frames apart at 60 Hz, where the coin's 0.04 s would drop those two frames after the last.
   coinland: (t, o) => SFX.coin(t, o),
-  // A red soul gem (o.size 2) or a gold one (3) picked up (Pickup.collect, AU-7): a ring over the gem's
+  // A red soul gem (o.size 2) or a gold one (3) picked up (Pickup.collect): a ring over the gem's
   // own two notes, the gold one's a fifth and an octave higher on; a name and a limit of its own so a
   // stream of small gems never swallows it. No bass: late in the night gold gems are common.
   gemrich: (t, o) => {
@@ -491,7 +490,7 @@ const SFX = {
       tone(t + 0.11, { type: 'sine', f0: 4186 * o.p, dur: 0.22, vol: 0.015 });
     }
   },
-  // A gold pile picked up (AU-7): a run of coins up to a ring, longer for a big pile (o.size 2: a
+  // A gold pile picked up: a run of coins up to a ring, longer for a big pile (o.size 2: a
   // boss's, the thief's, a lord's, the map's purse), over a soft thump and a jingle.
   purse: (t, o) => {
     const notes = o.size >= 2 ? [988, 1175, 1319, 1568, 1976] : [988, 1319, 1568];
@@ -564,7 +563,7 @@ const SFX = {
     tone(t, { type: 'triangle', f0: 784 * o.p, dur: 0.22, vol: 0.09 });
     tone(t + 0.02, { type: 'square', f0: 1568 * o.p, dur: 0.12, vol: 0.03 });
   },
-  // A NEW weapon or relic a chest shows (AU-7): its reveal note answered a fifth up, in the chest's
+  // A NEW weapon or relic a chest shows: its reveal note answered a fifth up, in the chest's
   // scale at every step.
   revealnew: (t, o) => {
     SFX.reveal(t, o);
@@ -572,7 +571,7 @@ const SFX = {
     tone(t + 0.07, { type: 'sine', f0: 2349 * o.p, dur: 0.35, vol: 0.02 });
   },
   // A rare find popping out of a broken box (Game.boxFind): a bright two-note chime, a fifth up,
-  // synthesised (28 October 2026), the box's own recorded break under it as ever.
+  // synthesised, over the box's own recorded break.
   find: (t, o) => {
     tone(t, { type: 'triangle', f0: 1319 * o.p, dur: 0.22, vol: 0.128, pan: o.pan });
     tone(t + 0.09, { type: 'triangle', f0: 1976 * o.p, dur: 0.45, vol: 0.112, pan: o.pan });
@@ -607,14 +606,14 @@ const SFX = {
     noise(t, { f0: 900, f1: 120, dur: 0.18, vol: 0.18 });
   },
   // A step of the results' gold formula stamped in (the difficulty's rate above ×1, the wage, a win's
-  // bonus): a short pitched thunk, a step up the chest's scale each (ui/gamescreen.js goldSteps, the
-  // review's C11, 28 October 2026). Synthesised, as every sound of the screens.
+  // bonus): a short pitched thunk, a step up the chest's scale each (ui/results.js goldSteps).
+  // Synthesised, as every sound of the screens.
   stamp: (t, o) => {
     tone(t, { type: 'sine', f0: 160 * o.p, f1: 70 * o.p, dur: 0.16, vol: 0.22 });
     tone(t, { type: 'triangle', f0: 659 * o.p, dur: 0.14, vol: 0.06 });
     noise(t, { filter: 'bandpass', f0: 1800 * o.p, q: 2, dur: 0.06, vol: 0.12 });
   },
-  // Nanni's stall, the inventory and the belt (game/loot, ui/shop.js, ui/bag.js; 27 November 2026): eight
+  // Nanni's stall, the inventory and the belt (game/loot, ui/shop.js, ui/bag.js): eight
   // sounds of their own, all synthesised, none a jackpot (a Legendary's reveal rings 'legendary', and
   // that is what ducks the music).
   // The shop opening (ShopOverlay): a small brass handbell, two notes falling, and over each the
@@ -700,8 +699,7 @@ const SFX = {
     tone(t, { type: 'sawtooth', f0: 160, f1: 40, dur: 0.4, vol: 0.12, lp: 800, pan: o.pan });
   },
   // A wound, as loud and as long as the blow was heavy (o.size 0.8-1.8, the share of his health it
-  // took: Player.hurt): a bite about as it always was, a blow of 15% of his health or more with a
-  // low thump under it.
+  // took: Player.hurt): a bite, and a blow of 15% of his health or more with a low thump under it.
   hurt: (t, o) => {
     const v = 0.14 + 0.1 * o.size;
     tone(t, { type: 'square', f0: 180, f1: 70, dur: 0.18 * o.size, vol: v });
@@ -722,9 +720,8 @@ const SFX = {
     tone(t + 0.35, { type: 'square', f0: 1568, dur: 0.45, vol: 0.05, attack: 0.01 });
   },
   // A card taken, a box ticked, a results row stamped NEW BEST: its pitch the caller's (the results'
-  // NEW BEST rows step up, 28 October 2026; every other caller gives none and hears it as ever).
-  // Its size the card's (2026-11-22 pass): 1, every caller before, the two notes as ever; 2 a NEW
-  // weapon or relic, the octave ringing on; 3 the card that completes an evolution, a thump under
+  // NEW BEST rows step up; other callers give none). Its size the card's: 1 the two notes alone; 2 a
+  // NEW weapon or relic, the octave ringing on; 3 the card that completes an evolution, a thump under
   // it and a bell and a shimmer over it.
   pick: (t, o) => {
     tone(t, { type: 'square', f0: 784 * o.p, dur: 0.06, vol: 0.09 });
@@ -877,8 +874,8 @@ const SFX = {
     tone(t, { type: 'sawtooth', f0: 90, f1: 60, dur: 0.25, vol: 0.12, lp: 600 });
     arp(t + 0.1, [784, 988, 1175, 1568, 1976], 0.05, { type: 'triangle', dur: 0.4, vol: 0.08 });
   },
-  // A chest's lid flying up on its screen (ChestOverlay, AU-7), by tier (o.size 1 a champion's, 2 a
-  // lord's, 3 a boss's): the old lid's sweep over a wooden knock; a lord's two bells and a low chord
+  // A chest's lid flying up on its screen (ui/chest.js), by tier (o.size 1 a champion's, 2 a
+  // lord's, 3 a boss's): chestopen's sweep over a wooden knock; a lord's two bells and a low chord
   // under them, a boss's a deep boom and a long shimmer too, kept under the boss chest's own lead-in.
   chestlid: (t, o) => {
     const n = Math.max(1, Math.min(3, o.size || 1));
@@ -916,8 +913,8 @@ const SFX = {
       tone(t, { type: 'sine', f0: f, dur: 2.5, vol: v, attack: 0.005 });
     }
   },
-  // A night won (Game.victory, AU-4): the longest of them. A swell from below under two rising
-  // chords, the third held with the great bell struck on it (the old dawn bell's own notes, in A),
+  // A night won (Game.victory): the longest of them. A swell from below under two rising
+  // chords, the third held with the great bell struck on it (in A),
   // a run up the top and a shimmer; placed between a boss's fall and an evolution by measurement.
   dawn: (t) => {
     const k = LEVEL.dawn;
@@ -975,8 +972,8 @@ const SFX = {
     tone(t, { type: 'triangle', f0: 880 * o.p, f1: 440 * o.p, dur: 0.25, vol: 0.07 });
     tone(t + 0.12, { type: 'triangle', f0: 660 * o.p, f1: 330 * o.p, dur: 0.3, vol: 0.06 });
   },
-  // Cues that had borrowed the hero's own sounds (2026-11-22 pass), tones only, at or under their
-  // neighbours. A Shaman's rally (the horde round it quicker and hardier): two low grunts over two
+  // The horde's own cues, never the hero's sounds: tones only, at or under their neighbours. A
+  // Shaman's rally (the horde round it quicker and hardier): two low grunts over two
   // drum beats, not the hero's heal chime.
   rally: (t, o) => {
     for (const d of [0, 0.15]) {

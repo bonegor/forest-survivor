@@ -43,7 +43,7 @@ const BIND = {
   three: { keys: ['Digit3', 'Numpad3'], pad: [] },
   four: { keys: ['Digit4', 'Numpad4'], pad: [] },
   five: { keys: ['Digit5', 'Numpad5'], pad: [] }, // a full build's fifth filler (Game.levelChoices)
-  six: { keys: ['Digit6', 'Numpad6'], pad: [] }, // and its sixth, the Overcharge (21 November 2026)
+  six: { keys: ['Digit6', 'Numpad6'], pad: [] }, // and its sixth, the Overcharge
   fps: { keys: ['F3'], pad: [] },
   fullscreen: { keys: ['F11', 'KeyF'], pad: [] },
 };
@@ -57,7 +57,7 @@ export const input = {
   virtual: new Set(), // actions triggered by touch buttons this frame
   mouse: { x: -1, y: -1, down: false, clicked: false, rclicked: false, moved: false, wheel: 0 },
   // lost: the steering finger let go as an overlay opened (releaseTouches), taken back as the stick
-  // when it moves again in play, while it is still down (the 29 November 2026 review, L8-01).
+  // when it moves again in play, while it is still down.
   stick: { active: false, id: -1, lost: -1, ox: 0, oy: 0, x: 0, y: 0, vx: 0, vy: 0 },
   joystickEnabled: false,
   touchRegions: null, // (x, y) => action | null, set by the active screen
@@ -86,7 +86,7 @@ export const input = {
     for (const k of b.keys) if (this.held.has(k)) return true;
     for (const i of b.pad) if (this.pad.buttons[i]) return true;
     // A second finger held down in play strikes for as long as it stays down, as a held X or
-    // Shift does (L8-05): no fresh tap for every blow.
+    // Shift does: no fresh tap for every blow.
     if (action === 'strike' && this.joystickEnabled && taps.size > 0) return true;
     return false;
   },
@@ -144,8 +144,8 @@ export const input = {
     let gp = null;
     for (const p of pads) if (p && p.connected) { gp = p; break; }
     const pad = this.pad;
-    // The pad in hand went (asleep, flat, its cable out): the run pauses as for a lost focus, for
-    // the hero stood still while the horde hit (L8-12).
+    // The pad in hand went (asleep, flat, its cable out): the run pauses as for a lost focus, rather
+    // than leave the hero standing still while the horde hits.
     if (!gp && pad.index >= 0 && this.device === 'pad') this.away = true;
     pad.index = gp ? gp.index : -1;
     pad.prev = pad.buttons;
@@ -217,7 +217,7 @@ export function initInput(canvas) {
   // or app. Keys held let go, and the frame is marked away for the game screen to pause the run
   // (GameScreen.pause). The tests' stand-in document may be missing or hear nothing, hence the ?.
   // Fingers and the mouse button too: switching apps with a thumb on the stick sends no touchend,
-  // and the hero walked on when the game came back.
+  // and the hero would walk on when the game came back.
   const away = () => {
     input.held.clear();
     input.releaseTouches();
@@ -229,8 +229,8 @@ export function initInput(canvas) {
   globalThis.document?.addEventListener?.('visibilitychange', () => {
     if (globalThis.document.hidden) away();
   });
-  // Leaving fullscreen: the browser keeps the Esc that does it, so the game never heard its pause
-  // key and the fight went on in a smaller window (L8-02). A portal's own fullscreen button (itch.io)
+  // Leaving fullscreen pauses: the browser keeps the Esc that does it, so the game never hears its
+  // pause key and the fight would go on in a smaller window. A portal's own fullscreen button (itch.io)
   // tells the frame nothing but its size: a large shrink on a screen with no touch pauses too.
   let full = !!globalThis.document?.fullscreenElement;
   globalThis.document?.addEventListener?.('fullscreenchange', () => {

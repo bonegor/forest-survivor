@@ -3,7 +3,7 @@
 // only works in developer mode (npm run dev, or DEV_KEY + login); the server
 // checks every edit, so shipping this file to players unlocks nothing. At the
 // debug address (storage.js DEBUG) it works wherever the game is served, GitHub
-// Pages too: the debug game's save is a client cookie of its own (fs_dprofile).
+// Pages too: the debug game keeps a save of its own in the browser (fs_dprofile).
 
 import * as P from '../shared/profile.js';
 import { HEROES, SHARED_WEAPONS } from '../data/heroes.js';
@@ -20,7 +20,7 @@ import { goalText } from '../ui/ladder.js';
 
 const BOSSES = Object.keys(ENEMIES).filter((id) => ENEMIES[id].boss);
 // A night and a Dungeon Run won, each then on Veteran, on Elite and in a Nightmare (the marks of
-// 27 October 2026, shared/profile.js FEAT; they open nothing, the cards draw them as stars).
+// shared/profile.js FEAT; they open nothing, the cards draw them as stars).
 const FEATS = [
   ['survivalHard', 'Night won'], ['nightVeteran', 'N Vet'], ['nightElite', 'N Elite'], ['nightNightmare', 'N Nightm.'],
   ['dungeon', 'Dungeon'], ['dungeonVeteran', 'D Vet'], ['dungeonElite', 'D Elite'], ['dungeonNightmare', 'D Nightm.'],
@@ -132,11 +132,11 @@ export function createDevPanel(app) {
     render();
   }
 
-  // At the debug address the save is the debug game's own client cookie wherever the game is
+  // At the debug address the save is the debug game's own, in the browser, wherever the game is
   // served, so the panel is open there with no server to ask.
   async function refreshStatus() {
     status = DEBUG ? { enabled: true, open: true, authed: true, local: true, debug: true } : await store.devStatus();
-    const where = status.debug ? 'debug save (its own cookie)' : status.local ? 'offline save (client cookie)' : status.open ? 'server, open dev mode' : 'server, key login';
+    const where = status.debug ? 'debug save (its own, in this browser)' : status.local ? 'offline save (this browser)' : status.open ? 'server, open dev mode' : 'server, key login';
     stLabel.textContent = status.authed ? where : status.enabled ? 'login required' : 'off';
   }
 
@@ -205,7 +205,7 @@ export function createDevPanel(app) {
 
   const allHeroes = (d) => { d.heroes = [...P.HERO_ORDER]; };
   const feat = (d, heroes, bits) => { for (const h of heroes) d.feats[h] = (d.feats[h] || 0) | bits; };
-  // Every Survival map open (profile mo, as P.openEverything opens them; 28 October 2026): the marks
+  // Every Survival map open (profile mo, as P.openEverything opens them): the marks
   // the presets give open none, as only a night won on the map before one does (mw).
   const allMaps = (d) => { d.mo = 2 ** P.PROGRESS.maps.length - 1; };
 
@@ -244,8 +244,8 @@ export function createDevPanel(app) {
       ),
     );
 
-    // What the ladder currently says, and Survival's maps open (28 October 2026; only the presets
-    // above and the raw JSON below change them).
+    // What the ladder currently says, and Survival's maps open (only the presets above and the raw
+    // JSON below change them).
     const goal = P.nextGoal(d);
     const open = P.MODES.filter((m) => P.modeUnlocked(d, m)).map((m) => MODES[m].name).join(', ');
     const maps = P.PROGRESS.mapLadder.filter((m) => P.mapOpen(d, m)).map((m) => MAPS[m].name).join(', ') || 'none';
@@ -293,7 +293,7 @@ export function createDevPanel(app) {
       el('span', { textContent: 'Runs played' }), num(() => d.runs, (v) => { d.runs = v; }),
       el('span', { textContent: 'Monsters slain' }), num(() => d.kills, (v) => { d.kills = v; }),
       // What the kill milestones and the exclusion slots read: kills counted as Veteran's
-      // (shared/progress.js effort, 27 October 2026), not the slain above.
+      // (shared/progress.js effort), not the slain above.
       el('span', { textContent: "Kills counted (as Veteran's)" }), num(() => d.effort || 0, (v) => { d.effort = v; }),
       el('span', { textContent: 'Most kills in a run' }), num(() => d.best.kills, (v) => { d.best.kills = v; }),
       el('span', { textContent: 'Highest level' }), num(() => d.best.level, (v) => { d.best.level = v; }, { max: 999 }),

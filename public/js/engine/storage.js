@@ -1,7 +1,8 @@
 // Player profile persistence, in one of two places under the same rules (shared/profile.js):
-//  - 'local': saveBox, the browser's storage (or a desktop shell's file). The static copy on GitHub
-//    Pages (build.js STATIC), a release build (build.js RELEASE, the itch.io zip), the demo and a
-//    desktop shell always keep the save here, and never ask for a server.
+//  - 'local': saveBox, the browser's localStorage (a cookie only where the browser refuses
+//    localStorage), or a desktop shell's file. The static copy on GitHub Pages (build.js STATIC), a
+//    release build (build.js RELEASE, the itch.io zip), the demo and a desktop shell always keep the
+//    save here, and never ask for a server.
 //  - 'server': the local Node server (server.js), when it serves the game, keeps the profile in an
 //    encrypted, HttpOnly cookie behind /api/*.
 // Either way, a save that exists but can't be read is flagged in store.unreadable so the title
@@ -131,10 +132,10 @@ function writeCookieSave(name, value) {
 }
 
 // The save without the server, and the settings: in localStorage where the browser lets the page
-// use it, else in a cookie as before. On itch.io the game plays in a frame of another site's
+// use it, else in a cookie. On itch.io the game plays in a frame of another site's
 // (itch.zone inside itch.io), where browsers block or partition such a frame's cookies, and a save
 // kept in one could be gone on the next visit; localStorage keeps. A save or settings still in a
-// cookie from before move across the first time they are read.
+// cookie move across the first time they are read.
 function desktopStore() {
   const storage = globalThis.forestDesktop?.storage;
   return storage && typeof storage.read === 'function' && typeof storage.write === 'function' ? storage : null;
@@ -225,7 +226,7 @@ export const saveBox = {
 
 // What this browser has been shown, for the NEW marks: the Codex entries looked at (codex) and the
 // milestones' weapons and relics a level-up has offered (offered), as keys (ui/ladder.js seenKey,
-// ui/gamescreen.js offerKey). A convenience, never the save: localStorage only, no cookie, and where
+// ui/levelup.js offerKey). A convenience, never the save: localStorage only, no cookie, and where
 // the browser keeps nothing (a private window, storage off) there are no marks at all, rather than
 // marks that never go. Its first fill (start) is all a save has open then, so only what opens from
 // there on is marked.
@@ -540,7 +541,7 @@ export const store = {
   // The run's reward. When the server doesn't take the run nothing changes, and the reward
   // comes back with unsaved set (down: worth trying again) for the results screen to say so.
   // Never rejects: the results and spoils screens wait on it, and a throw (a disk error on the
-  // desktop, a storage that refuses) left them counting for ever. Such a run stays to save again.
+  // desktop, a storage that refuses) would leave them counting for ever. Such a run stays to save again.
   async submitRun(run) {
     return withProfileLock(async () => {
       try {
@@ -900,8 +901,8 @@ export const store = {
 const DEFAULT_SETTINGS = { music: 0.55, sfx: 0.75, shake: true, numbers: true, weather: true, crt: false, fps: false, diff: 'easy', nightmare: false, skins: {}, softFlash: false, boneKingLegs: false, rankedNote: false };
 
 // A setting of the wrong kind (a damaged or tampered save) is taken as its default, and the volumes
-// kept within 0 to 1: a volume that wasn't a number made initAudio throw half way (setTargetAtTime
-// NaN), and the game had no sound for the rest of the session.
+// kept within 0 to 1: a volume that isn't a number makes initAudio throw half way (setTargetAtTime
+// NaN), leaving the game without sound for the rest of the session.
 function wellFormed(s) {
   for (const [k, d] of Object.entries(DEFAULT_SETTINGS)) {
     const v = s[k];

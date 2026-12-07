@@ -1,12 +1,12 @@
-// The GPU warmed at boot (23 November 2026). The first time the browser's GPU meets a kind of
+// The GPU warmed at boot. The first time the browser's GPU meets a kind of
 // drawing it has not drawn before (a gradient, a blend, a picture off the pixel grid) it compiles a
 // shader for it, and the frame waits: 20-500 ms each on a first visit. Left to their moment, they
-// fell on the best ones: the title's first seconds, the first level-up froze twice (its beam, the
-// cards' stone, the held cards' grey), a Ward Bubble's last flicker for half a second. So boot draws
+// fall on the best ones: the title's first seconds, the first level-up (its beam, the cards' stone,
+// the held cards' grey), a Ward Bubble's last flicker. So boot draws
 // one of each kind the game draws, on scratch canvases nobody sees, first thing (main.js), so the
 // shaders are built while LIGHTING THE TORCHES is up: on a first visit it stays up about a third
 // of a second longer; the browser keeps the shaders on disk, and later visits pay nothing.
-// The kinds are those a traced run asked for (Chrome's Skia Graphite on Windows, November 2026):
+// The kinds are those a traced run asked for (Chrome's Skia Graphite on Windows):
 // which drawing needs which shader is the browser's own business, so this is best effort, and
 // tools/perf-browser.mjs --trace lists what is still compiled in play. Never Math.random; nothing
 // at all without a real canvas (tools/headless.mjs's dummies).
@@ -147,7 +147,7 @@ function paths(g, pics) {
   for (let i = 0; i < 12; i++) g.rect(20 + i * 7, 50 + i * 3, 3, 9);
   g.fill();
   // A wide shape of many curves, filled and edged: the GPU lays one that big another way than a
-  // small one (as in a night's frame, 23 November 2026).
+  // small one (as in a night's frame).
   g.beginPath();
   g.moveTo(264, 64);
   for (let i = 1; i <= 60; i++) {
@@ -190,7 +190,7 @@ function shaderBlends(g, pics) {
 // Draws it all, once, and lets go. view: the game's view (engine/view.js). Returns false when there
 // is no real canvas (the headless dummies), true when the work was handed to the GPU. Best effort,
 // and never in boot's way: a browser that will not make a scratch canvas just goes without it
-// (false), and the game loads as it did.
+// (false), and the game loads all the same.
 export function warmGpu(view) {
   if (typeof HTMLCanvasElement === 'undefined' || !(view?.canvas instanceof HTMLCanvasElement)) return false;
   try {

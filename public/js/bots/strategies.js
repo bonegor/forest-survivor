@@ -95,7 +95,7 @@ export const BOTS = {
     },
   },
 
-  // The balance harness's player (main.js's old botStep).
+  // The balance harness's player.
   autopilot: {
     about: 'Plays like a decent player: circles the horde at weapon range, dodges missiles and slams, hunts bosses while healthy, grabs loot when calm, finds the dungeon guardian and stairs',
     make: (o) => (v) => {

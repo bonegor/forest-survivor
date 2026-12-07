@@ -1,6 +1,7 @@
 // The horde drawn on the GPU in a few calls. Chrome's 2D canvas pays some 7 us a
-// drawImage whatever its size, and a monster took five a frame (its shadow, its body, the weapons'
-// mask, its night layer, its eyes): 1,300 on the screen cost 55 ms a frame, 15 fps (tools/perf-browser.mjs).
+// drawImage whatever its size, and a monster takes five a frame (its shadow, its body, the weapons'
+// mask, its night layer, its eyes): drawn that way, 1,300 on the screen cost about 55 ms a frame,
+// 15 fps (measured with tools/perf-browser.mjs).
 // GLBatch is a WebGL2 canvas that answers the few 2D calls those passes make (drawImage, fillRect,
 // clearRect, globalAlpha, 'source-over' and 'destination-out', imageSmoothingEnabled), so the
 // game's own draw code runs on it unchanged: each picture is copied once into an atlas page on the

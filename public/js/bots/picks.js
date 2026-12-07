@@ -63,8 +63,8 @@ export function tacticalScore(c, v) {
   if (c.type === 'weapon') {
     if (!c.isNew) return signature.includes(c.id) ? .3 - c.level * .02 : .7;
     const rank = (WEAPON_PREF[v.hero] || []).indexOf(c.id);
-    // Two-starter kits still need the same three shared support slots as a
-    // one-starter hero. Counting only four total quietly denied them a third.
+    // Two-starter kits need the same three shared support slots as a
+    // one-starter hero, so the target is three on top of the signatures (six at most).
     const target = Math.min(6, 3 + signature.length);
     return rank >= 0 && held.length < target ? 1 + rank * .15 : 16;
   }

@@ -9,7 +9,7 @@ test('the published static game has no developer mode; on this machine it has', 
   for (const host of ['bonegor.github.io', 'play.example.com', '192.168.1.20', 'localhost.example.com', '127.0.0.1.example.com', 'evil-localhost', '']) {
     assert.ok(!onThisMachine(host), host);
   }
-  // Static hosting (no game server): the save is a client cookie, and the panel opens only here.
+  // Static hosting (no game server): the save is kept in the browser (localStorage, a cookie only where that is refused), and the panel opens only here.
   store.mode = 'local';
   try {
     globalThis.location = { hostname: 'bonegor.github.io' };
