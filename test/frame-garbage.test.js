@@ -1,6 +1,6 @@
 // Making less garbage each frame (tools/perf.mjs measures it) changed how things are worked out,
 // not what they do. What they do is pinned here as data recorded on 16 October 2026, when the new
-// code still matched the old pixel for pixel: the HUD's orbs and edge arrows, monster headings
+// code still matched the old pixel for pixel: the HUD's orbs, monster headings
 // (world.steer, wander), where a monster, a pickup and the Guardian Blades are drawn. Monsters
 // move the same whether a heading's pair is read at once or copied (steer's contract), Arrow
 // Storm's arrows fall on the foes on screen and strike what they land on, and a burst without
@@ -34,19 +34,6 @@ view.pxH = 1080;
 // What the code gave on 16 October 2026 (see the top), and the same as the code before the change.
 const FIX = {
   orbs: ["9e1862faee216f5a","c02fefe50e2609a5","c4ed0139afb66d88","9879e73ac3db4b2a","66cbebd67bd66ff3","a90674b672bad219"],
-  // Each arrow: [x, y, angle, colour], at two moments. Moved since (hud.test.js): with a boss's bar
-  // up they stand below its name, and they point from where they stand; 3 px lower since order 2
-  // item 8 moved the bar down for the marks under the night's bar.
-  arrows: [
-    [
-      [466,157,0.004861073,"#e43b44"], [14,147,-3.10500185,"#feae34"], [240,71,-1.570796327,"#feae34"], [328,240,0.763581508,"#feae34"],
-      [466,147,-0.036590804,"#fee761"], [240,71,-1.570796327,"#fee761"], [152,240,2.378011145,"#fee761"],
-    ],
-    [
-      [465,157,0.004861073,"#e43b44"], [15,147,-3.10500185,"#feae34"], [240,72,-1.570796327,"#feae34"], [328,239,0.763581508,"#feae34"],
-      [465,147,-0.036590804,"#fee761"], [240,72,-1.570796327,"#fee761"], [152,239,2.378011145,"#fee761"],
-    ],
-  ],
   headings: {
     forest: [[0.6,0.8],[0,0],[0.9958750466774561,-0.09073528203061267]],
     // From each floor tile, row by row: toward the hero, then toward (40, 40).
@@ -180,33 +167,6 @@ test('the HUD orbs paint what they painted: glass, liquid, waves, bubbles, sheen
     // And the liquid moves from frame to frame.
     const o = g.hud.hp, at = (t) => (o.render(0.5, t, false), digest(o.img.data));
     assert.notEqual(at(5), at(5 + 1 / 60));
-  }));
-
-// ------------------------------------------------------------- HUD edge arrows --
-
-test('the quiet HUD leaves out persistent exploration arrows', () =>
-  game((g, p) => {
-    // A boss, chests and thieves off screen every way, and one of each on screen (no arrow); the
-    // map's own shrines and crypts left out.
-    g.shrines.length = 0;
-    g.crypts.length = 0;
-    g.spawnBoss('butcher', p.x + 900, p.y + 40);
-    for (const [dx, dy] of [[-700, 0], [0, -500], [600, 600], [30, 20]]) {
-      g.addPickup('chest', p.x + dx, p.y + dy);
-      g.spawnEnemy('thief', p.x - dx, p.y + dy, { instant: true });
-    }
-    // Each arrow: where it stands, which way it points, its colour.
-    const arrows = (t) => {
-      const { ctx, calls } = recorder(), out = [];
-      g.hud.drawWarningIndicators(ctx, 480, 270, t);
-      for (const c of calls) {
-        if (c[0] === 'translate') out.push([c[1], c[2]]);
-        else if (c[0] === 'rotate') out.at(-1).push(+c[1].toFixed(9));
-        else if (c[0] === '=fillStyle' && c[1] !== '#181425') out.at(-1).push(c[1]);
-      }
-      return out;
-    };
-    assert.deepEqual([0, 1.7].map(arrows), [[], []]);
   }));
 
 // ---------------------------------------------------------- monster headings --

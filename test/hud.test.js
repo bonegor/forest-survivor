@@ -4,11 +4,10 @@
 // name stays on the screen, over the fury orb. The pause screen shows the clock the HUD showed.
 // Only the three elites nearest the hero are named, and a boss's words come after the names and
 // the markers, below its own name at the top. Levels gained at once run the experience bar to its
-// end, flash it and start it again, one by one. The kill streak is counted for the record but
-// drawn nowhere and kept clear of nowhere (28 October 2026). Since 22 November 2026: a boss off the
-// screen carries his health on his marker, banners stack upward from their line, gear on the ground
-// is named in its rarity's colour, a trophy left lying has its own marker, and a Dungeon Run's seal
-// shows over its frozen guardian.
+// end, flash it and start it again, one by one. A boss off the screen carries his health on his
+// marker, an event about to come its arrow from its side, banners stack upward from their line, gear
+// on the ground is named in its rarity's colour, a trophy left lying has its own marker, and a
+// Dungeon Run's seal shows over its frozen guardian.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
@@ -144,12 +143,31 @@ test('dungeon warning marker placement keeps clear of the orbs', () =>
   game((g, p) => {
     const W = 480, H = 270;
     g.spawnBoss('butcher', p.x + 900, p.y + 40);
-    g.objective = 'Break the seal: slay foes, strike it (42%)';
     p.ult = { t: 1 };
     g.pickups.length = 0;
     chestsAround(g, W, H);
     assertClear(g, W, H, 'a boss in the dungeon');
   }, { mode: 'dungeon' }));
+
+// An event about to come (events.js) shows an arrow at the edge it comes from, among the other
+// markers (drawIndicators); a warning with no side shows none.
+test('an event about to come points an arrow from its side', () =>
+  game((g) => {
+    const W = 480, H = 270;
+    g.shrines.length = 0;
+    g.crypts.length = 0;
+    g.pickups.length = 0;
+    for (const e of g.enemies) e.dead = true;
+    assert.equal(markers(g, W, H).arrows, 0, 'nothing to point at');
+    g.warnings.push({ ev: { type: 'ring' }, t: 0 });
+    assert.equal(markers(g, W, H).arrows, 0, 'a warning with no side');
+    g.warnings.push({ ev: { type: 'swarm', enemy: 'bat' }, from: [900, 0], t: 0 });
+    const { arrows, icons, calls } = markers(g, W, H);
+    assert.equal(arrows, 1, 'one arrow');
+    assert.equal(icons.length, 1, 'with its icon');
+    const at = calls.find((c) => c[0] === 'translate');
+    assert.ok(at[1] > W - 30, `at the right edge (${at[1]})`);
+  }));
 
 test('with no boss up they still keep off the orbs', () =>
   game((g) => {
@@ -170,32 +188,6 @@ test('crypt arrows avoid the six weapon slots and entry reminder on narrow scree
     assertClear(g, W, 210, `crypt entry at ${W} wide`);
   });
 });
-
-// The kill streak left the screen (28 October 2026, game.js COMBO). The owner's: "the combo counter
-// on the right actually doesn't make sense, since apart from the very early game, the monsters just
-// keep on spawning so quick that it just keeps on rising. Let us make sure to nicely flash damage
-// numbers instead". It is still counted, its longest kept for the record (best.combo), and a lull
-// still breaks it; nothing of it is drawn and nothing is kept clear for it: a marker stands where
-// its count stood whatever it has come to.
-test('the kill streak is counted for the record, not shown: the markers stand where its count stood', () =>
-  game((g, p) => {
-    const W = 480, H = 270, stood = [W - 88, Math.round(H * 0.42) - 20, 88, 48];
-    assert.equal(g.hud.drawCombo, undefined, 'no count to draw');
-    const kill = () => g.killEnemy(g.spawnEnemy('skeleton', p.x + 60, p.y, { instant: true }));
-    while (g.combo < 60) kill();
-    assert.equal(g.stats.maxCombo, 60, 'its longest kept for the record');
-    g.comboT = 1e-6;
-    g.update(1 / 60);
-    assert.equal(g.combo, 0, 'a lull breaks it');
-    assert.equal(g.stats.maxCombo, 60, 'and its longest stays');
-    // The markers last: the chests they point at are stand-ins, not to be run through a frame.
-    g.shrines.length = 0;
-    g.crypts.length = 0;
-    chestsAround(g, W, H);
-    g.comboT = 2;
-    g.combo = 4000;
-    assert.ok(markers(g, W, H).boxes.some((b) => hit(b, stood)), 'a marker stands where the count stood');
-  }));
 
 // 28 October 2026 (the 27 October review's C3): the bar no longer snaps down at a level gained.
 test('levels gained at once run the experience bar to its end, flash it white and start it again, one by one', () =>
@@ -439,7 +431,7 @@ test('the full bottom loadout fits both orbs, side insets and the touch-button s
 test('the full map remains available on request', () => game((g) => {
   const { ctx } = recorder();
   let maps = 0;
-  g.world.drawMinimap = (_ctx, _W, _H, big) => { assert.equal(big, true); maps++; };
+  g.world.drawMap = () => { maps++; };
   g.hud.draw(ctx, 480, 270, 0);
   assert.equal(maps, 0);
   g.showMap = true;

@@ -8,6 +8,7 @@ import { input } from '../public/js/engine/input.js';
 import { SPR } from '../public/js/engine/sprites.js';
 import { applyRun, defaultProfile, metaBonuses, openFor } from '../public/js/shared/profile.js';
 import { cardChange } from '../public/js/ui/gamescreen.js';
+import { loadoutItems } from '../public/js/game/loadout.js';
 
 const RELICS = ['wardrum', 'pilgrimcord', 'bulwarkseal'];
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} should be ${expected}`);
@@ -42,15 +43,13 @@ test('expansion relic milestones grant normal upgrade cards and bottom-row HUD i
   assert.equal(g.player.passives.size, g.maxRelics);
   assert.ok(!g.upgradePool().some(c => c.type === 'passive' && c.isNew));
 
-  const drawn = [];
-  g.hud.slot = (ctx, x, y, spr, level, max, evolved, small) => {
-    if (small) drawn.push([spr, level, max]);
-  };
-  g.hud.drawSlots(document.createElement('canvas').getContext('2d'), g.player);
-  assert.deepEqual(drawn, RELICS.map(id => {
-    const relic = PASSIVES[id], sprite = SPR[relic.icon];
-    assert.ok(sprite?.frames[0]);
-    return [sprite, relic.max, relic.max];
+  // The powers plate the HUD draws (loadoutItems, drawLoadout): each relic's icon at its rank.
+  const { powers } = loadoutItems(g, null);
+  const relics = powers.filter(p => !p.blessing && !p.buff && !p.boon);
+  assert.deepEqual(relics.map(p => [p.icon, p.rank]), RELICS.map(id => {
+    const relic = PASSIVES[id];
+    assert.ok(SPR[relic.icon]?.frames[0]);
+    return [relic.icon, g.player.effectivePassiveRank(id, relic.max)];
   }));
 });
 

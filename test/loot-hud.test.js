@@ -91,9 +91,9 @@ test('until the run has had a potion the HUD draws no belt and keeps no place fo
   game((g) => {
     assert.equal(g.loot.seen, false);
     const rec = recorder();
-    drawPotions(rec.ctx, g.hud, 480, 270, 0, null, 1 / 60);
+    drawPotions(rec.ctx, g.hud, 480, 270, 0);
     assert.equal(rec.calls.length, 0, 'not a call');
-    assert.equal(potionBox(g, 480, 270, null), null);
+    assert.equal(potionBox(g, 270), null);
     const { ctx, calls } = recorder();
     g.hud.draw(ctx, 480, 270, 0);
     assert.ok(!calls.some((c) => c[0] === 'drawImage' && c[1] === flask() && c[3] === 270 - 65), 'no flask over the health orb');
@@ -103,7 +103,7 @@ test('two potions of three: a flask in each place over the health orb, the empty
   game((g) => {
     belt(g, 2, LOOT.potion.most);
     const { ctx, calls } = recorder();
-    drawPotions(ctx, g.hud, 480, 270, 0, null, 1 / 60);
+    drawPotions(ctx, g.hud, 480, 270, 0);
     const places = [];
     calls.forEach((c, i) => {
       if (c[0] === 'drawImage' && c[1] === flask()) places.push([c[2], c[3], calls[i - 1]?.[0] === '=globalAlpha' ? calls[i - 1][1] : null]);
@@ -111,7 +111,7 @@ test('two potions of three: a flask in each place over the health orb, the empty
     assert.deepEqual(places, [[5, 205, 1], [15, 205, 1], [25, 205, 0.25]]);
     assert.ok(calls.some((c) => c[0] === 'drawImage' && c[1] === textCanvas('C', '#c0cbdc')), 'C drinks, on a keyboard');
     assert.ok(!calls.some((c) => c[0] === 'fillRect' || c[0] === 'translate'), 'images and text alone');
-    assert.deepEqual(potionBox(g, 480, 270, null), [4, 195, 10 * 3 + 14, 22]);
+    assert.deepEqual(potionBox(g, 270), [4, 195, 10 * 3 + 14, 22]);
   }));
 
 test('with the belt shown the pinned scene is as it was: five 18 x 18 cells, three arrows, and the clock alone at the top', () =>
@@ -144,7 +144,7 @@ test('the edge markers keep off the belt at 480, 427, 320 and 240 wide', () => {
       g.shrines.length = 0;
       g.crypts.length = 0;
       chestsAround(g, W, H);
-      const box = potionBox(g, W, H, null);
+      const box = potionBox(g, H);
       const { boxes, arrows } = markers(g, W, H);
       assert.ok(arrows > 200, `${W} wide: many markers (${arrows})`);
       const bad = boxes.find((b) => hit(b, box));
@@ -158,7 +158,7 @@ test('on a pad the key is the right stick pressed, RS, or R3 on a PlayStation pa
     belt(g, 1);
     const keyDrawn = (str) => {
       const { ctx, calls } = recorder();
-      drawPotions(ctx, g.hud, 480, 270, 0, null, 1 / 60);
+      drawPotions(ctx, g.hud, 480, 270, 0);
       return calls.some((c) => c[0] === 'drawImage' && c[1] === textCanvas(str, '#c0cbdc'));
     };
     input.device = 'pad';
@@ -245,8 +245,8 @@ test('none of the five draws or asks a die', () =>
     const random = Math.random;
     Math.random = () => { throw new Error('the HUD must not roll the run\'s dice'); };
     try {
-      drawPotions(ctx, g.hud, 480, 270, 0.2, null, 1 / 60);
-      potionBox(g, 480, 270, null);
+      drawPotions(ctx, g.hud, 480, 270, 0.2);
+      potionBox(g, 270);
       drawPotionButton(ctx, g, 480, 270);
       potionRegion(g, 200, 260, 480, 270);
       drawStallLabel(ctx, g.hud, 480, 270);

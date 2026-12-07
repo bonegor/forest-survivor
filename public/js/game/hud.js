@@ -5,12 +5,10 @@ import { logo, padlock } from '../ui/ui.js';
 import { SPR, buildSprite } from '../engine/sprites.js';
 import { input, padKey } from '../engine/input.js';
 import { fmtTime, fmtNum, clamp, makeCanvas, hexToRgb, TAU, ease } from '../engine/util.js';
-import { WEAPONS, MAX_WEAPON_LEVEL, MAX_WEAPONS, MAX_RELICS } from '../data/weapons.js';
+import { WEAPONS, MAX_WEAPON_LEVEL } from '../data/weapons.js';
 import { isCopper } from '../data/copper.js';
-import { cryptArmFor } from '../shared/items.js';
-import { REFUGE_HOLD } from './dungeon.js';
-import { FILLERS, PASSIVES } from '../data/passives.js';
-import { RARITIES, itemName } from '../shared/items.js';
+import { FILLERS } from '../data/passives.js';
+import { RARITIES, itemName, cryptArmFor, LORD_DROPS } from '../shared/items.js';
 import { blessingTypes, drawLoadout, loadoutItems, loadoutLayout } from './loadout.js';
 import { drawPotions, potionBox, drawPotionButton, drawStallLabel } from './loot/potion-hud.js';
 import { view } from '../engine/view.js';
@@ -18,7 +16,7 @@ import { ringSprite } from './fxsprites.js';
 import { FLASH_SOFT, DAWN_COUNT } from './game.js';
 import { ARRIVAL, LOW_HP, CARD_END, stirY } from './arrival.js';
 import { ULT_LAUNCH, COMET } from './ultimate.js';
-import { WARN, RECORD_GRACE } from './events.js';
+import { WARN } from './events.js';
 import { THIEF } from './enemies.js';
 import { faceAttack } from './facing.js';
 import { LOW_HEALTH } from './player.js';
@@ -372,10 +370,6 @@ const MARK_ART = {
   stairs: ['....GG', '....Gg', '..GGgg', '..Gggg', 'GGgggg', 'Gggggg'],
   shrine: ['..##..', '.#w##.', '..##..', '.GGgg.', '.Gggg.', 'GGgggg'],
   warn: ['..oo..', '.okko.', '.okko.', 'ookkoo', 'oooooo', 'ookkoo'], // an event coming: a warning triangle
-  // A fae ring waking (the Bloomvale's: game/fae.js, 28 October 2026): a pink ring lit top-left (z),
-  // shaded magenta to the lower right (P), round a gold heart (Y lit, y); its inside goes to ink with
-  // the outline, so the heart sits in a dark eye as the ring's own clear middle does.
-  ring: ['.izii.', 'z....i', 'i.YY.P', 'i.Yy.P', 'i....P', '.iPPP.'],
   // Nanni's stall (game/stall.js): a red and cream chequered awning on two posts, gold on the counter
   // under it, so that it is no chest's box though its arrow is the chest's colour.
   stall: ['rTrTrT', 'TrTrTr', '.b..b.', '.byYb.', 'bBBBBb', '.m..m.'],
@@ -384,9 +378,6 @@ const MARK_ART = {
   trophy: ['T....T', 'TzzzzT', 'zxzzxz', '.zzzz.', 'GGGGGG', 'NNNNNN'],
 };
 const SHRINE_GEMS = { fury: 'r', haste: 'c', fortune: 'y', wisdom: 'j', protection: 'L' };
-// What the world's own marker is, told by its colour (Dungeon.marker): the stairs down, a crypt's
-// way out, a guardian or a lord asleep.
-const WORLD_MARKS = { '#63c74d': 'stairs', '#2ce8f5': 'stairs', '#e43b44': 'boss' };
 let MARKS = null;
 function marks() {
   if (MARKS) return MARKS;
@@ -550,22 +541,14 @@ export function heldBuild(g) {
 
 // How long a slot a chest has just raised stays lit (ChestOverlay): seconds.
 export const SLOT_LIT = 0.3;
-// How lit one slot (row 'w' or 'r', i) is in drawSlots' lit: the brightest light on it, 0 for none.
-function litK(lit, row, i) {
-  let k = 0;
-  for (const l of lit) if (l.row === row && l.i === i) k = Math.max(k, l.k);
-  return k;
-}
-// How many of the slots' columns (18 px apart from x 3, a lit one's frame a pixel round it) stand
-// wholly left of x: those a chest's screen paints in full light beside EVOLUTION! (drawSlots' cols).
-export const slotsLeftOf = (x) => Math.max(0, Math.floor((x - 2) / 18));
 
 // One thing a chest gave (an item of Game.rollChest), now shown on a held build: an evolution, a
 // weapon or relic a level up or new. (A filler shows in no slot: a Blessing, a heal, and a Purse
-// of Gold, whose gold the chest's screen counts with its own and its coins carry to the counter,
-// 28 October 2026.) Returns the slot it changed, { row: 'w' (a weapon's) or 'r' (a relic's), i },
-// or null: the chest's screen lights it up (drawSlots' lit). A fusion's two parents' cells become
-// one, in the first's place, and it says which cell it took away (gone, in the cells as they were).
+// of Gold, whose gold the chest's screen counts with its own and its coins carry to the counter.)
+// Returns the slot it changed, { row: 'w' (a weapon's) or 'r' (a relic's), i }, or null: the
+// chest's screen lights that cell on the loadout plates (ChestOverlay.litCell). A fusion's two
+// parents' cells become one, in the first's place, and it says which cell it took away (gone, in
+// the cells as they were).
 export function revealOn(held, it, g) {
   if (it.type === 'evolve') {
     if (it.fusion && it.w.parts) {
@@ -601,16 +584,12 @@ export function revealOn(held, it, g) {
   return null;
 }
 
-// The review's C8(c) (28 October 2026): a run nearing the most kills a run has made (Game.records,
-// the profile's as the run began) shows it, dim, past KILL_NEAR of it, and NEW BEST in green once
-// Game.checkRecords' banner has told it passed; never in the first minute (RECORD_GRACE), as that
-// banner. Only a real record: none before one is kept. { text, color }, or null: nothing to show.
-export const KILL_NEAR = 0.85;
-export function killBest(g) {
-  const rec = g.records?.kills || 0;
-  if (rec <= 0 || g.time < RECORD_GRACE) return null;
-  if (g.recordsBroken?.has('kills')) return { text: 'NEW BEST', color: '#63c74d' };
-  return g.kills >= rec * KILL_NEAR ? { text: `BEST ${fmtNum(rec)}`, color: '#8b9bb4' } : null;
+// The chance a lord's fall drops gear (the item rows of LORD_DROPS): the deepest lord's named weapon
+// drops with it (Game.lordDefeated), as the crypt door's sign tells. Read from the table each time.
+export function lordItemChance() {
+  let k = 0;
+  for (const d of LORD_DROPS) if (d.item) k += d.odds;
+  return k;
 }
 
 export class Hud {
@@ -625,7 +604,8 @@ export class Hud {
     this.xpLevel = null;
     this.xpFlash = 0;
     // While a chest shows what it gave (ChestOverlay), the build as it was before it, which the
-    // slots and the gold counter show until each thing is revealed (heldBuild); null: as it is.
+    // loadout plates (loadoutItems) and the gold counter show until each thing is revealed
+    // (heldBuild); null: as it is.
     this.held = null;
     // The boss or lord whose bar was drawn last frame (its id, name line and drained bar then), and
     // the bar of one that fell, breaking up (barFall).
@@ -649,11 +629,10 @@ export class Hud {
     this.bannerSpan = null;
     // Where the ultimate's kill count stands while it counts, which the edge markers keep off.
     this.killBox = null;
-    // The gold counter as shown: it rolls up to the gold (Game.gold, or a chest's held gold) over
-    // about half a second, pulsing as it gains; coins flung to it from gold piles (fling).
+    // The gold counter as shown over a chest's screen (drawGold): it rolls up to the gold
+    // (Game.gold, or a chest's held gold) over about half a second, pulsing as it gains.
     this.goldRoll = 0;
     this.goldPulse = 0;
-    this.flung = [];
     // The hero's health as last seen and what blows just took from it, as the bar under him shows
     // it (trackHp, HP_TRAIL), in health points so a card that raises his most shows no loss; and the
     // locked fury orb's countdown, its line made again only when its second changes (lockLabel).
@@ -673,12 +652,6 @@ export class Hud {
     else this.hpTrail += (p.hp - this.hpTrail) * (1 - Math.pow(HP_TRAIL.ease, dt * 60));
     if (p.hp >= this.hpTrail) this.hpTrail = p.hp;
     this.hpSeen = p.hp;
-  }
-
-  // A coin flying from world point (x, y) to the gold counter (a gold pile picked up).
-  fling(x, y) {
-    const cam = this.g.cam, z = cam.S / view.S;
-    if (this.flung.length < 12) this.flung.push({ x: (x - cam.x) * z, y: (y - 8 - cam.y) * z, t: 0 });
   }
 
   // A fury orb picked up: a comet from world point (x, y) to the HUD's orb, carrying `amount` of the
@@ -716,7 +689,7 @@ export class Hud {
     this.drawTop(ctx, W, t, dt);
     if (input.device === 'touch') this.drawTouchHp(ctx, W, p, t); // HR-8: the orb's corner is under the steering thumb
     this.drawOrbs(ctx, W, H, p, t, belt, dt);
-    drawPotions(ctx, this, W, H, t, belt, dt); // the potions over the health orb, once the run has had one
+    drawPotions(ctx, this, W, H, t); // the potions over the health orb, once the run has had one
     this.layoutBanners(W, H); // once a frame: the block the boss's bar keeps off, and what drawBanners draws
     this.drawBoss(ctx, W, dt, H);
     this.drawCryptStrike(ctx, W, H, belt);
@@ -727,7 +700,7 @@ export class Hud {
     this.drawBanners(ctx, W);
     this.drawArrival(ctx, W, H);
     this.drawSlain(ctx, W, H);
-    if (g.showMap && g.world.drawMinimap) g.world.drawMinimap(ctx, W, H, true);
+    if (g.showMap && g.world.drawMap) g.world.drawMap(ctx, W, H);
     // The ultimate's cut-in over all of it (its band hid nothing: the hero's bar, the markers, the
     // banners and its own name printed across it); the touch stick stays over it, as he still moves.
     this.drawUltBand(ctx, W, H);
@@ -798,141 +771,8 @@ export class Hud {
     drawText(ctx, `LV ${this.xpLevel + (this.xpFlash > 0 ? 1 : 0)}`, W - 3, 9, { align: 'right', color: ['#ffffff', '#fee761', '#feae34'] });
   }
 
-  // lit: the slots a chest has just raised (ChestOverlay), each { row: 'w' or 'r', i, k }, k its
-  // light running from 1 down to 0 (litMark); none on the HUD itself. cols: how many of the slots'
-  // columns to draw, from the left (slotsLeftOf: a chest's screen leaves those under EVOLUTION! to
-  // the HUD under its dim); all of them on the HUD itself.
-  drawSlots(ctx, p, lit = null, cols = MAX_WEAPONS, weaponsOnly = false) {
-    let x = 3;
-    const y = 9;
-    // In a crypt, where he fights by hand with his own weapon alone, the others are dimmed.
-    const main = this.g.caveStrike ? this.g.mainWeapon() : null;
-    const held = this.held;
-    // During play show owned weapons and the free slots this run can actually fill.
-    // Chest reveals may still show both build rows, including their locked slots.
-    const { maxWeapons = MAX_WEAPONS, maxRelics = MAX_RELICS } = this.g;
-    const weaponCols = weaponsOnly ? Math.max(maxWeapons, held ? held.weapons.length : p.weapons.length) : MAX_WEAPONS;
-    for (let i = 0; i < Math.min(MAX_WEAPONS, cols, weaponCols); i++) {
-      const h = held && held.weapons[i], w = held ? h && h.w : p.weapons[i];
-      if (i >= maxWeapons && !h && !w) {
-        this.lockedSlot(ctx, x, y);
-        x += 18;
-        continue;
-      }
-      if (main && w && w !== main && !isCopper(w)) ctx.globalAlpha = 0.3;
-      if (h) this.slot(ctx, x, y, SPR[h.icon], h.evolved ? -1 : h.level, MAX_WEAPON_LEVEL, h.evolved);
-      else this.slot(ctx, x, y, w ? SPR[w.def.icon] : null, w ? (w.evolved ? -1 : w.level) : 0, MAX_WEAPON_LEVEL, w && w.evolved);
-      // EVOLVE READY: the next chest opened evolves it (Game.evolvable, kept as evoReady). Not one
-      // evolved since evoReady was last taken: a chest's screen holds the run still, and Game.update
-      // with it, so the weapon it has just evolved would still be marked over the screen.
-      if (w && !held && (w.evolved ? !!this.g.fuseReady?.includes(w) : this.g.evoReady.includes(w))) this.evoMark(ctx, x, y, this.g.clock); // a fusion's two halves too (WB-8)
-      ctx.globalAlpha = 1;
-      if (lit) this.litMark(ctx, x, y, litK(lit, 'w', i));
-      x += 18;
-    }
-    if (weaponsOnly) return;
-    x = 3;
-    const ps = held ? held.relics : [...p.passives.entries()];
-    for (let i = 0; i < Math.min(MAX_RELICS, cols); i++) {
-      const e = ps[i];
-      if (i >= maxRelics && !e) this.lockedSlot(ctx, x, y + 21, true);
-      else this.slot(ctx, x, y + 21, e ? SPR[PASSIVES[e[0]].icon] : null, e ? e[1] : 0, e ? PASSIVES[e[0]].max : 5, false, true);
-      if (lit) this.litMark(ctx, x, y + 21, litK(lit, 'r', i));
-      x += 18;
-    }
-    // Worn rank grants have their own strip; the two build rows keep their learned ranks.
-    const ranks = p.gearRanks, grants = [];
-    if (ranks && !held && !lit && cols === MAX_WEAPONS) {
-      if (ranks.allWeapons) grants.push('i_sword');
-      if (ranks.allPassives) grants.push('i_cooldown');
-      for (const id of ranks.weapons) grants.push(WEAPONS[id].icon);
-      for (const id of ranks.passives) grants.push(PASSIVES[id].icon);
-    }
-    if (grants.length) {
-      const gy = y + 42, gx = 8 + textWidth('GEAR +1');
-      ctx.fillStyle = '#221c2b';
-      ctx.fillRect(3, gy, gx - 1 + grants.length * 14, 13);
-      drawText(ctx, 'GEAR +1', 5, gy + 3, { color: '#cdb3ee' });
-      grants.forEach((icon, i) => ctx.drawImage(SPR[icon].frames[0].c, gx + i * 14, gy, 12, 12));
-    }
-    // Shrine buffs.
-    const buffY = y + 42 + (grants.length ? 15 : 0);
-    let bx = 3;
-    for (const [id, b] of p.buffs) {
-      const col = SHRINE_COLORS[id] || '#ffffff';
-      ctx.fillStyle = '#181425';
-      ctx.fillRect(bx, buffY, 26, 9);
-      ctx.fillStyle = col;
-      ctx.fillRect(bx + 1, buffY + 1, Math.round(24 * (b.t / b.max)), 7);
-      const icon = SPR['i_' + id];
-      if (icon) {
-        // A found power-up: its icon and the seconds left, not a shrine's name.
-        ctx.drawImage(icon.frames[0].c, bx + 1, buffY, 9, 9);
-        drawText(ctx, String(Math.ceil(b.t)), bx + 18, buffY + 1, { align: 'center', color: '#181425', outline: null });
-      } else drawText(ctx, id.slice(0, 4).toUpperCase(), bx + 13, buffY + 1, { align: 'center', color: '#181425', outline: null });
-      bx += 28;
-    }
-  }
-
-  // A slot whose weapon the next chest evolves: an orange frame pulsing, and EVO under it.
-  evoMark(ctx, x, y, t) {
-    ctx.globalAlpha = 0.55 + 0.45 * Math.sin(t * 8);
-    ctx.fillStyle = '#f77622';
-    ctx.fillRect(x - 1, y - 1, 19, 1);
-    ctx.fillRect(x - 1, y + 17, 19, 1);
-    ctx.fillRect(x - 1, y, 1, 17);
-    ctx.fillRect(x + 17, y, 1, 17);
-    ctx.globalAlpha = 1;
-    drawText(ctx, 'EVO', x + 9, y + 19, { align: 'center', color: '#f77622' });
-  }
-
-  // A slot a chest has just raised: a white frame round it, its pips too, and a white wash over
-  // it, fading as k runs down to 0 (SLOT_LIT). (FLASHES: SOFT: no white pulse, so the frame in
-  // gold and the wash held to FLASH_SOFT; a boss's chest raises up to five in a row.)
-  litMark(ctx, x, y, k) {
-    if (k <= 0) return;
-    const soft = this.g.settings.softFlash === true;
-    ctx.globalAlpha = k;
-    ctx.fillStyle = soft ? '#fee761' : '#ffffff';
-    ctx.fillRect(x - 1, y - 1, 19, 1);
-    ctx.fillRect(x - 1, y + 19, 19, 1);
-    ctx.fillRect(x - 1, y, 1, 19);
-    ctx.fillRect(x + 17, y, 1, 19);
-    ctx.globalAlpha = (soft ? FLASH_SOFT : 0.45) * k;
-    ctx.fillRect(x + 1, y + 1, 15, 15);
-    ctx.globalAlpha = 1;
-  }
-
-  // A slot this run doesn't have: a dim frame round a quiet padlock.
-  lockedSlot(ctx, x, y, small) {
-    ctx.fillStyle = '#181425';
-    ctx.fillRect(x, y, 17, 17);
-    ctx.fillStyle = small ? '#1d1928' : '#221c2e';
-    ctx.fillRect(x + 1, y + 1, 15, 15);
-    ctx.globalAlpha = 0.75;
-    padlock(ctx, x + 4, y + 4, 1, '#3a4466', '#5a6988');
-    ctx.globalAlpha = 1;
-  }
-
-  slot(ctx, x, y, spr, level, max, evolved, small) {
-    ctx.fillStyle = '#181425';
-    ctx.fillRect(x, y, 17, 17);
-    ctx.fillStyle = evolved ? '#be4a2f' : small ? '#262b44' : '#3a4466';
-    ctx.fillRect(x + 1, y + 1, 15, 15);
-    if (!spr) return;
-    ctx.drawImage(spr.frames[0].c, x + 1 - 1, y + 1 - 1 + 1, 16, 16);
-    if (level > 0) {
-      // Level pips under the icon.
-      for (let i = 0; i < max; i++) {
-        ctx.fillStyle = i < level ? (level >= max ? '#feae34' : '#fee761') : '#3a4466';
-        ctx.fillRect(x + 1 + i * 2, y + 17, 1, 2);
-      }
-    } else if (evolved) {
-      ctx.fillStyle = '#feae34';
-      ctx.fillRect(x + 1, y + 17, 15, 1);
-    }
-  }
-
+  // The clock at the top of the screen; and, once a frame, the gold counter's roll, which drawGold
+  // shows over a chest's screen.
   drawTop(ctx, W, t, dt = 1 / 60) {
     const g = this.g, remain = clockTime(g);
     const base = clockCountsDown(g) && remain < 60
@@ -955,8 +795,6 @@ export class Hud {
       if (Math.floor(this.goldRoll) > before) this.goldPulse = 0.18;
     }
     this.goldPulse = Math.max(0, this.goldPulse - dt);
-    // Chest reveals still use the gold counter; loose coins no longer fly toward an invisible HUD.
-    this.flung.length = 0;
   }
 
   // Touch only (HR-8 of the 22 November 2026 review): a small health bar at the top left, clear of
@@ -983,28 +821,12 @@ export class Hud {
     drawText(ctx, `${Math.ceil(p.hp)}`, x + w + 4, y - 1, { color: '#ffffff' });
   }
 
-  // The gold counter as it stands (drawTop rolls it up, once a frame). Also painted over a chest's
-  // dim (ChestOverlay), where the chest's coins land on it; it changes nothing.
+  // The gold counter as it stands (drawTop rolls it up, once a frame), painted over a chest's dim
+  // (ChestOverlay), where the chest's coins land on it; it changes nothing.
   drawGold(ctx, W) {
     const right = W - 4, y = 10, gd = fmtNum(Math.floor(this.goldRoll));
     drawText(ctx, gd, right, y + 21, { align: 'right', color: this.goldPulse > 0.09 ? '#ffffff' : '#fee761' });
     ctx.drawImage(SPR.h_coin.frames[0].c, right - textWidth(gd) - 10, y + 21 - (this.goldPulse > 0 ? 1 : 0));
-  }
-
-  // Coins flung from gold piles, arcing to the gold counter at (tx, ty).
-  drawFlung(ctx, tx, ty, dt) {
-    for (let i = this.flung.length - 1; i >= 0; i--) {
-      const f = this.flung[i];
-      f.t += dt;
-      const k = f.t / 0.45;
-      if (k >= 1) {
-        this.flung.splice(i, 1);
-        continue;
-      }
-      const e = ease.inOutSine(k);
-      const x = f.x + (tx - f.x) * e, y = f.y + (ty - f.y) * e - Math.sin(k * Math.PI) * 18;
-      ctx.drawImage(SPR.coin.frames[Math.floor((f.t * 14) % 4)].c, Math.round(x - 3), Math.round(y - 3));
-    }
   }
 
   drawOrbs(ctx, W, H, p, t, belt = this.loadout(W, H), dt = 1 / 60) {
@@ -1742,33 +1564,34 @@ export class Hud {
     }
   }
 
+  // The sign over the nearer way up out of a crypt: the stairs he came down (entrance) or the refuge
+  // the first fallen lord uncovered (Dungeon.revealRefuge). Neither shows until he has stepped off it
+  // (armed), so the middle of the entry room stays free for the first strike instruction; the
+  // refuge's shows from farther off. Crossing it, its one line names it. The full sign, what leaving
+  // costs and the hold's bar, shows only while he stands on it or holds up on it (Dungeon.leaveInfo),
+  // so a fight that only carries him across it never flicks the whole panel up.
   drawReturnStairs(ctx, W, H) {
     const g = this.g, w = g.world, p = g.player;
-    // The entrance hint starts once the player has stepped away. The centre
-    // of the entry room stays free for the first manual-strike instruction.
     const a = w.entrance, b = w.refuge;
     const dist = s => s ? Math.hypot(s.x - p.x, s.y - p.y) : Infinity;
     const stair = dist(b) < dist(a) ? b : a, distance = dist(stair);
-    if (!stair || (stair === a && !a.armed) || distance > (b ? 110 : 40) || !w.lineOfSight(p.x, p.y, stair.x, stair.y + 6)) return;
-    // The full sign over the entrance only while he stands on it or holds up on it (Dungeon.leaveInfo,
-    // the 22 November 2026 review's MO-3, BW-1): a fight that only carries him across it flicked the
-    // whole panel up for a fifth of a second. Crossing, its one line names it.
-    const leave = stair === a ? w.leaveInfo() : null, full = stair === b ? distance < 45 : !!leave;
+    if (!stair || !stair.armed || distance > (stair === b ? 110 : 40) || !w.lineOfSight(p.x, p.y, stair.x, stair.y + 6)) return;
+    const leave = w.leaveInfo(stair);
     const lines = ['Stairs to daylight'];
-    if (full) {
+    if (leave) {
       lines[0] = 'Hold up to leave · tomb seals';
       const packed = g.collectedGear.length - (g.inCrypt.gearAtEntry || 0);
       const loose = g.pickups.filter(pk => pk.kind === 'item' && !pk.dead).length;
       if (packed || loose) lines.push(`Gear · ${packed} packed · ${loose} loose`);
       lines.push('Climb with loose loot · faint and lose it');
-      const left = leave ? leave.lords : w.lordsStanding(), hunt = !w.eanasir && cryptArmFor(g.map.id);
+      const left = leave.lords, hunt = !w.eanasir && cryptArmFor(g.map.id);
       if (left === 0) lines.push('Its lords are slain');
       else {
         lines.push(hunt && !g.inCrypt.keeperFell ? `${left} ${left === 1 ? 'lord' : 'lords'} · altar & ${hunt.name} chance` :
           `Deeper · ${left} lord${left > 1 ? 's' : ''} before the altar`);
       }
     }
-    this.cryptSign(ctx, W, H, stair, lines, '#8fd3ff', !full ? null : leave ? leave.k : stair.push / REFUGE_HOLD, full);
+    this.cryptSign(ctx, W, H, stair, lines, '#8fd3ff', leave ? leave.k : null, !!leave);
   }
 
   drawCryptDoor(ctx, W, H) {
@@ -1791,7 +1614,7 @@ export class Hud {
     const odds = info.huntOdds || info.gearOdds;
     const loot = `${info.hunt ? 'Weapon' : 'Gear'} rolls · ${Math.round(odds[2] * 100)}% enchanted · ${Math.round(odds[4] * 100)}% legendary`;
     const key = !g.cryptDoor ? 'APPROACH THE STEPS' : input.device === 'touch' ? 'PUSH UP TO ENTER' : 'HOLD UP TO ENTER';
-    const hunt = info.hunt && `Deepest lord · 75% ${info.hunt.name}`;
+    const hunt = info.hunt && `Deepest lord · ${Math.round(lordItemChance() * 100)}% ${info.hunt.name}`;
     const w = Math.min(W - 4, Math.max(...[info.name, sub, loot, key, hunt || ''].map(s => textWidth(s))) + 12), h = hunt ? 60 : 50;
     const [x, y] = this.cryptSignPosition(W, H, d, w, h, true);
     ctx.globalAlpha = 0.88;
@@ -1836,9 +1659,9 @@ export class Hud {
   // his bar is not up), shrines, crypts, chests (and a boss's trophy left lying once its chest is
   // gone: nothing sweeps it up in the open), the thief and the world's own marker (the stairs, a
   // sleeping lord), in that order. Loot still held before it pops out (Pickup.hold) has none yet.
-  // In a duststorm (the Sunscorch's: Hazards.hazeR, 28 October 2026) what stands on the screen but is
-  // lost in the sand beyond the hero's clear sight shows its icon where it stands (hazeMark); what is off
-  // the screen keeps its arrow. Without a haze (the Darkwood, every other map, a clear sky) as ever.
+  // In a duststorm (the Sunscorch's: Hazards.hazeR) what stands on the screen but is lost in the
+  // sand beyond the hero's clear sight shows its icon where it stands (hazeMark); what is off the
+  // screen keeps its arrow. Without a haze (the Darkwood, every other map, a clear sky) only arrows.
   drawIndicators(ctx, W, H, t, belt = this.loadout(W, H)) {
     const g = this.g, m = marks();
     this.hazeR = g.hazards ? g.hazards.hazeR : null;
@@ -1859,22 +1682,14 @@ export class Hud {
     }
     for (const e of g.enemies) if (e.type === 'thief' && !e.dead) this.pointer(ctx, W, H, t, e.x, e.y, '#fee761', m.coin);
     if (g.world.marker) {
+      // [x, y, arrow colour, icon id in MARK_ART] (Dungeon.marker).
       const w = g.world.marker();
-      if (w) this.pointer(ctx, W, H, t, w[0], w[1], w[2], m[w[3] || WORLD_MARKS[w[2]]]);
+      if (w) this.pointer(ctx, W, H, t, w[0], w[1], w[2], m[w[3]]);
     }
     // An event about to come: an orange arrow from its side, a warning's own icon (events.js), not
     // the boss's red skull.
     const p = g.player;
     for (const w of g.warnings) if (w.from) this.pointer(ctx, W, H, t, p.x + w.from[0], p.y + w.from[1], '#f77622', m.warn);
-  }
-
-  // Keep the useful warning for an approaching attack without persistent exploration arrows.
-  drawWarningIndicators(ctx, W, H, t) {
-    const g = this.g, p = g.player;
-    if (!g.warnings.some((w) => w.from)) return;
-    this.hazeR = null;
-    this.markerBand(W, H);
-    for (const w of g.warnings) if (w.from) this.pointer(ctx, W, H, t, p.x + w.from[0], p.y + w.from[1], '#f77622', marks().warn);
   }
 
   // A ring about to close, or the last stand (a ring too): for its last WARN.ring s, a faint ring
@@ -1907,7 +1722,7 @@ export class Hud {
     keep(W - view.safe.right - ORB_S - 4, H - view.safe.bottom - ORB_S - 4, ORB_S + 4, ORB_S + 4);
     if (p.revives > 0) keep(view.safe.left + ORB_S - 2, H - view.safe.bottom - ORB_S - 12, 12, 12);
     // The potions over the health orb, once they show (game/loot/potion-hud.js).
-    const pb = potionBox(g, W, H, belt);
+    const pb = potionBox(g, H);
     if (pb) keep(pb[0], pb[1], pb[2], pb[3]);
     if (p.ult || p.fury >= 100) {
       const tw = textWidth(this.ultLabel());
@@ -2043,14 +1858,14 @@ export class Hud {
 
   // The banners shown this frame, top to bottom (bannerRows: each its banner, title canvas, scale,
   // top, sub-line, width and height), and the block they make (bannerSpan: x0, x1, top, bottom),
-  // which a boss's bar keeps off (barClear); none under a card, chest, gear or pause screen.
+  // which a boss's bar keeps off (barClear); none under a card, chest or pause screen.
   layoutBanners(W, H) {
     const g = this.g, rows = this.bannerRows, pool = (this.bannerPool ??= []);
     rows.length = 0;
     this.bannerSpan = null;
-    // Under a card, chest, gear or pause screen they stay hidden (they still run out, but for a
-    // first-run hint and a lock of the Codex reached, which wait: Game.fadeReal).
-    if (g.state === 'levelup' || g.state === 'chest' || g.state === 'item' || g.state === 'paused') return rows;
+    // Under a card, chest or pause screen they stay hidden (they still run out, but for a first-run
+    // hint and a lock of the Codex reached, which wait: Game.fadeReal).
+    if (g.state === 'levelup' || g.state === 'chest' || g.state === 'paused') return rows;
     if (g.card) return rows; // a boss's name card has the screen; they wait (Game.fadeReal)
     // Laid out from nought, then set in place below (the block's top).
     const held = g.hintsHeld;
@@ -2165,9 +1980,6 @@ export const SHRINE_COLORS = {
   fortune: '#feae34',
   wisdom: '#8f5bb0',
   protection: '#63c74d',
-  wildcap: '#e43b44',
-  ward: '#2ce8f5',
-  mirror: '#8fb8ff',
 };
 
 export const SHRINE_INFO = {

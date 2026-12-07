@@ -1,14 +1,16 @@
 // Dungeon floors: generated rooms and corridors, baked pixel-art tiles,
 // collision, a BFS flow field so a crypt's monsters can path around walls (a
-// Dungeon Run floor's come straight through them), fog of war, a minimap, and
+// Dungeon Run floor's come straight through them), fog of war, a map, and
 // the guardian whose death opens the stairs down.
 //
 // The same builds the crypts off the forest roads: ten rooms or so, with no horde and no
 // seal. Packs of the night's foes sleep in the rooms, and two to four lords (named Skeleton
 // Archers and Mages, cryptLords) each in a room of its own, a pack about it as its guard. The stairs
-// you came down lead back up whenever you like. Once the last lord falls, the wall nearest
-// the hero (at least HOLE_AWAY tiles' walk away) breaks open on a way up, and moonlight runs
-// along the shortest walk there (A*).
+// you came down lead back up whenever you like. The first lord to fall uncovers a second way up in
+// its chamber, the refuge, climbed as the stairs are (climbOut); leaving by either while a lord
+// stands seals the crypt with its lords below. Once the last lord falls, the wall nearest the hero
+// (at least HOLE_AWAY tiles' walk away) breaks open on a way up, and moonlight runs along the
+// shortest walk there (A*).
 
 import { SPR, Frame, bufToCanvas } from '../engine/sprites.js';
 import { textWidth } from '../engine/font.js';
@@ -25,12 +27,11 @@ import { sfx } from '../engine/audio.js';
 
 // A tile's size (px), here T for short.
 export const TILE = 16;
-export const REFUGE_HOLD = 0.5;
 const T = TILE;
 // How far a monster sees the hero, given a clear line between them: as far as he sees (reveal).
 export const SIGHT = 10 * T;
 const FLOOR = 0, WALL = 1, LAVA = 2, PROP = 3;
-// The whole map's panel: its frame's width, the map that far inside it (drawMinimap).
+// The whole map's panel: its frame's width, the map that far inside it (drawMap).
 const MAP_PAD = 5;
 // A crypt's lit way out: its pulses run this fast (px/s), this far apart (px).
 const WAY_SPEED = 90, WAY_GAP = 72;
@@ -281,12 +282,14 @@ const THAW = { hp: 1, most: 1, chips: 3, drip: 6, shards: 24, melt: 14 };
 // `first` s in (just after the "Floor 1" banner), a banner says what breaks it; on every floor, once
 // the kills are done while blows on it still help, one says to strike it. Each stays `dur` s.
 export const SEAL_TELL = { first: 3.4, dur: 4 };
-// Leaving a crypt by its stairs is meant, as going in is (Game CRYPT_PUSH): he holds up on them for
-// `push` s once its lords are slain, `lords` s while one still stands (the crypt is lost for good),
-// held on them meanwhile no higher than `top` px below where they lie, while a prompt over them says
-// what he leaves behind (Hud.drawReturnStairs). One step up across them in a fight threw away the
-// crypt's lords, gear and altar with no warning.
+// Leaving a crypt by its stairs or its refuge is meant, as going in is (Game CRYPT_PUSH): he holds up
+// on them for `push` s once its lords are slain, `lords` s while one still stands (the crypt is lost
+// for good), held on them meanwhile no higher than `top` px below where they lie, while a prompt over
+// them says what he leaves behind (Hud.drawReturnStairs). So a step up across them in a fight never
+// throws away the crypt's lords, gear and altar.
 export const CRYPT_LEAVE = { push: 0.5, lords: 1, top: 2 };
+// Whether the hero p stands on stairs s: a floor's stairs down, a crypt's ways up, its hole out.
+const onStairs = (p, s) => Math.abs(p.x - s.x) < 12 && p.y > s.y - 6 && p.y < s.y + 14;
 // The ice's colours, and its meltwater's (particles).
 const ICE = [PC.w, PC.X, PC.c], MELT = [PC.U, PC.c];
 
@@ -851,6 +854,10 @@ export class Dungeon {
   dress() {
     const deco = mulberry32((this.seed ^ 0x68e31da4) >>> 0), W = this.W;
     this.torchSprite = this.look === 'inferno' ? artSprite('lavaTorch', true) : SPR.torch;
+    for (const t of this.torches) {
+      t.spr = this.torchSprite;
+      t.anim = 9;
+    }
     this.flameAt = this.look === 'inferno' ? 19 : 8;
     if (this.look === 'undercroft') for (const p of this.props) if (p.spr === SPR.pillar) p.spr = artSprite('ucColumn');
     const taken = new Set();
@@ -1137,6 +1144,7 @@ export class Dungeon {
       if (r === this.guardRoom) this.guardian = lord;
     }
     // The stairs he came down (entrance), and the way out (exit): the same until the last lord falls.
+    // As a way up (climbOut; the refuge too): armed: he has been off them since they came under him;
     // on: he stands still or holds up on them, armed (its prompt's); push: how long he has held up
     // on them; from: where he stood as he began to (CRYPT_LEAVE).
     this.entrance = this.exit = { x: this.start.x, y: this.start.y + 2, armed: false, on: false, push: 0, from: null };
@@ -1205,7 +1213,6 @@ export class Dungeon {
       // What is left to do: foes to slay while the kills fall short, the guardian to strike while
       // its thaw does (THAW). With both whole the seal is broken already, whatever the time.
       const ask = k < 1 ? (h < THAW.most ? 'slay foes, strike it' : 'slay foes') : 'strike it';
-      g.objective = `Break the seal: ${ask} (${pct}%)`;
       this.sealPct = pct;
       this.sealAsk = ask;
       // Taught by banner (SEAL_TELL): no dice, and nothing of the floor waits on a banner.
@@ -1220,7 +1227,6 @@ export class Dungeon {
       if (pct >= 100 || g.floorTime > 7 * 60) {
         this.sealed = false;
         gd.sealed = false;
-        g.objective = `Slay ${gd.def.name}`;
         g.banner('The seal is broken!', `${gd.def.name} stirs in the depths`, '#f6757a', 3);
         g.shake(0.4);
         this.thawBurst(gd);
@@ -1232,60 +1238,24 @@ export class Dungeon {
     else if (gd && !gd.dead && gd.sleeping && !this.sealed) {
       this.huntT += dt;
       const d = Math.hypot(gd.x - p.x, gd.y - p.y);
-      if ((d < 150 && this.lineOfSight(p.x, p.y, gd.x, gd.y)) || this.huntT > 75) {
-        g.bossIntro(gd);
-        g.objective = `Slay ${gd.name || gd.def.name}`;
-      }
+      if ((d < 150 && this.lineOfSight(p.x, p.y, gd.x, gd.y)) || this.huntT > 75) g.bossIntro(gd);
     }
-    // The stairs down, once a floor's guardian has fallen, armed as the crypt's below are.
-    const onStairs = (s) => Math.abs(p.x - s.x) < 12 && p.y > s.y - 6 && p.y < s.y + 14;
+    // The stairs down, once a floor's guardian has fallen, armed as the crypt's ways up are.
     if (this.stairs && g.state === 'play') {
       const s = this.stairs;
       s.t += dt;
       if (Math.random() < 18 * dt) g.particles.emit(s.x + rand(-10, 10), s.y + rand(-4, 8), 0, 0, 0, rand(10, 30), 1, 1, PC.L, P.GLOW | P.FADE, 0);
-      // Armed once he is off them, as a crypt's stairs up are: stairs opening under his feet where
-      // the guardian fell don't take him down before he has seen what it left.
-      if (!onStairs(s)) s.armed = true;
+      // Armed once he is off them: stairs opening under his feet where the guardian fell don't
+      // take him down before he has seen what it left.
+      if (!onStairs(p, s)) s.armed = true;
       else if (s.armed) g.descend();
     }
-    // A crypt's stairs back up, by the door: open whenever the hero likes (the user's call, 16
-    // October 2026: "player can always exit"), once he has stepped off them, by holding up on them
-    // as he held up on the steps of the door outside (CRYPT_LEAVE, a prompt over them: Hud
-    // drawReturnStairs). Held, he climbs onto them and no higher; steering sideways slides him off,
-    // and stepping off or letting go starts over. A fight that only crosses them keeps him below.
-    // Once the last lord has fallen, the hole its fall broke in the wall leads up too, at once.
-    if (this.entrance && g.state === 'play') {
-      const e = this.entrance;
-      if (!onStairs(e)) {
-        e.armed = true;
-        e.on = false;
-        e.push = 0;
-        e.from = null;
-      } else if (e.armed) {
-        const up = p.moving && !p.leap && Math.sin(p.aim) < -0.5;
-        // Its prompt while he stands on them or holds up on them, not while he only walks across
-        // them (a fight in the first room: a big panel flicked up for a fifth of a second).
-        e.on = up || (!p.moving && !p.leap);
-        if (!up) {
-          e.push = 0;
-          e.from = null;
-        } else {
-          if (e.from === null) e.from = p.y;
-          // Up onto the stairs from below; never set back down if he came onto them higher.
-          const hold = Math.min(e.y + CRYPT_LEAVE.top, e.from);
-          if (p.y < hold) p.y = hold;
-          e.push += dt;
-          if (e.push >= this.leaveNeed()) g.leaveCrypt();
-        }
-      }
-    }
-    if (this.refuge && g.state === 'play') {
-      const s = this.refuge;
-      const climbing = onStairs(s) && p.moving && Math.sin(p.aim) < -0.5;
-      s.push = climbing ? s.push + dt : 0;
-      if (s.push >= REFUGE_HOLD) g.leaveCrypt();
-    }
-    if (this.exit && this.exit.hole && g.state === 'play' && onStairs(this.exit)) g.leaveCrypt();
+    // A crypt's ways back up: the stairs by the door, open whenever the hero likes, and the refuge
+    // once the first lord has fallen (revealRefuge), each climbed alike (climbOut). Once the last
+    // lord has fallen, the hole its fall broke in the wall leads up too, at once.
+    if (this.entrance && g.state === 'play') this.climbOut(this.entrance, dt);
+    if (this.refuge && g.state === 'play') this.climbOut(this.refuge, dt);
+    if (this.exit && this.exit.hole && g.state === 'play' && onStairs(p, this.exit)) g.leaveCrypt();
     if (this.way) this.updateWay(dt);
     // Torch embers.
     if (Math.random() < 18 * dt && this.torches.length) {
@@ -1377,15 +1347,19 @@ export class Dungeon {
     for (const e of this.g.enemies) if (e.lord && !e.dead) fn(e);
   }
 
-  // The first fallen lord uncovers a way back in its chamber. Give the hero
-  // room to collect the drop or fight on without stepping through it.
+  // The first fallen lord uncovers a way back up in its chamber, the refuge: stairs at the foot of a
+  // wall a few tiles' walk from where it fell, so the hero can take the drop or fight on without
+  // stepping onto them, climbed as the entrance is (climbOut). Armed at once unless they come up
+  // under him.
   revealRefuge(x, y) {
     if (!this.crypt || this.refuge) return;
     const floor = this.floorNear(x, y);
     const spot = this.holeSpot(floor.x, floor.y, 3);
     if (!spot) return;
-    this.refuge = { x: spot.tx * T + T / 2, y: (spot.ty + 1) * T + 2, push: 0 };
-    this.g.particles.burst(this.refuge.x, this.refuge.y + 4, 3, 14, [PC.c, PC.w], 28, 1, 1, P.GLOW | P.FADE, { vz: 24 });
+    const r = { x: spot.tx * T + T / 2, y: (spot.ty + 1) * T + 2, armed: false, on: false, push: 0, from: null };
+    r.armed = !onStairs(this.g.player, r);
+    this.refuge = r;
+    this.g.particles.burst(r.x, r.y + 4, 3, 14, [PC.c, PC.w], 28, 1, 1, P.GLOW | P.FADE, { vz: 24 });
     sfx('shard');
   }
 
@@ -1396,17 +1370,46 @@ export class Dungeon {
     return n;
   }
 
-  // How long he holds up on the stairs to leave the crypt (CRYPT_LEAVE): longer while a lord stands.
+  // How long he holds up on a way up to leave the crypt (CRYPT_LEAVE): longer while a lord stands.
   // lords: how many still stand, when the caller has counted them already.
   leaveNeed(lords = this.lordsStanding()) {
     return lords ? CRYPT_LEAVE.lords : CRYPT_LEAVE.push;
   }
 
-  // The prompt over the stairs up while he stands or holds up on them, armed (Hud.drawReturnStairs):
-  // where they are, how many lords he would leave below and how far his push has gone, 0 to 1; null
-  // while he is off them or only walks across them. One object, filled again each time.
-  leaveInfo() {
-    const e = this.entrance;
+  // One frame on a crypt's way up e (the entrance, the refuge; CRYPT_LEAVE): armed once he is off it.
+  // Armed, holding up on it (no leap) he climbs onto it and no higher, and leaves once he has held
+  // for leaveNeed(); steering sideways slides him off, and stepping off or letting go starts over.
+  // Its prompt (on) while he stands on it or holds up on it, not while he only walks across it.
+  climbOut(e, dt) {
+    const g = this.g, p = g.player;
+    if (!onStairs(p, e)) {
+      e.armed = true;
+      e.on = false;
+      e.push = 0;
+      e.from = null;
+      return;
+    }
+    if (!e.armed) return;
+    const up = p.moving && !p.leap && Math.sin(p.aim) < -0.5;
+    e.on = up || (!p.moving && !p.leap);
+    if (!up) {
+      e.push = 0;
+      e.from = null;
+      return;
+    }
+    if (e.from === null) e.from = p.y;
+    // Up onto it from below; never set back down if he came onto it higher.
+    const hold = Math.min(e.y + CRYPT_LEAVE.top, e.from);
+    if (p.y < hold) p.y = hold;
+    e.push += dt;
+    if (e.push >= this.leaveNeed()) g.leaveCrypt();
+  }
+
+  // The prompt over a way up e (the entrance, or the refuge) while he stands or holds up on it,
+  // armed (Hud.drawReturnStairs): where it is, how many lords he would leave below and how far his
+  // push has gone, 0 to 1; null while he is off it or only walks across it. One object, filled
+  // again each time.
+  leaveInfo(e = this.entrance) {
     if (!e || !e.armed || !e.on) return null;
     const L = (this.leaving ??= { x: 0, y: 0, lords: 0, k: 0 }), n = this.lordsStanding();
     L.x = e.x;
@@ -1589,9 +1592,11 @@ export class Dungeon {
     return 0.3 + 0.7 * k * k * k;
   }
 
+  // The world's own edge marker (Hud.drawIndicators): [x, y, arrow colour, icon id in hud.js
+  // MARK_ART], or null. The stairs down, a crypt's lit way out, else a sleeping guardian or lord.
   marker() {
-    if (this.stairs) return [this.stairs.x, this.stairs.y, '#63c74d'];
-    if (this.way && this.exit) return [this.exit.x, this.exit.y, '#2ce8f5'];
+    if (this.stairs) return [this.stairs.x, this.stairs.y, '#63c74d', 'stairs'];
+    if (this.way && this.exit) return [this.exit.x, this.exit.y, '#2ce8f5', 'stairs'];
     // A floor's guardian asleep, or the nearest of a crypt's lords still asleep.
     const p = this.g.player, far = (e) => (e.x - p.x) ** 2 + (e.y - p.y) ** 2;
     let best = null;
@@ -1600,7 +1605,7 @@ export class Dungeon {
     };
     if (this.crypt) this.forEachLord(nearer);
     else nearer(this.guardian);
-    return best ? [best.x, best.y, '#e43b44'] : null;
+    return best ? [best.x, best.y, '#e43b44', 'boss'] : null;
   }
 
   // ------------------------------------------------------------ queries --
@@ -1893,12 +1898,12 @@ export class Dungeon {
     }
     for (const t of this.torches) {
       if (t.x < cam.x - 20 || t.x > cam.x + cam.W + 20 || t.y < cam.y - 20 || t.y > cam.y + cam.H + 30) continue;
-      t.spr = this.torchSprite;
-      t.anim = 9;
       list.push(t);
     }
   }
 
+  // A prop or torch standing on its foot. Where it was drawn (drawPropEmissive, the night's cut:
+  // enemies.js nightCut) goes into one array the prop keeps and fills again each frame.
   drawProp(ctx, cam, p, time) {
     const S = cam.S;
     const fr = p.anim ? p.spr.frames[Math.floor(time * p.anim + p.t) % p.spr.frames.length] : p.spr.frames[0];
@@ -1906,7 +1911,12 @@ export class Dungeon {
     const w = img.width * S, h = img.height * S;
     const X = Math.round((p.x - cam.x) * S - w / 2), Y = Math.round((p.y - cam.y) * S - h + S);
     ctx.drawImage(img, X, Y, w, h);
-    p._rect = [X, Y, w, h, fr];
+    const r = p._rect || (p._rect = [0, 0, 0, 0, null]);
+    r[0] = X;
+    r[1] = Y;
+    r[2] = w;
+    r[3] = h;
+    r[4] = fr;
   }
 
   drawPropEmissive(ctx, p) {
@@ -2013,67 +2023,52 @@ export class Dungeon {
     ctx.imageSmoothingEnabled = false;
   }
 
-  // The map: the corner one (big false), and the whole one (M), framed as the HUD's panels are and
-  // opaque, so neither the banners nor the game show through it (graphics review hud-10, 22 November
-  // 2026). The whole one stands between the lines at the top (room left for its title's plate) and
-  // the weapons' and powers' plates (the HUD's belt), never over them. Its scale is the floor's,
+  // The whole map (M), framed as the HUD's panels are and opaque, so neither the banners nor the
+  // game show through it. It stands between the lines at the top (room left for its title's plate)
+  // and the weapons' and powers' plates (the HUD's belt), never over them. Its scale is the floor's,
   // fitted to the whole of it, so a tile never changes size as more is seen; and it holds only what
   // is seen and what it marks, 2 tiles about them, in the middle: early in a crypt a small map, not
   // a big dark box with the room in its corner.
-  drawMinimap(ctx, W, H, big) {
+  drawMap(ctx, W, H) {
     const p = this.g.player;
-    let scale = 1, x0 = 0, y0 = 0, x1 = this.W, y1 = this.H, ox, oy;
-    if (big) {
-      const hud = this.g.hud, belt = hud ? hud.loadout(W, H) : null;
-      const top = (hud ? hud.topLines() : 12) + 16 + MAP_PAD, bottom = (belt ? belt.y : H - 20) - 4 - MAP_PAD;
-      scale = Math.max(2, Math.floor(Math.min((W - 40) / this.W, (bottom - top) / this.H)));
-      // What is seen, and every mark, in tiles.
-      let bx0 = this.W, by0 = this.H, bx1 = -1, by1 = -1;
-      const take = (tx, ty) => {
-        tx = clamp(Math.floor(tx), 0, this.W - 1);
-        ty = clamp(Math.floor(ty), 0, this.H - 1);
-        if (tx < bx0) bx0 = tx;
-        if (tx > bx1) bx1 = tx;
-        if (ty < by0) by0 = ty;
-        if (ty > by1) by1 = ty;
-      };
-      for (let y = 0; y < this.H; y++) for (let x = 0; x < this.W; x++) if (this.seen[y * this.W + x]) take(x, y);
-      this.mapMarks(true, scale, (wx, wy) => take(wx / T, wy / T));
-      take(p.x / T, p.y / T);
-      x0 = Math.max(0, bx0 - 2);
-      y0 = Math.max(0, by0 - 2);
-      x1 = Math.min(this.W, bx1 + 3);
-      y1 = Math.min(this.H, by1 + 3);
-      // On a screen too small for the whole floor even at 2 px a tile, the part about the hero.
-      const cw = Math.floor((W - 40) / scale), chh = Math.floor((bottom - top) / scale);
-      if (x1 - x0 > cw) {
-        x0 = clamp(Math.floor(p.x / T) - (cw >> 1), x0, x1 - cw);
-        x1 = x0 + cw;
-      }
-      if (y1 - y0 > chh) {
-        y0 = clamp(Math.floor(p.y / T) - (chh >> 1), y0, y1 - chh);
-        y1 = y0 + chh;
-      }
-      const mw = (x1 - x0) * scale, mh = (y1 - y0) * scale;
-      ox = Math.round(W / 2 - mw / 2) - x0 * scale;
-      oy = Math.round((top + bottom) / 2 - mh / 2) - y0 * scale;
-      // The panel: as wide as its title's plate needs, the map in its middle.
-      const name = this.crypt ? this.info.name.toUpperCase() : `FLOOR ${this.floor} — ${this.info.name.toUpperCase()}`;
-      const pw = Math.min(W - 8, Math.max(mw + 2 * MAP_PAD, textWidth(name, 'gothic') + 40)), ph = mh + 2 * MAP_PAD;
-      panel(ctx, Math.round(ox + x0 * scale + mw / 2 - pw / 2), oy + y0 * scale - MAP_PAD, pw, ph, { fill: '#0d0b14', title: name });
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(ox + x0 * scale, oy + y0 * scale, mw, mh);
-      ctx.clip();
-    } else {
-      const mw = this.W * scale, mh = this.H * scale;
-      ox = W - mw - 4;
-      oy = 36;
-      ctx.globalAlpha = 0.7;
-      ctx.fillStyle = '#0d0b14';
-      ctx.fillRect(ox - 2, oy - 2, mw + 4, mh + 4);
-      ctx.globalAlpha = 0.85;
+    const hud = this.g.hud, belt = hud ? hud.loadout(W, H) : null;
+    const top = (hud ? hud.topLines() : 12) + 16 + MAP_PAD, bottom = (belt ? belt.y : H - 20) - 4 - MAP_PAD;
+    const scale = Math.max(2, Math.floor(Math.min((W - 40) / this.W, (bottom - top) / this.H)));
+    // What is seen, and every mark, in tiles.
+    let bx0 = this.W, by0 = this.H, bx1 = -1, by1 = -1;
+    const take = (tx, ty) => {
+      tx = clamp(Math.floor(tx), 0, this.W - 1);
+      ty = clamp(Math.floor(ty), 0, this.H - 1);
+      if (tx < bx0) bx0 = tx;
+      if (tx > bx1) bx1 = tx;
+      if (ty < by0) by0 = ty;
+      if (ty > by1) by1 = ty;
+    };
+    for (let y = 0; y < this.H; y++) for (let x = 0; x < this.W; x++) if (this.seen[y * this.W + x]) take(x, y);
+    this.mapMarks(scale, (wx, wy) => take(wx / T, wy / T));
+    take(p.x / T, p.y / T);
+    let x0 = Math.max(0, bx0 - 2), y0 = Math.max(0, by0 - 2), x1 = Math.min(this.W, bx1 + 3), y1 = Math.min(this.H, by1 + 3);
+    // On a screen too small for the whole floor even at 2 px a tile, the part about the hero.
+    const cw = Math.floor((W - 40) / scale), chh = Math.floor((bottom - top) / scale);
+    if (x1 - x0 > cw) {
+      x0 = clamp(Math.floor(p.x / T) - (cw >> 1), x0, x1 - cw);
+      x1 = x0 + cw;
     }
+    if (y1 - y0 > chh) {
+      y0 = clamp(Math.floor(p.y / T) - (chh >> 1), y0, y1 - chh);
+      y1 = y0 + chh;
+    }
+    const mw = (x1 - x0) * scale, mh = (y1 - y0) * scale;
+    const ox = Math.round(W / 2 - mw / 2) - x0 * scale;
+    const oy = Math.round((top + bottom) / 2 - mh / 2) - y0 * scale;
+    // The panel: as wide as its title's plate needs, the map in its middle.
+    const name = this.crypt ? this.info.name.toUpperCase() : `FLOOR ${this.floor} — ${this.info.name.toUpperCase()}`;
+    const pw = Math.min(W - 8, Math.max(mw + 2 * MAP_PAD, textWidth(name, 'gothic') + 40)), ph = mh + 2 * MAP_PAD;
+    panel(ctx, Math.round(ox + x0 * scale + mw / 2 - pw / 2), oy + y0 * scale - MAP_PAD, pw, ph, { fill: '#0d0b14', title: name });
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(ox + x0 * scale, oy + y0 * scale, mw, mh);
+    ctx.clip();
     for (let y = y0; y < y1; y++) {
       for (let x = x0; x < x1; x++) {
         const i = y * this.W + x;
@@ -2087,36 +2082,36 @@ export class Dungeon {
         ctx.fillRect(ox + x * scale, oy + y * scale, scale, scale);
       }
     }
-    this.mapMarks(big, scale, (wx, wy, col, s, a) => {
+    this.mapMarks(scale, (wx, wy, col, s, a) => {
       ctx.globalAlpha = a;
       ctx.fillStyle = col;
       ctx.fillRect(Math.round(ox + (wx / T) * scale - s / 2), Math.round(oy + (wy / T) * scale - s / 2), s, s);
     });
     ctx.globalAlpha = 1;
-    if (big) ctx.restore();
+    ctx.restore();
   }
 
-  // What the map marks, each handed to fn(wx, wy, colour, size, alpha) in the order drawn: the stairs
-  // down, the lit way out (its pulses running along it here too), the stairs up and the hole out, the
-  // guardian or each of a crypt's lords still standing once seen (a Dungeon Run floor's guardian
-  // always once he hunts the hero, through walls whose insides he has never seen), the shrines not
-  // used, and the hero, blinking.
-  mapMarks(big, scale, fn) {
-    const a = big ? 1 : 0.85, p = this.g.player;
-    if (this.stairs) fn(this.stairs.x, this.stairs.y, '#63c74d', big ? 5 : 3, a);
-    if (this.way) for (const pt of this.way.path) fn(pt.x, pt.y, '#8fd3ff', big ? Math.max(2, scale - 1) : 1, (big ? 0.35 : 0.25) + 0.6 * (this.wayGlow(pt) - 0.3));
-    if (this.entrance) fn(this.entrance.x, this.entrance.y, '#2ce8f5', big ? 5 : 3, a);
-    if (this.refuge) fn(this.refuge.x, this.refuge.y, '#2ce8f5', big ? 5 : 3, a);
-    if (this.exit && this.exit.hole) fn(this.exit.x, this.exit.y - T, '#2ce8f5', big ? 5 : 3, a);
+  // What the map marks, each handed to fn(wx, wy, colour, size, alpha) in the order drawn, at the
+  // map's scale (px a tile): the stairs down, the lit way out (its pulses running along it here too),
+  // the stairs up, the refuge and the hole out, the guardian or each of a crypt's lords still
+  // standing once seen (a Dungeon Run floor's guardian always once he hunts the hero, through walls
+  // whose insides he has never seen), the shrines not used, and the hero, blinking.
+  mapMarks(scale, fn) {
+    const p = this.g.player;
+    if (this.stairs) fn(this.stairs.x, this.stairs.y, '#63c74d', 5, 1);
+    if (this.way) for (const pt of this.way.path) fn(pt.x, pt.y, '#8fd3ff', Math.max(2, scale - 1), 0.35 + 0.6 * (this.wayGlow(pt) - 0.3));
+    if (this.entrance) fn(this.entrance.x, this.entrance.y, '#2ce8f5', 5, 1);
+    if (this.refuge) fn(this.refuge.x, this.refuge.y, '#2ce8f5', 5, 1);
+    if (this.exit && this.exit.hole) fn(this.exit.x, this.exit.y - T, '#2ce8f5', 5, 1);
     const mark = (gd) => {
-      if (gd && !gd.dead && (this.seen[Math.floor(gd.y / T) * this.W + Math.floor(gd.x / T)] || (this.throughWalls && !gd.sleeping))) fn(gd.x, gd.y, '#e43b44', big ? 5 : 3, a);
+      if (gd && !gd.dead && (this.seen[Math.floor(gd.y / T) * this.W + Math.floor(gd.x / T)] || (this.throughWalls && !gd.sleeping))) fn(gd.x, gd.y, '#e43b44', 5, 1);
     };
     if (this.crypt) this.forEachLord(mark);
     else mark(this.guardian);
-    for (const s of this.g.shrines) if (!s.used && this.seen[Math.floor(s.y / T) * this.W + Math.floor(s.x / T)]) fn(s.x, s.y, '#feae34', big ? 4 : 2, a);
+    for (const s of this.g.shrines) if (!s.used && this.seen[Math.floor(s.y / T) * this.W + Math.floor(s.x / T)]) fn(s.x, s.y, '#feae34', 4, 1);
     // The hoard keeper in gold once seen, while it stands as itself (KEEPER: keeperId).
     const k = this.keeper;
-    if (k && k.id === this.keeperId && !k.dead && this.seen[Math.floor(k.y / T) * this.W + Math.floor(k.x / T)]) fn(k.x, k.y, '#feae34', big ? 4 : 2, a);
-    fn(p.x, p.y, Math.floor(this.g.clock * 4) % 2 ? '#ffffff' : '#2ce8f5', big ? 4 : 2, a);
+    if (k && k.id === this.keeperId && !k.dead && this.seen[Math.floor(k.y / T) * this.W + Math.floor(k.x / T)]) fn(k.x, k.y, '#feae34', 4, 1);
+    fn(p.x, p.y, Math.floor(this.g.clock * 4) % 2 ? '#ffffff' : '#2ce8f5', 4, 1);
   }
 }

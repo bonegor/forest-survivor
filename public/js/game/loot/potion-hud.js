@@ -31,10 +31,9 @@ const FEATHER = 46, NARROW = 228;
 
 // The row: a flask for each place on the belt, an empty place faint, and after them the key that
 // drinks one. Through the wait after a drink (LOOT.potion.wait) the flasks held are at half
-// strength; the empty places stay as faint as ever, so an empty belt never looks stocked.
-// plates and dt come as Hud.drawOrbs has them and are not read: the row keeps its place whatever
-// the plates do, and its times are the game's clock's.
-export function drawPotions(ctx, hud, W, H, t, plates, dt) {
+// strength; the empty places stay as faint as ever, so an empty belt never looks stocked. The row
+// keeps its place whatever the loadout plates do, and its times are the game's clock's.
+export function drawPotions(ctx, hud, W, H, t) {
   const g = hud.g, loot = g.loot;
   if (!loot || !loot.seen) return;
   const p = g.player, cap = loot.potionCap, held = loot.potions;
@@ -70,9 +69,9 @@ export function drawPotions(ctx, hud, W, H, t, plates, dt) {
 }
 
 // What the edge markers keep off (Hud.markerBand), [x, y, w, h]: the row, the key after it and the
-// line over them where the drink's number and a pad's key go. null until the row shows. W and
-// plates are not read: the row stands by the screen's foot and its safe left edge alone.
-export function potionBox(g, W, H, plates) {
+// line over them where the drink's number and a pad's key go. null until the row shows. The row
+// stands by the screen's foot (H) and its safe left edge alone.
+export function potionBox(g, H) {
   const loot = g.loot;
   if (!loot || !loot.seen) return null;
   const bx = LEFT + view.safe.left, by = H - view.safe.bottom - FOOT;

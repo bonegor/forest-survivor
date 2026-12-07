@@ -8,7 +8,6 @@ import '../tools/headless.mjs';
 import { Game, CRYPT_PUSH } from '../public/js/game/game.js';
 import { xpFor } from '../public/js/game/player.js';
 import { GameScreen, ChestOverlay, STRONGBOX } from '../public/js/ui/gamescreen.js';
-import { Hints } from '../public/js/game/hints.js';
 import { UI } from '../public/js/ui/ui.js';
 import { view } from '../public/js/engine/view.js';
 import { input } from '../public/js/engine/input.js';
@@ -170,8 +169,7 @@ test("the first run's hints come once each, and a second run shows none", () => 
 });
 
 // The first soul gem has its hint, and the first level-up screen a footer that tells what a card is
-// (hints.js, 27 October 2026). A player whose first run ended before then (settings.hintsDone)
-// counts both as said.
+// (hints.js).
 test("the first gem's hint and the first level-up screen's footer", () => {
   const random = Math.random, bot = input.bot;
   Math.random = mulberry32(6);
@@ -208,9 +206,6 @@ test("the first gem's hint and the first level-up screen's footer", () => {
     Math.random = random;
     input.bot = bot;
   }
-  const g = { hints: null };
-  assert.ok(new Hints(g, { hintsDone: true }, () => {}).said('gem'), 'a first run from before knew it');
-  assert.ok(!new Hints(g, { hintsDone: true }, () => {}).said('crypt'), 'but not one it never saw');
 });
 
 // FH-5 of the 22 November 2026 review: on the first run with a hero, how his weapon aims, in the

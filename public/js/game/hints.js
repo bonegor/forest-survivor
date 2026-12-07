@@ -3,21 +3,19 @@
 // themselves (when the first level-up closes), the ultimate's key and name (the first time the
 // fury orb is full) and what a crypt is (the first time a crypt door is on screen); and a sixth,
 // the first level-up screen's footer (ui/gamescreen.js LevelUpOverlay teach). Each fits the device
-// in hand. Each counts as said only once its banner has played out in full (27 October 2026: they
-// counted as soon as they were queued, and other banners could push them out unseen); one pushed
-// off or replaced comes again, in this run or a later one. Which have been said is kept with the
-// settings (settings.hints), and the settings cookie keeps it when the run ends (nothing is
-// written while a run lasts). A player whose first run ended before then (settings.hintsDone,
-// no longer written) knows the gem's and the level-up's already. The profile's shape doesn't change.
-// Since 21 November 2026 (G1), the first time each reaction is seen (data/reactions.js: Shatter,
-// Scald, Combust) its rule is told too, in any run, not only the first.
-// Since the 29 November 2026 review, in any run too: a crypt far off, when its arrow first shows
-// (L6-01: on the Sunscorch and the Frostfell the nearest is over a minute's walk); each map hazard
-// the first time it bites (L6-04: quicksand, the ice's slide, a gust's ring, the duststorm); each
-// pressure kind the first time it acts on the screen (L5-09: the Bloater's gas, the Shieldbearer's
-// shield, the Shaman's rally, the Gem Eater's meal). Each has its own id: one shared with another
-// would count that one said too. A Dungeon Run floor's seal (J6-01) has no hint: its floor's own
-// banner teaches it on every run (dungeon.js SEAL_TELL), and a hint up beside it told it twice.
+// in hand. Each counts as said only once its banner has played out in full, so one another banner
+// pushes out unseen is not lost; one pushed off or replaced comes again, in this run or a later
+// one. Which have been said is kept with the settings (settings.hints), and the settings cookie
+// keeps it when the run ends (nothing is written while a run lasts). The profile's shape doesn't
+// change.
+// In any run, not only the first: the first time each reaction is seen (data/reactions.js:
+// Shatter, Scald, Combust), its rule; a crypt far off, when its arrow first shows (on the
+// Sunscorch and the Frostfell the nearest is over a minute's walk); each map hazard the first time
+// it bites (quicksand, the ice's slide, a gust's ring, the duststorm); each pressure kind the first
+// time it acts on the screen (the Bloater's gas, the Shieldbearer's shield, the Shaman's rally, the
+// Gem Eater's meal). Each has its own id: one shared with another would count that one said too. A
+// Dungeon Run floor's seal has no hint: its floor's own banner teaches it on every run (dungeon.js
+// SEAL_TELL), and a hint beside it would tell it twice.
 
 import { input, padKey } from '../engine/input.js';
 import { REACT_WORD } from '../data/reactions.js';
@@ -26,10 +24,10 @@ export const HINT_IDS = [
   'move', 'gem', 'weapons', 'fury', 'crypt', 'levelup', 'shatter', 'scald', 'combust',
   'farCrypt', 'quicksand', 'ice', 'gust', 'dust', 'bloater', 'shieldbearer', 'shaman', 'gemeater',
 ];
-// A crypt this far off (world px) when its arrow first shows is told as far (L6-01); the Darkwood's,
-// the Bloomvale's and the Abyss's stand about 90 px from the start, the two day maps' about 4,900.
+// A crypt this far off (world px) when its arrow first shows is told as far; the Darkwood's, the
+// Bloomvale's and the Abyss's stand about 90 px from the start, the two day maps' about 4,900.
 export const FAR_CRYPT = 1200;
-// A gust's ring this near the hero (world px from its middle) is one he has met (L6-04).
+// A gust's ring this near the hero (world px from its middle) is one he has met.
 const GUST_NEAR = 120;
 // How often (s of the run's clock) the horde is looked over for a Shaman's rally or a Gem Eater's meal.
 const SCAN = 0.5;
@@ -44,8 +42,6 @@ const TOLD = {
   shaman: ['A Shaman', 'It speeds and heals the horde about it: kill it first'],
   gemeater: ['A Gem Eater', 'It eats your soul gems; slay it and they fall again'],
 };
-// The hints a player whose first run ended before 27 October 2026 counts as said (said).
-const LATER = ['gem', 'levelup'];
 const COLOR = '#8fb8ff';
 const DUR = 4.5;
 
@@ -109,7 +105,7 @@ export class Hints {
   }
 
   said(id) {
-    return !!this.settings.hints?.[id] || (!!this.settings.hintsDone && LATER.includes(id));
+    return !!this.settings.hints?.[id];
   }
 
   mark(id) {
@@ -124,9 +120,8 @@ export class Hints {
   }
 
   // Its banner, to be counted once it has played out (update). Only into free room (Game.bannerRoom):
-  // a hint pushed off and said again must not push the game's own banners off in turn (27 October
-  // 2026: two hints up cut every new one within two frames). One that never finds room comes in a
-  // later run.
+  // a hint pushed off and said again must not push the game's own banners off in turn, or two hints
+  // up would cut every new one within two frames. One that never finds room comes in a later run.
   say(id) {
     if (this.said(id) || this.out.has(id) || !this.g.bannerRoom) return;
     const [title, sub] = id === 'aim' ? this.aim : words(id, this.g, this.firstChoice);
@@ -154,8 +149,8 @@ export class Hints {
     if (g.player.fury >= 100) this.say('fury');
     // After the opening's lines have had their say, not on top of them.
     if (g.clock > 10 && !this.said('crypt') && g.crypts.some((d) => !d.sealed && onScreen(g.cam, d))) this.say('crypt');
-    // The 29 November 2026 review (L6-01): the nearest crypt far off its arrow (Hud.drawIndicators),
-    // after the opening's first line; a crypt on the screen has its own hint above.
+    // The nearest crypt far off, by its arrow (Hud.drawIndicators), after the opening's first line;
+    // a crypt on the screen has its own hint above.
     if (g.clock > 7 && g.cryptsOpen && !this.said('farCrypt')) {
       const n = nearCrypt(g);
       if (n && n.dist > FAR_CRYPT && !onScreen(g.cam, n.d)) this.say('farCrypt');
@@ -167,8 +162,8 @@ export class Hints {
     if (this.aim && g.clock > 4) this.say('aim');
   }
 
-  // The map's hazards as they first bite (the 29 November 2026 review, L6-04): wading deep in
-  // quicksand (Player.wade), the first slide on ice, a gust gathering about him, a thick duststorm.
+  // The map's hazards as they first bite: wading deep in quicksand (Player.wade), the first slide on
+  // ice, a gust gathering about him, a thick duststorm.
   hazardsMet() {
     const g = this.g, p = g.player;
     if (p.wade > 0.5) this.saw('quicksand');
@@ -183,10 +178,10 @@ export class Hints {
     }
   }
 
-  // The pressure kinds that act without a blow of his to tell by (the 29 November 2026 review,
-  // L5-09): a Shaman on the screen while the horde about it runs rallied (Enemy.hasteT), and a Gem
-  // Eater on the screen that has eaten. The horde is looked over every SCAN s of the clock, and not
-  // at all once both are told. The Bloater and the Shieldbearer are told where they act (met).
+  // The pressure kinds that act without a blow of his to tell by: a Shaman on the screen while the
+  // horde about it runs rallied (Enemy.hasteT), and a Gem Eater on the screen that has eaten. The
+  // horde is looked over every SCAN s of the clock, and not at all once both are told. The Bloater
+  // and the Shieldbearer are told where they act (met).
   foesAtWork() {
     const g = this.g;
     const shaman = !this.said('shaman') && !this.seen.includes('shaman'), eater = !this.said('gemeater') && !this.seen.includes('gemeater');

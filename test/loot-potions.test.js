@@ -1,9 +1,9 @@
-// The potion belt (the loot layer of 27 November 2026, game/loot/loot.js; SPEC 3.7). A potion walked
-// over while hurt heals at once, as it always did; at full health it goes onto the belt instead of
-// being wasted, with the same dice and the same health as before. One is drunk from the belt with
-// C, H, a pad's right-stick press or the touch flask: the ground potion's heal through Player.heal,
-// three seconds apart, never at full health, never under the Blood Pact (SPEC section 10,
-// loot-potions).
+// The potion belt (game/loot/loot.js). A potion walked over while hurt heals at once; at full health
+// it goes onto the belt instead of being wasted, rolling the same dice and leaving the same health
+// as one the belt never takes (test/potion-pickup.test.js: with no room on the belt it stays where
+// it lies). One is drunk from the belt with C, H, a pad's right-stick press or the touch flask: the
+// ground potion's heal through Player.heal, three seconds apart, never at full health, never under
+// the Blood Pact.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
@@ -37,8 +37,8 @@ function gameCase(fn, o = {}) {
     input.bot = bot;
   }
 }
-// Two games from the same seed, damage numbers on: the second is the night as it was before the
-// belt (its potions are never tucked, walkOver's `tucked: false`).
+// Two games from the same seed, damage numbers on: the second's potions are never tucked (walkOver's
+// `tucked: false`).
 function twin(fn) {
   const random = Math.random, bot = input.bot;
   input.bot = { x: 0, y: 0 };
@@ -53,9 +53,10 @@ function twin(fn) {
     input.bot = bot;
   }
 }
-// A potion walked over: the count of Math.random calls its pickup makes, every game drawing the
-// same stream, so two games in the same state make the same calls. tucked false: as before the
-// belt (Loot.prototype.tuck stubbed to keep nothing).
+// A potion walked over: laid at the hero's feet and run through its own update (Pickup.update, the
+// path a frame of play takes, leaveMedicine and all) until it is taken, at most half a second. The
+// count of Math.random calls that makes, every game drawing the same stream, so two games in the
+// same state make the same calls. tucked false: the belt keeps nothing (Loot.prototype.tuck stubbed).
 function walkOver(g, tucked = true) {
   const pk = g.addPickup('potion', g.player.x, g.player.y, 1, { pop: false });
   const random = Math.random, stream = mulberry32(99), tuck = Loot.prototype.tuck;
@@ -63,7 +64,7 @@ function walkOver(g, tucked = true) {
   Math.random = () => (n++, stream());
   if (!tucked) Loot.prototype.tuck = () => false;
   try {
-    pk.collect();
+    for (let i = 0; i < 30 && !pk.dead; i++) pk.update(1 / 60);
   } finally {
     Math.random = random;
     Loot.prototype.tuck = tuck;
@@ -91,7 +92,7 @@ function potionLines(g) {
   return [row.pane.sub, L.cells().belt[0].pane.sub, L.sheet({ potion: 0 }).pane.sub];
 }
 
-test('a potion walked over while hurt heals as it did, with the same dice', () => twin((a, b) => {
+test('a potion walked over while hurt heals, with the same dice as one the belt never takes', () => twin((a, b) => {
   for (const g of [a, b]) g.player.hp = Math.round(g.player.maxHp / 2);
   const half = a.player.hp;
   const na = walkOver(a), nb = walkOver(b, false);
@@ -109,18 +110,6 @@ test('a potion walked over at full health goes onto the belt: the same health, t
   assert.equal(na, nb);
   assert.equal(a.loot.potions, b.loot.potions + 1, 'the belt one fuller');
   assert.equal(a.loot.seen, true);
-}));
-
-test('with a full belt a potion walked over at full health is spent as it always was', () => twin((a, b) => {
-  for (const g of [a, b]) {
-    g.player.hp = g.player.maxHp;
-    g.loot.potions = g.loot.potionCap;
-  }
-  const na = walkOver(a), nb = walkOver(b, false);
-  assert.equal(a.player.hp, b.player.hp);
-  assert.equal(na, nb);
-  assert.equal(a.loot.potions, a.loot.potionCap);
-  assert.equal(a.loot.potions, b.loot.potions);
 }));
 
 test('under the Blood Pact a potion is never tucked, and a drink is refused with the potion kept', () => gameCase((g, p, L) => {
@@ -147,7 +136,7 @@ test('a drink heals the ground potion\'s share through Player.heal: the Lantern 
     assert.equal(L.drink(), true);
     assert.equal(p.hp, hp + Math.round(p.maxHp * LOOT.potion.heal));
     assert.equal(L.healed, Math.round(p.hp - hp));
-    assert.equal(L.stats.drunk, 1);
+    assert.equal(L.potions, 0, 'one off the belt');
   });
   gameCase((g, p, L) => {
     boon(p, 'truthlantern');
@@ -274,7 +263,6 @@ test('the potion action and one frame of play drink one', () => gameCase((g, p, 
     input.endFrame();
   }
   assert.equal(L.potions, 0);
-  assert.equal(L.stats.drunk, 1);
   assert.ok(L.healed > 0);
 }));
 
@@ -310,9 +298,9 @@ test('C, H and a pad\'s right-stick press are the potion; I is the inventory; no
   }
 });
 
-// The belt's two prices at the stall (game/loot/prices.js, moved there from round 1's forge with
-// their asserts, SPEC2 6.1): the visit's multiplier times the shop's scale and the ware's own
-// figure, to a whole five, at the multipliers of a first stall, a middle one and a late one.
+// The belt's two prices at the stall (game/loot/prices.js): the visit's multiplier times the shop's
+// scale and the ware's own figure, to a whole five, at the multipliers of a first stall, a middle
+// one and a late one.
 test('a potion and the pouch cost their formulas at m 1, 1.35 and 3.03, each a whole five', () => {
   const r5 = (x) => Math.round(x / 5) * 5;
   for (const m of [1, 1.35, 3.03]) {
@@ -360,7 +348,6 @@ test('under the Oath of Famine or the Blood Pact there is no potion row, no pouc
       assert.equal(kinds.includes('potion'), false, label);
       assert.equal(kinds.includes('pouch'), false, label);
       assert.equal(L.potions, 0, `${label}: no sample`);
-      assert.equal(L.sampled, false, label);
       const why = say(label);
       assert.deepEqual(L.buySundry('potion'), { ok: false, why }, label);
       assert.deepEqual(L.buySundry('pouch'), { ok: false, why }, label);
