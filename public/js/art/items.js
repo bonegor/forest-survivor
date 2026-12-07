@@ -8,28 +8,6 @@ import {LOOT_ICONS} from './icons/loot.js';
 import { SIGNATURE_ICONS } from './icons/hero-signatures.js';
 
 export const PICKUP_ART = {
-  gem1: { emissive: 'cwU', frames: [['..c..', '.cwU.', 'cUUUu', '.Uuu.', '..u..'], ['..w..', '.cwU.', 'cUwUu', '.Uuu.', '..u..']] },
-  gem2: {
-    emissive: 'lwL',
-    frames: [
-      ['..ll..', '.lwLL.', 'lwLLLe', 'LLLLee', '.Leee.', '..ee..'],
-      ['..lw..', '.lwwL.', 'lwLLLe', 'LLLwee', '.Leee.', '..ee..'],
-    ],
-  },
-  gem3: {
-    emissive: 'iwrx',
-    frames: [
-      ['...i...', '..iwr..', '.iwrrR.', 'irrrrrR', '.rrrRR.', '..rRR..', '...R...'],
-      ['...w...', '..iwr..', '.iwwrR.', 'irwrrrR', '.rrrRR.', '..rRR..', '...R...'],
-    ],
-  },
-  gem4: {
-    emissive: 'wYyo',
-    frames: [
-      ['...Y...', '..YwY..', '.YwYyy.', 'YwYYyyo', 'yYYyyoo', '.yyyoo.', '..yoo..', '...o...'],
-      ['...w...', '..YwY..', '.YwwYy.', 'YwYwyyo', 'yYYyyoo', '.yywoo.', '..yoo..', '...o...'],
-    ],
-  },
   coin: {
     emissive: 'Y',
     frames: [

@@ -1,8 +1,7 @@
 // The night's events announced. Every scripted swarm, ring and pack (data/waves.js
 // EVENTS) is told WARN.lead real seconds before it comes: a short banner in its own words, a sting of
 // its family, and an edge arrow from the side it will come from (a ring: a faint ring on the ground
-// round the hero for its last WARN.ring s). Its side is rolled at the warning and kept for its coming;
-// counts and timings are as before.
+// round the hero for its last WARN.ring s). Its side is rolled at the warning and kept for its coming.
 export const WARN = { lead: 2, ring: 1.5 };
 
 const WORDS = {
@@ -17,9 +16,8 @@ const WORDS = {
   'pack:hellhound': ['Hellhounds on your trail!', 'from the {side}'],
   // Survival's last stand at 14:00 (data/waves.js LAST_STAND).
   'stand:all': ['The last stand!', 'Every horror of the night closes in'],
-  // The new maps' (data/maps.js events, 28 October 2026). The Sunscorch.
+  // The Survival maps' own (data/maps.js events). The Sunscorch.
   'swarm:vulture': ['Vultures circle in!', 'from the {side}'],
-  'swarm:scarab': ['Scarabs boil out of the sand!', 'from the {side}'],
   'ring:mummy': ['The tombs open around you!', ''],
   'ring:dustwraith': ['Dust wraiths close in around you!', ''],
   'ring:anubite': ['The tomb guard surrounds you!', ''],

@@ -19,7 +19,9 @@ import { bossAI } from './bosses.js';
 import { bossGrowth } from './boss-common.js';
 import { shamanAI, gemEaterAI } from './pressure.js';
 import { bossFrame, poseClock } from './boss-animation.js';
-import { merchantAI, ENRAGED_UP } from './eanasir-boss.js';
+import { merchantAI, lordEnrage } from './eanasir-boss.js';
+import { defaultGem, gemRank } from '../art/soul-gems.js';
+import { FOE_SPEED } from '../data/difficulty.js';
 import { faceAlong, faceAttack } from './facing.js';
 import { shotName, bossOf } from './names.js';
 import { spriteExtent } from './hitbox.js';
@@ -241,15 +243,14 @@ export class Enemy {
     this.r = def.r * (this.elite ? 1.3 : 1);
     this.resize(o.scale ?? (def.scale || 1) * (this.elite ? 1.35 : 1));
     this.maxHp = this.hp = Math.max(1, def.hp * (o.hpMul ?? 1));
-    this.spd = hordePace(type, o) * (o.spdMul ?? 1);
+    this.spd = hordePace(type, o);
     this.paced = isPaced(def, o) && !!PACE_OF[type]; // one of the horde, walking its class's speed (hordePace)
     this.fleeing = true; // a thief runs from the start (THIEF)
     this.turnT = 0;
     this.wanderA = 0;
     this.dmg = def.dmg * (o.dmgMul ?? 1);
-    // The difficulty's horde experience (difficulty.js xp; Spawner), kept so a slime's slimelets pay
-    // as it does (Game.killEnemy's split; 27 October 2026: on Normal a horde slime paid 12 and its
-    // slimelets 1 each).
+    // The experience it pays times its own (the horde's: its map's foe xp, Spawner), kept so a slime's
+    // slimelets pay as it does (Game.killEnemy's split).
     this.xpMul = o.xpMul ?? 1;
     this.xp = def.xp * this.xpMul;
     this.face = Math.random() < 0.5 ? -1 : 1;
@@ -494,11 +495,11 @@ export class Enemy {
       unaware = !this.aware;
     }
 
-    // The horde walks its class's speed (hordePace), a Nightmare's faster; the rest scale by the difficulty.
-    // Crypt lords instead chase at 90% of the fresh Knight's pace, independent of upgrades.
-    // All use the run's walking clock (moveFor); ordinary foes also apply foePace.
+    // The horde walks its class's speed (hordePace), a Nightmare's faster; the rest walk FOE_SPEED
+    // times their own. Crypt lords instead chase at 90% of the fresh Knight's pace, independent of
+    // upgrades. All use the run's walking clock (moveFor); ordinary foes also apply foePace.
     let sp = this.lord ? KNIGHT_PACE * CRYPT_LORD.pace * g.move
-      : (this.paced ? this.spd * (g.nightmare ? NIGHTMARE_PACE : 1) : this.spd * g.diff.speed) * g.move * (g.diff.foePace ?? 1);
+      : (this.paced ? this.spd * (g.nightmare ? NIGHTMARE_PACE : 1) : this.spd * FOE_SPEED) * g.move * (g.diff.foePace ?? 1);
     if (this.slowT > 0) sp *= 1 - this.slowF;
     if (this.hasteT > 0) {
       this.hasteT -= dt;
@@ -640,7 +641,7 @@ export class Enemy {
           dx = d[0];
           dy = d[1];
           // Its own speed, slows and holds as they are, made the share of the hero's pace it runs or walks at.
-          sp *= ((this.fleeing ? THIEF.run : THIEF.walk) * heroPace(g)) / Math.max(1, this.spd * g.diff.speed * g.move);
+          sp *= ((this.fleeing ? THIEF.run : THIEF.walk) * heroPace(g)) / Math.max(1, this.spd * FOE_SPEED * g.move);
           if (Math.random() < 12 * dt) g.particles.emit(this.x + rand(-4, 4), this.y - rand(4, 12), 0, 0, 0, rand(5, 15), 0.6, 1, PC.Y, P.GLOW | P.FADE, 0);
           if (this.life > THIEF.time) {
             g.escape(this);
@@ -862,13 +863,10 @@ export class Enemy {
 
   caster(dt) {
     // Frozen, it neither winds up nor looses a shot: a wind-up under way (and the red flash that
-    // warns of it, hidden under the ice tint: draw) waits for the thaw, and its cooldown with it (27 October 2026).
+    // warns of it, hidden under the ice tint: draw) waits for the thaw, and its cooldown with it.
     if (this.freezeT > 0) return aim(0, 0, 0);
     const g = this.g, p = g.player, s = this.def.shot;
-    if (this.lord && !this.lordEnraged && this.hp <= this.maxHp * CRYPT_LORD.enrageAt) {
-      this.lordEnraged = true;
-      g.numbers.text(this.x, this.y - this.h - ENRAGED_UP, 'ENRAGED', 'fire');
-    }
+    if (this.lord) lordEnrage(this);
     const dx = p.x - this.x, dy = p.y - this.y;
     const dist = Math.hypot(dx, dy) || 1;
     // The opening lasts through a step back into sword reach. Landing a counter
@@ -1277,13 +1275,13 @@ export class Enemy {
     }
   }
 
-  // A Gem Eater's meal over its head (EATEN): the soul gem it will give back, unlit, EATEN.up px over
-  // its head or over the marks it bears (drawMarks' stack), bobbing a pixel, and glinting (its art's
-  // second frame) for EATEN.glint s in every EATEN.every on its own clock, no die thrown. fr, X, Y,
-  // w, h: the frame drawn and where, on the screen.
+  // A Gem Eater's meal over its head (EATEN): the soul gem it will give back, in the art a dropped gem
+  // of that worth wears (Pickup.setLook), unlit, EATEN.up px over its head or over the marks it bears
+  // (drawMarks' stack), bobbing a pixel, and glinting (its art's last frame) for EATEN.glint s in
+  // every EATEN.every on its own clock, no die thrown. fr, X, Y, w, h: the frame drawn and where, on
+  // the screen.
   drawMeal(ctx, cam, fr, X, Y, w, h) {
-    const spr = SPR[eatenGem(this.ate)];
-    if (!spr) return;
+    const spr = (this.g.gemArt || defaultGem)(gemRank(this.ate));
     const S = cam.S;
     let foot = Y + (fr.box[1] * h) / fr.h - EATEN.up * S;
     if (this.brandT > 0 || this.curseT > 0 || this.confuseT > 0) {
@@ -1564,20 +1562,12 @@ export const WIND_LEAN = 2;
 // A frameless caster's gathering bolt (Enemy.drawEmissive): a glow `least` to `most` world px
 // across as the wind-up runs, `out` px before its middle the way it faces and `up` px over its feet.
 export const MOTE = { least: 8, most: 24, out: 3, up: 10 };
-// What a Gem Eater has eaten, over its head (BW-7 of the 22 November 2026 pass: the night's soul
-// gems walked about inside a few monsters that looked like every other of their kind, so the hunt
-// for the gem thief never registered). Shown as the very gem it gives back as it falls (one of all
-// it ate: Game.killEnemy), in that gem's own art and tier as pickups.js GEM_TIERS sorts a gem's
-// worth: [least worth, sprite], richest first. `up` px over its head, bobbing `bob` px, glinting
-// for `glint` s in every `every` (Enemy.drawMeal); never over a champion's, where its health bar and
+// What a Gem Eater has eaten, over its head, so the gem thief stands out from the rest of its kind:
+// the very gem it gives back as it falls (one gem of all it ate: Game.killEnemy), of that worth's
+// rank and art (art/soul-gems.js gemRank). `up` px over its head, bobbing `bob` px, glinting for
+// `glint` s in every `every` (Enemy.drawMeal); never over a champion's, where its health bar and
 // name stand. It swells as it eats too, a champion as well (pressure.js GLUTTON).
-export const EATEN = { tiers: [[100, 'gem4'], [25, 'gem3'], [5, 'gem2'], [0, 'gem1']], up: 2, bob: 1, every: 1.4, glint: 0.18 };
-// The gem sprite for so much eaten (EATEN tiers).
-export function eatenGem(ate) {
-  const T = EATEN.tiers;
-  for (let i = 0; i < T.length; i++) if (ate >= T[i][0]) return T[i][1];
-  return T[T.length - 1][1];
-}
+export const EATEN = { up: 2, bob: 1, every: 1.4, glint: 0.18 };
 // A blow's white flash (Enemy.draw): the frame white, each pixel at its own alpha, but its ink
 // (and a tuned sprite's rim) as dark as drawn, so foes struck together stay apart.
 function whiteInkBuf(b) {

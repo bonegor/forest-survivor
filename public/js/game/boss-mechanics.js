@@ -1,7 +1,6 @@
-// The map bosses' own (G3 of the 21 November 2026 gameplay review; the owner's "one by one, work
-// them"): each map's last boss fights with a night boss's kit (bosses.js) and, beside it, one thing
-// of its map's own, warned before it lands, so the fight asks what the map taught (def.mech, data/
-// enemies.js; run each frame after the kit by bosses.js bossAI):
+// The map bosses' own: each map's last boss fights with a night boss's kit (bosses.js) and, beside
+// it, one thing of its map's own, warned before it lands, so the fight asks what the map taught
+// (def.mech, data/enemies.js; run each frame after the kit by bosses.js bossAI):
 // - Neferkhet (the Sunscorch, 'sands'): rings of quicksand open round the hero, one under him, and
 //   lie a while, slowing him to a third as the Sunscorch's own pools do (QUICKSAND).
 // - Hrimgar (the Frostfell, 'rime'): a stamp where the hero stands, a blast of frost, and the ground
@@ -16,19 +15,16 @@ import { Telegraph, Explosion, Ring } from './effects.js';
 import { discSprite } from './fxsprites.js';
 import { SURFACE } from './topology/terrain.js';
 import { foeName, bossOf } from './names.js';
+import { still, bossDamage, warnSlow } from './boss-common.js';
 
+// Each mechanic's `wind` is Elite's warning, stretched on slower difficulties (warnSlow), and its
+// `dmg` grows with the night as a boss's warned blows do (bossDamage).
 export const MECH = {
   sands: { first: 5, every: [10, 7], n: 3, R: 34, wind: 1.1, last: 7, spread: 62 },
   rime: { first: 6, every: [11, 7], R: 64, wind: 1.2, last: 8, dmg: 16 },
   briars: { first: 4, every: [9, 6.5], n: 2, len: 140, w: 12, off: [26, 46], wind: 1, last: 6, dmg: 8, rest: 0.6, daze: 2 },
   fault: { first: 6, every: [12, 8], len: 300, w: 26, wind: 1.3, last: 5, dmg: 6, tick: 0.5 },
 };
-
-// As a boss's warned blows grow with the night (bosses.js bossDamage).
-const bossDamage = (g, d) => d * (1 + (g.dmgScale - 1) * 0.6) * g.bossPower;
-const still = (e, id) => !e.dead && e.id === id;
-// And warned as much longer as the hero walks slower (bosses.js warnSlow): `wind` is Elite's.
-const warnSlow = (g) => 1 / (g.diff?.pace ?? 1);
 
 // Each frame of a boss with a mechanic of its own, after its kit: its clock, and the next one due.
 export function runMech(e, dt) {

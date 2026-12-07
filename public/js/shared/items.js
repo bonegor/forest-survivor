@@ -9,8 +9,8 @@ import { WEAPONS } from '../data/weapons.js';
 import { PASSIVES } from '../data/passives.js';
 
 // What each of a crypt's lords leaves besides its coins and gold, rolled lord by lord, every
-// lord alike and whatever the hero's luck (Game.lordDefeated): the user's "50% both a gear item
-// and a champion's chest, 25% item only, 25% chest only" (16 October 2026). The odds add up to 1.
+// lord alike and whatever the hero's luck (Game.lordDefeated): half the time both a piece of gear
+// and a champion's chest, a quarter the gear alone, a quarter the chest alone. The odds add up to 1.
 export const LORD_DROPS = [
   { odds: 0.5, item: true, chest: true },
   { odds: 0.25, item: true, chest: false },
@@ -112,7 +112,7 @@ export const POWERS = {
 const rankWeapons = Object.keys(WEAPONS).filter(id => !WEAPONS[id].evolved && !WEAPONS[id].special);
 const rankPassives = Object.keys(PASSIVES).filter(id => !PASSIVES[id].stat.revivals);
 
-export function rankGrant(raw, rarity) {
+function rankGrant(raw, rarity) {
   if (rarity < 2 || typeof raw !== 'string') return null;
   if (raw === 'weapons' || raw === 'passives') return rarity === LEGENDARY ? raw : null;
   const [kind, id, extra] = raw.split(':');
@@ -189,8 +189,7 @@ export function statRange(stat, rarity) {
 
 // Rarity odds improve later in the night (`minute`) and in crypts farther from the
 // start (`depth` 1 for the nearest ring), and with nothing else: the hero's luck plays no part
-// in what a crypt's lords leave, their gear, their drop or their chest (the user, 16 October
-// 2026: "It should be RNG, but no luck effect").
+// in what a crypt's lords leave, their gear, their drop or their chest.
 const BASE_ODDS = [70, 0, 29, 0, 1];
 const BOOST = [-0.75, 0, 2, 0, 12];
 function rawRarityOdds(minute, depth = 1) {
@@ -287,7 +286,7 @@ export const identifyLabel = (cost) => `IDENTIFY · ${cost}`;
 export const sellLabel = (it) => `SELL · ${itemPrice(it)}`;
 
 // '+12% damage', '+2 armor', '+0.3 health per second', '-4% cooldowns'.
-export function statText(id, v) {
+function statText(id, v) {
   const s = STATS[id];
   const n = s.unit === 'tenth' ? (v / 10).toFixed(1) : String(v);
   return `${s.minus ? '-' : '+'}${n}${s.unit ? '' : '%'} ${s.name}`;
@@ -340,7 +339,7 @@ export function itemDeltas(it, other = null) {
 
 // What a set of worn items adds to the hero, in the hero's own units: fractions
 // for percentages, points of armor, health per second.
-export const BONUS_KEYS = [...Object.keys(STATS), 'amount', 'critMult', 'revival'];
+const BONUS_KEYS = [...Object.keys(STATS), 'amount', 'critMult', 'revival'];
 export function gearBonuses(gear, hero = null) {
   const b = Object.fromEntries(BONUS_KEYS.map((k) => [k, 0]));
   const powers = new Set();
@@ -418,8 +417,8 @@ export function sanitizeItem(raw, slot = null) {
     ...(!modern && raw.identified === false && { identified: false }) };
 }
 
-// Takes gear as objects, or packed: a slot's item as an array (packItem, the cookies written
-// before nine heroes), or the whole hero's as one string (packGear).
+// Takes gear as objects, or packed: a slot's item as an array (packItem, as older saves keep it), or
+// the whole hero's as one string (packGear).
 export function sanitizeGear(raw) {
   const gear = {};
   if (typeof raw === 'string') raw = unpackGear(raw);
@@ -431,9 +430,10 @@ export function sanitizeGear(raw) {
   return gear;
 }
 
-// An item as the profile's cookie keeps it, where every character counts (nine heroes' gear has
-// to fit): [rarity, seed, power, stat, value, stat, value, ...], the power and each stat by their
-// place in POWERS and in the slot's pool, and power -1 for none.
+// An item's numbers (packItemNumbers), as a legacy item is kept, where every character counts
+// (every hero's gear, HERO_ORDER, has to fit the server's cookie): [rarity, seed, power, stat, value,
+// stat, value, ...], the power and each stat by their place in POWERS and in the slot's pool, and
+// power -1 for none.
 const POWER_IDS = Object.keys(POWERS);
 // Append-only trailer on modern weapons. Zero high bits are older ordinary weapons. A new id here,
 // as any new field packModernItem writes, is one an older build would misread: raise VERSION in
@@ -462,7 +462,7 @@ const COMPACT_GRANTS = [
 const rangeBits = max => Math.ceil(Math.log2(max + 1));
 
 // Modern items use a base-36 bit field instead of verbose stat pairs and grant
-// names. Eight slots for all 21 heroes, inventory and unresolved loot must fit
+// names. Every hero's eight slots (HERO_ORDER), the inventory and unresolved loot must fit
 // the server's encrypted cookie together. '@' identifies this encoding version. unpackModernItem
 // reads the fields back in this order; a field added here also raises VERSION in shared/profile.js,
 // so an older build never reads in nor writes over a save whose gear it would misread.
@@ -536,8 +536,9 @@ export function packItem(it) {
   return out;
 }
 // A hero's gear packed into one string: his slots in SLOTS order split by '|' (empty for none, the
-// empties at the end left off), each item its packItem numbers in base 36 split by '.'. Six
-// legendaries take about 150 characters, a third less than they took as arrays.
+// empties at the end left off). A modern item (with a base) is packModernItem's '@' bit field; a
+// legacy item is its packItem numbers in base 36 split by '.', then '~' and its grant if it has one,
+// or, unidentified, '~', its grant (if any) and '~u'.
 export const packGear = (gear) =>
   SLOTS.map(s => {
     const it = gear?.[s];

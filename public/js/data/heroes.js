@@ -152,9 +152,9 @@ export const HEROES = {
     weapon: 'daggers',
     unique: ['daggers'],
     color: '#8f5bb0',
-    // A faint 1 px light line round him on the menus (ui/screens.js heroLine): his dark tones (the
-    // owner's pick) are lost on their dark panels otherwise. Drawn round him, his colours untouched.
-    // None in play, where he is always in the middle of the screen (game.js HERO_MARK).
+    // A faint 1 px light line round him on the menus (ui/hero-showcase.js): his dark tones are lost on
+    // their dark panels otherwise. Drawn round him, his colours untouched. None in play, where he is
+    // always in the middle of the screen (game.js HERO_MARK).
     line: 1,
     stats: { maxHp: 45, speed: 1.2, crit: 0.18, luck: 1.2 },
     perk: 'Shadowstep: +18% crit, +20% speed & luck',
@@ -179,9 +179,9 @@ export const HEROES = {
     ultName: 'Army of the Dead',
     ultDesc: 'Raise a ring of empowered death knights around you.',
   },
-  // The four of 20 October 2026, asked for together ("all four"), after the Necromancer in
-  // HERO_ORDER: extras beside the ladder's five (shared/profile.js LADDER). Their sprites are
-  // in art/hero-sheets.js.
+  // The Paladin, the Druid, the Berserker and the Witch Hunter follow the Necromancer in HERO_ORDER:
+  // extras beside the ladder's five (shared/profile.js LADDER). Their sprites, as every hero's, come
+  // from art/field-heroes.js: approved sheets (art/approved-heroes.js), or baked Field Studio picks.
   paladin: {
     id: 'paladin',
     short: 'Paladin',
@@ -189,9 +189,8 @@ export const HEROES = {
     title: 'Paladin',
     sprite: 'paladin',
     pose: 'paladin_pose',
-    // One look since 27 October 2026: a holy crusader after Diablo 2's Paladin (lab
-    // paladin/knightstyle-e), in place of her Styles C and D; in a cylindrical great helm (knightstyle-e2).
-    // The current palette is neutral iron and aged gold, including her tabard and cape.
+    // A holy crusader after Diablo 2's Paladin (lab paladin/knightstyle-e) in a cylindrical great helm
+    // (knightstyle-e2), in neutral iron and aged gold, her tabard and cape included.
     weapon: 'smite',
     unique: ['smite'],
     color: '#fee761',
@@ -285,9 +284,6 @@ for (const recruit of RECRUITS) {
     stats, perk, color, ult, ultName, ultDesc, floating, weapon: signature.id, unique: [signature.id] };
 }
 
-// The light line drawn round a hero that has one (line: the Shadow) on the menus; none in play.
-export const HERO_LINE = '#d8e2f0';
-
 // The weapons a hero starts a run with, each at level 1.
 export const startWeapons = (hero) => hero.start || [hero.weapon];
 
@@ -301,7 +297,7 @@ export const weaponsFor = (hero) => [...hero.unique, ...SHARED_WEAPONS];
 // with one hero bring in the next.
 export { HERO_ORDER } from '../shared/profile.js';
 
-// All saves use the roster appearance, including saves with an old Ranger hood selection.
+// A hero as drawn: his roster entry, whatever look an older save's settings name.
 export function heroLook(id) {
   return HEROES[id];
 }

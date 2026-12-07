@@ -3,7 +3,6 @@
 // little-endian RGBA, which matches ImageData's byte order.
 
 export const pack = (r, g, b, a = 255) => ((a << 24) | (b << 16) | (g << 8) | r) >>> 0;
-export const alphaOf = (c) => c >>> 24;
 export const unpack = (c) => [c & 255, (c >>> 8) & 255, (c >>> 16) & 255, c >>> 24];
 
 export function hexPack(hex, a = 255) {
@@ -72,10 +71,10 @@ export function flipX(buf) {
 }
 
 // Painted sheets' export dust, snapped off in place (engine/sprites.js spriteBuffers): a pixel
-// under alpha 15 (under 6%, which no eye finds on the ground, yet every alpha>0 test took it for
-// solid, so a hero's hit flash grew a blob round him) is cleared, and a near-opaque one (240-254,
-// which let the ground show through his body) made whole. The art's own soft edges between keep
-// their alpha. The graphics review of 22 November 2026. Returns buf.
+// under alpha 15 (under 6%, which no eye finds on the ground, yet every alpha>0 test would take for
+// solid, growing a blob round a hero's hit flash) is cleared, and a near-opaque one (240-254, which
+// would let the ground show through his body) made whole. The art's own soft edges between keep
+// their alpha. Returns buf.
 export function snapAlpha(buf) {
   const d = buf.d;
   for (let i = 0; i < d.length; i++) {

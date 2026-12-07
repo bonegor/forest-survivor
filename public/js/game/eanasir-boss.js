@@ -14,9 +14,17 @@ export const MERCHANT = {
 
 // How far over a crypt lord's head (Ea-nāṣir's, or a lord's: Enemy.caster) its 'ENRAGED' goes up,
 // world px: over its overhead bar and the name on it (Hud.drawBoss) and Ea-nāṣir's speech bubble,
-// pop and all. Born at the bar (8 px), the word was hidden behind it, then behind the name, for most
-// of its life (the 22 November 2026 review).
+// pop and all, so neither hides the word.
 export const ENRAGED_UP = 34;
+
+// A crypt lord (Ea-nāṣir: merchantAI; any other: Enemy.caster) turns ENRAGED once, as its health
+// falls to CRYPT_LORD.enrageAt of its most, the word going up over its head.
+export function lordEnrage(e) {
+  if (!e.lordEnraged && e.hp <= e.maxHp * CRYPT_LORD.enrageAt) {
+    e.lordEnraged = true;
+    e.g.numbers.text(e.x, e.y - e.h - ENRAGED_UP, 'ENRAGED', 'fire');
+  }
+}
 
 // Kept on the enemy's clock, so a freeze cannot make its tell finish before the blow.
 class WhipLane {
@@ -120,13 +128,12 @@ function release(e) {
   sfx('enemyshot');
 }
 
+// Ea-nāṣir comes only as a crypt's lord (Spawner.spawnLord), and a lord is never stunned (stunFoe):
+// only a freeze holds him.
 export function merchantAI(e, dt) {
-  if (e.freezeT > 0 || e.stunT > 0) return [0, 0, 0];
+  if (e.freezeT > 0) return [0, 0, 0];
   const g = e.g, p = g.player;
-  if (!e.lordEnraged && e.hp <= e.maxHp * CRYPT_LORD.enrageAt) {
-    e.lordEnraged = true;
-    g.numbers.text(e.x, e.y - e.h - ENRAGED_UP, 'ENRAGED', 'fire');
-  }
+  lordEnrage(e);
   const haste = e.lordEnraged ? CRYPT_LORD.cooldown : 1;
   e.cdT -= dt;
   e.cd2 -= dt;

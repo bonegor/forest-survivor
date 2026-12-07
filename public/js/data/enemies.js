@@ -79,31 +79,29 @@ export const ENEMIES = {
     anim: 4, death: 'gold', kbRes: 0.97, color: '#e4a672', wicked: true,
   },
   // It runs and strolls at a share of the hero's own pace (game/enemies.js THIEF), not at spd.
-  // kbRes 1: no blow shoves him; he only runs and strolls at his own pace (22 October 2026).
-  thief: { name: 'Gilded Thief', sprite: 'thief', hp: 140, spd: 50, dmg: 0, r: 6, xp: 12, ai: 'flee', mass: 1, anim: 9, death: 'gold', kbRes: 1, noTarget: false },
+  // kbRes 1: no blow shoves him; he only runs and strolls at his own pace.
+  thief: { name: 'Gilded Thief', sprite: 'thief', hp: 140, spd: 50, dmg: 0, r: 6, xp: 12, ai: 'flee', mass: 1, anim: 9, death: 'gold', kbRes: 1 },
 
   // Breakable props are enemies that never move and never hurt you.
   barrel: { name: 'Barrel', sprite: 'barrel', hp: 6, spd: 0, dmg: 0, r: 5, xp: 0, ai: 'static', prop: true, death: 'wood', mass: 99 },
   crate: { name: 'Crate', sprite: 'crate', hp: 6, spd: 0, dmg: 0, r: 5, xp: 0, ai: 'static', prop: true, death: 'wood', mass: 99 },
   urn: { name: 'Urn', sprite: 'urn', hp: 4, spd: 0, dmg: 0, r: 4, xp: 0, ai: 'static', prop: true, death: 'clay', mass: 99 },
-  lantern: { name: 'Lantern', sprite: 'lantern', hp: 4, spd: 0, dmg: 0, r: 3, xp: 0, ai: 'static', prop: true, death: 'wood', mass: 99, light: 'warm' },
+  lantern: { name: 'Lantern', sprite: 'lantern', hp: 4, spd: 0, dmg: 0, r: 3, xp: 0, ai: 'static', prop: true, death: 'wood', mass: 99 },
 
   // Bosses.
-  // Twice the 30 he walked at (the owner's, 21 October 2026: "Bone King needs to be faster").
   boneking: {
     name: 'Ossarian', title: 'The Bone King', sprite: 'boneking', hp: 4000, spd: 60, dmg: 16, r: 12, xp: 120, ai: 'boss',
     mass: 40, anim: 3, death: 'bones', kbRes: 0.97, boss: true, color: '#feae34',
   },
-  // The owner's (27 October 2026): "the butcher as big as boneking". The King stands 57 px tall as
-  // drawn, the Butcher's art 26: drawn at 57/26 of it. His touch (r) is the King's already.
+  // As tall as the Bone King, who stands 57 px as drawn: scale 57/26 of the 26-px body his reforged
+  // art keeps (art/bosses-reforged.js). His touch (r) is the King's.
   butcher: {
     name: 'Grimgut', title: 'The Butcher', sprite: 'butcher', hp: 6500, spd: 36, dmg: 20, r: 12, scale: 57 / 26, xp: 160, ai: 'boss',
     mass: 40, anim: 3.5, death: 'blood', kbRes: 0.97, boss: true, color: '#e43b44',
   },
-  // The owner's (20 October 2026): "Make the lich king bigger by 50%": drawn at 1.5 times his
-  // sprite, r 15 for 10. Then (27 October 2026) "make it as big as bone king": the King stands 57
-  // px tall as drawn, the Lich's art 25, so drawn at 57/25 of it. His r stays 15, more than the
-  // King's 12; weapons strike him wherever he is drawn anyway (hitbox.js).
+  // As tall as the Bone King, who stands 57 px as drawn: scale 57/25 of the 25-px body his reforged
+  // art keeps. His r is 15, more than the King's 12; weapons strike him wherever he is drawn anyway
+  // (hitbox.js).
   lich: {
     name: 'Malgrath', title: 'The Lich', sprite: 'lich', hp: 4200, spd: 26, dmg: 14, r: 15, scale: 57 / 25, xp: 220, ai: 'boss',
     mass: 40, anim: 2, death: 'ecto', kbRes: 0.98, boss: true, color: '#9ee562', fly: true,
@@ -114,19 +112,18 @@ export const ENEMIES = {
   },
 };
 
-// The new Survival maps' monsters (data/maps.js). The owner's (28 October 2026): "make a few new
-// sprites for the monsters, sure and you can also sometimes reuse sprites in different maps, but do
-// not alter their health by too much". Each takes a Darkwood kind's place on its map (STANDS_FOR) and
-// is that kind in all but its looks: its health, damage, speed, size, experience, weight, gait, way of
-// fighting and marks (fry, group, wicked) are the kind's own, copied here, so a kind retuned is
-// retuned on every map. Its name, its sprite (its own id: art/monsters-maps.js, the bosses'
-// art/bosses-maps.js) and how it dies are its own (Game.deathFx: sand, ice and sap are theirs); a
-// slime's recolour splits into its own slimelets, and a caster's shot is its own (game/projectiles.js
-// SHOT_LOOK). The four new bosses each fight with a night boss's attacks (kit: game/bosses.js BOSS_AI)
-// at his numbers, with their own shot (bolt), summons, blast (a game/effects.js style), words (lines,
-// as the kit says them) and particle colours (sparks, palette keys), and stand as tall as the Butcher
-// and the Lich (57 px: 57 over the height of their art, 28 rows each). The map definitions
-// substitute these variants into the shared schedule and apply each map's foe factors.
+// The Survival maps' own monsters (data/maps.js). Each takes a Darkwood kind's place on its map
+// (STANDS_FOR) and is that kind in all but its looks: its health, damage, speed, size, experience,
+// weight, gait, way of fighting and marks (fry, group, wicked) are the kind's own, copied here, so a
+// kind retuned is retuned on every map. Its name, its sprite (its own id: art/monsters-maps.js, the
+// bosses' art/bosses-reforged.js) and how it dies are its own (Game.deathFx: sand, ice and sap are
+// theirs); a slime's recolour splits into its own slimelets, and a caster's shot is its own
+// (game/projectiles.js SHOT_LOOK). The four map bosses each fight with a night boss's attacks (kit:
+// game/bosses.js BOSS_AI) at his numbers, with their own shot (bolt), summons, blast (a
+// game/effects.js style), words (lines, as the kit says them) and particle colours (sparks, palette
+// keys), and stand as tall as the Butcher and the Lich: 57 px, scale 57/28 of the 28-px body their
+// reforged art keeps. The map definitions substitute these variants into the shared schedule and
+// apply each map's foe factors.
 // [id, the Darkwood kind it stands for, what is its own]
 const MAP_KINDS = [
   // The Sunscorch (desert).

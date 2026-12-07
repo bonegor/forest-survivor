@@ -10,7 +10,6 @@ import { bufToCanvas } from './sprites.js';
 
 const GLYPH_H_ = 9;
 export const GLYPH_H = GLYPH_H_;
-export const LINE_H = 10;
 
 // A glyph: its rows ('#' inked), its ink's width w, where the ink starts from the pen (x0) and
 // how far the pen then moves (adv).
@@ -69,8 +68,7 @@ export function fitText(str, w, font = 'normal') {
   return s + '…';
 }
 
-// The glyph box's height of a font, and the rows its capitals take.
-export const fontHeight = (font = 'normal') => FONTS[font].h;
+// The rows a font's capitals take.
 export const capHeight = (font = 'normal') => FONTS[font].cap;
 
 const cache = new Map();
@@ -248,14 +246,6 @@ export function drawText(ctx, str, x, y, opts = {}) {
   else if (align === 'right') dx = x - tw - pad - lead;
   ctx.drawImage(c, Math.round(dx), Math.round(y - pad));
   return tw;
-}
-
-// Draws centred at (cx, cy) in device pixels with an arbitrary scale.
-export function drawTextScaled(ctx, str, cx, cy, scale, opts = {}) {
-  const { color = '#ffffff', outline = OUTLINE, shadow = null, font = 'normal' } = opts;
-  const c = textCanvas(String(str), color, outline, shadow, font);
-  const w = c.width * scale, h = c.height * scale;
-  ctx.drawImage(c, Math.round(cx - w / 2), Math.round(cy - h / 2), Math.round(w), Math.round(h));
 }
 
 const stripMarkup = (s) => s.replace(/[{}]/g, '');

@@ -1,12 +1,12 @@
 // Passive relics (`stat` is added per rank), and the level-up's filler cards.
 
 export const BULWARK_SEAL = { heavy: 0.1, rest: 8, reduction: 0.08 };
-export const WAR_DRUM_FURY = 0.07;
+const WAR_DRUM_FURY = 0.07;
 export const PILGRIM_CORD = { distance: 150, heal: 0.005 };
-// Berserker's Torc (WB-10, 22 November 2026): at full health it holds `full` of a rank's bonus,
-// rising to the whole of it at none (Game.hitEnemy), so the pick is felt at once.
+// Berserker's Torc: at full health it holds `full` of a rank's bonus, rising to the whole of it at
+// none (Game.hitEnemy), so the pick is felt at once.
 export const TORC = { full: 0.4 };
-// Thornmail (WB-10): struck, its spikes hit every foe within `r` px of him (Game.thornBurst) for its
+// Thornmail: struck, its spikes hit every foe within `r` px of him (Game.thornBurst) for its
 // damage a rank times the night's blows (Game.dmgScale), then rest `rest` s.
 export const THORNMAIL = { r: 26, rest: 0.4 };
 
@@ -32,13 +32,12 @@ export const PASSIVES = {
   rime: { name: 'Rimeheart', icon: 'i_rime', max: 5, desc: 'Foes close by freeze {1s} (+0.2s a rank) when you are struck; bosses, lords and champions only slow. Rests {7s} between (-0.6s a rank).', stat: { rime: 1 } },
   amount: { name: 'Echo Rune', icon: 'i_amount', max: 2, desc: 'Weapons fire {+1} extra projectile.', stat: { amount: 1 }, weight: 0.45 },
   growth: { name: "Scholar's Crown", icon: 'i_growth', max: 5, desc: 'Experience {+7%}.', stat: { growth: 0.07 } },
-  // The owner's: "+1 revive, evolves any weapon. Available once you have evolved your main
-  // weapon. If you die it disappears and you CAN get it again at some level up." Offered only
-  // once one of the hero's own signature weapons has evolved (afterSignature); while held, any
-  // weapon at its top level evolves at a chest, its relic held or not (evolvesAny); it is the
-  // revive spent first when he falls, and goes with it, to be offered again `again` levels on
-  // (Game.relicOffered, Player.hurt). Each time it may be offered it is on the first `sure`
-  // level-up screens for certain, after that only by its weight (Game.sureRelic).
+  // A revive that evolves any weapon. Offered only once one of the hero's own signature weapons has
+  // evolved (afterSignature); while held, any weapon at its top level evolves at a chest, its relic
+  // held or not (evolvesAny); it is the revive spent first when he falls, and goes with it, to be
+  // offered again `again` levels on (Game.relicOffered, Player.hurt). Each time it may be offered it
+  // is on the first `sure` level-up screens for certain, after that only by its weight
+  // (Game.sureRelic).
   phoenix: {
     name: 'Phoenix Heart', icon: 'i_phoenix',
     max: 1, desc: 'Rise {once} from death. Any weapon at its peak {evolves}, with or without its relic.',
@@ -67,20 +66,20 @@ export const PASSIVE_IDS = Object.keys(PASSIVES);
 // (Game.levelChoices), in the order they come: a stacking Blessing of Valor, a heal, a purse of
 // gold that grows with the night, and the stacking Blessings of Haste and Reach. A screen with
 // upgrades still to offer has room for three of them at most (Valor, the heal, the gold); once
-// the whole build is full a level-up shows them all, the owner's (27 October 2026): one Blessing
-// for ever made every level the same, so it comes in three kinds (BLESSING). name: on the card,
-// and as a bot reads it; short: as the pause menu names the one every level-up takes once the
-// player ticked ALWAYS on it (Game.autoPick); count: a Blessing's Player counter; tally: its word
-// over the hero when level-ups take it unseen (Game.resolveAutoLevels).
+// the whole build is full a level-up shows them all, and the Blessing's three kinds (BLESSING) keep
+// those level-ups from all being the same. name: on the card, and as a bot reads it; short: as the
+// pause menu names the one every level-up takes once the player ticked ALWAYS on it
+// (Game.autoPick); count: a Blessing's Player counter; tally: its word over the hero when level-ups
+// take it unseen (Game.resolveAutoLevels).
 export const FILLERS = {
   bless: { name: 'Blessing of Valor', short: 'Blessing of Valor', icon: 'i_might', count: 'blessings', tally: 'Blessing' },
   heal: { name: 'Roast Chicken', short: 'Roast Chicken', icon: 'i_vitality' },
   gold: { name: 'Purse of Gold', short: 'Gold', icon: 'i_greed' },
   haste: { name: 'Blessing of Haste', short: 'Blessing of Haste', icon: 'i_cooldown', count: 'hastes', tally: 'Haste' },
   reach: { name: 'Blessing of Reach', short: 'Blessing of Reach', icon: 'i_area', count: 'reaches', tally: 'Reach' },
-  // Overcharge (G9 of the 21 November 2026 review, answering the October review's D8): a rank past
-  // its top for the weapon at its top that has dealt the most this run (Game.overTarget), offered
-  // once one is; count: how many he has taken in all, of every weapon (Weapon.over holds each's).
+  // Overcharge: a rank past its top for the weapon at its top that has dealt the most this run
+  // (Game.overTarget), offered once one is; count: how many he has taken in all, of every weapon
+  // (Weapon.over holds each's).
   over: { name: 'Overcharge', short: 'Overcharge', icon: 'i_might', count: 'overcharges', tally: 'Overcharge' },
 };
 export const FILLER_IDS = Object.keys(FILLERS);
@@ -89,9 +88,9 @@ export const FILLER_IDS = Object.keys(FILLERS);
 export const FILLER_ROOM = ['bless', 'over', 'heal', 'gold', 'haste', 'reach'];
 // What each Overcharge rank r gives its weapon (Weapon.recompute): damage 1 + dmg·r^bend times
 // (each rank a little less than the last, never an end: +10% at one, +56% at ten, +95% at
-// twenty), and area `area` more a rank, `areaMost` at most. Every `also`-th Overcharge taken (WB-4,
-// 22 November 2026) also gives a rank to the hero's own signature at its top when the Overcharge
-// went to another weapon (Game.overRider), so the weapon he was picked for grows in the long end too.
+// twenty), and area `area` more a rank, `areaMost` at most. Every `also`-th Overcharge taken also
+// gives a rank to the hero's own signature at its top when the Overcharge went to another weapon
+// (Game.overRider), so the weapon he was picked for grows in the long end too.
 export const OVERCHARGE = { dmg: 0.1, bend: 0.75, area: 0.02, areaMost: 0.2, also: 2 };
 export const overDamage = (r) => OVERCHARGE.dmg * r ** OVERCHARGE.bend;
 // What each Blessing gives a time (Player.recompute): Valor's might and health; Haste's cooldowns,

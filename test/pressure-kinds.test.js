@@ -6,8 +6,10 @@ import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
 import { Gas, GAS, GLUTTON, shieldTakes, shamanAI, gemEaterAI } from '../public/js/game/pressure.js';
-import { Enemy, HOVER, EATEN, eatenGem } from '../public/js/game/enemies.js';
+import { Enemy, HOVER } from '../public/js/game/enemies.js';
 import { Pickup } from '../public/js/game/pickups.js';
+import { defaultGem, gemRank } from '../public/js/art/soul-gems.js';
+import { applyGemFamily, gemArt } from '../public/field-studio/art/crystals.js';
 import { spriteExtent } from '../public/js/game/hitbox.js';
 import { SPR } from '../public/js/engine/sprites.js';
 import { input } from '../public/js/engine/input.js';
@@ -357,17 +359,16 @@ function drawn() {
 }
 
 test('what a Gem Eater ate shows over its head as the very gem it will give back, glinting on its own clock', () => gameCase((g, p) => {
-  // The gem over it is the gem that falls: the tiers as pickups.js sorts a gem's worth.
+  // The gem over it is the gem that falls: of the rank a dropped gem of that worth takes.
   for (const v of [1, 3, 4, 5, 6, 24, 25, 26, 99, 100, 101, 5000]) {
     const pk = new Pickup(g, 'gem', 0, 0, v);
-    assert.equal(SPR[eatenGem(v)], pk.sprite, `${v}'s worth`);
+    assert.equal(gemRank(v), pk.rank, `${v}'s worth`);
   }
-  assert.deepEqual(EATEN.tiers.map((t) => t[0]), [100, 25, 5, 0]);
   const e = foe(g, 'gemeater', 60);
   g.syncCam();
   const cam = g.cam, fresh = document.createElement('canvas').getContext('2d');
   e.draw(fresh, cam);
-  const gems = new Set(['gem1', 'gem2', 'gem3', 'gem4'].flatMap((s) => SPR[s].frames.map((f) => f.c)));
+  const gems = new Set([0, 1, 2, 3].flatMap((rank) => defaultGem(rank).frames.map((f) => f.c)));
   let rec = drawn();
   e.drawEmissive(rec.ctx, cam);
   assert.ok(!rec.calls.some((c) => gems.has(c[0])), 'nothing eaten, nothing shown');
@@ -385,7 +386,7 @@ test('what a Gem Eater ate shows over its head as the very gem it will give back
       const shown = rec.calls.filter((c) => gems.has(c[0]));
       assert.equal(shown.length, 1, 'one gem over it');
       const [img, X, Y, w, h] = shown[0], r = e._rect;
-      assert.ok(SPR.gem3.frames.some((f) => f.c === img), 'a red gem: 30 worth');
+      assert.ok(defaultGem(2).frames.some((f) => f.c === img), 'a red gem: 30 worth, as it drops');
       assert.ok(Y + h <= r[1] + e.spr.frames[e._fi].box[1] * (r[3] / e.spr.frames[e._fi].h), 'over its head');
       assert.ok(Math.abs(X + w / 2 - (r[0] + r[2] / 2)) <= cam.S, 'centred on it');
       assert.equal(w, img.width * cam.S, 'a pixel of its art to a pixel of the world');
@@ -404,4 +405,11 @@ test('what a Gem Eater ate shows over its head as the very gem it will give back
   rec = drawn();
   champ.drawEmissive(rec.ctx, cam);
   assert.ok(!rec.calls.some((c) => gems.has(c[0])), "no gem over a champion's bar");
+  // A Field Studio trial's cut (Game.gemArt) is the meal's too, as it is every dropped gem's.
+  applyGemFamily(g, 'crown');
+  e.draw(fresh, cam);
+  rec = drawn();
+  e.drawEmissive(rec.ctx, cam);
+  const crown = new Set(gemArt('crown', 2).frames.map((f) => f.c));
+  assert.equal(rec.calls.filter((c) => crown.has(c[0])).length, 1, "the trial's red gem over it");
 }));

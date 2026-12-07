@@ -2,8 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
-import { killCredit, NIGHTMARE_DOUBLE_AT } from '../public/js/shared/population.js';
-import { NIGHTMARE } from '../public/js/data/difficulty.js';
+import { killCredit } from '../public/js/shared/population.js';
 import * as P from '../public/js/shared/profile.js';
 
 test('Normal kill credit offsets the actual spawn curve across maps and run phases', () => {
@@ -19,7 +18,6 @@ test('Normal kill credit offsets the actual spawn curve across maps and run phas
   assert.equal(killCredit(14, 'hard'), 0.5, 'Elite is unchanged');
   assert.equal(killCredit(0.5, 'hard', true, 's15', 30), 1 / 6, "Nightmare's first minute divides by its x3");
   assert.equal(killCredit(14, 'hard', true, 's15', 600), 1 / 12, 'and by its x6 once the stream doubles (L2-X1)');
-  assert.equal(NIGHTMARE_DOUBLE_AT, NIGHTMARE.doubleAt, "the credit's doubling is the spawner's");
   assert.ok(killCredit(21, 'easy') < killCredit(0, 'easy'), 'the soft cap is accounted for');
 });
 

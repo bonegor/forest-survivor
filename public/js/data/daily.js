@@ -1,13 +1,13 @@
-// The Daily Night (G5 of the 21 November 2026 gameplay review; the owner's "one by one, work them"):
-// one Survival night a day, the same for everyone that day (by its date in UTC): its map, Veteran,
-// two oaths (data/oaths.js) and its run seed, which lays out its weather, an Abyss's lava or void
-// and its crypts (Game.seed). It is played with a hero chosen on its tab (the last one chosen
-// first), on a map open or not (a night on a map the save hasn't opened marks no map:
-// shared/profile.js sanitizeRun); the title shows the way in to it (dailyOpen). The first attempt a
-// day is the one that counts (recordDaily), kept with the settings with how many days in a row
-// have been played, and its result is a line to paste anywhere (dailyLine): no server needed.
+// The Daily Night: one Survival night a day, the same for everyone that day (by its date in UTC):
+// its map, Veteran, two oaths (data/oaths.js) and its run seed, which lays out its weather, an
+// Abyss's lava or void and its crypts (Game.seed). It is played with a hero chosen on its tab (the
+// last one chosen first), on a map open or not (a night on a map the save hasn't opened marks no
+// map: shared/profile.js sanitizeRun); the title shows the way in to it (dailyOpen). The first
+// attempt a day is the one that counts (recordDaily), kept with the settings with how many days in
+// a row have been played, and its result is a line to paste anywhere (dailyLine): no server needed.
 import { MAP_LADDER } from './maps.js';
 import { OATH_IDS, OATH_OF, heatOf } from './oaths.js';
+import { MONTHS, fmtClock } from '../engine/util.js';
 
 // The day it is (UTC), as YYYY-MM-DD.
 export const dailyKey = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
@@ -39,13 +39,11 @@ export function dailyNight(key) {
 }
 
 // A night's date as the line says it: "21 Nov 2026".
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const dailyDate = (key) => `${+key.slice(8, 10)} ${MONTHS[+key.slice(5, 7) - 1]} ${key.slice(0, 4)}`;
-const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 // The line to paste: the day, the map, the oaths, the hero, and how far the night went.
 export function dailyLine(r, mapName, heroName) {
-  const how = r.victory ? 'DAWN' : `fell at ${clock(r.time)}`;
+  const how = r.victory ? 'DAWN' : `fell at ${fmtClock(r.time)}`;
   return `Forest Survivor · Daily ${dailyDate(r.key)} · ${mapName} · Oaths ${heatOf(r.oaths || [])} · ${heroName} · ${how} · ${r.bosses} boss${r.bosses === 1 ? '' : 'es'} · ${r.kills} kills`;
 }
 

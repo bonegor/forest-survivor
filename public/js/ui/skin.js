@@ -117,8 +117,6 @@ function steepButton(img, state) {
 }
 // The shade of a button's face in a state (BUTTON's '#393a3b'): its label's shadow.
 export const buttonShade = (state) => (BUTTON[state] || BUTTON.idle)['#393a3b'];
-// How far in from a button's ends its points reach at mid-height.
-export const BUTTON_TIP = 2;
 
 // Lucifer's arrow, brightened to the focused button's gold, pointing right at (x, y)'s row, its
 // tip at x.

@@ -14,7 +14,6 @@ export const KESSA = {
     poor: 'No coin, no throw.',
     full: 'Your inventory is full, love. Make room.',
     spent: 'Enough for one night. Come back after the next.',
-    leave: 'Come back when your purse is heavy.',
   },
 };
 

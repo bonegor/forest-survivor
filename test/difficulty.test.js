@@ -11,7 +11,7 @@ import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
 import { Spawner, isFew, WAVE, waveAt, PACK_LEAST } from '../public/js/game/spawner.js';
 import { armored, BASE_SPEED } from '../public/js/game/player.js';
-import { NORMAL, VETERAN, ELITE, GAME_SPEED, HARDER, NORMAL_XP, moveFor } from '../public/js/data/difficulty.js';
+import { NORMAL, VETERAN, ELITE, GAME_SPEED, HARDER, FOE_SPEED, CHAMPION_RATE, DIFFS, moveFor } from '../public/js/data/difficulty.js';
 import { minuteMore, CROWD, VETERAN_CROWD, ELITE_CROWD } from '../public/js/shared/population.js';
 import { monsterHp, nightHpScale, hpScale } from '../public/js/data/waves.js';
 import { ENEMIES, CRYPT_LORD } from '../public/js/data/enemies.js';
@@ -141,6 +141,13 @@ test('on Veteran a third as many of the monsters that shoot or lunge come, in a 
   }
 });
 
+// Seconds on a run's clock after a real second of frames.
+function clockSecond(g) {
+  const t0 = g.time;
+  for (let i = 0; i < 60; i++) g.update(1 / 60);
+  return g.time - t0;
+}
+
 // What a spawn asks for, without spawning it.
 function asks(g, fn) {
   const got = [];
@@ -269,10 +276,8 @@ test('the night is 15:00 of real time; the hero and the monsters walk about 52% 
   assert.ok(Math.abs(GAME_SPEED - 1.518) < 1e-9);
   assert.ok(Math.abs(GAME_SPEED / (1.1 * 1.2) - 1.15) < 1e-9, '15% faster than the 1.32 it was');
   // A real second of frames moves a run's clock on one second, whoever plays it.
-  const g = game(), t0 = g.time;
-  assert.equal(g.pace, 1, 'the clock keeps real time');
-  for (let i = 0; i < 60; i++) g.update(1 / 60);
-  assert.ok(Math.abs(g.time - t0 - 1) < 1e-9, `${g.time - t0} s on the clock`);
+  const g = game(), ran = clockSecond(g);
+  assert.ok(Math.abs(ran - 1) < 1e-9, `${ran} s on the clock`);
   assert.equal(g.duration, 15 * 60, 'the 15-minute night is 15 minutes');
   assert.equal(fmtTime(HERO_UNLOCK_TIME), '05:00', 'the next hero at 5:00 of real time');
   // Only walking is faster: the hero's speed is his base times GAME_SPEED on Elite.
@@ -292,7 +297,7 @@ test('on Veteran the hero and the monsters walk 20% slower than on Elite; Elite 
   const n = game({ diff: 'medium' }), v = game({ diff: 'hard' });
   assert.ok(Math.abs(n.move - GAME_SPEED * 0.8) < 1e-12 && v.move === GAME_SPEED, 'a run walks at its difficulty\'s speed');
   assert.ok(Math.abs(n.player.moveSpeed / v.player.moveSpeed - 0.8) < 1e-9, 'the same hero 20% slower on Veteran');
-  assert.equal(n.pace, 1, 'a Veteran night keeps real time too');
+  assert.ok(Math.abs(clockSecond(n) - 1) < 1e-9, 'a Veteran night keeps real time too');
   assert.equal(game({ mode: 'ranked', diff: 'medium' }).move, GAME_SPEED);
 });
 
@@ -353,6 +358,22 @@ test('on Veteran every monster walks 10% slower than the same monster on a run a
   }
 });
 
+test('a boss walks FOE_SPEED times his own speed and the champions\' timer runs at CHAMPION_RATE on every difficulty', () => {
+  for (const diff of Object.keys(DIFFS)) {
+    const g = game({ diff }), p = g.player, s = g.spawner;
+    g.enemies.length = 0;
+    const king = g.spawnEnemy('boneking', p.x + 200, p.y, { instant: true, aware: true });
+    const x0 = king.x, y0 = king.y;
+    king.update(1 / 60);
+    const want = ENEMIES.boneking.spd * FOE_SPEED * g.move * (g.diff.foePace ?? 1) / 60;
+    assert.ok(Math.abs(Math.hypot(king.x - x0, king.y - y0) - want) < 1e-9, `${diff}: the Bone King's step`);
+    g.calm = 0;
+    s.eliteT = 100;
+    s.update(0.5);
+    assert.ok(Math.abs(s.eliteT - (100 - 0.5 * CHAMPION_RATE)) < 1e-9, `${diff}: the champions' timer`);
+  }
+});
+
 test('the horde walks in four speed classes with a faster pace for bats and their map variants', async () => {
   const { hordePace, PACE_OF, NIGHTMARE_PACE } = await import('../public/js/game/enemies.js');
   const { ENEMIES, CRYPT_LORD_TYPES } = await import('../public/js/data/enemies.js');
@@ -374,7 +395,7 @@ test('the horde walks in four speed classes with a faster pace for bats and thei
   for (const id of lords) assert.equal(PACE_OF[id], undefined, `${id} is in no horde class`);
   for (const id of ['boneking', 'lich', 'thief']) assert.equal(hordePace(id), ENEMIES[id].spd);
   assert.equal(hordePace('skeletonarcher', { lord: true }), ENEMIES.skeletonarcher.spd);
-  assert.ok(hordePace('thief') * ELITE.speed <= 0.8 * 70 + 1e-9, 'the thief a fifth slower than the slowest hero');
+  assert.ok(hordePace('thief') * FOE_SPEED <= 0.8 * 70 + 1e-9, 'the thief a fifth slower than the slowest hero');
 });
 
 // The owner (23 October 2026): Veteran becomes Elite, Normal becomes Veteran, "and there's a new,
@@ -386,10 +407,10 @@ test('Normal keeps small timed hordes and slower movement, with a sustained stea
   assert.ok(Math.abs(NORMAL.horde / VETERAN.horde - 0.125) < 1e-12, 'an eighth of the swarms, rings and packs');
   assert.ok(Math.abs(NORMAL.foePace / VETERAN.foePace - 0.9) < 1e-12, 'the monsters 10% slower again');
   for (const k of ['hp', 'dmg', 'hurt', 'few', 'health', 'late', 'speed']) assert.equal(NORMAL[k], VETERAN[k], k);
-  assert.ok(Math.abs(moveFor('s15', 'easy') - moveFor('s15', 'medium') * 0.85) < 1e-12, 'since 29 November 2026, 15% slower');
+  assert.ok(Math.abs(moveFor('s15', 'easy') - moveFor('s15', 'medium') * 0.85) < 1e-12, '15% slower than Veteran');
   const n = game({ diff: 'easy' }), v = game({ diff: 'medium' });
   assert.ok(Math.abs(n.player.moveSpeed / v.player.moveSpeed - 0.85) < 1e-9, 'the same hero 15% slower');
-  assert.equal(n.pace, 1, 'the clock in real time');
+  assert.ok(Math.abs(clockSecond(n) - 1) < 1e-9, 'the clock in real time');
   assert.equal(moveFor('ranked', 'easy'), GAME_SPEED, 'Ranked is always Elite');
   assert.deepEqual([NORMAL.name, VETERAN.name, ELITE.name], ['Normal', 'Veteran', 'Elite']);
 });
@@ -487,14 +508,11 @@ test('Normal starts with no burst and accumulates its boosted steady spawns; oth
   }
 });
 
-// The horde's difficulty reward flows through every spawn path; Normal's old sixfold boost
-// was removed on 30 October 2026 to restore blue opening gems. Packs still have a minimum size.
-test('Normal\'s horde pays NORMAL_XP times the experience; champions, crypts and bosses as ever; a pack is at least PACK_LEAST', () => {
-  assert.equal(NORMAL.xp, NORMAL_XP);
-  assert.equal(VETERAN.xp, 1);
-  assert.equal(ELITE.xp, 1);
-  for (const [diff, k] of [['easy', NORMAL_XP], ['medium', 1]]) {
-    const g = game({ diff }), p = g.player, s = g.spawner;
+// The horde pays its map's experience (data/maps.js foe xp) on every difficulty, through every
+// spawn path, so Normal's opening rats and bats drop blue gems too. Packs have a minimum size.
+test('the horde pays its map\'s experience on every difficulty; champions, crypts and bosses as ever; a pack is at least PACK_LEAST', () => {
+  for (const diff of ['easy', 'medium']) {
+    const g = game({ diff }), p = g.player, s = g.spawner, k = g.map.foe.xp;
     assert.equal(asks(g, () => s.fire({ type: 'swarm', enemy: 'bat', count: 4 }, 5))[0].xpMul, k, `${diff}: a swarm's`);
     const steady = asks(g, () => {
       s.acc = 0;
@@ -507,7 +525,7 @@ test('Normal\'s horde pays NORMAL_XP times the experience; champions, crypts and
     delete g.spawnEnemy; // back to the game's own
     assert.equal(g.spawnEnemy('skeleton', p.x + 60, p.y, { instant: true, xpMul: k }).xp, 2 * k, `${diff}: a skeleton's 2, times ${k}`);
     assert.equal(g.spawnBoss('boneking', p.x + 80, p.y, { sleeping: true }).xp, ENEMIES.boneking.xp, `${diff}: a boss's as ever`);
-    // A horde slime's slimelets pay as it does (27 October 2026: on Normal they paid 1 each).
+    // A horde slime's slimelets pay as it does.
     const slime = g.spawnEnemy('slime', p.x + 60, p.y, { instant: true, xpMul: k });
     assert.deepEqual(asks(g, () => g.killEnemy(slime)).map((o) => [o.type, o.xpMul]), [['slimelet', k], ['slimelet', k]], `${diff}: its slimelets times ${k}`);
   }

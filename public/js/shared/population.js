@@ -34,9 +34,9 @@ export function steadyRate(phase, diff, mode = 's15') {
 export const KILL_CREDIT = Object.fromEntries(Object.entries(POPULATION).map(([id, d]) =>
   [id, POPULATION.medium.spawn / (d.spawn * d.steadyMore)]));
 
-// Nightmare's stream doubles again this far into the run (data/difficulty.js NIGHTMARE.doubleAt, the
-// spawner's nightmareLateFactor): x3 before it, x6 after. A kill's credit divides by the same, or a
-// Nightmare night counted about twice its kills toward the ladder (the 29 November 2026 review, L2-X1).
+// Nightmare's stream doubles again this far into the run: x3 before it, x6 after (nightmareMore;
+// game/spawner.js runMore, nightmareDoubling). A kill's credit divides by the same, so a Nightmare
+// night's extra monsters earn nothing extra toward the ladder.
 export const NIGHTMARE_DOUBLE_AT = 60;
 export const nightmareMore = (time) => NIGHTMARE_MORE * (time >= NIGHTMARE_DOUBLE_AT ? 2 : 1);
 

@@ -1,7 +1,7 @@
 // Things to pick up: soul gems (XP), gold, potions, scrolls, relics, chests, gear.
 
 import { SPR } from '../engine/sprites.js';
-import { defaultGem } from '../art/soul-gems.js';
+import { defaultGem, gemRank } from '../art/soul-gems.js';
 import { RARITIES, itemIcon } from '../shared/items.js';
 import { sfx } from '../engine/audio.js';
 import { rand } from '../engine/util.js';
@@ -10,12 +10,13 @@ import { tierOf, worldChest } from './chests.js';
 import { PC, P } from './particles.js';
 import { MISER_FURY } from '../data/boons.js';
 
-// From the richest: [least XP, sprite, glow, light, palette key of its twinkles].
+// A soul gem's colours by its rank (art/soul-gems.js gemRank), blue to gold: [glow, light, palette
+// key of its twinkles].
 const GEM_TIERS = [
-  [100, 'gem4', '#feae34', 'gold', 'Y'],
-  [25, 'gem3', '#e43b44', 'red', 'r'],
-  [5, 'gem2', '#9ee562', 'green', 'l'],
-  [0, 'gem1', '#2ce8f5', 'cyan', 'c'],
+  ['#2ce8f5', 'cyan', 'c'],
+  ['#9ee562', 'green', 'l'],
+  ['#e43b44', 'red', 'r'],
+  ['#feae34', 'gold', 'Y'],
 ];
 // Soul gems are drawn half again their sprites' size; their shadow, glow and twinkles grow with them.
 const GEM_SIZE = 1.5;
@@ -129,14 +130,12 @@ export class Pickup {
 
   setLook() {
     if (this.kind === 'gem') {
-      const i = GEM_TIERS.findIndex((t) => this.value >= t[0]);
-      const tier = GEM_TIERS[i];
-      this.sprite = SPR[tier[1]];
-      this.glowColor = tier[2];
-      this.lightKey = tier[3];
-      this.rank = GEM_TIERS.length - 1 - i; // 0 for the smallest gem, 3 for the gold one
+      this.rank = gemRank(this.value); // 0 for the smallest gem, 3 for the gold one
+      const tier = GEM_TIERS[this.rank];
+      this.glowColor = tier[0];
+      this.lightKey = tier[1];
       this.art = (this.g.gemArt || defaultGem)(this.rank);
-      this.twinkle = PC[tier[4]];
+      this.twinkle = PC[tier[2]];
     } else if (this.kind === 'item') {
       const it = this.opts.item;
       // A ranged hero's weapon lies as a bow, as its reward reels show it (itemIcon).
@@ -174,7 +173,7 @@ export class Pickup {
       this.z += this.vz * dt;
       // It pops out over open floor only: a wall turns it back (a lord can fall right by one).
       const nx = this.x + this.vx * dt, ny = this.y + this.vy * dt;
-      if (!g.world.free || g.world.free(nx, ny)) {
+      if (g.world.free(nx, ny)) {
         this.x = nx;
         this.y = ny;
       } else {
@@ -263,9 +262,8 @@ export class Pickup {
       }
       case 'coin':
       case 'goldpile': {
-        const v = Math.max(1, Math.round(this.value * p.greed * (p.buff('fortune') ? 2 : 1)));
-        g.gold += v;
-        g.stats.gold += v;
+        const v = p.coinGold(this.value);
+        g.findGold(v);
         g.coinCombo = g.coinComboT > 0 ? Math.min(g.coinCombo + 1, COIN_COMBO.cap) : 0;
         g.coinComboT = COIN_COMBO.window;
         // A gold pile rings as a purse (AU-7), a long one for a pile of 25 or more (a boss's, the

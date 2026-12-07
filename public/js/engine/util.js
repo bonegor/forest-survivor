@@ -1,17 +1,13 @@
-// Small math / random / color helpers shared by every module.
+// Small math, random, colour and formatting helpers shared by every module.
 
 export const TAU = Math.PI * 2;
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
-export const invLerp = (a, b, v) => clamp((v - a) / (b - a), 0, 1);
 export const rand = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
 export const randi = (a, b) => Math.floor(a + Math.random() * (b - a + 1));
 export const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 export const chance = (p) => Math.random() < p;
-export const sign = (v) => (v < 0 ? -1 : 1);
 export const dist2 = (ax, ay, bx, by) => (ax - bx) * (ax - bx) + (ay - by) * (ay - by);
-export const dist = (ax, ay, bx, by) => Math.sqrt(dist2(ax, ay, bx, by));
-export const approach = (v, target, step) => (v < target ? Math.min(v + step, target) : Math.max(v - step, target));
 export const damp = (a, b, rate, dt) => lerp(a, b, 1 - Math.exp(-rate * dt));
 
 export function angleDiff(a, b) {
@@ -99,11 +95,21 @@ export const ease = {
     t === 0 ? 0 : t === 1 ? 1 : Math.pow(2, -10 * t) * Math.sin((t * 10 - 0.75) * ((2 * Math.PI) / 3)) + 1,
 };
 
+// A time as m:ss in whole seconds, the minutes padded to two digits: '03:07'.
 export function fmtTime(sec) {
   sec = Math.max(0, Math.floor(sec));
   const m = Math.floor(sec / 60), s = sec % 60;
   return `${m < 10 ? '0' : ''}${m}:${s < 10 ? '0' : ''}${s}`;
 }
+
+// A time as m:ss in whole seconds, the minutes unpadded, for a line of text: '3:07'.
+export function fmtClock(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+}
+
+// The months' short names, January first.
+export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export function fmtNum(n) {
   n = Math.floor(n);
@@ -115,15 +121,6 @@ export function fmtNum(n) {
 export function hexToRgb(hex) {
   const v = parseInt(hex.slice(1), 16);
   return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
-}
-
-export function rgbToHex(r, g, b) {
-  return '#' + ((1 << 24) | (clamp(r | 0, 0, 255) << 16) | (clamp(g | 0, 0, 255) << 8) | clamp(b | 0, 0, 255)).toString(16).slice(1);
-}
-
-export function mixHex(a, b, t) {
-  const A = hexToRgb(a), B = hexToRgb(b);
-  return rgbToHex(lerp(A[0], B[0], t), lerp(A[1], B[1], t), lerp(A[2], B[2], t));
 }
 
 export function makeCanvas(w, h) {

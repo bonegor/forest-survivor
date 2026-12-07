@@ -6,6 +6,7 @@
 import { DEMO, RELEASE } from '../engine/build.js';
 import { DEBUG_FLAG } from '../engine/debugflag.js';
 import { FUSION_IDS } from '../data/fusions.js';
+import { MONTHS, fmtClock } from '../engine/util.js';
 
 // The demo and the debug address keep their history and fusions apart from the full game's, as they
 // keep their saves (engine/storage.js, whose DEBUG is this same test of the address).
@@ -104,10 +105,8 @@ export function recordRun(list, res, now = Date.now()) {
 
 // A history row as the Records' HISTORY shows it: [what, how] ("21 Nov · Sir Aldric · The
 // Frostfell · 12:41", "slain by a Death Knight").
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 export function historyRow(e, heroName, placeName) {
   const day = `${+e.d.slice(8, 10)} ${MONTHS[+e.d.slice(5, 7) - 1]}`;
   const how = e.v ? 'won' : e.x ? `slain by ${e.x}` : 'left';
-  return [`${day} · ${heroName} · ${placeName} · ${clock(e.t)}`, `${how} · Lv ${e.l} · ${e.k} kills`];
+  return [`${day} · ${heroName} · ${placeName} · ${fmtClock(e.t)}`, `${how} · Lv ${e.l} · ${e.k} kills`];
 }
