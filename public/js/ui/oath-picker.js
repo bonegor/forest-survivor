@@ -1,8 +1,8 @@
-// The trial screen's oaths (G4 of the 21 November 2026 review; data/oaths.js): a button beside the
-// Nightmare box, and the list it opens of every oath to swear or forswear, each with its heat; over
-// them the night's heat and the gold it pays as they stand, under them the rule of the one in focus
-// and the hero's best heat won. The screen owns ui.begin/end and keeps this list's items alone
-// while it is open, as it does the music's (music-picker.js).
+// The trial screen's oaths (data/oaths.js): a button beside the Nightmare box, and the list it
+// opens of every oath to swear or forswear, each with its heat; over them the night's heat and the
+// gold it pays as they stand, under them the rule of the one in focus and the hero's best heat won.
+// The screen owns ui.begin/end and keeps this list's items alone while it is open, as it does the
+// music's (music-picker.js).
 import { input } from '../engine/input.js';
 import { button, checkbox, dim, drawText, panel, wrapText } from './ui.js';
 import { OATHS, OATH_OF, heatOf, oathGold } from '../data/oaths.js';

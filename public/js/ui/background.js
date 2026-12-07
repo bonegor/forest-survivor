@@ -16,7 +16,7 @@ import { BAYER } from '../game/topology/pixel.js';
 // The campfire's heroes in a ring round it: their sheet, how far across from the fire (left of
 // it facing right, right of it facing left) and how far down from its base (up is beyond it),
 // back to front: the Shadow straight behind the flames, near enough that their tips lick up in
-// front of his hem (further back he hung over the fire, in its sparks), the Sorcerer and
+// front of his hem (further back he would hang over the fire, in its sparks), the Sorcerer and
 // Necromancer beyond it either side, the Knight and Ranger on this side.
 const CAMP = [
   ['rogue', 0, -20],
@@ -26,12 +26,11 @@ const CAMP = [
   ['archer', 70, 6],
 ];
 
-// The title's campfire, drawn at the heroes' own density: a pixel of it is a pixel of theirs (the
-// world's 14 x 9 'campfire' prop, scaled up twice beside them, was the only thing on the screen
-// built of bigger pixels; the graphics review of 22 November 2026). As wide and as tall as that
-// was, so the ring round it stands where it stood: a ring of stones, lit warm on top where the
-// fire reaches them, two logs crossed under the flames, embers in the ash; the flames, unoutlined
-// (thin), licking up in three frames at the same 8 a second.
+// The title's campfire, drawn at the heroes' own density: a pixel of it is a pixel of theirs, so
+// nothing beside them is built of bigger pixels. As wide and as tall as the world's 14 x 9
+// 'campfire' prop scaled up twice, the size the ring of heroes (CAMP) stands round: a ring of
+// stones, lit warm on top where the fire reaches them, two logs crossed under the flames, embers in
+// the ash; the flames, unoutlined (thin), licking up in three frames at 8 a second, as the world's.
 const CAMPFIRE = {
   emissive: 'oyYfO',
   thin: 'oyYfO',
@@ -440,9 +439,9 @@ function orb(r, o) {
   for (let y = -r; y <= r; y++) {
     for (let x = -r; x <= r; x++) {
       // Out to r + 0.5, the disc's edge rounded to the nearest pixel: cut at r exactly, only the
-      // four pixels on its axes (d = r) stood out past their neighbours (d just over r), a nub at
-      // the top, the bottom and either side. The rim and the black sun's inner ring move out by the
-      // same half pixel, so they keep their width.
+      // four pixels on its axes (d = r) would stand out past their neighbours (d just over r), a
+      // nub at the top, the bottom and either side. The rim and the black sun's inner ring move out
+      // by the same half pixel, so they keep their width.
       const d = Math.hypot(x, y);
       if (d > r + 0.5) continue;
       const pit = !o.sun && !o.dark && (Math.hypot(x + r * 0.3, y - r * 0.2) < r * 0.25 || Math.hypot(x - r * 0.35, y + r * 0.3) < r * 0.18);
@@ -471,8 +470,7 @@ function motes(W, H, m) {
 // of the map tabs under them); the strips far to near, three (the Frostfell's four: a fir wood in
 // front of its snowfield), each a painter and its own settings, the ground's top as
 // round(H × share) + px; the mist over the far two; what drifts (motes, or the Darkwood's
-// fireflies); the glow from below; by day a lighter vignette at the corners than the night's. The
-// Darkwood's are the numbers it always had.
+// fireflies); the glow from below; by day a lighter vignette at the corners than the night's.
 const THEMES = {
   // The Darkwood: moonlight over the pines, fireflies.
   forest: {

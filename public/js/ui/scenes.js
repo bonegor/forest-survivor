@@ -7,13 +7,11 @@ import { bounds, hexPack, unpack } from '../engine/pixels.js';
 
 // The trial cards' scenes, 64 × 44 art pixels each: the night's forest at dusk under a crescent,
 // the Dungeon's stairs going down into torchlight, Ranked's blood moon over the graves (the
-// gravestone of round 4 in front). Locked, the same in shadow.
-// Survival's is the map it is played on (data/maps.js; the owner's five maps of 28 October 2026:
-// "the desert map ... a frozen, you know, snowy map ... a bright flower, colorful map ... a dark,
-// hellish, demonic map"): the Sunscorch's sun high over a pyramid and the Frostfell's cold sun
-// over the ice peaks, both by day since the owner's word of the same day (sunscorch, below), the
-// Bloomvale's blossom at twilight, the Abyss's black sun over a river of fire. The Darkwood (map
-// 'forest', or none: the tests, an older caller) is the dusk it always was, the very same picture.
+// ranked_grave prop in front). Locked, the same in shadow.
+// Survival's is the map it is played on (data/maps.js): the Sunscorch's sun high over a pyramid and
+// the Frostfell's cold sun over the ice peaks, both by day (sunscorch, below), the Bloomvale's
+// blossom at twilight, the Abyss's black sun over a river of fire. The Darkwood (map 'forest', or
+// none: the tests, a caller that names no map) is the dusk picture.
 // The Dungeon and Ranked keep theirs whatever map is chosen.
 export const SCENE = { w: 64, h: 44 };
 const cache = new Map();
@@ -186,10 +184,9 @@ function dots(x, col, list) {
   for (const [px, py] of list) x.fillRect(px, py, 1, 1);
 }
 
-// The Sunscorch by day (the owner's, 28 October 2026: "we will have to only have to spend the
-// night in the forest, make the desert and snow one be normal bright"): the sun high and white-hot
-// in a clear blue sky over the dunes and the tombs, the dunes' crests and the slopes toward it
-// lit, a saguaro green in the sun framing them and a skull bleaching in the sand.
+// The Sunscorch by day (it and the Frostfell are played in daylight, at full brightness): the sun
+// high and white-hot in a clear blue sky over the dunes and the tombs, the dunes' crests and the
+// slopes toward it lit, a saguaro green in the sun framing them and a skull bleaching in the sand.
 function sunscorch(x, w, h) {
   bands(x, w, 0, 32, ['#2c6cc6', '#3a82d4', '#4f98de', '#6cb0e8', '#92c8ee', '#c4e0ec']);
   const g = x.createRadialGradient(44, 8, 4, 44, 8, 14);
@@ -229,9 +226,8 @@ function sunscorch(x, w, h) {
   dots(x, '#733e39', [[10, 42]]);
 }
 
-// The Frostfell by day (the same word of the owner's): a pale cold sun in a clear blue sky over the
-// ice peaks, the lake frozen at their feet, the snowfield and its drifts, pines bowed under snow
-// framing it.
+// The Frostfell by day: a pale cold sun in a clear blue sky over the ice peaks, the lake frozen at
+// their feet, the snowfield and its drifts, pines bowed under snow framing it.
 function frostfell(x, w, h) {
   bands(x, w, 0, 32, ['#3a74c8', '#4a8ad6', '#62a2e2', '#82bbec', '#a8d2f2', '#d0e8f6']);
   const g = x.createRadialGradient(18, 7, 3, 18, 7, 11);
@@ -390,7 +386,7 @@ function stairs(x, w, h) {
   }
 }
 
-// Ranked: a blood moon over the graves, the round-4 gravestone in front.
+// Ranked: a blood moon over the graves, the ranked_grave gravestone in front.
 function bloodMoon(x, w, h) {
   bands(x, w, 0, 32, ['#140c16', '#24101c', '#3e1622', '#5c1826', '#7a1f2a']);
   stars(x, w, 16, '#f6757a', 3);
@@ -419,7 +415,7 @@ function bloodMoon(x, w, h) {
 // ------------------------------------------------------------------ the portrait frame --
 
 // A hero's standing sprite cut to what it covers (the union of its idle frames), for the hero
-// cards and the portrait frame: the same source for all five, so they share one treatment.
+// cards and the portrait frame: the same source for every hero, so they share one treatment.
 // { list: [Frame], x, y, w, h }: the box inside each frame.
 const crops = new Map();
 export function heroCrop(spr) {

@@ -1,4 +1,4 @@
-// Menu screens: title, hero select, trial select, armory, records, options.
+// Menu screens: title, hero select (hero-selection.js), trial select, armory, codex, records, options.
 
 import { input, padKey } from '../engine/input.js';
 import { sfx, playMusic, initAudio, setMusicTrack } from '../engine/audio.js';
@@ -31,11 +31,10 @@ import { MusicMenu } from './music-menu.js';
 import { DEMO, PRODUCT_URL } from '../engine/build.js';
 import { DEMO_DETAILS } from '../shared/demo.js';
 
-// What an erased save forgets beside the profile (the 29 November 2026 review, L7-15, L8-X2, L8-11):
-// the settings' last choices (tier, Nightmare, oaths, map), its teaching (hints shown, the first run
-// begun), the Daily's line and streak, the run history, and the hero and mode in hand, so a fresh save
-// opens as a new player's does and never starts a night with a hero it doesn't own. Sound, display
-// and looks stay.
+// What an erased save forgets beside the profile: the settings' last choices (tier, Nightmare,
+// oaths, map), its teaching (hints shown, the first run begun), the Daily's line and streak, the run
+// history, and the hero and mode in hand, so a fresh save opens as a new player's does and never
+// starts a night with a hero it doesn't own. Sound, display and looks stay.
 // A row's least height in the Records' tables before they go to two columns: a line of text (font.js).
 const LINE_STEP = 10;
 
@@ -77,9 +76,8 @@ export function header(ctx, W, title, y = 4) {
   flank(ctx, W / 2 - hw - 4, W / 2 + hw + 4, y + 12, Math.min(48, W / 2 - hw - 10));
 }
 
-// The keys a menu answers to, along its foot beside BACK (the owner's, 23 October 2026: the menus
-// should "respect left, right, up, down" and Enter): the arrows move, and in a row of choices pick
-// one; Enter takes it; Escape goes back. Not on a touch screen, nor where it would reach BACK.
+// The keys a menu answers to, along its foot beside BACK: the arrows move, and in a row of choices
+// pick one; Enter takes it; Escape goes back. Not on a touch screen, nor where it would reach BACK.
 export function keysHint(ctx, W, H, text = 'ARROWS move · ENTER select · ESC back') {
   if (input.device === 'touch') return;
   if (input.device === 'pad') text = text.replace('ARROWS', 'D-PAD').replace('Q/E', `${padKey('LB')}/${padKey('RB')}`).replace('ENTER', padKey('A')).replace('ESC', padKey('B'));
@@ -174,10 +172,10 @@ export class TitleScreen {
       return;
     }
 
-    // The NEW marks (the review's C5, 28 October 2026): the seen list's first fill, the save as it is
-    // now (once a browser); then a dot on CODEX while anything has opened since the Codex last showed
-    // it, and a coin on UPGRADES while the gold in hand buys a rank. Taken anew for each save in hand
-    // and each time the title is come back to (enter), as the Codex adds to the list on leaving.
+    // The NEW marks: the seen list's first fill, the save as it is now (once a browser); then a dot
+    // on CODEX while anything has opened since the Codex last showed it, and a coin on UPGRADES while
+    // the gold in hand buys a rank. Taken anew for each save in hand and each time the title is come
+    // back to (enter), as the Codex adds to the list on leaving.
     if (this.marksFor !== app.store.profile) {
       const p = (this.marksFor = app.store.profile), keys = seenKeys(p), { entries, evos } = codexLists(p);
       // The evolutions made by then go into a first fill too.
@@ -204,9 +202,9 @@ export class TitleScreen {
     // stack rises, and if that is not enough closes up; where even then the line has no room, it is
     // said in the footer instead.
     const goal = nextGoal(app.store.profile), camp = campTop(H) - 2, below = goal ? 14 : 0;
-    // The Daily Night (MO-9 of the 22 November 2026 review: it was found only in RECORDS' fourth tab):
-    // a button of its own under UPGRADES where a seventh row still stands clear of the campfire;
-    // else RECORDS carries its mark and opens on it.
+    // The Daily Night, so it is not found only in RECORDS' DAILY tab: a button of its own under
+    // UPGRADES where a seventh row still stands clear of the campfire; else RECORDS carries its mark
+    // and opens on it.
     if (this.marks.dailyIn && my + 20 + (items.length + 1) * 15 - 2 + below <= camp) items.splice(2, 0, ['daily', 'DAILY NIGHT']);
     this.dailyVia = items.some(([id]) => id === 'daily') ? 'daily' : this.marks.daily ? 'records' : null;
     const tight = my + 20 + items.length * 19 + below > camp;
@@ -260,7 +258,7 @@ export class TitleScreen {
   }
 
   // A save exists but can't be read: say so and offer a clean start instead of
-  // silently resetting. The old cookie is only replaced once the player agrees.
+  // silently resetting. The unreadable save is only replaced once the player agrees.
   drawUnreadable(ctx, W, H, dt, top) {
     const app = this.app, ui = app.ui;
     const pw = Math.min(236, W - 16);
@@ -288,7 +286,7 @@ export class TitleScreen {
       ui.focus('fresh');
       this.freshFocus = true;
     }
-    // Wide enough that its words stand clear of its pointed ends (124 put them on both points).
+    // Wide enough that its words stand clear of its pointed ends (at 124 they would reach both points).
     const label = 'START A NEW ADVENTURE', bw = Math.max(124, textWidth(label) + 28);
     if (button(ctx, ui, 'fresh', Math.round(W / 2 - bw / 2), y + ph - 20, bw, 13, label)) {
       const erased = !!app.store.unreadable; // a fresh start over an unreadable save erases it
@@ -386,9 +384,9 @@ export { HeroScreen } from './hero-selection.js';
 
 // ------------------------------------------------------------------- mode --
 
-// The Survival map the trial screen shows, and BEGIN plays (data/maps.js; 28 October 2026): the one
-// chosen (app.choice.map) while it is open; else the Darkwood where it is open (a save from before
-// the maps spent every night there), else the last map open on the ladder.
+// The Survival map the trial screen shows, and BEGIN plays (data/maps.js): the one chosen
+// (app.choice.map) while it is open; else the Darkwood where it is open (a save from before the
+// maps spent every night there), else the last map open on the ladder.
 export function shownMap(profile, chosen) {
   if (Object.hasOwn(MAPS, chosen ?? '') && mapOpen(profile, chosen)) return chosen;
   if (mapOpen(profile, 'forest')) return 'forest';
@@ -396,7 +394,7 @@ export function shownMap(profile, chosen) {
 }
 // The map row's height and the gap under it: what the row moves the rest of the screen down by.
 const MAP_ROW = 17;
-// A map tab's pips (ME-6), a night won on Normal, Veteran, Elite: the stars' colours.
+// A map tab's pips, a night won on Normal, Veteran, Elite: the stars' colours.
 const PIP_WON = ['#fee761', '#c28569', '#c0cbdc'];
 
 export class ModeScreen {
@@ -431,8 +429,8 @@ export class ModeScreen {
     if (this.step === 'difficulty') { this.drawDifficulty(ctx, W, H, dt, map); return; }
     drawRich(ctx, '{1  DESTINATION}    ·    2  CHALLENGE', W / 2, 25, { align: 'center', color: '#8b9bb4', hi: '#fee761' });
     // The note closed (below), the focus goes back onto the trials, not on to BEGIN: moving along
-    // them picks one (the owner's, 23 October 2026), so one browsing onto Ranked and closing its
-    // note with Enter would have begun an Elite run with the next (27 October 2026).
+    // them picks one, so one browsing onto Ranked and closing its note with Enter would otherwise
+    // begin an Elite run with the next press.
     if (this.dialog) { if (this.dialog.draw(ctx, ui, W, H, dt)) { this.dialog = null;ui.focus('m_' + app.choice.mode);ui.lock(0.2); }return; }
     ui.begin(dt);
     const hero = app.choice.hero;
@@ -443,11 +441,10 @@ export class ModeScreen {
     const y = 41;
     let focusMode = null;
     let goOn = false; // Enter on an open trial or map goes on to the second step, as NEXT does
-    // The trials, a row of choices (the owner's, 23 October 2026: the menus should "respect left,
-    // right, up, down"): moving along it picks the trial in focus, if this hero may enter it; up or
-    // down into it comes back to the one picked (ui.js group). Enter goes on to the second step (MX-3
-    // of the 22 November 2026 review: it only moved the focus onto NEXT); a click picks the trial
-    // and puts the focus on NEXT, as the pointer's hover picks nothing.
+    // The trials, a row of choices: moving along it picks the trial in focus, if this hero may
+    // enter it; up or down into it comes back to the one picked (ui.js group). Enter goes on to the
+    // second step; a click picks the trial and puts the focus on NEXT, as the pointer's hover picks
+    // nothing.
     for (const m of modes) {
       const M = MODES[m];
       const fid = 'm_' + m;
@@ -476,7 +473,7 @@ export class ModeScreen {
       drawText(ctx, M.name.toUpperCase(), x + cw / 2, y + 52, { align: 'center', color: !open ? '#5a6988' : f || sel ? '#fee761' : '#c0cbdc' });
       // Under Survival the map's name in its colour (every map's is the same 15-minute night); under
       // Ranked, after its 'Endless', this hero's best time there, in amber. Both off the picture:
-      // the time printed over its top edge ran across the blood moon's sky.
+      // printed over its top edge, the time would run across the blood moon's sky.
       const best = m === 'ranked' && open ? prof.ranked[hero] : 0;
       if (best) {
         const line = [`${M.sub} · {best ${fmtTime(best)}}`, `${M.sub} · {${fmtTime(best)}}`].find((s) => textWidth(s.replace(/[{}]/g, '')) <= cw - 6);
@@ -487,7 +484,7 @@ export class ModeScreen {
       }
       // This hero's wins here, a star for each (any win, then Veteran, Elite, Nightmare), down the
       // margin left of the picture, each in its own place whether the ones before it are won or not;
-      // in a row along the top, the third and fourth stood on the picture.
+      // in a row along the top, the third and fourth would stand on the picture.
       if (open && m !== 'ranked') {
         const stars = featStars(prof, hero).filter((s) => s[3] === m), sx = Math.round((x + 1 + sx0) / 2 - 2.5);
         stars.forEach(([, col, got], i) => { if (got) drawText(ctx, '★', sx, y + 6 + i * 8, { color: col }); });
@@ -495,8 +492,8 @@ export class ModeScreen {
       x += cw + 6;
     }
     const mode = app.choice.mode;
-    // The first time Ranked is the trial chosen, a word that it is always Elite (the 27 October 2026
-    // review, D10), said once and remembered with the settings (rankedNote).
+    // The first time Ranked is the trial chosen, a word that it is always Elite, said once and
+    // remembered with the settings (rankedNote).
     if (mode === 'ranked' && !app.settings.rankedNote) {
       app.settings.rankedNote = true;
       saveSettings(app.settings);
@@ -504,14 +501,12 @@ export class ModeScreen {
       ui.focus('detail_close');
       ui.lock(0.2);
     }
-    // The Survival maps (data/maps.js; the owner's, 28 October 2026: the desert first, then the
-    // frozen map, the forest and the demonic map, a flower meadow between), a row of tabs under the
-    // trials while Survival is the trial chosen. As along the trials and the difficulties, moving
-    // along it picks the map in focus where it is open, and the pointer's hover never does; up or
-    // down into it comes back to the map shown; Enter goes on to the second step, a click picks it.
-    // A map picked is remembered with the settings, never for only coming to the screen. A shut one
-    // wears a padlock and, in focus, says what opens it (below). All under the row moves down by its
-    // height.
+    // The Survival maps (data/maps.js) in the order they open, a row of tabs under the trials while
+    // Survival is the trial chosen. As along the trials and the difficulties, moving along it picks
+    // the map in focus where it is open, and the pointer's hover never does; up or down into it
+    // comes back to the map shown; Enter goes on to the second step, a click picks it. A map picked
+    // is remembered with the settings, never for only coming to the screen. A shut one wears a
+    // padlock and, in focus, says what opens it (below). All under the row moves down by its height.
     let focusMap = null;
     const row = mode === 's15' ? MAP_ROW : 0;
     if (row) {
@@ -523,7 +518,7 @@ export class ModeScreen {
         const label = textWidth(M.short) <= bw - 14 ? M.short : M.short.slice(0, 3);
         const activated = button(ctx, ui, id, mx, my, bw, 13, open ? label : '', { color: on ? '#fee761' : '#8b9bb4', on, disabled: !open, group: 'map', home: on });
         if (activated) { if (input.pressed('confirm')) goOn = true;else ui.focus('next'); }
-        // ME-6: under an open map's tab, a pip for each difficulty, lit where a night has been won on
+        // Under an open map's tab, a pip for each difficulty, lit where a night has been won on
         // it (Normal gold, Veteran bronze, Elite silver, as the stars).
         if (open) for (let d = 0; d < 3; d++) {
           ctx.fillStyle = mapWonOn(prof, M.id, d) ? PIP_WON[d] : '#3a4466';
@@ -591,7 +586,7 @@ export class ModeScreen {
     const width = Math.min(360, W - 28), x = Math.round((W - width) / 2);
     panel(ctx, x, 44, width, 36, { rivets: false, fill: '#15131f' });
     drawText(ctx, `${MODES[mode].name} · ${HEROES[app.choice.hero].title}`, W / 2, 51, { align: 'center', color: '#ead4aa' });
-    // Under Survival the map, and (ME-6) whether a night has been won on it on the difficulty chosen,
+    // Under Survival the map, and whether a night has been won on it on the difficulty chosen,
     // or what its first win there pays (FIRST_WIN), shortened, then left out, where it doesn't fit.
     let mapLine = mode === 's15' ? MAPS[map].name : MODES[mode].sub;
     if (mode === 's15') {
@@ -611,7 +606,7 @@ export class ModeScreen {
       diffs.forEach((d, i) => {
         const id = 'd_' + d.id, on = app.choice.diff === d.id;
         const activated = button(ctx, ui, id, bx + i * (bw + gap), ty, bw, 17, d.name.toUpperCase(), { on, color: on ? '#fee761' : '#8b9bb4', group: 'diff', home: on });
-        // Until the save has won a night, where a new player starts (FH-9 of the 22 November 2026 review).
+        // Until the save has won a night, where a new player starts.
         if (d === NORMAL && totalWins(prof) === 0) drawText(ctx, 'START HERE', bx + i * (bw + gap) + bw / 2, ty - 10, { align: 'center', color: '#9ee562' });
         if ((activated || (ui.focused(id) && ui.focusSource !== 'pointer')) && !on) {
           app.choice.diff = app.settings.diff = d.id;saveSettings(app.settings);
@@ -700,8 +695,8 @@ export const UPGRADE_GROUPS = [
 // The list's rows: each group's heading (a row of its own, never in focus) over its upgrades.
 const UPGRADE_ROWS = UPGRADE_GROUPS.flatMap(([, label, ids]) => [{ head: label }, ...ids]);
 const ALL_RANKS = UPGRADES.reduce((n, u) => n + u.max, 0);
-// A row's price (MX-9, ME-3 and FH-6 of the 22 November 2026 review: the list showed none, so the
-// gold's reach was learned a row at a time): its next rank's, and whether the gold in hand buys it.
+// A row's price, so the gold's reach shows down the whole list: its next rank's, and whether the
+// gold in hand buys it.
 // None maxed, shut, or in the debug build (its ranks are free). The BUY button's own sum.
 export function armoryRowPrice(p, id) {
   const u = UPGRADES.find((x) => x.id === id), rank = p.up?.[id] || 0;
@@ -785,8 +780,8 @@ export class ArmoryScreen {
     drawText(ctx, subtitle, W / 2, 26, { align: 'center', color: p.effort < grantAt ? '#fee761' : '#8b9bb4' });
     const ids = UPGRADE_GROUPS.flatMap(g => g[2]), rows = UPGRADE_ROWS;
     // The list's rows 20 high, so the small frame's inner lines (ui.js panel) clear every 16-pixel
-    // icon (19 high, the icons crossed them); its window a whole number of rows, and every place
-    // it scrolls to a row's edge, so no row shows cut through its middle.
+    // icon (at 19 high they would cross the icons); its window a whole number of rows, and every
+    // place it scrolls to a row's edge, so no row shows cut through its middle.
     const step = 22, width = Math.min(W - 24, 540), x = Math.round((W - width) / 2), top = 43, height = Math.floor((H - top - 34) / step) * step;
     const listW = Math.min(190, Math.floor(width * 0.46)), gap = 10, detailX = x + listW + gap, detailW = width - listW - gap;
     const detailH = Math.min(height, detailW < 150 ? 200 : 170);
@@ -854,8 +849,8 @@ export class ArmoryScreen {
     const cost = upgradeCost(selected.id, rank);
     panel(ctx, detailX, top, detailW, detailH, { rivets: false, fill: '#15131f' });
     // As the Codex's panel tells of its entry: the upgrade's icon three times over at its left
-    // where there is room, its name in the gold gothic of the Codex's plate (the plain yellow line
-    // made the two sibling panels look like two skins), then what it gives.
+    // where there is room, its name in the gold gothic of the Codex's plate, so the two sibling
+    // panels share one look, then what it gives.
     const big = detailW >= 200, tx = detailX + (big ? 65 : 9), tw = detailW - (big ? 74 : 18);
     // The icon pops about its middle as a rank is bought (iconScale).
     const pop = iconScale(this.bought, selected.id);
@@ -912,18 +907,16 @@ export class ArmoryScreen {
 
 // ------------------------------------------------------------------ codex --
 
-// The collection in four tabs, four tiles to a row and a short panel under them (the owner's, 27
-// October 2026: the screen filled, easy to find one's way about): WEAPONS, with the exclusion slots
-// last, RELICS, owned heroes' ULTIMATES and EVOLUTIONS, each tab telling how many are open. All within reach of
-// the keys: the arrows walk the grid and it scrolls to follow, up off its top row onto the tabs; Q
-// and E (a pad's shoulders) the tab before or after from anywhere; Page Up and Page Down a
-// screenful at a time; the tile in focus is told in full in the panel under the grid, no window to
-// open; Enter on an open weapon is a switch, out of runs or back in; Escape goes back to the title,
-// onto CODEX. The wheel and a touch drag scroll it too.
+// The collection in four tabs, a row of up to four tiles and a short panel under them: WEAPONS,
+// with the exclusion slots last, RELICS, owned heroes' ULTIMATES and EVOLUTIONS, each tab telling
+// how many are open. All within reach of the keys: the arrows walk the grid and it scrolls to
+// follow, up off its top row onto the tabs; Q and E (a pad's shoulders) the tab before or after
+// from anywhere; Page Up and Page Down a screenful at a time; the tile in focus is told in full in
+// the panel under the grid, no window to open; Enter on an open weapon is a switch, out of runs or
+// back in; Escape goes back to the title, onto CODEX. The wheel and a touch drag scroll it too.
 export const CODEX_TILE = { min: 112, max: 152, h: 44, gap: 6, top: 54, foot: 30, detail: 88 };
-// Each tab's name, and a short one for a tab too narrow for it. EVOLUTIONS, the fourth (J4-03 of the
-// 29 November 2026 review): every evolution, '???' until a run has made it (menu-copy.js
-// evolutionEntries).
+// Each tab's name, and a short one for a tab too narrow for it. EVOLUTIONS, the fourth: every
+// evolution, '???' until a run has made it (menu-copy.js evolutionEntries).
 export const CODEX_TABS = [['weapon', 'WEAPONS', 'ARMS'], ['relic', 'RELICS', 'RELIC'], ['ult', 'ULTIMATES', 'ULTS'], ['evo', 'EVOLUTIONS', 'EVOS']];
 let codexLastTab = 'weapon'; // the tab the Codex opens on: the one last left
 
@@ -957,8 +950,8 @@ const tileId = (e) => `cx_${e.type}_${e.id}`;
 
 // One horizontal browsing row, with a fixed detail panel beneath it. The row holds whole tiles
 // (cols of them, as wide as fill it), so that every place it scrolls to (a tile at a time, by the
-// keys, the wheel or a drag let go) shows them whole: a tile cut at the row's edge left slivers of
-// its frame and icon there. The panel is as wide as the row.
+// keys, the wheel or a drag let go) shows them whole: a tile cut at the row's edge would leave
+// slivers of its frame and icon there. The panel is as wide as the row.
 export function codexLayout(W, H, n) {
   const C = CODEX_TILE, room = Math.min(620, W - 32);
   let cols = Math.max(1, Math.ceil((room + C.gap) / (C.max + C.gap)));
@@ -1000,14 +993,14 @@ export function codexDetail(e, prof) {
     lines.push({ text: [shortNeed(e.need), codexRecord(e)].filter(Boolean).join(' · '), color: '#feae34' });
     const need = PROGRESS.locks.find((l) => l.type === e.type && l.id === e.id)?.need;
     if (need === 'kills') lines.push({ text: EFFORT_NOTE, color: '#8b9bb4' });
-    // A run's bosses count its crypt lords too (L7-14 of the 29 November 2026 review).
+    // A run's bosses count its crypt lords too.
     if (need === 'bosses') lines.push({ text: 'Crypt lords count as bosses', color: '#8b9bb4' });
   }
   const recipe = evolutionRecipe(e, prof);
   if (recipe) lines.push({ text: recipe, color: '#fee761' });
   if (e.type === 'relic' && e.open) {
     lines.push(`${PASSIVES[e.id].max} ranks · bonuses apply during a run`);
-    // The evolutions it is known to make, once a run has made them (J4-03).
+    // The evolutions it is known to make, once a run has made them.
     const evos = relicEvolutions(e.id, prof);
     if (evos) lines.push({ text: evos, color: '#fee761' });
   }
@@ -1020,7 +1013,7 @@ export function codexDetail(e, prof) {
       lines.push({ text: `Offered in runs · ${slots.level ? 'every exclusion slot in use' : 'no exclusion slot yet'}${more}`, color: '#feae34' });
     }
   }
-  // Its fusion (WB-8), last: on a short panel it is the line cut.
+  // Its fusion, last: on a short panel it is the line cut.
   const fuses = fusionRecipe(e);
   if (fuses) lines.push({ text: fuses, color: '#fee761' });
   return lines;
@@ -1036,7 +1029,7 @@ export class CodexScreen {
     this.shown = null; // the tile the panel tells of: the last in focus, kept while BACK has it
     this.tab = codexLastTab;
     // The seen list as the Codex opened (no NEW marks without one), and the new tiles shown in full
-    // since: seen, once the Codex is left (exit; the review's C5, 28 October 2026).
+    // since: seen, once the Codex is left (exit).
     this.fresh = seenBox.read();
     this.looked = new Set();
     app.ui.lock(0.2);
@@ -1195,9 +1188,9 @@ export class CodexScreen {
   }
 
   // The panel under the grid: the entry's name on its plate, its icon three times over at its left
-  // where the panel has room (the tile's 16 pixels alone left the panel a box of a line or two),
-  // then all codexDetail tells of it, the lines past its room cut short; a failed save first, in
-  // red. The hidden weapons' card has no icon to show.
+  // where the panel has room (the tile's 16 pixels alone would leave the panel a box of a line or
+  // two), then all codexDetail tells of it, the lines past its room cut short; a failed save first,
+  // in red. The hidden weapons' card has no icon to show.
   drawDetail(ctx, e, x, y, w, h) {
     panel(ctx, x, y, w, h, { title: tileName(e), fill: '#15131f', rivets: false });
     const big = w >= 300 && h >= 64 && !e.hidden, tx = x + (big ? 68 : 10), tw = w - (big ? 78 : 20);
@@ -1241,8 +1234,7 @@ export class CodexScreen {
     panel(ctx, x, y, w, h, { trim: f ? ['#fee761', '#be4a2f'] : open ? ['#5a6988', '#3a4466'] : ['#3a4466', '#262b44'], rivets: false, fill: open ? '#15131f' : '#120e18' });
     // The name, two lines and the bar laid inside the frame's lines (its trim two rows in, its
     // brackets' arms a row further), the name's outline a row under the trim, the bar clear of the
-    // bracket at its foot: the name drawn at y + 3 had its outline on the trim, and the bar at the
-    // foot lay on the frame's bottom lines.
+    // bracket at its foot.
     entryIcon(ctx, e, x + 4, y + Math.floor((h - 16) / 2));
     const tx = x + 23, room = w - 27, ty = y + 6;
     drawText(ctx, fitText(tileName(e), sw ? room - 17 : room), tx, ty, { color: !open ? (f ? '#c0cbdc' : '#8b9bb4') : f ? '#fee761' : '#ead4aa' });
@@ -1251,7 +1243,7 @@ export class CodexScreen {
     lines.slice(0, 2).forEach((line, i) => drawText(ctx, line, tx, ty + 9 + i * 9, { color: e.home ? '#f6757a' : open ? '#c0cbdc' : '#c28569' }));
     if ((!open && e.type !== 'evo') || (e.type === 'feature' && e.next)) codexBar(ctx, tx, y + h - 9, room - 3, e.progress, '#feae34');
     if (sw) codexSwitch(ctx, x + w - 18, ty + 1, !e.home);
-    // New since this browser last looked (the review's C5): a green dot in its corner.
+    // New since this browser last looked: a green dot in its corner.
     if (isNewEntry(e, this.fresh)) newDot(ctx, x + 2, y + 2);
   }
 }
@@ -1268,7 +1260,7 @@ function codexSwitch(ctx, x, y, on) {
 }
 
 // A tile's bar, w wide at (x, y): k of it filled in col over an empty iron groove (the results'
-// NEXT bar too, ui/gamescreen.js heroGoalBar).
+// NEXT bar too, ui/results.js heroGoalBar).
 export function codexBar(ctx, x, y, w, k, col) {
   ctx.fillStyle = '#0d0b14';
   ctx.fillRect(x, y, w, 4);
@@ -1346,24 +1338,24 @@ export class RecordsScreen {
     if (this.tab === 'heroes') this.drawHeroes(ctx, W, H, p);
     if (this.tab === 'daily') this.drawDaily(ctx, W, H);
     if (this.tab === 'history') this.drawHistory(ctx, W, H);
-    // OVERVIEW opens with the save's Journey (shared/journey.js: ME-12 of the 22 November 2026 review),
-    // its bar and its seven parts two to a row, then the counts. Worked out once a visit.
+    // OVERVIEW opens with the save's Journey (shared/journey.js), its bar and its seven parts two to
+    // a row, then the counts. Worked out once a visit.
     const j = this.tab === 'overview' ? (this.journey ??= journey(p)) : null;
     const rows = this.tab === 'heroes' || this.tab === 'daily' || this.tab === 'history' ? [] : this.tab === 'overview' ? [
       ['Journey', `${j.pct}%`], ...journeyRows(j),
       ['Nights won', String(p.wins.s15.reduce((a,b) => a+b, 0))],
-      ['First wins', `${mapWins(p)}/${3 * MAP_LADDER.length}`], // ME-6: each map won on each difficulty
+      ['First wins', `${mapWins(p)}/${3 * MAP_LADDER.length}`], // each map won on each difficulty
       ['Dungeons cleared', String(p.wins.dungeon.reduce((a,b) => a+b, 0))],
       ['Runs played', fmtNum(p.runs)], ['Monsters slain', fmtNum(p.kills)],
       ['Most kills / run', fmtNum(p.best.kills)], ['Highest level', String(p.best.level)],
       ['Longest night', fmtTime(p.best.s15)], ['Deepest floor', p.best.dungeon >= 4 ? 'Conquered' : String(p.best.dungeon || '—')],
       ['Heroes recruited', `${p.heroes.length}/${HERO_ORDER.length}`],
-      // How many of the evolutions a run has made (J4-03 of the 29 November 2026 review).
+      // How many of the evolutions a run has made.
       ['Evolutions found', ((evos) => `${evos.filter((e) => e.open).length}/${evos.length}`)(evolutionEntries(p))],
     ] : HERO_ORDER.map(h => [HEROES[h].title, p.ranked[h] ? `${fmtTime(p.ranked[h])} · ${rankTitle(p.ranked[h])}` : 'No record']);
-    // RANKED's 23 heroes in two columns where one would squeeze them under a line's height and the
-    // screen is wide enough (8 px rows at 270 high, each stripe wiping the name above: the 29 November
-    // 2026 review, L8-07, L7-12). Every stripe goes down before any text.
+    // RANKED's heroes in two columns where one would squeeze them under a line's height and the
+    // screen is wide enough (8 px rows at 270 high, each stripe wiping the name above). Every stripe
+    // goes down before any text.
     const ranked = this.tab === 'ranked';
     const { cols, per, offset, length } = ranked ? this.table(ctx, W, H, rows.length, H - 86)
       : { cols: 1, per: rows.length, offset: 0, length: rows.length };
@@ -1400,8 +1392,8 @@ export class RecordsScreen {
     ui.end();
   }
 
-  // HISTORY (G12 of the 21 November 2026 review, shared/history.js): the last runs, the latest first,
-  // each its day, hero, map or trial and time on the clock, and how it ended.
+  // HISTORY (shared/history.js): the last runs, the latest first, each its day, hero, map or trial
+  // and time on the clock, and how it ended.
   drawHistory(ctx, W, H) {
     const list = (this.history ??= loadHistory()); // read once a visit
     const w = Math.min(380, W - 24), x = Math.round((W - w) / 2), step = Math.min(22, Math.floor((H - 86) / Math.max(1, list.length)));
@@ -1421,10 +1413,9 @@ export class RecordsScreen {
     });
   }
 
-  // DAILY (G5 of the 21 November 2026 review, data/daily.js): today's night, the same for everyone,
-  // with a hero chosen here (the last one chosen first: MX-5 of the 22 November 2026 review, after a
-  // page load that was always the Knight); the first try today, as a line to paste anywhere (COPY),
-  // and how many days in a row have been played.
+  // DAILY (data/daily.js): today's night, the same for everyone, with a hero chosen here (the last
+  // one chosen first; after a page load, the hero of the latest run); the first try today, as a
+  // line to paste anywhere (COPY), and how many days in a row have been played.
   drawDaily(ctx, W, H) {
     const app = this.app, ui = app.ui, key = dailyKey(), night = dailyNight(key), done = app.settings.daily;
     dailyLooked = key; // the title's mark for it goes, for this visit
@@ -1461,7 +1452,7 @@ export class RecordsScreen {
     const lines = wrapText(line, w - 70).slice(0, 2);
     lines.forEach((ln, i) => drawText(ctx, ln, x + 8, 144 + i * 9, { color: today ? '#ead4aa' : '#8b9bb4' }));
     // COPIED only once the copy is made: writeText answers later, and is refused in a cross-origin
-    // frame (itch.io) or missing on plain http, where it said COPIED and nothing was copied (L7-X1).
+    // frame (itch.io) or missing on plain http, where nothing is copied.
     const copyLabel = this.copied === line ? 'COPIED' : this.copyFailed === line ? 'FAILED' : 'COPY';
     if (button(ctx, ui, 'daily_copy', x + w - 58, 144, 50, 13, copyLabel, { color: this.copyFailed === line ? '#f6757a' : '#9ee562' })) {
       this.copied = this.copyFailed = null;
@@ -1475,15 +1466,12 @@ export class RecordsScreen {
     drawText(ctx, `${today ? 'Today' : 'Last ' + dailyDate(done.key)} · ${done.streak || 1} day${(done.streak || 1) === 1 ? '' : 's'} in a row`, cx, 170, { align: 'center', color: '#8fb8ff' });
   }
 
-  // HEROES: what each hero has won, by mode and difficulty (the review of 27 October 2026: the cards
-  // drew a win's marks as coloured stars and nothing said what they were, and the Records added
-  // every difficulty's wins together). A column for a night won, then one each for a night won on
-  // Veteran, on Elite and in a Nightmare, and the same four for the Dungeon (ladder.js featStars),
-  // each star in its colour, and what the colours are under them. The six-step mastery row the
-  // review asked for on the hero screen is not made yet.
+  // HEROES: what each hero has won, by mode and difficulty. A column for a night won, then one
+  // each for a night won on Veteran, on Elite and in a Nightmare, and the same four for the Dungeon
+  // (ladder.js featStars), each star in its colour, and what the colours are under them.
   drawHeroes(ctx, W, H, p) {
     // Two columns where one would give rows under a line's height and the screen is wide enough
-    // (6 px rows at 270 high: L8-07, L7-12), narrower star cells to fit; stripes before any text.
+    // (6 px rows at 270 high), narrower star cells to fit; stripes before any text.
     const { cols, per, offset, length } = this.table(ctx, W, H, HERO_ORDER.length, H - 112, 1);
     const visible = HERO_ORDER.slice(offset, offset + length);
     const w = cols > 1 ? Math.min(560, W - 24) : Math.min(380, W - 24), x = Math.round((W - w) / 2);
@@ -1519,9 +1507,9 @@ export class RecordsScreen {
 
 // ---------------------------------------------------------------- options --
 
-// Save files (L7-01 of the 29 November 2026 review): where the save is this browser's alone (local
-// mode), Options writes it to a file and reads one back. Not where the game's server keeps it, and
-// not in the desktop build, whose saves.json keeps a backup of its own.
+// Save files: where the save is this browser's alone (local mode), Options writes it to a file and
+// reads one back. Not where the game's server keeps it, and not in the desktop build, whose
+// saves.json keeps a backup of its own.
 const saveFiles = (app) => app.store.mode === 'local' && !globalThis.forestDesktop && typeof app.store.exportSave === 'function';
 const SAVE_FILE_MOST = 1 << 20; // bytes: a file larger is no save
 const saveFileName = () => `forest-survivor-save-${new Date().toISOString().slice(0, 10)}.txt`;
@@ -1588,7 +1576,7 @@ export class OptionsScreen {
     this.app.ui.lock(0.2);
   }
 
-  // SAVE TO FILE (L7-01 of the 29 November 2026 review): the save as a text file in the downloads.
+  // SAVE TO FILE: the save as a text file in the downloads.
   exportSave() {
     const text = this.app.store.exportSave(), name = saveFileName();
     if (text && downloadSave(text, name)) this.say('Save file', [`Your save is downloading as ${name}.`, 'LOAD FROM FILE, here in Options, reads it back: in this browser or in another.']);
@@ -1698,8 +1686,8 @@ export class OptionsScreen {
       sfx('hit');
     }
     y += step;
-    // FLASHES: FULL, or SOFT for eyes that want less (27 October 2026): white flashes held to
-    // FLASH_SOFT, crits in steady gold, no white pulse on a boss's bar.
+    // FLASHES: FULL, or SOFT for eyes that want less: white flashes held to FLASH_SOFT, crits in
+    // steady gold, no white pulse on a boss's bar.
     if (stepper(ctx, ui, 'o_flash', x, y, w, 'FLASHES', s.softFlash ? 'SOFT' : 'FULL')) {
       s.softFlash = !s.softFlash;
       changed();
@@ -1732,8 +1720,8 @@ export class OptionsScreen {
     // Erasing everything stands apart from the rest, so a press too many down the list can't land on it.
     y += gap;
     if (!embedded) {
-      // SAVE FILE beside it where the save is this browser's alone (saveFiles; L7-01 of the 29
-      // November 2026 review): its dialog writes the save to a file or reads one back.
+      // SAVE FILE beside it where the save is this browser's alone (saveFiles): its dialog writes
+      // the save to a file or reads one back.
       const files = saveFiles(app), rw = files ? w - half - 4 : w;
       if (files && button(ctx, ui, 'o_savefile', x, y, half, 13, 'SAVE FILE')) {
         this.say('Save file', ['Your progress lives in this browser alone. Keep a copy in a file, to bring it back after the browser\'s data is cleared or to play on in another browser.'],
@@ -1751,7 +1739,7 @@ export class OptionsScreen {
     }
     if (button(ctx, ui, 'controls', W / 2 - 104, H - 44, 100, 15, 'CONTROLS')) {
       this.dialogFrom = 'controls';
-      // The device in hand's, read from the bindings (menu-copy.js controlLines; L8-08, J4-05).
+      // The device in hand's, read from the bindings (menu-copy.js controlLines).
       this.dialog = new MenuDialog('Controls', controlLines(input.device));ui.focus('detail_close');ui.lock(0.2);
     }
     if (button(ctx, ui, 'credits', W / 2 + 4, H - 44, 100, 15, 'CREDITS')) {
@@ -1767,8 +1755,7 @@ export class OptionsScreen {
     keysHint(ctx, W, H, 'ARROWS adjust · ENTER select · ESC back');
     // Enter the two audio choices from either full-width volume row. Geometric
     // navigation otherwise skips the pair for the next centred control. The same goes for
-    // FULLSCREEN and EFFECTS PRESETS under the Bone King's row (MX-10 of the 22 November 2026
-    // review: the arrows passed them by, and Right from FULLSCREEN left the row).
+    // FULLSCREEN and EFFECTS PRESETS under the Bone King's row, and Left and Right keep to that row.
     if (ui.lockT <= 0) {
       const inAudioRow = ui.focusId === 'o_tracks' || ui.focusId === 'o_weapon_sounds';
       const inScreenRow = ui.focusId === 'o_full' || ui.focusId === 'o_effects';

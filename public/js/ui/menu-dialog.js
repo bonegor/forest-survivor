@@ -16,10 +16,10 @@ function frame(ctx, x, y, w, h, color) {
 }
 
 // A readable inspection/confirmation panel. Long details scroll instead of disappearing.
-// opts.compact: no blank row after each line. opts.cells: a grid of item cells above the text (the
-// review of 22 November 2026, MX-8), each { id, icon (a sprite), color (its frame), mark (a letter at
-// its corner), dim (its icon faint), disabled, inert (an empty space: a frame and no control), lines
-// (shown above the notes while it has the focus) }, chosen as its id; opts.cols: the most a row.
+// opts.compact: no blank row after each line. opts.cells: a grid of item cells above the text,
+// each { id, icon (a sprite), color (its frame), mark (a letter at its corner), dim (its icon
+// faint), disabled, inert (an empty space: a frame and no control), lines (shown above the notes
+// while it has the focus) }, chosen as its id; opts.cols: the most a row.
 export class MenuDialog {
   constructor(title, lines, actions = [], opts = {}) {
     this.title = title;
@@ -65,8 +65,8 @@ export class MenuDialog {
     const actions = [...this.actions, { id: 'close', label: 'BACK' }];
     const actionStep = actions.length >= 4 && H < 250 ? 18 : 21;
     const foot = actions.length * actionStep + 12;
-    // A tall one leaves the top 38 clear: its plate reaches 12 above it, and centred it covered the
-    // screen's own title (header(), rows 7-25) with the title's ends showing either side. Short
+    // A tall one leaves the top 38 clear: its plate reaches 12 above it, and centred it would cover
+    // the screen's own title (header(), rows 7-25) with the title's ends showing either side. Short
     // ones stay centred.
     const h = Math.min(H - (this.tight ? 20 : 44), Math.max(120, content + gridH + foot + 22));
     const y = Math.max(this.tight ? 14 : 38, Math.round((H - h) / 2)), grid = y + 14, top = grid + gridH, room = h - foot - 22 - gridH;
@@ -101,8 +101,8 @@ export class MenuDialog {
       cells.forEach((c, i) => {
         const cx = gx + (i % cols) * (CELL + GAP), cy = grid + Math.floor(i / cols) * (CELL + GAP);
         if (!c.inert && ui.item('detail_' + c.id, cx, cy, CELL, CELL, { disabled: c.disabled })) result = c.id;
-        // In focus: lit inside and a pulsing rim round its own colour, as a button's; a rim alone read
-        // as a Legendary's gold frame.
+        // In focus: lit inside and a pulsing rim round its own colour, as a button's; a rim alone
+        // would read as a Legendary's gold frame.
         const on = !c.inert && ui.focused('detail_' + c.id);
         ctx.fillStyle = on ? '#3a3448' : '#201e2b';
         ctx.fillRect(cx, cy, CELL, CELL);

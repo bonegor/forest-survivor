@@ -92,7 +92,8 @@ export function buttonFace(ctx, x, y, w, h, state = 'idle') {
   // A short one (under 13) keeps its top and bottom rows and loses the middle.
   const top = Math.min(6, h >> 1), bottom = Math.min(6, h - top);
   // The points take 9 pixels a side. A button under 22 wide (the scroll arrows) has no room for
-  // them, and slicing off their outer columns left a '+' cross: it takes steeper points instead.
+  // them, and slicing off their outer columns would leave a '+' cross: it takes steeper points
+  // instead.
   if (w >= 22) nine(ctx, img, x, y, w, h, [9, top, 9, bottom], 1, 13);
   else nine(ctx, steepButton(img, state), x, y, w, h, [5, top, 5, bottom], 1, 13);
 }

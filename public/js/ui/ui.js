@@ -69,9 +69,9 @@ export class UI {
   // or down into the row lands on its home, the one chosen, not on whichever is nearest; left and
   // right keep to the row while it goes on that way, before anything else is looked at (end).
   // opts.fallback: reached by the arrows only when nothing else lies that way (BACK, in its corner).
-  // opts.pointerOnly: a mouse-only button over live play (the intro's SKIP INTRO and pause): never
-  // one of the items, so the walking keys can't move a focus onto it and Enter or a pad's A can't
-  // press it; lit while the mouse is over it (hot), pressed by a click.
+  // opts.pointerOnly: a mouse-only button over live play: never one of the items, so the walking
+  // keys can't move a focus onto it and Enter or a pad's A can't press it; lit while the mouse is
+  // over it (hot), pressed by a click.
   item(id, x, y, w, h, opts = {}) {
     const m = input.mouse;
     if (opts.pointerOnly) {
@@ -225,7 +225,7 @@ export function fillStone(ctx, x, y, w, h) {
 }
 
 // Framed stone panel with bronze trim and gold rivets: Lucifer's bracketed frame (skin.js), or
-// the old one-pixel trim on a panel too small for it.
+// a one-pixel trim on a panel too small for it.
 export function panel(ctx, x, y, w, h, o = {}) {
   x = Math.round(x);
   y = Math.round(y);
@@ -272,9 +272,9 @@ export function panel(ctx, x, y, w, h, o = {}) {
 // A panel's name on a bronze plate across its top edge, in Jacquard 12 as the screens' titles are:
 // Pixtura's small capitals misread there (U as V, N as ll, R as k, x as r). Written in capitals by
 // the callers, so set in title case here ("SIR ALDRIC — KNIGHT" reads "Sir Aldric - Knight"). The
-// plate stands 20 high with its foot where the old 16-high one's was (y + 7), so what the panel
-// holds under it keeps its room, though never above the screen's top (a panel as tall as the
-// screen lets): it comes down instead. A panel too narrow for it keeps the small gothic, 16 high.
+// plate stands 20 high with its foot at y + 7, so what the panel holds under it keeps its room,
+// though never above the screen's top (a panel as tall as the screen lets): it comes down instead.
+// A panel too narrow for it keeps the small gothic, 16 high.
 const titleCase = (s) => s.toLowerCase().replace(/(^|[\s(—-])(\p{L})/gu, (m, a, c) => a + c.toUpperCase());
 const PLATE_INK = ['#fff6c2', '#fee761', '#feae34', '#d77643'];
 function panelTitle(ctx, x, y, w, title) {
@@ -321,8 +321,8 @@ export function stepper(ctx, ui, id, x, y, w, label, value, o = {}) {
   if (input.pressed('left')) return -1;
   if (input.pressed('right')) return 1;
   if (hit) {
-    // Enter, Space or a pad's A steps up; only a click or a tap goes by its side of the row (L8-08
-    // of the 29 November 2026 review: confirm on a volume row followed the mouse's last place).
+    // Enter, Space or a pad's A steps up; only a click or a tap goes by its side of the row, never
+    // the mouse's last place.
     if (input.pressed('confirm') || input.pressed('select')) return 1;
     const m = input.mouse;
     return m.x < x + w / 2 ? -1 : 1;
@@ -440,7 +440,7 @@ export function padlock(ctx, x, y, s = 1, body = '#5a6988', shackle = '#8b9bb4')
 }
 
 // A NEW mark, 5 x 5 at (x, y): a dot in its colour on a dark rim, a glint in its corner (the Codex's
-// new entries and their tabs, the title's CODEX: the review's C5, 28 October 2026).
+// new entries and their tabs, the title's CODEX).
 export function newDot(ctx, x, y, color = '#9ee562') {
   x = Math.round(x);
   y = Math.round(y);

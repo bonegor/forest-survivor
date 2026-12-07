@@ -174,7 +174,7 @@ export const seenKey = (e) => (e.type === 'feature' ? `x:${e.level}` : `${e.type
 // list began, not open from the start, and not yet looked at in the Codex. Never without a seen list.
 export const isNewEntry = (e, seen) => !!seen && !e.start && !e.hidden && (e.open || !!e.deep) && !seen.codex.has(seenKey(e));
 // What a profile has open (and revealed) now, as keys: the seen list's first fill. Its weapons and
-// relics are offered already too, as far as FIRST FIND goes (ui/gamescreen.js firstFind).
+// relics are offered already too, as far as FIRST FIND goes (ui/levelup.js firstFind).
 export function seenKeys(p) {
   const codex = codexEntries(p).filter((e) => !e.start && !e.hidden && (e.open || e.deep)).map(seenKey);
   return { codex, offered: codex.filter((k) => /^[wr]:[^?]*$/.test(k)) };

@@ -1,8 +1,8 @@
-// A level-up card taken goes into the build where it is seen (the review of 22 November 2026, CB-3
-// and AN-2): its icon lifts off the card, flies to its cell on the HUD's WEAPONS or POWERS plate and
-// lands there with a note, the cell lit for a moment as a chest's screen lights one (SLOT_LIT,
-// ChestOverlay.litCell). All of it drawn by the game screen over the next cards of a chain or the
-// run resumed, never under another screen; no dice, no wait added, nothing written to the run.
+// A level-up card taken goes into the build where it is seen: its icon lifts off the card, flies to
+// its cell on the HUD's WEAPONS or POWERS plate and lands there with a note, the cell lit for a
+// moment as a chest's screen lights one (SLOT_LIT, ui/chest.js ChestOverlay.litCell). All of it
+// drawn by the game screen over the next cards of a chain or the run resumed, never under another
+// screen; no dice, no wait added, nothing written to the run.
 import { SPR } from '../engine/sprites.js';
 import { sfx } from '../engine/audio.js';
 import { clamp } from '../engine/util.js';
@@ -39,9 +39,10 @@ export function takenCell(g, c) {
 }
 
 // The flight of a card just taken, for the game screen to draw (drawTaken), or null for a card with
-// no cell. rect: the card as drawn (LevelUpOverlay.rects: ix, iy its icon's middle); info its
-// choiceInfo; gold: its back was gold. Its note on landing, the chest's own reveal: higher for a
-// NEW one, highest for one that completes an evolution or brings a weapon to its top.
+// no cell. rect: the card as drawn (ui/levelup.js LevelUpOverlay.rects: ix, iy its icon's
+// middle); info its choiceInfo (ui/card-info.js); gold: its back was gold. Its note on landing, the
+// chest's own reveal: higher for a NEW one, highest for one that completes an evolution or brings a
+// weapon to its top.
 export function takenFlyer(g, c, rect, info, gold) {
   const cell = rect ? takenCell(g, c) : null;
   if (!cell) return null;
@@ -61,7 +62,7 @@ export function drawTaken(ctx, W, H, dt, k, light) {
   const u = clamp(k.t / TAKEN.fly, 0, 1);
   if (u < 1) {
     // The card it lifts off, its white edge for a moment: only its edge, as a wash over the whole
-    // card lay a grey slab over the hero once play resumed under it.
+    // card would lay a grey slab over the hero once play resumes under it.
     if (k.t < TAKEN.ghost && g.settings.softFlash !== true) {
       const r = k.rect;
       ctx.globalAlpha = 0.6 * (1 - k.t / TAKEN.ghost);

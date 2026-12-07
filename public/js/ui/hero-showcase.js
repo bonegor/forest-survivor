@@ -107,7 +107,7 @@ export class HeroShowcase {
       const [dx, dy, dw, dh, frame, flip] = p._rect;
       ctx.globalAlpha = 0.5;
       // Traced round the art you see (alpha 128 and up): round the sheet's faint, all but invisible
-      // fringe it stood a pixel off his cloak, a broken wire beside him.
+      // fringe it would stand a pixel off his cloak, a broken wire beside him.
       const edge = frame.variant('showcase-edge', b => rimRing({ ...b, d: b.d.map(c => c >>> 24 >= 128 ? c : 0) }, '#d8e2f0', spr.hires || 1), flip);
       ctx.drawImage(edge, dx - scale, dy - scale, dw + scale * 2, dh + scale * 2);
       ctx.globalAlpha = 1;
