@@ -2,7 +2,7 @@ import { HEROES, startWeapons } from '../data/heroes.js';
 import { MAX_WEAPON_LEVEL, WEAPONS } from '../data/weapons.js';
 import { PASSIVES } from '../data/passives.js';
 import { COOLDOWN_FLOOR, Player } from '../game/player.js';
-import { CRYPT_ARMS, canEquipItem, gearRanks, itemIdentified, powerWorn } from '../shared/items.js';
+import { CRYPT_ARMS, WEAR_WHY, canEquipItem, gearRanks, itemIdentified, wearRefusal } from '../shared/items.js';
 import { metaBonuses } from '../shared/profile.js';
 
 const number = value => String(Number(value.toFixed(2)));
@@ -19,11 +19,11 @@ const STATS = [
 
 // Match the run's level-one player, with no cards, temporary buffs, or terrain effects.
 export function gearPreview(profile, hero, item, worn = false) {
-  if (!canEquipItem(item, hero)) return ['This weapon is incompatible with this hero. Its effects are inactive.'];
-  const gear = profile.gear[hero] || {}, other = { ...gear };
-  delete other[item.slot];
-  const known = itemIdentified(item), duplicate = known && powerWorn(other, item.power);
+  const refusal = wearRefusal(profile.gear[hero], item, hero), duplicate = refusal === WEAR_WHY.power;
+  if (refusal === WEAR_WHY.fit) return ['This weapon is incompatible with this hero. Its effects are inactive.'];
   if (duplicate && !worn) return ['This legendary power is already worn. This hero cannot equip a second copy.'];
+  const gear = profile.gear[hero] || {}, other = { ...gear }, known = itemIdentified(item);
+  delete other[item.slot];
 
   const meta = metaBonuses(profile);
   const before = new Player({ gear: worn ? other : gear }, hero, meta);

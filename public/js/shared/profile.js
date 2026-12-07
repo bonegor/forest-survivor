@@ -32,7 +32,7 @@
 // kept as bits (ul: PROGRESS.locks in order; uu: SAVE_HEROES in order); weapon and relic slots
 // are Armory ranks (Arsenal, Reliquary), as are all rerolls and banishes.
 
-import { RARITIES, LEGENDARY, MAX_LORDS, SLOTS, POOLS, sanitizeGear, sanitizeItem, packGear, sameItem, itemPrice, powerWorn, statRange, itemIdentified, canEquipItem } from './items.js';
+import { RARITIES, LEGENDARY, MAX_LORDS, SLOTS, POOLS, sanitizeGear, sanitizeItem, packGear, sameItem, itemPrice, statRange, itemIdentified, wearRefusal } from './items.js';
 import { FLOORS } from '../data/waves.js';
 import { PASSIVES } from '../data/passives.js';
 import { MAX_HEAT, OATH_GOLDS, heatOf, oathGold, validOaths } from '../data/oaths.js';
@@ -243,7 +243,7 @@ export function defaultProfile() {
     // hero -> the most heat of oaths a night he won was sworn under (data/oaths.js), kept as bt is.
     oh: {},
     gear: {}, // hero -> slot -> the item that hero wears there (shared/items.js)
-    // hero -> a count bumped by every change to his gear (equip, unequip, transfer, a run's
+    // hero -> a count bumped by every change to his gear (equip, unequip, identify, a run's
     // settlement), so a request or a run report made against older gear is caught.
     gearRev: {},
     stash: [], // shared inventory, including items whose enchantments remain unknown
@@ -623,46 +623,12 @@ const perHero = (raw, h) => (typeof raw === 'string' ? parseInt(raw.slice(0, 200
 
 export const hasFeat = (p, hero, bit) => ((p.feats?.[hero] || 0) & bit) !== 0;
 
+// The Quartermaster (the Dungeon cleared with any hero) opens the hero screen's TRANSFER GEAR, which
+// hands a worn piece to another recruit in one step through the shared inventory (manageInventory's
+// stash, then its equip). Without it the same move takes the two steps by hand.
 export const TRANSFER_ACHIEVEMENT = 'Quartermaster · Clear the Dungeon with any hero';
 export const transferUnlocked = (p) => HERO_ORDER.some(h => hasFeat(p, h, FEAT.dungeon));
 export const gearRevision = (p, hero) => p.gearRev?.[hero] || 0;
-// What a transfer costs, in sale prices: nothing, as the shared stash already moves worn gear
-// between heroes for free (manageInventory). Raise it and the transfer dialogs in
-// ui/hero-selection.js must name the price.
-export const TRANSFER_FEE = 0;
-
-export function transferQuote(p, from, to, slot) {
-  const item = p.gear[from]?.[slot];
-  const cost = item && SLOTS.includes(slot) ? TRANSFER_FEE * itemPrice(item) : 0;
-  let error = null;
-  if (!transferUnlocked(p)) error = 'Earn Quartermaster to transfer gear';
-  else if (from === to) error = 'Choose a different hero';
-  else if (!p.heroes.includes(from) || !p.heroes.includes(to)) error = 'Both heroes must be recruited';
-  else if (!item || !SLOTS.includes(slot)) error = 'There is no item in that slot';
-  else if (p.gear[to]?.[slot]) error = 'Recipient already has gear in that slot';
-  else if (!canEquipItem(item, to)) error = 'That weapon does not fit this hero';
-  else if (itemIdentified(item) && powerWorn(p.gear[to], item.power, slot)) error = 'Recipient already wears that legendary power';
-  else if (p.gold < cost) error = 'Insufficient gold';
-  return { item, cost, error, ok: !error };
-}
-
-export function transferItem(profile, action) {
-  const p = sanitizeProfile(profile);
-  const { from, to, slot, expected, fromRev, toRev } = action || {};
-  const quote = transferQuote(p, from, to, slot);
-  if (!quote.ok) return { ...quote, profile: p };
-  if (gearRevision(p, from) !== fromRev || gearRevision(p, to) !== toRev ||
-      !sameItem(quote.item, sanitizeItem(expected, slot))) {
-    return { ok: false, profile: p, error: 'Equipment changed. Review the transfer again.' };
-  }
-  p.gold -= quote.cost;
-  delete p.gear[from][slot];
-  if (!Object.keys(p.gear[from]).length) delete p.gear[from];
-  (p.gear[to] ??= {})[slot] = quote.item;
-  p.gearRev[from] = fromRev + 1;
-  p.gearRev[to] = toRev + 1;
-  return { ok: true, profile: p, cost: quote.cost };
-}
 const prevHero = (id) => HERO_ORDER[HERO_ORDER.indexOf(id) - 1] || null;
 
 export function modeUnlocked(p, mode) {
@@ -693,8 +659,11 @@ export function unlocksNext(p, hero) {
 // Whether a night of Survival has been won on Elite (a Nightmare's too).
 export const wonElite = (p) => (p.wins.s15[DIFFICULTIES.indexOf('hard')] || 0) > 0;
 
-// What the player should aim for next, or null once Ranked is open and a night has been won on Elite.
-//   { type: 'survive' | 'survivalHard' | 'dungeon' | 'elite', hero, unlocks, minutes? }
+// What the player should aim for next, or null once Ranked is open and a night has been won on Elite:
+//   { type: 'survive', hero: null, unlocks: the next recruit, minutes }: a run that long, any hero;
+//   { type: 'survivalHard', hero: null, unlocks: 'dungeon' }: a night won with any hero;
+//   { type: 'dungeon', hero, unlocks: the next of LADDER or 'ranked' }: the Dungeon beaten with him;
+//   { type: 'elite' }: a night won on Elite. The demo's is { type: 'demo', complete }.
 export function nextGoal(p) {
   if (DEMO) return { type: 'demo', complete: DEMO_HEROES.every(h => hasFeat(p, h, FEAT.survivalHard)) };
   const next = nextHeroUnlock(p);
@@ -1063,8 +1032,8 @@ export function resolveSpoil(profile, { id, index, action, expectedGearRev, expe
   if (action === 'equip') {
     const revision = gearRevision(p, hero), worn = gear[item.slot];
     if (expectedGearRev !== revision) return { ok: false, profile: p, error: 'Equipment changed. Review this slot again.' };
-    if (!canEquipItem(item, hero)) return { ok: false, profile: p, error: 'That weapon does not fit this hero' };
-    if (itemIdentified(item) && powerWorn(gear, item.power, item.slot)) return { ok: false, profile: p, error: 'That legendary power is already equipped' };
+    const refusal = wearRefusal(gear, item, hero);
+    if (refusal) return { ok: false, profile: p, error: refusal };
     // Keep replaced equipment so the player chooses what to sell at camp.
     if (worn && p.stash.length >= MAX_STASH) return { ok: false, profile: p, error: 'Inventory full. Make room for the equipped item first.' };
     if (worn) p.stash.push(worn);
@@ -1118,8 +1087,9 @@ export function manageInventory(profile, { hero, source, index, slot, expected, 
     return { ok: true, profile: p, cost: checked.cost };
   }
   if (action === 'equip') {
-    if (source !== 'stash' || !canEquipItem(item, hero)) return { ok: false, profile: p, error: 'That weapon does not fit this hero' };
-    if (itemIdentified(item) && powerWorn(gear, item.power, item.slot)) return { ok: false, profile: p, error: 'That legendary power is already equipped' };
+    if (source !== 'stash') return { ok: false, profile: p, error: 'Choose an item and a valid action' };
+    const refusal = wearRefusal(gear, item, hero);
+    if (refusal) return { ok: false, profile: p, error: refusal };
     p.stash.splice(index, 1);
     if (gear[item.slot]) p.stash.push(gear[item.slot]);
     p.gear[hero] = { ...gear, [item.slot]: item };
@@ -1160,8 +1130,8 @@ export function villageTrade(profile, d = {}) {
     if (d.to === 'wear') {
       const gear = p.gear[hero] || {}, rev = gearRevision(p, hero), worn = gear[it.slot];
       if (d.expectedGearRev !== rev) return no('Equipment changed. Review this slot again.');
-      if (!canEquipItem(it, hero)) return no('That weapon does not fit this hero');
-      if (itemIdentified(it) && powerWorn(gear, it.power, it.slot)) return no('That legendary power is already equipped');
+      const refusal = wearRefusal(gear, it, hero);
+      if (refusal) return no(refusal);
       // The piece worn there is never sold silently: it goes to the stash, which needs the room.
       if (worn && p.stash.length >= MAX_STASH) return no('Your inventory is full.');
       if (worn) p.stash.push(worn);
@@ -1257,7 +1227,7 @@ function settleTrades(p, run, raw, earned) {
     const stash = unpackSpoils(trade.stash, MAX_STASH).map((e) => e.item);
     for (const s of SLOTS) {
       const it = worn[s];
-      if (!it || (canEquipItem(it, hero) && !(itemIdentified(it) && powerWorn(worn, it.power, s)))) continue;
+      if (!it || !wearRefusal(worn, it, hero)) continue;
       delete worn[s];
       if (stash.length < MAX_STASH) stash.push(it);
     }

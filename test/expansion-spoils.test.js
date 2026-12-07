@@ -282,7 +282,7 @@ test('identification reveals magic in place on the claim and camp item, without 
 
   const camp = new HeroScreen();
   camp.app = app;
-  camp.inspectOwned('knight', 'stash', { item: appStore.profile.stash[0], index: 0 }, 0);
+  camp.inspectOwned('knight', 'stash', { item: appStore.profile.stash[0], index: 0 });
   await camp.dialogAction('identify');
   assert.equal(camp.dialog.title, 'Magic revealed');
   assert.ok(camp.dialog.lines.some(line => line.text?.includes('rank') && line.color === '#fee761'));

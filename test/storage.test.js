@@ -77,7 +77,6 @@ test('incomplete server responses preserve the adventure and report failed mutat
   for (status of [200, 400]) {
     assert.equal(await store.buy('might'), false);
     assert.equal(await store.setHome('bow', true), false);
-    assert.equal((await store.transfer({})).ok, false);
     assert.equal((await store.manageInventory({})).ok, false);
     assert.equal((await store.villageTrade({})).ok, false);
     await assert.rejects(() => store.refund());

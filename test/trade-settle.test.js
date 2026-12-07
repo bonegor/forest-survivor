@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as P from '../public/js/shared/profile.js';
-import { SLOTS, rollItem, sameItem, itemPrice, canEquipItem, itemIdentified, powerWorn } from '../public/js/shared/items.js';
+import { SLOTS, rollItem, sameItem, itemPrice, canEquipItem, wearRefusal } from '../public/js/shared/items.js';
 import { MAX_CLAIMS, packSpoils, unpackSpoils, partitionRunSpoils, runSpoils } from '../public/js/shared/spoils.js';
 import {
   KINDS, STALL_SHELF, STALL_GAMBLES, stallVisits, stallWare, stallGambleItem, stallGambleKinds, buyPrice, gamblePrice,
@@ -285,7 +285,7 @@ test('a report without a trade settles, while an unknown trade leaves the run un
   const p = profile({ gold: 250, runs: 6, gear: { knight: { helm: H } }, stash: [A] });
   const finds = Array.from({ length: 14 }, (_, i) => piece(60 + i, SLOTS[i % 6]));
   const claimIndices = Array.from({ length: MAX_CLAIMS }, (_, i) => i + 2);
-  const spoils = runSpoils(finds, {}, true);
+  const spoils = runSpoils(finds);
   const old = {
     mode: 's15', diff: 'medium', hero: HERO, time: 600, realTime: 600, gold: 120, picked: 120, kills: 50, level: 9,
     runId: nextId(), runFrom: 6, sealedGear: true, selectSpoils: true, gearRev: 0, gearStart: p.gear.knight, gear: p.gear.knight,
@@ -386,7 +386,7 @@ test('no run of trades, honest or forged, ends with more gold than it began with
         bank += itemPrice(stash.splice(rng.int(0, stash.length - 1), 1)[0]);
       } else if (a === 3 && stash.length) {
         const i = rng.int(0, stash.length - 1), it = stash[i];
-        if (!canEquipItem(it, HERO) || (itemIdentified(it) && powerWorn(worn, it.power, it.slot))) continue;
+        if (wearRefusal(worn, it, HERO)) continue;
         stash.splice(i, 1);
         if (worn[it.slot]) stash.push(worn[it.slot]);
         worn[it.slot] = it;
@@ -509,11 +509,15 @@ test('a Survival trade first settles at 3:35, and a trade of another version is 
 
 test('gear moved to another hero while the run lasted is neither restored nor paid for, and the run\'s finds are kept', () => {
   const moved = piece(141, 'ring'), R = piece(142, 'ring'), Bt = piece(143, 'boots');
-  const p = profile({ gold: 2000, heroes: [HERO, 'archer'], feats: { knight: P.FEAT.dungeon }, gear: { knight: { ring: moved } } });
-  // He wore both finds in the run, the new ring over the one another tab gave the archer meanwhile.
+  const p = profile({ gold: 2000, heroes: [HERO, 'archer'], gear: { knight: { ring: moved } } });
+  // He wore both finds in the run, the new ring over the one another tab gave the archer meanwhile,
+  // through the inventory (the hero screen's TRANSFER GEAR: stash from him, equip on the archer).
   const rep = report(p, { gear: { ring: R, boots: Bt }, finds: [{ item: R, state: 'worn' }, { item: Bt, state: 'worn' }] });
-  const t = P.transferItem(p, { from: HERO, to: 'archer', slot: 'ring', expected: moved, fromRev: 0, toRev: 0 });
+  const s = P.manageInventory(p, { hero: HERO, source: 'gear', slot: 'ring', expected: moved, expectedGearRev: 0, action: 'stash' });
+  assert.ok(s.ok, s.error);
+  const t = P.manageInventory(s.profile, { hero: 'archer', source: 'stash', index: 0, expected: moved, expectedGearRev: 0, expectedStashSize: 1, action: 'equip' });
   assert.ok(t.ok, t.error);
+  sameGear(t.profile.gear.archer, { ring: moved }, "the archer's, before the run is saved");
   const r = settle(t.profile, rep);
   sameGear(r.profile.gear.archer, { ring: moved }, 'the archer\'s');
   assert.equal(r.profile.gear.knight, undefined, 'his gear as the transfer left it');

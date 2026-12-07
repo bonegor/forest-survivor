@@ -391,11 +391,6 @@ export function createServer({ secret = loadSecret(ROOT), publicDir = PUBLIC, de
         if (!r.ok) return sendJson(res, 400, { error: r.error, profile: r.profile });
         return sendJson(res, 200, { profile: r.profile }, [profileCookie(req, r.profile)]);
       }
-      case 'transfer': {
-        const r = P.transferItem(profile, body);
-        if (!r.ok) return sendJson(res, 400, { error: r.error, profile: r.profile });
-        return sendJson(res, 200, { profile: r.profile, cost: r.cost }, [profileCookie(req, r.profile)]);
-      }
       case 'home': {
         const r = P.setHome(profile, body.id, body.on === true);
         if (!r.ok) return sendJson(res, 400, { error: r.error, profile: r.profile });

@@ -5,9 +5,9 @@ import { Game } from '../public/js/game/game.js';
 import { HEROES } from '../public/js/data/heroes.js';
 import { WEAPONS, MAX_WEAPON_LEVEL } from '../public/js/data/weapons.js';
 import { PASSIVES } from '../public/js/data/passives.js';
-import { defaultProfile, encodeState, decodeState, FEAT, gearRevision, HERO_ORDER, metaBonuses,
-  packProfile, sanitizeProfile, transferItem, transferQuote, TRANSFER_FEE } from '../public/js/shared/profile.js';
-import { CRYPT_ARMS, canEquipItem, itemLines, itemName, POOLS, packGear, packItem, rollItem, sameItem, sanitizeGear, sanitizeItem, statRange } from '../public/js/shared/items.js';
+import { defaultProfile, encodeState, decodeState, gearRevision, HERO_ORDER, metaBonuses,
+  manageInventory, packProfile, sanitizeProfile } from '../public/js/shared/profile.js';
+import { CRYPT_ARMS, WEAR_WHY, canEquipItem, itemLines, itemName, POOLS, packGear, packItem, rollItem, sameItem, sanitizeGear, sanitizeItem, statRange } from '../public/js/shared/items.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { gearPreview } from '../public/js/ui/gear-preview.js';
 import { packSpoils, unpackSpoils } from '../public/js/shared/spoils.js';
@@ -22,10 +22,12 @@ function item(slot, rarity, grant, power = 'echo', seed = 1) {
   return { slot, rarity, stats, power: rarity === 4 ? power : null, seed, ...(grant && { grant }) };
 }
 
-function action(profile, slot, from = 'knight', to = 'archer') {
-  return { from, to, slot, expected: profile.gear[from]?.[slot],
-    fromRev: gearRevision(profile, from), toRev: gearRevision(profile, to) };
-}
+// The two inventory steps a worn piece takes from one hero to another (the hero screen's TRANSFER
+// GEAR runs both): MOVE TO INVENTORY from the giver, then EQUIP NOW on the recipient.
+const stashStep = (profile, slot, hero = 'knight') =>
+  ({ hero, source: 'gear', slot, expected: profile.gear[hero]?.[slot], expectedGearRev: gearRevision(profile, hero), action: 'stash' });
+const equipStep = (profile, hero = 'archer', index = profile.stash.length - 1) =>
+  ({ hero, source: 'stash', index, expected: profile.stash[index], expectedGearRev: gearRevision(profile, hero), expectedStashSize: profile.stash.length, action: 'equip' });
 
 test('named crypt arms retain their visible technique and sealed affixes through receipts and saves', () => {
   for (const [arm, hero, other] of [['sunward', 'knight', 'archer'], ['rimewake', 'archer', 'knight']]) {
@@ -55,34 +57,30 @@ test('named crypt arms retain their visible technique and sealed affixes through
   }
 });
 
-// The fee was ten times the sale price until 22 November 2026 (ME-8): the shared stash already
-// moved worn gear between heroes for nothing, so the transfer is free too (TRANSFER_FEE).
-test('Quartermaster transfers worn items free of charge with atomic validation', () => {
-  assert.equal(TRANSFER_FEE, 0);
+test('worn items move between heroes through the inventory free of charge, each step checked against the gear inspected', () => {
   for (const rarity of [0, 1, 2, 3, 4]) {
     const ring = item('ring', rarity);
-    const p = sanitizeProfile({ v: 4, heroes: ['knight', 'archer'], gold: 7500, gear: { knight: { ring } } });
-    assert.equal(transferItem(p, action(p, 'ring')).ok, false, 'achievement required');
-    p.feats.knight = FEAT.dungeon;
-    assert.equal(transferItem(p, action(p, 'ring', 'knight', 'knight')).ok, false);
-    assert.equal(transferItem(p, action(p, 'ring', 'knight', 'mage')).ok, false);
-    const broke = transferQuote({ ...p, gold: 0 }, 'knight', 'archer', 'ring');
-    assert.ok(broke.ok, 'an empty purse can still transfer');
-    assert.equal(broke.cost, 0);
-    assert.equal(transferItem({ ...p, gear: { ...p.gear, archer: { ring } } }, action(p, 'ring')).ok, false, 'recipient slot occupied');
+    const p = sanitizeProfile({ v: 4, heroes: ['knight', 'archer'], gold: 0, gear: { knight: { ring } } });
+    const stored = manageInventory(p, stashStep(p, 'ring'));
+    assert.ok(stored.ok, stored.error);
+    assert.equal(stored.profile.gear.knight?.ring, undefined);
+    assert.deepEqual(stored.profile.stash, [ring]);
+    assert.equal(manageInventory(stored.profile, equipStep(stored.profile, 'mage')).ok, false, 'only a recruited hero');
     if (rarity === 4) {
-      const gear = { ...p.gear, archer: { helm: item('helm', 4) } };
-      assert.equal(transferItem({ ...p, gear }, action(p, 'ring')).ok, false, 'duplicate legendary power');
+      const gear = { ...stored.profile.gear, archer: { helm: item('helm', 4) } };
+      assert.equal(manageInventory({ ...stored.profile, gear }, equipStep(stored.profile)).error, WEAR_WHY.power, 'duplicate legendary power');
     }
-    const attempt = action(p, 'ring'), r = transferItem(p, attempt);
-    assert.equal(r.cost, 0);
-    assert.equal(r.profile.gold, p.gold);
-    assert.deepEqual(r.profile.gear, { archer: { ring } });
-    assert.deepEqual(p.gear, { knight: { ring } });
-    const roundTrip = sanitizeProfile(decodeState(encodeState(packProfile(r.profile))));
-    assert.deepEqual(roundTrip.gear, r.profile.gear);
-    assert.equal(gearRevision(roundTrip, 'knight'), 1);
-    assert.deepEqual(transferItem(roundTrip, attempt).profile, roundTrip, 'a retry moves nothing twice');
+    const moved = manageInventory(stored.profile, equipStep(stored.profile));
+    assert.ok(moved.ok, moved.error);
+    assert.equal(moved.profile.gold, 0, 'an empty purse moves gear too');
+    assert.deepEqual(moved.profile.gear, { archer: { ring } });
+    assert.deepEqual(moved.profile.stash, []);
+    assert.deepEqual(p.gear, { knight: { ring } }, 'the save handed in is left as it was');
+    const roundTrip = sanitizeProfile(decodeState(encodeState(packProfile(moved.profile))));
+    assert.deepEqual(roundTrip.gear, moved.profile.gear);
+    assert.deepEqual([gearRevision(roundTrip, 'knight'), gearRevision(roundTrip, 'archer')], [1, 1]);
+    assert.deepEqual(manageInventory(roundTrip, stashStep(p, 'ring')).profile, roundTrip, 'a replayed step moves nothing twice');
+    assert.deepEqual(manageInventory(roundTrip, equipStep(stored.profile)).profile, roundTrip);
   }
 });
 

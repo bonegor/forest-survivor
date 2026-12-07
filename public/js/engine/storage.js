@@ -1,15 +1,13 @@
-// Player profile persistence.
-//
-// Preferred: the Node server keeps the profile in an encrypted, HttpOnly
-// cookie and exposes /api/*. If the game is served from static hosting (no
-// API), it falls back to the browser's own storage with the same rules (saveBox).
-// Either way, a save that exists but can't be read is flagged in
-// store.unreadable so the title screen can offer a fresh start, and one a newer build of the game
-// wrote is left untouched (store.newerSave).
-// Settings always live in the browser's storage too. A run is never saved: progress
+// Player profile persistence, in one of two places under the same rules (shared/profile.js):
+//  - 'local': saveBox, the browser's storage (or a desktop shell's file). The static copy on GitHub
+//    Pages (build.js STATIC), a release build (build.js RELEASE, the itch.io zip), the demo and a
+//    desktop shell always keep the save here, and never ask for a server.
+//  - 'server': the local Node server (server.js), when it serves the game, keeps the profile in an
+//    encrypted, HttpOnly cookie behind /api/*.
+// Either way, a save that exists but can't be read is flagged in store.unreadable so the title
+// screen can offer a fresh start, and one a newer build of the game wrote is left untouched
+// (store.newerSave). Settings always live in the browser's storage. A run is never saved: progress
 // is kept only when it ends (death, Quit Run, or victory), through submitRun.
-// A release build (build.js RELEASE, the itch.io zip) is static hosting only: it never asks for
-// the server.
 //
 // The debug address (?DEBUG_FLAG, an unlisted token; an unlisted folder forwards there) opens every hero and mode, in a save of its
 // own (in the browser even where the server is), so nothing played there touches the real one.
@@ -21,7 +19,7 @@ import { clearFusions } from '../shared/history.js';
 import { DEBUG_FLAG } from './debugflag.js';
 import { RELEASE, DEMO, STATIC } from './build.js';
 import { DEFAULT_COMBAT_MUSIC, normalizeMusicTracks } from './combat-music.js';
-import { MAX_CLAIMS, partitionRunSpoils, sealedFinds, settledSpoils, validRunId } from '../shared/spoils.js';
+import { MAX_CLAIMS, partitionRunSpoils, sealedFinds, validRunId } from '../shared/spoils.js';
 
 // The same test as shared/history.js makes for its keys.
 export const DEBUG = !RELEASE && !DEMO && !!globalThis.location && new URLSearchParams(globalThis.location.search).has(DEBUG_FLAG);
@@ -225,12 +223,12 @@ export const saveBox = {
   },
 };
 
-// What this browser has been shown (the review's C5, 28 October 2026), for the NEW marks: the Codex
-// entries looked at (codex) and the milestones' weapons and relics a level-up has offered (offered),
-// as keys (ui/ladder.js seenKey, ui/gamescreen.js offerKey). A convenience, never the save:
-// localStorage only, no cookie, and where the browser keeps nothing (a private window, storage off)
-// there are no marks at all, rather than marks that never go. Its first fill (start) is all a save
-// has open then, so only what opens from there on is marked.
+// What this browser has been shown, for the NEW marks: the Codex entries looked at (codex) and the
+// milestones' weapons and relics a level-up has offered (offered), as keys (ui/ladder.js seenKey,
+// ui/gamescreen.js offerKey). A convenience, never the save: localStorage only, no cookie, and where
+// the browser keeps nothing (a private window, storage off) there are no marks at all, rather than
+// marks that never go. Its first fill (start) is all a save has open then, so only what opens from
+// there on is marked.
 const SEEN = DEMO ? 'fs_demo_seen' : DEBUG ? 'fs_dseen' : 'fs_seen';
 export const seenBox = {
   // { codex: Set, offered: Set }, or null: no localStorage, or nothing kept in it yet.
@@ -394,9 +392,7 @@ export const store = {
     if (receipt.truncated) {
       const run = this.reports().find((r) => r.runId === receipt.id);
       if (run?.runFrom === receipt.from) {
-        const spoils = run.sealedGear
-          ? partitionRunSpoils(run.spoils, P.sanitizeRun(run)?.found ?? 0, receipt.claimIndices)?.history
-          : settledSpoils(run.spoils, run.found, this.profile.gear[receipt.hero]);
+        const spoils = partitionRunSpoils(run.spoils, P.sanitizeRun(run)?.found ?? 0, receipt.claimIndices)?.history;
         if (spoils) return { ...receipt, spoils, truncated: false };
       }
     }
@@ -588,7 +584,7 @@ export const store = {
       }
     }
     if (this.mode === 'server') {
-      const needsTradeServer = modern && run.sealedGear === true && run.trade != null && run.trade.v !== 1;
+      const needsTradeServer = modern && run.sealedGear === true && run.trade != null;
       if (needsTradeServer) {
         // Old servers bank the run and silently skip an unknown trade. Check the
         // running server on every attempt, including a retry after it restarts.
@@ -728,21 +724,6 @@ export const store = {
       this.reload();
       const r = P.buyUpgrade(this.profile, id);
       return r.ok && this.commitLocal(r.profile);
-    });
-  },
-
-  async transfer(action) {
-    return withProfileLock(async () => {
-      if (this.mode === 'server') {
-        const data = await profileApi('transfer', action).catch(failedAnswer);
-        if (data.profile) this.profile = P.sanitizeProfile(data.profile);
-        return { ok: !!data.profile && !data.error, error: data.error || (!data.profile ? 'The transfer response was interrupted' : null), cost: data.cost };
-      }
-      this.reload();
-      const result = P.transferItem(this.profile, action);
-      if (!result.ok) return result;
-      if (!this.commitLocal(result.profile)) return { ok: false, error: this.unsavedChange };
-      return { ...result, kept: this.kept };
     });
   },
 

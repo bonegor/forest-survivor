@@ -43,8 +43,7 @@ export function goalText(goal) {
 }
 
 // Why a hero can't enter a mode yet (short enough for a mode card); for Survival, why a map of it is
-// still shut (28 October 2026): the night before it on the ladder (shared/progress.js mapLadder) is
-// not yet won.
+// still shut: the night before it on the ladder (shared/progress.js mapLadder) is not yet won.
 export function lockReason(p, mode, hero, map) {
   if (DEMO && (!demoModeAllowed(mode) || (map && !demoMapAllowed(map)))) return 'Available in the full game';
   if (mode === 'dungeon') {
@@ -59,7 +58,7 @@ export function lockReason(p, mode, hero, map) {
 
 // Announcements for keys returned in reward.unlocks.
 export function unlockText(key) {
-  if (key === 'achievement:quartermaster') return 'Quartermaster earned · gear transfers unlocked!';
+  if (key === 'achievement:quartermaster') return 'Quartermaster earned · gear transfers in one step!';
   const [kind, id] = key.split(':');
   if (kind === 'hero') return `${cap(title(id))} is unlocked!`;
   if (kind === 'dungeon') return `${cap(title(id))} may now enter the Dungeon!`;
@@ -71,8 +70,8 @@ export function unlockText(key) {
 }
 
 // Achievement stars for a hero: [label, colour, earned, mode]. For each mode a star for any win,
-// then bronze, silver and red marks for a win on Veteran, on Elite and in a Nightmare (27 October
-// 2026, shared/profile.js FEAT).
+// then bronze, silver and red marks for a win on Veteran, on Elite and in a Nightmare
+// (shared/profile.js FEAT).
 export function featStars(p, hero) {
   return [
     ['Night survived', '#fee761', hasFeat(p, hero, FEAT.survivalHard), 's15'],
@@ -104,8 +103,8 @@ export function codexName(e) {
 }
 
 // How far the records have come toward a lock still shut, in its own measure ('2:14 best',
-// '412 slain'); '' where there is nothing to tell. An ultimate's is his longest run (profile bt, 28
-// October 2026), so none is told until there is one.
+// '412 slain'); '' where there is nothing to tell. An ultimate's is his longest run (profile bt),
+// so none is told until there is one.
 export function codexRecord(e) {
   if (e.type === 'feature') return `${e.level} exclusion slot${e.level === 1 ? '' : 's'} unlocked`;
   if (e.open || e.start) return '';
@@ -149,8 +148,8 @@ export function codexIcon(ctx, e, x, y, shut = !e.open) {
 
 // The Codex's entries for this profile: every weapon and relic, and the ultimates of the heroes
 // it has (a hero still to come shows his in time). Those of CODEX_SOON come right after the ones
-// open from the start: Consecration first on the weapons' second line (the owner's, 22 October
-// 2026), whatever its place in the lock table (whose order the saves' bits keep).
+// open from the start: Consecration first on the weapons' second line, whatever its place in the
+// lock table (whose order the saves' bits keep).
 export const CODEX_SOON = ['aura'];
 export function codexEntries(p) {
   const all = [exclusionEntry(p), ...progressList(p).filter((e) => e.type !== 'ult' || p.heroes?.includes(e.id))];
@@ -167,9 +166,9 @@ export function codexEntries(p) {
 export const nearestLocks = (p, n = 2) => codexEntries(p).filter((e) => !e.open).sort((a, b) => b.progress - a.progress).slice(0, n);
 
 // ------------------------------------------------------------ NEW marks --
-// (the review's C5, 28 October 2026; engine/storage.js seenBox keeps them.) An entry's key in the seen
-// list: its kind's letter and id, '?' after it while only revealed (a second-circle weapon still shut
-// after the first night won), so it is new again once it opens; the exclusion slots by how many are open.
+// engine/storage.js seenBox keeps them. An entry's key in the seen list: its kind's letter and id,
+// '?' after it while only revealed (a second-circle weapon still shut after the first night won), so
+// it is new again once it opens; the exclusion slots by how many are open.
 export const seenKey = (e) => (e.type === 'feature' ? `x:${e.level}` : `${e.type[0]}:${e.id}`) + (e.open ? '' : '?');
 // Whether an entry is new to this browser: opened (or, of the second circle, revealed) since the seen
 // list began, not open from the start, and not yet looked at in the Codex. Never without a seen list.

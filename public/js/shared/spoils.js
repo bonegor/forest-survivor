@@ -1,7 +1,7 @@
-import { MAX_LORDS, SLOTS, itemPrice, packGear, sameItem, sanitizeGear, sanitizeItem } from './items.js';
+import { MAX_LORDS, SLOTS, itemPrice, packGear, sanitizeGear, sanitizeItem } from './items.js';
 
 // Four hours of Ranked, with the same maximum crypt frequency as sanitizeRun.
-export const MAX_SPOILS = MAX_LORDS * (4 * 60 * 60 / 45 + 1);
+const MAX_SPOILS = MAX_LORDS * (4 * 60 * 60 / 45 + 1);
 export const MAX_CLAIMS = 12;
 const MAX_PACKED_LENGTH = MAX_SPOILS * 160;
 const STATES = ['sold', 'worn', 'found', 'stashed', 'sealed'];
@@ -64,15 +64,6 @@ export function runSpoils(items, fates = null) {
     if (item) entries.push({ item, state: STATES.includes(fate) ? fate : 'sealed' });
   });
   return packSpoils(entries);
-}
-
-// A report carries these for presentation. They do not award gear or add sale proceeds.
-export function settledSpoils(raw, found, gear, soldOnConflict = []) {
-  return packSpoils(unpackSpoils(raw, found).filter(e => e.state !== 'sealed').map(({ item, state }) => ({
-    item, state: state === 'worn' && !sameItem(gear?.[item.slot], item)
-      ? soldOnConflict.some(sold => sameItem(sold, item)) ? 'sold' : 'found'
-      : state,
-  })));
 }
 
 export const sealedFinds = (raw, found) => unpackSpoils(raw, found).filter(entry => entry.state === 'sealed');

@@ -1,13 +1,13 @@
 import { input, padKey } from '../engine/input.js';
 import { SPR, idleFrame } from '../engine/sprites.js';
-import { sfx, playAfterJingle } from '../engine/audio.js';
+import { sfx, playMusic } from '../engine/audio.js';
 import { clamp, fmtTime } from '../engine/util.js';
 import { GLYPH_H } from '../engine/font.js';
 import { HEROES, HERO_ORDER, heroLook, startWeapons } from '../data/heroes.js';
 import { WEAPONS } from '../data/weapons.js';
 import { PROGRESS } from '../shared/progress.js';
 import { MAP_LADDER } from '../data/maps.js';
-import { nextHeroUnlock, nextGoal, openFor, heroUnlockTime, transferUnlocked, transferQuote, gearRevision, TRANSFER_ACHIEVEMENT, identificationCost, MAX_STASH } from '../shared/profile.js';
+import { nextHeroUnlock, nextGoal, openFor, heroUnlockTime, transferUnlocked, gearRevision, TRANSFER_ACHIEVEMENT, identificationCost, MAX_STASH } from '../shared/profile.js';
 import { SLOTS, SLOT_NAMES, itemName, itemLines, itemBaseLines, itemPrice, RARITIES, itemIdentified, canEquipItem, sameItem, itemIcon, slotIcon, wearRefusal, WEAR_WHY, identifyLabel, sellLabel } from '../shared/items.js';
 import { panel, button, dim, drawText, wrapText, textWidth, textCanvas } from './ui.js';
 import { heroCrop, mix } from './scenes.js';
@@ -97,7 +97,7 @@ export class HeroScreen {
     this.rosterDrag = null;
     this.infoScroll = 0;
     // Returning to camp switches from the results' echo guitar to the menu piece.
-    playAfterJingle('title');
+    playMusic('title');
     app.ui.lock(0.2);
     // Back from a run (the results' RETURN TO VILLAGE, by way of the village's Esc): the hero is as
     // he was, so the focus starts on PLAY, and the trial screen's on BEGIN. Every run passes the
@@ -391,10 +391,12 @@ export class HeroScreen {
       if (!it) return { id: slot, icon: slotIcon(slot, id), color: '#3a4466', dim: true, disabled: !storedFits(profile, slot, id).length, lines: told };
       return { id: slot, icon: itemIcon(it), color: RARITIES[it.rarity].color, mark: itemIdentified(it) ? '' : '?', dim: !canEquipItem(it, id), lines: told };
     });
+    // Gear always moves between heroes through the inventory; the Quartermaster's TRANSFER GEAR
+    // makes the move one step. The demo has no Dungeon to earn it in.
     const unlocked = transferUnlocked(profile);
     lines.splice(1, 0, unlocked
-      ? 'Quartermaster earned. Hand worn gear straight to a recruit with a free slot. It costs nothing.'
-      : `Transfer locked. ${DEMO ? 'Available in the full game' : TRANSFER_ACHIEVEMENT}.`); // the demo has no Dungeon to earn it in
+      ? 'Quartermaster earned. TRANSFER GEAR hands worn gear to another recruit in one step, through the inventory. It costs nothing.'
+      : `Move worn gear to the inventory to give it to another hero. One-step TRANSFER GEAR: ${DEMO ? 'available in the full game' : TRANSFER_ACHIEVEMENT}.`);
     lines.splice(1, 0, `${profile.gold} gold · Next identification: ${identificationCost(profile)} gold`, IDENTIFICATION_RULE, `Inventory: ${profile.stash.length}/${MAX_STASH}. Replaced equipment is stored here.`);
     const actions = [
       { id: 'inventory', label: 'INVENTORY' },
@@ -510,10 +512,20 @@ export class HeroScreen {
     this.app.ui.lock(0.2);
   }
 
+  // TRANSFER GEAR (the Quartermaster's): a worn piece handed to another recruit in one step, made
+  // of the inventory's own two (manageInventory: MOVE TO INVENTORY from the giver, then EQUIP NOW
+  // on the recipient), so every check and refusal is the inventory's. The piece passes through the
+  // inventory, which needs a free cell for it; what the recipient wore in that slot is stored there.
   transferSlots(from, page = 0, paged = false) {
-    const gear = this.app.store.profile.gear[from] || {};
+    const p = this.app.store.profile, gear = p.gear[from] || {};
     const slots = SLOTS.filter(slot => gear[slot]);
     if (!slots.length) return this.equipment(from);
+    if (p.stash.length >= MAX_STASH) {
+      return this.gearDialog('Transfer gear', [
+        `Inventory: ${p.stash.length}/${MAX_STASH}.`,
+        'A transfer passes the item through the inventory, which needs one free cell. Sell or equip a stored item to make room.',
+      ], [], () => this.equipment(from));
+    }
     const pages = Math.ceil(slots.length / 3);
     const visible = slots.slice(page * 3, page * 3 + 3);
     const lines = [`Choose an equipped item from ${HEROES[from].title}.`];
@@ -538,9 +550,9 @@ export class HeroScreen {
     const lines = [`${itemName(it)} · free to hand over`];
     if (!heroes.length) lines.push('Recruit another hero to transfer this item.');
     const actions = heroes.slice(page * 3, page * 3 + 3).map(id => {
-      const quote = transferQuote(p, from, id, slot);
-      lines.push(`${HEROES[id].title} · ${quote.error || 'Eligible'}`);
-      return { id, label: HEROES[id].title.toUpperCase(), disabled: !quote.ok };
+      const refusal = wearRefusal(p.gear[id], it, id), worn = p.gear[id]?.[slot];
+      lines.push(`${HEROES[id].title} · ${refusal || (worn ? `${itemName(worn)} goes to the inventory` : 'Eligible')}`);
+      return { id, label: HEROES[id].title.toUpperCase(), disabled: !!refusal };
     });
     if (pages > 1) actions.push({ id: 'page', label: `NEXT RECIPIENTS · ${page + 1}/${pages}` });
     this.gearDialog('Choose a recipient', lines, actions, action => {
@@ -551,28 +563,37 @@ export class HeroScreen {
   }
 
   confirmTransfer(from, to, slot) {
-    const p = this.app.store.profile, quote = transferQuote(p, from, to, slot);
-    if (!quote.ok) return this.transferRecipients(from, slot);
-    const details = { from, to, slot, expected: quote.item, fromRev: gearRevision(p, from), toRev: gearRevision(p, to) };
+    const p = this.app.store.profile, item = p.gear[from]?.[slot];
+    if (!item || !p.heroes.includes(to) || wearRefusal(p.gear[to], item, to)) return this.transferRecipients(from, slot);
+    // Both heroes' gear as confirmed here: either changed meanwhile (another tab), its step is refused.
+    const fromRev = gearRevision(p, from), toRev = gearRevision(p, to), worn = p.gear[to]?.[slot];
     this.gearDialog('Confirm transfer', [
-      `${itemName(quote.item)} · ${HEROES[from].title} → ${HEROES[to].title}`,
+      `${itemName(item)} · ${HEROES[from].title} → ${HEROES[to].title}`,
       `No gold is spent. ${HEROES[from].title} gives the item up.`,
+      ...(worn ? [`${HEROES[to].title}'s ${itemName(worn)} goes to the inventory.`] : []),
     ], [{ id: 'confirm', label: 'TRANSFER' }], async action => {
       if (action !== 'confirm') return this.transferRecipients(from, slot);
-      // Held open until the answer comes, as an inventory save is: dismissed mid-request, its result
-      // popped up later, perhaps once a run had begun with the gear as it was.
+      // Held open until both answers come, as an inventory save is: dismissed mid-request, its result
+      // would pop up later, perhaps once a run had begun with the gear as it was.
       this.inventorySaving = true;
       this.gearDialog('Transferring', ['Checking the recipient and moving the item.'], [], null);
-      const result = await this.app.store.transfer(details).catch(() => ({ ok: false, error: 'Could not save. Try again.' }));
+      const { store } = this.app, failed = () => ({ ok: false, error: 'Could not save. Try again.' });
+      let result = await store.manageInventory({ hero: from, source: 'gear', slot, expected: item, expectedGearRev: fromRev, action: 'stash' }).catch(failed);
+      let lines = [result.error];
+      if (result.ok) {
+        // Stored last, so it is the inventory's last item; failing here, it stays stored.
+        const index = store.profile.stash.length - 1;
+        result = sameItem(store.profile.stash[index], item)
+          ? await store.manageInventory({ hero: to, source: 'stash', index, expected: item, expectedGearRev: toRev, expectedStashSize: store.profile.stash.length, action: 'equip' }).catch(failed)
+          : { ok: false, error: 'Inventory changed. Review the item again.' };
+        lines = result.ok ? [`${HEROES[to].title} received ${itemName(item)}.`] : [result.error, `${itemName(item)} waits in the inventory.`];
+      }
       this.inventorySaving = false;
-      // The showcase reads the hero's gear once, when built: rebuilt from the profile the answer
-      // leaves, EQUIPPED STATS match the gear doll.
+      // The showcase reads the hero's gear once, when built: rebuilt from the profile the answers
+      // leave, EQUIPPED STATS match the gear doll.
       this.preview = null;
-      const line = result.ok
-        ? `${HEROES[to].title} received ${itemName(quote.item)}.`
-        : result.error;
       if (result.ok) sfx('pick');
-      const lines = result.kept === false ? [line, 'This browser could not save the change.'] : [line];
+      if (result.ok && store.kept === false) lines.push('This browser could not save the change.');
       this.gearDialog(result.ok ? 'Transfer complete' : 'Transfer unavailable', lines, [], () => this.equipment(from));
     });
   }

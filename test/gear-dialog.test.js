@@ -7,7 +7,7 @@ import { input } from '../public/js/engine/input.js';
 import { UI } from '../public/js/ui/ui.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { SLOTS, LEGENDARY, WEAR_WHY, rollItem, itemPrice, sellLabel } from '../public/js/shared/items.js';
-import { defaultProfile, FEAT, MAX_STASH, transferItem, manageInventory } from '../public/js/shared/profile.js';
+import { defaultProfile, FEAT, MAX_STASH, manageInventory } from '../public/js/shared/profile.js';
 import { HeroShowcase } from '../public/js/ui/hero-showcase.js';
 
 const ctx = document.createElement('canvas').getContext('2d');
@@ -148,13 +148,8 @@ test('a transfer leaves the EQUIPPED STATS of the gear the hero still wears', as
   input.mouse.x = input.mouse.y = -1;
   const ring = { ...rollItem(mulberry32(49), { slot: 'ring' }), identified: true };
   const { screen } = camp({ worn: { ring } });
-  const store = screen.app.store;
+  const store = saving(screen);
   store.profile.feats = { knight: FEAT.dungeon };
-  store.transfer = async function (details) {
-    const result = transferItem(this.profile, details);
-    this.profile = result.profile;
-    return result;
-  };
   const stats = player => { const { maxHp, armor, might, crit, luck, cooldown, regen } = player; return { maxHp, armor, might, crit, luck, cooldown, regen }; };
   frame(screen);
   const worn = stats(screen.preview.game.player);
@@ -162,11 +157,68 @@ test('a transfer leaves the EQUIPPED STATS of the gear the hero still wears', as
   await screen.dialogAction('confirm');
   assert.equal(screen.dialog.title, 'Transfer complete');
   assert.deepEqual(store.profile.gear, { archer: { ring } });
+  assert.deepEqual(store.profile.stash, []);
   screen.dialog = null;
   frame(screen);
   const bare = stats(new HeroShowcase('knight', store.profile, {}).game.player);
   assert.notDeepEqual(worn, bare, 'the ring counted while worn');
   assert.deepEqual(stats(screen.preview.game.player), bare, 'and no longer once handed over');
+});
+
+test('the Equipment dialog tells how gear moves between heroes, and the Quartermaster opens TRANSFER GEAR', () => {
+  const { screen, profile } = camp({ worn: twoWorn() });
+  screen.equipment('knight');
+  assert.ok(screen.dialog.lines.some(l => typeof l === 'string' && l.startsWith('Move worn gear to the inventory to give it to another hero.')));
+  assert.equal(screen.dialog.actions.find(a => a.id === 'transfer').disabled, true);
+  profile.feats = { knight: FEAT.dungeon };
+  screen.equipment('knight');
+  assert.ok(screen.dialog.lines.some(l => typeof l === 'string' && l.startsWith('Quartermaster earned.')));
+  assert.equal(screen.dialog.actions.find(a => a.id === 'transfer').disabled, false);
+});
+
+test("TRANSFER GEAR is the inventory's two steps, with its checks and words", async () => {
+  const ring = legend(6, 'ring'), plain = rollItem(mulberry32(50), { slot: 'ring' });
+  // The recipient's own ring goes to the inventory: MOVE TO INVENTORY, then EQUIP NOW on him.
+  const swap = camp({ worn: { ring } });
+  const store = saving(swap.screen);
+  store.profile.gear.archer = { ring: plain };
+  swap.screen.confirmTransfer('knight', 'archer', 'ring');
+  assert.ok(swap.screen.dialog.lines.some(l => l.endsWith('goes to the inventory.')));
+  await swap.screen.dialogAction('confirm');
+  assert.equal(swap.screen.dialog.title, 'Transfer complete');
+  assert.deepEqual(store.calls.map(c => [c.hero, c.source, c.action]), [['knight', 'gear', 'stash'], ['archer', 'stash', 'equip']]);
+  assert.deepEqual(store.profile.gear, { archer: { ring } });
+  assert.deepEqual(store.profile.stash, [plain]);
+
+  // A recipient who already wears the power is refused in the inventory's words.
+  const dup = camp({ worn: { ring } });
+  dup.profile.gear.archer = { amulet: legend(5, 'amulet', { power: ring.power }) };
+  dup.screen.transferRecipients('knight', 'ring');
+  assert.equal(dup.screen.dialog.actions.find(a => a.id === 'archer').disabled, true);
+  assert.ok(dup.screen.dialog.lines.some(l => l.endsWith(WEAR_WHY.power)));
+
+  // The recipient's gear changed after the confirmation: the second step is refused, the piece kept.
+  const stale = camp({ worn: { ring } });
+  const staleStore = saving(stale.screen);
+  stale.screen.confirmTransfer('knight', 'archer', 'ring');
+  staleStore.profile.gearRev.archer = 3;
+  await stale.screen.dialogAction('confirm');
+  assert.equal(stale.screen.dialog.title, 'Transfer unavailable');
+  assert.equal(stale.screen.dialog.lines[0], 'Inventory changed. Review the item again.');
+  assert.ok(stale.screen.dialog.lines[1].endsWith('waits in the inventory.'));
+  assert.deepEqual(staleStore.profile.stash, [ring]);
+  assert.equal(staleStore.profile.gear.archer, undefined);
+
+  // With no free cell to pass through, the button says room is needed and moves nothing.
+  const full = camp({ worn: { ring }, stash: MAX_STASH });
+  const fullStore = saving(full.screen);
+  full.screen.transferSlots('knight');
+  assert.equal(full.screen.dialog.title, 'Transfer gear');
+  assert.deepEqual(full.screen.dialog.actions, []);
+  assert.ok(full.screen.dialog.lines.some(l => l.includes('needs one free cell')));
+  full.screen.dialogAction('close');
+  assert.equal(full.screen.dialog.title, 'Equipment');
+  assert.deepEqual(fullStore.calls, []);
 });
 
 test('a stored legendary whose power the hero already wears offers no EQUIP and says why, and fits no empty slot', () => {

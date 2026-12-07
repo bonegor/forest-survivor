@@ -3,7 +3,7 @@ import { sfx } from '../engine/audio.js';
 import { SPR } from '../engine/sprites.js';
 import { clamp, ease } from '../engine/util.js';
 import { HEROES } from '../data/heroes.js';
-import { RARITIES, SLOTS, SLOT_NAMES, CRYPT_ARMS, itemName, itemLines, itemBaseLines, itemPrice, powerWorn, itemIdentified, canEquipItem, itemIcon, itemDeltas, itemStats } from '../shared/items.js';
+import { RARITIES, SLOTS, SLOT_NAMES, CRYPT_ARMS, WEAR_WHY, itemName, itemLines, itemBaseLines, itemPrice, itemIdentified, canEquipItem, wearRefusal, itemIcon, itemDeltas, itemStats } from '../shared/items.js';
 import { glow, glint } from '../game/fxsprites.js';
 import { gearRevision, identificationCost, MAX_STASH } from '../shared/profile.js';
 import { MAX_CLAIMS, unpackSpoils } from '../shared/spoils.js';
@@ -437,8 +437,8 @@ export class SpoilsReveal {
       else this.revealT += dt;
     }
     const rarity = RARITIES[item.rarity], center = Math.round(W / 2), gear = app.store.profile.gear[receipt.hero] || {};
-    const worn = gear[item.slot], duplicate = itemIdentified(item) && powerWorn(gear, item.power, item.slot);
-    const compatible = canEquipItem(item, receipt.hero), cost = identificationCost(app.store.profile);
+    const worn = gear[item.slot], refusal = wearRefusal(gear, item, receipt.hero);
+    const duplicate = refusal === WEAR_WHY.power, compatible = refusal !== WEAR_WHY.fit, cost = identificationCost(app.store.profile);
     const full = app.store.profile.stash.length >= MAX_STASH;
     const revision = gearRevision(app.store.profile, receipt.hero);
     if (!this.claimReady) {
@@ -485,7 +485,7 @@ export class SpoilsReveal {
     this.claimCard(ctx, right, top, cardW, cardH, `WORN ${SLOT_NAMES[item.slot].toUpperCase()}`, worn, 'worn', marks.old, !!shape && this.revealHeard < shape.hidden);
     const foot = top + cardH + 14;
     const equipHint = item.arm ? 'Equip for the technique now · identify to reveal magic' : 'Equip now for base bonuses · identify to reveal magic';
-    const message = this.claimError || (!compatible ? 'Keep for another hero in your shared inventory' : duplicate ? 'That legendary power is already equipped' : full ? 'Manage inventory to make room for gear' : worn ? 'Equip replaces worn gear; the old item stays in inventory' : !itemIdentified(item) ? equipHint : 'Equip to wear now; keep in inventory for later');
+    const message = this.claimError || (!compatible ? 'Keep for another hero in your shared inventory' : duplicate ? WEAR_WHY.power : full ? 'Manage inventory to make room for gear' : worn ? 'Equip replaces worn gear; the old item stays in inventory' : !itemIdentified(item) ? equipHint : 'Equip to wear now; keep in inventory for later');
     if (message) {
       const line = wrapText(message, W - 12)[0];
       drawText(ctx, line, center, foot - 10, { align: 'center', color: this.claimError || duplicate ? '#f6757a' : '#c0cbdc' });
