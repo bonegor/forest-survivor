@@ -59,32 +59,6 @@ function fit(text, width, font = 'normal') {
   return text + '…';
 }
 
-export const FIELD_TARGETING = {
-  eanasir: 'Whip seals a foe. Your next copper disc hits it 50% harder',
-  knight: 'Slashes left or right, toward the side you face',
-  archer: 'Fires along your last movement direction',
-  mage: 'Fires at nearby foes and bursts on impact',
-  rogue: 'Throws piercing blades at the nearest foe, even behind you',
-  necromancer: 'Allies guard you first; moving leaves a poisonous trail',
-  paladin: 'Prioritizes the strongest nearby foe',
-  druid: 'Roots the nearest foe',
-  berserker: 'Leaps at a foe ahead; chops nearby foes on landing',
-  witchhunter: 'Prioritizes strong foes',
-  footman: 'Cuts the foes ahead and behind; shocks hit their ranks',
-  marksman: 'Aimed bolt splits sideways on its first impact',
-  templar: 'Ward cuts passing foes. Step on its seal to ready your blade',
-  trailblazer: 'Fires at a foe and one behind; each arrow leaves a tripline',
-  thornkeeper: 'Thorns converge inward around the nearest visible foe',
-  wraith: 'Cuts the nearest foe and one behind, and from the last shade',
-  gravebinder: 'Crows at a foe and one behind; nearby lesser foes feed them',
-  arcanist: 'Sweeps an arc at the nearest foe, and a twin at one behind',
-  praetorian: 'Narrow slashes at the nearest foe, ahead first, and one behind',
-  seraph: 'Cleaves the nearest foe, ahead first; sweeps the flanks',
-  boltguard: 'Bolts at a foe and one behind grow through lesser foes',
-  swordbearer: 'Walk to charge a longer cut; a backswing cuts behind you',
-  sentinel: 'Land two cuts. When your shield glints, face a packed lane to bash and stagger it',
-};
-
 export class HeroScreen {
   enter(app, params = {}) {
     this.app = app;
@@ -132,7 +106,7 @@ export class HeroScreen {
     const L = this.layout = heroSelectionLayout(W, H, roster.length);
     this.drawRoster(ctx, ui, L.roster, roster, next);
 
-    const id = this.lastHero, h = heroLook(id, app.settings.skins), locked = !profile.heroes.includes(id);
+    const id = this.lastHero, h = heroLook(id), locked = !profile.heroes.includes(id);
     if (!this.preview || this.preview.game.player.id !== id || this.preview.game.player.hero.sprite !== h.sprite) {
       this.preview = new HeroShowcase(id, profile, app.settings);
       this.infoScroll = 0;
@@ -252,7 +226,7 @@ export class HeroScreen {
   }
 
   rosterRow(ctx, x, y, w, id, locked) {
-    const h = heroLook(id, this.app.settings.skins), selected = this.lastHero === id;
+    const h = heroLook(id), selected = this.lastHero === id;
     ctx.fillStyle = selected ? '#302a31' : '#1b1924';
     ctx.fillRect(x, y, w, ROW_H);
     if (selected) { ctx.fillStyle = '#fee761';ctx.fillRect(x, y, 2, ROW_H); }
@@ -310,7 +284,7 @@ export class HeroScreen {
     const loadout = new Map();
     for (const id of startWeapons(h)) { const name = WEAPONS[id].name; loadout.set(name, (loadout.get(name) || 0) + 1); }
     const weapons = wrapText([...loadout].map(([name, count]) => count > 1 ? `${name} x${count}` : name).join(' + '), inner - 20);
-    const targeting = wrapText(`Field targeting · ${FIELD_TARGETING[h.id]}`, inner);
+    const targeting = wrapText(`Field targeting · ${h.targeting}`, inner);
     const weaponDesc = wrapText(h.startDesc || WEAPONS[h.weapon].desc, inner);
     const ownedUltimate = openFor(profile, h.id).ult;
     const next = nextHeroUnlock(profile);

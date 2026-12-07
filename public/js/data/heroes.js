@@ -3,7 +3,8 @@
 // Each hero class has signature weapons no other can get (`unique`; Necromancer and Ea-nāṣir have two),
 // and every other weapon is shared by all (SHARED_WEAPONS): a level-up offers a hero his own and
 // the shared ones (weaponsFor). `start`: what he starts a run with, if not his `weapon` alone
-// (startWeapons). Relics are shared by all.
+// (startWeapons). `targeting`: how his weapon aims, in one line (the hero screen's Field targeting,
+// and the banner on his first run). Relics are shared by all.
 
 import { WEAPONS } from './weapons.js';
 import { RECRUITS } from '../expansion/roster.js';
@@ -82,6 +83,7 @@ export const HEROES = {
     pose: 'knight_pose', // his painted pose on the in-run panels; the hero screen frames the in-game sprite, as for every hero
     weapon: 'sword', // in the crypts each hero has his own weapon alone, struck by the player (Game.caveStrike)
     unique: ['sword'],
+    targeting: 'Slashes left or right, toward the side you face',
     color: '#0099db',
     // regenMul scales every kind of regeneration he gets (his own, Troll Blood, the Armory's
     // Recovery, the Protection shrine, Sanctuary): half as much again. Twice as much, on 0.15 of his
@@ -104,6 +106,7 @@ export const HEROES = {
     pose: 'archer_pose',
     weapon: 'bow',
     unique: ['bow'],
+    targeting: 'Fires along your last movement direction',
     color: '#63c74d',
     // The owner's (20 October 2026): "make ranger attack faster and stronger (both by 20%) and
     // increase ranger health by 50%". Faster is how often her weapons strike (every cooldown
@@ -131,6 +134,7 @@ export const HEROES = {
     pose: 'mage_pose',
     weapon: 'fireball',
     unique: ['fireball'],
+    targeting: 'Fires at nearby foes and bursts on impact',
     color: '#b55088',
     // growth: +5% experience since the second balance round (23 November 2026; +10%): Meteor Storm
     // came in every Elite night and the levels it brought won him 10 of 12 there (2.99 times the
@@ -151,6 +155,7 @@ export const HEROES = {
     pose: 'rogue_pose',
     weapon: 'daggers',
     unique: ['daggers'],
+    targeting: 'Throws piercing blades at the nearest foe, even behind you',
     color: '#8f5bb0',
     // A faint 1 px light line round him on the menus (ui/hero-showcase.js): his dark tones are lost on
     // their dark panels otherwise. Drawn round him, his colours untouched. None in play, where he is
@@ -172,6 +177,7 @@ export const HEROES = {
     weapon: 'raise', // the one struck by hand in the crypts; Miasma waits outside
     unique: ['raise', 'miasma'],
     start: ['raise', 'miasma'],
+    targeting: 'Allies guard you first; moving leaves a poisonous trail',
     color: '#9ee562',
     stats: { maxHp: 65, summonDur: 1.3, growth: 1.1 },
     perk: 'Grave Pact: minions last 30% longer, +10% XP',
@@ -193,6 +199,7 @@ export const HEROES = {
     // (knightstyle-e2), in neutral iron and aged gold, her tabard and cape included.
     weapon: 'smite',
     unique: ['smite'],
+    targeting: 'Prioritizes the strongest nearby foe',
     color: '#fee761',
     // Devotion: every heal, regeneration of any kind included, does healMul as much (Player.heal,
     // regenMul); each kill heals killHeal, at most KILL_HEAL.most a second.
@@ -211,6 +218,7 @@ export const HEROES = {
     pose: 'druid_pose',
     weapon: 'roots',
     unique: ['roots'],
+    targeting: 'Roots the nearest foe',
     color: '#b86f50',
     // Grove Warden: `grove` more damage while a tree stands within GROVE.near of him (the forest's;
     // never in a crypt or the Dungeon), and he regenerates. Health 176 since the second balance
@@ -234,6 +242,7 @@ export const HEROES = {
     pose: 'berserker_pose',
     weapon: 'twinaxes',
     unique: ['twinaxes'],
+    targeting: 'Leaps at a foe ahead; chops nearby foes on landing',
     color: '#e43b44',
     // Bloodrage: the lower her health, the harder and faster she strikes, up to rage.might more
     // damage and rage.haste faster weapons at none left (Player.rage).
@@ -252,6 +261,7 @@ export const HEROES = {
     pose: 'witchhunter_pose',
     weapon: 'crossbow',
     unique: ['crossbow'],
+    targeting: 'Prioritizes strong foes',
     color: '#c0cbdc',
     // Inquisition: `bane` more damage on champions, crypt lords and bosses, from all she has.
     // Her health, 100, was 130 from 22 November 2026; with it she outlived every other hero on Normal
@@ -267,6 +277,7 @@ export const HEROES = {
     id: 'eanasir', short: 'Ea-nasir', name: 'Ea-nāṣir', title: 'Copper Merchant',
     sprite: 'eanasir', pose: 'eanasir_pose', weapon: WHIP_ID,
     unique: [WHIP_ID, GOOD_COPPER_ID], start: [WHIP_ID, GOOD_COPPER_ID], color: '#c28569',
+    targeting: 'Whip seals a foe. Your next copper disc hits it 50% harder',
     startDesc: 'Whip + Medium Quality Copper. Evolve Whip with Gauntlets of Might to open Phoenix Heart; the Heart forges rank-8 copper into High Quality Copper (not for sale). Evolutions require a chest.',
     stats: { maxHp: 100, armor: 1, greed: 1.25 },
     perk: 'Private stock: +25% gold; never encounters himself',
@@ -277,11 +288,11 @@ export const HEROES = {
 };
 
 for (const recruit of RECRUITS) {
-  const { id, name, title, short = title, stats, perk, color, ultimate, floating } = recruit;
+  const { id, name, title, short = title, stats, perk, targeting, color, ultimate, floating } = recruit;
   const signature = SIGNATURES[id];
   const { ult, ultName, ultDesc } = HEROES[ultimate];
   HEROES[id] = { id, name, title, short, sprite: id, pose: id + '_pose',
-    stats, perk, color, ult, ultName, ultDesc, floating, weapon: signature.id, unique: [signature.id] };
+    stats, perk, targeting, color, ult, ultName, ultDesc, floating, weapon: signature.id, unique: [signature.id] };
 }
 
 // The weapons a hero starts a run with, each at level 1.

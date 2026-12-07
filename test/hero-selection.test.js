@@ -254,3 +254,25 @@ test("every hero's card tells his perk as data/heroes.js words it, the one sourc
     Object.assign(input.mouse, previousMouse);
   }
 });
+
+test("every hero's card tells how his weapon aims, as his data/heroes.js targeting words it", () => {
+  const drawn = new Set(), rec = document.createElement('canvas').getContext('2d');
+  rec.drawImage = img => drawn.add(img);
+  const previousMouse = { ...input.mouse };
+  try {
+    input.mouse.x = input.mouse.y = -1;
+    for (const id of HERO_ORDER) {
+      assert.ok(HEROES[id].targeting, `${id}: a targeting line`);
+      const { screen } = openRoster(HERO_ORDER, id);
+      drawn.clear();
+      screen.draw(rec, 640, 1000, 0.1);
+      input.endFrame();
+      for (const line of wrapText(`Field targeting · ${HEROES[id].targeting}`, screen.layout.info.w - 24)) {
+        assert.ok(drawn.has(textCanvas(line, '#ead4aa')), `${id}: "${line}"`);
+      }
+    }
+  } finally {
+    input.endFrame();
+    Object.assign(input.mouse, previousMouse);
+  }
+});
