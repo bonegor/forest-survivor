@@ -664,7 +664,7 @@ export function layoutChunk(cx, cy, knob = null, topo = null) {
       }
     }
   };
-  // A look's scatter (knob): the odds below times these, the draws all made as before.
+  // A look's scatter (knob): the odds below times these, the draws all made whatever the knob.
   const bushes = knob?.bushes ?? 1, rocks = knob?.rocks ?? 1, stumps = knob?.stumps ?? 1, graves = knob?.graves ?? 1;
   // Bushes gather where the groves thin into meadow; a few dot the meadows.
   cells(40, 0, 21, (x, y, r) => {

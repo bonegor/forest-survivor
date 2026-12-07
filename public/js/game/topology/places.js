@@ -4,8 +4,8 @@
 // Darkwood's: the start camp, wayside shrines, crypt doors with a walk up to their steps, and the
 // landmarks. The Darkwood's kinds (circle, ruins, woodcamp, graveyard, gallows, glade) are dressed by
 // darkwood.dressLandmark; the topology's own are dressed here: an oasis and a giant's bones in the
-// Sunscorch, the rocks of an ice pond in the Frostfell, a walkway's posts in the Abyss, the spires
-// on a range's ridges. Pure.
+// Sunscorch, the rocks of an ice pond in the Frostfell, a walkway's posts in the Abyss (the spires
+// on a range's ridges are laid by corridor.js ridge). Pure.
 
 import { TAU } from '../../engine/util.js';
 import { pathOf, footpath, dressLandmark, SHRINE_TYPES } from '../darkwood.js';

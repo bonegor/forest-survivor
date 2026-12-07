@@ -41,12 +41,12 @@ const MAP_PAD = 5;
 const WAY_SPEED = 90, WAY_GAP = 72;
 // How far from the hero (tiles' walk) the wall breaks open on a crypt's way out.
 export const HOLE_AWAY = 5;
-// Spike plates (G8 of the 21 November 2026 gameplay review): in a crypt (never on a Dungeon Run
-// floor), a `share` of the rooms off the start and the lords' have a row of plates across their
-// middle. Each plate in turn glows `warn` s, stands up `up` s (a blow to the hero on it, `dmg` as
-// the night's monsters' blows grow, once in `rest` s; a leap carries him over) and lies `down` s;
-// every other plate half a turn behind, so the row is crossed by its timing. The horde walks over
-// them unharmed. Laid by dice of their own, so a crypt's packs and boxes lie where they always did.
+// Spike plates: in a crypt (never on a Dungeon Run floor), a `share` of the rooms off the start and
+// the lords' have a row of plates across their middle. Each plate in turn glows `warn` s, stands up
+// `up` s (a blow to the hero on it, `dmg` as the night's monsters' blows grow, once in `rest` s; a
+// leap carries him over) and lies `down` s; every other plate half a turn behind, so the row is
+// crossed by its timing. The horde walks over them unharmed. Laid by dice of their own, so they
+// move none of a crypt's packs and boxes.
 export const TRAP = { share: 0.35, warn: 0.6, up: 0.5, down: 1.6, dmg: 10, rest: 0.6 };
 const TRAP_TURN = TRAP.warn + TRAP.up + TRAP.down;
 // A crypt's size in tiles, and how many rooms it has at most: about ten as a rule, room for its
@@ -60,8 +60,8 @@ export const cryptLords = (minute, depth = 1) => Math.min(MAX_LORDS, 2 + Math.fl
 export const cryptHasEaNasir = (seed, heroId) => heroId !== 'eanasir' && mulberry32((seed ^ 0xea9a51) >>> 0)() < EA_NASIR_CHANCE;
 // A lord's guard: the pack in its room, this much of what a room that size holds.
 const GUARD = 0.6;
-// A crypt's hoard keeper (the review of 22 November 2026: its side rooms held nothing worth the
-// detour): in the side room farthest from the stairs and every lord, a named champion asleep among
+// A crypt's hoard keeper, so its side rooms hold something worth the detour: in the side room
+// farthest from the stairs and every lord, a named champion asleep among
 // its pack, `health` of a lord's health whatever its kind or the minute (for a rat or a bat its map's
 // Skeleton, the map's fallback kind, else `kind`),
 // that leaves a chest and gold as a champion does (Game.killEnemy) and wakes with a banner of its
@@ -133,7 +133,7 @@ export const THEMES = {
     dust: PC.a,
     tiles: true,
   },
-  // The Survival maps' crypts (28 October 2026, game/biomes.js crypt.inside): looks alone, as the
+  // The Survival maps' crypts (game/biomes.js crypt.inside): looks alone, as the
   // Undercroft is, each crypt playing as its minute makes it (crypt, catacombs or inferno). The
   // Sunscorch's tombs, cut in sandstone, its painted flecks (the crypt's moss) in ochre; the
   // Frostfell's ice caves, walls of blue ice over a frozen floor, rimed in frost. (The Abyss's are
@@ -163,7 +163,7 @@ export const THEMES = {
 };
 
 // Which forest crypts wear the Undercroft's look (THEMES.undercroft): about one in three, by its
-// crossroads (key 'i,j'), so its name (game.js cryptName) and its look agree whenever it is entered.
+// crossroads (key 'i,j'), so its name (worlds.js cryptName) and its look agree whenever it is entered.
 export const UNDERCROFT_SHARE = 1 / 3;
 export function cryptLook(key) {
   const [a, b] = key.split(',').map(Number);
@@ -191,7 +191,7 @@ const CRUST = ['#140b0f', '#7a2a22'];
 const SQRT2 = Math.SQRT2;
 const STEPS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, SQRT2], [1, -1, SQRT2], [-1, 1, SQRT2], [-1, -1, SQRT2]];
 // Its working arrays, kept between calls and refilled: asked again on every tile the hero steps
-// onto once the way out is lit (updateWay), it made three floor-sized arrays each time.
+// onto once the way out is lit (updateWay), it would otherwise make three floor-sized arrays each time.
 let scratch = null;
 export function findPath(W, H, blocked, from, to) {
   const N = W * H;
@@ -267,10 +267,9 @@ const pack = (hex, a = 255) => {
 };
 
 // A Dungeon Run floor's seal (update) holds until two shares are whole, the floor's kills
-// (sealGoal) and its time (sealTime), each half of the percentage shown. The owner's (27 October
-// 2026) "the heroes if they damage the sprite of the bad guy in the crypt, let the percentage drop
-// quicker and let it look like its being defrosted" adds a third, the thaw: what the blows struck
-// on the sealed guardian would have dealt (strikeSeal), over `hp` of its health. It counts up to
+// (sealGoal) and its time (sealTime), each half of the percentage shown. Blows on the sealed
+// guardian break the seal quicker, its ice seen thawing: a third share, the thaw, what the blows
+// struck on it would have dealt (strikeSeal), over `hp` of its health. It counts up to
 // `most`, as much as either of the others, so with it whole the kills and the time need make up
 // only half: a hero who keeps at it breaks the seal in about half the time. A guardian's health is
 // what the hero is reckoned to fell by then (Game.spawnBoss's floor multipliers), so a fight's
@@ -279,16 +278,16 @@ const pack = (hex, a = 255) => {
 // `drip` drops a second at a seal all but broken (fewer the less it is); when the seal breaks
 // the ice bursts off in `shards` shards and `melt` drops.
 const THAW = { hp: 1, most: 1, chips: 3, drip: 6, shards: 24, melt: 14 };
-// The seal is taught, not only shown (the 22 November 2026 review's MO-1: a first floor's kills were
-// done inside two minutes, then minutes of waiting at an ice statue with nothing said): on floor 1,
+// The seal is taught, not only shown (a first floor's kills are often done inside two minutes, and
+// a wait at an ice statue that nothing explains would follow): on floor 1,
 // `first` s in (just after the "Floor 1" banner), a banner says what breaks it; on every floor, once
 // the kills are done while blows on it still help, one says to strike it. Each stays `dur` s.
 export const SEAL_TELL = { first: 3.4, dur: 4 };
-// Leaving a crypt by its stairs or its refuge is meant, as going in is (Game CRYPT_PUSH): he holds up
-// on them for `push` s once its lords are slain, `lords` s while one still stands (the crypt is lost
-// for good), held on them meanwhile no higher than `top` px below where they lie, while a prompt over
-// them says what he leaves behind (Hud.drawReturnStairs). So a step up across them in a fight never
-// throws away the crypt's lords, gear and altar.
+// Leaving a crypt by its stairs or its refuge is meant, as going in is (tuning.js CRYPT_PUSH): he
+// holds up on them for `push` s once its lords are slain, `lords` s while one still stands (the
+// crypt is lost for good), held on them meanwhile no higher than `top` px below where they lie,
+// while a prompt over them says what he leaves behind (Hud.drawReturnStairs). So a step up across
+// them in a fight never throws away the crypt's lords, gear and altar.
 export const CRYPT_LEAVE = { push: 0.5, lords: 1, top: 2 };
 // Whether the hero p stands on stairs s: a floor's stairs down, a crypt's ways up, its hole out.
 const onStairs = (p, s) => Math.abs(p.x - s.x) < 12 && p.y > s.y - 6 && p.y < s.y + 14;
@@ -321,9 +320,9 @@ function sealPool(grid, W, x0, y0, x1, y1) {
 
 // A floor's baked canvas (its ground, or the Inferno's glow) on the screen in fixed blocks of the
 // world, BLIT px a side, each block's edges rounded from the world, as the Survival ground's chunks
-// are (Forest.drawGround). Blitted whole from a pixel cut at the camera, the floor's art pixels took
-// their widths from where that cut fell, so at a fractional scale the bricks and flagstones slipped a
-// screen pixel against the props and the actors standing on them whenever the camera moved on.
+// are (Forest.drawGround). Blitted whole from a pixel cut at the camera, the floor's art pixels would
+// take their widths from where that cut fell, so at a fractional scale the bricks and flagstones would
+// slip a screen pixel against the props and the actors standing on them whenever the camera moves.
 const BLIT = 128;
 function blitWorld(ctx, cam, img) {
   const S = cam.S, W = img.width, H = img.height;
@@ -344,11 +343,9 @@ export class Dungeon {
     this.g = g;
     // In a crypt monsters chase the hero only once they have seen him (Enemy.aware, sees,
     // wander), round the walls by the flow field. A Dungeon Run floor's horde hunts him from
-    // anywhere (the user's choice, 16 October 2026), and straight through the walls, pillars and
-    // lava, slower while in them (Enemy.update, WALL_PACE): the owner's (27 October 2026) "monsters
-    // should be able to go through walls, but with a slight speed reduction - just have them
-    // directly follow hero but be slightly slower through walls" (steer, Enemy.walled). The hero's
-    // way is still walled.
+    // anywhere, and straight through the walls, pillars and lava, following him directly but a
+    // little slower while in them (Enemy.update, WALL_PACE; steer, Enemy.walled). The hero's way
+    // stays walled.
     this.vision = !!crypt;
     this.throughWalls = !crypt;
     this.floor = floor;
@@ -576,7 +573,7 @@ export class Dungeon {
 
   bake() {
     const { W, H, theme } = this;
-    // Its torches, cracks and cobwebs by the floor, as ever (where its torches stand moves the dice
+    // Its torches, cracks and cobwebs by the floor (where its torches stand moves the dice
     // their embers roll); each tile's shading by the seed too (hash), so no two crypts share it.
     const rng = mulberry32(this.floor * 1013 + 7);
     const pw = W * T, ph = H * T;
@@ -817,8 +814,8 @@ export class Dungeon {
 
   // The Undercroft's faces, once the torches are up (none hidden behind what hangs here): its
   // banners where another crypt's would hang, now and then a broken brick or goo running down to a
-  // puddle, and a few fountains (drawn moving: drawGroundProps; lit: addLights), red in a crypt
-  // of the Inferno's minutes, else blue. All from a rng of its own: the dungeon's stays as it was.
+  // puddle, and a few fountains (drawn moving: drawGroundProps; lit: addLights), red in a crypt of
+  // the Inferno's minutes, else blue. All from a rng of its own: the dungeon's draws are untouched.
   tileFaces(ctx) {
     const { W, H } = this, deco = mulberry32((this.seed ^ 0x2545f491) >>> 0);
     const faces = artCanvases('ucFace'), goo = artCanvases('ucGooBase')[0], top = artCanvases('ucFountainTop')[0];
@@ -1114,7 +1111,7 @@ export class Dungeon {
     const g = this.g, rng = this.rng, phase = g.phase;
     const st = g.spawner.stats(phase);
     // The hoard keeper's room, and its affix and name on a stream of their own, so the crypt's own
-    // dice fall as they did (KEEPER).
+    // dice are untouched (KEEPER).
     this.keepRoom = this.pickKeepRoom();
     this.keeper = null;
     this.keeperId = 0;
@@ -1691,7 +1688,7 @@ export class Dungeon {
   // Whether a shot from (x0, y0) to (x1, y1) gets there: the line walked in 2 px steps, and two more
   // CLEAR_SHOT px to either side of it, none through a wall. lineOfSight's 6 px steps can slip past a
   // wall's corner that a shot, a few px off the feet and stepping finer, dies on: a lord and a ranged
-  // hero each "saw" the other across one and shot it for ever (the review of 22 November 2026). For a
+  // hero would each "see" the other across one and shoot at it for ever. For a
   // lord's shot and the hero's aim in a crypt only (Enemy.caster, Game.strikeAim), never a pack's
   // sight: it reads three times the tiles.
   clearShot(x0, y0, x1, y1) {

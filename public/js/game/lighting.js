@@ -21,7 +21,7 @@ export const LIGHT_COLORS = {
   gold: [255, 210, 90],
   moon: [170, 185, 255],
   blue: [90, 140, 255],
-  // The Survival maps' own (28 October 2026, game/biomes.js): the Abyss's embers, a deeper orange
+  // The Survival maps' own (game/biomes.js): the Abyss's embers, a deeper orange
   // than a fire's, flickering as one does (a look's `flicker`); the Frostfell's ice, a paler blue
   // than the cyan; the Bloomvale's pink.
   ember: [255, 110, 40],
@@ -98,7 +98,7 @@ export class Lighting {
     this.lk[i] = key;
   }
 
-  // Ground that glows (28 October 2026: the Abyss's cracks, forest.js addLights): img, its glow in
+  // Ground that glows (the Abyss's cracks, forest.js addLights): img, its glow in
   // colour and clear elsewhere, laid over the world at x, y (w by h world px), added to this frame's
   // light as the lights are, at alpha a. So it lights the night where it lies, and whatever stands
   // over it is lit by it rather than painted over. A chunk's comes already at the light map's grain

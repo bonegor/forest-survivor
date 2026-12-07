@@ -1,12 +1,11 @@
-// How the Bloomvale's quilt is painted (29 October 2026, game/topology/quilt.js): over what darkwood.js
+// How the Bloomvale's quilt (game/topology/quilt.js) is painted: over what darkwood.js
 // paintChunk laid down, every pixel but the places' cuts (their plazas, walks and door aprons keep
-// paintChunk's pale walk and meadow grass). The owner's "bright flower, colorful map" (28 October
-// 2026), as the round-3 spec of 29 October draws it: each crop field one colour of flowers in rows
-// 8 px apart (3 px of leafy furrow, 5 of flowers in 2 x 2 clusters; tulips in beds of four rows, each
-// bed another crop's colour), a 1 px rim where the flowers meet the headland, the headland a teal
-// green strewn with a few petals of the field's flowers; the farm lanes a grassy crown between two
-// pale ruts; the orchards mown in stripes under their petals; the hay in windrows with stubble; the
-// start's camp in a pressed straw disc swirled about its middle.
+// paintChunk's pale walk and meadow grass). A bright, colourful flower farm: each crop field one
+// colour of flowers in rows 8 px apart (3 px of leafy furrow, 5 of flowers in 2 x 2 clusters;
+// tulips in beds of four rows, each bed another crop's colour), a 1 px rim where the flowers meet
+// the headland, the headland a teal green strewn with a few petals of the field's flowers; the farm
+// lanes a grassy crown between two pale ruts; the orchards mown in stripes under their petals; the
+// hay in windrows with stubble; the start's camp in a pressed straw disc swirled about its middle.
 // Inputs are the chunk's lattice (`edge` and `bloom` bilinear, `plot` from the nearest point: right
 // wherever a crop's pixel lies, since two fields' flowers are always 26 px or more apart), Bayer and
 // hash2. No noise call per pixel. The palette is the look's (MEADOW.terrain), signed (paint.js).

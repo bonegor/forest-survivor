@@ -1,7 +1,5 @@
-// The Bloomvale's fae court (28 October 2026; since 29 October 2026 the Fae Thread). The owner's:
-// "Meadow, IDK what to do with meadow, you guys figure out something, have some good game design idea
-// how to make meadow not be identical to forest." The rings that woke on a clock of their own did not
-// register, so the court's rings are the hero's own now. As he walks through the crop fields
+// The Bloomvale's fae court: the Fae Thread, the play that sets the flower map apart from the forest.
+// The court's rings are the hero's own. As he walks through the crop fields
 // (game/topology/quilt.js: the chunk's `bloom` lattice) he trails a silver thread (game/fae-thread.js
 // THREAD, its numbers and geometry): the last 900 px of his path in the flowers, one point every 6 px.
 // Walk a circle and cross it, and the fae sow it: every monster of the horde whose feet are inside
@@ -10,16 +8,16 @@
 // and a crop circle stays pressed into the field. Then 8 s of rest with no thread. 96 px in a row off
 // the flowers (along a lane, through an orchard or a hay field) snaps it; crossing a lane forgives.
 //
-// The court never holds, pushes, hurts or helps the hero (the owner's rules stand: monsters bump into
-// nothing, damage never pushes him, no monster drop changes, the thief never sleeps); it only ever
+// The court never holds, pushes, hurts or helps the hero (monsters bump into nothing, damage never
+// pushes him, no monster drop changes, the thief never sleeps); it only ever
 // takes the horde, and only for a while. Readable in a horde of hundreds: the thread, the sowing's
 // fill and rim and the field's sown edge are drawn over the horde (drawGlow, from Game.draw), the
 // sleepers charmed pink and ringed in pink by night (enemies.js NIGHT_LOOKS 6).
 //
 // Only the Bloomvale's world has a court (forest.js: its look's `fae`); the Darkwood, Ranked and the
 // Dungeon Run never make one. Nothing here is allocated a frame but the rare banner, sowing and
-// stamp, and its dice are the world's own (world.fxRng): the Darkwood's Math.random draws stay as
-// they were. A gap in g.frame (the forest set aside for a crypt) clears the thread.
+// stamp, and its dice are the world's own (world.fxRng), so it draws no Math.random and a seeded
+// run's dice are untouched. A gap in g.frame (the forest set aside for a crypt) clears the thread.
 
 import { SPR, canvasFromBuf } from '../engine/sprites.js';
 import { sfx } from '../engine/audio.js';

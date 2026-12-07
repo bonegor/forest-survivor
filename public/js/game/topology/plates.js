@@ -150,8 +150,8 @@ export class Plates {
     this.patchKind = 0;
     this.cryptRange = { near: 2400, far: 2800 };
     // Shrines lie on a 1,150 px grid here, 3.4 times as thick as the Darkwood's: within the usual
-    // 2,400 px some eighteen edge arrows ringed the screen (the 29 November 2026 review, L6-06).
-    // 1,400 px keeps about four in play, the Darkwood's number.
+    // 2,400 px some eighteen edge arrows would ring the screen. 1,400 px keeps about four in play,
+    // the Darkwood's number.
     this.shrineRange = { near: 1400, far: 1800 };
     const { H, rngOf, s } = dice(mapSeed);
     this.H = H;
@@ -334,7 +334,7 @@ export class Plates {
   }
   // A seam's river half width (between masses a channel, now and then a broad one; inside a mass a
   // share of the smaller plate), never more than capMajor (0.42 inside) of the smaller plate's
-  // inradius. Between masses never under hwMinMajor (29 October 2026: no blocking lava narrower than
+  // inradius. Between masses never under hwMinMajor (no blocking lava narrower than
   // 32 px but at a tapering tip, so it reads under a horde).
   seamHw(a, b) {
     if (a > b) [a, b] = [b, a];
@@ -407,7 +407,7 @@ export class Plates {
   // picked by hash among the long ones. One always exists: the anchor's own Voronoi neighbour nearer
   // the start (greedy routing on a Delaunay graph never sticks) lies in a node whose anchor is nearer
   // still. A second way home, to another node 150 px or more from the first, where there is one
-  // (`q2`: every node since 29 October 2026, so routes are not one tree).
+  // (`q2`: every node, so routes are not one tree).
   baseCross(N) {
     if (N.base) return N.base;
     const P = this.P, out = [];
@@ -452,7 +452,7 @@ export class Plates {
   byHash(arr, k) {
     return arr.reduce((b, c) => (this.ph(c.q, c.t, k) < this.ph(b.q, b.t, k) ? c : b));
   }
-  // Its crossings: the ways home, and the pocket rule (29 October 2026): a node with only one way out
+  // Its crossings: the ways home, and the pocket rule: a node with only one way out
   // (its own ways home, its neighbours' into it and the loops counted) whose smallest plate is under
   // `pocketIn` px in radius, or whose land is over a third of a view, takes another, to any node with a nearer anchor, else across any long seam
   // out of it. Crossings never break the proof (they only add ways).
@@ -729,7 +729,7 @@ export class Plates {
     // The river's width toward a vertex (s: px from it): full where it flows on (within the vertex's
     // cap, below), else a tip at the vertex.
     const end = (V, s, len) => (V.flows ? Infinity : ss(0, Math.max(20, Math.min(80, len * 0.45)), s));
-    // Taper and confluence (29 October 2026): narrower toward a vertex where it is the only river,
+    // Taper and confluence: narrower toward a vertex where it is the only river,
     // broader toward one where three meet.
     const tf = (V) => P.taper[Math.max(0, Math.min(2, V.k - 1))], tA = tf(VA), tB = tf(VB);
     const home = a === ROOT || b === ROOT;
@@ -958,7 +958,7 @@ export class Plates {
         B = { key: g.key, x1: mx - ux * (d1 + 2), y1: my - uy * (d1 + 2), x2: mx + ux * (d2 + 2), y2: my + uy * (d2 + 2), len: d1 + d2 + 4, fallback: true };
       }
       B.hw = lerp(P.deck.hw[0], P.deck.hw[1], this.H(e.a, e.b, 71));
-      // stone 60, rock 20 (a natural causeway), iron 15, bone 5 (29 October 2026: stone is Act IV's walkway)
+      // stone 60, rock 20 (a natural causeway), iron 15, bone 5 (stone is Act IV's walkway)
       B.material = pickWeighted(P.materials, this.H(e.a, e.b, 72));
       B.a = e.a;
       B.b = e.b;
@@ -1220,7 +1220,7 @@ export class Plates {
     return t;
   }
 
-  // ---- Places (scratchpad hell3/free/places.mjs) -----------------------------------------------------
+  // ---- Places ---------------------------------------------------------------------------------------
   // Each kind has its own jittered lattice; each lattice cell picks, among the plates whose sites lie
   // within `pick` px of its point, the one with the most room (px from its best point to the nearest
   // lava or void, analytic), if that is enough. A plate serves one place: crypts choose first, then
@@ -1349,7 +1349,7 @@ export class Plates {
   }
   // A picked place as layoutChunk takes it: a shrine (its plaza and lanterns) or a crypt (its door on
   // the north side of the room point, facing south, a walk up to its steps, a lantern either side).
-  // Crypt keys are two odd integers (game.js cryptName), so none is the start's '0,0'.
+  // Crypt keys are two odd integers (worlds.js cryptName), so none is the start's '0,0'.
   placeObj(p) {
     const key = 'p' + p.kind + p.u + ',' + p.v;
     let P = this.cache.get(key);
@@ -1372,7 +1372,7 @@ export class Plates {
     return this.order[(((u + 3 * v) % 5) + 5) % 5];
   }
   // A landmark at its room point (the Darkwood's kinds, dressed as darkwood.js dresses them), with no
-  // footpath: the Abyss has no causeways now.
+  // footpath: the Abyss has no causeways.
   landmarkObj(p) {
     const key = 'l' + p.u + ',' + p.v;
     let L = this.cache.get(key);

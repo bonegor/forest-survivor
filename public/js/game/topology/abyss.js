@@ -1,7 +1,7 @@
 // The Abyss's floor, as topology/stone.js is the Sunscorch's: every pixel of a chunk of the fault plates
 // (topology/plates.js) painted here, no Darkwood ground under it (paint.js groundRows).
 //
-// The land is grey, cracked Act IV rock in the style study's palette (biomes/hell.js terrain; our own
+// The land is grey, cracked Act IV rock in the look's palette (biomes/hell.js terrain; our own
 // pixels, nothing of the game's art): bare rock broken into slabs (most of it), each plate a shade of its
 // own and one in five leaning to slate; broken flagstone fields round the places (the start, the shrines,
 // the crypts, the landmarks), at the walkways' landings and here and there on their own, the stones going
@@ -99,7 +99,7 @@ function cells(cell, sy, x0, y0, seed, jit, pad) {
 }
 // The nearest two sites to (p, q) (in the pattern's space): WI[0] the nearest (its index), WI[1] the
 // second, WD[0] how far (px) the point lies from the edge between them (typed arrays: a number kept in a
-// module's variable is boxed at every write, which made a chunk's garbage).
+// module's variable is boxed at every write, which would make garbage every chunk).
 const WI = new Int32Array(2), WD = new Float64Array(1);
 function worley(W, p, q) {
   const ci = Math.floor(p / W.cell) - W.ci0, cj = Math.floor(q / W.cell) - W.cj0, X = W.X, Y = W.Y;
@@ -304,7 +304,7 @@ function mapDecks(tc) {
   DECKS = tc.bridges;
 }
 
-// A walkway's pixel (flat-ended slabs only: STYLE's "no ribbed or round-capped decks, no planks"), or 0
+// A walkway's pixel (flat-ended slabs only: no ribbed or round-capped decks, no planks), or 0
 // where the floor below shows (a rock causeway's broken edge, its ends on the land).
 function deckPixel(P, k, o, bay) {
   const br = DECKS[MAT[k] >> 16], key = MAT[k] & 0xffff, s = ALONG[k], t = ACROSS[k], at = Math.abs(t), hw = br.hw;
@@ -350,7 +350,7 @@ function deckPixel(P, k, o, bay) {
   return P.walk[hash2(slab, t > 0 ? 1 : 0, key) < 0.5 ? 0 : 1];
 }
 
-// Broken flagstones (STYLE 4.2), large and roughly square: courses FROW px high, stones about FW px
+// Broken flagstones, large and roughly square: courses FROW px high, stones about FW px
 // long (FJIT either way), each stone's top a couple of px up or down of its own, so no joint runs on in a
 // straight line (laid in even courses with level tops they read as a brick wall); the joints wandering a
 // px or two and dark, each stone's top row lit; one in three cracked across, one in six slate; missing
@@ -405,7 +405,7 @@ function flagstone(P, wx, wy, bay, wear, pv, wa, wb, s) {
   return pick(Rm, t);
 }
 
-// The Sanctuary's plaza (STYLE 4.5): tiles of two tones in a checker, a px of grout, each lit along its
+// The Sanctuary's plaza: tiles of two tones in a checker, a px of grout, each lit along its
 // top and left; the border's tiles inlaid with a red band and gold at their middles.
 function plazaPixel(P, tx, ty, wx, wy) {
   const i = (tx / TILE) | 0, j = (ty / TILE) | 0, u = tx - i * TILE, v = ty - j * TILE;
@@ -428,7 +428,7 @@ export function paintAbyss(tc, px, glow, P, topo) {
   // The land without the decks (the plates' own: the lava runs on under a walkway), null where the
   // chunk is all land.
   // (Every loop over the chunk is a function called a row or an item at a time: the engine optimizes
-  // those at once, while a loop run once a call in paintAbyss itself stayed slow.)
+  // those at once, while a loop run once a call in paintAbyss itself stays slow.)
   const L = tc.land;
   let minL = TMAX;
   if (L) for (let j = 0; j < TN; j++) minL = Math.min(minL, landRow(j, L));
@@ -488,8 +488,8 @@ export function paintAbyss(tc, px, glow, P, topo) {
 const C = { x0: 0, y0: 0, L: null, lava: false, s: 0, decks: false, plaza: null, wearG: null, ashG: null, paveG: null, heatG: null, hairG: null, flowG: null, SL: null, SLT: null, SLS: null, HL: null, FL: null };
 
 // One row of the chunk, every pixel of it: a function of its own, called 256 times a chunk, so the
-// engine makes it fast at once (a chunk's whole loop in one call ran mostly unoptimized: 8-14 ms a
-// chunk, against about 2 here).
+// engine makes it fast at once (a chunk's whole loop in one call runs mostly unoptimized: roughly
+// 8-14 ms a chunk, against about 2 this way).
 function paintRow(px, glow, P, y) {
   const { x0, y0, L, lava, s, decks, plaza, wearG, ashG, paveG, heatG, hairG, flowG, SL, SLT, SLS, HL, FL } = C;
   const LAVA = P.lava, ramp = LAVA.ramp, crust = LAVA.crust, V = P.void, F = P.fissure, SC = P.scorch;
@@ -634,7 +634,7 @@ function paintRow(px, glow, P, y) {
           joint = 1;
         } else if (fd < 1.8) col = mix(col, P.crack, 0.6);
       }
-      // Ash: a dithered film (STYLE: at most about half the pixels), in the joints first.
+      // Ash: a dithered film (at most about half the pixels), in the joints first.
       const av = RA[x] + (wa - 0.5) * 0.12, f = Math.min(0.35, (av - 0.62) * 3) + (joint ? 0.2 : 0);
       if (f > 0 && bay + 0.5 < f && !(FG[k] && fd < 2.5)) col = P.ash[av > 0.7 ? 1 : 0];
       // The edge: the lava's heat on the rock by it (its scorch), a lit lip over the void and atop every

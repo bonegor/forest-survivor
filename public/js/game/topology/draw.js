@@ -1,8 +1,8 @@
-// What of game/topology's ground moves, drawn each frame (28 October 2026): canvas only, for the game
+// What of game/topology's ground moves, drawn each frame: canvas only, for the game
 // alone (the Node tools leave it out; topology/paint.js paints the still ground). The Abyss's lava
 // turning in its 32 px tiles (the crypts' baked lava, as the Dungeon's pools: dungeon.js drawLava), the
 // sinking swirl over each of the Sunscorch's quicksand pools, and the tells: every pool and ice sheet
-// near the hero outlined over the horde, so none is ever hidden under its feet (REQS2: readable).
+// near the hero outlined over the horde, so none is ever hidden under its feet.
 
 import { SPR, bufToCanvas } from '../../engine/sprites.js';
 import { hash2, makeCanvas } from '../../engine/util.js';
@@ -41,9 +41,8 @@ export function drawSwirls(ctx, cam, time, p) {
 
 // A patch's outline (its 48 points round the rim) in the tell's colour, one art pixel wide, at half
 // alpha: traced once a pixel at a time into a canvas of its own (traceTell, made when first drawn),
-// then drawn as a sprite is, on the art's grid. Stroked as a path each frame it was an antialiased
-// curve thinner than an art pixel, the one vector line in a pixel world (graphics review world-13,
-// 22 November 2026).
+// then drawn as a sprite is, on the art's grid. A path stroked each frame would be an antialiased
+// curve thinner than an art pixel, the one vector line in a pixel world.
 export function drawTells(ctx, cam, p, color) {
   let t = p._tellArt;
   if (!t || t.color !== color) t = p._tellArt = traceTell(p, color);

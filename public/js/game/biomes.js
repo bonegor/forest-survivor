@@ -10,7 +10,7 @@
 // forest's own, built from the very tables it is painted and lit by (test/biomes.test.js pins its
 // pixels), and where one of its fields is null the forest keeps its own, in code no other look
 // runs. Pure data and one pure function: no canvas, no sprites, so the Node
-// tools (tools/mapgen/endless.mjs) draw the looks as the game does. The four new looks each live in
+// tools (tools/mapgen/endless.mjs) draw the looks as the game does. The other four looks each live in
 // a file of their own (biomes/<look>.js), so each can be refined without touching another.
 //
 // A look:
@@ -42,7 +42,7 @@
 //             SPELLS); else { skies, spells, and how its weather looks and falls }
 //   crypt     { door: its crypts' sprite (26 x 29, open and sealed: forest.js, Game.drawCrypt),
 //             inside: the Dungeon look within (dungeon.js THEMES; null: the Darkwood's, cryptLook),
-//             kinds: what its crypts are called (null: game.js CRYPT_KIND), light and glow: the
+//             kinds: what its crypts are called (null: worlds.js CRYPT_KIND), light and glow: the
 //             light an open door casts and its glow's colour (Game.draw; the Darkwood's violet without) }
 //   flicker   the light keys that flicker as a fire does (lighting.js LIGHT_COLORS)
 //   lightK    how bright a light key burns (1 unless given)
@@ -69,7 +69,7 @@ import { MEADOW } from './biomes/meadow.js';
 import { HELL } from './biomes/hell.js';
 
 // The Darkwood's ambient light over the course of the night (survival progress 0..1). Read here by
-// forest.js (which still exports it, for the sprite tuner) and the tools.
+// forest.js (which exports it too, for the sprite tuner) and the tools.
 export const NIGHT = [
   [0, [150, 136, 186]],
   [0.1, [118, 120, 172]],

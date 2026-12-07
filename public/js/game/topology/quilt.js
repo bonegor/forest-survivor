@@ -1,11 +1,9 @@
-// The Bloomvale's ground (game/topology, 29 October 2026): the fae's flower farm. The owner's words
-// on 28 October 2026: "another would be sort of like a bright flower, colorful map", and of the
-// meadow "have some good game design idea how to make meadow not be identical to forest." So, from
-// the round-3 build spec of 29 October 2026 (the Fae Fields and the Thread): an endless patchwork of
+// The Bloomvale's ground (game/topology): the fae's flower farm, a bright, colourful map that plays
+// unlike the forest (with the Fae Thread, game/fae.js). An endless patchwork of
 // fields, each one colour of flowers in rows (cornflower, coral, lavender, daisies, pinks and
 // striped tulip beds), with grassy farm lanes between, blossom-tree avenues along some of them,
 // orchards and hay fields here and there. Nothing here holds, slows or hurts anyone: the crops, the
-// lanes and the headlands are all paint (the owner's rule: monsters bump into nothing), so every
+// lanes and the headlands are all paint (monsters bump into nothing), so every
 // world query reads open ground. What this class gives is the paint's fields (`edge`, `bloom`, which
 // field a point is in) and what stands: the places, the landmarks in the hay fields, and every tree
 // (avenues, orchards, a lone blossom tree in half the crop fields), laid as the topology's own props.
@@ -472,9 +470,9 @@ export class Quilt {
       }
       if (x !== null) out.push({ kind: 'lone', n: tree(x, y), x: Math.round(x), y: Math.round(y) });
     } else if (p.kind === 'orchard') {
-      // Beside an avenue its rows keep `lane.avenue` px farther in (29 October 2026): the avenue's own
-      // trees stand on that headland, and an orchard's outer row 15 px from them crowded both, trunks
-      // and canopies overlapping (seen on the preview's orchard view).
+      // Beside an avenue its rows keep `lane.avenue` px farther in: the avenue's own trees stand on
+      // that headland, and an outer row only 15 px from them would crowd both, trunks and canopies
+      // overlapping.
       const O = T.orchard, A = T.lane, wide = O.inset + A.avenue;
       for (let gj = Math.floor(p.miny / O.pitch); gj <= Math.ceil(p.maxy / O.pitch); gj++) {
         for (let gi = Math.floor(p.minx / O.pitch); gi <= Math.ceil(p.maxx / O.pitch); gi++) {

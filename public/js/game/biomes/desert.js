@@ -47,8 +47,7 @@ const ground = {
   pebbles: 130,
   // Ripples on the dunes (and fainter on the hardpan): one every `scale` px across the world,
   // slanting, bending with the patches; a lit crest (`crest` of each), its lee darker (to `lee`).
-  // Calmer on the lighter sand (every 14 px, not 11, and a little softer), seen without crowding
-  // the horde.
+  // Calm on the lighter sand (one every 14 px, soft), seen without crowding the horde.
   ripple: { zones: [1, 0.35, 0], scale: 14, slant: 0.35, warp: 40, crest: 0.14, lee: 0.32, amp: 0.17 },
   // Salt on the pan catching the moon, a grain in 250 (the Frostfell's glint); the dunes stay clean.
   glint: { zones: [0, 0, 1], share: 0.004, color: H('#f0e4c8') },
@@ -113,8 +112,8 @@ export const DESERT = {
     // Saguaros for the oaks, scattered, and a date palm where one stands within 90 px of a road
     // (the caravans' wells); joshua trees for the pines, a palm too within 60 px of one. So the palms
     // are found by the roads, two or three together where an avenue runs (darkwood.js: its trees
-    // 36-52 px out): about 35 in the 16 by 16 chunks round the start, beside 154 saguaros and 99
-    // joshua trees.
+    // 36-52 px out): about 35 in the 16 by 16 chunks round the start, beside some 150 saguaros and
+    // 100 joshua trees.
     oak1: { n: ['sand_cactus1', 'sand_cactus2'], road: 'sand_palm1', near: 90 },
     oak2: { n: ['sand_cactus1', 'sand_cactus2'], road: 'sand_palm1', near: 90 },
     oak3: { n: ['sand_cactus2', 'sand_cactus1'], road: 'sand_palm1', near: 90 },

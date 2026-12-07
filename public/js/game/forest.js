@@ -37,7 +37,7 @@ const TRUNK = { oak1: 3.5, oak2: 3.5, oak3: 3.5, pine1: 2.5, pine2: 2.5, deadtre
 const SHRINE_NEAR = 2400, SHRINE_FAR = 2800;
 
 // Ambient light over the course of the night (survival progress 0..1): the Darkwood's (its look's,
-// game/biomes.js, where every look's night is; still exported here, for the sprite tuner).
+// game/biomes.js, where every look's night is; exported here too, for the sprite tuner).
 export { NIGHT };
 
 // What steer() returns: the one pair, filled again by the next call.
@@ -121,15 +121,15 @@ export class Forest {
     this.windX = 0; // how far the weather's wind has carried the fog (drawOverlay)
     this.ffT = 0;
     this.leafT = 0;
-    // A look's own air (look.fx): its emitters' clocks, and dice of its own, so the Darkwood's
-    // Math.random draws stay as they were.
+    // A look's own air (look.fx): its emitters' clocks, and dice of its own, so it never draws on
+    // Math.random and a seeded run's dice are untouched.
     this.fxT = look.fx ? look.fx.map(() => 0) : null;
     this.fxRng = mulberry32((seed ^ 0x1f3a) >>> 0);
     // A map's ground of its own (game/topology: the Sunscorch's and the Frostfell's corridors between
     // their mountains and cliffs, the Abyss's fault plates over lava or the void, the Bloomvale's
     // quilt): laid out from the map's world seed, the Abyss's lava or void from the run's. Null in the
-    // Darkwood (its look has none), and in Ranked. Every use of it below is guarded, so the Darkwood
-    // is what it was, pixel for pixel and draw for draw. Its terrain fields are kept per chunk
+    // Darkwood (its look has none), and in Ranked. Every use of it below is guarded, so without one
+    // nothing below changes a pixel or a draw. Its terrain fields are kept per chunk
     // (terrainOf), the last one asked for remembered.
     this.topo = makeTopology(look, world, g.seed);
     this.passage = !g.headless && this.topo?.kind === 'corridor' && (look.id === 'desert' || look.id === 'frozen')
@@ -501,7 +501,7 @@ export class Forest {
     const haze = F.haze && w && w.shown ? 1 + (w.now.haze || 0) * F.haze : 1;
     // The fog is soft, as the light and the haze are: smoothed as it is stretched, its tiles' edges
     // on whole screen pixels so they meet without a seam. Stretched nearest neighbour, its texels
-    // came out as hard squares 3 art px a side, off the art's grid, crawling as it drifted.
+    // would come out as hard squares 3 art px a side, off the art's grid, crawling as it drifts.
     ctx.imageSmoothingEnabled = true;
     for (let layer = 0; layer < 2; layer++) {
       const drift = time * (layer ? F.drift[1] : F.drift[0]) + this.windX * (layer ? 1.3 : 1);
@@ -527,7 +527,7 @@ export class Forest {
   }
 
   // Tree trunks stop the hero, who slides around them. Monsters and minions walk straight
-  // through, so the horde never snags on the woods (the user's rule: monsters bump into
+  // through, so the horde never snags on the woods (monsters bump into
   // nothing). A trunk is a squat ellipse at the foot of its tree, as the ground is seen at an
   // angle.
   // On a topology's ground (game/topology) the mountains, cliffs, water, lava and the void hold him
@@ -536,8 +536,8 @@ export class Forest {
   collide(e) {
     const T = this.topo;
     if (e !== this.g.player) {
-      // The Gilded Thief, fleeing, is held by them as the hero is (never by a trunk): the owner's rule
-      // that he can always be caught (enemies.js walled). Every other monster crosses everything.
+      // The Gilded Thief, fleeing, is held by them as the hero is (never by a trunk), so he can
+      // always be caught (enemies.js walled). Every other monster crosses everything.
       if (T && e.def && e.def.ai === 'flee') this.holdOut(e);
       return;
     }
@@ -822,7 +822,7 @@ export class Forest {
     });
   }
   // The tells over the horde (Game.draw, after the actors): every quicksand pool and ice sheet within
-  // 160 px of the hero outlined, so none is ever hidden under the horde's feet (REQS2: readable).
+  // 160 px of the hero outlined, so none is ever hidden under the horde's feet.
   drawTerrainTells(ctx, cam) {
     if (!this.topo || !this.topo.patchKind) return;
     const p = this.g.player, pcx = Math.floor(p.x / CH), pcy = Math.floor(p.y / CH), tell = this.look.terrain?.tell || {};

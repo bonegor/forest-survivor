@@ -1,4 +1,4 @@
-// The village between runs (the loot layer's round 2, 28 November 2026): a small walled town at
+// The village between runs: a small walled town at
 // dusk where the hero chosen in the hero menu walks up to Nanni (buy and sell gear), Kessa
 // Knucklebones (gamble it), the stash chest every hero shares, and the gate out to the night.
 // This is its world only: the fixed layout, the ground baked once, the collision grid, the props,
@@ -26,9 +26,9 @@ export const VILLAGE = {
   w: 416, h: 272,                            // the walkable town inside the palisade (52 x 34 cells)
   mx: 160, my: 240,                          // a dark margin of trees all round, never walkable
   ambient: [210, 192, 198],                  // warm evening light in the sheltered market
-  music: 'title',                            // the player's menu track, seamless (owner call 10.1)
+  music: 'title',                            // the player's menu track, so it plays on seamlessly
   folk: 4,                                   // other recruited heroes idling round the campfire
-  push: 0.5,                                 // s of pushing on through the gate to set out (game.js CRYPT_PUSH)
+  push: 0.5,                                 // s of pushing on through the gate to set out (tuning.js CRYPT_PUSH)
 };
 // The tree margin around the enclosed town also fills larger camera views.
 const MX = VILLAGE.mx, MY = VILLAGE.my, TW = VILLAGE.w, TH = VILLAGE.h;
@@ -436,7 +436,7 @@ export class Village {
 
   // Pushes a body (x, y, r) out of every blocked cell under it, as Dungeon.collide does with its
   // tiles: out of the cell's nearest point, or along the shallowest way when its middle is inside.
-  // Nothing else ever moves him (the owner's rule: damage never shoves the hero; here nothing does).
+  // Nothing else ever moves him (damage never shoves the hero; here nothing does).
   collide(e) {
     this.walker = e;
     const r = Math.min(e.r, 6);

@@ -1,5 +1,5 @@
-// The Frostfell's gusts (28 October 2026). The owner's: "Weather is snow blizzard, gusts here and there
-// freeze monsters or hero." A gust is a patch of whirling snow on the ground, `r` px round (70-100 px
+// The Frostfell's gusts: in its blizzards, gusts here and there freeze the monsters or the hero.
+// A gust is a patch of whirling snow on the ground, `r` px round (70-100 px
 // across): it gathers for `tell` s, drawn as it does so (a pale ring on the snow, motes of snow spiralling
 // in, the fx_gust swirl of art/terrain.js), so it is never hidden under the horde's feet without a tell, and
 // then it blasts. The horde caught in it is frozen `foes` s (Game.rimeFreeze, Rimeheart's freeze: a

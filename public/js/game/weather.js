@@ -5,23 +5,23 @@
 // spells, each lasting minutes, each passing into the next over a front of FRONT seconds. What
 // the sky does at any second is a pure function of the night's clock (Weather.at), so setting the
 // clock (the developer panel) jumps the weather with it, and the crypts, where the clock stands
-// still, hold it. Nothing here touches Math.random: the seeded runs (the tests, the bots) play
-// out exactly as before.
+// still, hold it. Nothing here touches Math.random, so the seeded runs (the tests, the bots) keep
+// their dice.
 //
 // The timeframes, a 15-minute night standing for a whole real one: a spell is a few minutes of
-// play, as a passing storm is an hour or two of a real night. The owner's call (27 October 2026):
-// no wind, only rain with its thunder, or a clear sky with none. The first minutes are clear,
+// play, as a passing storm is an hour or two of a real night. The Darkwood has no wind: only rain
+// with its thunder, or a clear sky with none. The first minutes are clear,
 // while a new hero learns the woods; the sky clears before dawn, so the sunrise is seen.
 //
 // It is all for the eye and the ear: no monster, hero or weapon fights any differently in it.
 //
-// The other Survival maps (28 October 2026) each have a climate of their own (game/biomes.js, a
+// The other Survival maps each have a climate of their own (game/biomes.js, a
 // look's `weather`): their skies and spells in place of SKIES and SPELLS, forecast alike, and how
 // their weather looks: the Sunscorch's clear skies and duststorms, the Frostfell's snow and blizzards, the
 // Bloomvale's drifting petals and soft showers, the Abyss's ashfall and ember storms with red
 // lightning. Only rain is heard and only rain wets a step; snow, sand, ash and petals fall silent
 // (fresh snow crunches underfoot: `crunch`), and lightning brings the same thunder anywhere. The
-// Darkwood's climate (CLIMATE) is the rain and clear above, forecast and drawn exactly as before.
+// Darkwood's climate (CLIMATE) is the rain and clear above.
 
 import { mulberry32, clamp, lerp, TAU } from '../engine/util.js';
 import { sfx, weatherBed } from '../engine/audio.js';
@@ -47,11 +47,11 @@ export const SPELLS = {
 // bolt's colours and its light (BOLT); `gap`, the seconds between strikes (LIGHTNING.gap); `cast`,
 // { to, k }: the colour a sky's `cast` pulls the night toward; `crunch`, the sky key under which
 // the hero's steps crunch; `motes`, what falls or blows besides rain (Weather.drift: flakes, grains,
-// embers). The Darkwood's is SKIES and SPELLS and the rest as it always was.
-// Since 28 October 2026 a climate may say which skies its day opens and closes with (`first`, `close`;
-// 'clear' unless given): the Frostfell's snow from its first second to its last (the owner's "Weather
-// is snow blizzard"). A sky's other keys may drive a map's hazards too (game/hazards: the Sunscorch's
-// `murk`, its duststorm's blinding sand; the Frostfell's `gust`, how often its gusts blow).
+// embers). The Darkwood's is SKIES and SPELLS and the defaults below (DIM, FLASH, BOLT, LIGHTNING).
+// A climate may say which skies its day opens and closes with (`first`, `close`; 'clear' unless
+// given): the Frostfell's snow from its first second to its last. A sky's other keys may drive a
+// map's hazards too (game/hazards: the Sunscorch's `murk`, its duststorm's blinding sand; the
+// Frostfell's `gust`, how often its gusts blow).
 export const CLIMATE = { skies: SKIES, spells: SPELLS };
 const DIM = [1.2, 1, 0.6];
 const FLASH = [225, 232, 255];
@@ -68,9 +68,8 @@ const LIGHTNING = { gap: [6, 16] };
 
 // A spell of rain opens with a great clap of thunder, echoing, and the hush of the shower rising
 // under it over `in` seconds; it is heard at full until `full` seconds into the spell, then fades
-// over `fade` to `after` of full (0: gone, the music alone - whether the rain is heard all through
-// is still the owner's to decide). The ground is wet while the rain is WET hard or more: the
-// hero's steps squelch.
+// over `fade` to `after` of full (0: gone, the music alone). The ground is wet while the rain is WET
+// hard or more: the hero's steps squelch.
 const RAIN_HEARD = { in: 6, full: 30, fade: 12, after: 0 };
 const WET = 0.35;
 
@@ -143,7 +142,7 @@ export class Weather {
     this.g = g;
     this.rng = mulberry32(g.seed ^ 0x77e1);
     // Opened by its `first` sky for the calm minutes where the climate gives one, and closed by its
-    // `close` (closes); the Darkwood's (neither) forecast exactly as it always was.
+    // `close` (closes); the Darkwood's gives neither, so it opens and closes clear.
     this.spells = forecast(g.seed, g.duration, C.first ? { kind: C.first, at: 0, until: CALM_START } : undefined, undefined, C.spells);
     this.closes();
     // Where things stand now (update): the sky's blend and the spell under way.
@@ -228,7 +227,7 @@ export class Weather {
     this.kind = w.kind;
     // A spell of rain (or of lightning, the Abyss's ember storm) beginning: the rain's hush is heard
     // from it (hear), and a stormy one opens with its clap, if it began just now (not the clock set
-    // into it). In the Darkwood: its spells of rain, as ever.
+    // into it). In the Darkwood: its spells of rain.
     if ((sky.rain > 0 || sky.lightning > 0) && w.at !== this.stormAt) {
       this.stormAt = w.at;
       if (sky.rain > 0) this.rainAt = w.at;
@@ -427,7 +426,7 @@ export class Weather {
   draw(ctx, c) {
     if (!this.shown) return;
     const S = c.S, w = this.now;
-    // The rain on the art's grid (graphics review world-13, 22 November 2026): each drop a column one
+    // The rain on the art's grid: each drop a column one
     // art pixel wide, its splash three art pixels, not half-pixel strokes greyed at their edges.
     if (this.n) {
       const k = 0.028;

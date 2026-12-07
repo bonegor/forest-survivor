@@ -1,10 +1,10 @@
-// The Sunscorch's duststorm (28 October 2026): the owner's "weather is clear or has duststorm with effect
-// reduced visibility". At the storm's height (the weather's `key`, murk, at 1) the hero sees clearly
-// only `clear` px round him (110-130 px: REQS2); beyond it the blowing sand thickens to `full` px and
+// The Sunscorch's duststorm: its weather is clear or a duststorm that cuts how far the hero sees. At
+// the storm's height (the weather's `key`, murk, at 1) the hero sees clearly
+// only `clear` px round him (110-130 px); beyond it the blowing sand thickens to `full` px and
 // hides the rest at `alpha`, in the sand's colour (`rgb`). It comes in and goes with the weather's front
 // (weather.js FRONT, 25 s), as the storm's grains and its thicker fog do (Weather.draw, Forest.drawOverlay).
 //
-// What it hides is still found: the edge markers point at what is off the screen as ever, and what is
+// What it hides is still found: the edge markers point at what is off the screen as usual, and what is
 // on it but lost in the sand (the boss, an unused shrine, an open crypt, a chest, the thief) shows its
 // marker where it stands (hazeR, Hud.drawIndicators). It goes over the world's fog and under the storm's
 // grains (Game.drawSkies); the foes' shots, the numbers, the hero and the HUD are drawn over it, so no

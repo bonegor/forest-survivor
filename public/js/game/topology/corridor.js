@@ -1,9 +1,5 @@
-// The Sunscorch's and the Frostfell's ground (game/topology, 28 October 2026): an endless corridor. The
-// owner's words that day: "The desert map should be long left to right map that has a mountain range at
-// top and bottom. At the top, there is an entrance of a cave every once in a while 2 mins walk apart
-// roughly and that is basicallly the crypt. feel free to add quicksand", and "The frost map goes up and
-// down feel free to add details to it like ice here and there ... Entrance to crypts are iglus here and
-// there, some 2 minutes apart. Both frost and desert have roads that are not constantly straigh".
+// The Sunscorch's and the Frostfell's ground (game/topology): an endless corridor, the Sunscorch's long
+// from left to right between two mountain ranges, the Frostfell's up and down between two cliffs.
 //
 // One class for both: u runs along the corridor and v across it (the Sunscorch: u = x, v = y; the
 // Frostfell: u = y, v = x). Open ground about `band` px across between two faces that wobble (lo(u), the
@@ -168,7 +164,7 @@ export class Corridor {
     }
     return best;
   }
-  // The crypt's place: its door (key 'k,0': game.js cryptName splits and hashes it), a walk to its
+  // The crypt's place: its door (key 'k,0': worlds.js cryptName splits and hashes it), a walk to its
   // steps, a lantern either side of them.
   cryptPlace(k) {
     return this.memo('c' + k, () => {
@@ -194,7 +190,7 @@ export class Corridor {
       const x = Math.round(this.X(u, v)), y = Math.round(this.Y(u, v));
       const P = { x, y, i: k, j: 0, key, kind: 'crypt', props: [], clear: { x, y, r: 150 } };
       P.crypt = { key, x, y, depth: Math.abs(k), face: C.face };
-      // Its door faces south on every map (game.js CRYPT_STEPS; the push up its steps): the walk comes
+      // Its door faces south on every map (tuning.js CRYPT_STEPS; the push up its steps): the walk comes
       // up to them from the south. A cave's from the road below it; an igloo's from the road a little
       // south along it (the Frostfell's u runs south), round to its front.
       const ua = C.at === 'top' ? u : u + (this.axis === 'y' ? 44 : 0);
@@ -229,9 +225,9 @@ export class Corridor {
   }
   // The start (index 0): a plaza on the road, the camp to the side of it with more room, everything
   // kept off the road (each prop by the road where it stands, not where the start is). In a band too
-  // narrow for them (the Sunscorch's 300 px, 29 October 2026) the fire (84 px out) and the lamp and
+  // narrow for them (the Sunscorch's 300 px) the fire (84 px out) and the lamp and
   // the stone across the road (44 and 46) come in, the fire to 34 px short of its range and the others
-  // to 22 of theirs; in a wider one (the Frostfell's) each stands where it always has.
+  // to 22 of theirs; in a wider one (the Frostfell's) each stands at its full distance.
   startPlace() {
     return this.memo('start', () => {
       const v = this.road(0), s = this.hi(0) - v >= v - this.lo(0) ? 1 : -1;
@@ -364,7 +360,7 @@ export class Corridor {
           for (let k = Math.floor(u / this.T.shrines.every) - 2; ok && k <= Math.floor(u / this.T.shrines.every) + 1; k++) {
             const L = this.landmark(k);
             if (L && (Math.hypot(L.x - x, L.y - y) < Math.max(P.clear, L.clear.r) + E || meetsPath(L.path, x, y, E + PATH_GAP))) ok = false;
-            // A fitted landmark's stretch of u is its own (the Sunscorch's, 29 October 2026): a pool
+            // A fitted landmark's stretch of u is its own (the Sunscorch's): a pool
             // across the road from it would narrow the way past it, so none lies alongside it.
             if (L && L.body && u + E + PATH_GAP > L.body.u0 && u - E - PATH_GAP < L.body.u1) ok = false;
           }
@@ -401,9 +397,9 @@ export class Corridor {
       for (let m = 0; m < n; m++) {
         const id = b * n + m, H = (k) => this.H(id, side, k);
         if (S.ledge && this.axis === 'x') {
-          // The Sunscorch's ranges in dry stone (29 October 2026, topology/stone.js): on the top range
+          // The Sunscorch's ranges in dry stone (topology/stone.js): on the top range
           // one or two to each stretch of `every` px, on the bottom range one to most (about one in
-          // 140 px: its judging that day found a row of them, one in 75), each on a ledge in view as
+          // 140 px: one in 75 reads as a row of them), each on a ledge in view as
           // the painter draws it (spireFoot: the top range's upper tiers first, the bottom range's any
           // of its first three), never on a wall or a cap.
           for (let q = 0, nq = side ? (H(75) < 0.86 ? 1 : 0) : H(75) < 0.4 ? 2 : 1; q < nq; q++) {

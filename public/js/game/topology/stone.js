@@ -1,7 +1,7 @@
-// The Sunscorch's sandstone ranges. The 3/4-view height field keeps its original
-// terraces, gullies, cave mouths and collision boundary. Warm sediment beds and
-// wind-worn fractures now connect the faces into natural rock; broad pale shelves
-// replace the rows of individually outlined stones. Boulders catch the same sun,
+// The Sunscorch's sandstone ranges: a 3/4-view height field of terraces, gullies,
+// cave mouths and the collision boundary. Warm sediment beds and wind-worn
+// fractures connect the faces into natural rock, its shelves broad and pale rather
+// than rows of individually outlined stones. Boulders catch the same sun,
 // with mineral ribbons and fallen scree on the terraces below them.
 //
 // Everything is anchored to world coordinates, including folds and fractures.
@@ -16,15 +16,14 @@ import { BAYER, R, G, B, rgb } from './pixel.js';
 
 const CH = TCHUNK, GX = CH / 8 + 2;
 // Broad shelves leave room for distinct outcrops; fine wobble is kept small so the
-// range does not become parallel wavy ribbons. The band's own cliff is unchanged.
+// range does not become parallel wavy ribbons.
 // The top range: the band's cliff, the plateau over it, then a tier every TW px deeper (its edge
 // wandering TA px either way, and jagged JA px): ZT the heights of tiers 0 to 3, the band's wall ZT[0] px
 // high (the cave's door, 29 px, stands in it). (A tier's top is drawn its height above where it lies, so
 // from the band the hero sees the wall and two tiers over it, the third's wall at the edge of the view.)
 const TA = 20, TF0 = 52, TW = 55, ZT = [28, 52, 76, 104], JA = 3;
-// The bottom range (style.md 4.4, and its judging, 29 October 2026: stepping down from its rim at once,
-// 25 to 45 px behind it, "the range reads as terraces falling away from the band, like a canyon edge,
-// rather than high ground"): level with the band at its rim (tier 0, a ledge BF0 px of F deep), then UP
+// The bottom range reads as terraces falling away from the band, like a canyon edge, rather than
+// high ground: level with the band at its rim (tier 0, a ledge BF0 px of F deep), then UP
 // a step to its crest (tier 1, ZB[1] px over the band: its riser faces north, away from the viewer, so
 // only its rim shows, RIM2W px of cobbles), and past the crest down a step at every tier (ZB), the
 // crest's south face the first wall seen, 70 px or so behind the rim (BF0 + BW of F). Its edges wander
@@ -236,19 +235,19 @@ function offAt(t, side, wx, s) {
   return liftOf(liftNoise(xa, t, side, s), liftNoise(xa + 8, t, side, s), wx - xa);
 }
 
-// The outcrops and boulders over the chunk, drawn after the march (their judging, 29 October 2026:
-// marched with the rock, each one's top was outlined round all its rim, so in the 3/4 view the rim of
-// its south half ran across its middle in broken dark dashes while its top against the wall behind had
-// none, and they "read as little skulls, smileys or smudges"). Each stone is drawn whole, as the view
+// The outcrops and boulders over the chunk, drawn after the march (marched with the rock, each one's
+// top would be outlined round all its rim, so in the 3/4 view the rim of its south half would run
+// across its middle in broken dark dashes while its top against the wall behind had none, and they
+// would read as little skulls, smileys or smudges). Each stone is drawn whole, as the view
 // sees a rounded stone standing on its tier: seen from the south, a stone of radii rx, ry and h px tall
 // shows as an egg rx px either side of its middle, ht = sqrt(ry² + h²) px up from its foot's middle (its
 // top) and ry down (its south rim, on the ground), at its tier's height in each column (as the march
 // draws the tier). It is shaded as a ball lit from the top left and in front: its top left B6 and B7,
 // its body B4 and B5, its front and right B2 and B3 in shade. Its silhouette is outlined: soft (B1)
 // where it faces the light, its top and its left; the darkest (B0) along its right and its foot, and
-// wherever it stands in front of a stone already drawn (the crease where an outcrop's stones meet, as
-// on the owner's picture's two-lobed boulders). Each casts its own shape on its tier to its lower
-// right, the rock there two tones darker (style.md 4.3; in the ranges' own tones, as all the rock).
+// wherever it stands in front of a stone already drawn (the crease where an outcrop's stones meet).
+// Each casts its own shape on its tier to its lower
+// right, the rock there two tones darker (in the ranges' own tones, as all the rock).
 // Drawn the farther first, each pixel's colour is a function of where it lies in the world and of the
 // stones round it, all of those that reach the chunk drawn in every chunk in one order: chunks painted
 // apart meet without a seam. (No noise per pixel: a stone's egg once over its box.)
@@ -492,7 +491,7 @@ function wallRun(px, x, wx, ys0, ys1, tp, fh, key, lit, sz, S) {
   }
 }
 
-// A wall seen edge-on, turned more than about 60 degrees from the viewer (style.md 4.1): its courses as
+// A wall seen edge-on, turned more than about 60 degrees from the viewer: its courses as
 // 3 or 4 long stripes along its edge (each a band of rows k = ys - tp - 1 down it, so they run parallel
 // to its top), a joint a tone darker between them, each stripe's long stones (11 px of the ground along
 // the edge) a tone apart here and there. Looking west, into the light: S[5..7], its foot S[4]. Looking
@@ -549,8 +548,8 @@ const topBase = (side, T) => (side ? (T === 1 ? 4 : 3) : T < 2 ? 3 : 4);
 function topPixel(Tp, ly, wx, yg, base, foot, bay) {
   if (foot < 2.2) return Tp[1];
   let t = base - (along(CB, ly) + bay * 0.14 < 0.44 ? 1 : 0) - (foot < 5 + bay * 2 ? 2 : foot < 13 + bay * 8 ? 1 : 0);
-  // (Never under the ramp's T1: a tone past its end was no colour at all, a hole in the chunk the
-  // night showed through, a lone near-black speck.)
+  // (Never under the ramp's T1: a tone past its end is no colour at all, a hole in the chunk the
+  // night shows through, a lone near-black speck.)
   if (t < 1) t = 1;
   // Rubble: a pebble in two 8 px cells in five (in most by a wall's foot), 2 to 4 px, lit on its top
   // left, its shade below.
@@ -626,12 +625,12 @@ function drawPoint(px, x, wx, yg, tp, hor, from, z, pz, pt, side, P) {
   const base = topBase(side, T);
   let col;
   if (NOTCH) {
-    // A gully's floor, a cleft in shade (style.md 2 and 4.3): its core the tops' T1 where it runs in
+    // A gully's floor, a cleft in shade: its core the tops' T1 where it runs in
     // under the walls, toward its mouth shaded scree (two tones under the tier's own rock), so the bay
     // reads as a cut into the range through its sides (its walls seen edge-on, sideRun) and its floor,
     // neither a stain nor a hole. (dw: px to the bay's wall round it, across its sides by the gully's
-    // slope across, gs.) No lit lip along its west side: its judging (29 October 2026) found it a
-    // stray orange stick at a wall's foot, and the core of T0 lost in the shade there.
+    // slope across, gs.) No lit lip along its west side: it reads as a stray orange stick at a wall's
+    // foot, and a core of T0 is lost in the shade there.
     const gs = GUX[side * CH + x], dw = NM / Math.sqrt(GD * GD * gs * gs + 1);
     col = dw < 4 + bay * 2 ? P.top[1] : topPixel(P.top, ly, wx, yg, base - 1, dw, bay);
   } else {
@@ -829,8 +828,8 @@ function paintCave(P, cv, x0, y0, px) {
   }
   // The door's own foot: its sprite (26 x 29 and its outline, its bottom row on cv.y, its sides on
   // cv.x - 14 and cv.x + 13) stands its lowest 16 px out on the sand before the wall, so the wall's hard
-  // shade runs on round its sides and its base, 2 px of the sand at (0.84, 0.74, 0.66) (its judging, 29
-  // October 2026: with none, "it looks pasted on").
+  // shade runs on round its sides and its base, 2 px of the sand at (0.84, 0.74, 0.66) (with none, the
+  // door looks pasted on).
   for (let wy = foot + 2; wy <= cv.y + 2; wy++) {
     const y = wy - y0;
     if (y < 0 || y >= CH) continue;
@@ -842,17 +841,16 @@ function paintCave(P, cv, x0, y0, px) {
   }
 }
 
-// Where a spire's foot may stand on a range at x (world; side 0 the top range, 1 the bottom), as the
-// march draws it (style.md 4.3: "place their feet on a ledge with at least 6 px of ledge south of the
-// foot, never on a face line"): on a ledge in view (a tier's top, not its cap, a gully's floor or the
-// bottom range's rim), at least 6 px of that ledge in front of (south of) its foot and 2 behind it.
-// The top range's highest tier in view first (k, 0 to 1, takes the next one now and then); on the
-// bottom range any of its first three ledges below its rim, k picking which (its judging, 29 October
-// 2026: all on the first ledge behind the rim, they stood "in a line ... as fence posts or traffic
-// cones"); h (0 to 1) picks the row. The world row of its foot (where the sprite stands), or null where
-// there is none. The faces, the edges' wander and jags, the gullies and the tiers' lifts are a chunk's
-// own, from the same world grid, so the ledge is where it is drawn (no dome: a spire may stand by a
-// boulder).
+// Where a spire's foot may stand on a range at x (world; side 0 the top range, 1 the bottom), as
+// the march draws it (never on a face line): on a ledge in view (a tier's top, not its cap, a
+// gully's floor or the bottom range's rim), at least 6 px of that ledge in front of (south of) its
+// foot and 2 behind it. The top range's highest tier in view first (k, 0 to 1, takes the next one
+// now and then); on the bottom range any of its first three ledges below its rim, k picking which
+// (all on the first ledge behind the rim, they would stand in a line like fence posts or traffic
+// cones); h (0 to 1) picks the row. The world row of its foot (where the sprite stands), or null
+// where there is none. The faces, the edges' wander and jags, the gullies and the tiers' lifts are
+// a chunk's own, from the same world grid, so the ledge is where it is drawn (no dome: a spire may
+// stand by a boulder).
 const LEDGE = []; // [tier, its first row, its last] of each ledge in view (the last query's)
 const SPIRE = 200;
 export function spireFoot(topo, wx, side, h, k) {
