@@ -1,5 +1,6 @@
-// Pixel helpers shared by the ground painters (game/topology) and the Fae Thread's sown circles: the
-// Bayer dither, a packed colour's channels and blends, and a slow noise sampled on a chunk's 8 px grid.
+// Pixel helpers shared by the ground painters (darkwood.js paintChunk, game/topology), the crypts'
+// tiles (dungeon.js) and the Fae Thread's sown circles: the Bayer dither, a packed colour's channels
+// and blends, and a slow noise sampled on a chunk's 8 px grid.
 // Pure: no canvas, so the Node tools paint as the game does.
 
 import { TCHUNK } from './terrain.js';

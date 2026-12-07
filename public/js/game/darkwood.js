@@ -8,6 +8,7 @@
 
 import { fbm, valueNoise, hash2, mulberry32, clamp, TAU } from '../engine/util.js';
 import { hexPack } from '../engine/pixels.js';
+import { BAYER } from './topology/pixel.js';
 
 // Everything the world is made from.
 export const DARKWOOD = {
@@ -58,7 +59,6 @@ const ss = (a, b, v) => {
   const t = clamp((v - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
 };
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => v / 16 - 0.5);
 // Bilinear interpolation in a grid N wide, from the cell at c, with the four weights.
 const lerp4 = (a, c, N, w00, w10, w01, w11) => a[c] * w00 + a[c + 1] * w10 + a[c + N] * w01 + a[c + N + 1] * w11;
 
@@ -112,7 +112,7 @@ const isOrigin = (i, j) => i === 0 && j === 0;
 // even ones are every second crossroads along any walk: a crypt about a minute apart.
 export const isCrypt = (i, j) => ((i | j) & 1) === 0 && !isOrigin(i, j);
 // 1 for the ring of crypts nearest the start, 2 for the next, and so on.
-export const cryptDepth = (i, j) => Math.max(Math.abs(i), Math.abs(j)) / 2;
+const cryptDepth = (i, j) => Math.max(Math.abs(i), Math.abs(j)) / 2;
 // The start has a crypt of its own too, a step from the hero, as deep as the first ring's.
 const hasCrypt = (i, j) => isCrypt(i, j) || isOrigin(i, j);
 // The run starts on the crossroads at (0, 0); every other one strays a little from its lattice point.

@@ -1,7 +1,5 @@
-// The Bloomvale's Fae Thread (game/fae-thread.js, game/fae.js, enemies.js lullT; 29 October 2026). The
-// owner's (28 October 2026): "Meadow, IDK what to do with meadow, you guys figure out something, have
-// some good game design idea how to make meadow not be identical to forest." As the hero walks through
-// the crop fields he trails a silver thread; walk a circle and cross it, and the fae sow it: every foe of
+// The Bloomvale's Fae Thread (game/fae-thread.js, game/fae.js, enemies.js lullT), the play that sets
+// the meadow apart from the forest. As the hero walks through the crop fields he trails a silver thread; walk a circle and cross it, and the fae sow it: every foe of
 // the horde inside falls asleep for 2 s (no step, no bite, no shot, no charge; blows still land), the
 // gems inside fly to him, and the thread rests 8 s. 96 px off the flowers in a row snaps it; a lane
 // crossed forgives. Nothing of it holds, pushes or hurts the hero, the thief never sleeps, and the
@@ -428,10 +426,17 @@ test('past 14:00 the thread stays while the Thorn Queen stands, and only then', 
   );
 });
 
+test('the Bloomvale points no HUD arrow: the thread is at his feet', () => {
+  game((g, p, court) => {
+    assert.ok(court, 'its world holds the court');
+    assert.ok(!('marker' in court), 'the court has no marker');
+    assert.ok(!('marker' in g.world), 'nor its world: Hud.drawIndicators draws no arrow here');
+  });
+});
+
 test('the Darkwood has none of it', () => {
   assert.equal(BIOMES.forest.fae, undefined);
-  assert.equal(BIOMES.meadow.fae, THREAD);
-  assert.equal(BIOMES.meadow.clearAt, undefined);
+  assert.equal(BIOMES.meadow.fae, true, 'the Bloomvale holds a court (FaeCourt reads THREAD itself)');
   game(
     (g) => {
       assert.equal(g.world.court, null);

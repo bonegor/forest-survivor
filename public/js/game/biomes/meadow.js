@@ -1,23 +1,21 @@
 // The Bloomvale's look (data/maps.js 'meadow'): the third of the five Survival maps, the bright one
-// before the dark ones. The owner's (28 October 2026): "another would be sort of like a bright
-// flower, colorful map." So the brightest night of the five: a midsummer fae twilight that never
-// gets truly dark, lavender-pink where the Darkwood's is blue (its light about 0.73 luminance at
-// midnight, the Darkwood's 0.45), over lush light greens. Since 29 October 2026 its land is its
-// own, the fae's flower farm (game/topology/quilt.js, the `quilt` topology): an endless patchwork of
-// fields, each one colour of flowers in rows (rose pink, cornflower blue, lavender, white daisies,
-// coral and striped tulip beds), with grassy farm lanes, blossom-tree avenues, orchards and hay fields
-// between; no woods, no X of roads, no walls and nothing that slows anyone. The hero starts in a
-// pressed straw circle ringed by moonblooms in a blue field. As he walks through the flowers he
-// trails the Fae Thread (game/fae.js): walk a circle, cross it, and the fae sow it. The blossom trees
-// are the topology's (in the oaks' slots), the scatter's flowering bushes, flower clumps and
-// toadstools dot the hay fields (the flora, art/flora-meadow.js). No gallows here.
+// before the dark ones, a colourful flower map. The brightest night of the five: a midsummer fae
+// twilight that never gets truly dark, lavender-pink where the Darkwood's is blue (its light about
+// 0.73 luminance at midnight, the Darkwood's 0.45), over lush light greens. Its land is its own, the
+// fae's flower farm (game/topology/quilt.js, the `quilt` topology): an endless patchwork of fields,
+// each one colour of flowers in rows (rose pink, cornflower blue, lavender, white daisies, coral and
+// striped tulip beds), with grassy farm lanes, blossom-tree avenues, orchards and hay fields between;
+// no woods, no X of roads, no walls and nothing that slows anyone. The hero starts in a pressed straw
+// circle ringed by moonblooms in a blue field. As he walks through the flowers he trails the Fae
+// Thread (game/fae.js): walk a circle, cross it, and the fae sow it. The blossom trees are the
+// topology's (in the oaks' slots), the scatter's flowering bushes, flower clumps and toadstools dot
+// the hay fields (the flora, art/flora-meadow.js). No gallows here.
 //
 // The fields are game/biomes.js's (its header says what each one is); this file is the Bloomvale's
 // alone, so its look can be refined without touching another map's.
 
 import { GROUND } from '../darkwood.js';
 import { PC, P, tones, H } from './kit.js';
-import { THREAD } from '../fae-thread.js';
 
 // The ground darkwood.js paintChunk lays under the quilt, which paints over all of it but the places'
 // plazas and walks (topology/paint-quilt.js; paint.js groundRows spares the rows that never show):
@@ -78,24 +76,23 @@ const weather = {
 export const MEADOW = {
   id: 'meadow',
   ground,
-  // The fae's flower farm (29 October 2026, game/topology/quilt.js): no grove of the Darkwood's stands
-  // anywhere (every tree is the quilt's own: its avenues, orchards and lone blossom trees), and the
-  // scatter's flowering bushes, flower clumps and toadstools dot only the hay fields (topo.canStand).
+  // The fae's flower farm (game/topology/quilt.js): no grove of the Darkwood's stands anywhere (every
+  // tree is the quilt's own: its avenues, orchards and lone blossom trees), and the scatter's
+  // flowering bushes, flower clumps and toadstools dot only the hay fields (topo.canStand).
   density: { standing: 0, bushes: 1.0, rocks: 1.4, stumps: 1.4, graves: 0 },
-  // Its ground (29 October 2026): the owner's "bright flower, colorful map" of 28 October taken at his
-  // word, an endless patchwork of fields, each one colour of flowers in rows, grassy farm lanes between
-  // them, avenues of blossom trees along some, orchards and hay fields here and there (one holding each
-  // landmark). East-west lanes `band` px apart, wavy; north-south lanes `col` apart within each band,
-  // slanted a little, `drop` of them left out (a double field). The start's camp stands in a pressed
-  // straw disc in a cornflower field, ringed by moonblooms.
+  // Its ground: an endless patchwork of fields, each one colour of flowers in rows, grassy farm lanes
+  // between them, avenues of blossom trees along some, orchards and hay fields here and there (one
+  // holding each landmark). East-west lanes `band` px apart, wavy; north-south lanes `col` apart
+  // within each band, slanted a little, `drop` of them left out (a double field). The start's camp
+  // stands in a pressed straw disc in a cornflower field, ringed by moonblooms.
   topology: {
     kind: 'quilt',
     band: 440, bandJit: 50, wave: [16, 36], waveLen: [1600, 2800], // east-west lanes
     col: 480, colJit: 56, slant: 0.16, drop: 0.15, // north-south lanes
     // Avenues on half the north-south lanes and on about a third of the east-west ones' length, a lone
     // tree in four crop fields of five, orchards one field in eight: so about one point of flowers in
-    // six is within 48 px of a tree (the Druid's Grove Warden; counted 29 October 2026: 16.6%, with
-    // the spec's first 0.25 / 0.60 / 0.5 / 0.10 it was 8.9%), and still 68% of the ground in flower.
+    // six is within 48 px of a tree (16.6%, for the Druid's Grove Warden), and still 68% of the ground
+    // in flower.
     lane: { hw: [7, 10], headland: 6, avenue: 22, avenueNs: 0.5, avenueEw: [0.48, 0.56, 0.54], treeEvery: 48, treeJit: 6, treeOff: 11 },
     kinds: { crop: 0.78, orchard: 0.12 }, // the rest hay
     crops: ['cornflower', 'coral', 'lavender', 'tulips', 'daisy', 'pinks'],
@@ -194,13 +191,11 @@ export const MEADOW = {
   crypt: { door: 'crypt_meadow', inside: null, kinds: ['Barrow', 'Hollow'] },
   flicker: ['fire'],
   lightK: { cyan: 0.55, pink: 0.6 },
-  // The fae court: the Fae Thread (game/fae-thread.js THREAD, game/fae.js; 29 October 2026). The
-  // owner's (28 October 2026): "Meadow, IDK what to do with meadow, you guys figure out something,
-  // have some good game design idea how to make meadow not be identical to forest." The rings that
-  // woke on a clock of their own did not register, so the rings are the hero's own now: walking
-  // through the crop fields he trails a silver thread, and a circle walked and crossed is sown by the
-  // fae. What it holds falls asleep for 2 s, its gems fly to him and a crop circle stays pressed into
-  // the field; then 8 s of rest. It changes nothing that stands: the land's trees are the topology's
-  // own (avenues, orchards, a lone tree in half the crop fields), for the Druid's Grove Warden.
-  fae: THREAD,
+  // The map holds a fae court, the hero's Fae Thread (game/fae.js FaeCourt, its numbers
+  // game/fae-thread.js THREAD), which sets it apart from the forest: walking through the crop fields
+  // he trails a silver thread, and a circle walked and crossed is sown by the fae. What it holds falls
+  // asleep for 2 s, its gems fly to him and a crop circle stays pressed into the field; then 8 s of
+  // rest. It changes nothing that stands: the land's trees are the topology's own (avenues, orchards,
+  // a lone tree in half the crop fields), for the Druid's Grove Warden.
+  fae: true,
 };

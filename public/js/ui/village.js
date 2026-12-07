@@ -17,7 +17,7 @@
 // made as the hero screen's showcase makes one (ui/hero-showcase.js).
 
 import { input, padKey } from '../engine/input.js';
-import { sfx, playAfterJingle } from '../engine/audio.js';
+import { sfx, playMusic } from '../engine/audio.js';
 import { view } from '../engine/view.js';
 import { saveSettings } from '../engine/storage.js';
 import { clamp, damp } from '../engine/util.js';
@@ -140,9 +140,9 @@ export class VillageScreen {
     app.ui.noSpace = true;
     app.ui.lock(0.2);
     this.touchFor(false);
-    // The player's menu piece, carried on from the hero menu without a restart (after the results'
-    // jingle, once it has played).
-    playAfterJingle(VILLAGE.music);
+    // The player's menu piece, carried on from the hero menu without a restart (playMusic leaves a
+    // piece already playing be).
+    playMusic(VILLAGE.music);
   }
 
   leave() {

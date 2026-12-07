@@ -5,8 +5,8 @@
 // brings it to life; enemies.js lullT holds the sleepers).
 //
 // Pure and Node-safe (no canvas, no sprites, no Math.random), so the tests and the tools
-// (tools/mapgen/endless.mjs) draw a sown circle as the game does. Only the Bloomvale's look names this
-// table (biomes/meadow.js `fae`); the Darkwood never reads it.
+// (tools/mapgen/endless.mjs) draw a sown circle as the game does. Only the Bloomvale holds a fae court
+// (biomes/meadow.js `fae`, game/fae.js FaeCourt); the Darkwood never reads this table.
 
 import { sampleField, TMAX } from './topology/terrain.js';
 import { BAYER } from './topology/pixel.js';
@@ -16,7 +16,7 @@ import { strawTone } from './topology/paint-quilt.js';
 // 8 -> 10, lull 2.0 -> 1.5, minArea 4,000 -> 9,000, points 150 -> 117; if he never notices it, minArea
 // -> 3,000 and points -> 180.
 export const THREAD = {
-  step: 6, // px of path between two points of the thread
+  step: 6, // px of path between two points of the thread, and two stamps of the walked track (fae.js)
   points: 150, // the thread is the last 150 points (900 px) of his path in the bloom
   snap: 96, // px of path in a row off the bloom that clear it (a lane, 32 px, or an avenue, 64, forgive)
   gap: 150, // a crossed segment's newer end is at least this far behind him along the path
@@ -34,7 +34,6 @@ export const THREAD = {
   sound: 450, // the bell and the whoosh within this of the hero
   light: 110, // a sowing's pink light through the lull
   circles: 64, // sown circles kept (and replayed into chunks made anew)
-  stamp: 6, // px of bloom path between two stamps of the walked track
   teach: { after: 5, len: 300 }, // the first banner: not before 0:05, at 300 px of thread
 };
 

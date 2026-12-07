@@ -1,10 +1,8 @@
-// The looks of the Survival maps (game/biomes.js, 28 October 2026). The owner's: "we basically need
-// a few more maps ... the desert map ... a frozen, you know, snowy map ... sort of like a bright
-// flower, colorful map ... a dark, hellish, essentially dark, hellish, demonic map". Each is the
-// Darkwood's map laid out from a world of its own and dressed in its own ground, trees, light, air,
-// weather and crypts; the Darkwood's look is the forest as it always was, pixel for pixel and draw for
-// draw, and a run without a map (the tests, the bots, the tools) is the Darkwood again whatever ran
-// before it.
+// The looks of the Survival maps (game/biomes.js): the desert, the frozen, the flower and the hellish
+// map beside the Darkwood. Each is the Darkwood's map laid out from a world of its own and dressed in
+// its own ground, trees, light, air, weather and crypts; the Darkwood's look is the forest as it
+// always was, pixel for pixel and draw for draw, and a run without a map (the tests, the bots, the
+// tools) is the Darkwood again whatever ran before it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
@@ -27,8 +25,8 @@ const night = (o = {}) => new Game({ hero: 'knight', mode: 's15', meta, settings
 // What a look's props table names in each slot: its entries' names (a list, a road's name too).
 const namesOf = (e) => (e === null ? [] : typeof e === 'string' ? [e] : Array.isArray(e) ? e : [e.n, e.road].flat().filter(Boolean));
 
-// FNV-1a over a chunk's packed pixels, and over a string: the Darkwood's chunks as they were made
-// before the maps came (HEAD's darkwood.js gave the same four, 28 October 2026).
+// FNV-1a over a chunk's packed pixels, and over a string: the Darkwood's chunks pinned below, as
+// darkwood.js made them before the maps came.
 const pixelHash = (a) => {
   let h = 2166136261;
   for (let i = 0; i < a.length; i++) {
@@ -240,11 +238,11 @@ test("every look's ground is the Darkwood's table in its own colours, and its ni
   }
   for (const id of LOOKS) {
     const L = BIOMES[id];
-    // A map spent by day stands in its sun (Forest.ambient), so only a night map needs a night.
+    // A map spent by day stands in its sun (Forest.ambient), so only a night map has a night.
     if (!L.sun) {
       assert.deepEqual(L.night.map(([u]) => u), breaks, `${id}: the night's breakpoints, 0.5 among them`);
       for (const [, c] of L.night) assert.ok(c.length === 3 && c.every((v) => v >= 0 && v <= 255), `${id}: its night's colours`);
-    }
+    } else assert.equal(L.night, undefined, `${id}: in the sun, no night`);
     assert.equal(L.dawn.length, 3);
     assert.ok(typeof L.vignette[0] === 'string' && L.vignette[1] > 0, `${id}: its vignette`);
     for (const k of ['alpha', 'drift', 'rise']) assert.equal(L.fog[k].length, 2, `${id}: its fog's ${k}`);
@@ -252,10 +250,9 @@ test("every look's ground is the Darkwood's table in its own colours, and its ni
   }
 });
 
-// The owner's (28 October 2026): "we will have to only have to spend the night in the forest, make the
-// desert and snow one be normal bright". The Sunscorch and the Frostfell stand in their sun the whole
-// fifteen minutes (a light too bright for the night's lifted edge), on their ground by day, drawn in the
-// day's order and still under their weather; the Bloomvale, the Darkwood and the Abyss keep their nights.
+// The Sunscorch and the Frostfell stand in their sun the whole fifteen minutes (a light too bright for
+// the night's lifted edge), on their ground by day, drawn in the day's order and still under their
+// weather; the Bloomvale, the Darkwood and the Abyss keep their nights.
 test('the Sunscorch and the Frostfell are spent in the sun, under their weather; the other maps by night', () => {
   const luma = ([r, gg, b]) => (0.299 * r + 0.587 * gg + 0.114 * b) / 255;
   for (const id of ['desert', 'frozen']) {
@@ -297,15 +294,14 @@ test("the Darkwood's weather is forecast as it was; every climate's skies blend 
     for (const m of C.motes || []) assert.ok(m.key in C.skies.clear, `${id}: its ${m.kind} follow a sky's ${m.key}`);
     const w = new Weather({ ...g, seed: 77 }, C);
     assert.ok(w.spells.every((s) => s.kind in C.skies), `${id}: only its own skies`);
-    // Opened and closed by its `first` and `close` skies where it gives them (the Frostfell's snow,
-    // 28 October 2026: the owner's "Weather is snow blizzard"), clear otherwise.
+    // Opened and closed by its `first` and `close` skies where it gives them (the Frostfell's snow),
+    // clear otherwise.
     assert.equal(w.spells[0].kind, C.first ?? 'clear', `${id}: the sky it opens with`);
     assert.equal(w.spells.at(-1).kind, C.close ?? 'clear', `${id}: the sky it ends in`);
   }
   assert.equal(BIOMES.frozen.weather.first, 'snow', 'the Frostfell opens in falling snow');
   assert.equal(BIOMES.frozen.weather.close, 'snow', 'and ends in it');
-  // The Sunscorch's sky is clear or a duststorm (the owner's "weather is clear or has duststorm", 28
-  // October 2026): no other, and only the storm's murk blinds.
+  // The Sunscorch's sky is clear or a duststorm, no other, and only the storm's murk blinds.
   assert.deepEqual(Object.keys(BIOMES.desert.weather.skies).sort(), ['clear', 'duststorm']);
   assert.equal(BIOMES.desert.weather.skies.clear.murk, 0);
   assert.equal(BIOMES.desert.weather.skies.duststorm.murk, 1);

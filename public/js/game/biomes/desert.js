@@ -1,13 +1,10 @@
 // The Sunscorch's look (data/maps.js 'desert'): the first of the five Survival maps, where a new
-// player's first night is spent. The owner's (28 October 2026): "One would be the desert map ...
-// And I want you to make it so that the first one where we start is the desert map." Then, the
-// same day: "we will have to only have to spend the night in the forest, make the desert and snow
-// one be normal bright": its fifteen minutes are a day in the sun (sun, below), its ground the sand
-// of the road by day (day). A desert: dunes rippled by the wind where the Darkwood has its oak meadows, a redder
-// hardpan where it has its pinewoods, a bleached salt pan where its woods are cursed, and caravan
-// tracks for its roads. Saguaros and palms stand where its oaks stand, joshua trees where its
-// pines do, dead acacias in the pan (the flora, art/flora-desert.js), its crypts sandstone tombs.
-// Its moonlit ground and night (ground, night) are kept for a night it may be given again.
+// player's first run is spent. Its fifteen minutes are a day in the sun (sun, below) on sunlit sand
+// (day, built on the sand by moonlight, ground). A desert: dunes rippled by the wind where the
+// Darkwood has its oak meadows, a redder hardpan where it has its pinewoods, a bleached salt pan where
+// its woods are cursed, and caravan tracks for its roads. Saguaros and palms stand where its oaks
+// stand, joshua trees where its pines do, dead acacias in the pan (the flora, art/flora-desert.js),
+// its crypts caves cut in the foot of its top range.
 //
 // The fields are game/biomes.js's (its header says what each one is); this file is the Sunscorch's
 // alone, so its look can be refined without touching another map's.
@@ -15,15 +12,9 @@
 import { GROUND } from '../darkwood.js';
 import { PC, P, tones, H } from './kit.js';
 
-// The ground by night, dark to light. Brightened (28 October 2026): its first night, the first a
-// new player sees, read as dark brown dirt, and it should read at once as moonlit dunes. So each
-// zone's tones are worked back from the colours they are to show under the night's light at its
-// depth (night below: 140, 150, 200, which shows a tone at 0.55, 0.59 and 0.78 of its red, green
-// and blue): tan to pale gold as they stand, by night the dunes come to 0.25-0.44 in lightness
-// (the Frostfell's snow 0.16-0.27, the Darkwood's oak meadows 0.08-0.14), their lee and troughs a
-// cool blue-violet, the open sand and the crests a warm tan silvered by the moon. Not lighter: the
-// horde, lifted by night (enemies.js NIGHT_EDGE), comes to 0.5-0.8, the darkest of it (scorpions,
-// scarabs, cultists) to about 0.4, parted from the sand by its hue, its ink outline and pale ring.
+// The sand by moonlight, dark to light: tan to pale gold, their lee and troughs a cool blue-violet,
+// the open sand and the crests a warm tan. The sunlit ground (day, below) is built on it: it keeps
+// its counts, verge, flowers and ripple zones, and paints the rest in colours of its own.
 const ground = {
   ...GROUND,
   zones: [
@@ -31,8 +22,8 @@ const ground = {
     tones(['#8a7059', '#9d7c5c', '#b1885e', '#c59662', '#d9a367']), // red hardpan, the joshua stands
     tones(['#998d74', '#a09479', '#a89b7d', '#b1a282', '#baaa87']), // the bleached salt pan, flat and pale
   ],
-  // A caravan track: sand packed firm, a little darker than the dunes and warmer (0.22-0.35 by
-  // night), its ruts and edges darker, not mud.
+  // A caravan track: sand packed firm, a little darker than the dunes and warmer, its ruts and edges
+  // darker, not mud.
   road: tones(['#735c3e', '#816844', '#94754a', '#a88550', '#bc9457']),
   verge: 0.18, // sand banked along the track's edges, lighter
   tuft: {
@@ -91,13 +82,11 @@ const day = {
   glint: null, // the salt's glint is the moon's
 };
 
-// The climate (weather.js), the owner's (28 October 2026): "weather is clear or has duststorm with
-// effect reduced visibility". A clear sky, or a duststorm (the sandstorm it was, by its new name): its
-// grains streaking along the wind, the fog thick with sand, the light cast toward orange, and its
-// `murk` the sand that blinds (game/hazards/haze.js: at its height only about 120 px round the hero is
-// seen clearly). Clear for two to four minutes, a storm for one to two; the light haze of sand there
-// was between them went (the owner's "clear or ... duststorm": it can come back as a sky of murk 0.3).
-// No rain and no thunder, so none of it is heard and no step is wet.
+// The climate (weather.js): a clear sky, or a duststorm that cuts how far the hero sees: its grains
+// streaking along the wind, the fog thick with sand, the light cast toward orange, and its `murk` the
+// sand that blinds (game/hazards/haze.js: at its height only about 120 px round the hero is seen
+// clearly). Clear for two to four minutes, a storm for one to two. No rain and no thunder, so none of
+// it is heard and no step is wet.
 const weather = {
   skies: {
     clear: { rain: 0, dark: 0, lightning: 0, grain: 0, haze: 0, wind: 0, cast: 0, murk: 0 },
@@ -122,11 +111,10 @@ export const DESERT = {
   density: { standing: 0.6, bushes: 0.8, rocks: 1.6, stumps: 0.7, graves: 1 },
   props: {
     // Saguaros for the oaks, scattered, and a date palm where one stands within 90 px of a road
-    // (the caravans' wells); joshua trees for the pines, a palm too within 60 px of one. Since 28
-    // October 2026 (50 px before, and none for the pines) the palms are found by the roads, two or
-    // three together where an avenue runs (darkwood.js: its trees 36-52 px out), not only now and
-    // then: about 35 in the 16 by 16 chunks round the start against 13, the saguaros and joshua
-    // trees nearly as many as they were (154 and 99, against 160 and 115).
+    // (the caravans' wells); joshua trees for the pines, a palm too within 60 px of one. So the palms
+    // are found by the roads, two or three together where an avenue runs (darkwood.js: its trees
+    // 36-52 px out): about 35 in the 16 by 16 chunks round the start, beside 154 saguaros and 99
+    // joshua trees.
     oak1: { n: ['sand_cactus1', 'sand_cactus2'], road: 'sand_palm1', near: 90 },
     oak2: { n: ['sand_cactus1', 'sand_cactus2'], road: 'sand_palm1', near: 90 },
     oak3: { n: ['sand_cactus2', 'sand_cactus1'], road: 'sand_palm1', near: 90 },
@@ -154,27 +142,18 @@ export const DESERT = {
     // The graveyard's cursed trees, dried acacias here (their violet glow kept).
     'graveyard:lm_skulltree': 'lm_driedtree',
     'graveyard:lm_skulltree2': 'lm_driedtree',
-    // An oasis's ring of trees (game/topology/places.js, 28 October 2026): date palms, trees all the same.
+    // An oasis's ring of trees (game/topology/places.js): date palms, trees all the same.
     'oasis:oak1': 'sand_palm1',
   },
   trunks: { sand_cactus1: 3, sand_cactus2: 3, sand_palm1: 2.5, sand_joshua1: 2.5, sand_joshua2: 2.5, sand_acacia1: 2.5, sand_acacia2: 2.5 },
-  // In the sun all day long (the owner's "normal bright", 28 October 2026): a warm white light, the
-  // monsters in their own colours, too bright for the night's lifted edge (enemies.js nightFloor).
+  // In the sun all day long: a warm white light, the monsters in their own colours, too bright for
+  // the night's lifted edge (enemies.js nightFloor). A map in the sun has no night ramp
+  // (Forest.ambient).
   sun: [255, 248, 230],
-  // Its night, as it was lit before it was given the day: a bright night (L 0.6 at its depth, 0.56 before, against the Darkwood's
-  // 0.45 and the Frostfell's 0.5): dusk warm, the depth a cool silver-blue moonlight on the warm
-  // sand (bluer than before, the ground's tones worked back from it), the dawn coming in gold.
-  night: [
-    [0, [220, 172, 150]],
-    [0.1, [150, 156, 204]],
-    [0.5, [140, 150, 200]],
-    [0.86, [144, 152, 200]],
-    [0.95, [214, 176, 160]],
-    [1, [255, 228, 188]],
-  ],
   dawn: [255, 236, 210],
   fog: { rgb: [222, 196, 150], alpha: [0.05, 0.035], drift: [3.5, 6], rise: [0.8, 1.5], haze: 2.5, wind: 90 },
-  // The night's indigo at the edges, a little lighter (a dark brown before, which made dirt of the sand).
+  // An indigo at the edges, a little lighter than the Darkwood's (a dark brown would make dirt of the
+  // sand).
   vignette: ['12,10,26', 0.6],
   dust: { step: PC.t, rise: [PC.t, PC.S, PC.B], charge: [PC.t, PC.T] },
   // Sand blown low over the dunes, faster in a storm.
@@ -185,9 +164,8 @@ export const DESERT = {
   // What its sky does to the fight (game/hazards): the duststorm's haze, as thick as the sky's murk,
   // clear `clear` px round the hero and the sand opaque from `full` px, at `alpha`, in the sand's colour.
   hazards: { haze: { key: 'murk', clear: 120, full: 200, alpha: 0.82, rgb: [200, 164, 112] } },
-  // Its crypts are caves (28 October 2026, the owner's "At the top, there is an entrance of a cave
-  // every once in a while ... and that is basicallly the crypt"): their mouths cut in the foot of the
-  // top range (topology), a tomb within as before, called caves now too.
+  // Its crypts are caves: their mouths cut in the foot of the top range every once in a while
+  // (topology), a tomb within.
   crypt: { door: 'crypt_cave', inside: 'tomb', kinds: ['Cave', 'Tomb', 'Necropolis'] },
   flicker: ['fire'],
   lightK: { cyan: 0.55, bloom: 0.7 },

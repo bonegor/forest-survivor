@@ -15,6 +15,7 @@ import { paintStone, groundRows as stoneRows } from './stone.js';
 import { paintQuilt } from './paint-quilt.js';
 import { paintAbyss } from './abyss.js';
 import { glacierPixel, iceBubble, paintIceFractures } from './glacier.js';
+import { BAYER, shade, N8, grid8 } from './pixel.js';
 
 // The rows of a chunk whose ground below must be painted, [a, b), for darkwood.js paintChunk (its
 // `rows`), or null for all of them. Where a look's terrain paints over every pixel of a row, the ground
@@ -46,12 +47,7 @@ function quiltRows(tc) {
   return b > a ? [a, b] : [0, 0];
 }
 
-const CH = TCHUNK, N8 = CH / 8 + 1;
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => v / 16 - 0.5);
-
-const R = (c) => c & 255, G = (c) => (c >>> 8) & 255, B = (c) => (c >>> 16) & 255;
-const rgb = (r, g, b) => ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
-const shade = (c, k) => rgb((R(c) * k) | 0, (G(c) * k) | 0, (B(c) * k) | 0);
+const CH = TCHUNK;
 
 // A look's palette with every colour as a signed 32-bit number (the same bits): a packed colour with
 // its alpha set is past 2^31, which the engine would box each time a helper hands one back; signed, it
@@ -66,12 +62,7 @@ function signed(T) {
   return S;
 }
 
-// A field on the 8 px grid of the chunk (33 x 33), and its bilinear value at a pixel.
-function grid(x0, y0, fn) {
-  const a = new Float32Array(N8 * N8);
-  for (let j = 0; j < N8; j++) for (let i = 0; i < N8; i++) a[j * N8 + i] = fn(x0 + i * 8, y0 + j * 8);
-  return a;
-}
+// A field on the chunk's 8 px grid (pixel.js grid8): its bilinear value at a pixel.
 const at8 = (a, x, y) => {
   const i = x >> 3, j = y >> 3, tx = (x & 7) / 8, ty = (y & 7) / 8, c = j * N8 + i;
   return (a[c] + (a[c + 1] - a[c]) * tx) * (1 - ty) + (a[c + N8] + (a[c + N8 + 1] - a[c + N8]) * tx) * ty;
@@ -93,12 +84,12 @@ export function paintTerrain(tc, px, glow, look, topo) {
   let minOpen = TMAX;
   if (O) for (let c = 0; c < O.length; c++) if (O[c] < minOpen) minOpen = O[c];
   // The ridges the glacier's snow shelves follow, on the 8 px grid, only where there is rock.
-  const ridgeG = glacier && minOpen < 0 ? grid(x0, y0, (x, y) => 1 - Math.abs(2 * fbm(x / 90, y / 60, s + 71, 3) - 1)) : null;
+  const ridgeG = glacier && minOpen < 0 ? grid8(x0, y0, (x, y) => 1 - Math.abs(2 * fbm(x / 90, y / 60, s + 71, 3) - 1)) : null;
   // Land farther than this from an edge is left as paintChunk painted it (the shade by a wall and an
   // oasis's wet rim reach 3 px).
   const keep = 3;
   const ice = tc.patchKind === SURFACE.ICE && PT;
-  const iceG = ice ? grid(x0, y0, (x, y) => fbm(x / 60, y / 60, s + 91, 2)) : null;
+  const iceG = ice ? grid8(x0, y0, (x, y) => fbm(x / 60, y / 60, s + 91, 2)) : null;
   // The pools (an oasis's water) near this chunk.
   const pools = tc.pools;
 
@@ -138,7 +129,7 @@ export function paintTerrain(tc, px, glow, look, topo) {
         if (!glacier) continue;
         const ci = (y >> 3) * N8 + (x >> 3), tx = (x & 7) / 8, ty = (y & 7) / 8, w00 = (1 - tx) * (1 - ty), w10 = tx * (1 - ty), w01 = (1 - tx) * ty, w11 = tx * ty;
         const ridge = ridgeG[ci] * w00 + ridgeG[ci + 1] * w10 + ridgeG[ci + N8] * w01 + ridgeG[ci + N8 + 1] * w11;
-        px[k] = glacierPixel(P, h, nxo, nyo, wx, wy, ridge, 0, bay);
+        px[k] = glacierPixel(P, h, wx, wy, ridge);
         continue;
       }
       // On land.

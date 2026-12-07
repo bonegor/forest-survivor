@@ -57,22 +57,22 @@ const DIM = [1.2, 1, 0.6];
 const FLASH = [225, 232, 255];
 const BOLT = { glow: '120,150,255', core: '235,240,255', light: 'cold' };
 
-export const FRONT = 25; // seconds one weather takes to pass into the next
-export const CALM_START = 120; // the first two minutes are clear
-export const DAWN_CLEAR = 90; // and the sky clears this long before dawn
+const FRONT = 25; // seconds one weather takes to pass into the next
+const CALM_START = 120; // the first two minutes are clear
+const DAWN_CLEAR = 90; // and the sky clears this long before dawn
 const ENDLESS = 4 * 3600; // how far the forecast reaches in a night with no dawn
 
 // Lightning while the rain is at its height: a strike every GAP seconds, a bolt at a random place
 // in view with its flash, and the thunder a moment after.
-export const LIGHTNING = { gap: [6, 16] };
+const LIGHTNING = { gap: [6, 16] };
 
 // A spell of rain opens with a great clap of thunder, echoing, and the hush of the shower rising
 // under it over `in` seconds; it is heard at full until `full` seconds into the spell, then fades
 // over `fade` to `after` of full (0: gone, the music alone - whether the rain is heard all through
 // is still the owner's to decide). The ground is wet while the rain is WET hard or more: the
 // hero's steps squelch.
-export const RAIN_HEARD = { in: 6, full: 30, fade: 12, after: 0 };
-export const WET = 0.35;
+const RAIN_HEARD = { in: 6, full: 30, fade: 12, after: 0 };
+const WET = 0.35;
 
 // The rain: drops in view at full strength, and their fall.
 const DROPS = 360, FALL = [250, 330], HIGH = [70, 190];
@@ -185,11 +185,10 @@ export class Weather {
   }
 
   // Whether the weather is to be seen and heard: on a map's ground, by night or by day (a map spent
-  // in the sun has its weather too: 28 October 2026), out of the crypts, unless the world has none
-  // (the road by day: noWeather) or the options turned it off.
+  // in the sun has its weather too), out of the crypts, unless the options turned it off.
   get shown() {
     const g = this.g;
-    return !g.headless && !g.inCrypt && !g.world.noWeather && g.settings.weather !== false;
+    return !g.headless && !g.inCrypt && g.settings.weather !== false;
   }
 
   // The sky at second t of the night: the blend of the spell under way and the one it follows.
@@ -265,12 +264,12 @@ export class Weather {
   }
 
   // The rain heard: held where it is while this runs, and under the level-up's cards, a chest and a
-  // find (Game.fadeReal: the owner's, 27 October 2026, "keep it going"); fading by itself once it
-  // stops (a pause, the menus, the end). Muffled in a crypt.
+  // find (Game.fadeReal keeps it going); fading by itself once it stops (a pause, the menus, the
+  // end). Muffled in a crypt.
   hear(dt) {
     if ((this.bedT -= dt) > 0) return;
     this.bedT = 0.1;
-    const g = this.g, on = !g.headless && !g.world.noWeather && g.settings.weather !== false, k = g.inCrypt ? 0.2 : 1;
+    const g = this.g, on = !g.headless && g.settings.weather !== false, k = g.inCrypt ? 0.2 : 1;
     if (on) weatherBed(this.heard(g.time, this.now) * k);
   }
 

@@ -20,7 +20,10 @@ import { bakedBuffers } from '../art/baked.js';
 import CRYPT_ART from '../../assets/art/crypts.js';
 import { FLOORS, PROP_SITES } from '../data/waves.js';
 import { MAX_LORDS } from '../shared/items.js';
-import { CRYPT_LORD_TYPES, EA_NASIR_CHANCE, ENEMIES, CHAMPION_MODS, CHAMPION_PREFIX, CHAMPION_SUFFIX, CRYPT_LORD, openingTomb } from '../data/enemies.js';
+import { CRYPT_LORD_TYPES, EA_NASIR_CHANCE, ENEMIES, CRYPT_LORD, openingTomb } from '../data/enemies.js';
+import { rollChampion } from './spawner.js';
+import { SHRINE_TYPES } from './darkwood.js';
+import { BAYER } from './topology/pixel.js';
 import { PC, P } from './particles.js';
 import { glow } from './fxsprites.js';
 import { sfx } from '../engine/audio.js';
@@ -180,8 +183,6 @@ function artSprite(name, hot = false) {
 }
 // The lava's crust where a pool meets the floor: its outer pixel and its inner one.
 const CRUST = ['#140b0f', '#7a2a22'];
-
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => v / 16 - 0.5);
 
 // The shortest walk between two tiles of a W x H grid (A*): eight ways, never cutting a corner
 // past a blocked tile, a diagonal step costing √2. Returns the tile indices from `from` to
@@ -1035,7 +1036,7 @@ export class Dungeon {
     const shuffled = shuffle(rooms.slice(), rng);
     for (let i = 0; i < Math.min(2, shuffled.length); i++) {
       const r = shuffled[i];
-      g.addShrine(r.cx * T + T / 2, r.cy * T + T / 2, rng.pick(['fury', 'haste', 'fortune', 'wisdom', 'protection']));
+      g.addShrine(r.cx * T + T / 2, r.cy * T + T / 2, rng.pick(SHRINE_TYPES));
     }
     if (shuffled[2]) {
       const r = shuffled[2];
@@ -1086,13 +1087,12 @@ export class Dungeon {
   // The hoard keeper: a named champion (never Stoneskin or Swift, as a lord) asleep at (x, y) among
   // its room's pack, of the kind that room rolled there (its map's Skeleton for a rat or a bat: a
   // Myconid in the Bloomvale), at half a lord's health whatever its kind or the minute. Its affix and
-  // name from `dice` (the crypt's own stream: luck plays no part, and Math.random is left alone). No
-  // chest stands about: it leaves its own when it falls (Game.killEnemy), as a champion does.
+  // name are a lord's (spawner.js rollChampion), thrown with `dice` (the crypt's own stream: luck
+  // plays no part, and Math.random is left alone). No chest stands about: it leaves its own when it
+  // falls (Game.killEnemy), as a champion does.
   spawnKeeper(rolled, x, y, pack, dice) {
     const g = this.g, type = ENEMIES[rolled].fry ? g.map.fallback || KEEPER.kind : rolled;
-    const mods = CHAMPION_MODS.filter((m) => m.id !== 'stone' && m.id !== 'swift');
-    const mod = mods[Math.floor(dice() * mods.length)];
-    const name = CHAMPION_PREFIX[Math.floor(dice() * CHAMPION_PREFIX.length)] + CHAMPION_SUFFIX[Math.floor(dice() * CHAMPION_SUFFIX.length)];
+    const { mod, name } = rollChampion(dice, true);
     const hpMul = g.diff.health * g.map.foe.hp * CRYPT_LORD.health * KEEPER.health * ENEMIES[CRYPT_LORD_TYPES[0]].hp / ENEMIES[type].hp;
     const e = g.spawnEnemy(type, x * T + T / 2, y * T + T / 2, { hpMul, dmgMul: 1.3, elite: true, mod, name, instant: true, dormant: true, pack });
     if (!e) return null;

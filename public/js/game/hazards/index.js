@@ -1,9 +1,8 @@
-// game/hazards: what a Survival map's sky does to the fight, beyond how it looks (28 October 2026).
-// The owner's words that day: the Sunscorch's "weather is clear or has duststorm with effect reduced
-// visibility", the Frostfell's "Weather is snow blizzard, gusts here and there freeze monsters or
-// hero". A look names its hazards as data (look.hazards: absent in the Darkwood, the Bloomvale and the
-// Abyss, so nothing here is ever made for them) and the Game makes them once a run (makeHazards), each
-// kind its own class, all of them run and drawn through one Hazards:
+// game/hazards: what a Survival map's sky does to the fight, beyond how it looks: the Sunscorch's
+// duststorms cut how far the hero sees, the Frostfell's blizzards blow gusts that freeze the horde
+// and the hero. A look names its hazards as data (look.hazards: absent in the Darkwood, the Bloomvale
+// and the Abyss, so nothing here is ever made for them) and the Game makes them once a run
+// (makeHazards), each kind its own class, all of them run and drawn through one Hazards:
 //   gusts  game/hazards/gusts.js: a telegraphed patch of whirling snow that blasts, freezing the horde
 //          in it and the hero (Player.freeze), more often the harder the weather's `key` blows
 //   haze   game/hazards/haze.js: blowing sand round the hero as thick as the weather's `key`, the
@@ -17,8 +16,8 @@
 import { Gusts } from './gusts.js';
 import { Haze } from './haze.js';
 
-// The kinds a look may name (the Bloomvale's is added here: world spec 6c).
-export const KINDS = { gusts: Gusts, haze: Haze };
+// The kinds a look may name, by the key it names them with.
+const KINDS = { gusts: Gusts, haze: Haze };
 
 // The night's hazards from its look, or null where it has none (the Darkwood, Ranked, the Dungeon Run,
 // a look naming no kind known here).

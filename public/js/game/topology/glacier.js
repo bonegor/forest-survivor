@@ -28,7 +28,9 @@ function massesAt(i, j) {
   return a;
 }
 
-export function glacierPixel(P, h, nx, ny, wx, wy, ridge, lit, bay) {
+// A cliff's pixel at world (wx, wy), h px into the rock: the mass it lies in (massesAt) gives its
+// snow shelf, facets, joints and grain; `ridge` (0 to 1, a slow noise) lifts or lowers the shelf.
+export function glacierPixel(P, h, wx, wy, ridge) {
   const G = P.glacier;
   if (h < 1.4) return P.foot;
   // Shear the lattice so neither the mass joints nor their shelf tops align with chunk edges.

@@ -1,12 +1,9 @@
-// The Frostfell's look (data/maps.js 'frozen'): the second of the five Survival maps. The owner's
-// (28 October 2026): "One would be a frozen, you know, snowy map ... From there on, we progress to
-// the frozen map." The Darkwood under snow: snowfields where it has its oak meadows, blue-shadowed
-// drifts under the pines, ice sheets where its woods are cursed, trampled slush for its roads and
-// snow banked along them. Its own trees under snow stand where the Darkwood's stand (the flora,
-// art/flora-frozen.js); ice crystals glow where its mushrooms do. Its crypts are ice caves. Then,
-// the same day: "we will have to only have to spend the night in the forest, make the desert and
-// snow one be normal bright": its fifteen minutes are a cold, clear day (sun, below) on white snow
-// (day); its night's snow and light (ground, night) are kept for a night it may be given again.
+// The Frostfell's look (data/maps.js 'frozen'): the second of the five Survival maps. The Darkwood
+// under snow: snowfields where it has its oak meadows, blue-shadowed drifts under the pines, ice
+// sheets where its woods are cursed, trampled slush for its roads and snow banked along them. Its
+// own trees under snow stand where the Darkwood's stand (the flora, art/flora-frozen.js); ice
+// crystals glow where its mushrooms do. Its crypts are ice caves. Its fifteen minutes are a cold,
+// clear day (sun, below) on white snow (day, built on the snow by moonlight, ground).
 //
 // The fields are game/biomes.js's (its header says what each one is); this file is the Frostfell's
 // alone, so its look can be refined without touching another map's.
@@ -77,13 +74,13 @@ const day = {
   glint: { zones: [1, 0, 1], share: 0.0015, color: H('#ffffff') },
 };
 
-// The climate (weather.js), the owner's (28 October 2026): "Weather is snow blizzard, gusts here and
-// there freeze monsters or hero." Snowfall, and blizzards in it: the flakes thick and driven by the
-// wind, the fog white, the light dimmer; a clear sky only now and then, briefly. The day opens and ends
-// in falling snow (`first`, `close`). Each sky's `gust` is how often the gusts blow (game/hazards/
-// gusts.js): at a blizzard's 1 every 5 to 11 s, in a snowfall about three times rarer, under a clear sky
-// twenty times. Snow is never heard falling and never wets a step; fresh snow crunches underfoot
-// (`crunch`: the hero's steps while it falls).
+// The climate (weather.js): snowfall, and blizzards in it whose gusts freeze the horde or the hero
+// (game/hazards). In a blizzard the flakes are thick and driven by the wind, the fog white, the light
+// dimmer; a clear sky only now and then, briefly. The day opens and ends in falling snow (`first`,
+// `close`). Each sky's `gust` is how often the gusts blow (game/hazards/gusts.js): at a blizzard's 1
+// every 5 to 11 s, in a snowfall about three times rarer, under a clear sky twenty times. Snow is
+// never heard falling and never wets a step; fresh snow crunches underfoot (`crunch`: the hero's
+// steps while it falls).
 const weather = {
   skies: {
     clear: { rain: 0, dark: 0, lightning: 0, flake: 0, haze: 0, wind: 0, gust: 0 },
@@ -131,18 +128,10 @@ export const FROZEN = {
     gravecross: 'snow_grave',
   },
   trunks: { snow_oak1: 3.5, snow_oak2: 3.5, snow_pine1: 2.5, snow_pine2: 2.5, snow_dead1: 2.5, snow_dead2: 2.5 },
-  // A cold, clear day (the owner's "normal bright", 28 October 2026): a white light with blue in
-  // it, the monsters in their own colours, too bright for the night's lifted edge (enemies.js nightFloor).
+  // A cold, clear day: a white light with blue in it, the monsters in their own colours, too bright
+  // for the night's lifted edge (enemies.js nightFloor). A map in the sun has no night ramp
+  // (Forest.ambient).
   sun: [240, 246, 255],
-  // Its night, as it was lit before it was given the day.
-  night: [
-    [0, [164, 158, 198]],
-    [0.1, [130, 140, 190]],
-    [0.5, [112, 124, 180]],
-    [0.86, [118, 128, 182]],
-    [0.95, [182, 166, 194]],
-    [1, [244, 232, 226]],
-  ],
   dawn: [250, 244, 240],
   fog: { rgb: [225, 235, 255], alpha: [0.12, 0.08], drift: [3.5, 6], rise: [0.8, 1.5], haze: 1.5, wind: 110 },
   vignette: ['6,10,24', 0.7],
@@ -157,8 +146,7 @@ export const FROZEN = {
   // `every` s at the sky's full `gust`, gathering `tell` s over `r` px, freezing the horde `foes` s and
   // the hero `hero` s; at his feet `aim` of the time, else `near` px off, `most` at once.
   hazards: { gusts: { key: 'gust', after: 120, every: [5, 11], tell: 1.2, r: [35, 50], foes: 3, hero: 1.5, aim: 0.35, near: [40, 220], most: 3 } },
-  // Its crypts' doors are igloos (28 October 2026, the owner's "Entrance to crypts are iglus here and
-  // there"), an ice cave within as before.
+  // Its crypts' doors are igloos here and there, an ice cave within.
   crypt: { door: 'crypt_igloo', inside: 'icecave', kinds: ['Ice Cave', 'Glacier Vault'] },
   flicker: ['fire'],
   lightK: { cyan: 0.55, ice: 0.6 },
@@ -194,11 +182,12 @@ export const FROZEN = {
     spires: { name: ['ice_spire1', 'ice_spire2'], every: 140, depth: [30, 120] },
   },
   // How its ground is painted beyond darkwood.js's (game/topology/paint.js), by day: the cliffs as a
-  // glacier (game/topology/glacier.js: `glacier`, blue ice faces, their tops, snow caps, frost and
-  // crevices, darker than the snow so the walls read; `snow` the caps' brightest, `foot` the line at
-  // the cliffs' foot); the ice (four tones, pale cyan to white: a sheen across it, cracks, a white rim
-  // and a blue shadow just outside it); the tell's colour round a sheet near the hero. `rock` is the
-  // map overview's tone only (tools/mapgen/endless.mjs).
+  // glacier (game/topology/glacier.js glacierPixel: `glacier`, blue ice faces, their tops, snow caps,
+  // frost and crevices, darker than the snow so the walls read; `snow` the caps' brightest, `foot` the
+  // line at the cliffs' foot); the ice (paint.js icePixel: `ice`, four tones, pale cyan to white, a
+  // sheen across it, its white rim `iceRim` and the blue shadow just outside it `iceEdge`; glacier.js
+  // paintIceFractures strokes its cracks in `iceCrack`); the tell's colour round a sheet near the hero.
+  // `rock` is the map overview's tone only (tools/mapgen/endless.mjs).
   terrain: {
     style: 'glacier',
     glacier: {

@@ -109,29 +109,25 @@ export const RIME = { r: 50, base: 1, per: 0.2, rest: 7, cut: 0.6 };
 // The Druid's Grove Warden: a tree within `near` px of him (World.treeNear), looked for every
 // `every` s.
 export const GROVE = { near: 48, every: 0.25 };
-// What a Survival map's own ground does to him (game/topology, 28 October 2026), only where the map
-// has such ground (g.world.topo: never in the Darkwood, Ranked, a crypt or on the road by day). Every
-// trap is readable and fair (REQS2): a hold (a gust's frost) is short, drawn (Game.drawHero: a timer
-// arc round his feet) and followed by a grace to walk out in; his weapons fire on through all of it,
-// and he can be hit.
-// The Sunscorch's quicksand. It held him at first, the owner's "feel free to add quicksand, hero steps
-// in and cannot move for a few seconds" (2.5 s, then a grace); then the owner's of 29 October 2026:
-// "quicksand, make it so that it doesnt exactly stop the hero, but only greatly slows him down, for
-// like 2/3 slower". So it never holds him: wading in it he walks at `pace` of his pace, once his feet
-// are `enter` px inside its rim, the slow easing in over those px from the rim (and out over them as
-// he wades out), so its edge never snaps (Player.wade, sandPace). He sinks `sink` px into it over
-// `settle` s and rises out as fast once he is out, the tell that it has him. A leap carries him over
-// it unslowed, and the horde crosses it freely.
+// What a Survival map's own ground does to him (game/topology), only where the map has such ground
+// (g.world.topo: never in the Darkwood, Ranked or a crypt). Every trap is readable and fair: a hold
+// (a gust's frost) is short, drawn (Game.drawHero: a timer arc round his feet) and followed by a
+// grace to walk out in; his weapons fire on through all of it, and he can be hit.
+// The Sunscorch's quicksand slows him greatly but never holds him: wading in it he walks at `pace`
+// of his pace, once his feet are `enter` px inside its rim, the slow easing in over those px from
+// the rim (and out over them as he wades out), so its edge never snaps (Player.wade, sandPace). He
+// sinks `sink` px into it over `settle` s and rises out as fast once he is out, the tell that it has
+// him. A leap carries him over it unslowed, and the horde crosses it freely.
 export const QUICKSAND = { pace: 1 / 3, enter: 4, sink: 4, settle: 0.35 };
-// The Frostfell's ice, the owner's "hero steps on the ice and continues sliding until reaches regular
-// ground. If hits wall while sliding will stop and can decide where to slide next": a slide at `speed`
-// times his walking speed along the way he came on, the player's steering ignored; begun by walking on
-// at more than `start` px/s once his feet are `enter` px on the ice, or, standing on it, by a direction
-// pressed. It ends once he is `leave` px off the ice (-1: just off it), or when a step of it covers less
-// than `block` of its way along it: he struck something solid (a cliff, a rock, a trunk, an igloo).
+// The Frostfell's ice: he slides on until he reaches firm ground, or strikes a wall and chooses where
+// to slide next. A slide at `speed` times his walking speed along the way he came on, the player's
+// steering ignored; begun by walking on at more than `start` px/s once his feet are `enter` px on the
+// ice, or, standing on it, by a direction pressed. It ends once he is `leave` px off the ice (-1: just
+// off it), or when a step of it covers less than `block` of its way along it: he struck something
+// solid (a cliff, a rock, a trunk, an igloo).
 export const ICE = { speed: 1.25, start: 12, enter: 1, leave: -1, block: 0.5 };
-// Frozen by a gust (game/hazards/gusts.js), the owner's "gusts here and there freeze monsters or hero":
-// held `hold` s, then `grace` s in which no gust freezes him.
+// Frozen by a gust (game/hazards/gusts.js), which freezes monsters and the hero alike: held `hold` s,
+// then `grace` s in which no gust freezes him.
 export const FROST = { hold: 1.5, grace: 1.5 };
 
 export function xpFor(level) {

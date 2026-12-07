@@ -25,13 +25,25 @@ export const TCHUNK = 256; // the world's chunk (darkwood.js CHUNK), so this fil
 // A chunk's number, by which the Forest and the Abyss's plates keep its TerrainChunk.
 export const tkey = (cx, cy) => (cx + 32768) * 65536 + (cy + 32768);
 
-// Bilinear value of field f of chunk tc at world (x, y) (x, y inside the chunk); `none` when f is null.
-export function sampleField(tc, f, x, y, none) {
-  if (!f) return none;
+// The lattice cell of chunk tc holding world (x, y), clamped into the chunk: its first point's index
+// c and how far across it the point lies (tx, ty, 0 to 1). One object, filled again by the next call:
+// read it at once.
+const CELL = { c: 0, tx: 0, ty: 0 };
+function cellOf(tc, x, y) {
   let fx = (x - tc.x0) / TSTEP, fy = (y - tc.y0) / TSTEP;
   fx = fx < 0 ? 0 : fx > TN - 1.0001 ? TN - 1.0001 : fx;
   fy = fy < 0 ? 0 : fy > TN - 1.0001 ? TN - 1.0001 : fy;
-  const i = fx | 0, j = fy | 0, tx = fx - i, ty = fy - j, c = j * TN + i;
+  const i = fx | 0, j = fy | 0;
+  CELL.c = j * TN + i;
+  CELL.tx = fx - i;
+  CELL.ty = fy - j;
+  return CELL;
+}
+
+// Bilinear value of field f of chunk tc at world (x, y) (x, y inside the chunk); `none` when f is null.
+export function sampleField(tc, f, x, y, none) {
+  if (!f) return none;
+  const { c, tx, ty } = cellOf(tc, x, y);
   return (f[c] + (f[c + 1] - f[c]) * tx) * (1 - ty) + (f[c + TN] + (f[c + TN + 1] - f[c + TN]) * tx) * ty;
 }
 
@@ -45,10 +57,7 @@ export function fieldGrad(tc, x, y, out) {
     out.gy = 0;
     return out;
   }
-  let fx = (x - tc.x0) / TSTEP, fy = (y - tc.y0) / TSTEP;
-  fx = fx < 0 ? 0 : fx > TN - 1.0001 ? TN - 1.0001 : fx;
-  fy = fy < 0 ? 0 : fy > TN - 1.0001 ? TN - 1.0001 : fy;
-  const i = fx | 0, j = fy | 0, tx = fx - i, ty = fy - j, c = j * TN + i;
+  const { c, tx, ty } = cellOf(tc, x, y);
   const a = f[c], b = f[c + 1], d = f[c + TN], e = f[c + TN + 1];
   out.open = (a + (b - a) * tx) * (1 - ty) + (d + (e - d) * tx) * ty;
   out.gx = ((b - a) * (1 - ty) + (e - d) * ty) / TSTEP;

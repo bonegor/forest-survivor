@@ -55,11 +55,11 @@ function lightSprite(key) {
 }
 
 // By day the sun is the light. A lamp's, a fire's or the hero's own pool added onto a near-white sun
-// clamped one channel after another, red first: a bleached disc round the hero with an orange or
-// pink rim, orange blotches round the props (the review of 22 November 2026, world-2). So by day the
-// lights count only as far as the sun is dimmed: in full below a sun of luma `full` (0-255, a
-// night's), none at all from `none` up (a clear day's), next to none in a duststorm or a blizzard.
-export const DAY_LIGHT = { none: 215, full: 125 };
+// would clamp one channel after another, red first: a bleached disc round the hero with an orange or
+// pink rim, orange blotches round the props. So by day the lights count only as far as the sun is
+// dimmed: in full below a sun of luma `full` (0-255, a night's), none at all from `none` up (a clear
+// day's), next to none in a duststorm or a blizzard.
+const DAY_LIGHT = { none: 215, full: 125 };
 export function dayLightShare(amb) {
   const L = 0.299 * amb[0] + 0.587 * amb[1] + 0.114 * amb[2];
   return clamp((DAY_LIGHT.none - L) / (DAY_LIGHT.none - DAY_LIGHT.full), 0, 1);

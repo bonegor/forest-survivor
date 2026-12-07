@@ -603,11 +603,6 @@ export class FaeCourt {
     const K = this.world.look.lightK || {};
     g.light(S.cx, S.cy - 4, THREAD.light, 'pink', K.pink ?? 1);
   }
-
-  // No HUD arrow: the thread is at his feet (Hud.drawIndicators; hud.js's `ring` icon stays dormant).
-  marker() {
-    return null;
-  }
 }
 
 // A flat polygon as a path on the screen (begun anew), offset dy world px down.

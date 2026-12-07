@@ -30,11 +30,11 @@ export class Haze {
   update() {}
 
   // How thick the sand blows now, 0 to 1: the weather's blend of its key. Options > WEATHER off takes
-  // away the storm's moving grains and fog, not this: the haze is a still dim, and the map's hazard
-  // (the 29 November 2026 review, L6-X4; the Frostfell's gusts blow with it off too).
+  // away the storm's moving grains and fog, not this: the haze is a still dim and the map's hazard,
+  // as the Frostfell's gusts blow with it off too.
   get murk() {
     const g = this.g, w = g.weather;
-    if (!w || g.inCrypt || g.world.noWeather) return 0;
+    if (!w || g.inCrypt) return 0;
     return clamp(w.now[this.s.key] || 0, 0, 1);
   }
 

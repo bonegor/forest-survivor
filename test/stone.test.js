@@ -1,14 +1,11 @@
-// The Sunscorch's ranges in dry stone (29 October 2026, game/topology/stone.js). The owner's words that
-// day: "the mountain ridge looks kind of bad. It doesn't really look like a mountain. I provided you with
-// example of what it could look like. I mean the edge of the walking surface at least, keep in mind that
-// the top of the mountain ridge is not walkable so the provided pic is only applicable for the cliff
-// part." Every pixel of the ranges is a function of where it is, so a chunk comes out the same whatever
-// was painted before it; the rock is all painted, in the ranges' own tones (a wall of stones along the
-// top range's edge, the pale cobbled rim along the bottom one's), and the band's sand is left as the
-// ground below painted it beyond the shade at the wall's foot; the ground under the rock is never
-// painted, which changes no pixel; the spires stand on ledges. The Frostfell is not dry stone: its
-// glacier (topology/glacier.js, 6 December 2026) is painted over all of its ground, no row skipped, and
-// comes out the same in any order as the ranges do.
+// The Sunscorch's ranges in dry stone (game/topology/stone.js): they read as mountains, their
+// unwalkable tops above cliffs at the edge of the walking surface. Every pixel of the ranges is a
+// function of where it is, so a chunk comes out the same whatever was painted before it; the rock is
+// all painted, in the ranges' own tones (a wall of stones along the top range's edge, the pale cobbled
+// rim along the bottom one's), and the band's sand is left as the ground below painted it beyond the
+// shade at the wall's foot; the ground under the rock is never painted, which changes no pixel; the
+// spires stand on ledges. The Frostfell is not dry stone: its glacier (topology/glacier.js) is painted
+// over all of its ground, no row skipped, and comes out the same in any order as the ranges do.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as D from '../public/js/game/darkwood.js';
@@ -48,7 +45,7 @@ test("a chunk's ranges are the same whichever chunk is painted first, and with t
   }
 });
 
-// The Frostfell's twin (its glacier, topology/glacier.js, 6 December 2026): the chunks across both
+// The Frostfell's twin (its glacier, topology/glacier.js): the chunks across both
 // cliffs in a few rows (the start's, the first igloo's) and those of the ice sheets nearest the start.
 // glacier.js keeps the masses it last measured between pixels and chunks; they must be the same masses
 // whichever chunk asked first.
@@ -97,7 +94,7 @@ test("the rock is all painted in the ranges' own tones: the top range's wall at 
           }
           // The bottom range's pale cobbled rim, its dark lip at the band; or an outcrop on the ledge
           // just behind it, nearer the viewer, standing over it (paintDomes draws the stones over the
-          // march: its review, 29 October 2026, found one by the start, 4-6 px into the rim).
+          // march: one stands by the start, 4-6 px into the rim).
           if (wy >= Math.ceil(hi) + 2 && wy <= Math.ceil(hi) + 5) {
             assert.ok(CAP.has(c) || BOULDER.has(c), `${wx},${wy}: the rim's cobbles`);
             rims++;
