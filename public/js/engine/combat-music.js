@@ -53,16 +53,6 @@ export function normalizeCombatMusic(id) {
   return normalizeMusicTrack(id, 'battle');
 }
 
-export function combatMusicPiece(id) {
-  return COMBAT_MUSIC.find((track) => track.id === normalizeCombatMusic(id)).piece;
-}
-
-export function isCombatMusicCue(name) {
-  return name === 'forest' || name === 'crypt' || name === 'boss' ||
-    (typeof name === 'string' && name.startsWith('dungeon-')) ||
-    COMBAT_MUSIC.some((track) => track.piece === name);
-}
-
 export function musicRoleForCue(name) {
   if (name === 'title') return 'menu';
   if (name === 'forest') return 'battle';

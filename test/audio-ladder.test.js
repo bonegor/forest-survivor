@@ -1,7 +1,7 @@
 // The audio ladder: a stinger of its own for each beat, every one limited, and the music ducked
 // under the biggest beats. The boss's stir, a lord's waking, the heartbeat, the three event
-// warnings and the last stand's (27 October 2026) and the ultimate's launch are sounds of their own too,
-// and so is a combo's new tier (28 October 2026), synthesised, never ducking the music.
+// warnings, the last stand's and the ultimate's launch are sounds of their own too, synthesised,
+// never ducking the music.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -32,7 +32,6 @@ test('each beat has a stinger of its own, and each is limited', () => {
   // A rare box find's chime, the rarest's sting, a chest landing and a chest's coins landing on
   // the gold counter (28 October 2026).
   for (const s of ['find', 'treasure', 'chestland', 'coinland']) assert.ok(names.includes(s) && limited(s), s);
-  assert.ok(names.includes('combo') && limited('combo'), "a combo's new tier has its sting");
   // A step of the results' gold formula stamped in (the review's C11, 28 October 2026).
   assert.ok(names.includes('stamp') && limited('stamp'), "the results' gold has its stamp");
   // A screen-wide kill is one rattle and one squelch a frame, as 'die' is (the 2026-11-22 pass).
@@ -61,7 +60,7 @@ test('the music ducks about 8 dB for about 1.2 s under every T4 and T5 stinger',
   assert.equal(DUCK.db, -8);
   assert.ok(DUCK.secs >= 1 && DUCK.secs <= 1.5);
   for (const s of ['evolve', 'fuse', 'epic', 'legendary', 'bossslain', 'dawn', 'revive', 'record', 'unlock']) assert.ok(DUCKED.has(s), s);
-  for (const s of ['levelup', 'chest', 'coin', 'milestone', 'find', 'treasure', 'chestland', 'coinland', 'combo', 'stamp', 'pick', ...BEATS, ...OWN, ...PAYOUTS]) assert.ok(!DUCKED.has(s), `${s} is no jackpot`);
+  for (const s of ['levelup', 'chest', 'coin', 'milestone', 'find', 'treasure', 'chestland', 'coinland', 'stamp', 'pick', ...BEATS, ...OWN, ...PAYOUTS]) assert.ok(!DUCKED.has(s), `${s} is no jackpot`);
   // An Epic or Legendary piece of gear landing in a run ducks it too; an Enchanted one or less not.
   assert.ok(ducks('gear', 3) && ducks('gear', 4));
   assert.ok(!ducks('gear', 2) && !ducks('gear', 1) && !ducks('gear', 0));

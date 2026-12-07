@@ -3,15 +3,12 @@ import { MUSIC_ROLES, normalizeMusicTrack, musicTracksForRole } from '../engine/
 import { previewMusicTrack, stopMusicPreview, musicPreview, setMusicTrack } from '../engine/audio.js';
 import { saveSettings } from '../engine/storage.js';
 import { button, dim, drawText, panel, textWidth } from './ui.js';
+import { fitText } from './loot-ui.js';
 
 const optionId = (id) => 'soundtrack_' + id;
 const roleId = (id) => 'music_role_' + id;
-const duration = (track) => track.seconds > 0 ? `${Math.floor(track.seconds / 60)}:${String(Math.floor(track.seconds % 60)).padStart(2, '0')}` : 'LOOP';
-function fit(text, width) {
-  if (textWidth(text) <= width) return text;
-  while (text.length && textWidth(text + '...') > width) text = text.slice(0, -1);
-  return text + '...';
-}
+// A track's length as m:ss, or LOOP for one without a set length (the pre-run picker shows it too).
+export const trackLength = (track) => track.seconds > 0 ? `${Math.floor(track.seconds / 60)}:${String(Math.floor(track.seconds % 60)).padStart(2, '0')}` : 'LOOP';
 
 // Shared by camp, pause and the introductory road. Each situation keeps its own
 // choice; browsing only auditions a short excerpt. Pages leave room for more tracks.
@@ -107,7 +104,7 @@ export class MusicMenu {
     const tabWidth = (w - 16) / columns;
     for (const [i, role] of MUSIC_ROLES.entries()) {
       if (button(ctx, ui, roleId(role.id), x + 8 + (i % columns) * tabWidth, y + 10 + Math.floor(i / columns) * 16, tabWidth - 2, 14,
-        fit(role.name, tabWidth - 8), { on: role.id === this.role })) {
+        fitText(role.name, tabWidth - 8), { on: role.id === this.role })) {
         this.setRole(role.id); ui.end(); return null;
       }
     }
@@ -120,9 +117,9 @@ export class MusicMenu {
         ctx.fillStyle = '#3e2731';
         ctx.fillRect(x + 8, ry, w - 16, row - 1);
       }
-      const tag = w < 250 ? duration(track) : track.genre || duration(track);
+      const tag = w < 250 ? trackLength(track) : track.genre || trackLength(track);
       drawText(ctx, active ? '>' : ' ', x + 12, ry + 4, { color: '#fee761' });
-      drawText(ctx, fit(track.name, w - textWidth(tag) - 47), x + 23, ry + 4,
+      drawText(ctx, fitText(track.name, w - textWidth(tag) - 47), x + 23, ry + 4,
         { color: focused ? '#ffffff' : active ? '#fee761' : '#c0cbdc' });
       drawText(ctx, tag, x + w - 13, ry + 4, { align: 'right', color: '#8b9bb4' });
       if (hit) {
@@ -142,7 +139,7 @@ export class MusicMenu {
     const preview = this.audio.state();
     const controls = input.device === 'touch' ? 'TAP A TRACK TO CHOOSE' : input.device === 'pad' ? `${padKey('A')} CHOOSE · ${padKey('B')} BACK` : 'ENTER CHOOSE · ESC BACK';
     const status = preview ? preview.playing ? 'PLAYING PREVIEW' : 'LOADING PREVIEW...' : controls;
-    drawText(ctx, fit(status, w - 14), W / 2, footer + 18,
+    drawText(ctx, fitText(status, w - 14), W / 2, footer + 18,
       { align: 'center', color: preview?.playing ? '#feae34' : '#8b9bb4' });
     if (button(ctx, ui, 'music_done', W / 2 - 45, footer + 30, 90, 14, 'DONE', { fallback: true })) return this.close();
     ui.end();

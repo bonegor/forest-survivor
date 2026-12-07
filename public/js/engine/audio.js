@@ -1,14 +1,9 @@
-// Procedural audio: every sound effect is synthesised with WebAudio. Music
-// plays only from the files listed in audio/music/tracks.json (title, results, forest,
-// crypt, boss, victory, gameover, and a piece per Dungeon Run floor),
-// crossfading from one to the next. A piece is listed as its file, or as
-// { "file": ..., "gain": ... } to play it louder or softer. A piece with no
-// file is silent.
-// Modern full recordings use { "file": ..., "gapless": true }: the browser loops
-// the complete file without the legacy MP3 lead-in/overlap compensation.
+// Procedural audio: every sound effect is synthesised with WebAudio. Music plays only from the
+// files listed in audio/music/tracks.json (title, results, forest, crypt, boss, a piece per Dungeon
+// Run floor, and each recording the music menus offer), crossfading from one piece to the next.
+// A piece is listed as its file, or as { "file": ..., "gain": ... } to play it louder or softer.
+// Each piece is one file the browser loops natively. A piece with no file is silent.
 
-// Pieces that play once instead of looping.
-const ONCE = new Set(['victory', 'gameover']);
 import { DEBUG_FLAG } from './debugflag.js';
 import { RELEASE } from './build.js';
 import { MUSIC_TRACKS, DEFAULT_MUSIC, DEFAULT_COMBAT_MUSIC, normalizeCombatMusic, normalizeMusicTrack, normalizeMusicTracks, musicRoleForCue } from './combat-music.js';
@@ -18,9 +13,6 @@ import { loadWeaponRecording, playWeaponRecording } from './weapon-recordings.js
 const MUSIC_DIR = 'audio/music/';
 // Recorded music is mastered loud; this keeps it level with the sound effects.
 const FILE_LEVEL = 0.55;
-// A loop plays on two players in turn: the next starts just past the MP3 encoder's
-// near-silent lead-in and the two overlap for XF seconds, so the seam never gaps.
-const XF = 0.06, LEAD_IN = 0.03;
 
 // The music ducks under the biggest beats (the reward ladder's T4 and T5: an evolution or a fusion, an Epic or
 // Legendary piece, a boss slain, a night won, a revive, a record, an unlock): DUCK.db for DUCK.secs,
@@ -39,7 +31,7 @@ export const ducks = (name, size = 1) => DUCKED.has(name) || (name === 'gear' &&
 // their loudest 40 ms, under it or level with it. The ultimate's launch and the T4/T5 stingers are
 // 4-8 dB over it already and dip nothing. Gems, coins, enemy shots, chargers and slams stay out of the
 // bus: pips the player counts and tells he must hear. db: 0 turns the dip off.
-export const COMBAT = new Set(['hit', 'crit', 'slash', 'whoosh', 'reap', 'arrow', 'dagger', 'fireball', 'explode', 'bigexplode', 'zap', 'axe', 'shard', 'flask', 'burn', 'blade', 'aura', 'die', 'bones', 'goo', 'bigdie', 'wood', 'scald', 'combust', 'shatter']);
+export const COMBAT = new Set(['hit', 'crit', 'slash', 'whoosh', 'reap', 'arrow', 'dagger', 'fireball', 'explode', 'zap', 'axe', 'shard', 'flask', 'burn', 'blade', 'aura', 'die', 'bones', 'goo', 'bigdie', 'wood', 'scald', 'combust', 'shatter']);
 export const COMBAT_DUCK = { db: -6, down: 0.03, up: 0.2 };
 // The hurt's dip outlasts the 0.22 s grace after a hit, so a hero hit over and over holds the bed
 // down (between about -6 and -3.5 dB) instead of fluttering it. The heartbeats (the hero's under 30%
@@ -66,7 +58,6 @@ const A = {
   vol: { music: 0.55, sfx: 0.75 },
   last: new Map(),
   voices: new Map(),
-  muted: false,
   songName: null,
   requestedMusic: null, // the game's cue, retained while its selected recording is loading
   combatMusic: DEFAULT_COMBAT_MUSIC,
@@ -75,8 +66,7 @@ const A = {
   weaponAudition: null,
   samplesReady: null,
   files: null, // piece -> file name, from tracks.json
-  tracks: new Map(), // piece -> its players and gain, created only when requested
-  after: null, // the piece that starts once the jingle playing now has ended (playAfterJingle)
+  tracks: new Map(), // piece -> its player and gain, created only when requested
   refused: null, // the piece whose start the browser refused for want of a gesture; wake() starts it
 };
 
@@ -266,14 +256,8 @@ export function setVolumes(music, sfx) {
 function applyVolumes() {
   if (!A.ctx) return;
   const t = A.ctx.currentTime;
-  A.musicBus.gain.setTargetAtTime(A.muted ? 0 : A.vol.music * 0.5, t, 0.05);
-  A.sfxBus.gain.setTargetAtTime(A.muted ? 0 : A.vol.sfx * 0.8, t, 0.05);
-}
-
-export function toggleMute() {
-  A.muted = !A.muted;
-  applyVolumes();
-  return A.muted;
+  A.musicBus.gain.setTargetAtTime(A.vol.music * 0.5, t, 0.05);
+  A.sfxBus.gain.setTargetAtTime(A.vol.sfx * 0.8, t, 0.05);
 }
 
 // ------------------------------------------------------------ primitives --
@@ -380,10 +364,6 @@ const LIMITS = {
   // Cues of their own (2026-11-22 pass): a Shaman's rally, the Gem Eater's gulp, a champion's horn,
   // the thief's coins, a boss's boon taken, a level-up card flipping face up and the lucky fourth.
   rally: [0.9, 1], gulp: [0.12, 2], champion: [0.5, 1], thief: [1, 1], boon: [0.5, 1], flip: [0.04, 4], lucky: [0.5, 1],
-  // A combo's tiers: the game asks for one sting a frame at most and four a combo (Game.update),
-  // so none is held back. Two tiers come to a few frames apart ring both, the second a step
-  // higher; at 0.3 s apart the second was dropped while its word popped (28 October 2026).
-  combo: [0, 4],
 };
 
 // Level factors that keep the reward ladder in order as measured through the real chain (RMS over
@@ -454,11 +434,6 @@ const SFX = {
   explode: (t, o) => {
     noise(t, { f0: 1600 * o.p, f1: 120, dur: 0.5 * o.size, vol: 0.38, pan: o.pan });
     tone(t, { type: 'sine', f0: 110, f1: 38, dur: 0.35 * o.size, vol: 0.36, pan: o.pan });
-  },
-  bigexplode: (t) => {
-    noise(t, { f0: 1200, f1: 60, dur: 1.1, vol: 0.5 });
-    tone(t, { type: 'sine', f0: 90, f1: 28, dur: 0.9, vol: 0.5 });
-    tone(t + 0.05, { type: 'square', f0: 70, f1: 30, dur: 0.5, vol: 0.12, lp: 400 });
   },
   zap: (t, o) => {
     for (let i = 0; i < 3; i++) tone(t + i * 0.025, { type: 'sawtooth', f0: (1800 + Math.random() * 900) * o.p, f1: 300, dur: 0.06, vol: 0.06, pan: o.pan });
@@ -777,15 +752,6 @@ const SFX = {
   },
   // The lucky fourth card dealt: a quick run of four high notes over its flip.
   lucky: (t) => arp(t + 0.03, [1568, 2093, 2637, 3136], 0.04, { type: 'triangle', dur: 0.16, vol: 0.045 }),
-  // A combo's new tier (Game.update, 28 October 2026): a rising sweep into a bright chord stab, a
-  // step up the chord each tier (o.size 1-4: root, third, fifth, octave) and a shimmer growing with
-  // it. Not the level-up's square arpeggio.
-  combo: (t, o) => {
-    const k = [1, 1.26, 1.5, 2][Math.max(0, Math.min(3, o.size - 1))];
-    tone(t, { type: 'sawtooth', f0: 220 * k, f1: 880 * k, dur: 0.16, vol: 0.05, lp: 2400, attack: 0.01 });
-    for (const f of [523, 784, 1046]) tone(t + 0.15, { type: 'square', f0: f * k, dur: 0.2 + 0.05 * o.size, vol: 0.03, lp: 3200 });
-    noise(t + 0.12, { filter: 'highpass', f0: 4000, f1: 9000, dur: 0.3, vol: 0.02 + 0.01 * o.size, attack: 0.02 });
-  },
   // A chest coming up, by tier (o.size 1 champion's, 2 lord's, 3 boss's): one family rising in size,
   // a wooden knock and a glitter of struck bells falling then climbing; the lord's adds a low horn
   // under it, the boss's a deep boom, a gong and a longer glitter. Not the level-up's square arpeggio.
@@ -1101,7 +1067,7 @@ export function weaponSfx(w, name, opts) {
 }
 
 export function sfx(name, opts = {}) {
-  if (!A.ctx || A.muted || A.vol.sfx <= 0 || A.hushed) return;
+  if (!A.ctx || A.vol.sfx <= 0 || A.hushed) return;
   if (A.weaponAudition !== null && !opts.weaponId) return;
   const t = A.ctx.currentTime;
   const lim = LIMITS[name];
@@ -1281,9 +1247,9 @@ export function setMusicTrack(role, id) {
       // Once confirmed, use the remaining preview time to buffer the real song.
       // Merely hovering over candidates still downloads only their short excerpts.
       const selectedTrack = track(MUSIC_TRACKS.find(track => track.id === selected).piece);
-      if (!selectedTrack.playing) for (const voice of selectedTrack.voices) {
-        voice.el.preload = 'auto';
-        voice.el.load();
+      if (!selectedTrack.playing) {
+        selectedTrack.el.preload = 'auto';
+        selectedTrack.el.load();
       }
     }
   }
@@ -1404,8 +1370,8 @@ export function combatMusicPreview() {
 export const musicPreview = combatMusicPreview;
 export const stopMusicPreview = stopCombatMusicPreview;
 
-// A music file playing through the music bus, so volume and mute apply. `gain` fades the
-// whole piece in and out; each of its players has its own gain for the loop seams.
+// A music file playing through the music bus, so the music volume applies: one player the browser
+// loops natively, and `gain`, which fades the piece in and out between silence and its level.
 function track(name) {
   let t = A.tracks.get(name);
   if (t) return t;
@@ -1415,106 +1381,53 @@ function track(name) {
   const gain = A.ctx.createGain();
   gain.gain.value = 0;
   gain.connect(A.backgroundMusicBus);
-  const gapless = entry?.gapless === true;
-  t = { gain, level, gapless, once: !gapless && ONCE.has(name), voices: [], cur: 0, playing: false, fadeTimer: 0, pendingStart: null };
-  for (let i = t.once || gapless ? 1 : 2; i > 0; i--) {
-    const el = new Audio(MUSIC_DIR + file);
-    el.preload = name.startsWith('combat-') ? 'metadata' : 'auto';
-    el.loop = gapless;
-    const g = A.ctx.createGain();
-    g.gain.value = level;
-    A.ctx.createMediaElementSource(el).connect(g);
-    g.connect(gain);
-    const voice = { el, g, retryTimer: 0, retries: 0, resumeAt: null };
-    el.addEventListener('playing', () => {
-      if (!t.playing) { el.pause(); return; }
-      if (t.pendingStart && t.voices[t.cur] === voice) finishPieceStart(name, t, t.pendingStart);
-    });
-    el.addEventListener('loadedmetadata', () => {
-      if (voice.resumeAt === null || !t.playing || t.voices[t.cur] !== voice) return;
-      el.currentTime = voice.resumeAt;
-      voice.resumeAt = null;
-    });
-    // A player that fails (a dropped connection, say) fetches its file again, a few times at most.
-    el.addEventListener('error', () => {
-      if (!t.playing || t.voices[t.cur] !== voice) return;
-      if (++voice.retries > 3) {
-        cancelRecovery(voice);
-        t.pendingStart = null;
-        t.playing = false;
-        return;
-      }
-      // Reloading resets media time. Retain the phrase, and abandon a queued retry
-      // when another song is selected instead of resurrecting an obsolete download.
-      voice.resumeAt ??= Number(el.currentTime) || 0;
-      clearTimeout(voice.retryTimer);
-      voice.retryTimer = setTimeout(() => {
-        voice.retryTimer = 0;
-        if (!t.playing || t.voices[t.cur] !== voice) return;
-        el.load();
-        el.play().catch(() => {});
-      }, 1000 * voice.retries);
-    });
-    el.addEventListener('ended', () => {
-      // A loop's player that ran out before turnLoops caught its last moments (its timer held back
-      // in a background tab, a long frame; an ended player is paused, so turnLoops passes it by)
-      // hands on now, so the piece never falls silent.
-      if (!t.once) {
-        if (t.playing && t.voices[t.cur].el === el) handOff(t);
-        return;
-      }
+  const el = new Audio(MUSIC_DIR + file);
+  el.preload = name.startsWith('combat-') ? 'metadata' : 'auto';
+  el.loop = true;
+  A.ctx.createMediaElementSource(el).connect(gain);
+  t = { el, gain, level, playing: false, fadeTimer: 0, pendingStart: null, retryTimer: 0, retries: 0, resumeAt: null };
+  el.addEventListener('playing', () => {
+    if (!t.playing) { el.pause(); return; }
+    if (t.pendingStart) finishPieceStart(name, t, t.pendingStart);
+  });
+  el.addEventListener('loadedmetadata', () => {
+    if (t.resumeAt === null || !t.playing) return;
+    el.currentTime = t.resumeAt;
+    t.resumeAt = null;
+  });
+  // A player that fails (a dropped connection, say) fetches its file again, a few times at most.
+  el.addEventListener('error', () => {
+    if (!t.playing) return;
+    if (++t.retries > 3) {
+      cancelRecovery(t);
+      t.pendingStart = null;
       t.playing = false;
-      // A piece waiting for this jingle to end starts now (playAfterJingle).
-      if (A.after) {
-        const next = A.after;
-        A.after = null;
-        if (A.preview) {
-          A.requestedMusic = next;
-          A.songName = resolveMusic(next);
-        } else playMusic(next);
-      }
-    });
-    t.voices.push(voice);
-  }
+      return;
+    }
+    // Reloading resets media time. Retain the phrase, and abandon a queued retry
+    // when another song is selected instead of resurrecting an obsolete download.
+    t.resumeAt ??= Number(el.currentTime) || 0;
+    clearTimeout(t.retryTimer);
+    t.retryTimer = setTimeout(() => {
+      t.retryTimer = 0;
+      if (!t.playing) return;
+      el.load();
+      el.play().catch(() => {});
+    }, 1000 * t.retries);
+  });
+  // A native loop normally never ends; one a browser stops at its end anyway (in a background tab,
+  // say) starts over here, so the piece never falls silent.
+  el.addEventListener('ended', () => {
+    if (t.playing) restartLoop(t);
+  });
   A.tracks.set(name, t);
-  if (!A.loopTimer) A.loopTimer = setInterval(turnLoops, 20);
   return t;
 }
 
-// Hand each playing loop to its other player just before the end.
-function turnLoops() {
-  if (!A.ctx) return;
-  for (const t of A.tracks.values()) {
-    if (!t.playing || t.once || t.gapless) continue;
-    const el = t.voices[t.cur].el;
-    if (el.paused || !el.duration || el.currentTime < el.duration - XF - 0.03) continue;
-    handOff(t);
-  }
-}
-
-// Hand a loop to its other player: it starts at LEAD_IN and comes in over XF as this one goes.
-function handOff(t) {
-  // Native looping normally never raises ended. Recover at zero if a browser
-  // suspended playback at the end, without dropping any of the opening beat.
-  if (t.gapless) {
-    const el = t.voices[0].el;
-    el.currentTime = 0;
-    el.play().catch(() => {});
-    return;
-  }
-  const a = t.voices[t.cur], b = t.voices[1 - t.cur], now = A.ctx.currentTime;
-  b.el.currentTime = LEAD_IN;
-  b.el.play().catch(() => {});
-  b.g.gain.cancelScheduledValues(now);
-  b.g.gain.setValueAtTime(0, now);
-  b.g.gain.linearRampToValueAtTime(t.level, now + XF);
-  a.g.gain.cancelScheduledValues(now);
-  a.g.gain.setValueAtTime(t.level, now);
-  a.g.gain.linearRampToValueAtTime(0, now + XF);
-  setTimeout(() => {
-    if (t.voices[t.cur] !== a) a.el.pause();
-  }, XF * 1000 + 60);
-  t.cur = 1 - t.cur;
+// A piece's player started over from zero, so none of its opening beat is lost.
+function restartLoop(t) {
+  t.el.currentTime = 0;
+  t.el.play().catch(() => {});
 }
 
 // Out of sight (another tab, a minimised window): the run has paused (input.js away), so the sound
@@ -1526,15 +1439,14 @@ function hush() {
   if (!A.ctx) return;
   A.hushed = true;
   for (const t of A.tracks.values()) {
-    if (!t.playing || t.pendingStart) continue;
-    for (const v of t.voices) v.el.pause();
+    if (t.playing && !t.pendingStart) t.el.pause();
   }
   if (A.ctx.state === 'running') A.ctx.suspend?.()?.catch?.(() => {});
 }
 
 // Back in sight (a phone's app switch, a tab shown again): the browser may have suspended the sound
 // or stopped a piece's player meanwhile, or hush() did. The context wakes, and each piece playing
-// plays on, or hands on if its player ran out. On a key, click or tap (initAudio) it also starts
+// plays on, or starts over if its player ran out. On a key, click or tap (initAudio) it also starts
 // the piece still wanted whose start the browser refused before any gesture, as a pad's press is
 // not one.
 function wake() {
@@ -1545,10 +1457,8 @@ function wake() {
   A.hushed = false;
   for (const t of A.tracks.values()) {
     if (!t.playing) continue;
-    const el = t.voices[t.cur].el;
-    if (el.ended) {
-      if (!t.once) handOff(t);
-    } else if (el.paused) el.play().catch(() => {});
+    if (t.el.ended) restartLoop(t);
+    else if (t.el.paused) t.el.play().catch(() => {});
   }
   if (A.refused && A.refused === A.songName && !A.preview && !A.startingPreview) startPiece(A.refused);
 }
@@ -1559,21 +1469,19 @@ function fadeFiles(except, secs) {
     if (n === except || !t.playing) continue;
     t.playing = false;
     t.pendingStart = null;
-    for (const voice of t.voices) cancelRecovery(voice);
+    cancelRecovery(t);
     t.gain.gain.cancelScheduledValues(now);
     t.gain.gain.setValueAtTime(t.gain.gain.value, now);
     t.gain.gain.linearRampToValueAtTime(0, now + secs);
     clearTimeout(t.fadeTimer);
-    t.fadeTimer = setTimeout(() => {
-      for (const v of t.voices) v.el.pause();
-    }, secs * 1000 + 50);
+    t.fadeTimer = setTimeout(() => t.el.pause(), secs * 1000 + 50);
   }
 }
 
-function cancelRecovery(voice) {
-  clearTimeout(voice.retryTimer);
-  voice.retryTimer = 0;
-  voice.resumeAt = null;
+function cancelRecovery(t) {
+  clearTimeout(t.retryTimer);
+  t.retryTimer = 0;
+  t.resumeAt = null;
 }
 
 // Do not fade away the current recording while a newly chosen file is still
@@ -1584,8 +1492,8 @@ function finishPieceStart(name, t, pending) {
   const now = A.ctx.currentTime;
   fadeFiles(name, pending.fade);
   t.gain.gain.cancelScheduledValues(now);
-  t.gain.gain.setValueAtTime(pending.slam ? 1 : 0, now);
-  if (!pending.slam) t.gain.gain.linearRampToValueAtTime(1, now + pending.fade);
+  t.gain.gain.setValueAtTime(pending.slam ? t.level : 0, now);
+  if (!pending.slam) t.gain.gain.linearRampToValueAtTime(t.level, now + pending.fade);
 }
 
 // Start a piece from its file; whatever played before fades out (over `fade` s; the new one comes
@@ -1604,7 +1512,8 @@ function startPiece(name, fade = 0.9, slam = false) {
     if (other === t || !other.pendingStart) continue;
     other.pendingStart = null;
     other.playing = false;
-    for (const voice of other.voices) { cancelRecovery(voice); voice.el.pause(); }
+    cancelRecovery(other);
+    other.el.pause();
   }
   clearTimeout(t.fadeTimer);
   if (t.playing && !t.pendingStart) {
@@ -1615,21 +1524,15 @@ function startPiece(name, fade = 0.9, slam = false) {
   }
   t.gain.gain.cancelScheduledValues(now);
   t.gain.gain.setValueAtTime(0, now);
-  t.cur = 0;
-  t.voices.forEach((v, i) => {
-    cancelRecovery(v);
-    v.retries = 0;
-    v.g.gain.cancelScheduledValues(now);
-    v.g.gain.setValueAtTime(i === 0 ? t.level : 0, now);
-    if (i > 0) v.el.pause();
-  });
-  if (t.voices[0].el.error) t.voices[0].el.load();
-  t.voices[0].el.currentTime = 0;
+  cancelRecovery(t);
+  t.retries = 0;
+  if (t.el.error) t.el.load();
+  t.el.currentTime = 0;
   const pending = t.pendingStart = { fade, slam };
   t.playing = true;
-  t.voices[0].el.play().then(() => finishPieceStart(name, t, pending), (error) => {
+  t.el.play().then(() => finishPieceStart(name, t, pending), (error) => {
     if (t.pendingStart !== pending) return;
-    if (t.voices[0].retryTimer || t.voices[0].el.error) return;
+    if (t.retryTimer || t.el.error) return;
     t.pendingStart = null;
     t.playing = false;
     if (error?.name === 'NotAllowedError') A.refused = name;
@@ -1641,7 +1544,6 @@ const piecePlaying = (name) => A.songName === name && A.tracks.get(name) && A.tr
 // o.fade: seconds to cross over (0.9 by default; a boss's fall eases back over longer).
 export function playMusic(name, o = {}) {
   cancelPreviewForMusic();
-  A.after = null;
   clearTimeout(A.cutTimer);
   A.requestedMusic = name;
   const piece = resolveMusic(name);
@@ -1658,19 +1560,15 @@ export function primeMusic(name) {
   if (!A.ctx || !A.files) return;
   const piece = resolveMusic(name);
   if (!A.files[piece] || piecePlaying(piece)) return;
-  const t = track(piece);
-  if (t.playing) return;
-  for (const v of t.voices) {
-    if (v.el.preload === 'auto' || !v.el.paused || v.el.readyState >= 2) continue;
-    v.el.preload = 'auto';
-    v.el.load();
-  }
+  const t = track(piece), el = t.el;
+  if (t.playing || el.preload === 'auto' || !el.paused || el.readyState >= 2) return;
+  el.preload = 'auto';
+  el.load();
 }
 
 // A boss's arrival: the music cut to silence for `gap` s, then the piece slams in at full.
 export function cutToMusic(name, gap = 0.4) {
   cancelPreviewForMusic();
-  A.after = null;
   clearTimeout(A.cutTimer);
   A.requestedMusic = name;
   const piece = resolveMusic(name);
@@ -1691,32 +1589,14 @@ export function stopMusic() {
   if (A.ctx) fadeFiles(null, 0.6);
 }
 
-export function playJingle(name) {
-  cancelPreviewForMusic();
-  if (!A.ctx || !(A.files && A.files[name])) return;
-  A.songName = null;
-  A.requestedMusic = null;
-  A.after = null;
-  startPiece(name);
-}
+// The menu piece as the hero screen, the mode screen and the village ask for it: playMusic itself,
+// under the name those screens import.
+export const playAfterJingle = playMusic;
 
-// A piece that waits for the jingle playing now (the victory's, say) to end, so the jingle is
-// heard in full; at once if none is playing.
-export function playAfterJingle(name) {
-  cancelPreviewForMusic();
-  const playing = [...A.tracks.values()].some((t) => t.once && t.playing && !t.voices[0].el.ended);
-  if (!A.ctx || !playing) return playMusic(name);
-  A.after = name;
-}
-
-// What the music is doing, for the developer panel and tests: the piece, and each file's players.
+// What the music is doing, for the tests: the piece, and each file's player.
 export function musicState() {
-  return { piece: A.songName, requestedPiece: A.requestedMusic, combatMusic: A.combatMusic, after: A.after, files: A.files, tracks: A.tracks,
+  return { piece: A.songName, requestedPiece: A.requestedMusic, combatMusic: A.combatMusic, files: A.files, tracks: A.tracks,
     musicTracks: { ...A.musicTracks },
     preview: combatMusicPreview(), backgroundGain: A.backgroundMusicBus?.gain.value ?? 1,
     duck: A.duck ? A.duck.gain.value : 1 };
-}
-
-export function audioReady() {
-  return !!A.ctx;
 }

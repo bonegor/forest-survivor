@@ -55,7 +55,7 @@ const oscs = (nodes) => nodes.filter((n) => n.kind === 'osc');
 // Where a sound's nodes lead: the buses they connect to.
 const reaches = (nodes, bus) => nodes.some((n) => n.connections.includes(bus));
 
-test('the combat bus comes after the others and feeds the effects bus, so volume and mute still apply', () => {
+test('the combat bus comes after the others and feeds the effects bus, so the effects volume still applies', () => {
   assert.deepEqual(combatBus.connections, [sfxBus]);
   assert.equal(duck.connections[0].kind, 'comp');
 });

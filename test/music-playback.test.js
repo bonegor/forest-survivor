@@ -109,8 +109,7 @@ async function player(t, options = {}) {
     title: { file: 'sunroom-circuit.ogg', gapless: true },
     results: { file: 'stillwater-echo-guitar.ogg', gapless: true },
     forest: { file: 'wildfire-run.ogg', gapless: true },
-    legacy: 'legacy-dungeon.mp3',
-    victory: 'stillwater-echo-guitar.ogg',
+    plain: 'plain-dungeon.mp3',
     ...options.manifest,
   };
   replace('window', { AudioContext: Context });
@@ -129,6 +128,7 @@ async function player(t, options = {}) {
   // in all combat roles. Role-routing tests below opt into the new defaults.
   if (!options.roleDefaults) api.setMusicTracks({ battle: 'clockwork-charge', boss: 'clockwork-charge', crypt: 'clockwork-charge' });
   return { api, tick, get context() { return context; }, doc, media, wake: () => listeners.get('visibilitychange')?.(),
+    repeating: () => [...timers.values()].filter((timer) => timer.repeat).length,
     finishManifest: async () => { releaseManifest?.(); await new Promise(setImmediate); } };
 }
 
@@ -140,7 +140,7 @@ test('the debug menu audition still overrides the selected menu recording', asyn
     search: '?' + DEBUG_FLAG, menuOverride: { file: 'found/arpegio.ogg', gain: .8 } });
   api.playMusic('title');
   assert.equal(api.musicState().piece, 'title');
-  assert.equal(api.musicState().tracks.get('title').voices[0].el.src, 'audio/music/menu/found/arpegio.ogg');
+  assert.equal(api.musicState().tracks.get('title').el.src, 'audio/music/menu/found/arpegio.ogg');
   api.setMusicTrack('menu', 'menu-guitar');
   assert.equal(api.musicState().piece, 'title');
 });
@@ -169,7 +169,7 @@ test('menu, battle, boss and crypt cues play their own recordings and dungeon fl
     else api.playMusic(cue);
     tick(1000);
     assert.equal(api.musicState().piece, piece);
-    const current = api.musicState().tracks.get(piece).voices[0].el;
+    const current = api.musicState().tracks.get(piece).el;
     assert.equal(current.paused, false);
     if (previous) assert.equal(previous.paused, true);
     previous = current;
@@ -220,8 +220,8 @@ test('a selected long recording streams alone and continues through bosses and d
   const state = api.musicState(), track = state.tracks.get('combat-clockwork-charge');
   assert.equal(state.combatMusic, 'clockwork-charge');
   assert.equal(state.piece, 'combat-clockwork-charge');
-  assert.equal(track.voices.length, 1);
-  const el = track.voices[0].el;
+  assert.equal(media.length, 1, 'one player for the piece');
+  const el = track.el;
   el.duration = 900;
   el.currentTime = 147;
   assert.equal(el.src, 'audio/music/combat/clockwork-charge-15m.mp3');
@@ -247,21 +247,21 @@ test('choosing music in a menu leaves the menu playing, and changing an active c
   const { api, tick, media } = await player(t, { manifest: combatManifest });
   api.playMusic('title');
   const title = api.musicState().tracks.get('title');
-  title.voices[0].el.currentTime = 30;
+  title.el.currentTime = 30;
   assert.equal(api.setCombatMusic('lantern-guard'), 'lantern-guard');
   assert.equal(api.musicState().piece, 'title');
-  assert.equal(title.voices[0].el.currentTime, 30);
+  assert.equal(title.el.currentTime, 30);
   assert.equal(media.length, 1);
   api.playMusic('forest');
   const lantern = api.musicState().tracks.get('combat-lantern-guard');
-  assert.equal(lantern.voices[0].el.src, 'audio/music/combat/lantern-guard-v2-15m.mp3');
+  assert.equal(lantern.el.src, 'audio/music/combat/lantern-guard-v2-15m.mp3');
   api.setCombatMusic('spark-rush');
   const spark = api.musicState().tracks.get('combat-spark-rush');
   assert.equal(api.musicState().piece, 'combat-spark-rush');
-  assert.equal(spark.voices[0].el.src, 'audio/music/combat/spark-rush-15m.mp3');
+  assert.equal(spark.el.src, 'audio/music/combat/spark-rush-15m.mp3');
   tick(950);
-  assert.equal(lantern.voices[0].el.paused, true);
-  assert.equal(spark.voices[0].el.paused, false);
+  assert.equal(lantern.el.paused, true);
+  assert.equal(spark.el.paused, false);
   assert.equal(api.setCombatMusic('stale-choice'), DEFAULT_COMBAT_MUSIC);
   assert.equal(api.musicState().piece, 'combat-boss-battle-2');
   api.playMusic('results');
@@ -276,8 +276,8 @@ test('the country selection streams its own file and survives combat cue changes
   api.playMusic('forest');
   const state = api.musicState(), track = state.tracks.get('combat-dusty-trail-stampede');
   assert.equal(state.combatMusic, 'dusty-trail-stampede');
-  assert.equal(track.voices.length, 1);
-  const el = track.voices[0].el;
+  assert.equal(media.length, 1, 'one player for the piece');
+  const el = track.el;
   el.duration = 900;
   el.currentTime = 287;
   assert.equal(el.src, 'audio/music/combat/dusty-trail-stampede-15m.mp3');
@@ -441,25 +441,12 @@ test('a late manifest cannot revive music stopped before it arrived', async (t) 
   assert.equal(api.musicState().requestedPiece, null);
 });
 
-test('a queued combat cue uses the latest choice after a victory jingle', async (t) => {
-  const { api } = await player(t, { manifest: combatManifest });
-  api.playJingle('victory');
-  const victory = api.musicState().tracks.get('victory');
-  api.playAfterJingle('forest');
-  api.setCombatMusic('lantern-guard');
-  assert.equal(api.musicState().piece, null);
-  assert.equal(api.musicState().after, 'forest');
-  victory.voices[0].el.ended = true;
-  victory.voices[0].el.emit('ended');
-  assert.equal(api.musicState().piece, 'combat-lantern-guard');
-});
-
-test('an exact Ogg uses one native looping player and preserves its opening beat at every timer tick', async (t) => {
-  const { api, tick } = await player(t);
+test('a piece loops on one native player, and nothing seeks it near its seam', async (t) => {
+  const { api, tick, media, repeating } = await player(t);
   api.playMusic('forest');
-  const track = api.musicState().tracks.get('forest');
-  assert.equal(track.voices.length, 1);
-  const el = track.voices[0].el;
+  const el = api.musicState().tracks.get('forest').el;
+  assert.equal(media.length, 1, 'one player for the piece');
+  assert.equal(repeating(), 0, 'no timer watches the loop');
   assert.equal(el.loop, true);
   assert.equal(el.currentTime, 0);
   assert.equal(el.plays, 1);
@@ -468,17 +455,31 @@ test('an exact Ogg uses one native looping player and preserves its opening beat
     el.currentTime = el.duration - remaining;
     const seeks = el.seeks.length;
     tick(100);
-    assert.equal(el.currentTime, el.duration - remaining, 'the legacy timer must not shorten the exact loop');
-    assert.equal(el.seeks.length, seeks, 'there is no seek into an encoder lead-in');
+    assert.equal(el.currentTime, el.duration - remaining, 'the loop plays to its own end');
+    assert.equal(el.seeks.length, seeks, 'no seek at the seam');
     assert.equal(el.plays, 1);
   }
 });
 
-test('results keep playing until title is requested, then fade and pause without a deferred jingle', async (t) => {
+test('a piece listed by its file name alone loops on one native player too', async (t) => {
+  const { api, tick, media } = await player(t);
+  api.playMusic('plain');
+  const el = api.musicState().tracks.get('plain').el;
+  assert.equal(el.src, 'audio/music/plain-dungeon.mp3');
+  assert.equal(el.loop, true);
+  el.currentTime = el.duration - .08;
+  tick(200);
+  assert.equal(media.length, 1, 'no second player to hand the loop to');
+  assert.equal(el.currentTime, el.duration - .08);
+  assert.equal(el.plays, 1);
+  assert.equal(el.paused, false);
+});
+
+test('results keep playing until title is requested, then fade and pause', async (t) => {
   const { api, tick, context } = await player(t);
   api.playMusic('results');
   const results = api.musicState().tracks.get('results');
-  const el = results.voices[0].el;
+  const el = results.el;
   el.currentTime = 48;
   api.playMusic('results');
   tick(5000);
@@ -488,18 +489,16 @@ test('results keep playing until title is requested, then fade and pause without
   api.playMusic('title');
   const state = api.musicState(), title = state.tracks.get('title');
   assert.equal(state.piece, 'title');
-  assert.equal(state.after, null);
   assert.equal(results.playing, false);
   assert.equal(title.playing, true);
-  assert.equal(title.voices.length, 1);
-  assert.equal(title.voices[0].el.loop, true);
-  assert.equal(title.voices[0].el.currentTime, 0);
+  assert.equal(title.el.loop, true);
+  assert.equal(title.el.currentTime, 0);
   assert.deepEqual(results.gain.gain.events.at(-1), ['ramp', 0, transitionTime + .9]);
   tick(949);
   assert.equal(el.paused, false, 'the old track remains available during its crossfade');
   tick(1);
   assert.equal(el.paused, true, 'the old player is stopped after its fade');
-  assert.equal(title.voices[0].el.paused, false);
+  assert.equal(title.el.paused, false);
 });
 
 test('returning to a native track cancels its pending fade-stop', async (t) => {
@@ -511,20 +510,20 @@ test('returning to a native track cancels its pending fade-stop', async (t) => {
   api.playMusic('results');
   tick(500);
   assert.equal(results.playing, true);
-  assert.equal(results.voices[0].el.paused, false, 'an obsolete results fade must not pause its new playback');
+  assert.equal(results.el.paused, false, 'an obsolete results fade must not pause its new playback');
   tick(500);
-  assert.equal(api.musicState().tracks.get('title').voices[0].el.paused, true);
+  assert.equal(api.musicState().tracks.get('title').el.paused, true);
 });
 
 test('native ended and visibility recovery restart at zero safely, but never revive stopped music', async (t) => {
-  const { api, context, doc, wake } = await player(t);
+  const { api, context, doc, wake, media } = await player(t);
   api.playMusic('results');
-  const track = api.musicState().tracks.get('results'), el = track.voices[0].el;
+  const track = api.musicState().tracks.get('results'), el = track.el;
   el.currentTime = el.duration; el.ended = true; el.paused = true;
   assert.doesNotThrow(() => el.emit('ended'));
   assert.equal(el.currentTime, 0);
   assert.equal(el.plays, 2);
-  assert.equal(track.voices.length, 1);
+  assert.equal(media.length, 1, 'one player for the piece');
   el.currentTime = 37; el.paused = true; context.state = 'suspended';
   doc.hidden = true; wake();
   assert.equal(context.resumes, 0, 'a hidden document stays suspended');
@@ -542,18 +541,15 @@ test('native ended and visibility recovery restart at zero safely, but never rev
   assert.equal(el.plays, 4, 'stopped music cannot restart from an ended or visibility callback');
 });
 
-// Out of sight the run pauses (input.js away), and since the 2026-11-22 pass the sound with it:
-// the music's players pause and the context is suspended; back in sight, the piece plays on from
-// the bar where it stopped.
+// Out of sight the run pauses (input.js away), and the sound with it: the music's player pauses
+// and the context is suspended; back in sight, the piece plays on from the bar where it stopped.
 test('a hidden page goes quiet, and comes back where its music stopped', async (t) => {
   const { api, context, doc, wake } = await player(t);
-  api.playMusic('legacy');
-  const track = api.musicState().tracks.get('legacy');
-  const [a, b] = track.voices.map((v) => v.el);
+  api.playMusic('plain');
+  const track = api.musicState().tracks.get('plain'), a = track.el;
   a.currentTime = 50;
   doc.hidden = true; wake();
   assert.equal(a.paused, true, 'the piece heard is paused');
-  assert.equal(b.paused, true);
   assert.equal(context.suspends, 1);
   assert.equal(context.state, 'suspended');
   assert.equal(context.resumes, 0);
@@ -562,7 +558,6 @@ test('a hidden page goes quiet, and comes back where its music stopped', async (
   assert.equal(a.paused, false);
   assert.equal(a.plays, 2);
   assert.equal(a.currentTime, 50, 'it plays on from where it stopped');
-  assert.equal(b.plays, 0, 'only the current player comes back');
   assert.equal(track.playing, true);
   // A browser that would not restart it from the tab being shown: the next key or click does.
   a.paused = true;
@@ -589,7 +584,7 @@ test('a piece still loading when the page is hidden is left to start', async (t)
 test('a hide and a show at once still wake the sound', async (t) => {
   const { api, context, doc, wake } = await player(t);
   api.playMusic('results');
-  const el = api.musicState().tracks.get('results').voices[0].el;
+  const el = api.musicState().tracks.get('results').el;
   // The suspend has not landed: the state still reads 'running' when the page is shown again.
   context.suspend = function () { this.suspends++; return Promise.resolve(); };
   doc.hidden = true; wake();
@@ -599,34 +594,6 @@ test('a hide and a show at once still wake the sound', async (t) => {
   assert.equal(context.resumes, 1, 'resumed although the state still read running');
   assert.equal(el.paused, false);
   assert.equal(el.plays, 2);
-});
-
-test('legacy MP3s retain two players and their lead-in crossfade, while jingles still play once', async (t) => {
-  const { api, tick } = await player(t);
-  api.playMusic('legacy');
-  const track = api.musicState().tracks.get('legacy');
-  assert.equal(track.voices.length, 2);
-  const [a, b] = track.voices.map((v) => v.el);
-  assert.equal(a.loop, false);
-  assert.equal(b.loop, false);
-  assert.equal(a.currentTime, 0);
-  a.currentTime = a.duration - .08;
-  tick(20);
-  assert.equal(track.cur, 1);
-  assert.equal(b.currentTime, .03);
-  assert.equal(b.plays, 1);
-  tick(120);
-  assert.equal(a.paused, true);
-  api.playJingle('victory');
-  const jingle = api.musicState().tracks.get('victory');
-  assert.equal(jingle.voices.length, 1);
-  assert.equal(jingle.voices[0].el.loop, false);
-  api.playAfterJingle('title');
-  assert.equal(api.musicState().after, 'title');
-  jingle.voices[0].el.ended = true;
-  jingle.voices[0].el.emit('ended');
-  assert.equal(api.musicState().piece, 'title');
-  assert.equal(api.musicState().after, null);
 });
 
 test('a preview plays only its short middle excerpt for ten seconds and restores the menu without restarting it', async (t) => {
@@ -765,7 +732,7 @@ test('a request that never starts times out safely and its late play resolution 
   assert.equal(excerpt.paused, true);
 });
 
-test('previews share the music volume and mute bus while leaving sound effects alone', async (t) => {
+test('previews share the music volume bus while leaving sound effects alone', async (t) => {
   const { api, context, media } = await player(t);
   api.setVolumes(.4, .7);
   api.previewCombatMusic('steel-tread'); await Promise.resolve();
@@ -774,11 +741,11 @@ test('previews share the music volume and mute bus while leaving sound effects a
   assert.equal(musicBus, context.gains[2]);
   assert.equal(musicBus.gain.value, .2);
   assert.equal(context.gains[1].gain.value, .7 * .8);
-  api.toggleMute();
+  api.setVolumes(0, .7);
   assert.equal(musicBus.gain.value, 0);
   api.stopCombatMusicPreview();
-  assert.equal(musicBus.gain.value, 0, 'ending a preview cannot undo mute');
-  api.toggleMute();
+  assert.equal(musicBus.gain.value, 0, 'ending a preview cannot undo a silenced music volume');
+  api.setVolumes(.4, .7);
   assert.equal(musicBus.gain.value, .2);
 });
 
@@ -792,7 +759,7 @@ test('real game cues cancel previews immediately and no timer changes the new pl
   assert.equal(api.musicState().piece, 'combat-steel-tread');
   tick(12000);
   assert.equal(api.musicState().piece, 'combat-steel-tread');
-  for (const action of [() => api.cutToMusic('boss'), () => api.playJingle('victory'), () => api.stopMusic()]) {
+  for (const action of [() => api.cutToMusic('boss'), () => api.stopMusic()]) {
     api.previewCombatMusic('lantern-guard'); await Promise.resolve();
     action();
     assert.equal(api.combatMusicPreview(), null);
@@ -827,7 +794,7 @@ test('the boss piece is primed while the boss stirs, without a sound or a second
   const boss = api.musicState().tracks.get('combat-epic-boss-battle');
   assert.ok(boss, 'its player is made');
   assert.equal(boss.playing, false);
-  const el = boss.voices[0].el;
+  const el = boss.el;
   assert.equal(el.preload, 'auto');
   assert.equal(el.loads, 1);
   assert.equal(el.plays, 0, 'not heard');
@@ -855,7 +822,7 @@ test('music the browser refused before a gesture starts at the first key, click 
   api.initAudio();
   api.playMusic('title');
   await new Promise(setImmediate);
-  const track = api.musicState().tracks.get(api.musicState().piece), el = track.voices[0].el;
+  const track = api.musicState().tracks.get(api.musicState().piece), el = track.el;
   assert.equal(el.plays, 1);
   assert.equal(track.playing, false, 'refused');
   api.initAudio();
@@ -868,21 +835,12 @@ test('music the browser refused before a gesture starts at the first key, click 
   assert.equal(track.playing, true);
 });
 
-test('a gesture revives neither an ended jingle nor a refused piece no longer wanted', async (t) => {
-  const ended = await player(t);
-  ended.api.playMusic('victory');
-  await new Promise(setImmediate);
-  const jingle = ended.api.musicState().tracks.get('victory'), el = jingle.voices[0].el;
-  el.ended = true; el.paused = true; el.emit('ended');
-  assert.equal(jingle.playing, false);
-  ended.api.initAudio();
-  assert.equal(el.plays, 1, 'the jingle is heard once');
-
+test('a gesture does not revive a refused piece no longer wanted', async (t) => {
   const blocked = await player(t, { init: false, autoplayBlocked: true });
   blocked.api.initAudio();
   blocked.api.playMusic('title');
   await new Promise(setImmediate);
-  const title = blocked.api.musicState().tracks.get(blocked.api.musicState().piece).voices[0].el;
+  const title = blocked.api.musicState().tracks.get(blocked.api.musicState().piece).el;
   blocked.api.stopMusic();
   blocked.api.initAudio();
   assert.equal(title.plays, 1, 'stopped before the gesture: it stays off');

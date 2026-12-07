@@ -1,4 +1,4 @@
-import { WEAPON_SOUND_STYLES, WEAPON_SOUND_KEY, WEAPON_CHOICES_KEY, weaponSoundChoice, applyWeaponSoundChoice, resolveWeaponSound } from '../js/engine/weapon-sounds.js';
+import { WEAPON_SOUND_STYLES, WEAPON_CHOICES_KEY, weaponSoundChoice, applyWeaponSoundChoice, resolveWeaponSound } from '../js/engine/weapon-sounds.js';
 import { weaponRecordingCatalog } from '../js/engine/weapon-recordings.js';
 import { prepareWeaponAudio, setWeaponSoundAudition, setVolumes, stopMusic } from '../js/engine/audio.js';
 import { MAX_WEAPON_LEVEL, WEAPONS } from '../js/data/weapons.js';
@@ -157,7 +157,7 @@ $('apply').onclick = () => {
 $('stop').onclick = () => stop();
 $('volume').oninput = () => { $('volume-value').textContent = $('volume').value + '%'; if (running) setVolumes(0, Number($('volume').value) / 100); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
-window.addEventListener('storage', e => { if ([null, WEAPON_SOUND_KEY, WEAPON_CHOICES_KEY].includes(e.key)) saved(); });
+window.addEventListener('storage', e => { if ([null, WEAPON_CHOICES_KEY].includes(e.key)) saved(); });
 showWeapon(); requestAnimationFrame(frame);
 weaponRecordingCatalog().then(entries => {
   library = entries; suggestions = recommendedSounds(weapon(), library.values());
