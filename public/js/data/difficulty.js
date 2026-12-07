@@ -28,7 +28,6 @@ export const CHAMPION_RATE = 1.35;
 // - hp, dmg: multipliers on the base monster stats.
 // - spawn: the rate of the steady horde (spawner.js Spawner.rate); horde: the size of the timed
 //   swarms, rings and packs.
-// - elite: CHAMPION_RATE, for tools/pressure.mjs, which reads the champions' rate off the difficulty.
 // - hurt: scales every blow the hero takes, after his armor; few: how many of the monsters that
 //   shoot or lunge come (spawner.js isFew).
 // - health: what the difficulty does to a monster whose health is its own, a crypt's lord (hp has it
@@ -43,7 +42,6 @@ export const ELITE = {
   dmg: 1.65 * DEADLIER,
   spawn: POPULATION.hard.spawn,
   horde: POPULATION.hard.horde,
-  elite: CHAMPION_RATE,
   hurt: 1,
   few: 1,
   health: HARDER,

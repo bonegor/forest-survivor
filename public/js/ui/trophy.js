@@ -14,7 +14,7 @@ import { input } from '../engine/input.js';
 import { SPR } from '../engine/sprites.js';
 import { clamp, ease } from '../engine/util.js';
 import { Beam, Ring } from '../game/effects.js';
-import { FLASH_SOFT } from '../game/game.js';
+import { FLASH_SOFT } from '../game/tuning.js';
 import { FLIP, drawCardBack, drawRays, flipCard, stepPitch } from './card-fx.js';
 import { button, dim, drawRich, drawText, logo, panel, textCanvas, textWidth, wrapText } from './ui.js';
 

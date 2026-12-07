@@ -4,7 +4,7 @@
 import { input } from '../engine/input.js';
 import { SPR } from '../engine/sprites.js';
 import { fmtTime, fmtNum } from '../engine/util.js';
-import { POWER_UPS } from '../game/game.js';
+import { POWER_UPS } from '../game/tuning.js';
 import { clockCountsDown, clockTime, SHRINE_INFO } from '../game/hud.js';
 import { loadoutItems } from '../game/loadout.js';
 import { MAX_WEAPON_LEVEL } from '../data/weapons.js';

@@ -9,7 +9,7 @@ import { PROGRESS } from '../shared/progress.js';
 import { MAP_LADDER } from '../data/maps.js';
 import { nextHeroUnlock, nextGoal, openFor, heroUnlockTime, transferUnlocked, gearRevision, TRANSFER_ACHIEVEMENT, identificationCost, MAX_STASH } from '../shared/profile.js';
 import { SLOTS, SLOT_NAMES, itemName, itemLines, itemBaseLines, itemPrice, RARITIES, itemIdentified, canEquipItem, sameItem, itemIcon, slotIcon, wearRefusal, WEAR_WHY, identifyLabel, sellLabel } from '../shared/items.js';
-import { panel, button, dim, drawText, wrapText, textWidth, textCanvas } from './ui.js';
+import { panel, button, dim, drawText, wrapText, textWidth, textCanvas, fitText } from './ui.js';
 import { heroCrop, mix } from './scenes.js';
 import { goalText, featStars } from './ladder.js';
 import { flank } from './skin.js';
@@ -51,12 +51,6 @@ function heading(ctx, W) {
   const c = textCanvas('Choose your Hero', ['#fff6c2', '#fee761', '#feae34', '#f77622'], '#181425', '#0d0b14', 'heading');
   ctx.drawImage(c, Math.round((W - c.width) / 2), 7);
   flank(ctx, (W - c.width) / 2 - 4, (W + c.width) / 2 + 4, 16, Math.min(40, (W - c.width) / 2 - 12));
-}
-
-function fit(text, width, font = 'normal') {
-  if (textWidth(text, font) <= width) return text;
-  while (text.length && textWidth(text + '…', font) > width) text = text.slice(0, -1);
-  return text + '…';
 }
 
 export class HeroScreen {
@@ -252,7 +246,7 @@ export class HeroScreen {
     const label = textWidth(h.title) <= room ? h.title : h.short;
     const sub = locked ? (room >= textWidth('Next recruit') ? 'Next recruit' : 'Next') : h.name;
     const showSub = locked || textWidth(sub) <= room;
-    drawText(ctx, fit(label, room), tx, y + (showSub ? 6 : 12), { color: selected ? '#fee761' : '#ead4aa' });
+    drawText(ctx, fitText(label, room), tx, y + (showSub ? 6 : 12), { color: selected ? '#fee761' : '#ead4aa' });
     if (showSub) drawText(ctx, sub, tx, y + 18, { color: locked ? '#e4a672' : '#8b9bb4' });
     if (locked && !h.unlock) {
       // The longest run with any hero, for any hero's run brings the next in.
@@ -270,8 +264,8 @@ export class HeroScreen {
     const title = h.title.toUpperCase();
     const wrapStars = earned.length && textWidth(title) + earned.length * 7 + 20 > w;
     const top = y + Math.floor((height - foot - (wrapStars ? 36 : 29)) / 2);
-    drawText(ctx, fit(h.name, w - 16, 'heading'), x + 8, top, { font: 'heading', color: ['#fff6c2', '#fee761', '#feae34'] });
-    drawText(ctx, fit(title, w - 16), x + 8, top + 17, { color: locked ? '#c28569' : '#c0cbdc' });
+    drawText(ctx, fitText(h.name, w - 16, 'heading'), x + 8, top, { font: 'heading', color: ['#fff6c2', '#fee761', '#feae34'] });
+    drawText(ctx, fitText(title, w - 16), x + 8, top + 17, { color: locked ? '#c28569' : '#c0cbdc' });
     const starsX = wrapStars ? x + 8 : x + w - 6 - earned.length * 7;
     earned.forEach(([, color], i) => drawText(ctx, '★', starsX + i * 7, top + (wrapStars ? 27 : 17), { color }));
   }
@@ -340,7 +334,7 @@ export class HeroScreen {
     targeting.forEach((line, i) => text(line, tx, top + descriptionY + i * 9, { color: '#ead4aa' }));
     weaponDesc.forEach((line, i) => text(line, tx, top + descriptionY + (targeting.length + i) * 9, { color: '#c0cbdc' }));
     perk.forEach((line, i) => text(line, tx, top + perkY + i * 9, { color: '#c0cbdc' }));
-    text(fit(h.ultName.toUpperCase() + (ownedUltimate ? '' : ' · LOCKED'), inner), tx, top + ultimateY, { color: ownedUltimate ? '#f6757a' : '#b39aac' });
+    text(fitText(h.ultName.toUpperCase() + (ownedUltimate ? '' : ' · LOCKED'), inner), tx, top + ultimateY, { color: ownedUltimate ? '#f6757a' : '#b39aac' });
     ult.forEach((line, i) => text(line, tx, top + ultimateY + 11 + i * 9, { color: '#c0cbdc' }));
     if (!locked) notes.forEach((line, i) => text(line, tx, top + goalY + i * 9, { color: '#c28569' }));
     runs.forEach((line, i) => text(line, tx, top + goalY + (notes.length + i) * 9, { color: '#8b9bb4' }));

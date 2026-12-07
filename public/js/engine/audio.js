@@ -1355,8 +1355,6 @@ export function previewMusicTrack(id) {
 export function stopMusicPreview() {
   if (A.preview) finishPreview(A.preview);
 }
-// main.js's name for stopMusicPreview.
-export const stopCombatMusicPreview = stopMusicPreview;
 
 // The preview sounding (or loading), or null.
 export function musicPreview() {

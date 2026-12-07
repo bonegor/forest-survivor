@@ -5,7 +5,7 @@ import { input } from '../engine/input.js';
 import { sfx } from '../engine/audio.js';
 import { SPR, loopFrame } from '../engine/sprites.js';
 import { clamp, ease, rand, TAU, makeCanvas, ctx2d } from '../engine/util.js';
-import { FLASH_SOFT } from '../game/game.js';
+import { FLASH_SOFT } from '../game/tuning.js';
 import { tierOf, chestFrame, chestOpenFrame, chestTease, revealOrder, chestSlots, chestTop, slotLevels, chestTimeline, CHEST_TIME, CEREMONY, evolvedFrom, evolveLines, iconColor } from '../game/chests.js';
 import { heldBuild, revealOn, SLOT_LIT } from '../game/hud.js';
 import { drawLoadout } from '../game/loadout.js';

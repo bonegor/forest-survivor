@@ -6,7 +6,7 @@
 // keep up), the champions' and bosses' health, and the touch damage a second they bring (one touch of
 // each that arrives, at the minute's damage, before armor: how hard the crowd would hit if it reached
 // him). Random parts come as their expectation (a swarm batch 3.5 swarms, a jolt a minute, a champion
-// every 122.5 s over the difficulty's elite).
+// every 122.5 s over CHAMPION_RATE).
 // Change a monster, a pocket or an event, and compare with the table from before the change:
 //   node tools/pressure.mjs --save=before      (writes tools/out/pressure/before.json)
 //   ...edit data/enemies.js, data/waves.js...
@@ -27,6 +27,7 @@ const { ARRIVAL } = await import('../public/js/game/arrival.js');
 const { ENEMIES, CHAMPION_MODS } = await import('../public/js/data/enemies.js');
 const { SWARM_BATCH, HORDE_RATE, RANKED_BOSSES, RANKED_BOSS_EVERY, DAWN_PHASE, kindWeightsBy, minuteOf, pocketAt } = await import('../public/js/data/waves.js');
 const { MAPS, foeAt } = await import('../public/js/data/maps.js');
+const { CHAMPION_RATE } = await import('../public/js/data/difficulty.js');
 const { defaultProfile, metaBonuses } = await import('../public/js/shared/profile.js');
 
 const OUT = resolve('tools/out/pressure');
@@ -180,7 +181,7 @@ export function pressureTable({ mode = 's15', diff = 'hard', map = 'forest', nig
 
   // Champions begin at CHAMPION.first. Repeat timing depends on the difficulty.
   const [min, max] = CHAMPION.every;
-  for (let t = CHAMPION.first; t < minutes * 60; t += (min + max) / (2 * D.elite)) {
+  for (let t = CHAMPION.first; t < minutes * 60; t += (min + max) / (2 * CHAMPION_RATE)) {
     const c = champHp(at(t));
     arrive(t, 1, c.mx, { hpX: c.x, dmgX: 1.3, boss: true });
   }

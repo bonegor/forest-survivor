@@ -13,6 +13,7 @@ import { Pickup } from './pickups.js';
 import { PC, P } from './particles.js';
 import { Ring, Beam } from './effects.js';
 import { DROP_ON, DROP_SIDES, GEAR_TAKEN, MAX_SKULLS } from './tuning.js';
+import { goldMul } from '../shared/profile.js';
 
 export const Rewards = {
   // What a chest holds, given at once: an evolution if one is ready, then draws from the
@@ -71,7 +72,7 @@ export const Rewards = {
 
   // Gold grows with the night and the hero's Greed. Boss chests pay triple.
   chestGold(kind) {
-    return Math.round(rand(15, 40) * (1 + this.phase / 10) * this.player.greed * (kind === 'boss' ? 3 : 1));
+    return Math.round(rand(15, 40) * goldMul(this.phase) * this.player.greed * (kind === 'boss' ? 3 : 1));
   },
 
   openChest(opts = {}) {

@@ -14,7 +14,7 @@ import { MAPS, MAP_LADDER, FIRST_MAP } from '../data/maps.js';
 import { UPGRADES, upgradeCost, upgradeOpen, totalWins, nextGoal, canPlay, rankTitle, modeUnlocked, wonElite, affordableRanks, mapOpen, mapWonOn, mapWins, FIRST_WIN, DIFFICULTIES } from '../shared/profile.js';
 import { PASSIVES } from '../data/passives.js';
 import { PROGRESS, needText } from '../shared/progress.js';
-import { panel, button, stepper, checkbox, checkboxWidth, logo, dim, drawText, drawRich, wrapText, textWidth, textCanvas, newDot, padlock } from './ui.js';
+import { panel, button, stepper, checkbox, checkboxWidth, logo, dim, drawText, drawRich, wrapText, textWidth, textCanvas, newDot, padlock, fitText } from './ui.js';
 import { goalText, lockReason, featStars, codexEntries, codexName, codexRecord, codexIcon, seenKey, isNewEntry, seenKeys } from './ladder.js';
 import { flank, pointer } from './skin.js';
 import { MenuDialog } from './menu-dialog.js';
@@ -242,7 +242,7 @@ export class TitleScreen {
         .find(line => textWidth(line) <= goalWidth) || `${recruit} · ${time}`;
     }
     if (under) {
-      const lines = y + 23 < floor ? wrapText(next, goalWidth).slice(0, 2) : [fitLine(next, goalWidth)];
+      const lines = y + 23 < floor ? wrapText(next, goalWidth).slice(0, 2) : [fitText(next, goalWidth)];
       lines.forEach((line, i) => drawText(ctx, line, W / 2, y + 5 + i * 10, { align: 'center', color: '#fee761' }));
     }
     ui.end();
@@ -254,8 +254,8 @@ export class TitleScreen {
     drawText(ctx, String(wins), W - 5, H - 12, { align: 'right', color: '#fee761' });
     if (DEBUG) drawText(ctx, 'Debug: everything unlocked, saved apart from your own progress', W / 2, H - 12, { align: 'center', color: '#feae34' });
     else if (warning) drawText(ctx, warning, W / 2, H - 12, { align: 'center', color: '#f6757a' });
-    else if (goal && !under) drawText(ctx, fitLine(next, goalWidth), W / 2, H - 12, { align: 'center', color: '#fee761' });
-    else if (this.marks.daily) drawText(ctx, fitLine(`Today's Daily Night · ${MAPS[this.marks.daily.map].name} · heat ${heatOf(this.marks.daily.oaths)}${this.dailyVia === 'records' ? ' · in RECORDS' : ''}`, W - 112), W / 2, H - 12, { align: 'center', color: '#8fb8ff' });
+    else if (goal && !under) drawText(ctx, fitText(next, goalWidth), W / 2, H - 12, { align: 'center', color: '#fee761' });
+    else if (this.marks.daily) drawText(ctx, fitText(`Today's Daily Night · ${MAPS[this.marks.daily.map].name} · heat ${heatOf(this.marks.daily.oaths)}${this.dailyVia === 'records' ? ' · in RECORDS' : ''}`, W - 112), W / 2, H - 12, { align: 'center', color: '#8fb8ff' });
     else drawText(ctx, 'Progress saved automatically after each run', W / 2, H - 12, { align: 'center', color: '#8b9bb4', outline: null });
   }
 
@@ -374,9 +374,9 @@ export function saveWarning(app, w) {
   if (store.newerSave) {
     const fix = newerFix(store.mode);
     const forms = [`${NEWER}. ${fix}.`, `${NEWER_SHORT} · ${fix}`, `Newer save · ${fix}`];
-    return forms.find((line) => textWidth(line) <= w) || fitLine(forms[2], w);
+    return forms.find((line) => textWidth(line) <= w) || fitText(forms[2], w);
   }
-  if (store.mode === 'local' && store.kept === false) return fitLine(`This browser could not save${saveFiles(app) ? ' · SAVE FILE in Options' : ' your progress'}`, w);
+  if (store.mode === 'local' && store.kept === false) return fitText(`This browser could not save${saveFiles(app) ? ' · SAVE FILE in Options' : ' your progress'}`, w);
   return null;
 }
 
@@ -482,7 +482,7 @@ export class ModeScreen {
         const line = [`${M.sub} · {best ${fmtTime(best)}}`, `${M.sub} · {${fmtTime(best)}}`].find((s) => textWidth(s.replace(/[{}]/g, '')) <= cw - 6);
         drawRich(ctx, line || `{${fmtTime(best)}}`, x + cw / 2, y + 61, { align: 'center', color: '#8b9bb4', hi: '#feae34' });
       } else {
-        const sub = !open ? DEMO ? 'FULL GAME' : 'LOCKED' : m === 's15' ? fitLine(MAPS[map].name, cw - 6) : M.sub;
+        const sub = !open ? DEMO ? 'FULL GAME' : 'LOCKED' : m === 's15' ? fitText(MAPS[map].name, cw - 6) : M.sub;
         drawText(ctx, sub, x + cw / 2, y + 61, { align: 'center', color: !open ? '#5a6988' : m === 's15' ? MAPS[map].color : '#8b9bb4' });
       }
       // This hero's wins here, a star for each (any win, then Veteran, Elite, Nightmare), down the
@@ -558,7 +558,7 @@ export class ModeScreen {
       : (focusMode || mode) === 's15' ? MAPS[map].desc : MODES[focusMode || mode].desc;
     // (rowDescN: the lines kept under the map row, which BEGIN's place keeps room for, below.)
     const rowDescN = H < 250 ? 1 : 2, descN = row ? rowDescN : 2, lines = wrapText(desc, tw);
-    if (lines.length > descN) lines[descN - 1] = fitLine(lines.slice(descN - 1).join(' '), tw);
+    if (lines.length > descN) lines[descN - 1] = fitText(lines.slice(descN - 1).join(' '), tw);
     lines.slice(0, descN).forEach((line, i) => drawText(ctx, line, W / 2, y + ch + 5 + row + i * 9, { align: 'center', color: shutMap || lockedFocus ? '#feae34' : '#c0cbdc' }));
     this.desc = desc; // what the slot tells (test/trial-maps.test.js reads it)
     const nextY = Math.min(H - 45, y + ch + row + 48);
@@ -630,7 +630,7 @@ export class ModeScreen {
       const d = diffs.find(d => d.id === app.choice.diff) || NORMAL;
       const lines = wrapText(d.desc, width - 8);
       lines.slice(0, 3).forEach((line, i) => drawText(ctx, line, W / 2, ty + 43 + i * 9, { align: 'center', color: '#8b9bb4' }));
-      if (nightmare) drawText(ctx, fitLine(NIGHTMARE.desc, width - 8), W / 2, ty + 72, { align: 'center', color: '#f6757a' });
+      if (nightmare) drawText(ctx, fitText(NIGHTMARE.desc, width - 8), W / 2, ty + 72, { align: 'center', color: '#f6757a' });
     }
     const controlsY = Math.min(H - 45, 186), musicW = Math.min(210, W - 140);
     const musicX = Math.round((W - musicW - 108) / 2), beginX = musicX + musicW + 8;
@@ -841,7 +841,7 @@ export class ArmoryScreen {
         left = right - 9;
         padlock(ctx, left, cy + 5);
       }
-      drawText(ctx, fitLine(u.name, left - 4 - (x + 22)), x + 22, cy + 6, { color: !open ? '#5a6988' : f ? '#fee761' : '#ead4aa' });
+      drawText(ctx, fitText(u.name, left - 4 - (x + 22)), x + 22, cy + 6, { color: !open ? '#5a6988' : f ? '#fee761' : '#ead4aa' });
       if (count && !rowStamp(ctx, this.bought, id, n, edge, cy)) drawText(ctx, n, edge, cy + 6, { align: 'right', color: maxed ? '#9ee562' : '#8b9bb4' });
     });
     ctx.restore();
@@ -1209,7 +1209,7 @@ export class CodexScreen {
       return wrapText(o.text, tw).map((text) => ({ text, color: o.color || '#c0cbdc' }));
     });
     const room = Math.floor((h - 16) / 9);
-    if (rows.length > room) rows[room - 1].text = fitLine(rows[room - 1].text + '…', tw);
+    if (rows.length > room) rows[room - 1].text = fitText(rows[room - 1].text + '…', tw);
     rows.slice(0, room).forEach((r, i) => drawRich(ctx, r.text, tx, y + 11 + i * 9, { color: r.color, hi: '#fee761' }));
     return rows.length > room;
   }
@@ -1245,9 +1245,9 @@ export class CodexScreen {
     // foot lay on the frame's bottom lines.
     entryIcon(ctx, e, x + 4, y + Math.floor((h - 16) / 2));
     const tx = x + 23, room = w - 27, ty = y + 6;
-    drawText(ctx, fitLine(tileName(e), sw ? room - 17 : room), tx, ty, { color: !open ? (f ? '#c0cbdc' : '#8b9bb4') : f ? '#fee761' : '#ead4aa' });
+    drawText(ctx, fitText(tileName(e), sw ? room - 17 : room), tx, ty, { color: !open ? (f ? '#c0cbdc' : '#8b9bb4') : f ? '#fee761' : '#ead4aa' });
     const lines = wrapText(e.home ? 'Excluded from runs' : e.type === 'evo' ? evolutionSummary(e) : codexSummary(e), room);
-    if (lines.length > 2) lines[1] = fitLine(lines.slice(1).join(' '), room);
+    if (lines.length > 2) lines[1] = fitText(lines.slice(1).join(' '), room);
     lines.slice(0, 2).forEach((line, i) => drawText(ctx, line, tx, ty + 9 + i * 9, { color: e.home ? '#f6757a' : open ? '#c0cbdc' : '#c28569' }));
     if ((!open && e.type !== 'evo') || (e.type === 'feature' && e.next)) codexBar(ctx, tx, y + h - 9, room - 3, e.progress, '#feae34');
     if (sw) codexSwitch(ctx, x + w - 18, ty + 1, !e.home);
@@ -1279,12 +1279,6 @@ export function codexBar(ctx, x, y, w, k, col) {
 }
 
 // A line cut to fit a width, with an ellipsis.
-function fitLine(s, w) {
-  if (textWidth(s) <= w) return s;
-  while (s.length > 1 && textWidth(s + '…') > w) s = s.slice(0, -1);
-  return s + '…';
-}
-
 // ---------------------------------------------------------------- records --
 
 // The day whose DAILY tab this visit has shown: the title's mark for that day's night then goes (in
@@ -1388,7 +1382,7 @@ export class RecordsScreen {
         this.dialog = new MenuDialog(HEROES[hero].title, [best ? `Personal best: ${fmtTime(best)} · ${rankTitle(best)}` : 'No Ranked run recorded for this hero yet.', modeUnlocked(p, 'ranked') ? 'Endless runs on Elite. Your records are personal, not a shared leaderboard.' : 'Beat the Dungeon with the Necromancer to unlock Ranked.']);ui.focus('detail_close');ui.lock(0.2);
       }
       const paired = secondLabel !== undefined, width = paired ? Math.floor(colW / 2) : colW;
-      drawText(ctx, fitLine(label, width - textWidth(value) - 18), cx + 7, y, { color: ranked && ui.focused(fid) ? '#fee761' : '#c0cbdc' });
+      drawText(ctx, fitText(label, width - textWidth(value) - 18), cx + 7, y, { color: ranked && ui.focused(fid) ? '#fee761' : '#c0cbdc' });
       if (j && i === 0) {
         const barX = cx + textWidth(label) + 18;
         codexBar(ctx, barX, y + 2, cx + colW - 15 - textWidth('100%') - barX, j.pct / 100, '#feae34');
@@ -1396,7 +1390,7 @@ export class RecordsScreen {
       const ink = v => /^(\d+)\/\1$/.test(v) ? '#9ee562' : '#fee761';
       drawText(ctx, value, cx + width - 7, y, { align: 'right', color: value === 'No record' ? '#5a6988' : ink(value) });
       if (secondLabel) {
-        drawText(ctx, fitLine(secondLabel, width - textWidth(secondValue) - 18), cx + width + 7, y, { color: '#c0cbdc' });
+        drawText(ctx, fitText(secondLabel, width - textWidth(secondValue) - 18), cx + width + 7, y, { color: '#c0cbdc' });
         drawText(ctx, secondValue, cx + colW - 7, y, { align: 'right', color: ink(secondValue) });
       }
     });
@@ -1421,8 +1415,8 @@ export class RecordsScreen {
       if (i % 2 === 0) { ctx.fillStyle = '#1d1b2a';ctx.fillRect(x + 3, y - 2, w - 6, step); }
       const place = MAPS[e.m]?.name || MODES[e.m]?.name || '';
       const [what, how] = historyRow(e, HEROES[e.h]?.title || '', place);
-      drawText(ctx, fitLine(what, w - (step >= 18 ? 20 : 54)), x + 10, y, { color: '#c0cbdc' });
-      if (step >= 18) drawText(ctx, fitLine(how, w - 20), x + 10, y + 9, { color: e.v ? '#9ee562' : e.x ? '#f6757a' : '#8b9bb4' });
+      drawText(ctx, fitText(what, w - (step >= 18 ? 20 : 54)), x + 10, y, { color: '#c0cbdc' });
+      if (step >= 18) drawText(ctx, fitText(how, w - 20), x + 10, y + 9, { color: e.v ? '#9ee562' : e.x ? '#f6757a' : '#8b9bb4' });
       else drawText(ctx, e.v ? 'WON' : e.x ? 'FELL' : 'LEFT', x + w - 10, y, { align: 'right', color: e.v ? '#9ee562' : '#f6757a' });
     });
   }
@@ -1438,7 +1432,7 @@ export class RecordsScreen {
     panel(ctx, x, 54, w, Math.min(H - 80, 150), { rivets: false, fill: '#15131f' });
     drawText(ctx, `TODAY'S NIGHT · ${dailyDate(key)}`, cx, 62, { align: 'center', color: '#fee761' });
     drawText(ctx, MAPS[night.map].name, cx, 74, { align: 'center', color: MAPS[night.map].color });
-    drawText(ctx, fitLine(`Veteran · ${dailyOaths(night)} · heat ${heatOf(night.oaths)}`, w - 12), cx, 86, { align: 'center', color: '#f6757a' });
+    drawText(ctx, fitText(`Veteran · ${dailyOaths(night)} · heat ${heatOf(night.oaths)}`, w - 12), cx, 86, { align: 'center', color: '#f6757a' });
     // No PLAY in the demo: the day's map is drawn from the full game's ladder, and a demo run there
     // is refused at its end with everything it found (shared/demo.js demoChoiceFor).
     if (DEMO) { drawText(ctx, 'FULL GAME', cx, 110, { align: 'center', color: '#8b9bb4' });return; }
@@ -1460,7 +1454,7 @@ export class RecordsScreen {
     const today = done && done.key === key;
     drawText(ctx, today ? 'Played today: more tries are practice' : 'The first try each day counts', cx, 134, { align: 'center', color: '#8b9bb4' });
     if (!done) {
-      if (!totalWins(app.store.profile)) drawText(ctx, fitLine('A Veteran night under oaths: hard for a new save', w - 12), cx, 146, { align: 'center', color: '#8b9bb4' });
+      if (!totalWins(app.store.profile)) drawText(ctx, fitText('A Veteran night under oaths: hard for a new save', w - 12), cx, 146, { align: 'center', color: '#8b9bb4' });
       return;
     }
     const line = dailyLine(done, MAPS[done.map]?.name || 'The Darkwood', HEROES[done.hero]?.title || '');
@@ -1507,7 +1501,7 @@ export class RecordsScreen {
     visible.forEach((h, i) => {
       const [c, y] = at(i);
       const left = x + 10 + c * colW;
-      drawText(ctx, fitLine(HEROES[h].title, cx(c, 0) - left - 5), left, y, { color: p.heroes.includes(h) ? '#c0cbdc' : '#5a6988' });
+      drawText(ctx, fitText(HEROES[h].title, cx(c, 0) - left - 5), left, y, { color: p.heroes.includes(h) ? '#c0cbdc' : '#5a6988' });
       featStars(p, h).forEach(([, col, got], j) => drawText(ctx, got ? '★' : '·', cx(c, j), y, { align: 'center', color: got ? col : '#3a4466' }));
     });
     // The key: a win's star (gold for a night, green for the Dungeon), then the three marks.

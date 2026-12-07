@@ -4,8 +4,6 @@
   "forest": { "file": "curated/boss-battle-2.ogg", "gapless": true, "gain": 0.9 },
   "crypt": { "file": "curated/battle-theme-a.ogg", "gapless": true, "gain": 0.9 },
   "boss": { "file": "curated/epic-boss-battle.ogg", "gapless": true, "gain": 0.9 },
-  "victory": { "file": "embers-and-iron.ogg", "gapless": true },
-  "gameover": { "file": "embers-and-iron.ogg", "gapless": true },
   "dungeon-crypt": { "file": "curated/battle-theme-a.ogg", "gapless": true, "gain": 0.9 },
   "dungeon-catacombs": { "file": "curated/battle-theme-a.ogg", "gapless": true, "gain": 0.9 },
   "dungeon-inferno": { "file": "curated/battle-theme-a.ogg", "gapless": true, "gain": 0.9 },

@@ -15,6 +15,7 @@ import { PC, P } from './particles.js';
 import { releaseProjectile } from './projectiles.js';
 import { Ring, Beam } from './effects.js';
 import { CARD_WEIGHT, MILESTONES, MOMENT, SIGNATURE_PITY } from './tuning.js';
+import { goldMul } from '../shared/profile.js';
 
 // Whether weapon w is the weapon id or grew from it: evolved in place (its baseId keeps the base it
 // was made as) or made as id's evolution outright (gear, the developer panel: its baseId is its own
@@ -469,7 +470,7 @@ export const Deck = {
       const w = this.overTarget();
       return w ? { type, id: w.id } : { type: 'bless' };
     }
-    if (type === 'gold') return { type, value: Math.max(1, Math.round(30 * (1 + this.phase / 10) * this.player.greed)) };
+    if (type === 'gold') return { type, value: Math.max(1, Math.round(30 * goldMul(this.phase) * this.player.greed)) };
     return { type: FILLERS[type]?.count && !this.blessingCapped(type) ? type : 'bless' };
   },
 

@@ -8,7 +8,7 @@ import { warmBatch } from './engine/glbatch.js';
 import { store, loadSettings, saveSettings, DEBUG, onThisMachine } from './engine/storage.js';
 import { RELEASE } from './engine/build.js';
 import { validOaths } from './data/oaths.js';
-import { initAudio, setVolumes, setMusicTracks, stopCombatMusicPreview } from './engine/audio.js';
+import { initAudio, setVolumes, setMusicTracks, stopMusicPreview } from './engine/audio.js';
 import { drawText } from './engine/font.js';
 import { makeCanvas } from './engine/util.js';
 import { loadHistory, lastHero } from './shared/history.js';
@@ -50,7 +50,7 @@ const app = {
     // with it leaves the choice (ui/flow.js).
     name = guardedGo(name, this.store, this.choice);
     // The one place a menu's music preview stops when the screen changes.
-    stopCombatMusicPreview();
+    stopMusicPreview();
     if (this.screen && this.screen.leave) this.screen.leave();
     const S = SCREENS[name], was = { screen: this.screen, screenName: this.screenName, ui: this.ui };
     try {
@@ -72,7 +72,7 @@ const app = {
   startRun() {
     // The trial screen's preview ends before the run's music is chosen, not after (audio.js
     // setMusicTrack buffers a track rather than play it while a preview sounds).
-    stopCombatMusicPreview();
+    stopMusicPreview();
     this.choice = demoChoice(this.choice);
     setMusicTracks(this.settings.musicTracks);
     this.go('game', {});

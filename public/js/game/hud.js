@@ -13,7 +13,7 @@ import { blessingTypes, drawLoadout, loadoutItems, loadoutLayout } from './loado
 import { drawPotions, potionBox, drawPotionButton, drawStallLabel } from './loot/potion-hud.js';
 import { view } from '../engine/view.js';
 import { ringSprite } from './fxsprites.js';
-import { FLASH_SOFT, DAWN_COUNT } from './game.js';
+import { FLASH_SOFT, DAWN_COUNT } from './tuning.js';
 import { ARRIVAL, LOW_HP, CARD_END, stirY } from './arrival.js';
 import { ULT_LAUNCH, COMET } from './ultimate.js';
 import { WARN } from './events.js';
