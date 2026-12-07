@@ -323,10 +323,9 @@ function tick(now) {
   input.update();
   if (!paused) {
     g.update(dt);
-    // Nothing stops the action: no level-up choices, chests or gear to answer.
+    // Nothing stops the action: no level-up choices or chests to answer.
     g.pendingLevels = 0;
     g.chestQueue.length = 0;
-    g.itemQueue.length = 0;
     if (g.state === 'over' && (overT += dt) > 2) {
       overT = 0;
       newGame();

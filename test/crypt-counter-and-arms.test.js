@@ -22,7 +22,6 @@ test('one steady enemy greets the first sword-bearing Sunward trial with a reada
       [18, 'paladin', 'no sword'], [19, 'knight', 'faint'], [23, 'knight', 'boss'], [27, 'knight', 'no find']]) {
       Math.random = mulberry32(seed);
       const g = game(hero), p = g.player, s = g.spawner;
-      g.sealedGear = true;
       if (outcome === 'gear') p.gearWeapons.push(new Weapon(g, 'sword', 9, true));
       if (outcome === 'sword') g.mainWeapon().evolve();
       if (outcome === 'boss') g.boss = { dead: false };

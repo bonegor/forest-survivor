@@ -1,6 +1,6 @@
 // The hero: movement, stats, health, experience, fury and ultimates.
 
-import { HEROES, heroLook } from '../data/heroes.js';
+import { heroLook } from '../data/heroes.js';
 import { PASSIVES, BLESSING, THORNMAIL } from '../data/passives.js';
 import { foeAt } from '../data/maps.js';
 import { gearBonuses, gearRanks } from '../shared/items.js';
@@ -59,23 +59,6 @@ export function lowHealthAlpha(low, since, soft) {
 }
 const HEART_SOUND = { size: 1 }; // sfx('heartbeat')'s options: 1 at LOW_HEALTH.at, 2 at none
 const WARD_TICK = { pitch: 1.5 }; // sfx('buffout')'s, the Ward Bubble's last second (Player.update)
-
-// What the levels themselves give, the user's: "level up make hero slightly stronger", then "do
-// not cap, let it go wild. Also, let it be exponential for health", and on 16 October 2026
-// "double the effect of levelling" (it was +0.5%, ×1.005 and a point every 20 levels). From
-// level 2 on, each level adds LEVEL_MIGHT damage, multiplies health by LEVEL_HP (compounding),
-// and every LEVEL_ARMOR levels bring LEVEL_ARMOR_GAIN armor. No cap. Then the owner's (21 October
-// 2026): "Levelups do not make hero stronger", "set change to 0": every gain is nought for now
-// (+0% damage, ×1 health, no armor); only the cards a level-up offers make him stronger.
-export const LEVEL_MIGHT = 0;
-export const LEVEL_HP = 1;
-export const LEVEL_ARMOR = 10;
-export const LEVEL_ARMOR_GAIN = 0;
-export const levelBonus = (level) => ({
-  might: 1 + LEVEL_MIGHT * (level - 1),
-  hp: LEVEL_HP ** (level - 1),
-  armor: LEVEL_ARMOR_GAIN * Math.floor(level / LEVEL_ARMOR),
-});
 
 // The fury orb, out of 100: what fills it. The owner's, 16 October 2026: it "should not be
 // permanently ready, pressing it should be a decision". It was 0.75 a kill, and at thousands of
@@ -266,20 +249,21 @@ export class Player {
   }
 
   // The hero's stats as his relics, worn gear (gearB, as recompute last took it), the Armory and
-  // his Blessings make them. `passives` in place of his own shows what a relic card would make of
-  // them, changing nothing (ui/gamescreen.js cardChange); recompute takes them for good.
+  // his Blessings make them; his level gives nothing, only the cards a level-up offers do.
+  // `passives` in place of his own shows what a relic card would make of them, changing nothing
+  // (ui/gamescreen.js cardChange); recompute takes them for good.
   derived(passives = this.passives) {
     const h = this.hero.stats, m = this.meta, q = this.gearB;
     // Worn gear adds to the relics' sums.
     const bonus = (k) => this.passiveSum(k, passives) + (q[k] || 0);
-    const lv = levelBonus(this.level), regenMul = h.regenMul || 1, B = BLESSING;
+    const regenMul = h.regenMul || 1, B = BLESSING;
     // The night's oaths (data/oaths.js): Glass halves his health, Iron takes all his armor.
     const oath = this.g.oath;
     const d = {
-      maxHp: Math.round((h.maxHp ?? 100) * m.maxHp * (1 + bonus('maxHp') + this.blessings * B.maxHp) * lv.hp * (oath?.glass ? 0.5 : 1)),
-      armor: oath?.iron ? 0 : (h.armor || 0) + m.armor + bonus('armor') + lv.armor,
+      maxHp: Math.round((h.maxHp ?? 100) * m.maxHp * (1 + bonus('maxHp') + this.blessings * B.maxHp) * (oath?.glass ? 0.5 : 1)),
+      armor: oath?.iron ? 0 : (h.armor || 0) + m.armor + bonus('armor'),
       speedMul: (h.speed || 1) * m.speed * (1 + bonus('speed')),
-      might: (h.might || 1) * m.might * (1 + bonus('might') + this.blessings * B.might) * lv.might,
+      might: (h.might || 1) * m.might * (1 + bonus('might') + this.blessings * B.might),
       // The Blessings of Reach, counted up to B.reachMost, and of Haste, to the floor of 0.35
       // (COOLDOWN_FLOOR).
       area: (h.area || 1) * m.area * (1 + bonus('area') + Math.min(this.reaches, B.reachMost) * B.area),
@@ -342,14 +326,6 @@ export class Player {
     return this.revivals + this.passiveSum('revivals');
   }
 
-  // Worn gear changed mid-run: its stats now, and a revive more or less from a legendary.
-  gearChanged() {
-    const before = this.gearB.revival;
-    this.recompute();
-    this.g.syncGearWeapons?.();
-    this.revivals = Math.max(0, this.revivals + this.gearB.revival - before);
-  }
-
   // A blow his weapon strikes by itself never turns him, walking or standing: he keeps facing
   // the way he last walked, whichever side it lands (facing.js).
   swing(ang) {
@@ -369,6 +345,13 @@ export class Player {
   buff(id) {
     const b = this.buffs.get(id);
     return b && b.t > 0;
+  }
+
+  // The gold a coin or a pile of `value` comes to as he picks it up: times his greed, and twice that
+  // under a Shrine of Fortune (fortune: false leaves the double out), never less than 1. Walked over
+  // (Pickup.collect) or swept up (Game.sweepLoot), and what a thief carries off (Game.thiefGold).
+  coinGold(value, fortune = this.buff('fortune')) {
+    return Math.max(1, Math.round(value * this.greed * (fortune ? 2 : 1)));
   }
 
   // A buff taken never cuts one already running short (a Protection shrine under the caravan's
@@ -888,17 +871,16 @@ export class Player {
     return gain;
   }
 
+  // Experience in, and every level it fills queued for its level-up (Game.queueLevelUp). A level
+  // changes no stat, so nothing is recomputed here: the card each level-up gives does that.
   addXp(v) {
     this.xp += this.gemXp(v);
-    const was = this.level;
     while (this.xp >= this.xpNext) {
       this.xp -= this.xpNext;
       this.level++;
       this.xpNext = xpFor(this.level);
       this.g.queueLevelUp();
     }
-    // Stronger for the levels themselves (levelBonus), the health he gains with it.
-    if (this.level !== was) this.recompute();
   }
 
   // The orb fills; the moment it is full a chime rings, once until it has been emptied, and the HUD

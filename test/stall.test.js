@@ -152,7 +152,7 @@ test('the stall stands beside his way, offers trade to a penniless hero, and wai
   assert.equal(g.stall, null, 'the merchant leaves when his stay ends');
 }));
 
-test('a ware drawn before a level-up opened is priced and aimed afresh as its screen opens: no gold for nothing', () => gameCase((g, p) => {
+test('a ware drawn before a level-up opened is priced and aimed afresh when the shop deals it: no gold for nothing', () => gameCase((g, p) => {
   const sword = p.weapons[0];
   sword.level = 7;
   sword.recompute();
@@ -164,7 +164,7 @@ test('a ware drawn before a level-up opened is priced and aimed afresh as its sc
   sword.levelUp(); // a level-up's screen opened before the merchant's
   assert.equal(g.takeCard(stale), null, 'the stale Whetstone is not sold');
   assert.equal(g.gold, 500, 'nor its gold taken');
-  const fresh = g.freshCards(entry).find((c) => c.id === 'whet');
+  const fresh = g.stallCards().find((c) => c.id === 'whet'); // as Loot.serve deals it
   assert.ok(fresh && fresh.over, 'made afresh: an Overcharge for his best, now at its top');
   const over = sword.over;
   g.takeCard(fresh);
@@ -182,7 +182,7 @@ test('a ware drawn before a level-up opened is priced and aimed afresh as its sc
   p.passives.set('might', PASSIVES.might.max);
   assert.equal(g.takeCard(polish), null);
   assert.equal(g.gold, 500);
-  assert.ok(!g.freshCards(g.trophyQueue[0]).some((c) => c.id === 'polish'), 'no polish left to sell');
+  assert.ok(!g.stallCards().some((c) => c.id === 'polish'), 'no polish left to sell');
 }));
 
 test('no stall on a Dungeon Run floor', () => gameCase((g) => {

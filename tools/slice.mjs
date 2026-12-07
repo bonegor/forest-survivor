@@ -103,7 +103,7 @@ async function setup() {
     p.xpNext = xpFor(p.level);
     for (const k of ['blessings', 'hastes', 'reaches', 'rerolls', 'banishes', 'fury']) if (b[k] !== undefined) p[k] = b[k];
     if (b.skulls) g.skulls = b.skulls;
-    p.gearChanged();
+    g.kit.changed();
     if (b.revivals !== undefined) p.revivals = b.revivals;
     p.hp = p.maxHp;
   }

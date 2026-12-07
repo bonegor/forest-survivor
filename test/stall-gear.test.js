@@ -37,7 +37,7 @@ function withDice(fn) {
 function night(profile, hero = 'knight', map) {
   const g = new Game({
     hero, map, mode: 's15', meta: P.metaBonuses(profile), settings: { numbers: false }, crypts: false, headless: true,
-    gear: profile.gear[hero] || {}, sealedGear: true, stash: profile.stash, bank: profile.gold, runFrom: profile.runs,
+    gear: profile.gear[hero] || {}, stash: profile.stash, bank: profile.gold, runFrom: profile.runs,
   });
   g.spawner.update = () => {};
   g.player.devGod = true;
@@ -75,7 +75,7 @@ test('a fresh Knight who spends his first run gold at the stall receives the Arm
   const index = v.gear.findIndex(ware => ware.item.rarity === 0);
   const ware = v.gear[index];
   g.kills = g.killEffort = 20;
-  g.earnGold(ware.price);
+  g.findGold(ware.price);
   assert.ok(g.loot.act({ ware: index }, 'stash').ok);
   assert.equal(g.gold, 0);
   const report = { ...g.runReport(), runId: makeRunId(), runFrom: 0 };
@@ -247,7 +247,7 @@ test("a night's trades at two stalls, reported and settled by the save: every de
   L.closeShop();
   assert.deepEqual(kit.deals, [[1, 0], [1, 1], [1, 0, k1], [2, 2]]);
   assert.equal(g.gold, 0, 'all of it from the bank');
-  assert.equal(kit.sold, itemPrice(start));
+  assert.equal(g.stats.sold, itemPrice(start), 'the sale counted');
   const report = {
     ...g.runReport(), runId: makeRunId(), runFrom: g.runFrom, gearRev: 0, gearStart: profile.gear.knight, selectSpoils: true,
   };
@@ -259,7 +259,7 @@ test("a night's trades at two stalls, reported and settled by the save: every de
   assert.deepEqual(r.profile.stash, kit.stash, 'the stash as the run left it');
   assert.deepEqual(r.profile.gear.knight, sanitizeGear(g.gear), 'and his gear');
   assert.equal(r.profile.gearRev.knight, 1, 'his gear moved: a revision');
-  assert.equal(r.profile.gold, 5000 + r.reward.total - kit.drawn + kit.sold, 'the trades at face value, the reward beside them');
-  assert.deepEqual(r.reward.t, [kit.drawn, kit.sold, 4]);
+  assert.equal(r.profile.gold, 5000 + r.reward.total - kit.drawn + g.stats.sold, 'the trades at face value, the reward beside them');
+  assert.deepEqual(r.reward.t, [kit.drawn, g.stats.sold, 4]);
   assert.equal(r.profile.runs, RUNS + 1);
 }));

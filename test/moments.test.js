@@ -87,7 +87,6 @@ test('after a boss falls its beat precedes level-ups and chests; a find waits in
     frame(gs, 2);
     assert.equal(overlay(gs), null, 'equipment does not open an in-run overlay');
     assert.equal(g.collectedGear.length, 1);
-    assert.equal(g.itemQueue.length, 0);
   }));
 
 test('a crypt lord and a revive hold the screens back too', () =>

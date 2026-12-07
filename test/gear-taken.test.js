@@ -17,7 +17,7 @@ function game(fn) {
   Math.random = mulberry32(23);
   try {
     input.bot = { x: 0, y: 0 };
-    const g = new Game({ hero: 'knight', mode: 's15', sealedGear: true, meta: metaBonuses(defaultProfile()), settings: { numbers: false }, crypts: false });
+    const g = new Game({ hero: 'knight', mode: 's15', meta: metaBonuses(defaultProfile()), settings: { numbers: false }, crypts: false });
     g.spawner.update = () => {};
     g.effects.length = 0;
     return fn(g, g.player);

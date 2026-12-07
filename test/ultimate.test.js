@@ -36,6 +36,15 @@ const press = (g) => {
   g.update(1 / 60);
   input.endFrame();
 };
+// The receipts an ultimate leaves (Game.ultReceipt), counted as their banners are raised from now on.
+function countReceipts(g) {
+  const seen = { n: 0 }, banner = g.banner;
+  g.banner = function (title, ...rest) {
+    if (/ · \d+ slain · .+ damage$/.test(title)) seen.n++;
+    return banner.call(this, title, ...rest);
+  };
+  return seen;
+}
 
 test('the press spends the fury once; the world stops for the launch, then the ultimate begins', () =>
   game((g, p) => {
@@ -67,22 +76,23 @@ test('the live count is the ultimate’s own kills, and its receipt comes once',
     g.hitEnemy(b, 1e6, { w: { dmgDealt: 0, kills: 0 } }); // a weapon's blow, not the ultimate's
     assert.equal(g.ultRun.kills, 1);
     assert.ok(g.ultRun.dmg > 0);
-    const before = g.receipts || 0;
+    const receipts = countReceipts(g);
     run(g, ULT_DURATION.whirlwind + 0.2);
-    assert.equal(g.receipts - before, 1, 'one receipt');
+    assert.equal(receipts.n, 1, 'one receipt');
     assert.ok(g.banners.some((bn) => /^WHIRLWIND · \d+ slain · .+ damage$/.test(bn.title)), g.banners.map((bn) => bn.title).join('|'));
     run(g, 2);
-    assert.equal(g.receipts - before, 1, 'and no more');
+    assert.equal(receipts.n, 1, 'and no more');
     assert.ok(g.stats.bestUlt && g.stats.bestUlt.kills >= 1);
   }));
 
 test('every hero’s ultimate launches and leaves its receipt (the Army when its knights are gone)', () => {
   for (const hero of ['knight', 'archer', 'mage', 'rogue', 'necromancer']) {
     game((g, p) => {
+      const receipts = countReceipts(g);
       p.fury = 100;
       press(g);
       run(g, 16);
-      assert.equal(g.receipts, 1, hero);
+      assert.equal(receipts.n, 1, hero);
       assert.equal(g.ultLaunch, null);
     }, hero);
   }

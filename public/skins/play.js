@@ -29,8 +29,8 @@ function draw(now) {
   const dt = last ? Math.min((now - last) / 1000, 0.04) : 0; last = now;
   if (!paused) {
     // Field test only: clear reward screens without submitting a run or changing a profile.
-    if (['levelup', 'chest', 'item'].includes(game.state)) {
-      game.pendingLevels = 0; game.chestQueue.length = 0; game.itemQueue.length = 0; game.state = 'play';
+    if (['levelup', 'chest'].includes(game.state)) {
+      game.pendingLevels = 0; game.chestQueue.length = 0; game.state = 'play';
     }
     if (game.state === 'paused') game.state = 'play';
     game.update(dt);

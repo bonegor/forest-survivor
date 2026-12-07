@@ -209,13 +209,14 @@ test('a Dungeon Run floor lays no flow field, only its spawn ring', () => gameCa
 // let the percentage drop quicker": a blow on a floor's sealed guardian thaws its seal by what it
 // would have dealt (Dungeon.strikeSeal), on every floor, and takes none of its health.
 test("blows on a sealed guardian raise the seal's percentage and leave its health untouched", () => gameCase((g) => {
-  const pct = () => Number(/\((\d+)%\)$/.exec(g.objective)[1]);
+  const pct = () => g.world.sealPct;
   for (const floor of [1, 2, 3]) {
     if (floor > 1) g.enterFloor(floor);
     const w = g.world, p = g.player, gd = w.guardian;
     p.invuln = 999;
     step(g, 2);
-    assert.match(g.objective, /^Break the seal: slay foes, strike it \(\d+%\)$/, `floor ${floor}: what breaks it`);
+    assert.equal(w.sealAsk, 'slay foes, strike it', `floor ${floor}: what breaks it`);
+    assert.deepEqual(w.marker(), [gd.x, gd.y, '#e43b44', 'boss'], `floor ${floor}: the HUD points to him, a skull on its arrow`);
     const before = pct();
     // Five blows of a tenth of its health each after might: at least 0.9 of that, more on a crit.
     for (let i = 0; i < 5; i++) assert.equal(g.hitEnemy(gd, (gd.maxHp * 0.1) / p.might, {}), 0, 'a blow deals it nothing');
@@ -247,7 +248,6 @@ test("each floor's guardian has GUARDIAN_HP times his health, rising floor by fl
 // guardian (Hud.drawSeal), read from the floor (sealPct, sealAsk).
 test('the seal is taught: what breaks it on floor 1, and on every floor to strike it once the kills are done', () => gameCase((g) => {
   const p = g.player, told = (title) => g.banners.some(b => b.title === title);
-  const pct = () => Number(/\((\d+)%\)$/.exec(g.objective)[1]);
   p.invuln = 999;
   step(g, Math.floor(SEAL_TELL.first * 60) - 6);
   assert.ok(!told('The guardian sleeps in ice'), 'not before the "Floor 1" banner has gone');
@@ -262,13 +262,13 @@ test('the seal is taught: what breaks it on floor 1, and on every floor to strik
       assert.ok(!told('The guardian sleeps in ice'), `floor ${floor}: taught on floor 1 alone`);
     }
     const w = g.world;
-    assert.equal(w.sealPct, pct(), `floor ${floor}: its percentage as the objective has it`);
+    assert.equal(w.guardian.thaw, w.sealPct / 100, `floor ${floor}: its ice thaws as the seal breaks`);
     assert.equal(w.sealAsk, 'slay foes, strike it');
     g.kills = w.sealStart + w.sealGoal;
     step(g, 1);
     assert.ok(told('The seal weakens'), `floor ${floor}: the kills done, to strike it`);
     assert.equal(w.sealAsk, 'strike it');
-    assert.equal(w.sealPct, pct());
+    assert.equal(w.guardian.thaw, w.sealPct / 100);
     g.banners.length = 0;
     step(g, 1);
     assert.ok(!told('The seal weakens'), 'once a floor');
@@ -380,22 +380,22 @@ test('the lit way out follows the hero to the hole', () => gameCase((g) => {
   const path = w.way.path;
   assert.ok(Math.hypot(path[0].x - p.x, path[0].y - p.y) < 12, 'it starts where he is');
   assert.ok(Math.hypot(path.at(-1).x - w.exit.x, path.at(-1).y - w.exit.y) < 12, 'and ends before the hole');
-  assert.deepEqual(w.marker().slice(0, 2), [w.exit.x, w.exit.y], 'the HUD points to it');
+  assert.deepEqual(w.marker(), [w.exit.x, w.exit.y, '#2ce8f5', 'stairs'], 'the HUD points to it, a stairs icon on its arrow');
   for (const pt of path) assert.ok(w.free(pt.x, pt.y) && w.seen[Math.floor(pt.y / T) * w.W + Math.floor(pt.x / T)], 'on open floor, and shown through the dark');
   const k = path.map(pt => w.wayGlow(pt));
   assert.ok(Math.max(...k) > 0.9 && Math.min(...k) < 0.5, 'pulses of light run along it');
 }));
 
-// Each Dungeon Run guardian leaves a piece of gear, always (27 October 2026), rolled by its floor's
-// depth alone (Game GUARDIAN_GEAR): no luck, as with a crypt's lords. It waits for its screen, and
-// the last floor's dawn waits for that screen to close.
-test("a Dungeon guardian's fall gives one piece of gear by the floor alone, and the last one's dawn waits for it", () => {
+// Each Dungeon Run guardian leaves a piece of gear, always, rolled by its floor's depth alone
+// (Game GUARDIAN_GEAR): no luck, as with a crypt's lords. It goes straight to the finds, and the last
+// floor's dawn waits out its fall's beat and any screen queued before it.
+test("a Dungeon guardian's fall gives one piece of gear by the floor alone, and the last one's dawn waits for its beat", () => {
   const fell = (luck) => gameCase((g) => {
     if (luck) g.player.luck = luck;
     g.bossDefeated(g.world.guardian);
-    assert.equal(g.itemQueue.length, 1, 'a piece, to its screen');
+    assert.equal(g.collectedGear.length, 1, 'a piece, to the finds');
     assert.equal(g.itemsFound, 1, 'and counted as found');
-    return g.itemQueue[0];
+    return g.collectedGear[0];
   }, 'dungeon');
   assert.deepEqual(fell(5), fell(0), 'luck plays no part');
   gameCase((g) => {
@@ -403,9 +403,13 @@ test("a Dungeon guardian's fall gives one piece of gear by the floor alone, and 
     g.enterFloor(3);
     g.bossDefeated(g.world.guardian);
     step(g, 1);
-    assert.equal(g.state, 'play', 'no dawn while his gear waits');
-    assert.ok(g.gearThenWin);
-    g.itemQueue.length = 0; // its screen has closed
+    assert.equal(g.state, 'play', 'no dawn while its fall plays');
+    assert.ok(g.gearThenWin && g.momentRunning);
+    g.momentT = 0; // the beat is over
+    g.chestQueue.push('boss'); // and a chest waits for its screen
+    step(g, 1);
+    assert.equal(g.state, 'play', 'no dawn while a chest waits');
+    g.chestQueue.length = 0; // its screen has closed
     step(g, 1);
     assert.equal(g.state, 'dawn');
   }, 'dungeon');

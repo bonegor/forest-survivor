@@ -58,7 +58,7 @@ test('a death ends the run and names the killer', () => {
   assert.ok(r.time < 120 && r.hp === 0);
   assert.equal(typeof r.cause, 'string');
   assert.equal(r.report.died, true, 'the campaign can credit death milestones');
-  for (const key of ['combo', 'evolved', 'evos', 'gear', 'found', 'effort']) assert.ok(Object.hasOwn(r.report, key), key);
+  for (const key of ['evolved', 'evos', 'gear', 'found', 'effort']) assert.ok(Object.hasOwn(r.report, key), key);
 });
 
 test('the tactician walks the Abyss\'s plates instead of into the void', () => {

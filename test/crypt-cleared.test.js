@@ -56,7 +56,11 @@ test('out of a cleared crypt: a gold line counts its lords, their gear and chest
   const b = g.banners.find((x) => x.title === `${name} cleared!`);
   assert.ok(b, 'told in gold by its name');
   assert.equal(b.color, '#fee761');
-  assert.ok(b.lock, 'held under any screen the loot opens');
+  const t = b.t;
+  g.state = 'levelup'; // a screen the swept loot opened
+  g.fadeReal(1);
+  assert.equal(b.t, t, 'held under any screen the loot opens');
+  g.state = g.playState;
   assert.match(b.sub, new RegExp(`^${lords.length} lords slain · `));
   assert.match(b.sub, / below$/);
   if (c.gear) assert.ok(b.sub.includes(`${c.gear} gear`));

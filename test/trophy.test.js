@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
 import { GameScreen } from '../public/js/ui/gamescreen.js';
-import { TrophyOverlay, READY, wayOut } from '../public/js/ui/trophy.js';
+import { TrophyOverlay, READY } from '../public/js/ui/trophy.js';
 import { ShopOverlay } from '../public/js/ui/shop.js';
 import { LOOT } from '../public/js/data/loot.js';
 import { UI } from '../public/js/ui/ui.js';
@@ -56,12 +56,6 @@ function press(gs, codes) {
   gs.frame(1 / 60);
   input.endFrame();
 }
-
-test('the merchant is left by LEAVE, a trophy and an altar by TAKE NONE', () => {
-  assert.equal(wayOut('MERCHANT'), 'LEAVE');
-  assert.equal(wayOut('TROPHY'), 'TAKE NONE');
-  assert.equal(wayOut('ALTAR'), 'TAKE NONE');
-});
 
 test('an empty purse can browse and receive the sample; two deliberate Back presses leave', () => screen((g, gs) => {
   g.takeStall();

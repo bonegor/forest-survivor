@@ -106,7 +106,7 @@ function terminalRun(run) {
 function reusableRuns(sources, options, wanted) {
   const result = new Map();
   for (const { file, source } of sources) {
-    for (const key of ['hz', 'map', 'mode', 'pick', 'crypts', 'sealedGear']) {
+    for (const key of ['hz', 'map', 'mode', 'pick', 'crypts']) {
       if (source.options?.[key] !== options[key]) throw new Error(`Cannot reuse ${file}: ${key} differs`);
     }
     if (source.options.sourceFingerprint && source.options.sourceFingerprint !== options.sourceFingerprint) {
@@ -221,7 +221,7 @@ async function main() {
   }
   const scenarios = SCENARIOS.filter(({ id }) => selectedScenarios.includes(id));
   const options = { preset, untilTerminal, seed, runs, max, hz: HZ, map: MAP, mode: MODE, pick: PICK, bots, heroes,
-    scenarios: scenarios.map((scenario) => scenarioSettings(scenario, preset)), crypts: false, sealedGear: true };
+    scenarios: scenarios.map((scenario) => scenarioSettings(scenario, preset)), crypts: false };
   if (values['reuse-before'] !== undefined) options.reuseBefore = integer(values['reuse-before'], 'reuse-before');
   if (untilTerminal) {
     options.sourceFingerprint = sourceFingerprint();
@@ -309,7 +309,7 @@ if (isMainThread) {
       } };
       const profile = runProfile(hero, scenario, preset);
       const { diff, nightmare } = scenario;
-      const result = playGame({ hero, bot: observed, label: bot, pick: PICK, mode: MODE, map: MAP, diff, nightmare, profile, seed, max, hz: HZ, sealedGear: true });
+      const result = playGame({ hero, bot: observed, label: bot, pick: PICK, mode: MODE, map: MAP, diff, nightmare, profile, seed, max, hz: HZ });
       if (Object.keys(result.report.gear).length) throw new Error('A wearable item was equipped');
       parentPort.postMessage({ ...result, scenario: scenario.id, progression });
     } catch (error) {

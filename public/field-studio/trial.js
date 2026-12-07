@@ -13,6 +13,7 @@ import { defaultProfile, metaBonuses } from '../js/shared/profile.js';
 import { UI } from '../js/ui/ui.js';
 import { ChestOverlay, LevelUpOverlay } from '../js/ui/gamescreen.js';
 import { TrophyOverlay } from '../js/ui/trophy.js';
+import { ShopOverlay } from '../js/ui/shop.js';
 
 const query = new URLSearchParams(location.search);
 const hero = Object.hasOwn(HEROES, query.get('hero')) ? query.get('hero') : 'mage';
@@ -50,7 +51,7 @@ function message(title, detail = '') {
 
 function reset() {
   game = new Game({ hero, map, mode: 's15', diff: 'easy', meta: metaBonuses(defaultProfile()),
-    settings: { numbers: true, shake: true, softFlash: true }, sealedGear: true });
+    settings: { numbers: true, shake: true, softFlash: true } });
   session.game = game;
   session.app.ui = new UI();
   if (crystals) {
@@ -92,9 +93,15 @@ function openReward() {
   } else if (game.chestQueue.length) {
     game.state = 'chest';
     reward = new ChestOverlay(session, game.chestQueue.shift());
-  } else if (game.trophyQueue.length) {
-    game.state = 'chest';
-    reward = new TrophyOverlay(session, game.trophyQueue.shift());
+  } else {
+    // As the game screen chooses: a boss's trophy or a crypt's altar, or Nanni's shop for his
+    // stall's visit, which waits for the surface.
+    const i = game.trophyQueue.findIndex(entry => entry.title !== 'MERCHANT' || !game.inCrypt);
+    if (i >= 0) {
+      const entry = game.trophyQueue.splice(i, 1)[0];
+      game.state = 'chest';
+      reward = entry.title === 'MERCHANT' ? new ShopOverlay(session, entry) : new TrophyOverlay(session, entry);
+    }
   }
   if (reward) {
     session.app.ui.lock(reward.lockTime ?? .35);

@@ -10,14 +10,14 @@ import { STALL, WARES, price } from './stall.js';
 import { lastMoments } from '../shared/history.js';
 import { HEROES, startWeapons, weaponsFor } from '../data/heroes.js';
 import { WEAPONS, MAX_WEAPON_LEVEL, MAX_WEAPONS, MAX_RELICS, RANDOM_EVOLUTION, HEX_BURST } from '../data/weapons.js';
-import { COPPER_IDS, WHIP_ID, WHIP_EVOLUTION, isCopper, isCursedCopper } from '../data/copper.js';
+import { COPPER_IDS, WHIP_ID, isCopper, isCursedCopper } from '../data/copper.js';
 import { PASSIVES, PASSIVE_IDS, FILLERS, FILLER_IDS, FILLER_ROOM, BLESSING, OVERCHARGE, TORC } from '../data/passives.js';
 import { ENEMIES, CRYPT_LORD, LORD_COUNTER, openingTomb } from '../data/enemies.js';
 import { DAWN_PHASE, FLOORS, monsterHp, minuteOf, HORDE_CAP, RANKED_BOSS_EVERY } from '../data/waves.js';
 import { mapFor, foeAt } from '../data/maps.js';
 import { RANKS, heroUnlockTime, countedKills } from '../shared/profile.js';
 import { killCredit } from '../shared/population.js';
-import { RARITIES, SLOT_NAMES, rollItem, rarityOdds, sanitizeGear, itemPrice, lordDrop, itemName, itemLines, canEquipItem, cryptArmFor, itemBaseName, itemIdentified } from '../shared/items.js';
+import { RARITIES, SLOT_NAMES, rollItem, rarityOdds, sanitizeGear, lordDrop, itemName, itemLines, canEquipItem, cryptArmFor, itemBaseName, itemIdentified } from '../shared/items.js';
 import { SPR, TINTS, walkFrame, idleFrame, PALETTE_CSS, sprite } from '../engine/sprites.js';
 import { SOUL_RELEASE } from '../art/hero-fall.js';
 import { sfx, weaponSfx, playMusic, stopMusic, cutToMusic, primeMusic } from '../engine/audio.js';
@@ -36,7 +36,7 @@ import { runSpoils } from '../shared/spoils.js';
 import { Weapon, aimAt, SWORD_ARC, SWORD_R, swingAngle } from './weapons.js';
 import { faceAttack } from './facing.js';
 import { CopperRecall } from './weapons-copper.js';
-import { Enemy, makeEnemyPool, drawNightEdge, THIEF_LOOT, HOVER } from './enemies.js';
+import { makeEnemyPool, drawNightEdge, THIEF_LOOT, HOVER } from './enemies.js';
 import { maskHorde, maskBosses, keepHorde, putHorde, maskFromLayer } from './horde-over.js';
 import { gpuBatch, MASK_SHOW, MASK_CUT, MASK_SKIP } from '../engine/glbatch.js';
 import { Pickup } from './pickups.js';
@@ -85,11 +85,11 @@ export const HAND_HIT = { stop: 0.03, big: 0.05, gap: 0.25, shake: 0.2, bigShake
 export const TROPHY_GOLD = 30;
 // Seconds of the night's clock after a Ranked lord falls before the next may come (Spawner lordRest).
 export const RANKED_LORD_REST = 20;
-// A Dungeon Run floor's guardian leaves one piece of gear, always (27 October 2026: the Dungeon
-// gave none, so a hero was better built in Survival). It rolls as a crypt lord's would at this
-// minute and depth, floor by floor: the first as by the start at 5:00, the last floor's as three
-// crypts out at dawn. Luck plays no part (shared/items.js rarityOdds), as with the lords.
-export const GUARDIAN_GEAR = [{ minute: 5, depth: 1 }, { minute: 10, depth: 2 }, { minute: 15, depth: 3 }];
+// A Dungeon Run floor's guardian leaves one piece of gear, always, so the Dungeon builds a hero
+// as Survival's crypts do. It rolls as a crypt lord's would at this minute and depth, floor by
+// floor: the first as by the start at 5:00, the last floor's as three crypts out at dawn. Luck
+// plays no part (shared/items.js rarityOdds), as with the lords.
+const GUARDIAN_GEAR = [{ minute: 5, depth: 1 }, { minute: 10, depth: 2 }, { minute: 15, depth: 3 }];
 // A Dungeon Run floor's guardian's health, floor by floor, times his own and the difficulty's (MO-11,
 // 22 November 2026: at 1.3 and 4 a full-Armory Elite hero felled the Butcher in a median 15 s, before
 // his second telegraph, and the Lord of Cinders, the run's finale, in 30). The Butcher has twice his
@@ -115,10 +115,6 @@ export const GEAR_TAKEN = [
 // pause, the final collapse and the departing soul before results appear.
 const ORIGINAL_DEATH = { drain: 1, flash: 0.12, fall: 0.45, name: 1.1, end: 2.8 };
 export const DEATH = { ...ORIGINAL_DEATH, name: SOUL_RELEASE, end: SOUL_RELEASE + 1.7 };
-// Any earlier boss left when the timer and final-boss objectives are met burns away during
-// the victory transition. The final boss itself must be slain (burnBoss). The horde burns as the
-// dawn's light sweeps the screen from the east (BS-3: dawn-fx.js, where DAWN_BURN lives now).
-export { DAWN_BURN } from './dawn-fx.js';
 // The night's last seconds that tick once its last boss is slain (BS-10: Game.update, a rising
 // tally note each whole second; the HUD's clock opens each in white, at its own size).
 export const DAWN_COUNT = 10;
@@ -132,18 +128,10 @@ export const FLASH_SOFT = 0.2;
 // thrown `decal` px that way. Late in the night nearly every kill is an overkill: hence the cap.
 export const DEATH_PUSH = { base: 40, min: 0.6, max: 1.8, over: 0.4, crit: 1.4, flat: 0.7, spread: 1.1, decal: 3 };
 const NO_BLOW = Object.freeze({}); // a death with no blow's way (deathFx)
-// The kill streak (28 October 2026, the 27 October review's C7): kills with no lull of `hold`
-// seconds of the world's time between them (Game.update), kept for the record (Game.stats.maxCombo,
-// the save's best.combo) and no longer shown. The owner's, the same day: "the combo counter on the
-// right actually doesn't make sense, since apart from the very early game, the monsters just keep on
-// spawning so quick that it just keeps on rising. Let us make sure to nicely flash damage numbers
-// instead": its count, its named tiers and their stings are gone, and every damage number flashes
-// white as it pops (numbers.js).
-export const COMBO = { hold: 2 };
 // Going into a crypt is meant: the hero stands on its steps (CRYPT_STEPS: half as wide, how far
 // below the door) pushing up for CRYPT_PUSH seconds, half a second, while a prompt fills over the
 // door (Hud.drawCryptDoor); stepping off or letting go starts over.
-export const CRYPT_STEPS = { w: 9, below: 9 };
+const CRYPT_STEPS = { w: 9, below: 9 };
 export const CRYPT_PUSH = 0.5;
 
 // What a crypt wears inside (its Dungeon look), by its crossroads (key 'i,j') and the night's look
@@ -163,10 +151,16 @@ export function cryptName(key, look = BIOMES.forest) {
   return `${kind} of ${CRYPT_OF[Math.floor(hash2(a, b, 42) * CRYPT_OF.length)]}`;
 }
 
-// The weapon each evolution grows from (WEAPONS' evo.into), for a fusion's partner to be named as
-// the player must first find it (Game.fuseState).
+// The weapon each evolution grows from (WEAPONS' evo.into; a random evolution has no one form to
+// map), for a fusion's partner to be named as the player must first find it (Game.fuseState) and
+// for grewFrom.
 const BASE_OF = {};
-for (const k in WEAPONS) if (WEAPONS[k].evo?.into) BASE_OF[WEAPONS[k].evo.into] = k;
+for (const k in WEAPONS) if (WEAPONS[k].evo?.into && !WEAPONS[k].evo.random) BASE_OF[WEAPONS[k].evo.into] = k;
+// Whether weapon w is the weapon id or grew from it: evolved in place (its baseId keeps the base it
+// was made as) or made as id's evolution outright (gear, the developer panel: its baseId is its own
+// id). The one rule for which weapon is the hero's signature: crypt strikes, the Overcharge rider,
+// the Phoenix Heart's gating and the unlocks all ask it.
+export const grewFrom = (w, id) => w.id === id || w.baseId === id || (w.baseId === w.id && BASE_OF[w.id] === id);
 // A weapon a fusion may take (Game.fusable): evolved, his own (not worn), not fused, no copper.
 const fusible = (w) => w.evolved && !w.fromGear && !w.parts && !w.def.copper;
 // A weapon an Overcharge strengthens (Game.overTarget): one with damage or damage over time to raise.
@@ -342,6 +336,7 @@ export class Game {
     this.duration = this.mode === 's15' ? 15 * 60 : Infinity;
     this.rankedBest = o.rankedBest || 0; // personal best to beat in Ranked
     this.rankIdx = 0;
+    this.bestBeaten = false; // the Ranked best beaten this run (rankedMilestones, setTime)
     this.pace = o.pace || 1; // how much faster than real time the run goes: real time (1) since 21 October 2026
     // How fast the hero and the monsters move (data/difficulty.js moveFor): the bots' too.
     this.move = o.move ?? moveFor(o.mode, this.diffId);
@@ -365,7 +360,7 @@ export class Game {
     this.time = 0;
     this.floorTime = 0;
     this.frame = 0;
-    this.state = 'play'; // play | levelup | chest | item | paused | dying | dawn | cleared | descend | travel | over
+    this.state = 'play'; // play | levelup | chest | paused | dying | faint | dawn | cleared | descend | travel | over
     this.levelComplete = false;
     this.finalBossDefeated = false;
     this.overtimeWarned = false;
@@ -376,7 +371,7 @@ export class Game {
     this.kills = 0;
     this.killEffort = 0; // fractional progression credit, fixed at each kill's population rate
     this.gold = 0;
-    this.stats = { damage: 0, damageTaken: 0, gold: 0, bosses: 0, chests: 0, maxCombo: 0, minHp: 1, fromBoss: 0, fromMobs: 0, fromShots: 0, bossLog: [], killedBy: null, wounds: {} };
+    this.stats = { damage: 0, damageTaken: 0, gold: 0, bosses: 0, chests: 0, minHp: 1, fromBoss: 0, fromMobs: 0, fromShots: 0, bossLog: [], killedBy: null, wounds: {} };
     // wounds: the damage taken by who dealt it, a foe by its kind, a boss by his name, a shot as its
     // shooter's (Player.hurt), for the results' wounds line (ui/gamescreen.js woundLines).
     this.cam = { x: 0, y: 0, S: 4, W: 480, H: 270, pxW: 1920, pxH: 1080 };
@@ -394,8 +389,6 @@ export class Game {
     this.dawnSay = '';
     this.magnetAll = 0;
     this.skulls = 0; // Cursed Skulls taken this run (cursedSkull)
-    this.combo = 0;
-    this.comboT = 0;
     // A boss's arrival (arrival.js): the stir before it, its name card, the heartbeat while it is
     // nearly done.
     this.stir = null; // { id, t, after }
@@ -456,7 +449,6 @@ export class Game {
     this.showMap = false;
     this.floor = 1;
     this.objective = '';
-    this.floorName = '';
     this.relocT = 0;
     this.fade = 0;
     this.slowT = 0;
@@ -467,8 +459,8 @@ export class Game {
     this.propCount = 0;
     // Gear worn into the run (kept between runs), and the crypts off the forest roads.
     this.gear = sanitizeGear(o.gear);
-    this.itemQueue = [];
-    this.sealedGear = o.sealedGear === true;
+    // Every piece of gear found this run, in the order found (queueItem). Each stays sealed for the
+    // results until the player wears it, stashes it or sells it mid-run (Kit: wear, stashFind, take).
     this.collectedGear = [];
     this.fieldArm = null;
     this.hasTriedCryptArm = false;
@@ -573,8 +565,6 @@ export class Game {
     if (this.mode === 's15') this.banner(this.map.name, 'Survive 15 minutes and defeat the final boss', this.map.color, 3.5);
     else if (this.mode === 'ranked') {
       this.banner('The Endless Night', 'No dawn will come. Last as long as you can.', '#f6757a', 3.5);
-      this.rankIdx = RANKS.findLastIndex(([min]) => this.time >= min * 60);
-      this.bestBeaten = this.rankedBest > 0 && this.time > this.rankedBest;
     }
     // A night under oaths (Survival's only) names them as it starts, a Daily Night its day, with the
     // gold they raise: the dare the player took (or the day dealt him) is on the field, not only on
@@ -627,7 +617,6 @@ export class Game {
     // What lies about the floor he leaves comes with him (sweepLoot) before the floor is cleared away.
     this.sweepLoot();
     this.floor = n;
-    this.floorName = f.name;
     this.floorTime = 0;
     for (const e of this.enemies) this.enemyPool.put(e);
     this.enemies.length = 0;
@@ -737,8 +726,7 @@ export class Game {
   // channel is free for the next weapon; its blades or aura go out, and what else of it is about
   // (pools, shots, the raised dead) fades out at once. A fusion goes with both its parts.
   removeWeapon(id) {
-    const p = this.player, w = p.weapons.find((x) => x.id === id || x.baseId === id ||
-      (x.baseId === x.id && !WEAPONS[id]?.evo?.random && WEAPONS[id]?.evo?.into === x.id));
+    const p = this.player, w = p.weapons.find((x) => grewFrom(x, id));
     if (!w || p.weapons.length <= 1) return false;
     p.weapons.splice(p.weapons.indexOf(w), 1);
     for (const x of [w, ...(w.parts || [])]) {
@@ -795,14 +783,15 @@ export class Game {
     return t;
   }
 
+  // A relic set straight to a rank, no card and no slot check: the tests' and tools' way to build a
+  // hero. Play takes relics through applyChoice.
   addPassive(id, rank = 1) {
     this.player.passives.set(id, rank);
     this.player.recompute();
   }
 
   ownsWeapon(id) {
-    const has = (w) => w.id === id || w.baseId === id ||
-      (w.def.evolved && w.baseId === w.id && !WEAPONS[id]?.evo?.random && WEAPONS[id]?.evo?.into === w.id);
+    const has = (w) => grewFrom(w, id);
     // Both of a fusion's are his still (data/fusions.js): never offered again.
     return this.player.weapons.some((w) => has(w) || (w.parts && w.parts.some(has)));
   }
@@ -991,16 +980,17 @@ export class Game {
     return ready && (this.phoenixLostAt == null || p.level - this.phoenixLostAt >= (r.again || 0));
   }
 
+  // Whether Ea-nasir's whip has evolved: his Phoenix Heart waits on it alone, not on the copper
+  // weapon his signature list also holds (relicOffered).
   merchantWhipEvolved() {
-    return this.player.weapons.some(w => w.evolved && (w.baseId === WHIP_ID || w.id === WHIP_EVOLUTION));
+    return this.player.weapons.some((w) => w.evolved && grewFrom(w, WHIP_ID));
   }
 
   // Whether one of the hero's own signature weapons has evolved this run (the Knight's opens the
   // Phoenix Heart in the Armory, shared/progress.js).
   signatureEvolved() {
     const p = this.player;
-    return p.weapons.some((w) => w.evolved && (p.hero.unique.includes(w.baseId) ||
-      (w.baseId === w.id && p.hero.unique.some((u) => !WEAPONS[u].evo?.random && WEAPONS[u].evo?.into === w.id))));
+    return p.weapons.some((w) => w.evolved && p.hero.unique.some((u) => grewFrom(w, u)));
   }
 
   // A relic used up (the Phoenix Heart, by the revive it gave): gone, its slot free again, and
@@ -1181,7 +1171,7 @@ export class Game {
   // them, the other); null when none but w is (a one-signature hero's own the target: it grows already).
   overRider(w) {
     const p = this.player, u = p.hero.unique;
-    const own = (x) => u.includes(x.baseId) || u.some((id) => !WEAPONS[id]?.evo?.random && WEAPONS[id]?.evo?.into === x.id);
+    const own = (x) => u.some((id) => grewFrom(x, id));
     let best = null;
     for (const x of p.weapons) {
       if (x === w || !x.maxed || x.fromGear || !(own(x) || (x.parts && x.parts.some(own)))) continue;
@@ -1215,8 +1205,7 @@ export class Game {
       p.passives.set(c.id, rank + 1);
       p.recompute();
     } else if (c.type === 'gold') {
-      this.gold += c.value;
-      this.stats.gold += c.value;
+      this.findGold(c.value);
       if (!quiet) sfx('coin');
     } else if (c.type === 'heal') {
       p.heal(p.maxHp * c.value, quiet);
@@ -1398,9 +1387,16 @@ export class Game {
       else if (FILLERS[u.type]?.count) u.level = p[FILLERS[u.type].count];
     }
     const gold = this.chestGold(kind);
-    this.gold += gold;
-    this.stats.gold += gold;
+    this.findGold(gold);
     return { items, gold };
+  }
+
+  // Gold found in the night (a coin, a pile, a chest, a Purse of Gold): into tonight's gold, which
+  // the run banks, and into the gold found (stats.gold, Loot.goldFound), which the milestones count.
+  // A sale's gold is not found: Kit.credit puts it in the bank.
+  findGold(v) {
+    this.gold += v;
+    this.stats.gold += v;
   }
 
   // Gold grows with the night and the hero's Greed. Boss chests pay triple.
@@ -1440,7 +1436,7 @@ export class Game {
     this.stallAt = this.mode === 's15' ? STALL.night[n + 1] ?? Infinity : this.stallAt + STALL.every;
     const p = this.player, w = this.world, a = p.aim + (n % 2 ? -STALL.aside : STALL.aside);
     let x = p.x + Math.cos(a) * STALL.ahead, y = p.y + Math.sin(a) * STALL.ahead;
-    if (w.free && !w.free(x, y)) {
+    if (!w.free(x, y)) {
       x = p.x - Math.cos(a) * STALL.ahead;
       y = p.y - Math.sin(a) * STALL.ahead;
       if (!w.free(x, y)) [x, y] = [p.x, p.y + 30];
@@ -1451,8 +1447,10 @@ export class Game {
     this.banner('Nanni sets up his stall', 'Gold banked or found, all of it spends', '#feae34', 2.4);
   }
 
-  // Nanni also buys gear and may offer a sample to a penniless traveller.
-  // Stepping away from the stall re-arms its prompt until it moves on.
+  // Nanni's stall walked up to (pickups.js): his shop opens once the screens before it have had their
+  // turn (ui/shop.js, GameScreen.frame), above ground only. One visit waits in the queue at a time;
+  // stepping away from the stall re-arms its prompt until it moves on. The entry carries the stall's
+  // wares as priced now; the shop deals its services afresh at every press (Loot.serve).
   takeStall() {
     if (this.trophyQueue.some(q => q.title === 'MERCHANT')) return;
     this.trophyQueue.push({ title: 'MERCHANT', cards: this.stallCards() });
@@ -1499,8 +1497,8 @@ export class Game {
     return out;
   }
 
-  // What a trophy's, an altar's or a stall's card shows (ui/trophy.js): its name, icon, text and
-  // colour, and whether it can be taken (a ware he can't afford can't).
+  // What a trophy's, an altar's or a stall's card shows (ui/trophy.js, ui/shop.js): its name, icon,
+  // text and colour, and whether it can be taken (a ware he can't afford can't).
   cardInfo(c) {
     const p = this.player;
     if (c.kind === 'buy') {
@@ -1536,14 +1534,12 @@ export class Game {
       : { name: 'Blood Tithe', icon: 'i_skull', desc: `A fifth of your health for ${blessed}.`, color: '#e43b44' };
   }
 
-  // A trophy's, an altar's or a stall's cards are made when it is touched, but a level-up or a chest
-  // queued before it may open first and change what they would give (a weapon risen to its top, a
-  // relic to its last rank, a boon taken): made afresh as its own screen opens (ui/trophy.js), with
-  // no die thrown. The stall prices and aims its wares again, the altar keeps the boon it drew (if
-  // he still hasn't it), and a trophy only drops a boon he has since taken.
+  // A trophy's or an altar's cards are made when it is touched, but a level-up or a chest queued
+  // before it may open first and change what they would give (a weapon risen to its top, a boon
+  // taken): made afresh as its own screen opens (ui/trophy.js), with no die thrown. The altar keeps
+  // the boon it drew (if he still hasn't it), and a trophy only drops a boon he has since taken.
   freshCards(entry) {
     const p = this.player;
-    if (entry.title === 'MERCHANT') return this.stallCards();
     if (entry.title === 'ALTAR') {
       const b = entry.cards.find((c) => c.kind === 'boon');
       return this.altarCards(b && !p.boons.has(b.id) ? b.id : null); // null, not undefined: no new roll
@@ -1754,8 +1750,7 @@ export class Game {
       d *= p.might;
       if (p.buff('fury')) d *= 1.6;
       if (p.buff('wildcap')) d *= 2;
-      // The ultimate's blows grow with nothing but its own strength: no 4% a level more, the
-      // owner's "Levelups do not make hero stronger" (21 October 2026; player.js LEVEL_MIGHT), 27 October 2026.
+      // No blow, the ultimate's included, grows with the hero's level: levels give no stats.
       // Smite's brand on the foe; the Witch Hunter's Inquisition on the strong, the Berserker's
       // Bloodrage, the Druid's Grove Warden.
       if (e.brandT > 0) d *= 1 + e.brandK;
@@ -1892,16 +1887,13 @@ export class Game {
     const sprite = e.drawSprite;
     const fr = sprite.frames[e.frameIndex()];
     if (e.prop) {
-      this.breakProp(e, fr);
+      this.breakProp(e);
       return;
     }
     const p = this.player;
     this.kills++;
     this.killEffort += killCredit(this.phase, this.diffId, this.nightmare, this.mode, this.time);
     if (this.ultRun && ultBlow(o)) this.ultRun.kills++;
-    this.combo++;
-    this.comboT = COMBO.hold;
-    this.stats.maxCombo = Math.max(this.stats.maxCombo, this.combo);
     p.furyKill(e);
     // Kills that heal: the Paladin's Devotion (a little, KILL_HEAL), Red Frenzy's (FRENZY.heal each).
     if (p.hero.stats.killHeal) p.leech(p.hero.stats.killHeal);
@@ -2074,7 +2066,7 @@ export class Game {
     }
   }
 
-  breakProp(e, fr) {
+  breakProp(e) {
     const ps = this.particles;
     const cols = e.type === 'urn' ? [PC.d, PC.O, PC.B] : e.type === 'lantern' ? [PC.b, PC.y, PC.N] : [PC.b, PC.B, PC.t, PC.m];
     ps.burst(e.x, e.y - 5, 6, 16, cols, 90, 1.1, 1, P.GROUND | P.FADE, { vz: 110, grav: 300 });
@@ -2183,7 +2175,7 @@ export class Game {
     if (this.world.guardian === e) this.world.guardian = null;
     // Its loot and its stairs together on the open floor nearest where it fell: a Dungeon Run
     // floor's guardian comes through the walls (Dungeon.throughWalls) and may fall deep in one.
-    const at = this.world.floorNear ? this.world.floorNear(e.x, e.y) : e;
+    const at = this.world.floorNear(e.x, e.y);
     // As a fountain (BOSS_LOOT): the coins ringing out one by one, then the pile, then the chest and
     // the trophy out of their beams. The elixir, a heal, at once.
     this.addPickup('chest', at.x, at.y, 0, { kind: 'boss', hold: BOSS_LOOT.chest, beam: BOSS_LOOT.beam, thud: true });
@@ -2197,8 +2189,7 @@ export class Game {
     // leaves no boon for a night that is over: its worth lies there as gold instead, a second pile
     // where the trophy would stand (TROPHY_GOLD; the same dice as the trophy's).
     if (trophyChoices(p.boons).length) {
-      const w = this.world, tx = at.x + 16, ty = at.y + 4;
-      const tp = w.floorNear ? w.floorNear(tx, ty) : !w.free || w.free(tx, ty) ? { x: tx, y: ty } : at;
+      const tp = this.world.floorNear(at.x + 16, at.y + 4);
       const over = (this.mode === 's15' && this.finalBossDefeated && this.time >= this.duration) || (this.mode === 'dungeon' && this.floor === 3);
       if (over) this.addPickup('goldpile', tp.x, tp.y, TROPHY_GOLD, { hold: BOSS_LOOT.trophy });
       else this.addPickup('trophy', tp.x, tp.y, 0, { hold: BOSS_LOOT.trophy, beam: BOSS_LOOT.trophyBeam, from: e.def.name, color: e.def.color });
@@ -2300,7 +2291,7 @@ export class Game {
     // The last lord of a crypt leaves its altar (G8, 21 November 2026): walked up to, a boon, a
     // weapon's rank or a bargain for this night (altarCards).
     if (c && !left) {
-      const at = this.world.floorNear ? this.world.floorNear(e.x, e.y - 22) : e;
+      const at = this.world.floorNear(e.x, e.y - 22);
       this.addPickup('altar', at.x, at.y, 0);
     }
     if (!next) playMusic('crypt');
@@ -2390,9 +2381,8 @@ export class Game {
 
   // The hero's own weapon, or what it evolved into.
   mainWeapon() {
-    const id = this.player.hero.weapon, into = WEAPONS[id].evo?.into;
-    return this.player.weapons.find((w) => w.id === id || w.baseId === id ||
-      (w.baseId === w.id && !WEAPONS[id].evo?.random && w.id === into)) || this.player.weapons.find(isCopper) || null;
+    const id = this.player.hero.weapon;
+    return this.player.weapons.find((w) => grewFrom(w, id)) || this.player.weapons.find(isCopper) || null;
   }
 
   // The foe a blow struck by hand goes for, the way it goes and whether it lands (`lands`: false
@@ -2554,9 +2544,9 @@ export class Game {
       if (c.gear) parts.push(`${c.gear} gear`);
       if (c.chests) parts.push(`${c.chests} ${c.chests === 1 ? 'chest' : 'chests'}`);
       if (c.enteredAt != null) parts.push(`${fmtTime(this.clock - c.enteredAt).replace(/^0/, '')} below`);
-      // Held under a screen the swept loot may open (a level-up, a chest, the altar), as a lock's
+      // Held under a screen the swept loot may open (a level-up, a chest, the altar), as every
       // banner is (fadeReal), to be seen in full after.
-      this.banner(`${c.name || 'The crypt'} cleared!`, parts.length ? parts.join(' · ') : 'The night goes on', '#fee761', 3.6).lock = true;
+      this.banner(`${c.name || 'The crypt'} cleared!`, parts.length ? parts.join(' · ') : 'The night goes on', '#fee761', 3.6);
       sfx('milestone');
       this.lockGapT = Math.max(this.lockGapT, LOCK_GAP);
     });
@@ -2567,7 +2557,7 @@ export class Game {
     if (!arm || this.world.eanasir) return null;
     const finds = this.collectedGear.slice(c.gearAtEntry).filter(item => item.arm === arm.id);
     this.lastHunt = { arm: arm.id, keeper: c.keeper, defeated: !!c.keeperFell };
-    if (!walkedOut || !this.sealedGear || !finds.length || !canEquipItem(finds[0], this.player.id)) return null;
+    if (!walkedOut || !finds.length || !canEquipItem(finds[0], this.player.id)) return null;
     const surfaceBoss = this.forestState?.boss;
     if (!this.hasTriedCryptArm && arm.id === 'sunward' && (!surfaceBoss || surfaceBoss.dead) &&
         (this.ownsWeapon('sword') || this.player.gearWeapons.some(w => w.def.kind === 'sword'))) {
@@ -2645,9 +2635,10 @@ export class Game {
   // What lies about the world he leaves comes along: a crypt's on the way back up, a Dungeon Run
   // floor's on the way down (its guardian's chest and elixir among it, by stairs that open where
   // it fell), and the last floor's when the run is won (finish). Gems as XP (xp false: at the run's
-  // end, where they would raise only the level shown), gold as gold, gear and chests to wait their
-  // turn (itemQueue, chestQueue), a floor's elixir drunk; a crypt's stays below, a crypt being no
-  // place to heal. Nothing else (a potion, a scroll) comes.
+  // end, where they would raise only the level shown), gold as gold, gear to the finds (queueItem),
+  // chests, trophies and an altar to wait their turn (chestQueue, trophyQueue), a floor's elixir
+  // drunk; a crypt's stays below, a crypt being no place to heal. Nothing else (a potion, a scroll)
+  // comes.
   sweepLoot(xp = true) {
     const p = this.player;
     for (const pk of this.pickups) {
@@ -2656,9 +2647,7 @@ export class Game {
         if (xp) p.addXp(pk.value);
       } else if (pk.kind === 'coin' || pk.kind === 'goldpile') {
         // Fortune's double too, as walking over it would give (Pickup.collect).
-        const v = Math.max(1, Math.round(pk.value * p.greed * (p.buff('fortune') ? 2 : 1)));
-        this.gold += v;
-        this.stats.gold += v;
+        this.findGold(p.coinGold(pk.value));
       } else if (pk.kind === 'item') this.queueItem(pk.opts.item);
       else if (pk.kind === 'chest') this.openChest(pk.opts);
       else if (pk.kind === 'trophy') this.takeTrophy(pk.opts);
@@ -2728,11 +2717,12 @@ export class Game {
     }
   }
 
-  // A piece of gear taken: its notice leads with its rarity while its magic is hidden ("Legendary
-  // Gauntlets!"), a Common or a piece already known by its name. No effect of its own: walked over,
-  // the pickup rings it in too (gearTaken); swept up or secured off a guardian, the notice alone.
+  // A piece of gear taken: into the run's finds (collectedGear), sealed until the player wears,
+  // stashes or sells it from the inventory (Kit) or claims it at the results. Its notice leads with
+  // its rarity while its magic is hidden ("Legendary Gauntlets!"), a Common or a piece already known
+  // by its name. No effect of its own: walked over, the pickup rings it in too (gearTaken); swept
+  // up or secured off a guardian, the notice alone.
   queueItem(it) {
-    if (!this.sealedGear) this.itemQueue.push(it);
     this.collectedGear.push(it);
     const base = itemLines(it).find(line => line.startsWith('+') || line.startsWith('-'));
     const R = RARITIES[it.rarity], sealed = !itemIdentified(it);
@@ -2744,41 +2734,13 @@ export class Game {
   // the hero, a beam where it lay for the rarer, a Legendary's flash and shake, and its sound. No dice.
   gearTaken(pk) {
     const T = GEAR_TAKEN[pk.opts.item.rarity] || GEAR_TAKEN[0], p = this.player, color = pk.glowColor;
-    sfx(this.sealedGear ? T.sound : 'chestopen', { pitch: T.pitch ?? 1 });
+    sfx(T.sound, { pitch: T.pitch ?? 1 });
     this.effects.push(new Ring(this, p.x, p.y, 4, T.ring, T.ringT, color, true, T.thick));
     if (T.beam) this.effects.push(new Beam(this, pk.x, pk.y, color, T.beam, T.h, pk.lightKey || 'holy'));
     if (T.flash) {
       this.whiteFlash = Math.max(this.whiteFlash, T.flash);
       this.shake(T.shake);
     }
-  }
-
-  // Gear from the pickup screen: wear it (selling what it replaces), or sell it, or sell what is worn.
-  wearItem(it) {
-    if (!canEquipItem(it, this.player.id)) return false;
-    const old = this.gear[it.slot];
-    if (old) this.earnGold(itemPrice(old));
-    this.gear[it.slot] = it;
-    this.player.gearChanged();
-    return true;
-  }
-
-  sellItem(it) {
-    this.earnGold(itemPrice(it));
-  }
-
-  sellWorn(slot) {
-    const it = this.gear[slot];
-    if (!it) return;
-    delete this.gear[slot];
-    this.earnGold(itemPrice(it));
-    this.player.gearChanged();
-  }
-
-  earnGold(v) {
-    this.gold += v;
-    this.stats.gold += v;
-    sfx('coin');
   }
 
   // Everything the stall can spend: tonight's gold and the bank (game/loot/kit.js).
@@ -2799,8 +2761,8 @@ export class Game {
   // The gold a thief's coins and pile come to as the hero would pick them up now (Pickup.collect:
   // his greed, before a Shrine of Fortune's passing double).
   thiefGold() {
-    const k = this.player.greed, L = THIEF_LOOT;
-    return L.coins * Math.max(1, Math.round(L.coin * k)) + Math.max(1, Math.round(L.pile * k));
+    const p = this.player, L = THIEF_LOOT;
+    return L.coins * p.coinGold(L.coin, false) + p.coinGold(L.pile, false);
   }
 
   // ----------------------------------------------------------- pickups --
@@ -2809,12 +2771,12 @@ export class Game {
   // either side of it, else above and below it (against a wall), else the open floor nearest it
   // and a spot a tile on from there (in a corner). Anywhere does in the forest, which has no walls.
   dropSpots(x, y) {
-    const w = this.world, free = (a, b) => !w.free || w.free(a, b);
+    const w = this.world;
     for (const [dx, dy] of DROP_SIDES) {
-      if (free(x + dx, y + dy) && free(x - dx, y - dy)) return [{ x: x + dx, y: y + dy }, { x: x - dx, y: y - dy }];
+      if (w.free(x + dx, y + dy) && w.free(x - dx, y - dy)) return [{ x: x + dx, y: y + dy }, { x: x - dx, y: y - dy }];
     }
-    const a = (w.freeSpot && w.freeSpot(x, y)) || { x, y };
-    for (const [dx, dy] of DROP_ON) if (free(a.x + dx, a.y + dy)) return [a, { x: a.x + dx, y: a.y + dy }];
+    const a = w.freeSpot(x, y) || { x, y }; // Dungeon.freeSpot looks 4 tiles off at most
+    for (const [dx, dy] of DROP_ON) if (w.free(a.x + dx, a.y + dy)) return [a, { x: a.x + dx, y: a.y + dy }];
     return [a, a];
   }
 
@@ -2822,7 +2784,7 @@ export class Game {
     // Never inside a wall: whatever falls there starts from the nearest open floor, however deep in
     // it (Dungeon.floorNear: on a Dungeon Run floor a foe falls in the walls it comes through).
     const w = this.world;
-    if (w.free && !w.free(x, y)) ({ x, y } = w.floorNear(x, y));
+    if (!w.free(x, y)) ({ x, y } = w.floorNear(x, y));
     const pk = new Pickup(this, kind, x, y, value, opts);
     this.pickups.push(pk);
     return pk;
@@ -3100,7 +3062,7 @@ export class Game {
       const a = rand(0, TAU), r = rand(330, 480);
       x = p.x + Math.cos(a) * r;
       y = p.y + Math.sin(a) * r;
-      if (!this.world.free || this.world.free(x, y)) break;
+      if (this.world.free(x, y)) break;
     }
     this.addPickup('chest', x, y, 0, { kind: 'elite', pop: false });
     this.banner('Treasure Map', 'Find the chest it marks', '#feae34', 2);
@@ -3230,7 +3192,6 @@ export class Game {
     this.ultRun = null;
     const best = this.stats.bestUlt, beats = !best || r.kills > best.kills || (r.kills === best.kills && r.dmg > best.dmg);
     if (beats) this.stats.bestUlt = { kills: r.kills, dmg: Math.round(r.dmg) };
-    this.receipts = (this.receipts || 0) + 1;
     this.banner(`${r.name.toUpperCase()} · ${r.kills} slain · ${compact(r.dmg)} damage`, beats && best ? 'BEST' : '', '#f6757a', RECEIPT);
     sfx('tally', { pitch: 1.5 });
   }
@@ -3374,31 +3335,30 @@ export class Game {
     }
   }
 
-  // A lock of the Codex this run has reached (the 27 October 2026 review, C12: a milestone crossed
-  // mid-run said nothing until the results): its name over what it is and "yours when this run
-  // ends", one at a time (LOCK_GAP apart), each once, with the unlock's sting. Never in the first
-  // minute (RECORD_GRACE), and never over a big beat (a boss's or a lord's fall, a revive: moment), a
-  // boss's coming (his stir, his name card) or the ultimate's cut-in, which it waits out; nor into a
-  // full banner place, where it would push one off (bannerRoom). Display only: the profile opens it
-  // when the run ends, whether he wins, falls or quits (applyRun), as with the next hero (heroMilestone).
-  // 28 October 2026: nor while a level-up, a chest or a find waits to open (GameScreen.frame opens it
-  // the frame a level-up's beam ends, so the banner ran out unseen under the cards, its sting on the
-  // level-up's: a level's lock is reached with the level's screen queued, Player.addXp), nor over an
-  // event's warning and its sting (hintsHeld waits on it too). It comes after the other banners of
-  // its frame and LOCK_GAP after any of them (update: the next hero's, a rank, a record), so Ram's
-  // Horn at 5:00 follows the next hero's "unlocked!" rather than ringing over it.
+  // A lock of the Codex this run has reached, told as it is crossed: its name over what it is and
+  // "yours when this run ends", one at a time (LOCK_GAP apart), each once, with the unlock's sting.
+  // Display only: the profile opens it when the run ends, whether he wins, falls or quits (applyRun),
+  // as with the next hero (heroMilestone). It waits out the first minute (RECORD_GRACE); a big beat
+  // (a boss's or a lord's fall, a revive: moment); a boss's coming (his stir, his name card); the
+  // ultimate's cut-in; a full banner place, where it would push one off (bannerRoom); a level-up or a
+  // chest waiting to open (a level's lock is reached with the level's screen queued, Player.addXp,
+  // and its sting would ring over the level-up's); and an event's warning and its sting (hintsHeld
+  // waits on it too). It comes after the other banners of its frame and LOCK_GAP after any of them
+  // (update: the next hero's, a rank, a record), so Ram's Horn at 5:00 follows the next hero's
+  // "unlocked!" rather than ringing over it.
   checkLocks(rdt) {
     if (this.lockGapT > 0) this.lockGapT -= rdt;
     if (!this.locks.length || this.time < RECORD_GRACE || this.lockGapT > 0) return;
     if (this.momentRunning || this.card || (this.stir && !this.stir.done) || this.ultLaunch || !this.bannerRoom) return;
-    if (this.pendingLevels > 0 || this.chestQueue.length || this.itemQueue.length || this.warnings.length) return;
+    if (this.pendingLevels > 0 || this.chestQueue.length || this.warnings.length) return;
     for (let i = 0; i < this.locks.length; i++) {
       const l = this.locks[i];
       if (!this.lockReached(l)) continue;
       this.locks.splice(i, 1);
       this.lockGapT = LOCK_GAP;
-      // Held under a screen that opens while it is up, to be seen in full after (fadeReal).
-      this.banner(l.name, `${LOCK_KIND[l.type]} · ${l.buy ? 'for sale in the Armory when this run ends' : 'yours when this run ends'}`, '#fee761', 3).lock = true;
+      // Held under a screen that opens while it is up, as every banner is, to be seen in full after
+      // (fadeReal).
+      this.banner(l.name, `${LOCK_KIND[l.type]} · ${l.buy ? 'for sale in the Armory when this run ends' : 'yours when this run ends'}`, '#fee761', 3);
       sfx('unlock');
       return;
     }
@@ -3448,8 +3408,14 @@ export class Game {
     return this.levelComplete ? 'cleared' : 'play';
   }
 
+  // Whether a screen stands over the run and holds it still: a level-up, the pause, or 'chest', the
+  // state a chest's, a trophy's, an altar's and Nanni's screens all share (ui/gamescreen.js).
+  get screenUp() {
+    return this.state === 'levelup' || this.state === 'chest' || this.state === 'paused';
+  }
+
   finishLevel() {
-    if (!this.levelComplete || this.state !== 'cleared' || this.pendingLevels || this.chestQueue.length || this.itemQueue.length) return false;
+    if (!this.levelComplete || this.state !== 'cleared' || this.pendingLevels || this.chestQueue.length) return false;
     this.finish(true);
     return true;
   }
@@ -3477,17 +3443,14 @@ export class Game {
     if (this.hints) this.hints.done();
     const p = this.player;
     // The Dungeon Run won: the last floor's guardian falls as dawn comes, its chest and gold still
-    // lying where it fell, and they are his (sweepLoot). Then what still waits for its screen, which
-    // never opens now, pays all the same: a chest its gold (chestGold; its draws go unseen, so none
-    // is made), legacy unclaimed gear its price. Sealed gear stays in the results ledger.
+    // lying where it fell, and they are his (sweepLoot). Then a chest still waiting for its screen,
+    // which never opens now, pays its gold all the same (chestGold; its draws go unseen, so none is
+    // made). The finds stay in the results' ledger (runReport spoils).
     if (victory && this.mode === 'dungeon') this.sweepLoot(false);
     let paid = 0;
     for (const kind of this.chestQueue) paid += this.chestGold(kind);
-    for (const it of this.itemQueue) paid += itemPrice(it);
     this.chestQueue.length = 0;
-    this.itemQueue.length = 0;
-    this.gold += paid;
-    this.stats.gold += paid;
+    this.findGold(paid);
     this.result = {
       ...this.runReport(victory, died),
       weapons: p.weapons.map((w) => ({ id: w.id, level: w.level, dmg: Math.round(w.dmgDealt), kills: w.kills, since: w.since })),
@@ -3531,14 +3494,16 @@ export class Game {
       effort: this.killEffort,
       level: p.level,
       bosses: this.stats.bosses, // bosses and crypt lords slain, for the milestones (shared/progress.js)
-      combo: this.stats.maxCombo, // his longest kill streak, for the record (shared/profile.js best.combo)
       evolved: this.signatureEvolved(), // and his signature evolved
       evos, // and every evolution he held
       copperWeapons: p.weapons.filter(isCursedCopper).map(w => w.id),
       floor: this.floor,
       gear: this.gear,
-      spoils: runSpoils(this.collectedGear, this.gear, this.sealedGear, trade ? this.kit.fates() : null),
-      ...(this.sealedGear && { sealedGear: true }),
+      // Each find sealed for the results, or the fate the player gave it mid-run (Kit.fates).
+      spoils: runSpoils(this.collectedGear, trade ? this.kit.fates() : null),
+      // Every run seals its finds till it ends; shared/profile.js and engine/storage.js key a
+      // report's settlement on this mark, which reports from older clients may lack.
+      sealedGear: true,
       realTime: Math.floor(this.clock),
       found: this.itemsFound,
       ...(trade && { trade }), // the stash, the stall's deals and the bank drawn, settled by shared/profile.js
@@ -3566,8 +3531,8 @@ export class Game {
     this.hurtFlash = Math.max(0, this.hurtFlash - rdt * 2);
     this.whiteFlash = Math.max(0, this.whiteFlash - rdt * 1.5);
     this.momentT = Math.max(0, this.momentT - rdt);
-    // The rain goes on under the cards, a chest and a find; only the pause lets it fade (Weather.hear).
-    if (this.weather && (this.state === 'levelup' || this.state === 'chest' || this.state === 'item')) this.weather.hear(rdt);
+    // The rain goes on under the cards and a chest's screen; only the pause lets it fade (Weather.hear).
+    if (this.weather && (this.state === 'levelup' || this.state === 'chest')) this.weather.hear(rdt);
     // A boss's coming waits out a pause (the quiet one on leaving the tab too): its stir, its card
     // and its bar's slam are not spent behind the PAUSED panel.
     if (this.state !== 'paused') {
@@ -3597,10 +3562,9 @@ export class Game {
     if (this.ultLaunch && this.ultLaunch.started && (this.ultLaunch.t += rdt) >= ULT_LAUNCH.dur) this.ultLaunch = null;
     // Banners too. A boss's name card holds them back (they wait, unseen, and go on after it), a
     // first-run hint waits for whatever holds hints (hintsHeld), and every banner waits under a
-    // screen that hides them (Hud.drawBanners: a level-up, a chest, a find, the pause), to be seen
-    // in full after it. The owner, 28 November 2026, lost one that came just before a level-up:
-    // "text stays there if interrupted by menu ... should be certain time visible".
-    const hidden = this.state === 'levelup' || this.state === 'chest' || this.state === 'item' || this.state === 'paused';
+    // screen (screenUp; Hud.drawBanners hides them there), so one that came just before a screen
+    // opened is seen in full after it.
+    const hidden = this.screenUp;
     for (let i = this.banners.length - 1; i >= 0; i--) {
       const b = this.banners[i];
       if (!this.card && !(b.hint && this.hintsHeld) && !hidden) b.t += rdt;
@@ -3622,7 +3586,7 @@ export class Game {
     // or with none, the two it will fuse (WB-8: marked and glowing alike), as rollChest takes them.
     this.evoReady = this.evolvable();
     this.fuseReady = this.evoReady.length ? null : this.fusable();
-    if (this.state === 'paused' || this.state === 'levelup' || this.state === 'chest' || this.state === 'item' || this.state === 'over') return;
+    if (this.screenUp || this.state === 'over') return;
     // The ultimate's launch stops the world for a moment: the hero (and the HUD) go on; so does a
     // champion's fall (impact).
     const pdt = held ? 0 : Math.min(rdt, 1 / 30) * this.timeScale * this.pace, dt = this.ultStop > 0 || this.impactT > 0 ? 0 : pdt;
@@ -3649,10 +3613,6 @@ export class Game {
     this.magnetAll = Math.max(0, this.magnetAll - dt);
     this.gemComboT -= dt;
     this.coinComboT -= dt;
-    if (this.comboT > 0) {
-      this.comboT -= dt;
-      if (this.comboT <= 0) this.combo = 0;
-    }
     if (this.state === 'play') {
       // A boss nearly done: a slow drum of its own (not the hero's quickening heart: the two had
       // one sound and cut each other off), and its bar pulses (Hud.drawBoss).
@@ -3853,8 +3813,8 @@ export class Game {
 
     // The last guardian's chest and any level-ups can finish before the results.
     if (this.gearThenWin) {
-      const ready = this.state === 'play' && !this.itemQueue.length;
-      const presenting = this.sealedGear && (this.momentRunning || this.pendingLevels > 0 || this.chestQueue.length);
+      const ready = this.state === 'play';
+      const presenting = this.momentRunning || this.pendingLevels > 0 || this.chestQueue.length;
       if (ready && !presenting) {
         this.gearThenWin = false;
         this.victory('dungeon');
@@ -4582,7 +4542,7 @@ export class Game {
     // rolled all the same, so the world's fall as they always have (seeded runs, the tests).
     if (Math.random() < 0.2) {
       const x = s.x + rand(-4, 4), life = rand(10, 25);
-      const still = this.state === 'paused' || this.state === 'levelup' || this.state === 'chest' || this.state === 'item' || this.state === 'over';
+      const still = this.screenUp || this.state === 'over';
       if (!still) this.particles.emit(x, s.y - 14, 0, 0, 0, life, 0.8, 1, PC.w, P.GLOW | P.FADE, 0);
     }
   }

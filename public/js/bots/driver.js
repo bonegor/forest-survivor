@@ -1,8 +1,9 @@
 // Bot play-testing: a Driver plays a run with a bot at the controls, the way
-// the game screen would (level-up cards, chests, evolutions) but at a fixed
-// timestep and as fast as the CPU allows. The headless runner
-// (tools/bots.mjs) and the browser's __fs.sim() both use it, so a strategy
-// plays the same in either.
+// the game screen would (level-up cards, chests and their evolutions, a boss's
+// trophy, a crypt's altar) but at a fixed timestep and as fast as the CPU
+// allows. Gear goes through the run's Kit as a player's does from the
+// inventory. The headless runner (tools/bots.mjs) and the browser's __fs.sim()
+// both use it, so a strategy plays the same in either.
 
 import { input } from '../engine/input.js';
 import { WEAPONS } from '../data/weapons.js';
@@ -22,6 +23,7 @@ export class Driver {
     this.hits = 0;
     this.cause = null; // what dealt the killing blow
     this.collectedClear = false;
+    this.findsSeen = 0; // the finds (g.collectedGear) wearFinds has looked at
     this.bot = botFrom(o.bot ?? 'autopilot', o.params, o.label);
     this.pickName = o.pick || 'build';
     this.policy = PICKS[this.pickName];
@@ -43,8 +45,8 @@ export class Driver {
     };
   }
 
-  // One frame: the bot looks and acts, the game advances, then level-ups and
-  // chests are settled. False once the run is over.
+  // One frame: the bot looks and acts, the game advances, then what waits on a
+  // screen is settled (settle). False once the run is over.
   step() {
     const g = this.g;
     if (g.state === 'over') return false;
@@ -75,7 +77,8 @@ export class Driver {
   }
 
   // What the game screen does between frames: every pending level-up (the
-  // game waits on the cards), else one treasure chest, else one piece of gear.
+  // game waits on the cards), else one treasure chest, else one trophy, altar
+  // or stall visit; and any new find worn if it is the better piece.
   settle() {
     const g = this.g;
     if (g.state === 'cleared' && !this.collectedClear) {
@@ -97,13 +100,34 @@ export class Driver {
     } else if (g.state === g.playState && g.chestQueue.length) {
       // The roll gives what it holds, an evolution and its gold too, as the chest screen's does.
       g.rollChest(g.chestQueue.shift());
-    } else if (g.state === g.playState && g.itemQueue.length) {
-      // Wear it unless something rarer is worn there.
-      const it = g.itemQueue.shift(), worn = g.gear[it.slot];
-      if (!worn || it.rarity >= worn.rarity) g.wearItem(it);
-      else g.sellItem(it);
+    } else if (g.state === g.playState && g.trophyQueue.length) {
+      // A boss's trophy or a crypt's altar after the chests, its cards made afresh as its screen
+      // would make them (ui/trophy.js); Nanni's stall is passed by, as a player leaves his shop
+      // having bought nothing, and its visit dropped so a later one may queue.
+      const entry = g.trophyQueue.shift();
+      if (entry.title !== 'MERCHANT') this.takeBoon(g.freshCards(entry));
     }
+    if (g.state === g.playState) this.wearFinds();
     if (g.state === 'cleared') g.finishLevel();
+  }
+
+  // A trophy's or an altar's pick: the first card that gives something now (Game.takeCard), never
+  // the altar's bargain (a Cursed Skull or a fifth of his health for Blessings). If none gives
+  // anything, nothing is taken, as TAKE NONE.
+  takeBoon(cards) {
+    for (const c of cards) if (c.kind !== 'curse' && c.kind !== 'tithe' && this.g.takeCard(c)) return;
+  }
+
+  // Each find not yet looked at, worn through the Kit if nothing is worn in its slot or it is at
+  // least as rare as what is, as a player may from the inventory: the piece it replaces goes to the
+  // stash, no gold changes hands, and the Kit's rules hold (a fit for his class, one Undying rise,
+  // room in the stash for the piece it replaces). Otherwise it stays sealed for the results.
+  wearFinds() {
+    const g = this.g;
+    for (; this.findsSeen < g.collectedGear.length; this.findsSeen++) {
+      const i = this.findsSeen, it = g.kit.findAt(i), worn = it && g.gear[it.slot];
+      if (it && (!worn || it.rarity >= worn.rarity)) g.kit.wear({ find: i });
+    }
   }
 
   // The bot's own pick if it makes a valid one, else the policy's.

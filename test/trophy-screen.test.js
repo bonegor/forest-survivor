@@ -1,12 +1,13 @@
-// The trophy's, the altar's and the merchant's screen open as a level-up does (the 22 November 2026
-// likeability pass, CB-6): their cards flip up by READY, and the card taken is given at once, held in
-// its flash HOLD s (the keys locked, so nothing is taken twice), then the screen closes under a beam
-// at the hero. TAKE NONE still closes at once.
+// The trophy's and the altar's screen open as a level-up does: their cards flip up by READY, as
+// far apart as a level-up's (the same FLIP), and the card taken is given at once, held in its flash
+// HOLD s (the keys locked, so nothing is taken twice), then the screen closes under a beam at the
+// hero. TAKE NONE still closes at once.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
-import { GameScreen } from '../public/js/ui/gamescreen.js';
+import { GameScreen, FLIP as LEVEL_FLIP } from '../public/js/ui/gamescreen.js';
+import { drawCardBack, drawRays, flipCard } from '../public/js/ui/card-fx.js';
 import { TrophyOverlay, READY, HOLD, FLIP } from '../public/js/ui/trophy.js';
 import { Beam, Ring } from '../public/js/game/effects.js';
 import { BOONS } from '../public/js/data/boons.js';
@@ -144,6 +145,19 @@ test('the Dark Bargain, which says nothing of itself, is still taken and held', 
   while (gs.overlay === ov) gs.frame(1 / 60);
   assert.equal(g.state, g.playState);
 }));
+
+// What the trophy's screen draws as a level-up's does (ui/card-fx.js): the same flip timing, a card
+// face down for the first half of its flip, and the alpha left as each piece found it.
+test("the trophy's cards flip as a level-up's, and the shared drawing leaves the alpha as it was", () => {
+  assert.deepEqual(FLIP, LEVEL_FLIP);
+  assert.equal(flipCard(ctx, 0, 40, 0.4), false, 'face down before half its flip');
+  assert.equal(flipCard(ctx, 0, 40, 0.5), true, 'face up from half of it');
+  ctx.globalAlpha = 0.4;
+  drawCardBack(ctx, 0, 0, 40, 60, ['#2a1a36', '#68386c', '#b55088'], document.createElement('canvas'));
+  assert.equal(ctx.globalAlpha, 0.4, 'a back drawn fading keeps its fade');
+  drawRays(ctx, 10, 10, 100, 0, '#b55088', 0.12);
+  assert.equal(ctx.globalAlpha, 1, 'the rays leave the alpha whole');
+});
 
 test('every trophy card is face up by READY, each flip heard once', () => screen((g, gs) => {
   const ids = Object.keys(BOONS);
