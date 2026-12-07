@@ -3,7 +3,6 @@
 // tints and pre-rotated copies.
 
 import { ART, resolveFrames } from '../art/defs.js';
-import { ART_FALLBACKS } from '../art/fallbacks.js';
 import { PAL, packedPalette, OUTLINE } from '../art/palette.js';
 import * as px from './pixels.js';
 import { makeCanvas, TAU } from './util.js';
@@ -60,9 +59,8 @@ export class Frame {
     this.buf = buf;
     this.w = buf.w;
     this.h = buf.h;
-    // Its canvases (c, cf, em, emf) are made the first time each is drawn: made here, every hero's
-    // and boss's frames, both ways round, came to some 490 MiB at boot, for a run that draws one
-    // hero and a boss or two (the review of 21 November 2026).
+    // Its canvases (c, cf, em, emf) are made the first time each is drawn: every hero's and boss's
+    // frames, both ways round, come to some 490 MiB, and a run draws one hero and a boss or two.
     this.emissive = emissive || null;
     this._c = this._cf = null;
     this._em = this._emf = undefined; // undefined: not yet made; null: it has no unlit pixel
@@ -286,20 +284,20 @@ function registerBurstColours(def) {
 export function buildSprite(name, def) {
   const { frames, anchorY } = buildFrames(def);
   // Its colours join the particle list (addColour) for its death burst; art that never bursts
-  // (def.burst === false: the Survival maps' recoloured doors, bones and moonblooms, 28 October 2026)
-  // leaves the list's 256 to what does: the horde, and the sprite tuner's live tunes.
+  // (def.burst === false: the recoloured crypt doors, the Bloomvale's hay bales, Kessa) leaves the
+  // list's 256 to what does: the horde, and the sprite tuner's live tunes.
   registerBurstColours(def);
   const sprite = { name, frames, walk: def.walk || null, idle: def.idle || null,
     motionRate: def.motionRate || 1, idleRate: def.idleRate ?? 4,
     attack: def.attack || null, attackFps: def.attackFps || 0, selfBob: !!def.selfBob, floating: !!def.floating,
     ...(def.attackStart != null ? { attackStart: def.attackStart } : {}),
-    attackRelease: def.attackRelease ?? null, attackWalk: def.attackWalk || null, manualDelay: def.manualDelay,
+    attackRelease: def.attackRelease ?? null, attackWalk: def.attackWalk || null,
     // A boss's: its poses as it strikes (frame lists at poseFps), the rows of art below its feet
     // (a blow sweeping low) and its body's [w, h] (what its shadow and glow go by).
     poses: def.poses || null, poseFps: def.poseFps || 0, below: def.below || 0, body: def.body || null,
     anchorY: anchorY ?? frames[0].h - 1,
     fitW: def.fitW || frames[0].w, fitH: def.fitH || frames[0].h,
-    fps: def.fps || 0, hires: def.hires || 1, small: def.small || null, picture: def.picture || null, w: frames[0].w, h: frames[0].h };
+    fps: def.fps || 0, hires: def.hires || 1, w: frames[0].w, h: frames[0].h };
   if (def.whipDrawReach != null) sprite.whipDrawReach = def.whipDrawReach;
   if (def.bashFrames) sprite.bashFrames = def.bashFrames;
   if (def.fall) {
@@ -339,9 +337,6 @@ export function buildSprites() {
     registerBurstColours(def);
     deferSprite(name, () => buildSprite(name, def));
   }
-  for (const [name, stand] of Object.entries(ART_FALLBACKS)) {
-    if (!Object.hasOwn(ART, name) && Object.hasOwn(SPR, stand)) deferSprite(name, () => SPR[stand]);
-  }
 }
 
 // Frame for walk step n: the sprite's walk cycle if it has one, else every frame in turn.
@@ -370,14 +365,13 @@ export function sprite(name) {
 // struck (Game.placePlayer). A frozen, burning or charmed foe, and the struck hero, keep the
 // outline (a tuned sprite's own: b.ink) and rim (b.rim) as drawn,
 // the dark edge that parts it from the ground and its neighbours: tinted with the body, the ink
-// went pale (#62889d frozen) and the foe looked out of focus (the graphics review of 22 November
-// 2026).
+// goes pale (#62889d frozen) and the foe looks out of focus.
 const asDrawn = (b) => new Set(b.rim ? [b.ink ?? OUTLINE, b.rim] : [b.ink ?? OUTLINE]);
 export const TINTS = {
   frozen: (b) => px.tint(b, px.hexPack('#9ee7ff'), 0.55, asDrawn(b)),
   burn: (b) => px.tint(b, px.hexPack('#ff6a3d'), 0.35, asDrawn(b)),
   dim: (b) => px.tint(b, px.hexPack('#181425'), 0.55),
-  // A sleeper in a fae-sown circle (the Bloomvale's Fae Thread, game/fae.js, 29 October 2026):
+  // A sleeper in a fae-sown circle (the Bloomvale's Fae Thread, game/fae.js):
   // charmed pink, apart from the frozen's ice and the burn's orange.
   charmed: (b) => px.tint(b, px.hexPack('#ffb8d8'), 0.45, asDrawn(b)),
   // The hero struck: red over his own colours (game.js HERO_MARK's low-health red), his ink kept,

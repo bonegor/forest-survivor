@@ -80,7 +80,8 @@ for (const file of files) {
             cls: p.cls, ...base,
             walk: spr.walk || [0], idle: spr.idle || [0], attack: spr.attack && spr.attack.length ? spr.attack : null, attackFps: spr.attackFps || 0,
             // A ranger's bow: the attack frame the arrow leaves on, and its shots on the move
-            // (attackWalk[attack frame][walk step]), as public/js/game/ranger-animation.js plays them.
+            // (attackWalk[attack frame][walk step]), as heroAttackPose (public/js/game/hero-animation.js)
+            // plays them.
             attackRelease: spr.attackRelease ?? null, attackWalk: spr.attackWalk || null,
             walkFps: null, idleFps: null, motionRate: spr.motionRate || 1, idleRate: spr.idleRate ?? 4, anchorY: spr.anchorY, selfBob: !!spr.selfBob,
             floating: !!p.def.floating, fitW: spr.fitW || w, fitH: spr.fitH || h, outline: false, sheet: file,

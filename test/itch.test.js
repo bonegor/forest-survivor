@@ -2,16 +2,19 @@
 // frame of another site's, where browsers block or partition cookies, so without the server the
 // save and the settings are kept in localStorage (engine/storage.js saveBox), moving across from a
 // cookie of before; the release is the game without the developer panel, the bots, the unlisted
-// pages or the music candidates, and with its RELEASE switch on (engine/build.js).
+// pages, the modules only the tool pages import or the music candidates, and with its RELEASE
+// switch on (engine/build.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, existsSync, rmSync, mkdirSync, writeFileSync, symlinkSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
 import { buildItch, releaseFiles, zipFiles, crc32, checkBuildDestination } from '../tools/build-itch.mjs';
 import { MUSIC_TRACKS } from '../public/js/engine/combat-music.js';
+import approved from '../public/assets/heroes-approved/index.js';
+import decoded from '../public/assets/heroes-approved/game.js';
 
 const jar = new Map();
 globalThis.document = {
@@ -80,6 +83,44 @@ test('the release holds the game and its music, not the developer\'s tools, the 
     assert.ok(!/^js\/(dev|bots)\//.test(f) && !/^audio\/music\/menu\//.test(f), `${f}: left out`);
   }
   assert.ok(files.length <= 1000, 'within itch.io\'s 1,000 files');
+});
+
+test('the release leaves out the hero table and sheets only the tool pages import', () => {
+  const files = releaseFiles();
+  for (const f of ['js/art/heroes.js', 'js/data/hero-review.js', 'assets/heroes-approved/index.js']) assert.ok(!files.includes(f), `${f}: left out`);
+  assert.ok(files.includes('assets/heroes-approved/game.js'));
+  for (const id of Object.keys(approved)) {
+    assert.equal(files.includes(`assets/heroes-approved/${id}.js`), id in decoded, `${id}: shipped only if the game decodes it`);
+  }
+});
+
+test('a page of the release importing a module the release leaves out fails the build', () => {
+  const outputRoot = mkdtempSync(join(tmpdir(), 'fs-itch-unused-'));
+  const pub = join(outputRoot, 'public'), out = join(outputRoot, 'release');
+  const put = (f, text) => {
+    mkdirSync(dirname(join(pub, f)), { recursive: true });
+    writeFileSync(join(pub, f), text);
+  };
+  try {
+    put('index.html', '<script type="module" src="js/main.js"></script>');
+    put('favicon.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    put('js/engine/build.js', "export const RELEASE = false;\nexport const DEMO = false;\nexport const PRODUCT_URL = '';\n");
+    put('js/main.js', "import './engine/build.js';\n");
+    put('js/art/heroes.js', 'export const HERO_ART = {};\n');
+    put('assets/heroes-approved/index.js', 'export default {};\n');
+    put('assets/heroes-approved/game.js', 'export default {};\n');
+    put('audio/music/tracks.json', '{}');
+    put('audio/music/CREDITS.md', '');
+    put('audio/sfx/CREDITS.md', '');
+    put('sound-lab/audition.js', "import '../js/art/heroes.js';\n");
+    assert.throws(() => buildItch({ pub, out, zip: null, outputRoot }), /leaves out js\/art\/heroes\.js/, 'the auditions are followed too');
+    put('sound-lab/audition.js', "import '../js/engine/build.js';\n");
+    const r = buildItch({ pub, out, zip: null, outputRoot });
+    assert.equal(r.modules, 3, 'js/main.js, js/engine/build.js and sound-lab/audition.js');
+    assert.ok(!existsSync(join(out, 'js/art/heroes.js')) && !existsSync(join(out, 'assets/heroes-approved/index.js')));
+  } finally {
+    rmSync(outputRoot, { recursive: true, force: true });
+  }
 });
 
 test('the build switches the copy to RELEASE: no debug address there, every import in it', async () => {

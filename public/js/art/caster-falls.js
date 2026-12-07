@@ -2,7 +2,7 @@ import { armFromSheet } from './fall-limbs.js';
 import { fromRows } from '../engine/pixels.js';
 import {
   BRACE_START, BRACE_END, SOUL_RELEASE, appendDecay, blank, departingSoul, easeBetween,
-  fallFrameAt, lowest, mix, paint, segment, sinkingSoul, turn,
+  fallFrameAt, keyframe, lowest, mix, paint, segment, sinkingSoul, turn,
 } from './hero-fall.js';
 
 // A hero adopted from the Field Studio (field-picks.js) falls in frames baked from these rigs in
@@ -97,14 +97,6 @@ const sheetRig = {
     soul: [12, -5],
   },
 };
-
-function valueAt(keys, elapsed) {
-  const next = keys.findIndex(([time]) => time > elapsed);
-  if (next === -1) return keys.at(-1);
-  const before = keys[Math.max(0, next - 1)], after = keys[next];
-  const t = (elapsed - before[0]) / (after[0] - before[0]);
-  return before.map((value, index) => mix(value, after[index], t));
-}
 
 // Cut the on-sheet equipment separately. Where a hand hides the shaft,
 // extend its existing wood and border through the grip.
@@ -216,7 +208,7 @@ function drawLeg(out, parts, boot, pivot, joint, knee, ankle, angle) {
 }
 
 function joints(rig, belt, lean, elapsed) {
-  const [, rearUpper, rearFore, nearUpper, nearFore] = valueAt(rig.armKeys, elapsed);
+  const [rearUpper, rearFore, nearUpper, nearFore] = keyframe(rig.armKeys, elapsed);
   return [armFromSheet(rig.arms[0], belt, lean, rearUpper, rearFore),
     armFromSheet(rig.arms[1], belt, lean, nearUpper, nearFore)];
 }
@@ -230,7 +222,7 @@ function drawArm(out, parts, [shoulder, elbow, wrist]) {
 function drawWeapon(out, weapon, rig, keys, elapsed) {
   const { grip, tip, release, contact, slant, plantX } = rig;
   const heldTime = Math.min(elapsed, release);
-  const [, dx, dy, lean] = valueAt(keys, heldTime);
+  const [dx, dy, lean] = keyframe(keys, heldTime);
   const belt = [rig.belt[0] + dx, rig.belt[1] + dy];
   const hand = joints(rig, belt, lean, heldTime)[rig.holding][2];
   const heldAngle = lean * .72;
@@ -260,7 +252,7 @@ function drawWeapon(out, weapon, rig, keys, elapsed) {
 }
 
 function drawFall(standing, parts, rig, keys, elapsed, ground) {
-  const [, x, y, lean, hemAngle, hemLength, rkx, rky, rax, ray, fkx, fky, fax, fay] = valueAt(keys, elapsed);
+  const [x, y, lean, hemAngle, hemLength, rkx, rky, rax, ray, fkx, fky, fax, fay] = keyframe(keys, elapsed);
   const out = blank(standing.w, standing.h);
   const visible = { ...out, h: ground + 1 };
   if (elapsed < rig.release) drawWeapon(visible, parts.weapon, rig, keys, elapsed);

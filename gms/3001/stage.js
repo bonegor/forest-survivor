@@ -213,7 +213,7 @@ function standee(role) {
     d.set(f.buf.d.subarray(0, f.w * h));
     return new Frame({ w: f.w, h, d });
   });
-  return { name: 'standee-' + role, frames, walk: null, idle: null, motionRate: 1, idleRate: 4, attack: null, attackFps: 0, selfBob: false, anchorY: frames[0].h - 1, fitW: spr.w, fitH: frames[0].h, fps: 0, hires: 1, small: null, picture: null, w: spr.w, h: frames[0].h };
+  return { name: 'standee-' + role, frames, walk: null, idle: null, motionRate: 1, idleRate: 4, attack: null, attackFps: 0, selfBob: false, anchorY: frames[0].h - 1, fitW: spr.w, fitH: frames[0].h, fps: 0, hires: 1, w: spr.w, h: frames[0].h };
 }
 
 // Every part standing still in rows to the hero's right (heroes, monsters, bosses, props), five

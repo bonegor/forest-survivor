@@ -1,6 +1,6 @@
-// The Sorcerer, the Necromancer and the Shadow as the game drew them until the picks made in the
-// lab shipped (2026-10-14: Remaster V3 and the Eclipse Wraith, public/js/art/hero-sheets.js), kept
-// here to compare against: palette rows, outlined by the game's own sprite code.
+// Older looks of the Sorcerer, the Necromancer and the Shadow, kept here to compare against the
+// sheets the game draws (public/js/art/approved-heroes.js): palette rows, outlined by the game's
+// own sprite code.
 //   node gms/3001/tools/build.mjs gms/3001/sprites/lab/src/originals.js
 const OLD = {
   // Blood Lich: bone crown, gaunt grey face, near-black robe traced with runes

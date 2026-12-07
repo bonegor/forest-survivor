@@ -15,16 +15,9 @@ function unpack(data, [x, y, w, h, encoded], box) {
   return { w: box.w, h: box.h, d: pixels };
 }
 
-// Strike release delays of the first nine heroes, which the animation-round review tools read
-// (SPR[id].manualDelay); the game does not use them. The other sheets carry their own.
-const manualDelay = {
-  knight: 2 / 10, archer: 2 / 14, mage: 2 / 12, rogue: 0, necromancer: 2 / 12,
-  paladin: 2 / 13, druid: 2 / 12, berserker: 2 / 12, witchhunter: 2 / 12,
-};
-
 // The header fields of a packed sheet that approvedSprite reads: all it needs but the pixels.
 export const SHEET_HEADER = ['anchorY', 'hires', 'idle', 'walk', 'attack', 'attackRelease', 'attackFps',
-  'attackWalk', 'walkFps', 'idleFps', 'floating', 'manualDelay'];
+  'attackWalk', 'walkFps', 'idleFps', 'floating'];
 
 // The sprite definition of the approved sheet `id`, from its header, without frames.
 export function approvedSprite(id, data) {
@@ -32,7 +25,7 @@ export function approvedSprite(id, data) {
   return {
     // The original steel sheet starts the downswing with its sword raised.
     attackStart: id === 'knight' ? attackRelease - 1 : null,
-    anchorY, hires: data.hires || 1, idle, walk, attack, attackRelease, attackFps, floating, attackWalk: data.attackWalk, manualDelay: manualDelay[id] ?? data.manualDelay,
+    anchorY, hires: data.hires || 1, idle, walk, attack, attackRelease, attackFps, floating, attackWalk: data.attackWalk,
     motionRate: normalWalkRate(id, walkFps),
     idleRate: idleFps / 1.6,
     selfBob: true, outline: false,

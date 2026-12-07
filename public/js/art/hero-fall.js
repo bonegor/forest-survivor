@@ -18,6 +18,19 @@ export function fallFrameAt(poses, seconds, release = SOUL_RELEASE) {
 
 const clamp01 = value => Math.max(0, Math.min(1, value));
 export const mix = (a, b, t) => a + (b - a) * t;
+
+// The values of keyframes `keys` ([seconds, ...values], in time order) at `seconds`: mixed
+// between the keys either side, held at the first key before it and at the last after it. At a
+// key's own time it is that key's values; `inclusive` (recruit-falls.js) mixes up to it from the
+// key before instead (f = 1), which can round differently in the last bit.
+export function keyframe(keys, seconds, inclusive = false) {
+  const next = keys.findIndex(key => (inclusive ? key[0] >= seconds : key[0] > seconds));
+  if (next < 0) return keys.at(-1).slice(1);
+  if (next === 0) return keys[0].slice(1);
+  const a = keys[next - 1], b = keys[next], f = (seconds - a[0]) / (b[0] - a[0]);
+  return a.slice(1).map((value, i) => mix(value, b[i + 1], f));
+}
+
 export function easeBetween(t, start, end) {
   const u = clamp01((t - start) / (end - start));
   return u * u * (3 - 2 * u);

@@ -50,7 +50,7 @@ if (sheetDirectory) {
       ...Object.fromEntries(['idle','walk','attack','attackWalk','attackRelease','attackFps','anchorY','floating','hires'].map(k=>[k,data[k]])),
       motionRate:data.walkFps/(9.8*Math.max(.6,Math.min(1.6,WALK_ART_MOVE*(hero.stats.speed||1)))),
       attackStart:data.attackStart ?? live.attackStart,
-      idleRate:data.idleFps/1.6,selfBob:true,outline:false,manualDelay:live.manualDelay,
+      idleRate:data.idleFps/1.6,selfBob:true,outline:false,
     });
   }
 }

@@ -32,7 +32,7 @@ export function statsAt(def, level, from = {}) {
 export const WEAPON_SPRITES = {
   shadowblade: 'shadowblade', // Shadow Blade and Shadowstrike, spun as they fly
   caltrop: 'caltrop', // a scatter of Caltrops in the air, and each one on the ground
-  // The four of 20 October 2026 (until their art is in, art/fallbacks.js stands in for it):
+  // Smite's brand, Snaring Roots and the Silver Crossbow's bolt:
   brand: 'brand', // Smite's sigil over a branded foe (7x7)
   root: 'root', // a root of Snaring Roots bursting up, 4 frames rising to withering (10x14)
   silverbolt: 'silverbolt', // the Silver Crossbow's bolt, pointing right (11x3)

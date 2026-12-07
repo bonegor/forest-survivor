@@ -1,7 +1,6 @@
 import { ART } from '../js/art/defs.js';
 import { HERO_ART } from '../js/art/heroes.js';
 import { FIELD_HERO_PICKS } from '../js/art/field-picks.js';
-import { ART_FALLBACKS } from '../js/art/fallbacks.js';
 import { SPR, Frame, buildSprite } from '../js/engine/sprites.js';
 import { HEROES } from '../js/data/heroes.js';
 import { aldricStrikeVariant, trimmedStrikeTiming } from './art/aldric-strike-variants.js';
@@ -21,9 +20,6 @@ function lazy(object, key, make) {
 export function prepareSprites() {
   for (const [id, def] of Object.entries(ART)) {
     if (!(id in SPR)) lazy(SPR, id, () => buildSprite(id, def));
-  }
-  for (const [id, target] of Object.entries(ART_FALLBACKS)) {
-    if (!(id in SPR) && target in SPR) lazy(SPR, id, () => SPR[target]);
   }
 }
 

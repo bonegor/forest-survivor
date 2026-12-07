@@ -1,7 +1,7 @@
 import { colours, poses } from '../../assets/knight-plumed/fall-poses.js';
 import { blit, fromRows } from '../engine/pixels.js';
 import { KNIGHT_PLUMED } from './knight-plumed.js';
-import { SOUL_RELEASE, appendDecay, blank, departingSoul, fallFrameAt, mix, paint } from './hero-fall.js';
+import { SOUL_RELEASE, appendDecay, blank, departingSoul, fallFrameAt, keyframe, paint } from './hero-fall.js';
 
 const sword = fromRows([
   '..Gg', '..rb', '..rb', '..gb', '.gGGg', '..MWm', '..MWm', '..MWm',
@@ -26,11 +26,7 @@ const shieldPath = [
 ];
 
 function dropGear(out, piece, pivot, path, t) {
-  const next = path.findIndex(([time]) => time > t);
-  const a = next < 0 ? path.at(-1) : path[Math.max(0, next - 1)];
-  const b = next < 0 ? a : path[next];
-  const u = a === b ? 0 : (t - a[0]) / (b[0] - a[0]);
-  const [x, y, tilt, length] = a.slice(1).map((v, i) => mix(v, b[i + 1], u));
+  const [x, y, tilt, length] = keyframe(path, t);
   paint(out, piece, pivot, [x, y], tilt, length);
 }
 

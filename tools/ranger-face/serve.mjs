@@ -18,7 +18,8 @@ http.createServer(async (req, res) => {
     if (/^\/play\/(profile|three-quarter)\/?$/.test(path)) return res.writeHead(302, { Location: '/' }).end();
     if (play && !play[2]) return res.writeHead(302, { Location: path + '/' }).end();
     let file;
-    if (path === '/original/assets/heroes-approved/index.js') {
+    // The original page's approved sheets, both the full index and the game's: the archer alone.
+    if (path === '/original/assets/heroes-approved/index.js' || path === '/original/assets/heroes-approved/game.js') {
       res.setHeader('Content-Type', types['.js']);
       return res.end("import archer from '/original.js'; export default {archer};");
     }

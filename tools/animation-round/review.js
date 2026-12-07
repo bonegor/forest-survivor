@@ -36,7 +36,7 @@ function originalSprite(id, data) {
     ...Object.fromEntries(['idle', 'walk', 'attack', 'attackWalk', 'attackRelease', 'attackFps', 'anchorY', 'floating', 'hires'].map(k => [k, data[k]])),
     attackStart: data.attackStart ?? SPR[id].attackStart,
     motionRate: data.walkFps / (9.8 * clamp(WALK_ART_MOVE * (HEROES[id].stats.speed || 1), .6, 1.6)),
-    idleRate: data.idleFps / 1.6, selfBob: true, outline: false, manualDelay: SPR[id].manualDelay,
+    idleRate: data.idleFps / 1.6, selfBob: true, outline: false,
   });
 }
 for (const id of ids) {

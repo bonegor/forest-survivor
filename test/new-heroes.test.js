@@ -1,6 +1,5 @@
-// The four heroes of 20 October 2026 (the owner: "all four"): the Paladin, the Druid, the
-// Berserker and the Witch Hunter, each with one signature weapon of their own and its evolution,
-// a perk and an ultimate. Their art is still being drawn: art/fallbacks.js stands in for it.
+// The Paladin, the Druid, the Berserker and the Witch Hunter: each with one signature weapon of
+// their own and its evolution, a perk and an ultimate, and each hero, menu pose and weapon icon drawn.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
@@ -11,7 +10,6 @@ import { KILL_HEAL, GROVE } from '../public/js/game/player.js';
 import { HEROES } from '../public/js/data/heroes.js';
 import { WEAPONS, BRAND_TIME } from '../public/js/data/weapons.js';
 import { buildSprites, SPR } from '../public/js/engine/sprites.js';
-import { ART_FALLBACKS } from '../public/js/art/fallbacks.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
@@ -70,10 +68,9 @@ test('the four stand after the Necromancer, each with a signature of his own tha
     assert.equal(WEAPONS[sig].evo.into, evo);
     assert.equal(h.ult, ult);
     assert.ok(h.perk && h.ultName && h.ultDesc, `${id}: a perk and an ultimate, named and told`);
-    // Until their art is in, the stand-ins draw them (one place: art/fallbacks.js).
+    // The hero, the menu pose and both weapon icons each have a sprite.
     for (const name of [h.sprite, h.pose, WEAPONS[sig].icon, WEAPONS[evo].icon]) assert.ok(SPR[name], `${id}: ${name} is drawn`);
   }
-  for (const name of Object.keys(ART_FALLBACKS)) assert.ok(SPR[name], `${name} has a sprite or its stand-in`);
   // None is slower than the slowest of the five, whom the Gilded Thief is measured by.
   for (const id of Object.keys(want)) assert.ok((HEROES[id].stats.speed || 1) >= 1, id);
 });

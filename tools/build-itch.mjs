@@ -12,11 +12,13 @@
 // holds its own music.
 //
 // What goes in (releaseFiles): the page and its icon, the game's code without the developer panel
-// (js/dev) and the bots (js/bots), the art (assets/), and of the music only the pieces
-// audio/music/tracks.json plays and the combat selector's short previews, with their credits and licences, and the recorded sound effects
-// (audio/sfx/). Not the menu-music candidates,
-// the unlisted pages, nor anything else in public/. Every module the game imports must be in the
-// copy, or the build fails (checkImports).
+// (js/dev), the bots (js/bots) and the modules only the tool pages import (UNUSED), the art
+// (assets/) with only the approved hero sheets the game decodes, the weapon sound auditions
+// (sound-lab/), and of the music only the pieces audio/music/tracks.json plays and the combat
+// selector's short previews, with their credits and licences, and the recorded sound effects
+// (audio/sfx/). Not the menu-music candidates, the unlisted pages, nor anything else in public/.
+// Every module the game or the auditions import must be in the copy, or the build fails
+// (checkImports).
 import { readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync, statSync, lstatSync, existsSync } from 'node:fs';
 import { resolve, join, dirname, relative, isAbsolute, parse, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,6 +28,14 @@ import zlib from 'node:zlib';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
 const LEAVE_OUT = ['js/dev/', 'js/bots/'];
+// Modules no page of the release imports: the hero table with every approved sheet, which the
+// Field Studio and the tools pose from (the game's own is art/field-heroes.js GAME_HERO_ART), and
+// the look names of the /skins/ review page.
+const UNUSED = ['js/art/heroes.js', 'js/data/hero-review.js'];
+// The approved hero sheets: the game decodes those game.js imports; index.js lists them all.
+const SHEETS = 'assets/heroes-approved/';
+// The release's pages: the game, and the weapon sound auditions (sound-lab/index.html).
+const ENTRIES = ['js/main.js', 'sound-lab/audition.js'];
 const MUSIC = 'audio/music/';
 // itch.io's limits for a game played in the browser.
 const ITCH_FILES = 1000, ITCH_BYTES = 500 * 1024 * 1024, ITCH_FILE_BYTES = 200 * 1024 * 1024;
@@ -71,6 +81,12 @@ export function releaseManifest({ demo = false } = {}) {
   };
 }
 
+// The approved hero sheets the game decodes: game.js and the sheets it imports.
+function gameSheets(pub) {
+  const index = readFileSync(join(pub, SHEETS, 'game.js'), 'utf8');
+  return new Set([SHEETS + 'game.js', ...[...index.matchAll(/^import \w+ from '\.\/([\w-]+\.js)';$/gm)].map((m) => SHEETS + m[1])]);
+}
+
 // Every file under dir (relative to pub), as posix paths.
 function walk(pub, dir) {
   const out = [];
@@ -91,11 +107,12 @@ export function releaseFiles(pub = PUBLIC) {
   const curated = existsSync(join(pub, MUSIC, 'curated')) ? walk(pub, MUSIC + 'curated') : [];
   const music = [...Object.values(tracks).map((e) => MUSIC + (typeof e === 'string' ? e : e.file)), ...previewFiles, ...curated];
   for (const f of music) if (!existsSync(join(pub, f))) throw new Error(`Music manifest lists ${f}, which isn't there`);
+  const sheets = gameSheets(pub);
   const files = [
     'index.html',
     'favicon.svg',
-    ...walk(pub, 'js').filter((f) => !LEAVE_OUT.some((d) => f.startsWith(d))),
-    ...walk(pub, 'assets'),
+    ...walk(pub, 'js').filter((f) => !LEAVE_OUT.some((d) => f.startsWith(d)) && !UNUSED.includes(f)),
+    ...walk(pub, 'assets').filter((f) => !f.startsWith(SHEETS) || sheets.has(f)),
     ...walk(pub, 'sound-lab'),
     MUSIC + 'tracks.json',
     MUSIC + 'CREDITS.md',
@@ -106,8 +123,8 @@ export function releaseFiles(pub = PUBLIC) {
   return [...new Set(files)].sort();
 }
 
-// The modules js/main.js imports, and theirs, all the way down (static imports only: the
-// developer panel and the bots come by import(), only where a release never goes).
+// The modules the release's pages import (ENTRIES), and theirs, all the way down (static imports
+// only: the developer panel and the bots come by import(), only where a release never goes).
 function checkImports(out) {
   const seen = new Set();
   const visit = (file) => {
@@ -120,7 +137,7 @@ function checkImports(out) {
       visit(posix.normalize(posix.join(posix.dirname(file), m[1])));
     }
   };
-  visit('js/main.js');
+  for (const entry of ENTRIES) visit(entry);
   return seen.size;
 }
 

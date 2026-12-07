@@ -1,6 +1,6 @@
 // Native review alternatives. Baselines are immutable: V3 for the two warriors,
 // the selected original for everyone else. Run with optional hero IDs.
-import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { renderSource } from '../art-v3/bake.mjs';
@@ -41,7 +41,6 @@ export async function bake(id, option) {
   }
   mkdirSync('tools/art-v4/archive/heroes-v4', { recursive: true });
   writeFileSync(`tools/art-v4/archive/heroes-v4/${id}-${option}.js`, `// Source: ${file}\n// Rebuild: node tools/art-v4/bake.mjs ${id}\nexport default ${JSON.stringify(data)};\n`);
-  if (SELECTED[id] === option) copyFileSync(`tools/art-v4/archive/heroes-v4/${id}-${option}.js`, `public/assets/heroes/${id}.js`);
   console.log(`${id}-${option}: ${frames.length} poses, ${palette.length - 1} colours`);
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

@@ -1,10 +1,9 @@
-// The loot layer's icons (28 November 2026): Nanni the trader's face, the wrapped bundle he
-// gambles with, the belt pouch he sells and the pack the inventory opens.
+// The loot layer's icons: Nanni the trader's face, the wrapped bundle he gambles with, the belt
+// pouch he sells and the pack the inventory opens.
 // The sprite builder adds the one-pixel outline around each 14 x 14 drawing.
 export const LOOT_ICONS = {
   // Nanni: a clay-brown, dark-bearded trader in three-quarter view, looking right, under a soft
-  // blue cap pushed back over a rolled wool brim; a gold ring in his ear. A candidate look for
-  // the owner: with this key taken out, his cart (i_stall) stands in (art/fallbacks.js).
+  // blue cap pushed back over a rolled wool brim; a gold ring in his ear.
   i_nanni: {
     frames: [[
       '...UUUUu......',

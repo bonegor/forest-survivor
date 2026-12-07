@@ -206,10 +206,9 @@ export default [{
   def: {
     gen,
     idle: [0, 1, 2, 3, 4, 5, 6, 7], walk: [8, 9, 10, 11, 12, 13, 14, 15], attack: [16, 17, 18, 19, 20, 21],
-    // The lab's game screen builds lab sprites without attackRelease, and the game's bow pose
-    // (game/ranger-animation.js) then picks a NaN frame for any archer with an attackFps: so
-    // attackFps stays 0 here (the lab plays the attack at its default 10 fps). In the game
-    // proper this sprite wants attackFps 13 with attackRelease 4 (the release frame).
+    // attackFps stays 0 here: the lab plays the attack at its default 10 fps, and the lab's game
+    // screen plays no strike for it (game/hero-animation.js strikeClip). In the game proper this
+    // sprite wants attackFps 13 with attackRelease 4 (the release frame).
     attackFps: 0, attackRelease: 4, gameAttackFps: 13, motionRate: 12 / (9.8 * 1.15), idleRate: 6 / 1.6,
     anchorY: 40, fitW: 36, fitH: 34, selfBob: true, outline: false,
   },

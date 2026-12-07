@@ -143,9 +143,8 @@ function bake(view, A, names, monster) {
 }
 
 const fpsOf = (set, name) => (name && set.anims[name] ? set.anims[name].fps || 8 : 8);
-// As the game's buildSprite makes them: attackRelease null (not undefined) means "no bow pose"
-// to the ranger's animation (public/js/game/ranger-animation.js).
-const shell = (name, frames, W, H, more) => ({ name, frames, walk: null, idle: null, motionRate: 1, idleRate: 4, attack: null, attackFps: 0, attackRelease: null, attackWalk: null, selfBob: false, anchorY: H - 1, fitW: W, fitH: H, fps: 0, hires: 1, small: null, picture: null, w: W, h: H, ...more });
+// As the game's buildSprite (public/js/engine/sprites.js) makes them, attackRelease null and all.
+const shell = (name, frames, W, H, more) => ({ name, frames, walk: null, idle: null, motionRate: 1, idleRate: 4, attack: null, attackFps: 0, attackRelease: null, attackWalk: null, selfBob: false, anchorY: H - 1, fitW: W, fitH: H, fps: 0, hires: 1, w: W, h: H, ...more });
 
 // A scouted set as the game's sprite: as a hero (idle, walk and attack), or as a monster (its
 // walk, which the game plays round and round), redrawn `height` game pixels tall.

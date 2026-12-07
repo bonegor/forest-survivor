@@ -27,7 +27,6 @@ import { GLYPHS } from '../../public/js/engine/fontdata.js';
 import { fbm, mulberry32, clamp, TAU } from '../../public/js/engine/util.js';
 import { DARKWOOD, CHUNK, TREE_NAMES, setWorld, layoutChunk, paintChunk, place, road, roadsOf, roadExists, cacheSizes } from '../../public/js/game/darkwood.js';
 import { BIOMES, biomeProp } from '../../public/js/game/biomes.js';
-import { ART_FALLBACKS } from '../../public/js/art/fallbacks.js';
 import { makeTopology, SURFACE, TN } from '../../public/js/game/topology/index.js';
 import { sampleField } from '../../public/js/game/topology/terrain.js';
 import { paintTerrain, groundRows } from '../../public/js/game/topology/paint.js';
@@ -86,8 +85,8 @@ const pal = packedPalette();
 const sprites = {};
 function sprite(name) {
   if (name in sprites) return sprites[name];
-  // Not drawn yet: its stand-in as the game draws it (art/fallbacks.js), or left out as the game does.
-  const def = ART[name] || FLORA[name] || ART[ART_FALLBACKS[name]];
+  // Not in the art: left out, as the game does.
+  const def = ART[name] || FLORA[name];
   if (!def) return (sprites[name] = null);
   const raw = resolveFrames(def)[0];
   let b = Array.isArray(raw) ? fromRows(raw, pal) : raw, ink = OUTLINE;

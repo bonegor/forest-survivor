@@ -47,7 +47,7 @@ The local pre-edit copies are ignored; a fresh checkout can compare with the ret
 
 ## Original pass — 7 November 2026
 
-The production roster is the 21 packed sheets in `public/assets/heroes-approved/`, loaded by `public/js/art/approved-heroes.js`. The older `public/assets/heroes/` sheets and Plumed Knight are references, not the selected production roster. This pass keeps every selected character model and its native 80×64 canvas, anchor at y56, palette and equipment identity.
+The production roster is the 21 packed sheets in `public/assets/heroes-approved/`, unpacked by `public/js/art/approved-heroes.js`. After rebuilding them, run `node tools/bake-field-picks.mjs` for the heroes adopted from the Field Studio. This pass keeps every selected character model and its native 80×64 canvas, anchor at y56, palette and equipment identity.
 
 `baseline/*.js` preserves the exact selected packed inputs from before this pass. Their `source` and `sha256` fields identify the original imported sheet; the build records a separate SHA-256 of each retained packed input in its generated manifest. No external art service, image generation, downloaded art or saved game profile is involved.
 

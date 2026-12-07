@@ -24,6 +24,6 @@ export function merchantSoulWalk() {
 }
 export const EANASIR_MODEL_ART={
  eanasir:{gen:()=>worldFrames??=data.frames.map(f=>unpack(f,{x:0,y:0,w:data.w,h:data.h})),
-  ...Object.fromEntries(['hires','anchorY','below','body','idle','walk','attack','attackWalk','motionRate','idleRate','attackFps','attackRelease','manualDelay','selfBob','outline'].map(k=>[k,data[k]]))},
+  ...Object.fromEntries(['hires','anchorY','below','body','idle','walk','attack','attackWalk','motionRate','idleRate','attackFps','attackRelease','selfBob','outline'].map(k=>[k,data[k]]))},
  eanasir_pose:{gen:()=>portraitFrames??=idle.map(f=>unpack(f,box)),hires:data.hires,outline:false,fps:data.idleFps},
 };

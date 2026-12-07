@@ -1,5 +1,5 @@
 import { buildSprites, buildSprite, SPR } from '/js/engine/sprites.js';
-import { sheet } from '/js/art/hero-sheets.js';
+import { bakedDef as sheet } from '/js/art/baked.js';
 import { BRACE_START, BRACE_END } from '/js/art/hero-fall.js';
 import { DEATH, Game } from '/js/game/game.js';
 import { HeroShowcase } from '/js/ui/hero-showcase.js';
@@ -424,8 +424,7 @@ function play() {
 
 function proposalSprite(data) {
   const def = typeof data.gen === 'function' ? data : sheet(data);
-  return buildSprite('berserker', { ...def, hires: data.hires || 1,
-    attackStart: data.attackStart, manualDelay: SPR.berserker.manualDelay });
+  return buildSprite('berserker', { ...def, hires: data.hires || 1, attackStart: data.attackStart });
 }
 
 async function originalBerserker() {
@@ -443,7 +442,7 @@ async function originalBerserker() {
       return { w: data.w, h: data.h, d: pixels };
     }),
     motionRate: data.walkFps / (9.8 * speed), idleRate: data.idleFps / 1.6,
-    outline: false, selfBob: true, manualDelay: 2 / 12,
+    outline: false, selfBob: true,
   });
 }
 

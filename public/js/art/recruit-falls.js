@@ -1,6 +1,7 @@
 import { bounds, flipX } from '../engine/pixels.js';
 import {
-  SOUL_RELEASE, appendDecay, blank, departingSoul, easeBetween, fallFrameAt, lowest, mix, paint, sinkingSoul, turn,
+  SOUL_RELEASE, appendDecay, blank, departingSoul, easeBetween, fallFrameAt, keyframe, lowest, mix, paint, sinkingSoul,
+  turn,
 } from './hero-fall.js';
 import { recruitPoses } from './recruit-fall-poses.js';
 
@@ -44,15 +45,9 @@ function stamp(out, part, sourcePivot, destPivot, angle = 0, height = 1, width =
   if (part) paint(out, part.buf, [sourcePivot[0] - part.x, sourcePivot[1] - part.y], destPivot, angle, height, width);
 }
 
-function state(rig, seconds) {
-  const keys = rig.motion;
-  const next = keys.findIndex(k => k[0] >= seconds);
-  if (next < 0) return keys.at(-1);
-  if (!next) return keys[0];
-  const before = keys[next - 1], after = keys[next];
-  const f = (seconds - before[0]) / (after[0] - before[0]);
-  return before.map((n, i) => mix(n, after[i], f));
-}
+// The rig's motion key at `seconds`, without its time: hip dx/dy, chest, head, forearm, rear foot
+// dx/dy, front foot dx/dy (recruit-fall-poses.js).
+const state = (rig, seconds) => keyframe(rig.motion, seconds, true);
 
 function separate(standing, rig) {
   const { w, h } = standing, gear = rig.gear.map(g => ({ ...g, lines: scanlines(g.rows), raw: blank(w, h) }));
@@ -162,7 +157,7 @@ function leg(out, parts, rig, side, hip, dx, dy, seconds) {
 }
 
 function upper(rig, pose) {
-  const [, dx, dy, angle, head, arm] = pose, hip = [rig.hip[0] + dx, rig.hip[1] + dy];
+  const [dx, dy, angle, head, arm] = pose, hip = [rig.hip[0] + dx, rig.hip[1] + dy];
   return { hip, angle, head: angle + head, arm,
     shoulder: turn(difference(rig.shoulder, rig.hip), angle, hip),
     neck: turn(difference(rig.neck, rig.hip), angle, hip) };
@@ -214,10 +209,10 @@ function physical(standing, rig, parts, time, ground) {
   u.shoulder[1] += settle;
   u.neck[1] += settle;
   if (!rig.spectral) {
-    leg(out, parts, rig, 0, u.hip, pose[6], pose[7], time);
-    leg(out, parts, rig, 1, u.hip, pose[8], pose[9], time);
+    leg(out, parts, rig, 0, u.hip, pose[5], pose[6], time);
+    leg(out, parts, rig, 1, u.hip, pose[7], pose[8], time);
   }
-  const fold = easeBetween(pose[2], 1, 8);
+  const fold = easeBetween(pose[1], 1, 8);
   stamp(out, parts.train, rig.hip, u.hip, u.angle * (rig.spectral ? .64 : .45), 1 - .38 * fold);
   stamp(out, parts.coat, rig.hip, u.hip, u.angle);
   const neck = [u.neck[0], u.neck[1] + clamp(headFloor - u.neck[1], -2, 0)];

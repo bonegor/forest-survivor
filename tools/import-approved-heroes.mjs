@@ -1,5 +1,7 @@
 // Rebuild the shipped assets from the approved local animation reviewer.
 // Start its comparator on port 3014, then run node tools/import-approved-heroes.mjs.
+// Then run node tools/bake-field-picks.mjs: the baked Field Studio picks carry the header of the
+// sheet each was posed from, and assets/heroes-approved/game.js lists the sheets the game decodes.
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

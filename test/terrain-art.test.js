@@ -14,7 +14,7 @@ import * as D from '../public/js/game/darkwood.js';
 import { BIOMES, biomeProp } from '../public/js/game/biomes.js';
 import { MAPS } from '../public/js/data/maps.js';
 import { makeTopology } from '../public/js/game/topology/index.js';
-import { HERO_ART } from '../public/js/art/heroes.js';
+import { GAME_HERO_ART } from '../public/js/art/field-heroes.js';
 import { RELIC_EXPANSION_ART } from '../public/js/art/expansion-relics.js';
 import { MONSTER_ART } from '../public/js/art/monsters.js';
 import { BOSS_ART } from '../public/js/art/bosses.js';
@@ -98,7 +98,7 @@ test("a bud or a wilted moonbloom doesn't glow; an open or a bright one does", (
 
 test('no name is in two of the art tables', () => {
   // A name in two of art/defs.js's tables is drawn from the later one, the first silently never drawn.
-  const tables = [HERO_ART, MONSTER_ART, PRESSURE_ART, BOSS_ART, PICKUP_ART, PROJECTILE_ART, ICON_ART, RELIC_EXPANSION_ART, PROC_ART, PROP_ART, LANDMARK_ART,
+  const tables = [GAME_HERO_ART, MONSTER_ART, PRESSURE_ART, BOSS_ART, PICKUP_ART, PROJECTILE_ART, ICON_ART, RELIC_EXPANSION_ART, PROC_ART, PROP_ART, LANDMARK_ART,
     PALADIN_ITEMS, DRUID_ITEMS, BERSERKER_ITEMS, WITCHHUNTER_ITEMS, MAP_MONSTER_ART, REFORGED_BOSS_ART,
     FLORA_DESERT, FLORA_FROZEN, FLORA_MEADOW, FLORA_HELL, TERRAIN_ART, EXPEDITION_ART, COPPER_ART];
   const seen = new Map();

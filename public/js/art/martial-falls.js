@@ -1,7 +1,8 @@
 import { armFromSheet } from './fall-limbs.js';
 import { fromRows } from '../engine/pixels.js';
 import {
-  BRACE_START, BRACE_END, SOUL_RELEASE, appendDecay, blank, cut, departingSoul, easeBetween, fallFrameAt, mix, paint, segment, turn,
+  BRACE_START, BRACE_END, SOUL_RELEASE, appendDecay, blank, cut, departingSoul, easeBetween, fallFrameAt, keyframe, mix, paint,
+  segment, turn,
 } from './hero-fall.js';
 
 // The Paladin's and the Witch Hunter's falls, posed from their approved sheets. For a hero adopted
@@ -100,14 +101,6 @@ function witchHunterParts(buf) {
   };
 }
 
-function tween(rows, t) {
-  const next = rows.findIndex(row => row[0] > t);
-  if (next < 0) return rows.at(-1).slice(1);
-  const from = rows[Math.max(0, next - 1)], to = rows[next];
-  const k = next === 0 ? 0 : (t - from[0]) / (to[0] - from[0]);
-  return from.slice(1).map((n, i) => mix(n, to[i + 1], k));
-}
-
 const shieldKneel = [
   [0,    36,44,  0, 31,50,30,53, 40,50,42,53,  0,0,   0,0],
   [.20,  35,44, -4, 31,50,30,53, 41,49,42,53,  5,2,  -5,-4],
@@ -150,7 +143,7 @@ const hunterTimes=Array.from({length:34},(_,i)=>[i/20]);
 
 function seatedHunter(standing,parts,t) {
   const out=blank(standing.w,standing.h), clip={...out,h:GROUND+1};
-  const [x,y,tilt,kx,ky,ax,ay,fx,fy,bx,by,chin]=tween(hunterSeat,t);
+  const [x,y,tilt,kx,ky,ax,ay,fx,fy,bx,by,chin]=keyframe(hunterSeat,t);
   const hip=[x,y], neck=turn([0,-10],tilt,hip);
   drawLeg(clip,parts,[x-2,y],[kx,ky],[ax,ay],0,-10);
   drawLeg(clip,parts,[x+2,y],[fx,fy],[bx,by],1,9);
@@ -165,7 +158,7 @@ function seatedHunter(standing,parts,t) {
   segment(clip,parts.arm,shoulder,elbow);
   segment(clip,parts.cuff,elbow,wrist);
   paint(clip,parts.glove,[1,1],wrist,tilt-18*inward);
-  drawGear(out,parts.gear,tween(hunterDrop,t));
+  drawGear(out,parts.gear,keyframe(hunterDrop,t));
   return out;
 }
 
@@ -187,7 +180,7 @@ const paladinArms = [
 ];
 
 function kneelingPaladin(t) {
-  const [x,y,lean,kx,ky,ax,ay,fx,fy,bx,by,ru,rf,nu,nf] = tween(shieldKneel, t);
+  const [x,y,lean,kx,ky,ax,ay,fx,fy,bx,by,ru,rf,nu,nf] = keyframe(shieldKneel, t);
   const hip = [x, y];
   return { hip, lean, backKnee: [kx,ky], backBoot: [ax,ay], frontKnee: [fx,fy], frontBoot: [bx,by],
     rear: armFromSheet(paladinArms[0], hip, lean, ru, rf), near: armFromSheet(paladinArms[1], hip, lean, nu, nf) };
@@ -272,7 +265,7 @@ export function witchHunterFall(sprite) {
       const standing=sprite.gen()[sprite.idle[0]],parts=witchHunterParts(standing);
       frames=hunterTimes.map(([t],i)=>i?seatedHunter(standing,parts,t):standing);
       const rest=blank(standing.w,standing.h);
-      drawGear(rest,parts.gear,tween(hunterDrop,SOUL_RELEASE));
+      drawGear(rest,parts.gear,keyframe(hunterDrop,SOUL_RELEASE));
       appendDecay(frames,rest,GROUND);
       return frames;
     },

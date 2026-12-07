@@ -1,6 +1,8 @@
 // Native motion pass. Rebuild from the retained packed inputs, never from output.
 // The connected gait stays in logical pixels. Source-detail heroes retain their
 // original character proportions at an explicitly declared higher pixel density.
+// After a production rebuild (without --v2), run node tools/bake-field-picks.mjs: the baked Field
+// Studio picks carry the header of the sheet each was posed from.
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';

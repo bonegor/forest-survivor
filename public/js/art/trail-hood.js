@@ -1,13 +1,11 @@
-import { APPROVED_HERO_ART } from './approved-heroes.js';
 import { packedPalette } from './palette.js';
 import { cloneBuf } from '../engine/pixels.js';
 import { idlePose } from './idle-pose.js';
 
-const trail = APPROVED_HERO_ART.trailblazer;
 const cloth = packedPalette();
 
 // Relative to the near eye. The back folds inwards from the temple to the
-// nape. Dots cut away the silver hair that used to fill that silhouette.
+// nape. Dots cut away the sheet's silver hair inside that silhouette.
 const hood = [
   [-3, '34'],
   [-5, '..432334'],
@@ -58,16 +56,19 @@ function fitHood(frame, drawing) {
   return out;
 }
 
-let world;
-export const HOODED_TRAIL_ART = {
-  ...trail,
-  gen() {
-    if (!world) {
-      const draws = new Set([...trail.attack, ...trail.attackWalk.flat()]);
-      world = trail.gen().map((frame, i) => fitHood(frame, draws.has(i)));
-    }
-    return world;
-  },
-};
-
-export const HOODED_TRAIL_POSE = idlePose(HOODED_TRAIL_ART);
+// The Trailblazer's sprite `trail` (her approved sheet, approved-heroes.js) with the hood fitted
+// over every frame, as `art`, and its menu pose, as `pose`. The frames are hooded on first use.
+export function hoodedTrail(trail) {
+  let world;
+  const art = {
+    ...trail,
+    gen() {
+      if (!world) {
+        const draws = new Set([...trail.attack, ...trail.attackWalk.flat()]);
+        world = trail.gen().map((frame, i) => fitHood(frame, draws.has(i)));
+      }
+      return world;
+    },
+  };
+  return { art, pose: idlePose(art) };
+}

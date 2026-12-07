@@ -48,12 +48,12 @@ test('each baked look carries the header of the approved sheet it was posed from
 test("the game's hero table loads only the approved sheets it decodes", () => {
   const worn = decodedSheets(sheets);
   assert.deepEqual([...decodedSheets({})].sort(), [...new Set(SHEET_HEROES.map(sheetOf))].sort());
-  // trail-hood.js hoods the Trailblazer's sheet as it loads, picked or not.
-  assert.ok(decodedSheets(Object.fromEntries(SHEET_HEROES.map(id => [id, 'refined']))).has('trailblazer'));
+  // A sheet whose every wearer has a baked look is never decoded, the Trailblazer's included.
+  assert.equal(decodedSheets(Object.fromEntries(SHEET_HEROES.map(id => [id, 'refined']))).size, 0);
   assert.deepEqual(Object.keys(decoded), Object.keys(approved).filter(id => worn.has(id)), BAKE);
-  // The game's hero table, and everything it imports, statically.
+  // The game and the weapon sound auditions that ship with it, and everything they import, statically.
   const root = fileURLToPath(new URL('../public/', import.meta.url));
-  const reached = new Set(), queue = [resolve(root, 'js/art/field-heroes.js')];
+  const reached = new Set(), queue = [resolve(root, 'js/main.js'), resolve(root, 'sound-lab/audition.js')];
   while (queue.length) {
     const file = queue.pop();
     if (reached.has(file)) continue;
@@ -63,6 +63,7 @@ test("the game's hero table loads only the approved sheets it decodes", () => {
       queue.push(resolve(dirname(file), m[1]));
     }
   }
+  assert.ok(reached.has(resolve(root, 'js/art/field-heroes.js')));
   assert.ok(reached.has(resolve(root, 'assets/heroes-approved/game.js')));
   for (const file of ['js/art/heroes.js', 'assets/heroes-approved/index.js']) {
     assert.ok(!reached.has(resolve(root, file)), file + ' stays out of the game');
@@ -89,7 +90,7 @@ for (const [id, look] of Object.entries(FIELD_HERO_PICKS)) {
     sameFrames(actual.fall, expected.fall, 'fall');
     sameFrames(actual.fall.wisp, expected.fall.wisp, 'soul');
     for (const key of ['walk','idle','attack','attackWalk','attackStart','attackRelease','attackFps',
-      'motionRate','idleRate','anchorY','hires','selfBob','floating','bashFrames','whipDrawReach','manualDelay','fitW','fitH']) {
+      'motionRate','idleRate','anchorY','hires','selfBob','floating','bashFrames','whipDrawReach','fitW','fitH']) {
       assert.deepEqual(actual[key], expected[key], key);
     }
     assert.equal(actual.fall.anchorY, expected.fall.anchorY, 'fall anchorY');

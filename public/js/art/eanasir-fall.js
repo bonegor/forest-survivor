@@ -1,6 +1,6 @@
 import { merchantFallParts, merchantSoulWalk } from './eanasir-source.js';
 import { hexPack } from '../engine/pixels.js';
-import { SOUL_RELEASE, appendDecay, blank, fallFrameAt, mix, paint, turn } from './hero-fall.js';
+import { SOUL_RELEASE, appendDecay, blank, fallFrameAt, keyframe, paint, turn } from './hero-fall.js';
 
 // The stone merchant draws his hands to his beard, loses his coil, then tips
 // from his knees as his last piece of copper rolls just beyond his reach.
@@ -28,23 +28,15 @@ const coil = [
 const samples = Array.from({length:37},(_,i)=>[i/20]);
 const margin = 12, floor = 56;
 
-function poseAt(track,t) {
-  const next=track.findIndex(key=>key[0]>t);
-  if (next<0) return track.at(-1).slice(1);
-  if (!next) return track[0].slice(1);
-  const a=track[next-1], b=track[next], k=(t-a[0])/(b[0]-a[0]);
-  return a.slice(1).map((n,i)=>mix(n,b[i+1],k));
-}
-
 // Parts keep the coordinates of their pivots on the original model sheet.
 function place(out,part,pivot,x,y,angle,sy=1) {
   paint(out,part.buf,[pivot[0]-part.x,pivot[1]-part.y],[margin+x,y],angle,sy);
 }
 function gear(out,parts,t,hip,lean) {
   const hand=turn([-1,-5],lean,hip), palm=turn([8,-5],lean,hip);
-  const [wx,wy,wa,ws]=t<coil[0][0]?[...hand,lean,1]:poseAt(coil,t);
+  const [wx,wy,wa,ws]=t<coil[0][0]?[...hand,lean,1]:keyframe(coil,t);
   place(out,parts.whip,[38,34],wx,wy,wa,ws);
-  const [cx,cy,ca,cs]=t<copper[0][0]?[...palm,lean,1]:poseAt(copper,t);
+  const [cx,cy,ca,cs]=t<copper[0][0]?[...palm,lean,1]:keyframe(copper,t);
   place(out,parts.copper,[47,34],cx,cy,ca,cs);
   out.d.fill(0,(floor+1)*out.w);
 }
@@ -81,7 +73,7 @@ function asSpirit(buf) {
 function walkingSpirit(parts) {
   const rise = Array.from({length:riseCount},(_,i)=>{
     const buf=blank(104,64);
-    drawBody(buf,parts,poseAt(rising,i*riseTime/(riseCount-1)));
+    drawBody(buf,parts,keyframe(rising,i*riseTime/(riseCount-1)));
     return asSpirit(buf);
   });
   return [...rise,...merchantSoulWalk().map(asSpirit)];
@@ -114,7 +106,7 @@ export function merchantFall(merchant, makeParts = merchantFallParts) {
           paint(out,standing,[0,0],[margin,0]);
           return out;
         }
-        const pose=poseAt(keys,time);
+        const pose=keyframe(keys,time);
         drawBody(out,parts,pose);
         gear(out,parts,time,[pose[0],pose[1]],pose[2]);
         return out;

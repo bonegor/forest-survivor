@@ -19,7 +19,7 @@ import { PLUMED_FALL } from './plumed-fall.js';
 import { rangerFall } from './ranger-fall.js';
 import { recruitFall } from './recruit-falls.js';
 import { shadowFall } from './shadow-fall.js';
-import { HOODED_TRAIL_ART, HOODED_TRAIL_POSE } from './trail-hood.js';
+import { hoodedTrail } from './trail-hood.js';
 import { ylvaFall } from './ylva-fall.js';
 import { RECRUITS } from '../expansion/roster.js';
 
@@ -32,10 +32,8 @@ export const SHEET_HEROES = ['archer', 'mage', 'rogue', 'necromancer', 'paladin'
 export const sheetOf = id => (id === 'sentinel' ? 'knight' : id);
 
 // The approved sheets the game decodes when the heroes in `picks` have a baked look: those the
-// other heroes wear, and always the Trailblazer's, which trail-hood.js hoods when it loads.
-// tools/bake-field-picks.mjs lists them in assets/heroes-approved/game.js.
-export const decodedSheets = picks =>
-  new Set([...SHEET_HEROES.filter(id => !picks[id]).map(sheetOf), 'trailblazer']);
+// other heroes wear. tools/bake-field-picks.mjs lists them in assets/heroes-approved/game.js.
+export const decodedSheets = picks => new Set(SHEET_HEROES.filter(id => !picks[id]).map(sheetOf));
 
 // A hero's fall, posed from the sprite the hero is drawn from. A recruit without a rig of its own
 // here falls as recruitFall poses it.
@@ -59,10 +57,12 @@ const heroFall = (id, sprite) => (FALLS[id] ? FALLS[id](sprite) : recruitFall(id
 export function heroArt(ids, approved) {
   const art = {};
   for (const id of ids) {
-    const look = id === 'trailblazer' ? HOODED_TRAIL_ART : approved[sheetOf(id)];
-    if (!look) continue;
+    const sheet = approved[sheetOf(id)];
+    if (!sheet) continue;
+    const { art: look, pose } = id === 'trailblazer' ? hoodedTrail(sheet)
+      : { art: sheet, pose: approved[sheetOf(id) + '_pose'] };
     art[id] = { ...look, fall: heroFall(id, look) };
-    art[id + '_pose'] = id === 'trailblazer' ? HOODED_TRAIL_POSE : approved[sheetOf(id) + '_pose'];
+    art[id + '_pose'] = pose;
   }
   return art;
 }
@@ -94,13 +94,13 @@ export function pickedLook(id, sheet) {
 }
 
 // The adopted Field Studio looks and their animated menu poses.
-export const PICKED_HERO_ART = {};
+const PICKED_HERO_ART = {};
 for (const [id, sheet] of Object.entries(baked)) {
   PICKED_HERO_ART[id] = pickedLook(id, sheet);
   PICKED_HERO_ART[id + '_pose'] = idlePose(PICKED_HERO_ART[id]);
 }
 
-// Every hero's sprite and menu pose in the game.
+// Every hero's sprite and menu pose in the game (art/defs.js).
 export const GAME_HERO_ART = {
   ...OWN_HERO_ART,
   ...heroArt(SHEET_HEROES.filter(id => !baked[id]), APPROVED_HERO_ART),
