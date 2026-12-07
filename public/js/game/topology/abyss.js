@@ -1,10 +1,7 @@
-// The Abyss's floor (29 October 2026), as topology/stone.js is the Sunscorch's: every pixel of a chunk of
-// the fault plates (topology/plates.js) painted here, no Darkwood ground under it (paint.js groundRows).
-// The owner's words that day: "the setup should be more like grey and the floow should resemble act 4 of
-// diablo 2. Also, the patches of land should have a better algorithm that makes it look just better than
-// what we have now because the patches rn look silly."
+// The Abyss's floor, as topology/stone.js is the Sunscorch's: every pixel of a chunk of the fault plates
+// (topology/plates.js) painted here, no Darkwood ground under it (paint.js groundRows).
 //
-// So the land is grey, cracked Act IV rock in the style study's palette (biomes/hell.js terrain; our own
+// The land is grey, cracked Act IV rock in the style study's palette (biomes/hell.js terrain; our own
 // pixels, nothing of the game's art): bare rock broken into slabs (most of it), each plate a shade of its
 // own and one in five leaning to slate; broken flagstone fields round the places (the start, the shrines,
 // the crypts, the landmarks), at the walkways' landings and here and there on their own, the stones going
@@ -23,9 +20,9 @@
 
 import { fbm, valueNoise, hash2 } from '../../engine/util.js';
 import { TN, TSTEP, TMAX, TCHUNK } from './terrain.js';
+import { BAYER, mix, shade, N8, grid8 } from './pixel.js';
 
-const CH = TCHUNK, N8 = CH / 8 + 1;
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => v / 16 - 0.5);
+const CH = TCHUNK;
 // The flagstones' threshold on the paving field (its slow noise, lifted round the places): above it,
 // paving; a little under it, the rubble where the paving gives out.
 const PV0 = 0.6;
@@ -38,15 +35,14 @@ const SEAM_R = 6;
 const GLOW = 0.55;
 // The Sanctuary's plaza under the start's camp: TILE px tiles, PW x PH of them.
 const TILE = 16, PW = 9, PH = 7;
-// The paving round a place (px, the field lifted by up to LIFT at its middle, nothing past r).
-const PAVE_R = { start: 200, crypt: 180, shrine: 150, landmark: 140, bridgehead: 34 };
+// The paving round a place: the field lifted by up to LIFT at its middle, nothing past its reach.
 const LIFT = 0.32;
 
 // Scratch made once and reused for every chunk.
 // (FD, FG: the seams, mapSeams; LANDM: the open rock, where bones and blood may lie; FLOOR: a deck's
 // pixel that showed the floor below, a rock causeway on the land or past its broken edge.)
 const FD = new Float32Array(CH * CH), FG = new Uint8Array(CH * CH), LANDM = new Uint8Array(CH * CH), FLOOR = new Uint8Array(CH * CH), FLM = new Uint8Array(CH * CH);
-const LF = new Float32Array(TN * TN), WA = new Float32Array(TN * TN), WB = new Float32Array(TN * TN), JT = new Float32Array(TN * TN);
+const WA = new Float32Array(TN * TN), WB = new Float32Array(TN * TN), JT = new Float32Array(TN * TN);
 // The slabs' and the hairline cracks' cells at the lattice's points (SLA, HLA: the nearest site; SLE,
 // HLE: how far from its edge). A pixel whose four lattice points lie in one cell lies in it too (a cell
 // is convex, and the warp moves the pixel within what its points span), its edge's distance theirs
@@ -55,22 +51,9 @@ const SLA = new Int32Array(TN * TN), SLE = new Float32Array(TN * TN), HLA = new 
 let ALONG = null, ACROSS = null, NEAR = null, WIDE = null, MAT = null, DECKS = null;
 const BOX = [0, 0, 0, 0];
 
-const R = (c) => c & 255, G = (c) => (c >>> 8) & 255, B = (c) => (c >>> 16) & 255;
-const rgb = (r, g, b) => ((255 << 24) | (b << 16) | (g << 8) | r) | 0;
-const mix = (c, d, t) => rgb((R(c) + (R(d) - R(c)) * t) | 0, (G(c) + (G(d) - G(c)) * t) | 0, (B(c) + (B(d) - B(c)) * t) | 0);
-const shade = (c, k) => rgb((R(c) * k) | 0, (G(c) * k) | 0, (B(c) * k) | 0);
 const pick = (r, t) => r[t < 0 ? 0 : t >= r.length ? r.length - 1 : t | 0];
 
-// A field on the chunk's 8 px grid (33 x 33) and on the lattice's 4 px one (65 x 65).
-function grid8(x0, y0, fn) {
-  const a = new Float32Array(N8 * N8);
-  for (let j = 0; j < N8; j++) for (let i = 0; i < N8; i++) a[j * N8 + i] = fn(x0 + i * 8, y0 + j * 8);
-  return a;
-}
-const at8 = (a, x, y) => {
-  const i = x >> 3, j = y >> 3, tx = (x & 7) * 0.125, ty = (y & 7) * 0.125, c = j * N8 + i;
-  return (a[c] + (a[c + 1] - a[c]) * tx) * (1 - ty) + (a[c + N8] + (a[c + N8 + 1] - a[c + N8]) * tx) * ty;
-};
+// A field on the lattice's 4 px grid (65 x 65), its bilinear value at a pixel of the chunk.
 const at4 = (a, x, y) => {
   const i = x >> 2, j = y >> 2, tx = (x & 3) * 0.25, ty = (y & 3) * 0.25, c = j * TN + i;
   return (a[c] + (a[c + 1] - a[c]) * tx) * (1 - ty) + (a[c + TN] + (a[c + TN + 1] - a[c + TN]) * tx) * ty;
@@ -168,14 +151,10 @@ function among(W, p, q, A, c) {
   WD[0] = b === a ? 99 : (f2 - f1) / (2 * (Math.sqrt(lx * lx + ly * ly) || 1));
 }
 
-// Row j of the land field without the decks (L, from O and DK when the plates give none: a deck's side
-// over the lava as lava), and its least value.
-function landRow(j, L, O, DK) {
+// The least value of row j of the land field L.
+function landRow(j, L) {
   let m = TMAX;
-  for (let c = j * TN, e = c + TN; c < e; c++) {
-    if (O) L[c] = DK && DK[c] > -10 && DK[c] >= O[c] - 1e-3 ? Math.min(O[c], -12) : O[c];
-    if (L[c] < m) m = L[c];
-  }
+  for (let c = j * TN, e = c + TN; c < e; c++) if (L[c] < m) m = L[c];
   return m;
 }
 // Row j of the lattice: its noise, and the slabs' and cracks' cells at its points.
@@ -226,41 +205,24 @@ function floe(W, q, x0, y0, s, L) {
   }
 }
 
-// The plates near the chunk (tc.sites: ids and positions), as flat arrays.
+// The plates near the chunk (tc.sites: { id, x, y } each), as flat arrays; null for none.
 function sitesOf(S) {
-  if (!S) return null;
-  if (S.xs && S.ys) return { ids: S.ids || S.id || S.xs.map((_, k) => k), xs: S.xs, ys: S.ys };
   if (!S.length) return null;
   return { ids: S.map((p) => p.id), xs: S.map((p) => p.x), ys: S.map((p) => p.y) };
 }
 
 // The places near the chunk whose paving reaches it ([x, y, r] each), and the start's plaza, if any (its
 // top left corner): the plates' round places (tc.rounds: the start, the shrines, the crypts and the
-// landmarks, each with its own r), else the topology's features (pure, as the layout's).
-function placesNear(tc, topo, x0, y0) {
+// landmarks, each with its own r).
+function placesNear(tc, x0, y0) {
   const out = [];
   let plaza = null;
-  const add = (x, y, r) => {
+  for (const p of tc.rounds) {
+    const x = p.x, y = p.y, r = p.r * 0.75;
     const dx = Math.max(x0 - x, 0, x - x0 - CH), dy = Math.max(y0 - y, 0, y - y0 - CH);
     if (dx * dx + dy * dy < r * r) out.push(x, y, r);
-  };
-  if (tc.rounds) {
-    for (const p of tc.rounds) {
-      add(p.x, p.y, p.r * 0.75);
-      if (p.kind === 'start') plaza = [Math.round(p.x) - (PW * TILE) / 2, Math.round(p.y) - (PH * TILE) / 2];
-    }
-    return { pave: out, plaza };
+    if (p.kind === 'start') plaza = [Math.round(x) - (PW * TILE) / 2, Math.round(y) - (PH * TILE) / 2];
   }
-  if (!topo.features) return { pave: out, plaza };
-  const m = 320, f = topo.features(x0 - m, y0 - m, x0 + CH + m, y0 + CH + m);
-  for (const p of f.places || []) {
-    if (p.kind === 'start') {
-      add(p.x, p.y, PAVE_R.start);
-      plaza = [Math.round(p.x) - (PW * TILE) / 2, Math.round(p.y) - (PH * TILE) / 2];
-    } else if (p.kind === 'shrine') add(p.x, p.y, PAVE_R.shrine);
-    else if (p.crypt) add(p.crypt.x, p.crypt.y + 24, PAVE_R.crypt);
-  }
-  for (const L of f.landmarks || []) add(L.x, L.y, L.kind === 'bridgehead' ? PAVE_R.bridgehead : PAVE_R.landmark);
   return { pave: out, plaza };
 }
 
@@ -272,7 +234,7 @@ function mapSeams(seams, x0, y0) {
   for (const sm of seams) {
     // (glow: 1 where the line carries on from lava, always lit, 2 here; else a hash, the 45% over GLOW lit
     // in stretches, 1; the rest dark joints, 0.)
-    const xs = sm.xs, ys = sm.ys, n = xs.length, hot = sm.glow === true || sm.glow >= 1 ? 2 : sm.glow > GLOW ? 1 : 0;
+    const xs = sm.xs, ys = sm.ys, n = xs.length, hot = sm.glow >= 1 ? 2 : sm.glow > GLOW ? 1 : 0;
     for (let q = 0; q + 1 < n; q++) seamSeg(xs[q], ys[q], xs[q + 1], ys[q + 1], hot, x0, y0);
   }
 }
@@ -365,8 +327,8 @@ function deckPixel(P, k, o, bay) {
   }
   if (at > hw - 0.8) return P.joint; // its edge
   if (br.material === 'iron') {
-    // Iron plates 12 px along (6 read as a ladder's rungs: their judging, 29 October 2026), a dark joint
-    // between, the rim darker, a rivet by each plate's corners, the plates a tone apart here and there.
+    // Iron plates 12 px along (shorter ones read as a ladder's rungs), a dark joint between, the rim
+    // darker, a rivet by each plate's corners, the plates a tone apart here and there.
     if (at > hw - 2.5) return P.iron[0];
     const m = ((s % 12) + 12) % 12;
     if (m < 1) return P.ironJoint;
@@ -390,10 +352,9 @@ function deckPixel(P, k, o, bay) {
 
 // Broken flagstones (STYLE 4.2), large and roughly square: courses FROW px high, stones about FW px
 // long (FJIT either way), each stone's top a couple of px up or down of its own, so no joint runs on in a
-// straight line (laid in even courses with level tops they read as a brick wall: their judging, 29
-// October 2026); the joints wandering a px or two and dark, each stone's top row lit; one in three cracked
-// across, one in six slate; missing ones (more toward a field's edge) are rubble. FJ: whether the pixel
-// is a joint.
+// straight line (laid in even courses with level tops they read as a brick wall); the joints wandering a
+// px or two and dark, each stone's top row lit; one in three cracked across, one in six slate; missing
+// ones (more toward a field's edge) are rubble. FJ: whether the pixel is a joint.
 const FROW = 22, FW = 27, FJIT = 10, FTOP = 5;
 let FJ = 0;
 // The stone of course r at u (along the course): FS[0] its column, [1] [2] its joints, [3] its top.
@@ -462,18 +423,18 @@ function plazaPixel(P, tx, ty, wx, wy) {
 
 // paintAbyss(tc, px, glow, P, topo): as paint.js paintTerrain (P the look's palette, signed).
 export function paintAbyss(tc, px, glow, P, topo) {
-  const { x0, y0, open: O, deck: DK } = tc;
+  const { x0, y0 } = tc;
   const lava = topo.variant === 'lava', s = topo.s || 0;
-  // The land without the decks (the lava runs on under them): the plates' own, else the open field with
-  // the decks taken out of it (a deck's side over the lava as lava).
+  // The land without the decks (the plates' own: the lava runs on under a walkway), null where the
+  // chunk is all land.
   // (Every loop over the chunk is a function called a row or an item at a time: the engine optimizes
   // those at once, while a loop run once a call in paintAbyss itself stayed slow.)
-  const L = tc.land || (O ? LF : null);
+  const L = tc.land;
   let minL = TMAX;
-  if (L) for (let j = 0; j < TN; j++) minL = Math.min(minL, landRow(j, L, tc.land ? null : O, DK));
+  if (L) for (let j = 0; j < TN; j++) minL = Math.min(minL, landRow(j, L));
   // The slow noise on the 8 px grid: the stones' wear, the ash, the paving (lifted round the places), a
   // fissure's heat (it glows in stretches), where the hairline cracks run, the lava's flow.
-  const { pave, plaza } = placesNear(tc, topo, x0, y0);
+  const { pave, plaza } = placesNear(tc, x0, y0);
   const wearG = grid8(x0, y0, (x, y) => fbm(x / 40, y / 40, s + 72, 3));
   const ashG = grid8(x0, y0, (x, y) => fbm(x / 70 + 3, y / 70, s + 73, 3));
   const paveG = grid8(x0, y0, (x, y) => {
@@ -662,8 +623,8 @@ function paintRow(px, glow, P, y) {
             if (glow && fd < (hot ? 1.3 : 0.75) + bay * 0.4) glow[k] = col;
           } else {
             if (fd < (hot ? 1.1 : 0.7) + bay * 0.3) {
-              // Its deepest ember only (29 October 2026): F[1] and F[2] are the lava's own orange and gold, and
-              // a void has no lava in it, so its fissures never read as a thread of it.
+              // Its deepest ember only: F[1] and F[2] are the lava's own orange and gold, and a void has
+              // no lava in it, so its fissures never read as a thread of it.
               col = F[0];
               if (glow) glow[k] = F[0];
             } else if (fd < (hot ? 3 : 2) + bay) col = mix(col, SC[0], 0.4);

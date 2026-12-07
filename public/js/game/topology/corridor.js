@@ -15,10 +15,10 @@
 // function of an index along u and the map's seed, so any piece of it can be made alone, in any order.
 // The faces are 1D functions of u, so the corridor can never fold back on itself.
 
-import { fbm, clamp, TAU } from '../../engine/util.js';
+import { fbm, TAU } from '../../engine/util.js';
 import { pathOf, footpath } from '../darkwood.js';
 import { SURFACE, TN, TSTEP, TMAX, TCHUNK } from './terrain.js';
-import { dice, ss, clampT, makeBlob, blobSdf, blobOutline, blobMeets, fieldOf, settle, DEEP } from './shapes.js';
+import { dice, ss, clampT, makeBlob, blobSdf, blobOutline, blobMeets, stampBlob, fieldOf, settle, DEEP } from './shapes.js';
 import { shrineOrder, adder, walkPath, shrinePlace, startCamp, dress, pondLandmark } from './places.js';
 import { spireFoot } from './stone.js';
 import { dressCamp, dressWaystation } from './expedition.js';
@@ -85,21 +85,15 @@ export class Corridor {
   }
 
   // ---- The 1D functions --------------------------------------------------------------------------
-  // The road's middle at u: never long straight, bending both ways (the owner's "roads that are not
-  // constantly straight"): two sines whose periods never line up, and a slow noise, within the band
-  // less `keep` either side.
-  // `hug` (the Sunscorch's narrow band, 29 October 2026): kept `keep` px off the faces as they stand,
-  // not off the band's nominal half, so its bends can use what room the faces leave where they swell
-  // apart and draw in where they close. It bends about the middle of the faces' slow swell, and eases
-  // into its limit over the last `knee` px (a tanh, so it never runs flat along a face); the faces'
-  // rough grain is allowed for whole (up to `face.rough` px), so it is never nearer either than `keep`.
+  // The road's middle at u: never long straight, bending both ways: two sines whose periods never line
+  // up, and a slow noise. It bends about the middle of the faces' slow swell and is kept `keep` px off
+  // the faces as they stand, so its bends use what room the faces leave where they swell apart and draw
+  // in where they close; it eases into that limit over the last `knee` px (a tanh, so it never runs flat
+  // along a face), and the faces' rough grain is allowed for whole (up to `face.rough` px), so it is
+  // never nearer either than `keep`.
   road(u) {
     const R = this.T.road;
     const v = R.amp * (0.62 * Math.sin((TAU * u) / R.periods[0] + this.f1) + 0.38 * Math.sin((TAU * u) / R.periods[1] + this.f2) + R.wobble * (fbm(u / 700, 0.5, this.s + 5, 2) - 0.5) * 2);
-    if (!R.hug) {
-      const lim = this.half - R.keep;
-      return clamp(v, -lim, lim);
-    }
     const F = this.T.face, a = this.loSlow(u) + F.rough + R.keep, b = this.hiSlow(u) - F.rough - R.keep;
     const h = Math.max(0, (b - a) / 2), k = Math.min(R.knee, h), lin = h - k, w = Math.abs(v);
     const o = w <= lin ? w : lin + (k > 0 ? k * Math.tanh((w - lin) / k) : 0);
@@ -179,17 +173,16 @@ export class Corridor {
   cryptPlace(k) {
     return this.memo('c' + k, () => {
       const C = this.T.crypts, u = this.cryptU(k), key = `${k},0`, H = this.H;
-      let v, face;
+      let v;
       if (C.at === 'top') {
         // A cave mouth at the foot of the top range, 16 px out from the cliff (its sprite's top half
-        // stands against the face, the recess painted round it: topology/paint.js).
+        // stands against the face, the recess painted round it: topology/stone.js).
         v = this.loRaw(u) + 16;
-        face = C.face || 'cliff';
       } else {
-        // An igloo beside the road, `off` px off its middle on a side of its own; or, with `room` (the
-        // Frostfell narrowed to about 520 px, 29 October 2026), across the road where its own side
-        // leaves less than `room` px between it and the cliff (judged 40 px either way along), so no
-        // igloo stands in the ice, and it never does where the band is wide.
+        // An igloo beside the road, `off` px off its middle on a side of its own; or, with `room`,
+        // across the road where its own side leaves less than `room` px between it and the cliff
+        // (judged 40 px either way along), so no igloo stands in the ice, and it never does where the
+        // band is wide.
         let side = H(k, 0, 33) < 0.5 ? -1 : 1;
         const r = this.road(u), d = C.off[0] + (C.off[1] - C.off[0]) * H(k, 0, 34);
         if (C.room) {
@@ -197,11 +190,10 @@ export class Corridor {
           if (gap(side) < C.room && gap(-side) > gap(side)) side = -side;
         }
         v = r + side * d;
-        face = C.face || 'igloo';
       }
       const x = Math.round(this.X(u, v)), y = Math.round(this.Y(u, v));
       const P = { x, y, i: k, j: 0, key, kind: 'crypt', props: [], clear: { x, y, r: 150 } };
-      P.crypt = { key, x, y, depth: Math.abs(k), face };
+      P.crypt = { key, x, y, depth: Math.abs(k), face: C.face };
       // Its door faces south on every map (game.js CRYPT_STEPS; the push up its steps): the walk comes
       // up to them from the south. A cave's from the road below it; an igloo's from the road a little
       // south along it (the Frostfell's u runs south), round to its front.
@@ -261,45 +253,22 @@ export class Corridor {
     for (const k of this.cryptsIn(u - r - 200, u + r + 200)) out.push(this.cryptPlace(k));
     return out;
   }
-  // Landmark k: between shrine k and k + 1 (the start is shrine 0), off the road on its roomier side.
+  // Landmark k: between shrine k and k + 1 (the start is shrine 0), in `share` of those gaps, fitted
+  // beside the road (fitLandmark).
   landmark(k) {
     return this.memo('l' + k, () => {
-      const T = this.T, M = T.landmarks, H = this.H;
-      if (!M || H(k, 0, 41) >= M.share) return null;
-      if (M.fit) return this.fitLandmark(k);
-      const uA = k ? this.shrineU(k) : 0, uB = k + 1 ? this.shrineU(k + 1) : 0, u = (uA + uB) / 2;
-      const ru = this.road(u), lo = this.lo(u), hi = this.hi(u), s = hi - ru >= ru - lo ? 1 : -1;
-      const d = M.side[0] + (M.side[1] - M.side[0]) * H(k, 0, 43), v = ru + s * d;
-      const kind = M.kinds[Math.floor(H(k, 0, 42) * M.kinds.length)];
-      const x = this.X(u, v), y = this.Y(u, v);
-      let pool = null, R = kind === 'woodcamp' ? 100 : 128;
-      if (kind === 'oasis') {
-        pool = makeBlob(x, y, 26 + 14 * H(k, 0, 45), 1, 0, 0.15, this.rngOf(k, 0, 46), 1);
-        R = pool.ext + 90;
-      } else if (kind === 'bones') R = 96;
-      // Clear of both faces along its width, and of the start, shrines and crypt doors.
-      for (const du of [-R, 0, R]) if (v - this.lo(u + du) < R + 60 || this.hi(u + du) - v < R + 60) return null;
-      for (const P of this.spotsNear(u, 600)) if (Math.hypot(P.x - x, P.y - y) < (P.kind === 'shrine' ? 300 : 400)) return null;
-      const L = { x, y, i: k, j: 1, kind, props: [], clear: { x, y, r: R } };
-      const bx = this.X(u, ru), by = this.Y(u, ru), seed = Math.floor(H(k, 0, 44) * 1e6);
-      if (pool) {
-        // The footpath comes to the pool's rim on the road's side.
-        const a = Math.atan2(by - y, bx - x), e = pool.ext + 8;
-        L.path = footpath(bx, by, x + Math.cos(a) * e, y + Math.sin(a) * e, seed, 100);
-        L.pool = pool;
-      } else L.path = footpath(bx, by, x, y + 30, seed, 140);
-      return dress(L, this.rngOf(k, 0, 10), bx, { pool });
+      const M = this.T.landmarks;
+      if (!M || this.H(k, 0, 41) >= M.share) return null;
+      return this.fitLandmark(k);
     });
   }
-  // A landmark fitted to a narrow band (`landmarks.fit`: the Sunscorch's 300 px, 29 October 2026, the
-  // owner's "make the desert map narrower ... slightly narrower than avg computer screen"; and the
-  // Frostfell's 520 the same day, his "then the frozen map must be made narrower"). Dressed
-  // round (0, 0) first, so the reach of what stands at it is known (each prop's foot `fit.foot` px
-  // round, an oasis's water whole, its `pool` px round) before it is placed. Then at the middle of the
-  // gap between the shrines, or failing that a little either way, it is placed across on the road's
-  // roomier side, judged along all its length: `fit.road` px past the road's edge (its wobble too),
-  // `fit.face` short of its range, and `pass` px of open sand left between it and the other range,
-  // across the road, so no ruin or oasis ever closes the band. Where it fits nowhere, there is none.
+  // A landmark fitted to the band (`landmarks.fit`). Dressed round (0, 0) first, so the reach of what
+  // stands at it is known (each prop's foot `fit.foot` px round, an oasis's water whole, its `pool` px
+  // round) before it is placed. Then at the middle of the gap between the shrines, or failing that a
+  // little either way, it is placed across on the road's roomier side, judged along all its length:
+  // `fit.road` px past the road's edge (its wobble too), `fit.face` short of its range, and `pass` px of
+  // open ground left between it and the other range, across the road, so no ruin or oasis ever closes
+  // the band. Where it fits nowhere, there is none.
   fitLandmark(k) {
     const T = this.T, M = T.landmarks, G = M.fit, H = this.H;
     const uA = k ? this.shrineU(k) : 0, uB = k + 1 ? this.shrineU(k + 1) : 0;
@@ -349,9 +318,8 @@ export class Corridor {
       } else {
         // To its front, 30 px south of its middle; on the Sunscorch's x corridor into its middle, under
         // its props, from the road either side (on through it from the north, the walk would end
-        // against the range below; and from the south, in the band narrowed to 300 px, the road runs
-        // so near that a path to its front was a stub of 20 px stopping short of it, "a ghost shadow
-        // or a dark blob on the sand": its judging, 29 October 2026).
+        // against the range below; and from the south, in its 300 px band, the road runs so near that a
+        // path to its front would be a stub of 20 px stopping short of it, a dark blob on the sand).
         L.path = footpath(bx, by, x, this.axis === 'x' ? y : y + 30, seed, 140);
       }
       return dress(L, this.rngOf(k, 0, 10), bx, { pool });
@@ -644,17 +612,7 @@ export class Corridor {
     let patch = null;
     if (patches.length) {
       patch = fieldOf(-Infinity);
-      for (const p of patches) {
-        const E = p.ext + PATCH_REACH;
-        const i0 = Math.max(0, Math.ceil((p.x - E - x0) / TSTEP)), i1 = Math.min(TN - 1, Math.floor((p.x + E - x0) / TSTEP));
-        const j0 = Math.max(0, Math.ceil((p.y - E - y0) / TSTEP)), j1 = Math.min(TN - 1, Math.floor((p.y + E - y0) / TSTEP));
-        for (let j = j0; j <= j1; j++) {
-          for (let i = i0; i <= i1; i++) {
-            const w = blobSdf(p, x0 + i * TSTEP, y0 + j * TSTEP, PATCH_REACH), c = j * TN + i;
-            if (w > patch[c]) patch[c] = w;
-          }
-        }
-      }
+      for (const p of patches) stampBlob(patch, x0, y0, p, PATCH_REACH);
       if (settle(patch, -TMAX)) patch = null;
     }
     // The road's middle and half width along the chunk (surfaceOf's ROAD).

@@ -1,23 +1,20 @@
-// The Bloomvale's Fae Thread (29 October 2026): the numbers and the pure geometry of the hero's own
-// fae rings. The owner's (28 October 2026): "Meadow, IDK what to do with meadow, you guys figure out
-// something, have some good game design idea how to make meadow not be identical to forest", and
-// "another would be sort of like a bright flower, colorful map." The rings that woke on a clock of
-// their own (game/fae-rings.js, gone since) did not register; so the fields' flowers are his now. As
-// he walks through the crops he trails a silver thread; walk a circle and cross it, and the fae sow
-// it: what the circle holds falls asleep for 2 s, the gems in it fly to him and a crop circle stays
-// pressed into the field (game/fae.js brings it to life; enemies.js lullT holds the sleepers).
+// The Bloomvale's Fae Thread: the numbers and the pure geometry of the hero's own fae rings, the play
+// that sets the bright flower map apart from the forest. As he walks through the crops he trails a
+// silver thread; walk a circle and cross it, and the fae sow it: what the circle holds falls asleep
+// for 2 s, the gems in it fly to him and a crop circle stays pressed into the field (game/fae.js
+// brings it to life; enemies.js lullT holds the sleepers).
 //
 // Pure and Node-safe (no canvas, no sprites, no Math.random), so the tests and the tools
 // (tools/mapgen/endless.mjs) draw a sown circle as the game does. Only the Bloomvale's look names this
 // table (biomes/meadow.js `fae`); the Darkwood never reads it.
 
-import { TAU } from '../engine/util.js';
-import { hexPack } from '../engine/pixels.js';
 import { sampleField, TMAX } from './topology/terrain.js';
+import { BAYER } from './topology/pixel.js';
+import { strawTone } from './topology/paint-quilt.js';
 
-// Every number of the thread (the build spec of 29 October 2026). The knobs to turn if play says it is
-// too kind, bluntest first: rest 8 -> 10, lull 2.0 -> 1.5, minArea 4,000 -> 9,000, points 150 -> 117;
-// if he never notices it, minArea -> 3,000 and points -> 180.
+// Every number of the thread. The knobs to turn if play says it is too kind, bluntest first: rest
+// 8 -> 10, lull 2.0 -> 1.5, minArea 4,000 -> 9,000, points 150 -> 117; if he never notices it, minArea
+// -> 3,000 and points -> 180.
 export const THREAD = {
   step: 6, // px of path between two points of the thread
   points: 150, // the thread is the last 150 points (900 px) of his path in the bloom
@@ -198,42 +195,20 @@ export function simplify(poly, n, max, out) {
 
 // ---- The straw: the start's disc and every sown circle, painted alike --------------------------
 
-// The look's straw (look.terrain: straw, three tones; strawRim; tread, two tones), or the spec's own
-// where the look has none yet, packed as paintChunk lays its colours. Made once per look.
-const DEF = { straw: ['#ead4aa', '#e0c694', '#d2b27e'], strawRim: '#b08a62', tread: ['#e0c89a', '#d4b888'] };
+// The look's straw (look.terrain: straw, three tones; strawRim; tread, two tones), as signed packed
+// colours (the same bits paintChunk lays). Made once per look.
 const PALS = new WeakMap();
-const packs = (v, hexes) => Int32Array.from(Array.isArray(v) || ArrayBuffer.isView(v) ? v : hexes.map((h) => hexPack(h)), (c) => c | 0);
 export function strawPalette(T) {
-  const key = T || DEF;
-  let S = PALS.get(key);
+  let S = PALS.get(T);
   if (S) return S;
-  const t = T || {};
-  S = {
-    straw: packs(t.straw, DEF.straw),
-    strawRim: (typeof t.strawRim === 'number' ? t.strawRim : hexPack(DEF.strawRim)) | 0,
-    tread: packs(t.tread, DEF.tread),
-  };
-  PALS.set(key, S);
+  S = { straw: Int32Array.from(T.straw, (c) => c | 0), strawRim: T.strawRim | 0, tread: Int32Array.from(T.tread, (c) => c | 0) };
+  PALS.set(T, S);
   return S;
 }
 
-// A 4 x 4 Bayer matrix, in [-0.5, 0.5), by world pixel, so neighbouring chunks agree: the same as
-// topology/paint-quilt.js lays the start's disc with (its strawPixel), so a sown circle's straw is the
-// disc's.
-const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => v / 16 - 0.5);
-export const bayerAt = (wx, wy) => BAY[(wy & 3) * 4 + (wx & 3)];
-
-// The straw's swirl at (dx, dy) from a circle's centre, r = its length: the tone of P.straw at
-// floor(r / 3 + 24·θ/TAU + bay) mod 3, laid in rings 3 px apart and turned about the centre (24
-// turns of tone a round, a whole number of threes, so there is no seam where θ wraps).
-export function strawAt(dx, dy, r, bay, P) {
-  const v = Math.floor(r / 3 + (Math.atan2(dy, dx) / TAU) * 24 + bay);
-  return P.straw[((v % 3) + 3) % 3];
-}
-
 // Whether (x, y) is within `lim` px of any of the polygon's edges. An edge whose box, `lim` px round,
-// misses the point is passed over at once (29 October 2026): every pixel of a sowing tests all its
-// edges, and a wide one (280 px across, some 60,000 pixels by 48 edges) cost a frame's hitch.
+// misses the point is passed over at once: every pixel of a sowing tests all its edges, and a wide one
+// (280 px across, some 60,000 pixels by 48 edges) would otherwise cost a frame's hitch.
 function nearEdge(poly, n, x, y, lim) {
   const l2 = lim * lim;
   for (let i = 0, j = n - 1; i < n; j = i++) {
@@ -253,8 +228,9 @@ const XS = new Float64Array(160);
 // A sown circle pressed into packed pixels: `out` holds w x h pixels whose top left is world (x0, y0);
 // every pixel whose middle is inside the polygon (even-odd) and on the bloom (tc's `bloom` lattice > 0:
 // crops only, so lanes, headlands and plazas cross a circle unpressed; everywhere without a lattice)
-// takes the straw's swirl about (cx, cy), and a 2 px rim of P.strawRim inside its edge. Deterministic:
-// the same polygon gives the same pixels. Its count of pixels written.
+// takes the straw's swirl about (cx, cy) (paint-quilt.js strawTone, the start disc's own, dithered by
+// world pixel), and a 2 px rim of P.strawRim inside its edge. Deterministic: the same polygon gives the
+// same pixels. Its count of pixels written.
 export function rasterCircle(poly, n, cx, cy, x0, y0, w, h, tc, P, out) {
   if (n < 3) return 0;
   let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
@@ -294,7 +270,7 @@ export function rasterCircle(poly, n, cx, cy, x0, y0, w, h, tc, P, out) {
         if (nearEdge(poly, n, px, y, 2)) out[row + i] = rim;
         else {
           const dx = px - cx, dy = y - cy;
-          out[row + i] = strawAt(dx, dy, Math.sqrt(dx * dx + dy * dy), bayerAt(wx, wy), P);
+          out[row + i] = strawTone(P, dx, dy, Math.sqrt(dx * dx + dy * dy), BAYER[((wy & 3) << 2) | (wx & 3)]);
         }
         wrote++;
       }

@@ -12,9 +12,9 @@
 
 import { fbm, hash2 } from '../../engine/util.js';
 import { TCHUNK } from './terrain.js';
+import { BAYER, R, G, B, rgb } from './pixel.js';
 
 const CH = TCHUNK, GX = CH / 8 + 2;
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => v / 16 - 0.5);
 // Broad shelves leave room for distinct outcrops; fine wobble is kept small so the
 // range does not become parallel wavy ribbons. The band's own cliff is unchanged.
 // The top range: the band's cliff, the plateau over it, then a tier every TW px deeper (its edge
@@ -22,7 +22,6 @@ const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => 
 // high (the cave's door, 29 px, stands in it). (A tier's top is drawn its height above where it lies, so
 // from the band the hero sees the wall and two tiers over it, the third's wall at the edge of the view.)
 const TA = 20, TF0 = 52, TW = 55, ZT = [28, 52, 76, 104], JA = 3;
-export const FACE0 = ZT[0];
 // The bottom range (style.md 4.4, and its judging, 29 October 2026: stepping down from its rim at once,
 // 25 to 45 px behind it, "the range reads as terraces falling away from the band, like a canyon edge,
 // rather than high ground"): level with the band at its rim (tier 0, a ledge BF0 px of F deep), then UP
@@ -98,8 +97,8 @@ const DOME_MAX = 60000, DOME_KEEP = 4000;
 let Z = 0, T = 0, NOTCH = 0, NM = 0, FLATP = 0;
 const M = { fl: 0.5, ff: 0.5, nx: 0.5, ny: 0.5 };
 
-const R = (c) => c & 255, G = (c) => (c >>> 8) & 255, B = (c) => (c >>> 16) & 255;
-const tint = (c, r, g, b) => ((255 << 24) | (((B(c) * b) | 0) << 16) | (((G(c) * g) | 0) << 8) | ((R(c) * r) | 0)) | 0;
+// A packed colour with its channels scaled by r, g and b.
+const tint = (c, r, g, b) => rgb((R(c) * r) | 0, (G(c) * g) | 0, (B(c) * b) | 0);
 
 // A range's tier at depth d px into it, its edge moved w px: T, M.fl (px of F past the tier's north
 // edge), M.ff.
@@ -119,6 +118,12 @@ function tierOf(d, w, side) {
   M.fl = fl;
   M.ff = F;
 }
+// The tier at F (px into a range, its edges' wander and jags added, as tierOf's F): 0 short of the first
+// tier's edge, one more every tier's width past it, at most the range's last.
+const tierIndex = (F, side) => {
+  const F0 = side ? BF0 : TF0;
+  return F < F0 ? 0 : Math.min(LAST[side], 1 + Math.floor((F - F0) / (side ? BW : TW)));
+};
 
 // How deep a gully cuts a range's edges back at x (world), 0 to 1 (side 0 the top range, 1 the bottom):
 // its cell's, if it has one, 30 to 55 px either side of its middle (always inside the cell), 1 across
@@ -151,6 +156,8 @@ function domesOf(kind, i, j, side, topo, s) {
   const x = i * cw + mx + hash2(i, j, k + 3) * (cw - 2 * mx), y = j * chh + my + hash2(i, j, k + 4) * (chh - 2 * my);
   // Its tier at x (world) on its row, and how far its front edge lies (the south edge: in the top range
   // at M.fl 0, in the bottom range where the next tier down begins), or -1 too near the band or too deep.
+  // (The noise and the faces are read exactly here, not between the chunk's grid points as the march
+  // reads them: the two edges differ by 2 px at most, well inside the clearances below.)
   const at = (x) => {
     const d = side ? y - topo.hi(x) : topo.lo(x) - y;
     if (d < ry + (side ? 26 : 22) || d > DOME_D[side]) return -1;
@@ -214,13 +221,19 @@ function eggE(c, dx, dy) {
   const X = dx / c.rx, Y = dy < 0 ? dy / c.ht : dy / c.ry, r = Math.sqrt(X * X + Y * Y) || 1e-6;
   return r / wobble(c, X / r, Y / r);
 }
+// A tier's lift: its slow noise (liftNoise, at world column x) sampled every 8 px of x, a at a column
+// and b 8 px on, read q px past a, rounded and held to OFF px either way.
+const liftNoise = (x, t, side, s) => fbm(x / 64, t * 7.3 + side * 50, s + 241, 2);
+const liftOf = (a, b, q) => {
+  const o = Math.round(2.4 * OFF * (a + ((b - a) * q) / 8 - 0.5));
+  return o > OFF ? OFF : o < -OFF ? -OFF : o;
+};
 // Tier t's lift at column wx (world) of a range (side), as the chunk's OFT and OFB hold it: for a column
-// past the chunk's edge.
+// past the chunk's edge, and for a spire's foot.
 function offAt(t, side, wx, s) {
   if (t < 1 || t >= LAST[side]) return 0;
-  const xa = Math.floor(wx / 8) * 8, a = fbm(xa / 64, t * 7.3 + side * 50, s + 241, 2), b = fbm((xa + 8) / 64, t * 7.3 + side * 50, s + 241, 2);
-  const o = Math.round(2.4 * OFF * (a + ((b - a) * (wx - xa)) / 8 - 0.5));
-  return o > OFF ? OFF : o < -OFF ? -OFF : o;
+  const xa = Math.floor(wx / 8) * 8;
+  return liftOf(liftNoise(xa, t, side, s), liftNoise(xa + 8, t, side, s), wx - xa);
 }
 
 // The outcrops and boulders over the chunk, drawn after the march (their judging, 29 October 2026:
@@ -384,7 +397,7 @@ function zAt(x, yg, side) {
   if (c !== 0) {
     // Whether the gully moved the tier: its floor, in shade; and how far in from the edge it moved (in
     // px of F: the bay's wall round it, along its back and its sides).
-    const F = d + f, F0 = side ? BF0 : TF0, W = side ? BW : TW, t = F < F0 ? 0 : Math.min(LAST[side], 1 + Math.floor((F - F0) / W));
+    const F = d + f, F0 = side ? BF0 : TF0, W = side ? BW : TW, t = tierIndex(F, side);
     if (t !== T) {
       NOTCH = 1;
       NM = Math.abs(F + c - F0 - Math.min(t, T) * W);
@@ -401,7 +414,7 @@ function rimHold(z, d, t) {
   return z > most ? (most < 0 ? 0 : most) : z;
 }
 
-// The stone of a course (cs its seed) at xs, its stones pw px long on average: SI, SA (its joint's
+// The plate of a cap's row (cs its seed) at xs, its plates pw px long on average: SI, SA (its joint's
 // column), SB (the next one's).
 let SI = 0, SA = 0, SB = 0;
 function stoneAt(xs, pw, cs) {
@@ -423,28 +436,20 @@ function stoneAt(xs, pw, cs) {
   SB = b;
 }
 
-// The stone of course ci of wall key under column wx (pw its stones' pitch): SX its column along the
-// course (each course staggered by its own hash), SI, SA, SB as stoneAt, S63 its tone's hash and S64
-// its drop's. The last asked of each course of each wall is kept (SLOT: SA, SB, SI; SLOTH the two
-// hashes), so the columns along a stone ask for it once.
-const CKEYS = 48, CN = 12;
-const SOFF = new Float64Array(CKEYS * CN), SLOT = new Int32Array(CKEYS * CN * 3), SLOTH = new Float64Array(CKEYS * CN * 2);
-for (let i = 0; i < SOFF.length; i++) {
-  SOFF[i] = hash2(i % CN, (i / CN) | 0, 61);
-  SLOT[i * 3] = 1; // none yet (SA past SB)
+// The plate of cap key under column wx (pw the plates' pitch): SX its column along the cap (each key's
+// plates staggered by its own hash), SI, SA, SB as stoneAt, S63 its tone's hash and S64 its drop's. The
+// last asked of each key is kept (SLOT: SA, SB, SI; SLOTH the two hashes), so the columns along a plate
+// ask for it once. A key is 0 (the band's wall) or 1 + side * 40 + T (drawPoint), so under CKEYS.
+const CKEYS = 1 + 40 + LAST[1] + 1;
+const SOFF = new Float64Array(CKEYS), SLOT = new Int32Array(CKEYS * 3), SLOTH = new Float64Array(CKEYS * 2);
+for (let k = 0; k < CKEYS; k++) {
+  SOFF[k] = hash2(0, k, 61);
+  SLOT[k * 3] = 1; // none yet (SA past SB)
 }
 let SX = 0, S63 = 0, S64 = 0;
-function courseStone(ci, key, wx, pw) {
-  const cs = ci * 37 + key * 101;
-  if (ci >= CN || key >= CKEYS) {
-    SX = wx + ((hash2(ci, key, 61) * pw) | 0);
-    stoneAt(SX, pw, cs);
-    S63 = hash2(SI, cs, 63);
-    S64 = hash2(SI, cs, 64);
-    return;
-  }
-  const n = key * CN + ci, o = n * 3;
-  SX = wx + ((SOFF[n] * pw) | 0);
+function capStone(key, wx, pw) {
+  const cs = key * 101, o = key * 3;
+  SX = wx + ((SOFF[key] * pw) | 0);
   if (SX >= SLOT[o] && SX < SLOT[o + 1]) {
     SA = SLOT[o];
     SB = SLOT[o + 1];
@@ -454,11 +459,11 @@ function courseStone(ci, key, wx, pw) {
     SLOT[o] = SA;
     SLOT[o + 1] = SB;
     SLOT[o + 2] = SI;
-    SLOTH[n * 2] = hash2(SI, cs, 63);
-    SLOTH[n * 2 + 1] = hash2(SI, cs, 64);
+    SLOTH[key * 2] = hash2(SI, cs, 63);
+    SLOTH[key * 2 + 1] = hash2(SI, cs, 64);
   }
-  S63 = SLOTH[n * 2];
-  S64 = SLOTH[n * 2 + 1];
+  S63 = SLOTH[key * 2];
+  S64 = SLOTH[key * 2 + 1];
 }
 // Sandstone beds, worn into broad faces instead of outlined masonry. The folds and
 // fissures use world coordinates: separately painted chunks share the same strata.
@@ -509,7 +514,7 @@ function sideRun(px, x, yg, ys0, ys1, tp, fh, west, key, S) {
 // back edges and occasional cracks, not a row of outlined paving stones.
 function capTop(Cp, wx, d, w, kw, rough) {
   const pitch = rough ? 38 : 29;
-  courseStone(0, kw, wx, pitch);
+  capStone(kw, wx, pitch);
   const ix = SX - SA, jx = SB - SX - 1, hs = S63;
   const e = Math.max(0, d | 0), back = w - ((S64 * 2) | 0) - 1 - e;
   if (back < 0 || (back === 0 && (ix < 3 || jx < 3))) return -1;
@@ -669,13 +674,13 @@ function drawPoint(px, x, wx, yg, tp, hor, from, z, pz, pt, side, P) {
 // found by halving. (The outcrops and boulders are drawn over the march: paintDomes.)
 function reach(x, yg, side) {
   if (side) {
-    const d = yg - HI[x], fm = d + CFB, tm = fm < BF0 ? 0 : Math.min(LAST[1], 1 + Math.floor((fm - BF0) / BW));
+    const d = yg - HI[x], tm = tierIndex(d + CFB, 1);
     if (d >= FLAT[1]) return yg - ZB[LAST[1]];
     let z = -1e9;
     for (let t = tm; t <= LAST[1]; t++) z = Math.max(z, ZB[t] + OFB[t * CH + x]);
     return yg - z;
   }
-  const d = LO[x] - yg, fm = d + CFT, tm = fm < TF0 ? 0 : Math.min(LAST[0], 1 + Math.floor((fm - TF0) / TW));
+  const d = LO[x] - yg, tm = tierIndex(d + CFT, 0);
   return yg - (d >= FLAT[0] ? ZT[LAST[0]] : ZT[tm] + OFT[tm * CH + x]);
 }
 
@@ -868,20 +873,15 @@ export function spireFoot(topo, wx, side, h, k) {
     return [A * (w0 + (w1 - w0) * tx - 0.5) + J * (j0 + (j1 - j0) * tx - 0.5), (A * (w1 - w0) + J * (j1 - j0)) * 0.125];
   };
   // Each tier's lift there (none for the first and the last).
-  const off = [0];
-  for (let t = 1; t < L; t++) {
-    const a = fbm(xa / 64, t * 7.3 + side * 50, s + 241, 2), b = fbm((xa + 8) / 64, t * 7.3 + side * 50, s + 241, 2);
-    const o = Math.round(2.4 * OFF * (a + ((b - a) * (wx - xa)) / 8 - 0.5));
-    off.push(o > OFF ? OFF : o < -OFF ? -OFF : o);
-  }
-  off.push(0);
+  const off = [];
+  for (let t = 0; t <= L; t++) off.push(offAt(t, side, wx, s));
   // Walked from the band into the range, a ground row at a time, as the march walks it: the top
   // range's rows rise up the screen going north, each seen only above all in front of it; the bottom
   // range's fall down it going south, each taken only below the last (past its crest its tiers step
   // down; the crest's first rows, drawn over the rim ledge's last, are left out, and no spire stands at
   // its rim). As far as is in view.
   LEDGE.length = 0;
-  const F0 = side ? BF0 : TF0, W = side ? BW : TW, edge = side ? Math.floor(hi) : Math.ceil(lo);
+  const edge = side ? Math.floor(hi) : Math.ceil(lo);
   let jc = null, c0 = 0, c1 = 0, run = -1, prev = edge;
   for (let yg = side ? edge + 1 : edge - 1; Math.abs(yg - edge) < 2 * VIS; yg += side ? 1 : -1) {
     const d = side ? yg - hi : lo - yg;
@@ -910,7 +910,7 @@ export function spireFoot(topo, wx, side, h, k) {
       // Not on the rim tier, a cap, the crest's rim or a gully's floor (where the gully moved the
       // tier). The cap as the painter has it: RIM px square to the edge, its F px over the slope of F
       // there.
-      const tu = F < F0 ? 0 : Math.min(L, 1 + Math.floor((F - F0) / W));
+      const tu = tierIndex(F, side);
       let front = side ? (T < L ? (T === 0 ? BF0 - M.ff : BW - M.fl) : 99) : M.fl;
       if (front < 15) {
         const nx = lean + c0[1] + (c1[1] - c0[1]) * fy, ny = (side ? 1 : -1) + (c1[0] - c0[0]) * 0.125;
@@ -1064,13 +1064,10 @@ export function paintStone(tc, px, P, topo) {
     for (let side = 0; side < 2; side++) {
       if (t >= LAST[side]) continue;
       const O = side ? OFB : OFT;
-      let a = fbm(x0 / 64, t * 7.3 + side * 50, s + 241, 2);
+      let a = liftNoise(x0, t, side, s);
       for (let m = 0; m < CH / 8; m++) {
-        const b = fbm((x0 + (m + 1) * 8) / 64, t * 7.3 + side * 50, s + 241, 2);
-        for (let q = 0; q < 8; q++) {
-          const o = Math.round(2.4 * OFF * (a + ((b - a) * q) / 8 - 0.5));
-          O[t * CH + m * 8 + q] = o > OFF ? OFF : o < -OFF ? -OFF : o;
-        }
+        const b = liftNoise(x0 + (m + 1) * 8, t, side, s);
+        for (let q = 0; q < 8; q++) O[t * CH + m * 8 + q] = liftOf(a, b, q);
         a = b;
       }
     }

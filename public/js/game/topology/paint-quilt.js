@@ -14,19 +14,26 @@
 import { hash2, TAU } from '../../engine/util.js';
 import { TN, TCHUNK } from './terrain.js';
 import { laneY, laneX, cutDist } from './quilt.js';
+import { BAYER } from './pixel.js';
 
 const CH = TCHUNK;
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => v / 16 - 0.5);
 const SWIRL = (3 * 8) / TAU; // the straw's swirl, turns of its three tones per radian (whole, so no seam)
 let MASK = null; // which pixels of the chunk lie in a cut, made once and reused
 
-// The straw of a pressed circle at (dx, dy) from its middle, r its radius: three tones swirling about
-// the middle, a 1 px rim at its edge.
+// The straw's tone at (dx, dy) from a pressed circle's middle, d px from it (bay the Bayer dither
+// there): P.straw's three tones in rings 3 px apart, swirled about the middle (24 turns of tone a
+// round, a whole number of threes, so there is no seam where the angle wraps). The start's disc and
+// every sown circle (fae-thread.js rasterCircle) are laid with it, so the two look alike.
+export function strawTone(P, dx, dy, d, bay) {
+  const t = Math.floor(d / 3 + Math.atan2(dy, dx) * SWIRL + bay);
+  return P.straw[((t % 3) + 3) % 3];
+}
+// The straw of a pressed circle at (dx, dy) from its middle, r its radius: its swirl, a 1 px rim at
+// its edge.
 export function strawPixel(P, dx, dy, r, bay) {
   const d = Math.sqrt(dx * dx + dy * dy);
   if (d > r - 1.2) return P.strawRim;
-  const t = Math.floor(d / 3 + Math.atan2(dy, dx) * SWIRL + bay);
-  return P.straw[((t % 3) + 3) % 3];
+  return strawTone(P, dx, dy, d, bay);
 }
 
 // paintQuilt(tc, px, P, topo): tc the chunk's lattice (Quilt.terrain), px its packed pixels, P the

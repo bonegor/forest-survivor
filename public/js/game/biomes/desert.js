@@ -191,58 +191,45 @@ export const DESERT = {
   crypt: { door: 'crypt_cave', inside: 'tomb', kinds: ['Cave', 'Tomb', 'Necropolis'] },
   flicker: ['fire'],
   lightK: { cyan: 0.55, bloom: 0.7 },
-  // Its ground (game/topology/corridor.js, 28 October 2026). The owner's: "The desert map should be
-  // long left to right map that has a mountain range at top and bottom. At the top, there is an
-  // entrance of a cave every once in a while 2 mins walk apart roughly and that is basicallly the
-  // crypt. feel free to add quicksand". An endless corridor along x: open sand `band` px across, the
-  // ranges beyond it; a caravan road winding along it; caves a minute's walk from the start each way
-  // (`crypts.first` px, a bare Knight walking about 64 px/s on Normal), then every two minutes' walk
-  // (`every`, ± `jitter`), each down a footpath from the road; a shrine on the road every
-  // `shrines.every` px (35 s of walking); landmarks between the shrines (`share` of the gaps: ruins,
-  // a giant's bones, a stone circle, an oasis); quicksand pools (`patches`: per cell of `cell` px
-  // along x, one of `per`, `r` px round, `offRoad` px off its edge, `clear` px from a place,
-  // `fromFace` from a range), and spires on the ridges every `spires.every` px. Its jitters were made
-  // a little tighter than first planned (the shrines' 250, the caves' 1,000), so two shrines stand
-  // 1,700-2,800 px apart and two caves 7,000-11,000 (test/topology.test.js).
-  // Narrowed from 1,200 px to 300 on 29 October 2026, the owner's: "make the desert map narrower,
-  // like (on average) the space, make it be slightly narrower than avg computer screen" (the view is
-  // about 320-360 world px tall: engine/view.js). Its faces swell `face.amp` px slowly and wobble
-  // `face.rough` finely, so the band runs about 220-370 px, 300 on average (y about -150 to 150);
-  // the road bends up to about 95 px off its middle (`road.amp`, every 1,100 and 1,900 px so it
-  // never runs straight for long in the narrow band) and `hug`s the faces as they stand, never
-  // nearer either than `road.keep` (its edge about 45 px), easing in over its last `knee` px; each
-  // landmark is `fit` across beside the road where it has room (its props' feet `foot` px round,
-  // `road` px past the road's edge, `face` px short of its range, and `pass` px of sand left past it
-  // across the road, so none ever closes the band: an oasis's water `pool` px round), and the pools
-  // are smaller (24-48 px across, 30-70 before), nearer the road and the ranges, never alongside a
-  // landmark. About 10 pools and 3 landmarks every 10,000 px (corridor.js fitLandmark, patchCell).
-  // Since the ranges are dry stone (the same day, game/topology/stone.js) the spires stand one or two
-  // to each `every` px on the ledges of its tiers in view, the upper ones first (`ledge`: stone.js
-  // spireFoot), never on a wall or a cap line; `depth` is the Frostfell's way, kept for the look's
-  // shape.
+  // Its ground (game/topology/corridor.js): an endless corridor along x, open sand `band` px across
+  // between two ranges of dry stone (game/topology/stone.js); a caravan road winding along it; caves cut
+  // in the foot of the top range a minute's walk from the start each way (`crypts.first` px, a bare
+  // Knight walking about 64 px/s on Normal), then every two minutes' walk (`every`, ± `jitter`), each
+  // down a footpath from the road; a shrine on the road every `shrines.every` px (35 s of walking);
+  // landmarks between the shrines (`share` of the gaps: ruins, a giant's bones, a stone circle, an
+  // oasis); quicksand pools (`patches`: per cell of `cell` px along x, one of `per`, `r` px round,
+  // `offRoad` px off its edge, `clear` px from a place, `fromFace` from a range); and spires on the
+  // ranges. Two shrines stand 1,700-2,800 px apart and two caves 7,000-11,000 (test/topology.test.js).
+  // The band is a little narrower than the view is tall (about 320-360 world px: engine/view.js): its
+  // faces swell `face.amp` px slowly and wobble `face.rough` finely, so it runs about 220-370 px, 300 on
+  // average (y about -150 to 150). The road bends up to about 95 px off its middle (`road.amp`, every
+  // 1,100 and 1,900 px so it never runs straight for long) and keeps to the faces as they stand, never
+  // nearer either than `road.keep` (its edge about 45 px), easing in over its last `knee` px. Each
+  // landmark is `fit` across beside the road where it has room (its props' feet `foot` px round, `road`
+  // px past the road's edge, `face` px short of its range, and `pass` px of sand left past it across the
+  // road, so none ever closes the band; an oasis's water `pool` px round), and the pools are 24-48 px
+  // across, near the road and the ranges, never alongside a landmark: about 10 pools and 3 landmarks
+  // every 10,000 px (corridor.js fitLandmark, patchCell). The spires stand one or two to each
+  // `spires.every` px on the ledges of the ranges' tiers in view, the upper ones first (`ledge`:
+  // stone.js spireFoot), never on a wall or a cap line.
   topology: {
     kind: 'corridor', axis: 'x', band: 300,
-    face: { amp: 58, wave: 1000, rough: 14, grain: 140, ridge: 260 },
-    road: { amp: 80, periods: [1900, 1100], wobble: 0.35, seg: 1024, keep: 56, hug: true, knee: 28 },
+    face: { amp: 58, wave: 1000, rough: 14, grain: 140 },
+    road: { amp: 80, periods: [1900, 1100], wobble: 0.35, seg: 1024, keep: 56, knee: 28 },
     crypts: { first: 4500, every: 9000, jitter: 1000, at: 'top', face: 'cliff' },
     shrines: { every: 2240, jitter: 250 },
     landmarks: { share: 0.6, kinds: ['ruins', 'bones', 'circle', 'ruins', 'oasis', 'bones'], pool: [18, 26], fit: { foot: 8, road: 10, face: 12, pass: 100 } },
     patches: { kind: 'quicksand', cell: 900, per: [0, 1, 1, 2], r: [12, 24], aspect: [0.8, 1], amp: 0.22, offRoad: 26, clear: 160, fromFace: 28, rocks: null },
-    spires: { name: ['mtn_spire1', 'mtn_spire2'], every: 120, depth: [40, 220], ledge: true },
+    spires: { name: ['mtn_spire1', 'mtn_spire2'], every: 120, ledge: true },
   },
-  // How its ground is painted beyond darkwood.js's (game/topology/paint.js), by day: the ranges' rock
-  // (six tones, dark to light: a red sandstone, darker and redder than any sand so the ranges never
-  // read as more dunes, its terraces and ridges lit from the top left), the cliff's face under the top range
-  // (five, darker toward its foot), the lit lip at its top and the dark line at its foot; quicksand
-  // (five, all darker than the darkest sand by more than 0.12 in lightness, so a pool reads at a
-  // glance), its pale dry rim and wet dark ring; an oasis's water (four); and the tell's colour, the
-  // line drawn round a pool over the horde near the hero (Forest.drawTerrainTells).
-  //
-  // The terraced height field retains its drystone routing key. Its new material is warm
-  // sandstone: umber crevices, ochre faces, pale sediment shelves, and sunlit outcrops.
-  // The cliff remains distinctly darker than the open sand. stone.js paints continuous
-  // beds and sparse fractures, so these read as natural canyon walls instead of masonry.
-  // The overview's rock/foot tones follow the same palette.
+  // How its ground is painted beyond darkwood.js's (game/topology/paint.js), by day: the ranges in warm
+  // sandstone, distinctly darker than the open sand (game/topology/stone.js: continuous beds and sparse
+  // fractures, so they read as canyon walls, not masonry): the walls in `stone` (dark to light), the pale
+  // shelves capping them in `cap`, the tiers' tops in `top`, the outcrops and boulders in `boulder`;
+  // quicksand (five, all darker than the darkest sand by more than 0.12 in lightness, so a pool reads at
+  // a glance), its pale dry rim and wet dark ring; an oasis's water (four); and the tell's colour, the
+  // line drawn round a pool over the horde near the hero (Forest.drawTerrainTells). `rock` and `foot`
+  // are the map overview's tones only (tools/mapgen/endless.mjs).
   terrain: {
     style: 'drystone',
     stone: tones(['#4d3033', '#64403b', '#7b4e40', '#935d47', '#aa7051', '#bd885e', '#cf9f73', '#e0b78c']),
@@ -250,8 +237,6 @@ export const DESERT = {
     top: tones(['#4d3033', '#704638', '#966143', '#b47c53', '#c59165', '#d5aa7d']),
     boulder: tones(['#59383a', '#70483f', '#8a5746', '#a16b50', '#b7805c', '#c7946e', '#d6ab81', '#e3bd94']),
     rock: tones(['#966143', '#a16b49', '#b47c53', '#bd875c', '#c59165', '#d5aa7d']),
-    face: tones(['#4a2a1c', '#5a3424', '#6c402a', '#7e4c32', '#925a3a']),
-    lip: H('#e8b07a'),
     foot: H('#aa7051'),
     quicksand: tones(['#4a3424', '#57402b', '#634a31', '#705437', '#7c5d3c']),
     qsRim: H('#d9bf8e'),

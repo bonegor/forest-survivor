@@ -1,14 +1,13 @@
 // Pooled particles in typed arrays. Colours index the master palette.
 
-import { PALETTE_CSS, PALETTE_KEYS } from '../engine/sprites.js';
+import { PALETTE_CSS } from '../engine/sprites.js';
 import { makeCanvas, rand, TAU } from '../engine/util.js';
+import { P, PC } from './particle-flags.js';
+
+// The flags (P) and the palette key -> colour index table (PC), from their canvas-free module.
+export { P, PC };
 
 const MAX = 6000;
-// STAR (with GLOW): a twinkling four-point glint, for casino glitter.
-export const P = { GLOW: 1, FADE: 2, SHRINK: 4, GROUND: 8, SOFT: 16, RISE: 32, STAR: 64 };
-
-const C = Object.fromEntries(PALETTE_KEYS.map((k, i) => [k, i]));
-export const PC = C; // palette key -> colour index
 
 // Soft round glow per palette colour, built lazily.
 const glowCache = [];
@@ -161,12 +160,6 @@ export class Particles {
         const arm = Math.max(k, Math.round(s * S * (0.6 + 0.7 * Math.abs(Math.sin(this.life[i] * 21)))));
         ctx.fillRect(Math.round(sx - arm), Math.round(sy - k / 2), arm * 2, k);
         ctx.fillRect(Math.round(sx - k / 2), Math.round(sy - arm), k, arm * 2);
-        continue;
-      }
-      if (glow && (f & P.SOFT)) {
-        const g = glowSprite(ci);
-        const r = s * S * 2.2;
-        ctx.drawImage(g, sx - r, sy - r, r * 2, r * 2);
         continue;
       }
       if (ci !== lastCol) {
