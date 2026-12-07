@@ -12,8 +12,8 @@ import VFX from '../public/assets/art/vfx.js';
 import { bakedBuffers } from '../public/js/art/baked.js';
 import { PAL } from '../public/js/art/palette.js';
 import { hexPack } from '../public/js/engine/pixels.js';
-import { fxBurst, vfxBurst, VfxBurst, FxBurst, fxFrames, glowFrames, vfxPrewarm, vfxFrames, setVfx, vfxOn } from '../public/js/game/fxart.js';
-import { CUT_REACH, bakedCuts, ZAP_RING, bakedZap, Slash, Chop, Pillar, Beam, Explosion, explode, Meteor, Whirl, ultFlash } from '../public/js/game/effects.js';
+import { fxBurst, vfxBurst, VfxBurst, FxBurst, fxFrames, glowFrames, vfxPrewarm, vfxFrames, setVfx } from '../public/js/game/fxart.js';
+import { CUT_REACH, bakedCuts, ZAP_RING, bakedZap, Slash, Chop, Pillar, Beam, Bolt, Explosion, explode, Meteor, Whirl, ultFlash } from '../public/js/game/effects.js';
 import { Star, STAR } from '../public/js/game/weapons-light.js';
 import { Game } from '../public/js/game/game.js';
 import { input } from '../public/js/engine/input.js';
@@ -194,7 +194,6 @@ test('with the baked effects off (tools/vfx/compare.mjs\'s "now"), every weapon 
   const g = world(7100);
   setVfx(false);
   try {
-    assert.equal(vfxOn(), false);
     const s = new Slash(g, null, 0, 30, Math.PI / 4, 10, false);
     assert.equal(s.vfx, null);
     assert.equal(vfxBurst(g, 'vfx_zap', 0, 0), null);
@@ -205,7 +204,21 @@ test('with the baked effects off (tools/vfx/compare.mjs\'s "now"), every weapon 
   } finally {
     setVfx(true);
   }
-  assert.equal(vfxOn(), true);
+  assert.ok(vfxBurst(g, 'vfx_zap', 0, 0), 'and on again');
+});
+
+test('a chain\'s leap leaves a small forked zap where it strikes; with the baked effects off, nothing', () => {
+  const a = { x: 0, y: 0 }, b = { x: 40, y: 10 }, on = world(7150), off = world(7160);
+  new Bolt(on, [a, b], 'chain');
+  assert.equal(on.effects.length, 1);
+  assert.ok(isArt(bursts(on)[0], 'vfx_zap_tiny'));
+  setVfx(false);
+  try {
+    new Bolt(off, [a, b], 'chain');
+  } finally {
+    setVfx(true);
+  }
+  assert.equal(off.effects.length, 0, 'no burst of any art');
 });
 
 test('the blasts play their baked art by style and reach, a few at a time; a boss\'s slam none', () => {

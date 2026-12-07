@@ -159,7 +159,7 @@ export class Spawner {
     const g = this.g;
     if (g.warnings.length || g.time < this.pieceUntil) return true;
     const next = g.mode === 's15' ? g.map.bosses?.[this.bossIdx] : null;
-    return !!next && g.time >= next.at - ARRIVAL.stir * g.pace;
+    return !!next && g.time >= next.at - ARRIVAL.stir;
   }
 
   get pockets() {
@@ -354,7 +354,7 @@ export class Spawner {
     }
 
     // Timed events, each announced WARN.lead real seconds before (warn).
-    const soon = this.phaseAfter(WARN.lead * g.pace);
+    const soon = this.phaseAfter(WARN.lead);
     if (this.warnIdx < this.eventIdx) this.warnIdx = this.eventIdx;
     const events = this.events;
     // Ranked, once the night's are spent: one of its later events again every RANKED_EVENT_EVERY,
@@ -439,7 +439,7 @@ export class Spawner {
     const g = this.g, bosses = g.mode === 's15' ? g.map.bosses : null;
     if (!bosses || this.bossIdx >= bosses.length) return;
     const next = bosses[this.bossIdx];
-    if (g.stirFor !== this.bossIdx && g.time >= next.at - ARRIVAL.stir * g.pace) {
+    if (g.stirFor !== this.bossIdx && g.time >= next.at - ARRIVAL.stir) {
       g.stirFor = this.bossIdx;
       g.bossStir(next.id, this.bossIdx === bosses.length - 1); // the night's last: told as the final one
     }

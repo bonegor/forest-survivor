@@ -22,7 +22,7 @@ const mortal = (e) => !(e.boss || e.lord || e.elite || e.prop);
 
 // The beam: its reach (px, at area 1), half-width (radians), turn (radians a second at speed 1) and
 // how long a foe it lights stays marked (Beacon: Smite's brand, a shorter one).
-export const LANTERN = { reach: 78, half: 0.4, spin: 1.5, mark: 1.2 };
+const LANTERN = { reach: 78, half: 0.4, spin: 1.5, mark: 1.2 };
 
 // A cone of pale lamplight (not Consecration's gold) turning slowly round the hero, burning
 // whatever it sweeps over; Beacon turns several evenly spread beams, and marks the foes they light
@@ -132,7 +132,7 @@ function lampLayer(D) {
 // An ash-grey stone lit by amber runes (not the lightning's cyan) that bounces off the edges of
 // what the camera shows, piercing every foe it meets (each struck again only after RUNE.again s).
 // `kid`: one of the two Runestorm splits off.
-export const RUNE = { speed: 125, r: 5, again: 0.35, kid: 0.7, spread: 0.55 };
+const RUNE = { speed: 125, r: 5, again: 0.35, kid: 0.7, spread: 0.55 };
 export class Rune {
   constructor(g, w, x, y, ang, dur, kid = false) {
     this.g = g;
@@ -295,7 +295,7 @@ export class Sweep {
         const x = e.x, y = e.y - (e.h || 8) * 0.5;
         g.killEnemy(e, { w });
         g.effects.push(new ReapMark(g, x, y, this.look));
-        g.particles.burst(x, y, 4, 7, this.look.souls, 22, 1, 1, P.GLOW | P.FADE | P.RISE, { vz: 26 });
+        g.particles.burst(x, y, 4, 7, this.look.souls, 22, 1, 1, P.GLOW | P.FADE, { vz: 26 });
         weaponSfx(w, 'reap', { pitch: rand(0.9, 1.1), pan: panOf(g, x) });
       }
     }
@@ -432,7 +432,7 @@ function sweepLayer(D) {
 
 // A reaped foe's mark: a small skull of ghost-light rising from where it fell, fading.
 const SKULL = [' ### ', '#####', '#.#.#', '#####', ' # # '], REAP_MARK = 0.7;
-export class ReapMark {
+class ReapMark {
   constructor(g, x, y, look) {
     this.g = g;
     this.x = x;

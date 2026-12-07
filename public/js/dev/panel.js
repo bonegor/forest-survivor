@@ -374,7 +374,7 @@ export function createDevPanel(app) {
       if (ch.length) g.applyChoice(ch[0]);
     }
     g.resolveAutoLevels();
-    p.recompute(); // what the levels themselves give (Player levelBonus)
+    p.recompute(); // his stats again, with every card taken (a level itself gives none)
     p.xp = 0;
     return `+${n} levels, cards picked automatically`;
   }

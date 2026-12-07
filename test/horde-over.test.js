@@ -1,13 +1,14 @@
-// The horde over the hero's weapons (horde-over.js): the owner's (27 October 2026) "monsters and
-// enemies, they should be above weapons". What shows of the monsters is kept aside before the
-// weapons' shots and blasts are drawn, and again before their glows, and put back over them each
-// time; a tree in front of a monster cuts it out of what is kept, and the hero is left out (he
-// goes over everything, hero-mark.test.js).
+// The horde over the hero's weapons (horde-over.js): what shows of the monsters is kept aside before
+// the weapons' shots and blasts are drawn, and again before their glows, and put back over them each
+// time; a tree in front of a monster cuts it out of what is kept, and the hero is left out (he goes
+// over everything, hero-mark.test.js). The GPU's batch and the 2D way share one rule for each
+// figure's part in that mask (maskRole).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
-import { maskHorde, maskBosses } from '../public/js/game/horde-over.js';
+import { maskHorde, maskBosses, maskRole } from '../public/js/game/horde-over.js';
+import { MASK_SHOW, MASK_CUT, MASK_SKIP } from '../public/js/engine/glbatch.js';
 import { SPR } from '../public/js/engine/sprites.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
@@ -81,7 +82,7 @@ test('the mask: each monster as drawn, cut by what stands in front of it; the he
   game((g, p) => {
     const foe = skeleton(g, p);
     g.draw(document.createElement('canvas').getContext('2d'));
-    const fr = SPR.shrine.frames[0];
+    const fr = SPR.shrine_fury.frames[0];
     const behind = { x: foe.x, y: foe.y - 5, _rect: [5, 6, 7, 8, fr] }, tree = { x: foe.x, y: foe.y + 5, _rect: [1, 2, 3, 4, fr] };
     const { ctx, calls } = recorder();
     assert.ok(maskHorde(g.cam, [behind, foe, p, tree], p, ctx), 'a monster shows');
@@ -93,4 +94,21 @@ test('the mask: each monster as drawn, cut by what stands in front of it; the he
     assert.equal(maskBosses(g.cam, [], false, none.ctx), false, 'no boss: still none');
     assert.equal(none.calls.length, 0, 'and nothing drawn');
   });
+});
+
+test('each figure\'s part in the mask: monsters and raised dead show, those still rising are left out, the rest cut', () => {
+  assert.equal(maskRole({ minion: true, rise: 0 }), MASK_SHOW, 'a raised dead');
+  assert.equal(maskRole({ minion: true, rise: 0.3 }), MASK_SKIP, 'one still rising');
+  assert.equal(maskRole({ def: {}, spawnT: 0 }), MASK_SHOW, 'a monster');
+  assert.equal(maskRole({ def: { rise: true }, spawnT: 0.2 }), MASK_SKIP, 'one climbing out of the ground');
+  assert.equal(maskRole({ def: {}, spawnT: 0.2 }), MASK_SHOW, 'one fading in, not rising');
+  assert.equal(maskRole({ def: {}, prop: true }), MASK_CUT, 'a box');
+  for (const o of [{ shrine: true }, { crypt: true }, { n: 'tree' }]) assert.equal(maskRole(o), MASK_CUT, JSON.stringify(o));
+  // The 2D way keeps to it: a rising monster or raised dead draws nothing, and nothing shows.
+  const { ctx, calls } = recorder();
+  const rising = { def: { rise: true }, spawnT: 0.2, spawnMax: 0.5, _rect: [1, 2, 3, 4], _img: {} };
+  const raising = { minion: true, rise: 0.3, rect: () => { throw new Error('a rising minion drawn'); } };
+  assert.equal(maskHorde({ pxW: 8, pxH: 8 }, [rising, raising], null, ctx), false);
+  assert.equal(calls.filter((c) => c[0] === 'drawImage').length, 0);
+  assert.equal(maskBosses({ pxW: 8, pxH: 8 }, [rising], false, ctx), false, 'a boss still rising is left out too');
 });

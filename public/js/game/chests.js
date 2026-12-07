@@ -185,8 +185,13 @@ export function chestTimeline(kind, n) {
 // its colour, its name and what changed, until `dur`.
 export const CEREMONY = { crack: 0.6, flash: 0.25, dur: 2 };
 
-// The weapon an evolution grew from (its id).
-export const evolvedFrom = (id) => Object.keys(WEAPONS).find((k) => WEAPONS[k].evo?.into === id) || null;
+// The weapon each evolution grows from, by the evolution's id (WEAPONS' evo.into; an evolution
+// picked at random, evo.random, has no one form to map): the chest's reveal, grewFrom and a
+// fusion's partner (game.js), a weapon's sound (Weapon.soundId) and the Codex (ui/menu-copy.js).
+export const BASE_OF = {};
+for (const k in WEAPONS) if (WEAPONS[k].evo?.into && !WEAPONS[k].evo.random) BASE_OF[WEAPONS[k].evo.into] = k;
+// The weapon an evolution grew from (its id), or null.
+export const evolvedFrom = (id) => BASE_OF[id] || null;
 
 // What an evolution changed, at the weapon's top level: up to three lines, its damage first.
 const DELTA = [

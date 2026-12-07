@@ -99,9 +99,9 @@ export function pressureTable({ mode = 's15', diff = 'hard', map = 'forest', nig
   for (const ev of mode === 's15' && g.map.lastStand ? [...g.map.events, g.map.lastStand] : g.map.events) {
     if (ev.at > DAWN_PHASE) continue;
     const last = ev.type === 'swarm' ? ev.at + 2.5 * gap : ev.at;
-    pieces.push([timeOf(ev.at) - WARN.lead * g.pace, timeOf(last) + WAVE.after]);
+    pieces.push([timeOf(ev.at) - WARN.lead, timeOf(last) + WAVE.after]);
   }
-  if (mode === 's15') for (const b of g.map.bosses) pieces.push([b.at - ARRIVAL.stir * g.pace, b.at + WAVE.boss]);
+  if (mode === 's15') for (const b of g.map.bosses) pieces.push([b.at - ARRIVAL.stir, b.at + WAVE.boss]);
   const held = (t) => pieces.some(([a, b]) => t >= a && t < b);
   let clock = 0;
 

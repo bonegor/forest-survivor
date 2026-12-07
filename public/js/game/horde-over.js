@@ -1,15 +1,15 @@
-// The horde over the hero's weapons: the owner's (27 October 2026) "monsters and enemies, they
-// should be above weapons", after "Hero must always be on top of everything" (Game.drawHero). The
-// weapons' shots and blasts (their draw) and their glows (drawGlow) go over the scene as before,
-// over the trees, boxes and shrines; but what shows of the monsters is first kept aside
-// (keepHorde) and put back over them (putHorde), so no monster is under a weapon. What shows of
-// them is a mask (maskHorde) built in the order Game.draw drew the scene: each monster and raised
-// dead as drawn, and whatever stands in front of one (a tree, a box, a shrine, a crypt) cutting
-// its own shape out of it, so a foe behind a tree stays behind it; then the bosses over them all
-// (maskBosses). Kept and put back twice a frame: before the lighting for the shots and blasts,
-// and after it, the horde lifted out of the dark by then, for their glows.
+// The horde over the hero's weapons, the hero over everything (Game.drawHero). The weapons' shots
+// and blasts (their draw) and their glows (drawGlow) go over the scene, over the trees, boxes and
+// shrines; but what shows of the monsters is first kept aside (keepHorde) and put back over them
+// (putHorde), so no monster is under a weapon. What shows of them is a mask (maskHorde) built in
+// the order Game.draw drew the scene: each monster and raised dead as drawn, and whatever stands in
+// front of one (a tree, a box, a shrine, a crypt) cutting its own shape out of it, so a foe behind
+// a tree stays behind it; then the bosses over them all (maskBosses). Kept and put back twice a
+// frame: before the lighting for the shots and blasts, and after it, the horde lifted out of the
+// dark by then, for their glows.
 
 import { makeCanvas } from '../engine/util.js';
+import { MASK_SHOW, MASK_CUT, MASK_SKIP } from '../engine/glbatch.js';
 
 // The two canvases and their contexts, kept (asked for every frame they cost a little each time).
 let maskC = null, keepC = null, maskX = null, keepX = null;
@@ -24,18 +24,27 @@ function screen(c, cam) {
   return c;
 }
 
-// A monster as Enemy.draw drew it (its picture over its rectangle, at its alpha) or a raised dead
-// as Minion.draw did; none still rising out of the ground, only part of it shown. Whether drawn.
+// A figure's part in the weapons' mask, the one rule for the GPU's batch (Game.draw) and the 2D
+// way (maskHorde, maskBosses): a monster or a raised dead shows (MASK_SHOW), one still rising out of
+// the ground, only part of it shown, is left out (MASK_SKIP), and anything else (a tree, a box, a
+// shrine, a crypt) cuts out what it hides (MASK_CUT).
+export function maskRole(o) {
+  if (o.minion) return o.rise > 0 ? MASK_SKIP : MASK_SHOW;
+  if (o.def && !o.prop) return o.spawnT > 0 && o.def.rise ? MASK_SKIP : MASK_SHOW;
+  return MASK_CUT;
+}
+
+// A shown monster (maskRole) as Enemy.draw drew it (its picture over its rectangle, at its alpha)
+// or a raised dead as Minion.draw did. Whether drawn: a monster not laid out yet is not.
 function drawShape(m, o, cam) {
   if (o.minion) {
-    if (o.rise > 0) return false;
     const { img, X, Y, w, h } = o.rect(cam);
     m.globalAlpha = o.life < 1 ? o.life : 1;
     m.drawImage(img, X, Y, w, h);
     return true;
   }
   const r = o._rect;
-  if (!r || !o._img || (o.spawnT > 0 && o.def.rise)) return false;
+  if (!r || !o._img) return false;
   let a = o.alpha < 1 ? o.alpha : 1;
   if (o.spawnT > 0) a *= 1 - o.spawnT / o.spawnMax;
   m.globalAlpha = a;
@@ -61,12 +70,13 @@ export function maskHorde(cam, list, p, m = maskContext(cam)) {
   let any = false, cut = false;
   for (const o of list) {
     if (o === p) continue;
-    if (o.minion || (o.def && !o.prop)) {
+    const role = maskRole(o);
+    if (role === MASK_SHOW) {
       // Back to drawing only after a cut (setting it for every monster cost a little each time).
       if (cut) m.globalCompositeOperation = 'source-over';
       cut = false;
       if (drawShape(m, o, cam)) any = true;
-    } else if (any && o._rect) {
+    } else if (role === MASK_CUT && any && o._rect) {
       // Not a monster: cuts its shape out of those behind it, exactly where it was drawn.
       const r = o._rect;
       cut = true;
@@ -96,7 +106,7 @@ export function maskFromLayer(cam, layer, shown, m = maskContext(cam)) {
 // monster shows now.
 export function maskBosses(cam, tops, any, m = maskContext(cam)) {
   if (!tops.length) return any;
-  for (const e of tops) if (drawShape(m, e, cam)) any = true;
+  for (const e of tops) if (maskRole(e) === MASK_SHOW && drawShape(m, e, cam)) any = true;
   m.globalAlpha = 1;
   return any;
 }

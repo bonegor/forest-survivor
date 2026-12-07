@@ -264,7 +264,7 @@ export class Forest {
     }
     for (const s of T ? T.shrinesNear(p.x, p.y, sNear) : shrinesNear(p.x, p.y, SHRINE_NEAR)) {
       if (have.has(s.key)) continue;
-      g.shrines.push({ x: s.x, y: s.y, type: s.type, used: this.usedShrines.has(s.key), t: hash2(Math.round(s.x), Math.round(s.y), 7) * 6, spr: SPR.shrine, shrine: true, key: s.key });
+      g.shrines.push({ x: s.x, y: s.y, type: s.type, used: this.usedShrines.has(s.key), t: hash2(Math.round(s.x), Math.round(s.y), 7) * 6, shrine: true, key: s.key });
     }
     // Crypt doors the same way; the game remembers which ones it has cleared, and which the
     // hero fainted in (both shut for good). Each in its look's stone (look.crypt.door, the same
@@ -713,8 +713,8 @@ export class Forest {
     const tc = this.terrainOf(Math.floor(x / CH), Math.floor(y / CH));
     return sampleField(tc, tc.patch, x, y, -TMAX);
   }
-  // Whether the hero could stand at (x, y): every caller's `!w.free || w.free(...)` reads the same as
-  // without it in the Darkwood.
+  // Whether the hero could stand at (x, y): off a Survival map's mountains, cliffs, water, lava and
+  // void (HERO_BLOCKED); anywhere in the Darkwood, which has none.
   free(x, y) {
     return !this.topo || !HERO_BLOCKED[this.surfaceAt(x, y)];
   }

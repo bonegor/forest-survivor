@@ -227,7 +227,7 @@ test('what stands in front cuts a foe\'s layer: the hero over one behind him', (
 test('a shrine cuts the layer of a foe behind it, as it hides the foe itself', () =>
   game((g, p) => {
     const e = g.spawnEnemy('spider', p.x + 100, p.y - 3, { instant: true });
-    const s = { x: p.x + 100, y: p.y + 4, type: 'haste', used: false, t: 0, spr: SPR.shrine, shrine: true };
+    const s = { x: p.x + 100, y: p.y + 4, type: 'haste', used: false, t: 0, shrine: true };
     g.shrines.push(s);
     const { night } = nightPass(g);
     const fr = e.spr.frames[e.frameIndex()], mine = night.findIndex((c) => c[0] === 'drawImage' && nightCanvases(fr, 'night').includes(c[1]));

@@ -264,7 +264,6 @@ let vfxOff = false;
 export const setVfx = (on) => {
   vfxOff = !on;
 };
-export const vfxOn = () => !vfxOff;
 
 // A vfx.js sprite's frames, for an effect that draws them itself (a falling star's flare, the
 // Whirlwind's turning blade), or null: there is none, or the baked effects are off (setVfx).

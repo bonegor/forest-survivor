@@ -107,7 +107,7 @@ export class Gusts {
       y = p.y + Math.sin(a) * d;
       // Never over a hero who can't step out of its way, nor on the way a slide carries him.
       if (trapped && fromWay(p, run, x, y) < r + p.r + 8) continue;
-      ok = this.clearOf(x, y, r) && (!w.free || w.free(x, y));
+      ok = this.clearOf(x, y, r) && w.free(x, y);
     }
     if (!ok) return null;
     const q = { x, y, r, t: 0, seed, blown: false };

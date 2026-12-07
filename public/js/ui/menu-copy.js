@@ -10,6 +10,7 @@ import { demoHeroAllowed } from '../shared/demo.js';
 import { input, padKey } from '../engine/input.js';
 import { fusionWith } from '../data/fusions.js';
 import { knownFusions } from '../shared/history.js';
+import { BASE_OF } from '../game/chests.js';
 
 export const IDENTIFICATION_RULE = `Account-wide price · +${IDENTIFICATION_STEP} gold each time`;
 
@@ -86,12 +87,11 @@ export function evolutionRecipe(e, prof) {
 }
 
 // ------------------------------------------------------------- evolutions --
-// The Codex's EVOLUTIONS tab (J4-03 of the 29 November 2026 review): a tile for each evolution the
-// save keeps (PROGRESS.evolutions), open once a run has made it (knownEvos). The owner's rule (27
-// October 2026): until then it is '???', and only the weapon it grows from is told, never its relic.
+// The Codex's EVOLUTIONS tab: a tile for each evolution the save keeps (PROGRESS.evolutions), open
+// once a run has made it (knownEvos). Until then it is '???', and only the weapon it grows from
+// (BASE_OF) is told, never its relic.
 
-// The weapon each evolution grows from, by the evolution's id; a weapon's place in WEAPONS.
-const EVO_FROM = Object.fromEntries(Object.entries(WEAPONS).filter(([, w]) => w.evo?.into).map(([id, w]) => [w.evo.into, id]));
+// A weapon's place in WEAPONS.
 const WEAPON_AT = new Map(Object.keys(WEAPONS).map((id, i) => [id, i]));
 // The hero whose signature a weapon is; undefined for a shared one.
 const ownerOf = (id) => HERO_ORDER.find((h) => HEROES[h].unique?.includes(id));
@@ -101,9 +101,9 @@ const ownerOf = (id) => HERO_ORDER.find((h) => HEROES[h].unique?.includes(id));
 // In the demo, none of a hero it leaves out.
 export function evolutionEntries(prof, hidden = new Set()) {
   const known = new Set(knownEvos(prof));
-  return PROGRESS.evolutions.filter((id) => EVO_FROM[id] && (!ownerOf(EVO_FROM[id]) || demoHeroAllowed(ownerOf(EVO_FROM[id]))))
+  return PROGRESS.evolutions.filter((id) => BASE_OF[id] && (!ownerOf(BASE_OF[id]) || demoHeroAllowed(ownerOf(BASE_OF[id]))))
     .map((id) => {
-      const from = EVO_FROM[id], open = known.has(id);
+      const from = BASE_OF[id], open = known.has(id);
       return { type: 'evo', id, from, open, owner: ownerOf(from), copper: COPPER_IDS.includes(from), hideFrom: hidden.has(from), progress: open ? 1 : 0 };
     })
     .sort((a, b) => WEAPON_AT.get(a.from) - WEAPON_AT.get(b.from));
@@ -138,11 +138,11 @@ export function evolutionDetail(e) {
   return lines;
 }
 
-// A relic's Codex line (J4-03): the evolutions it is known to make, 'Evolves Throwing Axe →
+// A relic's Codex line: the evolutions it is known to make, 'Evolves Throwing Axe →
 // Whirlwind'; '' while none has been made.
 export function relicEvolutions(relic, prof) {
-  const made = knownEvos(prof).filter((id) => EVO_FROM[id] && WEAPONS[EVO_FROM[id]].evo.with === relic);
-  return made.length ? `Evolves ${made.map((id) => `${WEAPONS[EVO_FROM[id]].name} → ${WEAPONS[id].name}`).join(', ')}` : '';
+  const made = knownEvos(prof).filter((id) => BASE_OF[id] && WEAPONS[BASE_OF[id]].evo.with === relic);
+  return made.length ? `Evolves ${made.map((id) => `${WEAPONS[BASE_OF[id]].name} → ${WEAPONS[id].name}`).join(', ')}` : '';
 }
 
 // --------------------------------------------------------------- controls --

@@ -383,10 +383,6 @@ class WorldView {
     return this.g.floor;
   }
 
-  get objective() {
-    return this.g.objective;
-  }
-
   // What stops the hero at (x, y): a wall, and on a Survival map's own ground (game/topology) the
   // mountains, cliffs, water, lava and void the world's free() holds him out of (its solid() only
   // answers for walls).

@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 const require = createRequire(import.meta.url);
 const { createCanvas } = require(process.env.CANVAS_MODULE || '@napi-rs/canvas');
 globalThis.document = { createElement: () => createCanvas(1, 1) };
-const { buildSprites, SPR } = await import('../public/js/engine/sprites.js');
+const { buildSprites } = await import('../public/js/engine/sprites.js');
 const { Game } = await import('../public/js/game/game.js');
 const { defaultProfile, metaBonuses } = await import('../public/js/shared/profile.js');
 const { input } = await import('../public/js/engine/input.js');
@@ -36,7 +36,7 @@ for (const [W, H] of [[580, 216], [480, 270], [320, 240], [240, 210]]) {
   g.time = 72;
   g.syncCam();
   g.addPickup('chest', p.x + 1000, p.y + 150);
-  g.shrines.push({ x: p.x - 1000, y: p.y + 100, type: 'fury', shrine: true, spr: SPR.shrine, t: 0 });
+  g.shrines.push({ x: p.x - 1000, y: p.y + 100, type: 'fury', shrine: true, t: 0 });
   g.crypts.push({ key: '1,0', depth: 1, x: p.x + 180, y: p.y - 1000 });
   const shot = name => {
     ctx.imageSmoothingEnabled = false;

@@ -40,7 +40,7 @@ test('every event of the night is told about 2 s before it comes, and comes from
   for (const ev of night) {
     game((g, p) => {
       const t = (ev.at / 1.4) * 60;
-      g.setTime(t - 4 * g.pace);
+      g.setTime(t - 4);
       // Its place in the run's own list, every swarm a batch (data/waves.js batchEvents): its first.
       const idx = g.spawner.events.findIndex((e) => e.at === ev.at && e.type === ev.type && e.enemy === ev.enemy);
       for (const e of g.enemies) e.dead = true;
@@ -61,7 +61,7 @@ test('every event of the night is told about 2 s before it comes, and comes from
         if (g.spawner.eventIdx > idx) cameAt = g.time;
       }
       assert.ok(toldAt !== null && cameAt !== null, `${ev.type} of ${ev.enemy}: told and came`);
-      const lead = (cameAt - toldAt) / g.pace;
+      const lead = cameAt - toldAt;
       assert.ok(lead >= WARN.lead - 0.15 && lead <= WARN.lead + 0.15, `${ev.type} of ${ev.enemy}: told ${lead.toFixed(2)} s before`);
       const [title] = eventWords(told.ev, told.from ? sideWord(told.from) : '');
       assert.ok(titles.includes(title), `its banner: ${title}`);
@@ -224,7 +224,7 @@ test('every swarm comes as a batch of 2 to 5, each three times as big, 7 s apart
   // frame: the hero has no weapons, and a horde nobody thins only slows the frames.
   game((g) => {
     const ev = EVENTS.find((e) => e.type === 'swarm');
-    g.setTime((ev.at / 1.4) * 60 - 4 * g.pace);
+    g.setTime((ev.at / 1.4) * 60 - 4);
     const n = g.spawner.events.filter((e) => e.type === 'swarm' && e.at >= ev.at && e.at < ev.at + 1).length;
     let told = 0, came = 0, last = g.spawner.eventIdx;
     const seen = new Set();
@@ -274,7 +274,7 @@ test('Survival\'s night has its last stand at 14:00; Ranked and the Dungeon don\
 test('the last stand: every kind of the night in a ring, and a pack of champions, told in its own words', () => {
   game((g) => {
     const sp = g.spawner;
-    g.setTime((LAST_STAND.at / 1.4) * 60 - 4 * g.pace);
+    g.setTime((LAST_STAND.at / 1.4) * 60 - 4);
     sp.bossIdx = g.map.bosses.length; // isolate the ring; a clock jump now preserves the required final arrival
     for (const e of g.enemies) e.dead = true;
     // Only the event comes meanwhile: no steady horde, jolt, champion or thief.
@@ -381,7 +381,7 @@ test('a wave never starts while a swarm, ring or pack is told or just come, nor 
     }
     assert.ok(came.length >= EVENTS.filter((e) => e.at < 20.3).length, `${came.length} events came`);
     for (const t of starts) {
-      for (const at of came) assert.ok(t < at - WARN.lead * g.pace - 0.25 || t >= at + WAVE.after, `a wave at ${t} s, an event at ${at} s`);
+      for (const at of came) assert.ok(t < at - WARN.lead - 0.25 || t >= at + WAVE.after, `a wave at ${t} s, an event at ${at} s`);
       for (const b of g.map.bosses) assert.ok(t < b.at - 2 || t >= b.at + WAVE.boss, `a wave at ${t} s, ${b.id} at ${b.at} s`);
     }
     assert.ok(Math.abs(starts[0] - WAVE.first) <= 1, 'the first at 0:45, before any');

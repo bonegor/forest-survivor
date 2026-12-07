@@ -78,7 +78,7 @@ test('a visit built by hand, with no name or time kept, still gets its line', ()
   const c = { key: '9,9', lords: 1 }; // as lordDefeated counts: a plain tally on the visit
   g.inCrypt = c;
   g.cleared.add('9,9');
-  g.forestState = { world: g.world, enemies: g.enemies, pickups: g.pickups, decals: g.decals, shrines: g.shrines, crypts: g.crypts, boss: null, objective: '', door: { x: 0, y: 0 }, warnings: [] };
+  g.forestState = { world: g.world, enemies: g.enemies, pickups: g.pickups, decals: g.decals, shrines: g.shrines, crypts: g.crypts, boss: null, door: { x: 0, y: 0 }, warnings: [] };
   g.leaveCrypt();
   g.travelGo();
   const b = g.banners.find((x) => x.title === 'The crypt cleared!');

@@ -37,9 +37,10 @@ import { Weapon, aimAt, SWORD_ARC, SWORD_R, swingAngle } from './weapons.js';
 import { faceAttack } from './facing.js';
 import { CopperRecall } from './weapons-copper.js';
 import { makeEnemyPool, drawNightEdge, THIEF_LOOT, HOVER } from './enemies.js';
-import { maskHorde, maskBosses, keepHorde, putHorde, maskFromLayer } from './horde-over.js';
-import { gpuBatch, MASK_SHOW, MASK_CUT, MASK_SKIP } from '../engine/glbatch.js';
+import { maskHorde, maskBosses, keepHorde, putHorde, maskFromLayer, maskRole } from './horde-over.js';
+import { gpuBatch, MASK_SHOW } from '../engine/glbatch.js';
 import { Pickup } from './pickups.js';
+import { BASE_OF } from './chests.js';
 import { Particles, PC, P } from './particles.js';
 import { Numbers } from './numbers.js';
 import { Lighting, LIGHT_COLORS, dayLightShare } from './lighting.js';
@@ -151,11 +152,6 @@ export function cryptName(key, look = BIOMES.forest) {
   return `${kind} of ${CRYPT_OF[Math.floor(hash2(a, b, 42) * CRYPT_OF.length)]}`;
 }
 
-// The weapon each evolution grows from (WEAPONS' evo.into; a random evolution has no one form to
-// map), for a fusion's partner to be named as the player must first find it (Game.fuseState) and
-// for grewFrom.
-const BASE_OF = {};
-for (const k in WEAPONS) if (WEAPONS[k].evo?.into && !WEAPONS[k].evo.random) BASE_OF[WEAPONS[k].evo.into] = k;
 // Whether weapon w is the weapon id or grew from it: evolved in place (its baseId keeps the base it
 // was made as) or made as id's evolution outright (gear, the developer panel: its baseId is its own
 // id). The one rule for which weapon is the hero's signature: crypt strikes, the Overcharge rider,
@@ -337,7 +333,6 @@ export class Game {
     this.rankedBest = o.rankedBest || 0; // personal best to beat in Ranked
     this.rankIdx = 0;
     this.bestBeaten = false; // the Ranked best beaten this run (rankedMilestones, setTime)
-    this.pace = o.pace || 1; // how much faster than real time the run goes: real time (1) since 21 October 2026
     // How fast the hero and the monsters move (data/difficulty.js moveFor): the bots' too.
     this.move = o.move ?? moveFor(o.mode, this.diffId);
     // How many weapons and relics the hero may carry: the Armory's (shared/profile.js metaBonuses:
@@ -448,7 +443,6 @@ export class Game {
     this.loot = new Loot(this); // the run's belt and stall visits (game/loot/loot.js); it rolls no die
     this.showMap = false;
     this.floor = 1;
-    this.objective = '';
     this.relocT = 0;
     this.fade = 0;
     this.slowT = 0;
@@ -634,7 +628,6 @@ export class Game {
     // His raised dead and the Army of the Dead's knights come down with him, as into a crypt.
     this.gatherMinions();
     this.spawner.resetForFloor(f.phase0);
-    this.objective = `Slay ${ENEMIES[f.guardian].name}`;
     this.banner(`Floor ${n}`, f.name, n === 3 ? '#f77622' : '#c0cbdc', 3.2);
     playMusic('dungeon-' + f.theme);
   }
@@ -2220,10 +2213,8 @@ export class Game {
     if (this.mode === 'dungeon') {
       if (this.floor < 3) {
         this.world.openStairs(at.x, at.y);
-        this.objective = 'Descend the stairs';
       } else {
         // Give the guardian's reward beat room, with grace from its remaining shots and touches.
-        this.objective = '';
         this.gearThenWin = true;
         this.player.invuln = Math.max(this.player.invuln, 0.2);
       }
@@ -2472,7 +2463,7 @@ export class Game {
       const p = this.player;
       this.forestState = {
         world: this.world, enemies: this.enemies, pickups: this.pickups, decals: this.decals, shrines: this.shrines,
-        crypts: this.crypts, boss: this.boss, objective: this.objective, door: d, warnings: this.warnings,
+        crypts: this.crypts, boss: this.boss, door: d, warnings: this.warnings,
       };
       // An event told just before he went down waits with the forest (Spawner.update sleeps in a
       // crypt): left here, its edge arrow pointed off into the rock all the while.
@@ -2499,7 +2490,6 @@ export class Game {
       p.clearTerrain();
       this.gatherMinions();
       this.snapCam();
-      this.objective = '';
       this.banner(name, this.world.eanasir ? 'Ea-nāṣir waits below. Beware his poor quality copper.' : `Here the night stands still. ${LORDS_WORD[this.world.lordCount] || this.world.lordCount} lords${this.world.keeper ? ' and a hoard keeper' : ''} sleep below`, this.world.eanasir ? '#c28569' : '#b55088', 3.2).cryptOnly = true;
       // The other weapons wait outside: their blades and auras go out until he is back, a fusion's
       // parts' too (Hallowed Aegis's blades and holy ground).
@@ -2518,10 +2508,11 @@ export class Game {
     });
   }
 
-  // Back up to the forest, by the stairs he came down (whenever he likes) or the hole the last
-  // lord's fall broke, out by the crypt's door. It is sealed behind him for the rest of the run:
-  // cleared once its last lord has fallen, else shut with its lords below (lost). Cleared, he is
-  // told so in gold with what the dive brought, and a fanfare.
+  // Back up to the forest, by the stairs he came down (whenever he likes), the refuge stairs the
+  // first fallen lord uncovers, or the hole the last lord's fall broke, out by the crypt's door. It
+  // is sealed behind him for the rest of the run: cleared once its last lord has fallen, else shut
+  // with its lords below (lost). Cleared, he is told so in gold with what the dive brought, and a
+  // fanfare.
   leaveCrypt() {
     if (!this.inCrypt || this.state !== 'play') return;
     this.travel(() => {
@@ -2608,7 +2599,6 @@ export class Game {
     this.shrines = f.shrines;
     this.crypts = f.crypts;
     this.boss = f.boss;
-    this.objective = f.objective;
     this.warnings = f.warnings;
     this.forestState = null;
     this.inCrypt = null;
@@ -3109,7 +3099,7 @@ export class Game {
   addShrine(x, y, type) {
     const spot = this.world.freeSpot(x, y);
     if (!spot) return;
-    this.shrines.push({ x: spot.x, y: spot.y, type, used: false, t: rand(6), spr: SPR.shrine, shrine: true });
+    this.shrines.push({ x: spot.x, y: spot.y, type, used: false, t: rand(6), shrine: true });
   }
 
   useShrine(s) {
@@ -3468,7 +3458,6 @@ export class Game {
       return report;
     }
     const p = this.player, trade = this.kit.report();
-    if (trade && this.mode === 's15' && this.time >= this.duration) trade.surfaceTime = Math.floor(this.time);
     // Every evolution he held, a fusion's two with it (its parts: fuse); sanitizeRun drops the
     // fusion's own id, which no relic waits on.
     const evos = [];
@@ -3524,10 +3513,9 @@ export class Game {
 
   // What runs by real time, under the cards as well (an open screen freezes the rest of the run):
   // the flashes and the shake fade, a slow motion runs out (so it can't resume when the screen
-  // closes), and a big beat (moment) counts down. The shake fades as fast as it did by the game's
-  // clock at its own pace.
+  // closes), and a big beat (moment) counts down. The shake fades by 1.6 a second.
   fadeReal(rdt) {
-    this.trauma = Math.max(0, this.trauma - rdt * 1.6 * this.pace);
+    this.trauma = Math.max(0, this.trauma - rdt * 1.6);
     this.hurtFlash = Math.max(0, this.hurtFlash - rdt * 2);
     this.whiteFlash = Math.max(0, this.whiteFlash - rdt * 1.5);
     this.momentT = Math.max(0, this.momentT - rdt);
@@ -3589,7 +3577,7 @@ export class Game {
     if (this.screenUp || this.state === 'over') return;
     // The ultimate's launch stops the world for a moment: the hero (and the HUD) go on; so does a
     // champion's fall (impact).
-    const pdt = held ? 0 : Math.min(rdt, 1 / 30) * this.timeScale * this.pace, dt = this.ultStop > 0 || this.impactT > 0 ? 0 : pdt;
+    const pdt = held ? 0 : Math.min(rdt, 1 / 30) * this.timeScale, dt = this.ultStop > 0 || this.impactT > 0 ? 0 : pdt;
     this.frame++;
     if (this.ultLaunch && !this.ultLaunch.started && this.ultStop <= 0 && this.state === 'play') {
       this.ultLaunch.started = true;
@@ -4162,9 +4150,9 @@ export class Game {
     // Whether a foe, a minion or a boss stands in front of the hero (his ring goes over it).
     let covered = false, after = false;
     // Where the GPU draws, all of them on its batch in this order, laid over the scene as one
-    // picture; each quad also told its part in the weapons' mask (horde-over.js): a monster or a
-    // raised dead shown, one still rising left out, a tree, a box, a shrine or a crypt cutting out
-    // what it hides. `shown`: whether a monster or a raised dead is among them.
+    // picture; each quad also told its part in the weapons' mask (horde-over.js maskRole): a monster
+    // or a raised dead shown, one still rising left out, a tree, a box, a shrine or a crypt cutting
+    // out what it hides. `shown`: whether a monster or a raised dead is among them.
     const fig = gpu ? gpu.begin(c.pxW, c.pxH) : null, dc = fig || ctx;
     let shown = false;
     for (const o of list) {
@@ -4173,7 +4161,7 @@ export class Game {
         continue;
       }
       if (fig) {
-        const role = o.minion ? (o.rise > 0 ? MASK_SKIP : MASK_SHOW) : o.def && !o.prop ? (o.spawnT > 0 && o.def.rise ? MASK_SKIP : MASK_SHOW) : MASK_CUT;
+        const role = maskRole(o);
         fig.mask = role;
         if (role === MASK_SHOW) shown = true;
       }
@@ -4494,7 +4482,7 @@ export class Game {
   drawShrine(ctx, c, s) {
     const S = c.S;
     // Its type's altar (art/props.js), burning or shining at its own pace until used, then still.
-    const spr = SPR['shrine_' + s.type] || s.spr;
+    const spr = SPR['shrine_' + s.type];
     const fr = spr.frames[s.used ? 0 : Math.floor(s.t * (spr.fps || 0)) % spr.frames.length];
     const img = s.used ? fr.variant('dim', TINTS.dim, false) : fr.c;
     const w = img.width * S, h = img.height * S;

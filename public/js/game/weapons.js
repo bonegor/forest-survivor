@@ -17,12 +17,10 @@ import { recordHeroAttack } from './hero-animation.js';
 import { EXPANSION_BEHAVIORS } from '../expansion/weapon-behaviors.js';
 import { COPPER_BEHAVIORS } from './weapons-copper.js';
 import { nearbyWeaponProp } from './weapon-targets.js';
+import { BASE_OF } from './chests.js';
 
 // What a weapon's stats are where its data says nothing (data/weapons.js statsAt).
 const STAT_DEFAULTS = { dmg: 0, cd: 1, amount: 1, area: 1, speed: 1, dur: 1, pierce: 0, kb: 1, tick: 0.5, chains: 0, slow: 0, freeze: 0 };
-// Some rewards grant the evolution directly. Its per-weapon sound still belongs to the base.
-const soundBases = new Map(Object.entries(WEAPONS).filter(([, def]) => def.evo?.into && !def.evo.random)
-  .map(([id, def]) => [def.evo.into, id]));
 // A weapon's stats at a level as this hero (p) fires it: his area, cooldown, projectile speed,
 // duration and extra projectiles are in them (Weapon.recompute; a level-up card's before and
 // after, ui/gamescreen.js cardChange). Damage takes his might as it strikes (Game.hitEnemy).
@@ -38,22 +36,22 @@ export function heroStats(def, level, p) {
     tick: Math.max(0.15, b.tick),
   };
 }
-// How much sooner every weapon is ready again under a Shrine of Haste (Weapon.update; the ranger's
-// draw keeps time with it, ranger-animation.js). He walks faster too (Player.moveSpeed).
-export const HASTE = 1.35;
+// How much sooner every weapon is ready again under a Shrine of Haste (Weapon.update). He walks
+// faster too (Player.moveSpeed).
+const HASTE = 1.35;
 
 // The way from p (anything with an x and a y) to the foe t; with no foe, fallback: by default the
 // way the hero faces (p.aim).
 export const aimAt = (p, t, fallback = p.aim) => (t ? Math.atan2(t.y - p.y, t.x - p.x) : fallback);
 
-// The effects baked from Sprite Fusion's (fxart.js, vfx.js; 28 October 2026) a weapon of a kind
-// plays; a sword's cuts, the axes' chops and the lightning's shock by their reach as it is now
-// (bakedCuts, bakedZap). Each is made ready (its frames' canvases) as the weapon is gained,
-// levelled or evolved, or the hero's area grows (recompute: the level-up card's pause hides the
-// few milliseconds), not on its first blow. Only before the run or under a card, a chest or gear:
-// a recompute mid-fight (a level the run's auto-pick takes with no screen, Game.resolveAutoLevels:
-// a Blessing of Reach raising his area to a new reach) leaves the art to be made as its first blow
-// plays it, a sprite at a time, not all six of a new reach's cuts in one frame (28 October 2026).
+// The effects baked from Sprite Fusion's (fxart.js, vfx.js) a weapon of a kind plays; a sword's
+// cuts, the axes' chops and the lightning's shock by their reach as it is now (bakedCuts,
+// bakedZap). Each is made ready (its frames' canvases) as the weapon is gained, levelled or
+// evolved, or the hero's area grows (recompute: the level-up card's pause hides the few
+// milliseconds), not on its first blow. Only before the run or under a card, a chest or gear: a
+// recompute mid-fight (a level the run's auto-pick takes with no screen, Game.resolveAutoLevels: a
+// Blessing of Reach raising his area to a new reach) leaves the art to be made as its first blow
+// plays it, a sprite at a time, not all six of a new reach's cuts in one frame.
 const VFX_OF = {
   chain: ['vfx_zap_tiny'], smite: ['vfx_pillar'], meteor: ['vfx_meteor'],
   crossbow: ['vfx_silver_small', 'vfx_silver'], starfall: ['vfx_star', 'vfx_comet', 'vfx_starhead'], frost: ['vfx_shatter'],
@@ -107,8 +105,10 @@ export class Weapon {
     return !!this.def.evolved;
   }
 
+  // Whose sound it plays: a fused part its fusion's, an evolution its base's (one granted outright,
+  // its baseId its own id, the weapon it grows from).
   get soundId() {
-    return this.owner?.id || (this.baseId === this.id ? soundBases.get(this.id) || this.id : this.baseId);
+    return this.owner?.id || (this.baseId === this.id ? BASE_OF[this.id] || this.id : this.baseId);
   }
 
   get maxed() {
@@ -349,13 +349,13 @@ export function mightiest(g, x, y, R, n, first = null, seen = false) {
 export const LEAP = { reach: 64, ahead: 1.75, dur: 0.16, step: 3, near: 10, close: 10 };
 // The chop's reach at area 1 (with no leap, he chops for a foe within it and LEAP.close more),
 // and what each kill of Bloodstorm's heals (of his health).
-export const CHOP_R = 30;
-export const KILL_HEAL_BLOOD = 0.005;
+const CHOP_R = 30;
+const KILL_HEAL_BLOOD = 0.005;
 // Lightning Strike's and Thunderstorm's splash round the struck foe, at area 1 (its zap drawn by it:
 // prewarm).
-export const SHOCK_R = 26;
+const SHOCK_R = 26;
 
-export function leapTarget(g, p, w) {
+function leapTarget(g, p, w) {
   const ahead = (e) => {
     const dx = e.x - p.x, dy = e.y - p.y;
     return p.moving ? Math.abs(angleDiff(p.aim, Math.atan2(dy, dx))) <= LEAP.ahead : dx * p.face >= 0;

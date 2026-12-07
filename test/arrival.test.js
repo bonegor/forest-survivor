@@ -39,7 +39,7 @@ const clearHorde = (g) => {
 test('something stirs before a night’s boss, then it comes with its name card and letterbox', () =>
   game((g) => {
     clearHorde(g);
-    g.setTime(270 - ARRIVAL.stir * g.pace - 0.2);
+    g.setTime(270 - ARRIVAL.stir - 0.2);
     run(g, 0.1);
     assert.equal(g.stir, null, 'not yet');
     run(g, 0.2);
@@ -156,7 +156,7 @@ test('a boss slain under his card is no longer arriving', () =>
 test('the stir before the last boss names him the final one; by day it comes from beyond the dunes or the snows', () => {
   game((g) => {
     clearHorde(g);
-    g.setTime(780 - ARRIVAL.stir * g.pace - 0.2);
+    g.setTime(780 - ARRIVAL.stir - 0.2);
     run(g, 0.3);
     assert.ok(g.stir && g.stir.last, 'the final boss stirs');
     assert.equal(g.stir.words, 'The final boss stirs…');

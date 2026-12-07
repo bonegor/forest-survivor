@@ -10,7 +10,7 @@ import { ringSprite, drawRing, discSprite, slashFrame, glow, glint, beamSprite, 
 import { PC, P } from './particles.js';
 import { WEAPON_SPRITES, BRAND_TIME } from '../data/weapons.js';
 import { danceBlade, spawnProjectile } from './projectiles.js';
-import { fxBurst, vfxBurst, vfxFrames, vfxOn, vfxPrewarm, poolFlames, flameSeed } from './fxart.js';
+import { fxBurst, vfxBurst, vfxFrames, vfxPrewarm, poolFlames, flameSeed } from './fxart.js';
 import { reachesFeet, reachesBody, spriteRadius } from './hitbox.js';
 
 function blitCentered(ctx, img, sx, sy, scale) {
@@ -275,7 +275,7 @@ export class Explosion {
     const n = Math.min(40, 8 + R * 0.6);
     g.particles.burst(x, y, 4, n, this.st.parts, R * 3.2, 0.5, 2, P.GLOW | P.FADE | P.SHRINK, { flat: 0.8, vz: 50, drag: 3.5 });
     if (style === 'fire') {
-      g.particles.burst(x, y, 6, n * 0.4, [PC.a, PC.K, PC.n], R * 1.2, 1.1, 3, P.FADE | P.RISE, { vz: 25, drag: 1.5 });
+      g.particles.burst(x, y, 6, n * 0.4, [PC.a, PC.K, PC.n], R * 1.2, 1.1, 3, P.FADE, { vz: 25, drag: 1.5 });
       g.particles.burst(x, y, 2, 8, [PC.y, PC.o], R * 4, 0.9, 1, P.GLOW | P.GROUND | P.FADE, { vz: 110, grav: 260 });
       g.addDecal('scorch', x, y, R * 0.8);
     } else if (style === 'frost') {
@@ -981,12 +981,10 @@ export class Bolt {
     this.art = style === 'sky';
     // So the horde still reads in a storm: at most 6 strikes on screen at once, and a chain's
     // splash only while fewer than 3 are. A chain's splash is a small forked zap where it strikes
-    // (Sprite Fusion's lightning impact, baked: vfx.js, 28 October 2026), no longer the foot of a
-    // sky bolt's column, which read as one falling there; the column's tail as it was if the baked
-    // effects are off (fxart.js setVfx).
+    // (Sprite Fusion's lightning impact, baked: vfx.js); none while the baked effects are off
+    // (fxart.js setVfx).
     if (this.art) fxBurst(g, 'fx_lightning', this.b.x, this.b.y + 4, { fps: 24, glow: true, alpha: 0.9, flip: this.a.x > this.b.x, cap: 6, span: 0.42 });
-    else if (style === 'chain' && vfxOn()) vfxBurst(g, 'vfx_zap_tiny', this.b.x, this.b.y, { flip: this.a.x > this.b.x, cap: 3, span: 0.42 });
-    else if (style === 'chain') fxBurst(g, 'fx_lightning', this.b.x, this.b.y + 5, { from: 6, fps: 20, glow: true, alpha: 0.7, flip: this.a.x > this.b.x, cap: 3, span: 0.42 });
+    else if (style === 'chain') vfxBurst(g, 'vfx_zap_tiny', this.b.x, this.b.y, { flip: this.a.x > this.b.x, cap: 3, span: 0.42 });
   }
 
   jitter() {
@@ -1228,12 +1226,12 @@ export class Ring {
 
 // ------------------------------------------------------------- a boss's fall --
 
-// A slain boss or crypt lord doesn't vanish on the blow (the review of 22 November 2026): its body,
-// the frame it died in, stands `hold` s in its own blast, shuddering and flashing white (`flick` a
-// second; a faint white laid over it with FLASHES: SOFT), a flyer dropping to the ground the while,
-// then sinks into the earth over `sink` s, dust rising about it, and is gone with a ring in its colour,
-// a thud and a shake. Seconds of the real clock, so the kill's slow motion plays it at its pace
-// (a boss's 0.95 s under its 1.1 s, a lord's 0.65 under its 0.8).
+// A slain boss or crypt lord doesn't vanish on the blow: its body, the frame it died in, stands
+// `hold` s in its own blast, shuddering and flashing white (`flick` a second; a faint white laid
+// over it with FLASHES: SOFT), a flyer dropping to the ground the while, then sinks into the earth
+// over `sink` s, dust rising about it, and is gone with a ring in its colour, a thud and a shake.
+// Seconds of the real clock, so the kill's slow motion does not stretch it: it plays out within the
+// slow motion (a boss's 0.95 s under its 1.1 s, a lord's 0.65 under its 0.8).
 export const BOSS_FALL = { boss: { hold: 0.3, sink: 0.65 }, lord: { hold: 0.2, sink: 0.45 }, flick: 12, dust: 8 };
 
 // o: { fr, flip, x, y, s, below, lift, h, col, seed }, made by Game.fallOf: never the Enemy itself
@@ -1249,7 +1247,7 @@ export class BossFall {
   }
 
   update(dt) {
-    const g = this.g, k = g.timeScale * g.pace;
+    const g = this.g, k = g.timeScale;
     this.t += k > 0 ? dt / k : dt;
     if (this.t < this.hold + this.sink) return true;
     g.effects.push(new Ring(g, this.x, this.y, 6, Math.max(30, this.h * 0.9), 0.45, this.col, false, 2));
