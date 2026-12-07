@@ -6,7 +6,7 @@
 
 import { DEBUG_FLAG } from './debugflag.js';
 import { RELEASE } from './build.js';
-import { MUSIC_TRACKS, DEFAULT_MUSIC, DEFAULT_COMBAT_MUSIC, normalizeCombatMusic, normalizeMusicTrack, normalizeMusicTracks, musicRoleForCue } from './combat-music.js';
+import { MUSIC_TRACKS, DEFAULT_MUSIC, normalizeMusicTrack, normalizeMusicTracks, musicRoleForCue } from './combat-music.js';
 import { weaponSoundChoice, resolveWeaponSound, scheduleWeaponSound } from './weapon-sounds.js';
 import { loadWeaponRecording, playWeaponRecording } from './weapon-recordings.js';
 
@@ -60,8 +60,7 @@ const A = {
   voices: new Map(),
   songName: null,
   requestedMusic: null, // the game's cue, retained while its selected recording is loading
-  combatMusic: DEFAULT_COMBAT_MUSIC,
-  musicTracks: { ...DEFAULT_MUSIC },
+  musicTracks: { ...DEFAULT_MUSIC }, // role -> the track id chosen for it (engine/combat-music.js)
   menuOverride: false,
   weaponAudition: null,
   samplesReady: null,
@@ -1224,23 +1223,21 @@ function resolveMusic(name) {
   return A.files?.[selected] ? selected : name;
 }
 
-// The settings/UI choose an ID; changing it in a menu does not start a combat recording.
-export function setCombatMusic(id) {
-  return setMusicTrack('battle', id);
-}
-
+// Every role's choice at once, as the settings hold them (settings.musicTracks).
 export function setMusicTracks(choices) {
   const normalized = normalizeMusicTracks(choices);
   for (const [role, id] of Object.entries(normalized)) setMusicTrack(role, id);
   return { ...A.musicTracks };
 }
 
+// One role's choice (a track id the role offers, else its default), returned as kept. A choice made
+// in a menu does not start its recording. When the role's cue is the one playing, the new track
+// takes over at once, or when a preview sounding now ends.
 export function setMusicTrack(role, id) {
   if (!Object.hasOwn(DEFAULT_MUSIC, role)) return null;
   const selected = normalizeMusicTrack(id, role);
   if (selected === A.musicTracks[role]) return selected;
   A.musicTracks[role] = selected;
-  if (role === 'battle') A.combatMusic = selected;
   if (musicRoleForCue(A.requestedMusic) === role) {
     if (!A.preview) playMusic(A.requestedMusic);
     else if (A.ctx && A.files?.[MUSIC_TRACKS.find(track => track.id === selected).piece]) {
@@ -1281,8 +1278,8 @@ function finishPreview(preview, restore = true) {
   A.preview = null;
   disposePreview(preview);
   if (!restore) return;
-  // Selecting a new combat recording while auditioning changes its saved choice,
-  // but its full recording waits until the preview ends or the picker is left.
+  // A track chosen while auditioning is its role's choice at once, but its full recording waits
+  // until the preview ends or the menu is left.
   const piece = A.requestedMusic ? resolveMusic(A.requestedMusic) : A.songName;
   if (piece && A.files?.[piece] && (piece !== A.songName || !piecePlaying(piece))) {
     A.songName = piece;
@@ -1299,15 +1296,11 @@ function cancelPreviewForMusic() {
 
 // These are small, pre-cut excerpts centred on the recording's midpoint. No
 // fifteen-minute file is fetched or sought just to browse a different song.
-export function previewCombatMusic(id) {
-  return previewMusicTrack(normalizeCombatMusic(id));
-}
-
 export function previewMusicTrack(id) {
   const choice = MUSIC_TRACKS.find(entry => entry.id === id);
   if (!choice) return null;
   const selected = choice.id;
-  if (A.preview?.id === selected) return combatMusicPreview();
+  if (A.preview?.id === selected) return musicPreview();
   if (typeof Audio !== 'function' || typeof window === 'undefined') return null;
   if (!A.ctx) {
     A.startingPreview = true;
@@ -1355,20 +1348,21 @@ export function previewMusicTrack(id) {
   } catch {
     finishPreview(preview);
   }
-  return combatMusicPreview();
+  return musicPreview();
 }
 
-export function stopCombatMusicPreview() {
+// The preview ends, and the music under it comes back (a track chosen meanwhile in its place).
+export function stopMusicPreview() {
   if (A.preview) finishPreview(A.preview);
 }
+// main.js's name for stopMusicPreview.
+export const stopCombatMusicPreview = stopMusicPreview;
 
-export function combatMusicPreview() {
+// The preview sounding (or loading), or null.
+export function musicPreview() {
   const p = A.preview;
   return p ? { id: p.id, playing: p.playing, seconds: p.seconds, sourceStart: p.sourceStart } : null;
 }
-
-export const musicPreview = combatMusicPreview;
-export const stopMusicPreview = stopCombatMusicPreview;
 
 // A music file playing through the music bus, so the music volume applies: one player the browser
 // loops natively, and `gain`, which fades the piece in and out between silence and its level.
@@ -1589,14 +1583,10 @@ export function stopMusic() {
   if (A.ctx) fadeFiles(null, 0.6);
 }
 
-// The menu piece as the hero screen, the mode screen and the village ask for it: playMusic itself,
-// under the name those screens import.
-export const playAfterJingle = playMusic;
-
 // What the music is doing, for the tests: the piece, and each file's player.
 export function musicState() {
-  return { piece: A.songName, requestedPiece: A.requestedMusic, combatMusic: A.combatMusic, files: A.files, tracks: A.tracks,
+  return { piece: A.songName, requestedPiece: A.requestedMusic, files: A.files, tracks: A.tracks,
     musicTracks: { ...A.musicTracks },
-    preview: combatMusicPreview(), backgroundGain: A.backgroundMusicBus?.gain.value ?? 1,
+    preview: musicPreview(), backgroundGain: A.backgroundMusicBus?.gain.value ?? 1,
     duck: A.duck ? A.duck.gain.value : 1 };
 }

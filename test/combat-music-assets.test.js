@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LEGACY_COMBAT_MUSIC as COMBAT_MUSIC, MUSIC_TRACKS, DEFAULT_MUSIC, musicRoleForCue } from '../public/js/engine/combat-music.js';
+import { LONG_COMBAT_TRACKS as COMBAT_MUSIC, MUSIC_TRACKS, DEFAULT_MUSIC, musicRoleForCue } from '../public/js/engine/combat-music.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const music = join(root, 'public/audio/music');
@@ -122,16 +122,14 @@ test('every music choice has a verified ten-second excerpt centred on its full r
   }
 });
 
-test('fallback cues match the four role defaults while ending cues keep their own music', () => {
+test('fallback cues match the four role defaults while results keeps its own music', () => {
   for (const cue of ['title', 'forest', 'boss', 'crypt', 'dungeon-crypt', 'dungeon-catacombs', 'dungeon-inferno']) {
     const defaultTrack = MUSIC_TRACKS.find(track => track.id === DEFAULT_MUSIC[musicRoleForCue(cue)]);
     assert.equal(playback[cue].file, defaultTrack.file, cue);
     assert.equal(playback[cue].gapless, true, cue);
     assert.equal(playback[cue].gain, playback[defaultTrack.piece].gain, cue);
   }
-  for (const cue of ['results', 'victory', 'gameover']) {
-    assert.deepEqual(playback[cue], { file: 'embers-and-iron.ogg', gapless: true }, cue);
-  }
+  assert.deepEqual(playback.results, { file: 'embers-and-iron.ogg', gapless: true });
 });
 
 test('curated recordings and all seven preview clips ship with matching provenance and hashes', async () => {

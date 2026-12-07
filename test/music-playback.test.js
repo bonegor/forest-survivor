@@ -3,7 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEBUG_FLAG } from '../public/js/engine/debugflag.js';
-import { COMBAT_MUSIC, MUSIC_TRACKS, DEFAULT_MUSIC, DEFAULT_COMBAT_MUSIC, normalizeCombatMusic, normalizeMusicTracks } from '../public/js/engine/combat-music.js';
+import { MUSIC_TRACKS, DEFAULT_MUSIC, normalizeMusicTrack, normalizeMusicTracks, musicTracksForRole } from '../public/js/engine/combat-music.js';
+
+const BATTLE = musicTracksForRole('battle');
 
 let instance = 0;
 
@@ -124,15 +126,15 @@ async function player(t, options = {}) {
   const api = await import(`../public/js/engine/audio.js?music-playback-test=${++instance}`);
   await new Promise(setImmediate); // settle manifest fetch before any playback request
   if (options.init !== false) api.initAudio();
-  // Existing playback/recovery scenarios deliberately use one legacy recording
-  // in all combat roles. Role-routing tests below opt into the new defaults.
+  // The playback and recovery scenarios use one long recording in every combat role; the
+  // role-routing tests opt into the defaults.
   if (!options.roleDefaults) api.setMusicTracks({ battle: 'clockwork-charge', boss: 'clockwork-charge', crypt: 'clockwork-charge' });
   return { api, tick, get context() { return context; }, doc, media, wake: () => listeners.get('visibilitychange')?.(),
     repeating: () => [...timers.values()].filter((timer) => timer.repeat).length,
     finishManifest: async () => { releaseManifest?.(); await new Promise(setImmediate); } };
 }
 
-const combatManifest = Object.fromEntries(COMBAT_MUSIC.map((track) => [track.piece, { file: track.file, gapless: true }]));
+const combatManifest = Object.fromEntries(BATTLE.map((track) => [track.piece, { file: track.file, gapless: true }]));
 const fullManifest = Object.fromEntries(MUSIC_TRACKS.map(track => [track.piece, { file: track.file, gapless: true }]));
 
 test('the debug menu audition still overrides the selected menu recording', async (t) => {
@@ -152,10 +154,10 @@ test('a saved menu audition cannot override normal player music', async (t) => {
   assert.equal(api.musicState().piece, 'music-menu-harp');
 });
 
-test('four soundtrack roles have distinct defaults and legacy preferences migrate only to regular battles', () => {
+test('four soundtrack roles have distinct defaults, and a role keeps only a track it offers', () => {
   assert.equal(new Set(Object.values(DEFAULT_MUSIC)).size, 4);
   assert.deepEqual(normalizeMusicTracks(), DEFAULT_MUSIC);
-  assert.deepEqual(normalizeMusicTracks(undefined, 'steel-tread'), { ...DEFAULT_MUSIC, battle: 'steel-tread' });
+  assert.deepEqual(normalizeMusicTracks({ battle: 'steel-tread' }), { ...DEFAULT_MUSIC, battle: 'steel-tread' });
   assert.deepEqual(normalizeMusicTracks({ menu: 'steel-tread', boss: 'fairy-battles', crypt: '__proto__' }),
     { ...DEFAULT_MUSIC, boss: 'fairy-battles' });
 });
@@ -205,11 +207,11 @@ test('editing a different role does not interrupt playback; a confirmed menu pre
 });
 
 test('combat music settings accept the expanded published choices and default to symphonic metal', () => {
-  assert.equal(COMBAT_MUSIC.length, 13);
-  assert.equal(DEFAULT_COMBAT_MUSIC, 'boss-battle-2');
-  for (const track of COMBAT_MUSIC) assert.equal(normalizeCombatMusic(track.id), track.id);
-  for (const stale of [undefined, null, '', 'old-song', '__proto__', { id: 'spark-rush' }]) {
-    assert.equal(normalizeCombatMusic(stale), DEFAULT_COMBAT_MUSIC);
+  assert.equal(BATTLE.length, 13);
+  assert.equal(DEFAULT_MUSIC.battle, 'boss-battle-2');
+  for (const track of BATTLE) assert.equal(normalizeMusicTrack(track.id, 'battle'), track.id);
+  for (const stale of [undefined, null, '', 'old-song', '__proto__', { id: 'spark-rush' }, 'menu-harp']) {
+    assert.equal(normalizeMusicTrack(stale, 'battle'), DEFAULT_MUSIC.battle);
   }
 });
 
@@ -218,7 +220,7 @@ test('a selected long recording streams alone and continues through bosses and d
   assert.equal(media.length, 0, 'the catalog does not preload the long recordings');
   api.playMusic('forest');
   const state = api.musicState(), track = state.tracks.get('combat-clockwork-charge');
-  assert.equal(state.combatMusic, 'clockwork-charge');
+  assert.equal(state.musicTracks.battle, 'clockwork-charge');
   assert.equal(state.piece, 'combat-clockwork-charge');
   assert.equal(media.length, 1, 'one player for the piece');
   const el = track.el;
@@ -248,21 +250,21 @@ test('choosing music in a menu leaves the menu playing, and changing an active c
   api.playMusic('title');
   const title = api.musicState().tracks.get('title');
   title.el.currentTime = 30;
-  assert.equal(api.setCombatMusic('lantern-guard'), 'lantern-guard');
+  assert.equal(api.setMusicTrack('battle', 'lantern-guard'), 'lantern-guard');
   assert.equal(api.musicState().piece, 'title');
   assert.equal(title.el.currentTime, 30);
   assert.equal(media.length, 1);
   api.playMusic('forest');
   const lantern = api.musicState().tracks.get('combat-lantern-guard');
   assert.equal(lantern.el.src, 'audio/music/combat/lantern-guard-v2-15m.mp3');
-  api.setCombatMusic('spark-rush');
+  api.setMusicTrack('battle', 'spark-rush');
   const spark = api.musicState().tracks.get('combat-spark-rush');
   assert.equal(api.musicState().piece, 'combat-spark-rush');
   assert.equal(spark.el.src, 'audio/music/combat/spark-rush-15m.mp3');
   tick(950);
   assert.equal(lantern.el.paused, true);
   assert.equal(spark.el.paused, false);
-  assert.equal(api.setCombatMusic('stale-choice'), DEFAULT_COMBAT_MUSIC);
+  assert.equal(api.setMusicTrack('battle', 'stale-choice'), DEFAULT_MUSIC.battle);
   assert.equal(api.musicState().piece, 'combat-boss-battle-2');
   api.playMusic('results');
   assert.equal(api.musicState().piece, 'results');
@@ -270,12 +272,12 @@ test('choosing music in a menu leaves the menu playing, and changing an active c
 
 test('the country selection streams its own file and survives combat cue changes', async (t) => {
   const { api, tick, media } = await player(t, { manifest: combatManifest });
-  api.setCombatMusic('dusty-trail-stampede');
+  api.setMusicTrack('battle', 'dusty-trail-stampede');
   api.setMusicTrack('boss', 'dusty-trail-stampede');
   api.setMusicTrack('crypt', 'dusty-trail-stampede');
   api.playMusic('forest');
   const state = api.musicState(), track = state.tracks.get('combat-dusty-trail-stampede');
-  assert.equal(state.combatMusic, 'dusty-trail-stampede');
+  assert.equal(state.musicTracks.battle, 'dusty-trail-stampede');
   assert.equal(media.length, 1, 'one player for the piece');
   const el = track.el;
   el.duration = 900;
@@ -295,7 +297,7 @@ test('changing songs keeps the current recording audible until the replacement a
   const { api, tick, media } = await player(t, { manifest: combatManifest, deferTrack: 'steel-tread-v2' });
   api.playMusic('forest');
   const old = api.musicState().tracks.get('combat-clockwork-charge');
-  api.setCombatMusic('steel-tread');
+  api.setMusicTrack('battle', 'steel-tread');
   const replacement = api.musicState().tracks.get('combat-steel-tread');
   tick(4000);
   assert.equal(old.playing, true, 'a slow download must not fade away the old recording');
@@ -312,15 +314,15 @@ test('changing songs keeps the current recording audible until the replacement a
 test('late readiness from a superseded or stopped song cannot interrupt the current choice', async (t) => {
   const { api, tick, media } = await player(t, { manifest: combatManifest, deferTrack: 'steel-tread-v2' });
   api.playMusic('forest');
-  api.setCombatMusic('steel-tread');
+  api.setMusicTrack('battle', 'steel-tread');
   const abandoned = media[1];
-  api.setCombatMusic('neon-motor');
+  api.setMusicTrack('battle', 'neon-motor');
   tick(1000);
   abandoned.begin(); await Promise.resolve();
   assert.equal(api.musicState().piece, 'combat-neon-motor');
   assert.equal(abandoned.paused, true);
   assert.equal(media[2].paused, false);
-  api.setCombatMusic('steel-tread');
+  api.setMusicTrack('battle', 'steel-tread');
   api.stopMusic();
   abandoned.begin(); await Promise.resolve();
   tick(1000);
@@ -333,8 +335,8 @@ test('returning to the audible song while its replacement loads preserves its po
   const original = media[0], track = api.musicState().tracks.get('combat-clockwork-charge');
   original.currentTime = 143;
   const gainEvents = track.gain.gain.events.length;
-  api.setCombatMusic('steel-tread'); tick(500);
-  api.setCombatMusic('clockwork-charge');
+  api.setMusicTrack('battle', 'steel-tread'); tick(500);
+  api.setMusicTrack('battle', 'clockwork-charge');
   assert.equal(original.currentTime, 143);
   assert.equal(original.plays, 1);
   assert.equal(track.gain.gain.events.length, gainEvents, 'returning must not mute the song');
@@ -347,7 +349,7 @@ test('returning to the audible song while its replacement loads preserves its po
 test('a failed replacement leaves the previous song playing and can be requested again', async (t) => {
   const { api, tick, media } = await player(t, { manifest: combatManifest, deferTrack: 'steel-tread-v2' });
   api.playMusic('forest');
-  api.setCombatMusic('steel-tread');
+  api.setMusicTrack('battle', 'steel-tread');
   media[1].fail(new Error('Playback blocked')); await Promise.resolve();
   tick(2000);
   assert.equal(media[0].paused, false);
@@ -360,7 +362,7 @@ test('a failed replacement leaves the previous song playing and can be requested
 
 test('network error recovery resumes the current phrase instead of replaying the opening', async (t) => {
   const { api, tick, media } = await player(t, { manifest: combatManifest });
-  api.setCombatMusic('steel-tread'); api.playMusic('forest');
+  api.setMusicTrack('battle', 'steel-tread'); api.playMusic('forest');
   const el = media[0]; el.currentTime = 127.5;
   el.emit('error');
   tick(999);
@@ -379,7 +381,7 @@ test('changing or stopping a song cancels its pending network retry and ignores 
   const { api, tick, media } = await player(t, { manifest: combatManifest });
   api.playMusic('forest'); const old = media[0];
   old.currentTime = 60; old.emit('error');
-  api.setCombatMusic('steel-tread');
+  api.setMusicTrack('battle', 'steel-tread');
   tick(1500); old.emit('error'); tick(5000);
   assert.equal(old.loads, 0);
   assert.equal(old.paused, true);
@@ -391,7 +393,7 @@ test('changing or stopping a song cancels its pending network retry and ignores 
 
 test('exhausted loading retries leave the old song audible and permit a later combat cue to retry', async (t) => {
   const { api, tick, media } = await player(t, { manifest: combatManifest, deferTrack: 'steel-tread-v2' });
-  api.playMusic('forest'); api.setCombatMusic('steel-tread');
+  api.playMusic('forest'); api.setMusicTrack('battle', 'steel-tread');
   const failed = media[1], track = api.musicState().tracks.get('combat-steel-tread');
   for (let attempt = 1; attempt <= 4; attempt++) { failed.emit('error'); tick(attempt * 1000); }
   assert.equal(failed.loads, 3);
@@ -407,7 +409,7 @@ test('exhausted loading retries leave the old song audible and permit a later co
 
 test('a choice made before audio unlock and a late manifest starts only the chosen combat file', async (t) => {
   const { api, media, finishManifest } = await player(t, { manifest: combatManifest, deferManifest: true, init: false });
-  api.setCombatMusic('spark-rush');
+  api.setMusicTrack('battle', 'spark-rush');
   api.playMusic('forest');
   assert.equal(media.length, 0);
   await finishManifest();
@@ -569,7 +571,7 @@ test('a hidden page goes quiet, and comes back where its music stopped', async (
 test('a piece still loading when the page is hidden is left to start', async (t) => {
   const { api, doc, wake, media } = await player(t, { manifest: combatManifest, deferTrack: 'steel-tread-v2' });
   api.playMusic('forest');
-  api.setCombatMusic('steel-tread');
+  api.setMusicTrack('battle', 'steel-tread');
   const heard = media[0], loading = media[1];
   doc.hidden = true; wake();
   assert.equal(heard.paused, true, 'the piece heard stops');
@@ -600,21 +602,21 @@ test('a preview plays only its short middle excerpt for ten seconds and restores
   const { api, tick, media } = await player(t, { manifest: combatManifest });
   api.playMusic('title');
   const title = media[0]; title.currentTime = 72;
-  api.previewCombatMusic('steel-tread');
+  api.previewMusicTrack('steel-tread');
   await Promise.resolve();
   const excerpt = media[1];
   assert.equal(excerpt.src, 'audio/music/combat/previews/steel-tread-10s.mp3');
   assert.equal(excerpt.loop, false);
   assert.equal(excerpt.currentTime, 0);
   assert.equal(media.length, 2, 'browsing does not load any full combat recordings');
-  assert.deepEqual(api.combatMusicPreview(), { id: 'steel-tread', playing: true, seconds: 10, sourceStart: 445 });
+  assert.deepEqual(api.musicPreview(), { id: 'steel-tread', playing: true, seconds: 10, sourceStart: 445 });
   assert.equal(api.musicState().backgroundGain, 0);
   assert.equal(api.musicState().piece, 'title');
   tick(9999);
   assert.equal(excerpt.paused, false);
   tick(1);
   assert.equal(excerpt.paused, true);
-  assert.equal(api.combatMusicPreview(), null);
+  assert.equal(api.musicPreview(), null);
   assert.equal(api.musicState().backgroundGain, 1);
   assert.equal(title.currentTime, 72);
   assert.equal(title.plays, 1);
@@ -624,11 +626,11 @@ test('confirmed combat choices buffer silently during the preview, then start th
   const { api, tick, media } = await player(t, { manifest: combatManifest });
   api.playMusic('forest');
   const old = media[0]; old.currentTime = 283;
-  api.previewCombatMusic('bootheel-loop');
-  api.setCombatMusic('bootheel-loop');
+  api.previewMusicTrack('bootheel-loop');
+  api.setMusicTrack('battle', 'bootheel-loop');
   await Promise.resolve();
   assert.equal(api.musicState().piece, 'combat-clockwork-charge');
-  assert.equal(api.musicState().combatMusic, 'bootheel-loop');
+  assert.equal(api.musicState().musicTracks.battle, 'bootheel-loop');
   assert.equal(media.length, 3, 'confirmation starts buffering the selected full recording');
   assert.equal(media[2].preload, 'auto');
   assert.equal(media[2].paused, true, 'the full recording stays silent during the excerpt');
@@ -646,10 +648,10 @@ test('browsing a different track without confirming it restores the existing com
   const { api, media } = await player(t, { manifest: combatManifest });
   api.playMusic('forest');
   const original = media[0]; original.currentTime = 164;
-  api.previewCombatMusic('neon-motor');
+  api.previewMusicTrack('neon-motor');
   await Promise.resolve();
-  api.stopCombatMusicPreview();
-  assert.equal(api.musicState().combatMusic, 'clockwork-charge');
+  api.stopMusicPreview();
+  assert.equal(api.musicState().musicTracks.battle, 'clockwork-charge');
   assert.equal(api.musicState().piece, 'combat-clockwork-charge');
   assert.equal(original.currentTime, 164);
   assert.equal(original.plays, 1);
@@ -658,49 +660,49 @@ test('browsing a different track without confirming it restores the existing com
 
 test('rapid previews replace each other and stale playing or ended callbacks cannot revive an old excerpt', async (t) => {
   const { api, tick, media } = await player(t, { previewPlay: 'deferred' });
-  api.previewCombatMusic('steel-tread');
+  api.previewMusicTrack('steel-tread');
   const old = media[0];
-  api.previewCombatMusic('neon-motor');
+  api.previewMusicTrack('neon-motor');
   const current = media[1];
   assert.equal(old.paused, true);
   old.begin(); old.emit('playing'); old.emit('ended');
   await Promise.resolve();
   assert.equal(old.paused, true);
-  assert.equal(api.combatMusicPreview().id, 'neon-motor');
+  assert.equal(api.musicPreview().id, 'neon-motor');
   assert.equal(api.musicState().backgroundGain, 0);
   current.begin(); await Promise.resolve();
   tick(5000);
-  api.previewCombatMusic('neon-motor');
+  api.previewMusicTrack('neon-motor');
   assert.equal(media.length, 2, 'drawing the same focused option does not restart it');
   tick(5000);
-  assert.equal(api.combatMusicPreview(), null);
+  assert.equal(api.musicPreview(), null);
   assert.equal(current.paused, true);
 });
 
 test('the ten-second limit starts with actual playback, not the initial loading request', async (t) => {
   const { api, tick, media } = await player(t, { previewPlay: 'deferred' });
-  api.previewCombatMusic('lantern-guard');
+  api.previewMusicTrack('lantern-guard');
   const excerpt = media[0];
   tick(4000);
-  assert.equal(api.combatMusicPreview().playing, false);
+  assert.equal(api.musicPreview().playing, false);
   excerpt.begin(); await Promise.resolve();
   tick(9999);
-  assert.equal(api.combatMusicPreview().playing, true);
+  assert.equal(api.musicPreview().playing, true);
   tick(1);
-  assert.equal(api.combatMusicPreview(), null);
+  assert.equal(api.musicPreview(), null);
 });
 
 test('preview failure and missing-media errors restore music, and obsolete failure callbacks do not stop a new preview', async (t) => {
   const { api, media } = await player(t, { previewPlay: 'deferred' });
   api.playMusic('title');
-  api.previewCombatMusic('steel-tread');
+  api.previewMusicTrack('steel-tread');
   const old = media[1];
-  api.previewCombatMusic('neon-motor');
+  api.previewMusicTrack('neon-motor');
   const current = media[2];
   old.fail(new Error('Late failed request')); await Promise.resolve();
-  assert.equal(api.combatMusicPreview().id, 'neon-motor');
+  assert.equal(api.musicPreview().id, 'neon-motor');
   current.emit('error');
-  assert.equal(api.combatMusicPreview(), null);
+  assert.equal(api.musicPreview(), null);
   assert.equal(api.musicState().backgroundGain, 1);
   assert.equal(api.musicState().piece, 'title');
   assert.equal(media[0].plays, 1);
@@ -708,25 +710,25 @@ test('preview failure and missing-media errors restore music, and obsolete failu
 
 test('buffering does not consume the remaining preview, and playback resumes with only its remaining seconds', async (t) => {
   const { api, tick, media } = await player(t);
-  api.previewCombatMusic('neon-motor'); await Promise.resolve();
+  api.previewMusicTrack('neon-motor'); await Promise.resolve();
   const excerpt = media[0];
   excerpt.currentTime = 4;
   tick(4000); excerpt.emit('waiting');
   tick(8000);
-  assert.equal(api.combatMusicPreview().playing, false);
+  assert.equal(api.musicPreview().playing, false);
   excerpt.emit('playing');
   tick(5999);
-  assert.equal(api.combatMusicPreview().playing, true);
+  assert.equal(api.musicPreview().playing, true);
   tick(1);
-  assert.equal(api.combatMusicPreview(), null);
+  assert.equal(api.musicPreview(), null);
 });
 
 test('a request that never starts times out safely and its late play resolution stays silent', async (t) => {
   const { api, tick, media } = await player(t, { previewPlay: 'deferred' });
-  api.previewCombatMusic('spark-rush');
+  api.previewMusicTrack('spark-rush');
   const excerpt = media[0];
   tick(15000);
-  assert.equal(api.combatMusicPreview(), null);
+  assert.equal(api.musicPreview(), null);
   assert.equal(api.musicState().backgroundGain, 1);
   excerpt.begin(); await Promise.resolve();
   assert.equal(excerpt.paused, true);
@@ -735,7 +737,7 @@ test('a request that never starts times out safely and its late play resolution 
 test('previews share the music volume bus while leaving sound effects alone', async (t) => {
   const { api, context, media } = await player(t);
   api.setVolumes(.4, .7);
-  api.previewCombatMusic('steel-tread'); await Promise.resolve();
+  api.previewMusicTrack('steel-tread'); await Promise.resolve();
   const source = context.mediaSources.find((entry) => entry.el === media[0]).source;
   const gain = source.connections[0], musicBus = gain.connections[0];
   assert.equal(musicBus, context.gains[2]);
@@ -743,7 +745,7 @@ test('previews share the music volume bus while leaving sound effects alone', as
   assert.equal(context.gains[1].gain.value, .7 * .8);
   api.setVolumes(0, .7);
   assert.equal(musicBus.gain.value, 0);
-  api.stopCombatMusicPreview();
+  api.stopMusicPreview();
   assert.equal(musicBus.gain.value, 0, 'ending a preview cannot undo a silenced music volume');
   api.setVolumes(.4, .7);
   assert.equal(musicBus.gain.value, .2);
@@ -751,18 +753,18 @@ test('previews share the music volume bus while leaving sound effects alone', as
 
 test('real game cues cancel previews immediately and no timer changes the new playback later', async (t) => {
   const { api, tick, media } = await player(t, { manifest: combatManifest });
-  api.previewCombatMusic('steel-tread'); await Promise.resolve();
-  api.setCombatMusic('steel-tread');
+  api.previewMusicTrack('steel-tread'); await Promise.resolve();
+  api.setMusicTrack('battle', 'steel-tread');
   api.playMusic('forest');
-  assert.equal(api.combatMusicPreview(), null);
+  assert.equal(api.musicPreview(), null);
   assert.equal(media[0].paused, true);
   assert.equal(api.musicState().piece, 'combat-steel-tread');
   tick(12000);
   assert.equal(api.musicState().piece, 'combat-steel-tread');
   for (const action of [() => api.cutToMusic('boss'), () => api.stopMusic()]) {
-    api.previewCombatMusic('lantern-guard'); await Promise.resolve();
+    api.previewMusicTrack('lantern-guard'); await Promise.resolve();
     action();
-    assert.equal(api.combatMusicPreview(), null);
+    assert.equal(api.musicPreview(), null);
     assert.equal(api.musicState().backgroundGain, 1);
   }
 });
@@ -770,15 +772,15 @@ test('real game cues cancel previews immediately and no timer changes the new pl
 test('preview before audio unlock and a late manifest never starts a full recording until audition ends', async (t) => {
   const { api, media, finishManifest } = await player(t, { manifest: combatManifest, deferManifest: true, init: false });
   api.playMusic('forest');
-  api.previewCombatMusic('steel-tread');
-  api.setCombatMusic('steel-tread');
+  api.previewMusicTrack('steel-tread');
+  api.setMusicTrack('battle', 'steel-tread');
   await Promise.resolve();
   assert.equal(media.length, 1);
   assert.equal(media[0].src, 'audio/music/combat/previews/steel-tread-10s.mp3');
   await finishManifest();
   api.initAudio();
   assert.equal(media.length, 1, 'manifest arrival/unlock leaves the preview in control');
-  api.stopCombatMusicPreview();
+  api.stopMusicPreview();
   assert.equal(media.length, 2);
   assert.equal(api.musicState().piece, 'combat-steel-tread');
 });

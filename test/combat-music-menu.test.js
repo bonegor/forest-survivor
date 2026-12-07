@@ -25,7 +25,10 @@ const { view } = await import('../public/js/engine/view.js');
 const { input } = await import('../public/js/engine/input.js');
 const { loadSettings, saveSettings } = await import('../public/js/engine/storage.js');
 const { defaultProfile } = await import('../public/js/shared/profile.js');
-const { COMBAT_MUSIC, LEGACY_COMBAT_MUSIC, DEFAULT_COMBAT_MUSIC, DEFAULT_MUSIC } = await import('../public/js/engine/combat-music.js');
+const { LONG_COMBAT_TRACKS, DEFAULT_MUSIC, musicTracksForRole } = await import('../public/js/engine/combat-music.js');
+const { musicState } = await import('../public/js/engine/audio.js');
+const BATTLE = musicTracksForRole('battle'), DEFAULT_BATTLE = DEFAULT_MUSIC.battle;
+const persisted = () => JSON.parse(decodeURIComponent(kept.get('fs_settings')));
 
 const ctx = document.createElement('canvas').getContext('2d');
 const frame = ({ screen, W, H }) => { screen.draw(ctx, W, H, 1 / 60); input.endFrame(); };
@@ -53,7 +56,7 @@ function trial({ W = 480, H = 270, settings = {}, reset = true } = {}) {
     ui: new UI(), store: { profile: defaultProfile() }, settings: { ...loadSettings(), ...settings },
     scene: { draw() {} }, choice: { hero: 'knight', mode: 's15', diff: 'easy', nightmare: false },
     started: 0, went: [],
-    startRun() { this.started++; this.startedMusic = this.settings.combatMusic; },
+    startRun() { this.started++; this.startedMusic = this.settings.musicTracks.battle; },
     go(name) { this.went.push(name); },
   };
   const screen = new ModeScreen(); screen.enter(app, { again: true });
@@ -67,12 +70,12 @@ function openPicker(harness) {
   idle(harness);
   assert.equal(harness.screen.musicPicker.open, true);
   const picker = harness.screen.musicPicker, bounds = picker.menuBounds(harness.W, harness.H);
-  const ids = COMBAT_MUSIC.slice(picker.page * bounds.rows, (picker.page + 1) * bounds.rows).map((track) => 'music_' + track.id);
+  const ids = BATTLE.slice(picker.page * bounds.rows, (picker.page + 1) * bounds.rows).map((track) => 'music_' + track.id);
   assert.deepEqual(harness.app.ui.items.filter((entry) => !['music_prev', 'music_next'].includes(entry.id)).map((entry) => entry.id), ids);
 }
 
 function trackItem(harness, id) {
-  for (let attempts = 0; attempts < COMBAT_MUSIC.length; attempts++) {
+  for (let attempts = 0; attempts < BATTLE.length; attempts++) {
     const row = harness.app.ui.items.find((entry) => entry.id === 'music_' + id);
     if (row) return row;
     press(harness, 'PageDown');
@@ -82,18 +85,20 @@ function trackItem(harness, id) {
 
 test('the actual trial dropdown uses the battle default and persists the country track without starting a run', () => {
   const h = trial(), choice = { ...h.app.choice };
-  assert.equal(h.app.settings.combatMusic, DEFAULT_COMBAT_MUSIC);
+  assert.equal(h.app.settings.musicTracks.battle, DEFAULT_BATTLE);
   openPicker(h);
-  assert.equal(h.app.ui.focusId, 'music_' + DEFAULT_COMBAT_MUSIC);
+  assert.equal(h.app.ui.focusId, 'music_' + DEFAULT_BATTLE);
   click(h, trackItem(h, 'dusty-trail-stampede'));
   assert.equal(h.screen.musicPicker.open, false);
-  assert.equal(h.app.settings.combatMusic, 'dusty-trail-stampede');
-  assert.equal(loadSettings().combatMusic, 'dusty-trail-stampede');
+  assert.equal(h.app.settings.musicTracks.battle, 'dusty-trail-stampede');
+  assert.equal(loadSettings().musicTracks.battle, 'dusty-trail-stampede');
+  assert.equal(musicState().musicTracks.battle, 'dusty-trail-stampede', 'the choice reaches the music player');
+  assert.equal(Object.hasOwn(persisted(), 'combatMusic'), false, 'the battle choice is saved in musicTracks alone');
   assert.equal(h.app.started, 0);
   assert.deepEqual(h.app.choice, choice);
   assert.deepEqual(h.app.went, []);
   const next = trial({ reset: false });
-  assert.equal(next.app.settings.combatMusic, 'dusty-trail-stampede', 're-entering the menu restores the saved choice');
+  assert.equal(next.app.settings.musicTracks.battle, 'dusty-trail-stampede', 're-entering the menu restores the saved choice');
   openPicker(next);
   assert.equal(next.app.ui.focusId, 'music_dusty-trail-stampede');
 });
@@ -111,19 +116,19 @@ test('keyboard arrows browse music without changing settings, and Enter confirms
   h.app.ui.focusId = 'combat_music'; h.app.ui.focusSource = 'keys';
   press(h, 'Enter'); idle(h);
   assert.equal(h.screen.musicPicker.open, true);
-  assert.equal(h.app.ui.focusId, 'music_' + DEFAULT_COMBAT_MUSIC);
-  for (const track of COMBAT_MUSIC.slice(1, COMBAT_MUSIC.findIndex((track) => track.id === 'dusty-trail-stampede') + 1)) {
+  assert.equal(h.app.ui.focusId, 'music_' + DEFAULT_BATTLE);
+  for (const track of BATTLE.slice(1, BATTLE.findIndex((track) => track.id === 'dusty-trail-stampede') + 1)) {
     press(h, 'ArrowDown');
     assert.equal(h.app.ui.focusId, 'music_' + track.id);
   }
   assert.equal(h.app.ui.focusId, 'music_dusty-trail-stampede');
-  assert.equal(h.app.settings.combatMusic, DEFAULT_COMBAT_MUSIC);
-  assert.equal(loadSettings().combatMusic, DEFAULT_COMBAT_MUSIC);
+  assert.equal(h.app.settings.musicTracks.battle, DEFAULT_BATTLE);
+  assert.equal(loadSettings().musicTracks.battle, DEFAULT_BATTLE);
   assert.deepEqual(h.app.choice, choice, 'browsing music cannot change trial, map or difficulty');
   assert.equal(h.app.started, 0);
   press(h, 'Enter');
-  assert.equal(h.app.settings.combatMusic, 'dusty-trail-stampede');
-  assert.equal(loadSettings().combatMusic, 'dusty-trail-stampede');
+  assert.equal(h.app.settings.musicTracks.battle, 'dusty-trail-stampede');
+  assert.equal(loadSettings().musicTracks.battle, 'dusty-trail-stampede');
   assert.equal(h.screen.musicPicker.open, false);
   assert.equal(h.app.started, 0);
   idle(h);
@@ -140,7 +145,7 @@ test('Escape closes the music list without leaving the trial screen or changing 
   press(h, 'Escape');
   assert.equal(h.screen.musicPicker.open, false);
   assert.equal(h.app.ui.focusId, 'combat_music');
-  assert.equal(h.app.settings.combatMusic, DEFAULT_COMBAT_MUSIC);
+  assert.equal(h.app.settings.musicTracks.battle, DEFAULT_BATTLE);
   assert.deepEqual(h.app.choice, choice);
   assert.equal(h.app.started, 0);
   assert.deepEqual(h.app.went, []);
@@ -155,7 +160,7 @@ test('an outside click on BEGIN or BACK closes the list without clicking through
     assert.ok(point.x < bounds.x || point.x >= bounds.x + bounds.w || point.y < bounds.y || point.y >= bounds.y + bounds.h);
     click(h, rect);
     assert.equal(h.screen.musicPicker.open, false, target);
-    assert.equal(h.app.settings.combatMusic, DEFAULT_COMBAT_MUSIC, target);
+    assert.equal(h.app.settings.musicTracks.battle, DEFAULT_BATTLE, target);
     assert.deepEqual(h.app.choice, choice, target);
     assert.equal(h.app.started, 0, target);
     assert.deepEqual(h.app.went, [], target);
@@ -185,55 +190,60 @@ for (const [W, H] of [[480, 270], [427, 240], [293, 633]]) {
   });
 }
 
-test('saved combat music normalizes missing or stale settings and preserves each valid choice', () => {
+test('a saved battle track normalizes missing or stale settings and keeps each valid choice', () => {
   kept.clear(); cookies.clear();
-  assert.equal(loadSettings().combatMusic, DEFAULT_COMBAT_MUSIC);
+  assert.equal(loadSettings().musicTracks.battle, DEFAULT_BATTLE);
   for (const combatMusic of [undefined, null, '', 'old-soundtrack', '__proto__', { id: 'spark-rush' }]) {
     saveSettings({ music: .3, sfx: .6, combatMusic });
     const loaded = loadSettings();
-    assert.equal(loaded.combatMusic, DEFAULT_COMBAT_MUSIC);
+    assert.deepEqual(loaded.musicTracks, DEFAULT_MUSIC);
     assert.equal(loaded.music, .3);
     assert.equal(loaded.sfx, .6);
   }
-  for (const track of COMBAT_MUSIC) {
+  for (const battle of ['old-soundtrack', 'menu-harp', null]) {
+    saveSettings({ musicTracks: { battle } });
+    assert.equal(loadSettings().musicTracks.battle, DEFAULT_BATTLE, String(battle));
+  }
+  for (const track of BATTLE) {
     saveSettings({ musicTracks: { battle: track.id } });
-    assert.equal(loadSettings().combatMusic, track.id);
+    assert.equal(loadSettings().musicTracks.battle, track.id);
   }
 });
 
-test('legacy settings upgrade once to every new role default without changing unrelated preferences', () => {
-  for (const track of LEGACY_COMBAT_MUSIC) {
+// A save without musicTracks names only combatMusic, the battle track, which its build set to
+// clockwork-charge for every player who never chose one.
+test('a save with only combatMusic keeps its chosen battle track, upgraded once, with unrelated preferences as they were', () => {
+  for (const track of LONG_COMBAT_TRACKS) {
     kept.clear(); cookies.clear();
     const old = { combatMusic: track.id, music: .3, sfx: .6, weather: false, diff: 'hard', skins: { knight: 'original' } };
     saveSettings(old);
     const before = writes.length;
     const upgraded = loadSettings();
-    assert.deepEqual(upgraded.musicTracks, DEFAULT_MUSIC, track.id);
-    assert.equal(upgraded.combatMusic, DEFAULT_MUSIC.battle);
+    const want = track.id === 'clockwork-charge' ? DEFAULT_MUSIC : { ...DEFAULT_MUSIC, battle: track.id };
+    assert.deepEqual(upgraded.musicTracks, want, track.id);
+    assert.equal(Object.hasOwn(upgraded, 'combatMusic'), false);
     for (const [key, value] of Object.entries(old)) if (key !== 'combatMusic') assert.deepEqual(upgraded[key], value);
     assert.equal(writes.length, before + 1, 'the upgrade is saved once');
-    const persisted = JSON.parse(decodeURIComponent(kept.get('fs_settings')));
-    assert.deepEqual(persisted.musicTracks, DEFAULT_MUSIC);
-    assert.equal(persisted.combatMusic, DEFAULT_MUSIC.battle);
+    assert.deepEqual(persisted().musicTracks, want);
+    assert.equal(Object.hasOwn(persisted(), 'combatMusic'), false);
     assert.deepEqual(loadSettings(), upgraded);
     assert.equal(writes.length, before + 1, 'reloading an upgraded save does not write it again');
   }
 });
 
-test('original songs chosen after the upgrade persist across reloads and override the stale battle alias', () => {
+test('musicTracks rules over a stale combatMusic beside it, which loading drops', () => {
   kept.clear(); cookies.clear();
-  saveSettings({ combatMusic: 'steel-tread', music: .3 });
-  const settings = loadSettings();
-  for (const track of LEGACY_COMBAT_MUSIC) {
-    settings.musicTracks = { menu: 'menu-guitar', battle: track.id, boss: 'spark-rush', crypt: 'neon-motor' };
-    settings.combatMusic = DEFAULT_COMBAT_MUSIC; // the role selection is authoritative
-    saveSettings(settings);
+  for (const track of LONG_COMBAT_TRACKS) {
+    const musicTracks = { menu: 'menu-guitar', battle: track.id, boss: 'spark-rush', crypt: 'neon-motor' };
+    saveSettings({ music: .3, musicTracks, combatMusic: 'fairy-battles' });
     const before = writes.length;
     const reloaded = loadSettings();
-    assert.deepEqual(reloaded.musicTracks, settings.musicTracks);
-    assert.equal(reloaded.combatMusic, track.id);
+    assert.deepEqual(reloaded.musicTracks, musicTracks);
+    assert.equal(Object.hasOwn(reloaded, 'combatMusic'), false);
     assert.equal(reloaded.music, .3);
-    assert.equal(writes.length, before, 'an explicit role selection is not migrated again');
+    assert.equal(writes.length, before, 'a save with musicTracks is not upgraded again');
+    saveSettings(reloaded);
+    assert.equal(Object.hasOwn(persisted(), 'combatMusic'), false, 'the next save sheds it');
   }
 });
 

@@ -9,8 +9,9 @@ const roleId = (id) => 'music_role_' + id;
 // A track's length as m:ss, or LOOP for one without a set length (the pre-run picker shows it too).
 export const trackLength = (track) => track.seconds > 0 ? `${Math.floor(track.seconds / 60)}:${String(Math.floor(track.seconds % 60)).padStart(2, '0')}` : 'LOOP';
 
-// Shared by camp, pause and the introductory road. Each situation keeps its own
-// choice; browsing only auditions a short excerpt. Pages leave room for more tracks.
+// The MUSIC menu, opened from Options and the pause panel: a tab for each role (menu, battle, boss,
+// crypt), each keeping its own choice in settings.musicTracks; browsing only auditions a short
+// excerpt. Pages leave room for more tracks.
 export class MusicMenu {
   constructor(app, audio = {}) {
     this.app = app;
@@ -27,8 +28,7 @@ export class MusicMenu {
   }
 
   selected() {
-    const { settings } = this.app;
-    return normalizeMusicTrack(settings.musicTracks?.[this.role] ?? (this.role === 'battle' ? settings.combatMusic : undefined), this.role);
+    return normalizeMusicTrack(this.app.settings.musicTracks?.[this.role], this.role);
   }
 
   setRole(role) {
@@ -125,7 +125,6 @@ export class MusicMenu {
         this.preview(track.id);
         app.settings.musicTracks ??= {};
         app.settings.musicTracks[this.role] = this.audio.choose(this.role, track.id);
-        if (this.role === 'battle') app.settings.combatMusic = app.settings.musicTracks.battle;
         saveSettings(app.settings);
       }
     }

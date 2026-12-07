@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { UI } from '../public/js/ui/ui.js';
 import { CombatMusicPicker } from '../public/js/ui/music-picker.js';
-import { COMBAT_MUSIC } from '../public/js/engine/combat-music.js';
+import { musicTracksForRole } from '../public/js/engine/combat-music.js';
+import { previewMusicTrack, stopMusicPreview } from '../public/js/engine/audio.js';
 import { input } from '../public/js/engine/input.js';
 
 const ctx = document.createElement('canvas').getContext('2d');
+const BATTLE = musicTracksForRole('battle');
 
 function pickerAt(rect = { x: 126, y: 206, w: 228, h: 13 }, W = 480, H = 270) {
   input.endFrame();
@@ -30,6 +32,12 @@ function pickerAt(rect = { x: 126, y: 206, w: 228, h: 13 }, W = 480, H = 270) {
   frame();
   return { picker, ui, frame, press, click, choices, previews, stops, selected: () => selected };
 }
+
+test('the dropdown previews and stops through the music player that the MUSIC menu uses', () => {
+  const { audio } = new CombatMusicPicker();
+  assert.equal(audio.preview, previewMusicTrack);
+  assert.equal(audio.stop, stopMusicPreview);
+});
 
 test('music dropdown opens on Enter, keeps hover/browsing separate from selection, and returns focus after selection', () => {
   const p = pickerAt();
@@ -85,12 +93,12 @@ test('gamepad navigation stays within the menu and A confirms the focused track'
   const p = pickerAt();
   p.ui.focusId = 'combat_music';
   p.press('Enter'); p.frame();
-  p.ui.focusId = 'music_' + COMBAT_MUSIC[0].id;
+  p.ui.focusId = 'music_' + BATTLE[0].id;
   input.pad.nav = 'up'; p.frame(); input.pad.nav = null;
-  assert.equal(p.ui.focusId, 'music_' + COMBAT_MUSIC.at(-1).id, 'up wraps to the final option');
+  assert.equal(p.ui.focusId, 'music_' + BATTLE.at(-1).id, 'up wraps to the final option');
   input.pad.buttons = [true]; input.pad.prev = [false]; p.frame();
   input.pad.buttons = []; input.pad.prev = [];
-  assert.deepEqual(p.choices, [COMBAT_MUSIC.at(-1).id]);
+  assert.deepEqual(p.choices, [BATTLE.at(-1).id]);
 });
 
 test('the pre-run list previews focused tracks, stops on cancel, and keeps a confirmed preview playing', () => {
@@ -116,7 +124,7 @@ test('dropdown stays inside short landscape and narrow portrait viewports and op
     const bounds = p.picker.menuBounds(W, H);
     assert.ok(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.w <= W && bounds.y + bounds.h <= H, `${W}x${H}`);
     assert.ok(bounds.y + bounds.h <= rect.y, 'opens above the control');
-    assert.ok(p.ui.items.filter((it) => COMBAT_MUSIC.some((track) => it.id === 'music_' + track.id)).length <= bounds.rows);
+    assert.ok(p.ui.items.filter((it) => BATTLE.some((track) => it.id === 'music_' + track.id)).length <= bounds.rows);
     assert.ok(p.ui.items.every((it) => it.x >= bounds.x && it.y >= bounds.y && it.x + it.w <= bounds.x + bounds.w && it.y + it.h <= bounds.y + bounds.h));
   }
 });
@@ -125,18 +133,18 @@ test('every expanded dropdown choice is reachable across pages by arrows and tou
   const p = pickerAt({ x: 126, y: 206, w: 228, h: 13 });
   p.ui.focusId = 'combat_music'; p.press('Enter'); p.frame();
   const seen = new Set();
-  for (let i = 0; i < COMBAT_MUSIC.length; i++) {
+  for (let i = 0; i < BATTLE.length; i++) {
     seen.add(p.ui.focusId);
     assert.ok(p.ui.items.some((it) => it.id === p.ui.focusId), 'focused track stays on its visible page');
     p.press('ArrowDown');
   }
-  assert.equal(seen.size, COMBAT_MUSIC.length);
+  assert.equal(seen.size, BATTLE.length);
   p.press('PageUp'); p.frame();
   const next = p.ui.items.find((it) => it.id === 'music_next');
   assert.ok(next && !next.disabled);
   p.click(next); p.frame();
-  const last = p.ui.items.find((it) => it.id === 'music_' + COMBAT_MUSIC.at(-1).id);
+  const last = p.ui.items.find((it) => it.id === 'music_' + BATTLE.at(-1).id);
   assert.ok(last, 'last page is reachable by a tap');
   p.click(last);
-  assert.deepEqual(p.choices, [COMBAT_MUSIC.at(-1).id]);
+  assert.deepEqual(p.choices, [BATTLE.at(-1).id]);
 });

@@ -18,7 +18,7 @@ import { supportsTradeReport } from '../shared/trade.js';
 import { clearFusions } from '../shared/history.js';
 import { DEBUG_FLAG } from './debugflag.js';
 import { RELEASE, DEMO, STATIC } from './build.js';
-import { DEFAULT_COMBAT_MUSIC, normalizeMusicTracks } from './combat-music.js';
+import { normalizeMusicTracks } from './combat-music.js';
 import { MAX_CLAIMS, partitionRunSpoils, sealedFinds, validRunId } from '../shared/spoils.js';
 
 // The same test as shared/history.js makes for its keys.
@@ -889,12 +889,15 @@ export const store = {
 
 // diff: Normal ('easy'), Veteran ('medium') or Elite ('hard'), and nightmare: its box ticked or not,
 // as last chosen on the trial screen.
-// skins: each hero's look as chosen on the hero screen (data/heroes.js heroLook), hero -> skin id.
+// musicTracks (set by loadSettings, not a default here): the track each music role plays, role -> track
+// id (engine/combat-music.js), as chosen in the MUSIC menu or, for battle, on the trial screen.
+// skins: hero -> look id. No screen sets it, and heroLook (data/heroes.js) draws every hero in his
+// roster look whatever it holds.
 // softFlash: the options' FLASHES: SOFT, white flashes held to FLASH_SOFT and crits in steady gold.
 // boneKingLegs: displays Ossarian's legged sprite in place of his floating one.
 // rankedNote: the trial screen's word that Ranked is always Elite has been said (ModeScreen).
 // map: the first battle's desert or the Survival map last picked on the trial screen.
-const DEFAULT_SETTINGS = { music: 0.55, sfx: 0.75, combatMusic: DEFAULT_COMBAT_MUSIC, shake: true, numbers: true, weather: true, crt: false, fps: false, diff: 'easy', nightmare: false, skins: {}, softFlash: false, boneKingLegs: false, rankedNote: false };
+const DEFAULT_SETTINGS = { music: 0.55, sfx: 0.75, shake: true, numbers: true, weather: true, crt: false, fps: false, diff: 'easy', nightmare: false, skins: {}, softFlash: false, boneKingLegs: false, rankedNote: false };
 
 // A setting of the wrong kind (a damaged or tampered save) is taken as its default, and the volumes
 // kept within 0 to 1: a volume that wasn't a number made initAudio throw half way (setTargetAtTime
@@ -909,15 +912,22 @@ function wellFormed(s) {
   return s;
 }
 
+// A save without musicTracks names one battle track, combatMusic, which the build that wrote it set
+// to clockwork-charge for every player who never chose one. Any other track there carries over as
+// the battle choice; clockwork-charge, and every other role, take DEFAULT_MUSIC.
+const UNCHOSEN_BATTLE = 'clockwork-charge';
+const musicTracksOf = (s) => normalizeMusicTracks(Object.hasOwn(s, 'musicTracks') ? s.musicTracks
+  : { battle: s.combatMusic === UNCHOSEN_BATTLE ? undefined : s.combatMusic });
+
 export function loadSettings() {
   try {
     const raw = saveBox.read(SETTINGS) ?? (SETTINGS !== PLAYER_SETTINGS ? saveBox.read(PLAYER_SETTINGS) : null);
     const s = raw ? JSON.parse(decodeURIComponent(raw)) : {};
-    // The role-based soundtrack is a one-time upgrade to the new defaults.
-    // Later choices, including the original songs, live in musicTracks.
-    const musicTracks = normalizeMusicTracks(s?.musicTracks);
-    const settings = wellFormed({ ...DEFAULT_SETTINGS, ...s, musicTracks, combatMusic: musicTracks.battle });
-    if (raw && s && typeof s === 'object' && !Array.isArray(s) && !Object.hasOwn(s, 'musicTracks')) {
+    const saved = s && typeof s === 'object' && !Array.isArray(s) ? s : {};
+    const settings = wellFormed({ ...DEFAULT_SETTINGS, ...saved, musicTracks: musicTracksOf(saved) });
+    delete settings.combatMusic;
+    // A save without musicTracks is written back once with them, so it is read this way only once.
+    if (raw && saved === s && !Object.hasOwn(s, 'musicTracks')) {
       try { saveSettings(settings); } catch { /* Keep the loaded settings if storage refuses the upgrade. */ }
     }
     return settings;

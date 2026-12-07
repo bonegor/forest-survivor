@@ -1,5 +1,9 @@
-// Combat recordings and short midpoint previews for the music menus. Settings store only these IDs.
-export const LEGACY_COMBAT_MUSIC = Object.freeze([
+// The music each role plays (MUSIC_ROLES: the menus, a night's battle, a boss, a crypt or Dungeon Run
+// floor), each track with a ten-second preview cut from its middle for the music menus. Settings keep
+// only track ids, role -> id (settings.musicTracks).
+
+// The fifteen-minute combat recordings.
+export const LONG_COMBAT_TRACKS = Object.freeze([
   Object.freeze({"id": "clockwork-charge", "name": "Clockwork Charge", "genre": "Orchestral", "piece": "combat-clockwork-charge", "file": "combat/clockwork-charge-15m.mp3", "seconds": 900, "preview": "combat/previews/clockwork-charge-10s.mp3", "previewStart": 445, "previewSeconds": 10}),
   Object.freeze({"id": "lantern-guard", "name": "Lantern Guard", "genre": "Harp", "piece": "combat-lantern-guard", "file": "combat/lantern-guard-v2-15m.mp3", "seconds": 900, "preview": "combat/previews/lantern-guard-10s.mp3", "previewStart": 445, "previewSeconds": 10}),
   Object.freeze({"id": "spark-rush", "name": "Spark Rush", "genre": "Electronic", "piece": "combat-spark-rush", "file": "combat/spark-rush-15m.mp3", "seconds": 900, "preview": "combat/previews/spark-rush-10s.mp3", "previewStart": 445, "previewSeconds": 10}),
@@ -29,30 +33,25 @@ export const MUSIC_TRACKS = Object.freeze([
   curated('boss-battle-6', 'Boss Battle #6 Metal', 'Metal', 209.3544444444),
   curated('battle-theme-a', 'Battle Theme A', 'Orchestral', 92.7103401361),
   curated('fairy-battles', 'Fairy Battles', 'Fantasy synth', 97.3333333333),
-  ...LEGACY_COMBAT_MUSIC,
+  ...LONG_COMBAT_TRACKS,
 ]);
 export const DEFAULT_MUSIC = Object.freeze({
   menu: 'menu-harp', battle: 'boss-battle-2', boss: 'epic-boss-battle', crypt: 'battle-theme-a',
 });
 export const musicTracksForRole = (role) => MUSIC_TRACKS.filter(track =>
   (track.roles || ['battle', 'boss', 'crypt']).includes(role));
-export const COMBAT_MUSIC = Object.freeze(musicTracksForRole('battle'));
-export const DEFAULT_COMBAT_MUSIC = DEFAULT_MUSIC.battle;
 
 export function normalizeMusicTrack(id, role = 'battle') {
   return musicTracksForRole(role).some(track => track.id === id) ? id : DEFAULT_MUSIC[role] || DEFAULT_MUSIC.battle;
 }
 
-export function normalizeMusicTracks(value, legacyCombat) {
+// Every role's choice, each one its role offers or else the role's default.
+export function normalizeMusicTracks(value) {
   const choices = value && typeof value === 'object' ? value : {};
-  return Object.fromEntries(MUSIC_ROLES.map(({ id }) => [id,
-    normalizeMusicTrack(choices[id] ?? (id === 'battle' ? legacyCombat : undefined), id)]));
+  return Object.fromEntries(MUSIC_ROLES.map(({ id }) => [id, normalizeMusicTrack(choices[id], id)]));
 }
 
-export function normalizeCombatMusic(id) {
-  return normalizeMusicTrack(id, 'battle');
-}
-
+// The role whose choice a game cue plays, or null for a cue that plays its own piece (results).
 export function musicRoleForCue(name) {
   if (name === 'title') return 'menu';
   if (name === 'forest') return 'battle';

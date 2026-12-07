@@ -5,7 +5,7 @@ import { MusicMenu } from '../public/js/ui/music-menu.js';
 import { OptionsScreen } from '../public/js/ui/screens.js';
 import { PauseOverlay } from '../public/js/ui/gamescreen.js';
 import { Game } from '../public/js/game/game.js';
-import { COMBAT_MUSIC, MUSIC_ROLES, DEFAULT_MUSIC, musicTracksForRole } from '../public/js/engine/combat-music.js';
+import { MUSIC_ROLES, DEFAULT_MUSIC, musicTracksForRole } from '../public/js/engine/combat-music.js';
 import { loadSettings } from '../public/js/engine/storage.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
 import { UI } from '../public/js/ui/ui.js';
@@ -18,6 +18,7 @@ Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
   setItem: (key, value) => kept.set(key, String(value)), removeItem: (key) => kept.delete(key),
 } });
 const ctx = document.createElement('canvas').getContext('2d');
+const BATTLE = musicTracksForRole('battle');
 function reset(W = 480, H = 270) {
   kept.clear(); input.endFrame(); input.held.clear();
   Object.assign(input.mouse, { x: -1, y: -1, down: false, moved: false, clicked: false });
@@ -49,50 +50,50 @@ const item = (a, id) => {
 };
 const overlaps = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 function showTrack(a, h, id) {
-  for (let count = 0; count < COMBAT_MUSIC.length; count++) {
+  for (let count = 0; count < BATTLE.length; count++) {
     const found = a.ui.items.find((entry) => entry.id === 'soundtrack_' + id);
     if (found) return found;
     const first = a.ui.items.find((entry) => entry.id.startsWith('soundtrack_'));
-    const firstIndex = COMBAT_MUSIC.findIndex((track) => first?.id === 'soundtrack_' + track.id);
-    h.press(COMBAT_MUSIC.findIndex((track) => track.id === id) < firstIndex ? 'PageUp' : 'PageDown'); h.frame();
+    const firstIndex = BATTLE.findIndex((track) => first?.id === 'soundtrack_' + track.id);
+    h.press(BATTLE.findIndex((track) => track.id === id) < firstIndex ? 'PageUp' : 'PageDown'); h.frame();
   }
   assert.fail('track was not reachable: ' + id);
 }
 
 test('music browsing previews focus without saving, confirmation saves before staying open, and Escape stops', () => {
   reset(); const a = app(), sound = audio();
-  a.settings.combatMusic = a.settings.musicTracks.battle = 'neon-motor'; a.ui.noSpace = true;
+  a.settings.musicTracks.battle = 'neon-motor'; a.ui.noSpace = true;
   const menu = new MusicMenu(a, sound), h = harness(menu.draw.bind(menu));
   h.frame();
   assert.equal(a.ui.focusId, 'soundtrack_neon-motor');
   assert.deepEqual(sound.events, [['preview', 'neon-motor']]);
   h.press('ArrowDown');
   assert.equal(a.ui.focusId, 'soundtrack_breakbeat-circuit');
-  assert.equal(a.settings.combatMusic, 'neon-motor');
-  assert.equal(loadSettings().combatMusic, DEFAULT_MUSIC.battle, 'a preview does not save settings');
+  assert.equal(a.settings.musicTracks.battle, 'neon-motor');
+  assert.equal(loadSettings().musicTracks.battle, DEFAULT_MUSIC.battle, 'a preview does not save settings');
   h.press('Enter');
   assert.equal(h.result(), null, 'confirmation keeps the music browser open');
-  assert.equal(a.settings.combatMusic, 'breakbeat-circuit');
-  assert.equal(loadSettings().combatMusic, 'breakbeat-circuit');
+  assert.equal(a.settings.musicTracks.battle, 'breakbeat-circuit');
+  assert.equal(loadSettings().musicTracks.battle, 'breakbeat-circuit');
   assert.deepEqual(sound.events.slice(-2), [['preview', 'breakbeat-circuit'], ['choose', 'battle', 'breakbeat-circuit']],
     'the excerpt begins before the full track choice changes');
   assert.equal(a.ui.noSpace, false);
   h.press('Escape');
   assert.equal(h.result(), 'close');
   assert.deepEqual(sound.events.at(-1), ['stop']);
-  assert.equal(a.ui.noSpace, true, 'the introductory road gets its input rule back');
+  assert.equal(a.ui.noSpace, true, 'the screen under it gets its input rule back');
 });
 
 test('gamepad browsing and touch-style selection work for the last soundtrack; DONE consumes the tap', () => {
   reset(); const a = app(), sound = audio(), menu = new MusicMenu(a, sound), h = harness(menu.draw.bind(menu));
   h.frame();
   input.pad.nav = 'down'; h.frame(); input.pad.nav = null;
-  assert.equal(a.ui.focusId, 'soundtrack_' + COMBAT_MUSIC[1].id);
+  assert.equal(a.ui.focusId, 'soundtrack_' + BATTLE[1].id);
   input.pad.buttons = [true]; input.pad.prev = [false]; h.frame();
   input.pad.buttons = []; input.pad.prev = [];
-  assert.equal(a.settings.combatMusic, COMBAT_MUSIC[1].id);
+  assert.equal(a.settings.musicTracks.battle, BATTLE[1].id);
   h.click(showTrack(a, h, 'breakbeat-circuit'));
-  assert.equal(a.settings.combatMusic, 'breakbeat-circuit');
+  assert.equal(a.settings.musicTracks.battle, 'breakbeat-circuit');
   assert.equal(h.result(), null);
   h.click(item(a, 'music_done'));
   assert.equal(h.result(), 'close');
@@ -115,7 +116,7 @@ test('menu, battle, boss and crypt choices save independently and each tab retur
     assert.deepEqual(sound.events.at(-1), ['choose', role, id]);
   }
   assert.deepEqual(a.settings.musicTracks, selections);
-  assert.equal(a.settings.combatMusic, selections.battle, 'boss/crypt choices cannot overwrite the battle alias');
+  assert.equal(Object.hasOwn(a.settings, 'combatMusic'), false, 'the battle choice lives in musicTracks alone');
   for (const [role, id] of Object.entries(selections)) {
     h.click(item(a, 'music_role_' + role)); h.frame();
     assert.equal(a.ui.focusId, 'soundtrack_' + id);
@@ -125,7 +126,7 @@ test('menu, battle, boss and crypt choices save independently and each tab retur
 test('keyboard and gamepad browse every track across pages, and shoulder buttons change roles without saving', () => {
   reset(320, 180); const a = app(), sound = audio(), menu = new MusicMenu(a, sound), h = harness(menu.draw.bind(menu), 320, 180);
   h.frame();
-  for (const track of COMBAT_MUSIC) {
+  for (const track of BATTLE) {
     assert.equal(a.ui.focusId, 'soundtrack_' + track.id);
     assert.ok(a.ui.items.some((entry) => entry.id === a.ui.focusId));
     input.pad.nav = 'down'; h.frame(); input.pad.nav = null; h.frame();
@@ -157,7 +158,7 @@ for (const [W, H] of [[480, 270], [427, 240], [293, 633], [320, 180], [180, 320]
     reset(W, H); const a = app(), menu = new MusicMenu(a, audio()), h = harness(menu.draw.bind(menu), W, H);
     h.frame();
     const seen = new Set();
-    for (let page = 0; page < COMBAT_MUSIC.length; page++) {
+    for (let page = 0; page < BATTLE.length; page++) {
       const rows = a.ui.items;
       assert.equal(rows.filter((row) => row.id.startsWith('music_role_')).length, MUSIC_ROLES.length);
       for (const row of rows.filter((row) => row.id.startsWith('soundtrack_'))) seen.add(row.id);
@@ -169,7 +170,7 @@ for (const [W, H] of [[480, 270], [427, 240], [293, 633], [320, 180], [180, 320]
       if (!next) break;
       h.click(next); h.frame();
     }
-    assert.deepEqual([...seen], COMBAT_MUSIC.map((track) => 'soundtrack_' + track.id));
+    assert.deepEqual([...seen], BATTLE.map((track) => 'soundtrack_' + track.id));
     menu.close();
   });
 }
@@ -239,7 +240,7 @@ test('Options walks onto FULLSCREEN and EFFECTS PRESETS, and keeps to the pair s
 });
 
 for (const completed of [false, true]) test(`Pause MUSIC keeps ${completed ? 'loot collection' : 'the run'} paused through selection and back, and only RESUME continues it`, () => {
-  reset(); const a = app(); a.settings.combatMusic = a.settings.musicTracks.battle = 'neon-motor';
+  reset(); const a = app(); a.settings.musicTracks.battle = 'neon-motor';
   const g = new Game({ hero: 'knight', mode: 's15', diff: 'easy', meta: metaBonuses(a.store.profile), settings: a.settings, headless: true });
   Object.assign(g, { state: 'paused', time: 120, kills: 5, gold: 3, levelComplete: completed });
   const pause = new PauseOverlay({ app: a, game: g });
@@ -249,8 +250,8 @@ for (const completed of [false, true]) test(`Pause MUSIC keeps ${completed ? 'lo
   assert.equal(a.ui.focusId, 'soundtrack_neon-motor');
   h.click(showTrack(a, h, 'steel-tread'));
   assert.equal(g.state, 'paused');
-  assert.equal(a.settings.combatMusic, 'steel-tread');
-  assert.equal(loadSettings().combatMusic, 'steel-tread');
+  assert.equal(a.settings.musicTracks.battle, 'steel-tread');
+  assert.equal(loadSettings().musicTracks.battle, 'steel-tread');
   h.press('Escape');
   assert.equal(pause.musicMenu, null);
   assert.equal(g.state, 'paused');

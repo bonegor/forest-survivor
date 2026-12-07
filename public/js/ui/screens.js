@@ -1,7 +1,7 @@
 // Menu screens: title, hero select, trial select, armory, records, options.
 
 import { input, padKey } from '../engine/input.js';
-import { sfx, playMusic, initAudio, setCombatMusic } from '../engine/audio.js';
+import { sfx, playMusic, initAudio, setMusicTrack } from '../engine/audio.js';
 import { SPR } from '../engine/sprites.js';
 import { saveSettings, DEBUG, seenBox, NEWER, NEWER_SHORT, newerFix } from '../engine/storage.js';
 import { presentBackdrop } from '../engine/view.js';
@@ -22,7 +22,6 @@ import { codexSummary, codexDescription, codexReaction, evolutionRecipe, shortNe
 import { metaBonuses, exclusionState, lastInPlay } from '../shared/profile.js';
 import { BUY_FX, buyPitch, shownGold, rowWash, rowStamp, iconScale, currentLine, rankPips, drawBuyFx } from './armory-fx.js';
 import { journey, journeyRows } from '../shared/journey.js';
-import { normalizeCombatMusic, normalizeMusicTracks } from '../engine/combat-music.js';
 import { CombatMusicPicker } from './music-picker.js';
 import { OathPicker } from './oath-picker.js';
 import { validOaths, heatOf } from '../data/oaths.js';
@@ -406,9 +405,6 @@ export class ModeScreen {
     this.t = 0;
     this.musicPicker = new CombatMusicPicker();
     this.oathPicker = new OathPicker(); // Survival's oaths (data/oaths.js), beside the Nightmare box
-    app.settings.combatMusic = normalizeCombatMusic(app.settings.combatMusic);
-    app.settings.musicTracks = normalizeMusicTracks(app.settings.musicTracks, app.settings.combatMusic);
-    setCombatMusic(app.settings.combatMusic);
     playMusic('title'); // as on the hero screen (HeroScreen.enter)
     app.ui.lock(0.2);
     // A trial this hero can't enter (yet) falls back to Survival.
@@ -638,7 +634,7 @@ export class ModeScreen {
     }
     const controlsY = Math.min(H - 45, 186), musicW = Math.min(210, W - 140);
     const musicX = Math.round((W - musicW - 108) / 2), beginX = musicX + musicW + 8;
-    this.musicPicker.draw(ctx, ui, { x: musicX, y: controlsY, w: musicW, h: 16 }, app.settings.combatMusic);
+    this.musicPicker.draw(ctx, ui, { x: musicX, y: controlsY, w: musicW, h: 16 }, app.settings.musicTracks?.battle);
     if (button(ctx, ui, 'begin', beginX, controlsY, 100, 16, 'BEGIN', { color: '#fee761' })) {
       if (mode === 's15' && (app.choice.map ?? 'forest') !== map) app.choice.map = map;
       app.startRun();
@@ -658,9 +654,9 @@ export class ModeScreen {
     if (this.musicPicker.open) {
       if (musicWasOpen) { ui.lockT = musicLock;ui.focusId = musicFocus;ui.focusSource = musicSource; }
       ui.items.length = 0;
-      this.musicPicker.drawMenu(ctx, ui, W, H, app.settings.combatMusic, id => {
-        app.settings.combatMusic = setCombatMusic(id);
-        app.settings.musicTracks.battle = app.settings.combatMusic;
+      this.musicPicker.drawMenu(ctx, ui, W, H, app.settings.musicTracks?.battle, id => {
+        app.settings.musicTracks ??= {};
+        app.settings.musicTracks.battle = setMusicTrack('battle', id);
         saveSettings(app.settings);
       });
       ui.end();return;
