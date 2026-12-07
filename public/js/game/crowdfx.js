@@ -141,7 +141,7 @@ export class Hook {
     this.g = g;
     this.w = w;
     this.target = target;
-    this.targetId = target.id; // a fallen foe's body may come back from the pool as another (update; 27 October 2026)
+    this.targetId = target.id; // a fallen foe's body may come back from the pool as another (update)
     this.i = i;
     this.x = target.x;
     this.y = target.y;
@@ -245,8 +245,8 @@ export class Hollow {
       const nx = e.x + (dx / d) * step, ny = e.y + (dy / d) * step;
       // Never into a crypt's wall; a Dungeon Run floor's horde goes through them (Enemy.walled), and
       // out in the open the horde crosses everything, a Survival map's rock, cliffs, lava and void
-      // too (Forest.free holds the hero alone): the owner's rule that monsters bump into nothing
-      // (28 October 2026). Only a crypt has throughWalls false.
+      // too (Forest.free holds the hero alone): monsters bump into nothing. Only a crypt has
+      // throughWalls false.
       if (g.world.throughWalls !== false || g.world.free(nx, ny)) {
         e.x = nx;
         e.y = ny;

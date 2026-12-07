@@ -1,13 +1,13 @@
 // Boss behaviour. Each AI returns [dirX, dirY, speedMultiplier] per frame and
 // schedules telegraphed attacks so every hit can be dodged.
 //
-// The four AIs are the night's four bosses' own kits. A new map's boss (data/enemies.js, 28 October
-// 2026) fights with one of them (def.kit: the Pharaoh and the Pit Lord as the Bone King, the Frost
+// The four AIs are the night's four bosses' own kits. A Survival map's boss (data/enemies.js)
+// fights with one of them (def.kit: the Pharaoh and the Pit Lord as the Bone King, the Frost
 // Giant as the Butcher, the Thorn Queen as the Lich) and brings his own shot (def.bolt), his own
 // summons (def.summon), his own blast (def.blast, an effects.js style), his own words (def.lines, by
 // what the kit says them at: summon; enrage and dash; rage and meteor) and his own particle colours
 // (def.sparks, palette keys: the Lich's blink, the Butcher's dust). Each is the kit's own where a
-// boss has none, so the four fight as they always did, draw for draw.
+// boss has none, so the four night bosses fight exactly as their kits do, draw for draw.
 
 import { sfx } from '../engine/audio.js';
 import { rand, TAU, pick } from '../engine/util.js';
@@ -40,9 +40,9 @@ const ENGAGE_RANGE = 280;
 const BUTCHER_DASH = { spd: 290, t: 0.7 };
 const BONE_KING_SWEEP_WINDUP = 0.7;
 const BONE_KING_SWEEP_DAMAGE = 20;
-// The fans that flew unwarned (Azgaroth's, and Neferkhet's and Belzakor's in their second phase)
-// show each bolt's lane in red for FAN.wind s first, aimed where the hero stood as they rose and
-// held there, FAN.len px out from the chest (the 22 November 2026 review).
+// A warned fan (warnFan: Azgaroth's, and a map boss's on the Bone King's kit in his second phase)
+// shows each bolt's lane in red for FAN.wind s first, aimed where the hero stood as they rose and
+// held there, FAN.len px out from the chest.
 const FAN = { wind: 0.45, len: 130 };
 
 function say(e, text, dur = 2.2) {
@@ -87,11 +87,11 @@ function sparksOf(e) {
 }
 
 // The ring round a boss's blast, by its style: a fire's gold, a frost's ice, a holy one's gold, the
-// Bone King's dark nova's grave violet and the Butcher's slam's blood (the old pink for any other).
+// Bone King's dark nova's grave violet and the Butcher's slam's blood (pink for any other).
 const BLAST_RING = { fire: '#fee761', frost: '#c8f4ec', holy: '#fee761', dark: '#68386c', blood: '#a22633' };
 // And the blast's own look over its style's (effects.js EXPLO): the dark nova and the bloody slam
-// were one pink-white flash, neither dark nor bloody (the review of 22 November 2026), so each burns
-// in its own colours, its ring rimmed dark, round no white heart.
+// each burn in their own colours, the ring rimmed dark, round no white heart, so neither reads as
+// a plain pink-white flash.
 const BLAST_LOOK = {
   dark: { ring: '#b55088', edge: '#181425', glow: '#68386c', core: false },
   blood: { ring: '#e43b44', edge: '#3e2731', glow: '#a22633', core: false },
@@ -133,7 +133,7 @@ function fan(g, e, n, spread, kind, speed, dmg, opts) {
 
 function strike(g, e, x, y, r, dmg, delay, style = 'fire') {
   const by = foeName(e), boss = bossOf(e), id = e.id;
-  // Lands only while its caster stands (still): the Demon Lord's meteors fall no more once he has (27 October 2026).
+  // Lands only while its caster stands (still): once the Demon Lord falls, his warned meteors do not.
   g.effects.push(new Telegraph(g, {
     shape: 'circle', x, y, r, dur: delay * warnSlow(g),
     onDone: () => {
@@ -256,8 +256,8 @@ export const BOSS_AI = {
     const g = e.g;
     phaseCheck(e, PHASE_AT.boneking[0], 'THE CROWN DOES NOT FALL!');
     const inCast = casting(e, dt);
-    // His cooldowns run on through his five-bone attack (the sword sweep, the warned fan), so it
-    // comes every 3.75 s as it did when the fan flew unwarned.
+    // His cooldowns run on through his five-bone attack (the sword sweep, the warned fan), so its
+    // warning never delays it: it comes every 3.75 s.
     if (inCast && e.pose !== 'sweepWind' && e.pose !== 'sweep' && e.pose !== 'fanWind' && e.pose !== 'volley') return [0, 0, 0];
     e.cdT -= dt;
     e.cd2 -= dt;
@@ -318,7 +318,7 @@ export const BOSS_AI = {
       case 'dash': {
         e.stateT -= dt;
         // His dust: his own (sparks: the Frost Giant's snow) picked by the throw that lets it fly, so
-        // the Butcher's ash takes no more dice than it did.
+        // a map boss's dust takes no more dice than the Butcher's ash.
         const r = Math.random(), dust = sparksOf(e);
         if (r < 0.8) g.particles.emit(e.x + rand(-6, 6), e.y, 0, -e.lockX * 40, -e.lockY * 40, 10, 0.4, 2, dust ? dust[Math.floor(r * 10) % dust.length] : PC.a, P.FADE, 2);
         if (e.stateT <= 0) {
@@ -424,8 +424,8 @@ export const BOSS_AI = {
       // His line, the horn, a shake and a ring in his colour (Azgaroth's '#f77622').
       enrage(e, rage ? rage[phase - 1] : phase === 2 ? 'I WILL BURN THIS WORLD!' : 'YOU DARE?!');
     }
-    // His cooldowns run on through his fan's warning (warnFan), so his volleys, meteors, nova and
-    // summons come as often as when the fan flew unwarned; the 0.4 s he stands after it is his rest.
+    // His cooldowns run on through his fan's warning (warnFan), so the warning never delays his
+    // volleys, meteors, nova or summons; the 0.4 s he stands after it is his rest.
     const inCast = casting(e, dt);
     if (inCast && e.pose !== 'fanWind') return [0, 0, 0];
     e.cdT -= dt;

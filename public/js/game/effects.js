@@ -35,13 +35,11 @@ export const SLASH_HIT = { to: 0.7, reach: 4 };
 // How long a slash is seen: a quick cut.
 export const SLASH_DUR = 0.16;
 
-// The cuts baked from Sprite Fusion's slash (vfx.js, tools/vfx/picks.mjs; the owner's, 28 October
-// 2026: "see what of their effects we can use for weapons and bake it in with our approach"): the
-// Longsword's (slash), Excalibur's (holy), the Whirlwind's blade (whirl) and the axes' chops
-// (chop), each at these reaches (picks.mjs CUT_REACH, the same lists). A blow is drawn at the
-// nearest one within CUT_SLACK of its reach; past them all, the game's own cut is drawn at the
-// true reach, so the art never shows a blow longer or shorter than it is (the owner's, 22 October
-// 2026: "if I hit a monster it doesn't always hit even if the animation implies a hit").
+// The cuts baked from Sprite Fusion's slash (vfx.js, tools/vfx/picks.mjs): the Longsword's
+// (slash), Excalibur's (holy), the Whirlwind's blade (whirl) and the axes' chops (chop), each at
+// these reaches (picks.mjs CUT_REACH, the same lists). A blow is drawn at the nearest one within
+// CUT_SLACK of its reach; past them all, the game's own cut is drawn at the true reach, so the art
+// never shows a blow longer or shorter than it is: a blow that looks like a hit is one.
 export const CUT_REACH = { slash: [30, 38, 46, 56], holy: [46, 56, 68, 82], whirl: [46, 56, 66, 80], chop: [32, 38, 44, 50, 56, 66] };
 const CUT_SLACK = 0.12;
 // Each reach's sprites, by name: a cut's six (up, straight out and down, on his right; the same on
@@ -95,17 +93,16 @@ export class Slash {
     if (holy) g.particles.burst(p.x + Math.cos(ang) * R * 0.7, p.y + Math.sin(ang) * R * 0.7, 6, 8, [PC.Y, PC.y, PC.w], 70, 0.4, 1, P.GLOW | P.FADE, {});
     // The cut as drawn: the baked one at the nearest reach (bakedCuts), riding with him from his
     // chest as this one is drawn; or, past the reaches baked or with too many effects just begun,
-    // this one's own (draw). Only a picture: the blow is this Slash's, as ever (strike).
+    // this one's own (draw). Only a picture: the blow is this Slash's either way (strike).
     const cuts = bakedCuts(holy ? 'holy' : 'slash', this.R);
     this.vfx = cuts.length ? vfxBurst(g, cuts[cutIndex(ang)], p.x, p.y - 7, { follow: p }) : null;
     this.strike();
   }
 
-  // The owner's (22 October 2026): "if I hit a monster it doesn't always hit even if the
-  // animation implies a hit". The blow lands where the blade is drawn, round his chest (draw: 7 px
-  // up), on the foe's body (half its height up) with a little to spare (SLASH_HIT.reach); and it
-  // strikes every foe in the arc from the swing's start until SLASH_HIT.to of it, so one stepping
-  // into the swing is struck too, each once.
+  // A swing that looks like a hit is one: the blow lands where the blade is drawn, round his chest
+  // (draw: 7 px up), on the foe's body (half its height up) with a little to spare
+  // (SLASH_HIT.reach); and it strikes every foe in the arc from the swing's start until
+  // SLASH_HIT.to of it, so one stepping into the swing is struck too, each once.
   strike() {
     const g = this.g, p = g.player, w = this.w, R = this.R, cx = p.x, cy = p.y - 7;
     if (this.canParry) {
@@ -181,8 +178,7 @@ export class Slash {
 // are (a Thunderstorm's many shocks: faint, so the horde reads through them). core: false for no
 // white flash at its heart (a boss's dark or bloody blast: bosses.js BLAST_LOOK). edge: a darker
 // rim either side of its ring, so a white one still reads on white ground (a frost's on the
-// Frostfell's snow, where its white ring, haze and flash were all gone: the review of 22 November
-// 2026).
+// Frostfell's snow, where its white ring, haze and flash would all be lost).
 const EXPLO = {
   fire: { ring: '#fee761', glow: '#f77622', light: 'fire', parts: [PC.Y, PC.y, PC.o, PC.O], num: 'fire', art: 'fx_explosion' },
   shock: { ring: '#ffffff', glow: '#2ce8f5', light: 'cyan', parts: [PC.w, PC.c, PC.U], num: 'shock', glowK: 0.4 },
@@ -196,10 +192,8 @@ const EXPLO = {
 
 // Lightning Strike's and Thunderstorm's shock baked (a forked pixel lightning, vfx.js), by the ring
 // each settles at, world px (picks.mjs, the same sizes). A blast is drawn with the nearest within
-// CUT_SLACK of its reach; past them all, as it was (its haze and flash: explode leaves it bare
-// only under its art), so the art never shows a blast wider or narrower than the one that lands
-// (the owner's, 22 October 2026: "if I hit a monster it doesn't always hit even if the animation
-// implies a hit"; 28 October 2026: a 27 px zap inside a 39 px blast, a 45 px one over a 40).
+// CUT_SLACK of its reach; past them all, the game's own (its haze and flash: explode leaves it bare
+// only under its art), so the art never shows a blast wider or narrower than the one that lands.
 export const ZAP_RING = { vfx_zap: 27, vfx_zap_35: 35, vfx_zap_big: 45, vfx_zap_57: 57 };
 const ZAPS = Object.entries(ZAP_RING).map(([name, r]) => [Object.freeze([name]), r]);
 // The zap of a shock of reach R, as a list (none, or its one: for vfxPrewarm as well): the one
@@ -213,7 +207,7 @@ export function bakedZap(R) {
   return off <= CUT_SLACK ? best[0] : NO_CUTS;
 }
 
-// The weapons' blasts baked from Sprite Fusion's (vfx.js, 28 October 2026), played over the ring
+// The weapons' blasts baked from Sprite Fusion's (vfx.js), played over the ring
 // by explode (a boss's slam, a new Explosion of its own, takes none: Hrimgar's frost is no frozen
 // foe shattering): Lightning Strike's and Thunderstorm's shock, a forked pixel lightning, by the
 // blast's reach (bakedZap); the Purifier's silver star; a frozen foe shattering, Frozen Heart's
@@ -1021,8 +1015,8 @@ export class Bolt {
       this.g.light(this.b.x, this.b.y, 60, 'cyan', fade);
       return;
     }
-    // Its path on the art grid (gridLine), not a smoothed round-capped stroke, which drew it as a
-    // vector line in a pixel world (the review of 22 November 2026). Each layer in one fill, so a
+    // Its path on the art grid (gridLine), not a smoothed round-capped stroke, which would draw it
+    // as a vector line in a pixel world. Each layer in one fill, so a
     // cell two runs share is lit once: its colour 3 cells wide (a ray's 5), a ray's pink core 3, a
     // white core 1.
     const layer = (half, color, alpha) => {
@@ -1066,7 +1060,7 @@ export class Meteor {
     const u = this.t / this.fall;
     if (u >= 1) {
       // A weapon's or Cataclysm's crash flashes (Sprite Fusion's explosion, its first 0.15 s baked:
-      // a white disc, a double shock ring, a spray of sparks; 28 October 2026) over the firebomb's
+      // a white disc, a double shock ring, a spray of sparks) over the firebomb's
       // dome; the boss's dying shower (no weapon's, no damage) only the dome.
       explode(this.g, this.tx, this.ty, this.R, this.dmg, this.w, 'fire', { kb: 2, ult: this.opts.ult, art: 'fx_firebomb', vfx: this.w || this.ult ? 'vfx_meteor' : null });
       if (this.opts.pool) {
@@ -1296,8 +1290,8 @@ export class BossFall {
 
 // A straight lane on the art grid, a world px a cell, as the sprites are drawn (and the Bone King's
 // sweep warning, boneking-sweep-fx.js): a line telegraph's band. A turned fillRect is smoothed
-// whatever imageSmoothingEnabled says, so the band was the one soft-edged stripe on a pixel floor
-// (the review of 22 November 2026). From its start (0, 0) along `ang` for `len`, `w` wide: each row
+// whatever imageSmoothingEnabled says, so it would draw the band as the one soft-edged stripe on a
+// pixel floor. From its start (0, 0) along `ang` for `len`, `w` wide: each row
 // it crosses as [x, y, n] (the n cells from x on row y whose centres lie in it), top to bottom; its
 // rim, the cells of it with a side to a cell outside, as rows the same; and its heading (c, s).
 function laneCells(ang, len, w) {
@@ -1366,8 +1360,8 @@ function paintCells(ctx, cam, ox, oy, rows, color, alpha, lane = null, reach = 0
 // how far below whom it follows it keeps: a fan's lanes start at his chest, bosses.js warnFan), onDone,
 // and its colours: color, the ground it warns of (the faint whole of it; red when none), and fill,
 // the part grown as it comes (color when none, red when neither: a map boss's quicksand and ice,
-// boss-mechanics.js, warn in their own colours, so they are not read as one more red blast; the
-// review of 22 November 2026). The flashing outline (drawThreat) is the one red of every warning.
+// boss-mechanics.js, warn in their own colours, so they are not read as one more red blast). The
+// flashing outline (drawThreat) is the one red of every warning.
 export class Telegraph {
   constructor(g, o) {
     this.g = g;
@@ -1478,7 +1472,7 @@ export class Whirl {
     this.fr = null;
   }
 
-  // Its blade baked from Sprite Fusion's slash (vfx.js, 28 October 2026: thin steel with a white
+  // Its blade baked from Sprite Fusion's slash (vfx.js: thin steel with a white
   // outer edge and glints, the reach a clean circle), at the nearest reach baked to R (bakedCuts),
   // turned as it spins; null past them (or with the baked effects off): the game's own (draw).
   blade(R) {
@@ -1547,7 +1541,7 @@ export class Whirl {
 }
 
 // Every ultimate's start (Game.startUlt), over its pink ring: the release of a charge at his
-// chest, riding with him (Sprite Fusion's energy, baked: vfx.js, 28 October 2026), a white flash,
+// chest, riding with him (Sprite Fusion's energy, baked: vfx.js), a white flash,
 // a cross flare, a thick white ring turning pink inside the wider one, a spray of motes. Only a
 // picture.
 export function ultFlash(g, p) {
@@ -1653,7 +1647,7 @@ export class ShadowDance {
   }
 }
 
-// ------------------------------------------ the four of 20 October 2026 --
+// ------------------------------ Paladin, Druid, Berserker, Witch Hunter --
 
 // What the strong shrug off: a boss or a crypt's lord held by roots or stunned is only slowed, by
 // HELD_SLOW, for as long. Everything else stands where it is (Enemy.rootT, Enemy.stunT).
@@ -1719,10 +1713,10 @@ export class Pillar {
         g.hitEnemy(f, main ? s.dmg : s.dmg * SMITE.splash, { w, type: 'holy', kb: s.kb, kx: dx / (d || 1), ky: dy / (d || 1) });
         brandFoe(f, s.brand);
       }
-      // The pillar itself: Sprite Fusion's holy light baked (vfx.js, 28 October 2026), a pixel
-      // column slamming down on the blow, banded white to gold, halo rings and sparkles rising, in
-      // place of the Beam's smooth gradient (the one thing in the game not drawn in pixels), which
-      // then only lights the ground as it did; the Beam whole if the baked one can't play.
+      // The pillar itself: Sprite Fusion's holy light baked (vfx.js), a pixel column slamming down
+      // on the blow, banded white to gold, halo rings and sparkles rising, in place of the Beam's
+      // smooth gradient (the one thing in the game not drawn in pixels), which then only lights the
+      // ground; the Beam whole if the baked one can't play.
       const beam = new Beam(g, this.x, this.y + 1, '#fee761', 0.42, 130);
       beam.bare = !!vfxBurst(g, 'vfx_pillar', this.x, this.y + 1);
       g.effects.push(beam);
@@ -1899,11 +1893,11 @@ export class Chop {
     }
     g.particles.burst(this.x, this.y, 5, 6, [PC.r, PC.R, PC.G], R * 3, 0.3, 1, P.FADE, { flat: 0.9, vz: 30 });
     if (!o.quiet) weaponSfx(w, 'slash', { pitch: rand(0.7, 0.85) });
-    // The chop as drawn: Sprite Fusion's slash baked nearly all the way round (vfx.js, 28 October
-    // 2026; a white rim on a blood-red body), at the nearest reach baked (bakedCuts), starting right
-    // or down and maybe mirrored by where he stands (hash2: no die is thrown for a picture, and
-    // `ai` above is still drawn, so the game's dice fall as they did); past those reaches, or with
-    // too many effects just begun, this one's own (draw).
+    // The chop as drawn: Sprite Fusion's slash baked nearly all the way round (vfx.js; a white rim
+    // on a blood-red body), at the nearest reach baked (bakedCuts), starting right or down and maybe
+    // mirrored by where he stands (hash2: no die is thrown for a picture, and `ai` above is drawn
+    // either way, so the seeded dice are the same baked or not); past those reaches, or with too
+    // many effects just begun, this one's own (draw).
     const cuts = bakedCuts('chop', this.R);
     this.vfx = cuts.length ? vfxBurst(g, cuts[hash2(Math.round(this.x), Math.round(this.y), 75) < 0.5 ? 0 : 1], this.x, this.y - 5) : null;
   }
@@ -2050,8 +2044,7 @@ export class Overgrowth {
     });
   }
 
-  // Lit, the dark roots were lost on the night's grass, and the Druid's ultimate read as nothing
-  // but its numbers (the review of 22 November 2026). Now the vines' green tips are unlit (their
+  // Lit, the dark roots are lost on the night's grass, so the vines' green tips are unlit (their
   // art's emissive keys, laid over as fxart.js lays a sprite's), a green pulse sweeps the screen as
   // they burst, and every OVERGROWTH_LIT-th vine casts a green light while it stands.
   drawGlow(ctx, cam) {
@@ -2116,13 +2109,13 @@ export class Frenzy {
 }
 
 // The wicked, whom the Witch Hunter's bolts seek out first and bite deeper into (bane): the strong,
-// and the casters marked wicked (data/enemies.js: the Cultist, and in his place on the new maps the
-// Frost Witch and the Thorn Witch).
+// and the casters marked wicked (data/enemies.js: the Cultist, and in his place on the Survival
+// maps the Frost Witch and the Thorn Witch).
 export const wicked = (e) => !!(e.boss || e.lord || e.elite || e.def.wicked);
 
 // Up to n foes for her bolts: the wicked within R, nearest first, then the rest. On a Dungeon Run
 // floor (throughWalls) those in the open come before any in the rock, wicked or not, as for all
-// his aim (Game.nearestEnemies, IN_ROCK): her bolts break on a wall's face (27 October 2026).
+// his aim (Game.nearestEnemies, IN_ROCK): her bolts break on a wall's face.
 export function boltTargets(g, x, y, R, n) {
   const near = g.nearestEnemies(x, y, 40, R), rock = g.world.throughWalls ? g.world : null;
   const inRock = (e) => !!rock && rock.solid(e.x, e.y);
@@ -2200,7 +2193,7 @@ export class Purge {
   }
 }
 
-// ---------------------------------------------------- the three of 22 October 2026 --
+// ------------------------------------------------- Leech Chains, Puffcap Spores --
 
 // Leech Chains: a chain from the hero to a foe it has latched onto. Every `tick` it drains the foe
 // and mends the hero a share of his health (the weapon's `heal`). It snaps if the foe gets further
@@ -2310,7 +2303,7 @@ export class Mushroom {
 // A mushroom of weapon w bursts: foes in the puff take its damage and, those regular enough, are
 // confused for its `dur` (Enemy.confuse), hurting the monsters they touch a third as much. All it
 // strikes are poisoned (SPORE_POISON: a share of its damage a second, for so long), so fire makes
-// them Combust (data/reactions.js; WB-9, 22 November 2026: Miasma's alone before, one hero's).
+// them Combust (data/reactions.js), as Miasma's poison does, so the reaction is not one hero's alone.
 export const SPORE_POISON = { share: 0.25, t: 3 };
 export function sporePuff(g, w, x, y) {
   const R = MUSHROOM.puffR * w.s.area;
@@ -2329,7 +2322,7 @@ export function sporePuff(g, w, x, y) {
 }
 
 // A mushroom of w where (x, y) is, if the weapon's cap allows (forced: the oldest gives way). One
-// already giving way (its t at MUSHROOM.life, withering at its next update) no longer counts, so
+// already giving way (its t at MUSHROOM.life, withering at its next update) does not count, so
 // each forced plant of a volley retires a mushroom of its own and the cap holds.
 export function plantMushroom(g, w, x, y, force = false) {
   const spot = g.world.freeSpot(x, y);

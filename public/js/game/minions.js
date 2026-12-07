@@ -24,18 +24,15 @@ const LOOKS = {
 // step apart, minions from minions only (never the hero, never a monster).
 // Cost a frame, for m minions (a few dozen at most): the tally of who is on whom, O(m),
 // rebuilt by the first minion to move; stepping apart, O(m²) quick box tests; and some m/24
-// picks (at 60 Hz), each one grid query of the foes within 130 px, as before.
+// picks (at 60 Hz), each one grid query of the foes within 130 px.
 const SHARE = 40; // px a foe seems farther for each other minion on it
 const STICK = 10; // px nearer the foe it is on seems, so it doesn't dither between two
 const IN_ROCK = 1e6; // px a foe standing in the rock (a Dungeon Run floor's: throughWalls) seems farther, so a minion takes one only with none in the open
 const SPACE = 10; // px minions keep between them
 // px from the master within which a foe is taken before any other, so the raised dead guard him
-// (the second balance round, 23 November 2026: they fought up to 230 px off while piles of Bog
-// Slimes reached the Necromancer on Elite, Legion of the Damned or not). The raised dead's alone,
-// not the Army of the Dead's knights since the third round: ten knights that cleave all in reach
-// held every foe off the master for their whole call, and the Gravebinder, whose ultimate it is
-// too, outlived every other hero on Normal without the Armory (1.50 times the roster's median
-// over 24 seeds; 1.09 without, the very runs she played before the second round).
+// instead of fighting far off while the horde reaches him. The raised dead's alone, not the Army
+// of the Dead's knights: ten knights that cleave all in reach already hold the horde off the
+// master, and guarding him as well makes that ultimate (the Gravebinder's too) far too strong.
 const GUARD = 36;
 const PUSH = 50; // px/s a standing one edges away at most: slower than any of them walks
 const RING = 1; // px within reach a minion stands from its foe
@@ -75,8 +72,8 @@ export class Minion {
     this.dmg = o.dmg;
     this.kb = this.knight ? 1 : 0.7;
     this.life = this.maxLife = o.dur;
-    // At the game's speed above 1 (the tier's g.move), as the hero and the horde are: on Elite his
-    // skeletons walked at 60% of his pace (the 29 November 2026 review, L4-02). Normal as before.
+    // Scaled by the game's speed (the tier's g.move), as the hero and the horde are, so they keep
+    // up with him on every tier; the floor of 1 only matters for a caller with no speed set.
     this.speed = this.look.speed * (o.speed || 1) * Math.max(1, g.move || 1);
     this.r = this.look.r;
     this.burst = !!o.burst;
@@ -195,8 +192,8 @@ export class Minion {
     const rock = g.world.throughWalls ? g.world : null;
     for (const e of g.grid.query(cx, cy, r, near)) {
       if (e.dead || e.prop || (e.x - cx) ** 2 + (e.y - cy) ** 2 > r * r || (e.x - p.x) ** 2 + (e.y - p.y) ** 2 >= leash * leash) continue;
-      // In a crypt never a sleeper, nor a foe behind a wall: they stood pressed to it, or woke the
-      // next room (the 29 November 2026 review, J2-07). Dungeon floors keep IN_ROCK below.
+      // In a crypt never a sleeper, nor a foe behind a wall: a minion would stand pressed to the
+      // wall, or wake the next room. Dungeon floors keep IN_ROCK below.
       if (g.inCrypt && (e.dormant || e.sleeping || !g.inView(e))) continue;
       const s = Math.hypot(e.x - this.x, e.y - this.y) + claims(e) * SHARE - (e === this.target ? STICK : 0) + (rock && !rock.free(e.x, e.y) ? IN_ROCK : 0);
       if (s < bs) {
@@ -237,12 +234,11 @@ export class Minion {
     this.atk = this.look.atk;
     this.swing = 0.15;
     this.face = faceAttack(this.face, false, nx, ny);
-    // Death knights cleave everything in their swing; a skeleton strikes its own foe, and since the
-    // second balance round (23 November 2026) SKELETON_CLEAVE more in its swing for a share of the
-    // blow (it struck its foe alone, and the skeletons did under two thirds of the anchors' damage
-    // on the horde). Either breaks any box (barrel, crate, urn, lantern) in the swing as well, as the
-    // hero's blows do: only in passing, as it strikes a foe. It never goes for one (best passes
-    // them by), and none stops it, as nothing but a wall does (the user's call, 16 October 2026).
+    // Death knights cleave everything in their swing; a skeleton strikes its own foe, and
+    // SKELETON_CLEAVE more in its swing for a share of the blow. Either breaks any box (barrel,
+    // crate, urn, lantern) in the swing as well, as the hero's blows do: only in passing, as it
+    // strikes a foe. It never goes for one (best passes them by), and none stops it, as nothing but
+    // a wall does.
     if (!this.knight) g.hitEnemy(tgt, this.dmg, { w: this.w, kb: this.kb, kx: nx, ky: ny, ult: this.ult });
     const cx = this.x + nx * SWING_AHEAD, cy = this.y + ny * SWING_AHEAD;
     let more = SKELETON_CLEAVE.most;

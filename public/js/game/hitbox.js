@@ -1,6 +1,5 @@
-// Hitboxes as drawn. The owner's (26 October 2026): "The hitbox should be (at least) the whole
-// monster or box as is drawn. And the hitbox of weapon should be (at least) as big as the
-// projectile" (Ranger arrows flew through boxes without breaking them).
+// Hitboxes as drawn: a monster or box can be struck anywhere it is drawn, and a weapon's shot
+// strikes with at least its whole drawn shape.
 //
 // A foe is struck in two places, either one will do:
 // - where it stands: a disc round its feet as wide as it is drawn (Enemy.hr, never less than its

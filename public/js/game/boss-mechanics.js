@@ -185,7 +185,7 @@ class Hedge {
     const l = onLine(p.x, p.y, this.x, this.y, this.a, m.len);
     if (l.on && l.off < m.w / 2 + p.r) {
       // Its clock rests only on a blow that landed: one refused (a dodge, a ward) is tried again
-      // the next frame, not lost for the whole rest (L1-X1).
+      // the next frame, not lost for the whole rest.
       if (this.hitT <= 0 && p.hurt(bossDamage(g, m.dmg), null, this.by, this.boss, 'warned') > 0) this.hitT = m.rest;
       if (g.world.court?.thread?.n) g.world.court.snap(true);
     }
@@ -223,7 +223,7 @@ class Fault {
     this.t += dt;
     this.hitT -= dt;
     const l = onLine(p.x, p.y, this.x, this.y, this.a, m.len);
-    // As the hedge's: the clock rests only on a blow that landed (L1-X1).
+    // As the hedge's: the clock rests only on a blow that landed.
     if (l.on && l.off < m.w / 2 && this.hitT <= 0 && p.hurt(bossDamage(g, m.dmg), null, this.by, this.boss, 'warned') > 0) this.hitT = m.tick;
     // Its glow along it.
     for (let i = 0; i <= 4; i++) {

@@ -1,9 +1,8 @@
 // The horde keeps a little room: foes that overlap ease apart, a share of the overlap each moment
 // (CROWD.rate a second), so a crowd spreads round the hero instead of piling into one heap, yet a
-// press of them still squeezes together. The owner's (22 October 2026): "monsters repel one
-// another", then "increase how much monsters repel a bit. Also, the monsters should repel the hero
-// too" (CROWD.hero, Game.separate). Only foes push foes: they still pass through props and trees
-// (the rule of 16 October), and a crypt's walls still hold its walkers (a Dungeon Run floor's horde
+// press of them still squeezes together. The foes on the hero ease him off them too (CROWD.hero,
+// Game.separate). Only foes push foes: they still pass through props and trees (monsters bump
+// into nothing else), and a crypt's walls still hold its walkers (a Dungeon Run floor's horde
 // goes through them, Enemy.walled). The lighter foe gives the more (def.mass; a champion
 // weighs three times its kind); a boss, a lord or a prop doesn't budge, and a Wraith (ai 'phaser')
 // drifts through everything.
@@ -29,8 +28,8 @@ const small = [], big = [];
 let firm = 0;
 // While they are eased, the foes' places, radii, give and ids are worked on in typed arrays, the
 // small ones first (by their index in the grid's lists), then the big ones, and their places are
-// written back after: read off the foes pair by pair, a horde of 2,300 bunched on the hero had cost
-// 20 ms and 9 MB of garbage a frame (the review of 22 November 2026). The same pairs in the same
+// written back after: read off the foes pair by pair, a horde of 2,300 bunched on the hero costs
+// some 20 ms and 9 MB of garbage a frame. The same pairs in the same
 // order with the same sums: every foe ends where it did, to the last bit (frame-garbage.test.js).
 let X, Y, R, G, ID;
 grow(2048);

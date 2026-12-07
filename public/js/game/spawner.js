@@ -31,31 +31,21 @@ const nightmareDoubling = (g) => g.nightmare && g.time >= NIGHTMARE_DOUBLE_AT ? 
 // multiply the steady rate after its soft cap.
 export const runMore = (g) => (g.nightmare ? nightmareMore(g.time) : 1) * (1 + 0.25 * (g.skulls || 0)) * (g.oath?.horde ? 1.25 : 1) * foeAt(g, 'horde');
 
-// "make it more wave like, the generation of monsters ... it is too constant", then "not full on
-// waves, just occasionally ... base line, + wave every once in a while" (21 October 2026): the
-// steady horde comes at its rate, and every WAVE.every seconds of the night (the first at
-// WAVE.first) a wave swells that rate for WAVE.length seconds, up to 1 + WAVE.peak times at its
-// height, then lets it go back down. Since the horde comes at a rate (26 October 2026; it kept a
-// number standing, a wave 1.6 times it) the peak is 1.5, not 0.6: a wave brings about 14 seconds'
-// worth more over its 15, about what the old one poured in at once at minute 5, and what it brings
-// stays for the hero to deal with.
-// A timed swarm's stream: how wide across its way and how deep along it (the owner's "slightly less
-// clumped up", 22 October 2026; it was 120 x 20). A swarm of more than `base` comes wider across its
-// way by the square root of how many times base it brings, up to `most` times (27 October 2026: the
-// swarms of 2,600-4,300 an Elite Nightmare sends landed almost whole in one 170 x 70 strip, and the
-// crowd's work in each crowded cell grows as its count squared). Never deeper: at the start of the
-// stream (0.55 screen diagonals off) a longer tail, or a wider stream than `most` times, would lie
-// past the forest's tooFar, and Game.relocate would put it back at the screen's edge. Its size
-// stays as the rules give it.
+// A timed swarm's stream: how wide across its way and how deep along it, so it comes loose rather
+// than in one clump. A swarm of more than `base` comes wider across its way by the square root of
+// how many times base it brings, up to `most` times: the swarms of thousands an Elite Nightmare
+// sends would land almost whole in one 170 x 70 strip, and the crowd's work in each crowded cell
+// grows as its count squared. Never deeper: at the start of the stream (0.55 screen diagonals off)
+// a longer tail, or a wider stream than `most` times, would lie past the forest's tooFar, and
+// Game.relocate would put it back at the screen's edge. Its size stays as the rules give it.
 export const SWARM_SPREAD = { wide: 170, deep: 70, base: 300, most: 1.8 };
 
-// A ring, "more intense ... 3 times as many monsters in it" (the owner's, 26 October 2026): its
-// count RING.more times the rules', in RING.layers circles RING.gap px apart, each turned half a
-// step so they don't line up.
+// A ring: its count RING.more times the rules', in RING.layers circles RING.gap px apart, each
+// turned half a step so they don't line up.
 export const RING = { more: 3, layers: 3, gap: 26 };
 
-// A pack event is never fewer than PACK_LEAST, whatever the difficulty and its few take off (the
-// 27 October 2026 review, D5: Normal's "Wolves on the hunt!" brought two).
+// A pack event is never fewer than PACK_LEAST, whatever the difficulty and its few take off (else
+// Normal's "Wolves on the hunt!" would bring two).
 export const PACK_LEAST = 6;
 
 export function timedHordeCount(g, ev, phase) {
@@ -67,28 +57,27 @@ export function timedHordeCount(g, ev, phase) {
   return Math.max(minimum, Math.round(beforeDoubling)) * doubling;
 }
 
-// Jolts (the owner's, 26 October 2026): "random jolts of monsters ... every 30 - 90 seconds ... the
-// computer quickly checks where the hero is currently headed" and sends a stream at him from ahead,
-// close to his way but not on it (up to JOLT.spread radians off), JOLT.count of one kind as the
-// difficulty and the night weigh it. No warning: that's the jolt. So it comes only of the night's
-// swift and quick kinds (JOLT.pace, enemies.js PACE_OF: bats, rats, imps, hellhounds, wolves, spiders,
-// goblins, slimelets) and never one that shoots: the night's count of Cultists, Orcs, Ogres or Death
-// Knights locked on him unwarned was a wall of the heavy and slow (27 October 2026; Cultists are few,
-// big and slow, the owner's). Every pocket of the night has one of them.
+// Jolts: every JOLT.every seconds (rolled between the two) a stream is sent at the hero from where
+// he is headed, close to his way but not on it (up to JOLT.spread radians off), JOLT.count of one
+// kind as the difficulty and the night weigh it. No warning: that's the jolt. So it comes only of
+// the night's swift and quick kinds (JOLT.pace, enemies.js PACE_OF: bats, rats, imps, hellhounds,
+// wolves, spiders, goblins, slimelets) and never one that shoots: Cultists, Orcs, Ogres or Death
+// Knights locked on him unwarned would be a wall of the heavy and slow. Every pocket of the night
+// has one of them.
 export const JOLT = { every: [30, 90], count: 6, spread: 0.45, pace: ['swift', 'quick'] };
 // The first champion follows the opening swarm and the arrival of its first eligible kind.
 export const CHAMPION = { first: 140, every: [105, 140] };
 // What a jolt never is: the shooters (Cultists, Skeleton Archers), any kind not of JOLT.pace, and the
-// pressure kinds (game/pressure.js), which come a few at a time: a jolt of the quick Gem Eater was a
-// silent stream of dozens hoovering the field's gems (BW-9, 22 November 2026).
+// pressure kinds (game/pressure.js), which come a few at a time: a jolt of the quick Gem Eater would
+// be a silent stream of dozens hoovering the field's gems.
 const pressureKind = (d) => !!(d.eats || d.rally || d.burst || d.shield);
 export const JOLT_NOT = Object.keys(ENEMIES).filter((type) => ENEMIES[type].shot || !JOLT.pace.includes(PACE_OF[type]) || pressureKind(ENEMIES[type]));
 // What is never a champion: the small fry (data/enemies.js fry: bats, rats, slimelets and their like
-// on the new maps).
+// on the Survival maps).
 const FRY = Object.keys(ENEMIES).filter((type) => ENEMIES[type].fry);
-// A pocket's kinds drawn by their weight (the horde's), or a champion's by weight times health
-// (PD-8, 22 November 2026): drawn as the horde is, a late champion was as often a Goblin or a
-// Skeleton as an Ogre, x13 of 12 or 16 health, and died inside its own name's banner. One die as ever.
+// A pocket's kinds drawn by their weight (the horde's), or a champion's by weight times health:
+// drawn as the horde is, a late champion would as often be a Goblin or a Skeleton as an Ogre, x13
+// of 12 or 16 health, and die inside its own name's banner. One die either way.
 const byWeight = (row) => row[1];
 export const CHAMPION_BY = ([type, w]) => w * ENEMIES[type].hp;
 
@@ -117,12 +106,14 @@ export function spreadKinds(rows, n) {
   return out;
 }
 
-// The waves run on a clock of the Spawner's own (waveClock, PD-4 of 22 November 2026), which stands
+// The steady horde comes at its rate, and every WAVE.every seconds (the first at WAVE.first) a wave
+// swells that rate for WAVE.length seconds, up to 1 + WAVE.peak times at its height, then lets it go
+// back down: a wave brings about 14 seconds' worth more over its 15, and what it brings stays for
+// the hero to deal with. The waves run on a clock of the Spawner's own (waveClock), which stands
 // still while a set piece is on and no wave is already swelling: a swarm, ring or pack told and
 // coming (Game.warnings) and `after` s past its coming, or a night boss from his stir to `boss` s past
-// his arrival. On the night's clock a wave landed in the first bat batch, on the first boss's arrival,
-// in the imp batch and on the Wraith ring, harsher moments made harsher and the stretches between
-// them flat; now each comes in a lull, a beat of its own.
+// his arrival. So a wave never lands on a swarm, a ring or a boss's arrival to make a harsh moment
+// harsher and leave the stretches between them flat: each comes in a lull, a beat of its own.
 export const WAVE = { first: 45, every: 75, length: 15, peak: 1.5, after: 12, boss: 30 };
 export function waveAt(t) {
   const s = t - WAVE.first;
@@ -255,9 +246,8 @@ export class Spawner {
   // minute's growth and Veteran's late horde, bent under HORDE_RATE.knee (x / (1 + x / knee): half
   // the knee asked comes as a third of it, the knee as half, ever closer to it past that; the knee
   // grows with the minute, so Ranked's never stops growing), then Nightmare's multiplier and the
-  // Cursed Skulls on top, whole (runMore). Unbent, Veteran asked 115 a second at 10:00 and Elite
-  // 330 at 15:00, far past any hero's killing: the cap would have held the field full all night,
-  // the standing horde again.
+  // Cursed Skulls on top, whole (runMore). Unbent, Veteran would ask 115 a second at 10:00 and
+  // Elite 330 at 15:00, far past any hero's killing, and the cap would hold the field full all night.
   rate(phase) {
     return steadyRate(phase, this.g.diff, this.g.mode) * runMore(this.g);
   }
@@ -310,8 +300,8 @@ export class Spawner {
     // The waves' clock runs, unless a set piece holds it before a wave has begun to swell (WAVE).
     if (waveAt(this.waveClock) > 1 || !this.setPiece()) this.waveClock += dt;
 
-    // Steady horde, in waves: waveRate a second, never minding how many stand (the owner's of 26
-    // October 2026, data/waves.js HORDE_RATE). Due monsters gather in owed, fractions too; each
+    // Steady horde, in waves: waveRate a second, never minding how many stand (data/waves.js
+    // HORDE_RATE). Due monsters gather in owed, fractions too; each
     // whole one comes at a spawn point at the screen's edge (a kind that comes in a group with the
     // rest of it, data/enemies.js group: a Goblin with two more, all three counted). The night's or
     // floor's first comes with the difficulty's headStart seconds' worth (zero on Normal), or
@@ -325,14 +315,14 @@ export class Spawner {
       this.owed = Math.min(this.owed + rate * dt, Math.max(this.owed, 1 + rate * R.carry));
       // Room kept for what is sent at the hero (HORDE_RATE.room): what was due doesn't come, unless
       // fewer than HORDE_RATE.thin stand on the screen (shown). Then the field stands full out of
-      // sight (a ring's or a swarm's on its way back) and he'd be left alone (the owner's of 27
-      // October 2026), so it comes all the same, at the cap in the place of the farthest off the
-      // screen (room: Game.recycleFar as for what is sent).
+      // sight (a ring's or a swarm's on its way back) and he'd be left alone, so it comes all the
+      // same, at the cap in the place of the farthest off the screen (room: Game.recycleFar as for
+      // what is sent).
       const full = g.enemies.length - g.propCount >= HORDE_CAP.most - R.room;
       if (full && this.shown() >= R.thin) this.owed = Math.min(this.owed, 0);
       const st = this.owed >= 1 ? { ...this.stats(phase), steady: true, room: full, xpMul: g.map.foe.xp } : null;
-      // perFrame a 60th of a second, so the frame rate doesn't set the stream (L2-12): 6 at 60 Hz as
-      // ever, 14 at 144 Hz, 12 at the game's slowest step (1/30 s).
+      // perFrame a 60th of a second, so the frame rate doesn't set the stream: 6 at 60 Hz, 3 at
+      // 144 Hz (2.5 rounded), 12 at the game's slowest step (1/30 s).
       const most = Math.max(1, Math.round(R.perFrame * Math.min(dt, 1 / 30) * 60));
       for (let i = 0; i < most && this.owed >= 1; i++) {
         if (this.sunwardSentryUntil && this.sunwardSentry(st)) {
@@ -360,9 +350,8 @@ export class Spawner {
     const events = this.events;
     // Ranked, once the night's are spent: one of its later events again every RANKED_EVENT_EVERY,
     // growing past phase 30, put at the end of the list (a swarm as a whole batch), where it is
-    // announced and comes like the night's own. The later ones are those from the Wraith ring on,
-    // the same six since it moved to 12:00 (data/waves.js EVENTS, 27 October 2026; Ranked's map is
-    // the Darkwood's).
+    // announced and comes like the night's own. The later ones are those from the Wraith ring on
+    // (phase 16.8 or later: data/waves.js EVENTS; Ranked's map is the Darkwood's).
     if (g.mode === 'ranked' && this.eventIdx >= events.length) {
       if (!this.loopAt) this.loopAt = phase + RANKED_EVENT_EVERY;
       if (soon >= this.loopAt) {
@@ -489,7 +478,7 @@ export class Spawner {
     const cam = g.cam;
     // At the cap a refused spawn means no one is left off the screen to make room (Game.recycleFar),
     // so none of the rest would come this frame either: the event stops asking. Only at the cap, so
-    // a refusal for any other reason is passed over as before.
+    // a refusal for any other reason is passed over and the rest still come.
     const shut = (e) => !e && g.enemies.length - g.propCount > HORDE_CAP.most;
     switch (ev.type) {
       case 'ring':
@@ -617,15 +606,15 @@ export class Spawner {
   spawnThief(phase) {
     const g = this.g, p = g.player;
     const a = rand(TAU);
-    // On land a Survival map's ground lets the hero reach (Forest.landSpot, 28 October 2026: the thief is
-    // held by walls and gaps as he is, so one never comes in the rock or over the void); none found, no
+    // On land a Survival map's ground lets the hero reach (Forest.landSpot: the thief is held by
+    // walls and gaps as he is, so one never comes in the rock or over the void); none found, no
     // thief this time. The Darkwood's free spot otherwise, the very same point.
     const x = p.x + Math.cos(a) * 120, y = p.y + Math.sin(a) * 100;
     const spot = g.world.landSpot ? g.world.landSpot(x, y) : g.world.freeSpot(x, y);
     if (!spot) return;
     const e = g.spawnEnemy('thief', spot.x, spot.y, { hpMul: monsterHp(phase, g.mode) * g.diff.hp * foeAt(g, 'hp'), instant: true, sent: true });
     if (e) {
-      // One with a chest says so (Enemy.init rolls it as it comes; the 27 October 2026 review, C10),
+      // One with a chest says so (Enemy.init rolls it as it comes),
       // for the default 2.4 s as its escape's line has (Game.escape), so the longer line can be read.
       g.banner('A Gilded Thief!', e.chest ? 'It carries a chest! Catch it before it escapes' : 'Catch it before it escapes!', '#feae34', e.chest ? 2.4 : 2);
       sfx('thief'); // a run of coins up to a bell (audio.js), not the one coin of every pickup

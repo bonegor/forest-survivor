@@ -36,18 +36,17 @@ export const WALL_PACE = 0.8;
 // Champions aren't pushed by blows: a blow stops one for HOLD seconds instead, and it
 // can't be stopped again until HOLD_EVERY seconds after that, so hits can't pin it.
 export const HOLD = 0.2, HOLD_EVERY = 0.6;
-// A Gilded Thief (the owner's, 21 October 2026): it runs from the hero at THIEF.run of his own
-// base pace (his class's, at the run's walking speed, before the Armory or a relic quickens him)
-// once he comes within THIEF.near of it, and keeps running until it is THIEF.safe away; then it
-// wanders, a new random way every THIEF.turn seconds, at THIEF.walk of that pace, until he comes
-// near again. It escapes when its THIEF.time seconds are up; its bar shows them run down, red for
-// the last THIEF.warn (Hud.drawNames; the 27 October 2026 review, C10).
+// A Gilded Thief: it runs from the hero at THIEF.run of his own base pace (his class's, at the
+// run's walking speed, before the Armory or a relic quickens him) once he comes within THIEF.near
+// of it, and keeps running until it is THIEF.safe away; then it wanders, a new random way every
+// THIEF.turn seconds, at THIEF.walk of that pace, until he comes near again. It escapes when its
+// THIEF.time seconds are up; its bar shows them run down, red for the last THIEF.warn
+// (Hud.drawNames).
 export const THIEF = { run: 0.8, walk: 0.35, near: 140, safe: 220, turn: [1.5, 3], time: 20, warn: 5 };
 // What a Gilded Thief carries (Game.killEnemy): THIEF_LOOT.coins coins of THIEF_LOOT.coin gold and
 // a pile of THIEF_LOOT.pile, 92 before the hero's greed, and a chest one time in THIEF_LOOT.chest's
-// two. Since 28 October 2026 the chest is rolled when it comes (Enemy.init), not when it falls,
-// with the same odds, so its bar can show it and its escape can say what got away (the 27 October
-// 2026 review, C10).
+// two. The chest is rolled when it comes (Enemy.init), not when it falls, so its bar can show it
+// and its escape can say what got away.
 export const THIEF_LOOT = { coins: 26, coin: 2, pile: 40, chest: 0.5 };
 // The hero's base pace a thief measures itself by (px/s).
 export const heroPace = (g) => BASE_SPEED * (g.player.hero.stats.speed || 1) * g.move;
@@ -70,8 +69,8 @@ function strongestDot(D) {
   return k;
 }
 // The dust a monster throws up rising out of the ground (def.rise) and on a charge (charger): the
-// ground's own where the world gives one (riseDust, chargeDust: a Survival map's, 28 October 2026;
-// sand on the dunes, snow on the Frostfell), else the forest's dirt and its grey.
+// ground's own where the world gives one (riseDust, chargeDust: a Survival map's, sand on the
+// dunes, snow on the Frostfell), else the forest's dirt and its grey.
 const RISE_DUST = [PC.b, PC.m, PC.a], CHARGE_DUST = [PC.N];
 // What charger() and caster() return: a heading and a share of the monster's own speed. The one
 // triple is reused by the next call, so it is read at once (Enemy.update), never kept.
@@ -89,33 +88,6 @@ const AWAY = { x: 0, y: 0 };
 const NEAR = [];
 let nextId = 1;
 
-// The night edge: the owner's "monsters more visible against the night". Out in the dark the
-// lighting darkens a monster to the ambient light, a dark one down to the ground's own shade.
-// So after the lighting each is drawn again unlit over its lit self (drawNightEdge), at alpha
-// nightFloor(ambient): enough that it shows no darker than `floor` of its own colours (lit, it
-// is at the ambient's brightness M; with f of the rest unlit, M + f·(1 − M) = floor), none once
-// the light is that bright (dawn). With it, 1 px outside its ink outline, a ring of `ring` at
-// `ringA` of that alpha, a light edge parting it from the ground. Within `near` px of the hero,
-// whose own light shows it, it fades out to `hole` of it at him: no further, as his light shows a
-// monster only in its plain colours, so one fading out altogether was the dullest on the screen
-// as it came at him (the 22 November 2026 review). Bosses and crypt lords have a light and rim of
-// their own and get none, nor do boxes; champions keep their gold edge, their ink outside it and
-// no ring round that; the Necromancer's allies are ringed in `allyRing`.
-// The owner's (20 October 2026) "Make the monsters brighter because they are not visible": the
-// layer is drawn in their own colours lifted (nightLift: `lift` and `gamma` as the sprite tuner's
-// sliders, art/tune.js shade), the darkest the most, their hues kept and their ink outline left
-// dark, and the floor is higher (0.75 before, so a dark monster sank to three quarters of colours
-// already dark); 0.95 still leaves dawn's light alone. The ring stays as faint as it was: not a
-// brighter edge, a brighter monster. With the layer drawn stronger it is a smaller share of it
-// (`ringA` 0.3, 0.6 before), so no more of it shows than did, at dusk a hair more.
-// Then (22 October 2026) "brighter, but like with contrast brighter, not just whiter, but more like
-// shiny and easy to see and stand out": their colours saturated (`sat`) and pulled apart (`contrast`),
-// on top of the lift (gamma 30 before), so they glow in their own hues instead of paling.
-// Then (27 October 2026) "they have to have a ever so slight glow so that the user can easily spot
-// them": the ring is a little stronger (`ringA` 0.4, 0.3 before) and a fainter pixel goes round it
-// (`haloA`), corners and all, so the edge fades out as a soft glow; and by night the vignette
-// darkens the scene under this layer, not over it (Game.draw), so a monster near the edge of the
-// screen is no darker for it than one by the hero.
 // Swift starts at the unupgraded Knight's pace. Each other class is another tenth slower.
 // Individual kinds adjust that pace: a bat gains speed to close faster while weaving, and a
 // cultist walks a tenth slower. Nightmare boosts all four classes. Bosses, crypt lords, thieves
@@ -131,8 +103,8 @@ export const PACE_OF = {
   // The pressure kinds (game/pressure.js).
   gemeater: 'quick', shieldbearer: 'steady', bloater: 'slow', shaman: 'slow',
 };
-// The new maps' kinds walk in the class of the Darkwood kind each stands for (data/enemies.js
-// STANDS_FOR; 28 October 2026): a Carrion Scarab as a rat, a Yeti as an Orc Brute.
+// The Survival maps' kinds walk in the class of the Darkwood kind each stands for (data/enemies.js
+// STANDS_FOR): a Carrion Scarab as a rat, a Yeti as an Orc Brute.
 for (const [id, kind] of Object.entries(STANDS_FOR)) if (PACE_OF[kind]) PACE_OF[id] = PACE_OF[kind];
 export const NIGHTMARE_PACE = 1.05 * (1 + 0.05 * SWIFTNESS.max);
 const isPaced = (def, o = {}) => !(def.boss || def.prop || o.lord || def.ai === 'flee' || def.ai === 'static' || !def.spd);
@@ -143,6 +115,25 @@ export function hordePace(type, o = {}) {
   return KNIGHT_PACE * PACE_CLASS[PACE_OF[type]] * (def.paceMul ?? 1);
 }
 
+// The night edge keeps monsters visible against the night. Out in the dark the lighting darkens
+// a monster to the ambient light, a dark one down to the ground's own shade. So after the
+// lighting each is drawn again unlit over its lit self (drawNightEdge), at alpha
+// nightFloor(ambient): enough that it shows no darker than `floor` of its own colours (lit, it
+// is at the ambient's brightness M; with f of the rest unlit, M + f·(1 − M) = floor), none once
+// the light is that bright (dawn: 0.95 still leaves dawn's light alone). The layer is drawn in
+// their own colours lifted (nightLift: `lift` and `gamma` as the sprite tuner's sliders,
+// art/tune.js shade), the darkest the most, their hues kept and their ink outline left dark, then
+// saturated (`sat`) and pulled apart (`contrast`), so they glow in their own hues instead of
+// paling. With it, 1 px outside its ink outline, a ring of `ring` at `ringA` of that alpha, a
+// light edge parting it from the ground, and a fainter pixel round that (`haloA`), corners and
+// all, so the edge fades out as a soft glow. By night the vignette darkens the scene under this
+// layer, not over it (Game.draw), so a monster near the edge of the screen is no darker for it
+// than one by the hero. Within `near` px of the hero, whose own light shows it, it fades out to
+// `hole` of it at him: no further, as his light shows a monster only in its plain colours, so one
+// fading out altogether would be the dullest on the screen as it came at him. Bosses and crypt
+// lords have a light and rim of their own and get none, nor do boxes; champions keep their gold
+// edge, their ink outside it and no ring round that; the Necromancer's allies are ringed in
+// `allyRing`.
 export const NIGHT_EDGE = { floor: 0.95, lift: 90, gamma: 20, sat: 40, contrast: 25, ring: '#8b9bb4', allyRing: '#63c74d', ringA: 0.4, haloA: 0.16, near: 60, hole: 0.5 };
 
 // A flyer is drawn up off the ground, bobbing a little (draw, body).
@@ -152,7 +143,7 @@ export const LORD_CLOSE = 1.5;
 
 // What a boss sheet without poses.rest plays through a warned fan's wind (frameIndex), by sprite:
 // Azgaroth's wings swept low and wide, the downstroke before his volley's up-throw (the tail of his
-// meteor's gather, poses.meteor), so he gathers and then throws (the 22 November 2026 review).
+// meteor's gather, poses.meteor), so he gathers and then throws.
 export const FAN_GATHER = { demonlord: [9, 10, 11] };
 
 // Drawing and collision share the same squash/stretch. One scratch pair,
@@ -172,12 +163,12 @@ function renderScale(e, stretchOnHit = true) {
   return DRAW_SCALE;
 }
 
-// A sealed guardian (dungeon.js) is iced over, the owner's (27 October 2026) "let it look like its
-// being defrosted": the frozen tint (TINTS.frozen, a frozen foe's) over it at `most` while its seal
-// holds whole, thinning to `least` as the seal breaks (thaw), when the last of it bursts off
-// (Dungeon.thawBurst). Its outline burns in `rim` for as much as the ice is on it, its own colour
-// coming back as it thaws, and a cold sheen at `sheen` of the ice glows round it; its ward glows at
-// `ward`, fading to `wardLeast` of that as the seal breaks.
+// A sealed guardian (dungeon.js) is iced over and seen to defrost: the frozen tint (TINTS.frozen,
+// a frozen foe's) over it at `most` while its seal holds whole, thinning to `least` as the seal
+// breaks (thaw), when the last of it bursts off (Dungeon.thawBurst). Its outline burns in `rim`
+// for as much as the ice is on it, its own colour coming back as it thaws, and a cold sheen at
+// `sheen` of the ice glows round it; its ward glows at `ward`, fading to `wardLeast` of that as
+// the seal breaks.
 export const FROST = { most: 1, least: 0.3, rim: '#9ee7ff', sheen: 0.2, ward: 0.5, wardLeast: 0.3 };
 
 export class Enemy {
@@ -217,9 +208,9 @@ export class Enemy {
     this._mTick = undefined; // minions.js
     this._mOn = undefined;
     this.shatterOnDeath = undefined; // Game.hitEnemy
-    // Damage over time (addDot), a slot for each kind so that one never puts out another (G1, 21
-    // November 2026: Ember Heart's burn put out Miasma's poison): how long each lasts yet, its
-    // damage a second, the time to its next blow and the weapon it counts for.
+    // Damage over time (addDot), a slot for each kind so that one never puts out another (Ember
+    // Heart's burn leaves Miasma's poison running): how long each lasts yet, its damage a second,
+    // the time to its next blow and the weapon it counts for.
     this.dots = { fire: newDot(), poison: newDot(), bleed: newDot() };
     this.reactT = 0; // reactions.js: when it may react (Scald, Combust) again, on the game's clock
     this.sealed = undefined; // dungeon.js, a guardian
@@ -287,8 +278,8 @@ export class Enemy {
     this.confuseA = 0;
     this.confuseTurn = 0;
     this.confuseHit = 0;
-    // Asleep in a fae-sown circle (the Bloomvale's thread, game/fae.js, 29 October 2026): no step, no
-    // bite, no shot, no charge while lullT lasts; blows still land. Only the Court sets it.
+    // Asleep in a fae-sown circle (the Bloomvale's thread, game/fae.js): no step, no bite, no shot,
+    // no charge while lullT lasts; blows still land. Only the Court sets it.
     this.lullT = 0;
     this.curseT = 0;
     this.curseRec = 0;
@@ -371,7 +362,7 @@ export class Enemy {
     this.poseK = 1;
     this.speech = null;
     this.shake = 0;
-    // A boss fights as his kit's (data/enemies.js kit: a new map's boss with a night boss's attacks).
+    // A boss fights as his kit's (data/enemies.js kit: a Survival map's boss with a night boss's attacks).
     this.ai = def.ai === 'eanasir' ? merchantAI : this.boss ? bossAI(def, type) : def.ai === 'shaman' ? shamanAI : def.ai === 'gemeater' ? gemEaterAI : null;
     this.data = {};
     if (this.mod && this.mod.id === 'swift') this.spd *= 1.45;
@@ -450,7 +441,7 @@ export class Enemy {
 
     // A curse ends: one blow of its share of all that was dealt under it. The recording already holds
     // all the blows' strength (the hero's might, crits, brand, his rage...), so it lands as it is
-    // (hitEnemy's o.raw; 27 October 2026).
+    // (hitEnemy's o.raw).
     if (this.curseT > 0) {
       this.curseT -= dt;
       if (this.curseT <= 0) {
@@ -464,8 +455,8 @@ export class Enemy {
       }
     }
 
-    // Damage over time, each kind's in turn; its sparks one roll a frame however many burn, in the
-    // strongest's colours, as when there was only the one.
+    // Damage over time, each kind's in turn; its sparks one roll a frame however many burn (keep it
+    // one: seeded tests replay it), in the strongest's colours.
     let burning = false;
     for (let i = 0; i < DOT_KINDS.length; i++) {
       const d = this.dots[DOT_KINDS[i]];
@@ -483,8 +474,8 @@ export class Enemy {
 
     // In a crypt (world.vision) a monster that hasn't seen the hero doesn't know where he is:
     // it strolls about (Dungeon.wander) and looks out for him (Dungeon.sees). Once it has seen
-    // him, or been hit, it follows him, round corners too (the user's "follow the hero on
-    // vision"). Out in the forest and on a Dungeon Run floor every monster knows.
+    // him, or been hit, it follows him, round corners too. Out in the forest and on a Dungeon Run
+    // floor every monster knows.
     let unaware = false;
     if (!this.aware) {
       if (!g.world.vision) this.aware = true;
@@ -515,11 +506,11 @@ export class Enemy {
     // one (WALL_PACE), whatever its heading; a flier goes over them and a Wraith through them anywhere,
     // at their own pace.
     if (g.world.throughWalls && !def.fly && def.ai !== 'phaser' && !g.world.free(this.x, this.y)) sp *= WALL_PACE;
-    // On a Survival map's own ground (game/topology, 28 October 2026) a walker crosses the mountains,
-    // the cliffs, the lava and the void as the Dungeon Run's horde comes through walls: slower
-    // (WALL_PACE), held by none of it (the owner's rule: monsters bump into nothing). A flier and a
-    // Wraith go over at their own pace; quicksand and ice slow no monster. The Forest's slows answers
-    // false at once without a topology, so the Darkwood's horde walks as it always did.
+    // On a Survival map's own ground (game/topology) a walker crosses the mountains, the cliffs,
+    // the lava and the void as the Dungeon Run's horde comes through walls: slower (WALL_PACE), held
+    // by none of it (monsters bump into nothing). A flier and a Wraith go over at their own pace;
+    // quicksand and ice slow no monster. The Forest's slows answers false at once without a
+    // topology, so nothing slows the Darkwood's horde.
     else if (g.world.slows && !def.fly && def.ai !== 'phaser' && g.world.slows(this.x, this.y)) sp *= WALL_PACE;
 
     let dx = 0, dy = 0;
@@ -530,8 +521,8 @@ export class Enemy {
       dx = this.lockX;
       dy = this.lockY;
     } else if (this.lullT > 0) {
-      // Asleep in a fae-sown circle (the Bloomvale's thread, game/fae.js, 29 October 2026): no heading,
-      // no shot, no charge; its pace is 0 above and it bites no one (the contact test below).
+      // Asleep in a fae-sown circle (the Bloomvale's thread, game/fae.js): no heading, no shot, no
+      // charge; its pace is 0 above and it bites no one (the contact test below).
     } else if (this.fearT > 0) {
       // Afraid: after any forced swarm crossing, it runs straight from the hero.
       const l = Math.hypot(this.x - p.x, this.y - p.y) || 1;
@@ -700,15 +691,15 @@ export class Enemy {
 
   // The horde alone is shoved, scared or dragged about: never a boss, a crypt's lord, a champion,
   // a prop, a sealed guardian or one still asleep.
-  // The Gilded Thief keeps his own pace (THIEF: the owner's, he runs and strolls as set): no gust,
-  // pull or fright moves him (22 October 2026: "the thief now seems to jump").
+  // The Gilded Thief keeps his own pace (THIEF: he runs and strolls as set): no gust, pull or
+  // fright moves him, so he never seems to jump.
   get movable() {
     return !(this.dead || this.boss || this.lord || this.elite || this.prop || this.sealed || this.sleeping || this.dormant || this.spawnT > 0 || this.def.ai === 'flee');
   }
 
   // Whether walls hold it (Dungeon.collide, Game.separate): a walker's do in a crypt, and the Gilded
-  // Thief's anywhere (fled into a wall it couldn't be caught: the owner's rule that he can always
-  // catch it). A flier goes over them and a Wraith (ai 'phaser') through them anywhere, and on a
+  // Thief's anywhere (fled into a wall it couldn't be caught, and the hero can always catch it).
+  // A flier goes over them and a Wraith (ai 'phaser') through them anywhere, and on a
   // Dungeon Run floor every other monster comes straight through them (Dungeon.throughWalls),
   // slower while in one (WALL_PACE).
   get walled() {
@@ -908,13 +899,13 @@ export class Enemy {
     // On a Dungeon Run floor (throughWalls) one standing in the rock neither takes aim (its shot
     // would break on the rock it stands in: EnemyShot.update) nor counts as seeing him: sight is
     // sampled from 6 px along the line (Dungeon.lineOfSight), so one just inside a wall's face
-    // would "see" him from there (27 October 2026).
+    // would "see" him from there.
     const open = !g.world.throughWalls || !g.world.solid(this.x, this.y);
     // A crypt's lord shoots only where its shot gets through, past a wall's corner too
     // (Dungeon.clearShot), and keeps its distance only then; with no way through, or its last two
     // shots broken on a wall (EnemyShot: wallShots), it comes round to him for LORD_CLOSE s before
-    // it tries again (the review of 22 November 2026: a lord and a ranged hero stood off across a
-    // corner, every shot of both dying on it). No dice in any of it.
+    // it tries again, so a lord and a ranged hero never stand off across a corner, every shot of
+    // both dying on it. No dice in any of it.
     const W = g.world, lordShot = this.lord && !!W.clearShot;
     if (lordShot && this.wallShots >= 2) {
       this.wallShots = 0;
@@ -940,8 +931,8 @@ export class Enemy {
       return aim(0, 0, 0);
     }
     // It keeps its distance, but on a Dungeon Run floor, where it comes on through the rock
-    // (throughWalls, the owner's 27 October 2026), only once it sees him: one holding off inside a
-    // wall would never see him to shoot, nor come out. Out on open floor it backs off no further
+    // (throughWalls), only once it sees him: one holding off inside a wall would never see him to
+    // shoot, nor come out. Out on open floor it backs off no further
     // than the wall's face: a step back into the rock would take it out of the fight again, so
     // there it stands its ground.
     if (dist < s.range * 0.6 && (!lordShot || sight) && (!g.world.throughWalls || (open && g.world.lineOfSight(this.x, this.y, p.x, p.y)))) {
@@ -957,7 +948,7 @@ export class Enemy {
   // Round and round its frames, or its walk if the sprite has one; a shooter with a drawing
   // frame (attack) holds it while it takes aim. A boss with poses plays the one it strikes in
   // (game/bosses.js), held at its end while it casts, and its idle while it stands (asleep,
-  // rising, or casting with no pose); its walk goes motionRate frames to a step of the old one.
+  // rising, or casting with no pose); its walk goes motionRate frames to a step of its anim clock.
   // A warned blow's wind-up plays slower as it is warned longer (boss-animation.js poseClock). A
   // warned fan's wind (bosses.js warnFan) on a sheet without poses.rest: Azgaroth's wings sweep low
   // (FAN_GATHER) across the lanes' warning, before his volley throws them up as the bolts fly.
@@ -1040,7 +1031,7 @@ export class Enemy {
     const S = cam.S;
     const sprite = this.drawSprite;
     // The frame drawn, kept for its glowing parts and its night layer this frame (drawEmissive,
-    // drawNightEdge): worked out three times a foe a frame, it cost a millisecond or more.
+    // drawNightEdge): worked out three times a foe a frame, it would cost a millisecond or more.
     const fi = (this._fi = this.frameIndex());
     const fr = sprite.frames[fi];
     const flip = this.face < 0, soft = this.g.settings.softFlash === true, elite = this.elite;
@@ -1070,8 +1061,8 @@ export class Enemy {
     this._look = this.boss || this.lord || this.prop ? -1 : elite ? CHAMPION_LOOK[look] : look;
     // A blow's flash: white, its ink kept dark so a crowd struck at once stays so many figures
     // (whiteInkBuf), over its look by day and by night alike (drawNightEdge lays it over its night
-    // look as well: drawn here alone, under the lighting, it came out the dark's slate grey, darker
-    // than the foe; the 22 November 2026 review). With FLASHES: SOFT it is laid over the foe faintly
+    // look as well: drawn here alone, under the lighting, it would come out the dark's slate grey,
+    // darker than the foe). With FLASHES: SOFT it is laid over the foe faintly
     // (FLASH_HIT_SOFT) instead. A boss or crypt lord, in a white light of its own (Game.draw) and with
     // no night look, flashes in its plain white silhouette, but at most once in BOSS_FLASH.every s;
     // between, a blow lays that white over his own picture (BOSS_FLASH.wash), so his art, eyes, rim
@@ -1150,9 +1141,9 @@ export class Enemy {
     ctx.drawImage(img, Math.round(X), Math.round(by), Math.round(w), Math.round(h));
     // A champion's ink outside its gold edge (eliteRingBuf), a pixel of the frame out all round, so
     // it is edged dark on sand and snow by day as a plain foe is, the gold alone being as light as
-    // the sand (the 22 November 2026 review). Its picture and rectangle (_img, _rect) stay the
-    // frame's, as the night's cut and the horde's mask (horde-over.js) take them. Drawn at the
-    // body's own scale round its rounded rectangle, so ring and body meet on the same pixels.
+    // the sand. Its picture and rectangle (_img, _rect) stay the frame's, as the night's cut and
+    // the horde's mask (horde-over.js) take them. Drawn at the body's own scale round its rounded
+    // rectangle, so ring and body meet on the same pixels.
     if (elite && img !== flash) {
       const W0 = Math.round(w), H0 = Math.round(h), ux = W0 / img.width, uy = H0 / img.height;
       this._ring = fr.variant('elite-ring', eliteRingBuf, flip);
@@ -1315,8 +1306,7 @@ export class Enemy {
   // circling sparks, over the foe's head, stacked: from 2 px over it, where Smite's brand sits
   // (drawBrand), or over the brand and its bob when it bears that too, the sparks, then the
   // hourglass over them. Each on whole screen pixels: filled at the world scale's fractions
-  // (cam.S 2.4, 3.2) their edges came out blended, and the two marks lay over the brand (the 22
-  // November 2026 review). X, Y, w: where it was drawn, on the screen.
+  // (cam.S 2.4, 3.2) their edges would come out blended. X, Y, w: where it was drawn, on the screen.
   drawMarks(ctx, cam, X, Y, w) {
     const S = cam.S, cx = Math.round(X + w / 2), brand = this.brandT > 0 && SPR[WEAPON_SPRITES.brand];
     let foot = Y - 2 * S; // the bottom of the next mark up
@@ -1351,8 +1341,8 @@ export class Enemy {
 
   // How much of its night layer shows (NIGHT_EDGE): as much as of its body, fading in as that
   // does when it appears. A foe rising from the ground is drawn whole as far as it is up (draw),
-  // and so is its layer (drawNightEdge): faded in only once it was up, it came up in the dark's
-  // dull colours and then lit up, and the foe behind it showed through it as it did.
+  // and so is its layer (drawNightEdge): faded in only once it was up, it would come up in the
+  // dark's dull colours and then light up, and the foe behind it would show through it.
   nightShare() {
     let a = this.alpha;
     if (this.spawnT > 0 && !this.def.rise) a *= 1 - this.spawnT / this.spawnMax;
@@ -1406,8 +1396,8 @@ export class Enemy {
 // A champion's or a boss's aura (img, over x, y, s × s on the screen), added to the scene
 // ('lighter', Game.draw) round it and not over it, nor over the monsters and allies about it:
 // drawn first into a canvas of its own, with their shapes as drawn cut out of it. Added over them,
-// its bright middle washed the champion's own colours and shading out to a flat pastel and dyed
-// its neighbours (the 22 November 2026 review).
+// its bright middle would wash the champion's own colours and shading out to a flat pastel and dye
+// its neighbours.
 let auraC = null;
 function auraOver(ctx, img, x, y, s, e, cam) {
   const ox = Math.floor(x), oy = Math.floor(y), W = Math.ceil(x + s) - ox, H = Math.ceil(y + s) - oy;
@@ -1508,8 +1498,7 @@ function edgeInk(b) {
 }
 // Champions are edged in gold (b's edge ink turned gold) over `over`: b itself, or b tinted
 // (frozen, burning, charmed), so a champion stays one whatever it suffers. Only the edge: turning
-// every ink pixel gold filled their faces, visors, hoods and eye sockets in gold too (the 22
-// November 2026 review).
+// every ink pixel gold would fill their faces, visors, hoods and eye sockets in gold too.
 function gild(b, over = b) {
   const edge = edgeInk(b), out = { w: over.w, h: over.h, d: over.d.slice() };
   for (let i = 0; i < edge.length; i++) if (edge[i]) out.d[i] = GOLD;
@@ -1539,23 +1528,21 @@ function tinted(fr, key, elite, flip) {
 // A champion's night look (NIGHT_LOOKS) for each of a plain foe's: plain, frozen, burning, charmed.
 const CHAMPION_LOOK = { 0: 3, 1: 4, 2: 5, 6: 7 };
 // How strongly a blow's white flash goes over a foe with FLASHES: SOFT: as the screen's white
-// flashes are held then (game.js FLASH_SOFT).
+// flashes are held then (tuning.js FLASH_SOFT).
 export const FLASH_HIT_SOFT = 0.2;
-// A crowd struck at once (Enemy.draw; the review of 22 November 2026: a late night's evolved area
-// weapon had a quarter of the screen's horde white at any moment, one white sheet round the hero):
-// with more than `full` foes flashing on the screen (Game.flashCrowd), only `full` of them, spread
-// evenly, turn white; the rest take the white at `alpha` over their own look. full: Infinity is
-// the old look.
+// A crowd struck at once (Enemy.draw: a late night's evolved area weapon can keep a quarter of the
+// screen's horde flashing, one white sheet round the hero): with more than `full` foes flashing on
+// the screen (Game.flashCrowd), only `full` of them, spread evenly, turn white; the rest take the
+// white at `alpha` over their own look. full: Infinity turns every struck foe white.
 export const FLASH_CROWD = { full: 40, alpha: 0.5 };
-// A boss's or crypt lord's flash under fire (Enemy.draw; the 22 November 2026 review: under steady
-// fire he was a blank white cut-out a fifth to a half of the time, his wind-up poses with him): his
-// whole white silhouette at most once in `every` s, for `full` s, and any other moment of a blow's
-// flash that white laid over his own picture at `wash`. Levers for the eye: wash 1 and every 0 is
-// the old look.
+// A boss's or crypt lord's flash under fire (Enemy.draw: under steady fire a whole white flash on
+// every blow would leave him a blank white cut-out much of the time, his wind-up poses with him):
+// his whole white silhouette at most once in `every` s, for `full` s, and any other moment of a
+// blow's flash that white laid over his own picture at `wash`. Levers for the eye: wash 1 and
+// every 0 flash him whole white on every blow.
 export const BOSS_FLASH = { every: 0.35, full: 0.05, wash: 0.3 };
 // How strongly a foe winding up (Enemy.draw) is paled on its burn tint's beat (`a`), or steadily with
-// FLASHES: SOFT (`soft`): the orange alone barely shows on a red Cultist or an orange Hellhound (the
-// 22 November 2026 review).
+// FLASHES: SOFT (`soft`): the orange alone barely shows on a red Cultist or an orange Hellhound.
 export const WIND_FLASH = { a: 0.4, soft: 0.25 };
 // How far (world px) a charger rears back from its line over its wind-up (Enemy.draw).
 export const WIND_LEAN = 2;
@@ -1768,11 +1755,11 @@ export const NIGHT_LOOKS = [
   ['night-eliteo', (b) => championNight(b)],
   ['night-frozen-e', (b) => championNight(b, TINTS.frozen)],
   ['night-burn-e', (b) => championNight(b, TINTS.burn)],
-  // A fae-sown circle's sleepers (the Bloomvale's thread, game/fae.js, 29 October 2026): charmed and
-  // ringed in pink, so the sleepers read apart from the free horde's grey-blue. Appended, so 0-5 keep
-  // their meaning.
+  // A fae-sown circle's sleepers (the Bloomvale's thread, game/fae.js): charmed and ringed in pink,
+  // so the sleepers read apart from the free horde's grey-blue. Last, so 0-5 keep their places
+  // (CHAMPION_LOOK).
   ['night-charmed', (b) => nightBuf(TINTS.charmed(nightLift(b)), CHARM_RING, CHARM_HALO)],
-  // A champion asleep in one: charmed, in its gold (before, look 6 + 3 had no look at all).
+  // A champion asleep in one: charmed, in its gold (CHAMPION_LOOK: 6 to 7).
   ['night-charmed-e', (b) => championNight(b, TINTS.charmed)],
 ];
 // A blow's white flash by night (Enemy.draw, drawNightEdge), over the foe's own night look.

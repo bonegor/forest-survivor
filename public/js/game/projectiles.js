@@ -316,7 +316,7 @@ export class Projectile {
         if (this.onHit) this.onHit(this, e);
         // A silver bolt's hit (the Silver Crossbow's; the Purifier's burst, onHit, has its own): a
         // small silver star where it strikes, pointing the way it flies (Sprite Fusion's impact,
-        // baked: vfx.js, 28 October 2026). Before it, it showed next to nothing. Only a picture.
+        // baked: vfx.js). Only a picture.
         else if (this.kind === 'bolt') vfxBurst(g, 'vfx_silver_small', this.x, this.y - this.z, { flip: Math.cos(this.ang) < 0, cap: 6, span: 0.3 });
         if (this.kind === 'fireball') {
           this.impact();
@@ -430,13 +430,13 @@ function drawCentered(ctx, img, sx, sy, scale) {
 // sprites (SHOT_GROW), and scale times that again. Most hit within r of the hero's feet; a
 // shot with a reach hits as it is drawn (EnemyShot.touches). Each breaks on a wall but one that
 // flies through (through: the Lich's skulls, which he throws as he floats over them, and the Thorn
-// Queen's thorns, thrown as she floats), and ends in a burst of its own colours (burst; the old
-// violet, SHOT_BURST, for the rest). Whether it flies through is its kind's, so a boss's that does
-// is a kind of its own: a caster of the horde throws one that breaks where his base's would (the
+// Queen's thorns, thrown as she floats), and ends in a burst of its own colours (burst; violet,
+// SHOT_BURST, for the rest). Whether it flies through is its kind's, so a boss's that does is a
+// kind of its own: a caster of the horde throws one that breaks where his base's would (the
 // Thorn Witch's thorn on a crypt's wall, as the Cultist's bolt). An orb (upright) has no heading,
 // so it is drawn as it was drawn, never turned: turned a pixel at a time, the Cultist's round orb
-// snapped to a white plus on a magenta square, a health pack's mark on a foe's shot (the review of
-// 22 November 2026), and the crypt's fireball to a plus as well.
+// snaps to a white plus on a magenta square, a health pack's mark on a foe's shot, and the crypt's
+// fireball to a plus as well.
 const SHOT_GROW = 1.25;
 // The least of its size a shot of a boss's volley is drawn at, leaving his chest (EnemyShot.bloom).
 const BLOOM_LEAST = 0.4;
@@ -445,17 +445,16 @@ export const SHOT_LOOK = {
   // The Cultist's: a big, slow orb, easy to see coming.
   darkbolt: { sprite: 'darkbolt', glow: '#b55088', light: 'purple', scale: 1.5, upright: true, cuttable: true },
   // The Bone King's: tumbling bones with burning gold at the knobs, so they can't hide in the
-  // dark or the horde. A sprite of their own size, drawn only the quarter bigger (19 px long; at
-  // three times the old 9 px sprite they were 33 px slabs that stacked into a checkerboard). A
-  // bone hits wherever it crosses the hero's body: a bar 9 px either side of its drawn centre,
-  // 4 px thick, turning with it.
+  // dark or the horde. A sprite of their own size, drawn only the quarter bigger (19 px long), so
+  // a ring of them never stacks into a checkerboard of slabs. A bone hits wherever it crosses the
+  // hero's body: a bar 9 px either side of its drawn centre, 4 px thick, turning with it.
   bone: { sprite: 'bone', glow: '#feae34', light: 'gold', spin: 14, reach: 9, r: 4 },
   skullbolt: { sprite: 'skullbolt', glow: '#9ee562', light: 'green', through: true, cuttable: true },
   firebolt: { sprite: 'firebolt', glow: '#f77622', light: 'fire', cuttable: true },
   cryptfireball: { sprite: 'fireball', glow: '#f77622', light: 'fire', scale: 1.5, r: 4, upright: true, burst: [PC.o, PC.y, PC.Y], cuttable: true },
   pqc: { sprite: 'copper_disc', glow: '#e4a672', light: 'gold', spin: 16, r: 5, burst: [PC.t, PC.o, PC.Y] },
   arrow: { sprite: 'arrow', glow: null, light: null, cuttable: true },
-  // The new maps' (28 October 2026). The Frost Witch's, in the Cultist's place: his big, slow orb in
+  // The Survival maps'. The Frost Witch's, in the Cultist's place: his big, slow orb in
   // black ice round a cold heart, spiked with rime, dark enough to read on snow, bursting in ice;
   // upright, so the rime stays on its upper facets.
   iceshard: { sprite: 'iceshard', glow: '#2ce8f5', light: 'cyan', scale: 1.5, upright: true, burst: [PC.w, PC.X, PC.c], cuttable: true },
@@ -579,11 +578,11 @@ export class EnemyShot {
   }
 
   // How big it is drawn, of its size, as its volley spreads: a boss's ring or fan sets off all
-  // from his chest, and drawn whole there its shots were one black-outlined knot over him for a
-  // third of a second (a ring of twelve skulls; the review of 22 November 2026). Drawn no wider
-  // than the room between it and the next (its gap, that far out from his chest), the volley opens
-  // like a flower, one shot from the first frame. Only a picture: each hits as it always did
-  // (touches), from where it always set off. One that hits as drawn (reach) is drawn whole.
+  // from his chest, and drawn whole there its shots would be one black-outlined knot over him for
+  // a third of a second. Drawn no wider than the room between it and the next (its gap, that far
+  // out from his chest), the volley opens like a flower, one shot from the first frame. Only a
+  // picture: each hits by its full size (touches), from where it set off. One that hits as drawn
+  // (reach) is drawn whole.
   bloom() {
     if (!this.gap || this.look.reach) return 1;
     const across = SPR[this.look.sprite].frames[0].h * this.size;

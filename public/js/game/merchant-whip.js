@@ -65,8 +65,8 @@ export class MerchantLash {
   draw(ctx, cam) {
     const { S } = cam, fade = Math.max(0, 1 - this.t / DURATION);
     const p = this.w.g.player, short = SPR[p.hero?.sprite]?.whipDrawReach;
-    // The refined manual frames carry the complete loop on the moving wrist.
-    // The open-field automatic weapon still needs its own visual cue.
+    // In a crypt the hero's own lash frames (whipDrawReach) carry the complete loop on the moving
+    // wrist. The open-field automatic weapon needs its own visual cue.
     if (short && this.w.g.inCrypt) return;
     let points = this.points;
     if (short) {
