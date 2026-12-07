@@ -4,6 +4,11 @@ import {
   BRACE_START, BRACE_END, SOUL_RELEASE, appendDecay, blank, cut, departingSoul, easeBetween, fallFrameAt, mix, paint, segment, turn,
 } from './hero-fall.js';
 
+// The Paladin's and the Witch Hunter's falls, posed from their approved sheets. For a hero adopted
+// from the Field Studio (field-picks.js), the game draws the fall frames baked in
+// assets/field-heroes and takes only the rig's timing, cues and soul; the Field Studio and
+// tools/bake-field-picks.mjs pose from the rig. After a change here, run
+// node tools/bake-field-picks.mjs: test/field-adoption.test.js fails until the bake matches.
 const GROUND = 56;
 const TIMES = [
   ...Array.from({ length: 27 }, (_, i) => [i / 25]),

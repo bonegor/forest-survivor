@@ -1,12 +1,15 @@
-import { APPROVED_HERO_ART } from './approved-heroes.js';
 import {
   SOUL_RELEASE, appendDecay, blank, cut, departingSoul, easeBetween, fallFrameAt,
   mix, paint, segment, turn,
 } from './original-fall.js';
 
-// The Sentinel inherits the original steel Knight's pivot and fall. The sword
+// The Sentinel wears the original steel Knight's approved sheet and falls on its pivot. The sword
 // tip stays in the same patch of earth as the hand slips away and the shield lands.
-export const KNIGHT_SHIELD_CONTACT = 0.76;
+// For a hero adopted from the Field Studio (field-picks.js), the game draws the fall frames baked
+// in assets/field-heroes and takes only the rig's timing, cues and soul; the Field Studio and
+// tools/bake-field-picks.mjs pose from the rig. After a change here, run
+// node tools/bake-field-picks.mjs: test/field-adoption.test.js fails until the bake matches.
+const KNIGHT_SHIELD_CONTACT = 0.76;
 const restingShield = { x: 49, y: 54.5, angle: 68, width: 1.5 };
 // time, pelvis x/y, cuirass and helmet angles, rear knee and ankle,
 // forward knee and ankle, sword-hand x/y, sword angle, shield tip x/y and angle.
@@ -30,7 +33,7 @@ const poses = [
   [.92,   39,51,  72, 91, 35,54,29,53, 43,53,45,53, 40,53,   4, 46,54,  80],
 ];
 
-export const knightFallFrame = seconds => fallFrameAt(poses, seconds);
+const frameAt = seconds => fallFrameAt(poses, seconds);
 
 function pieces(standing) {
   const sample = (x, y) => standing.d[y * standing.w + x];
@@ -115,27 +118,29 @@ function fallenWeapons(out, parts) {
   paint(out, parts.shield, [3.5,15], [restingShield.x, restingShield.y], restingShield.angle, 1, restingShield.width);
 }
 
-let frames;
-export const KNIGHT_FALL = {
-  anchorY: APPROVED_HERO_ART.knight.anchorY,
-  outline: false,
-  frameAt: knightFallFrame,
-  wisp: departingSoul,
-  cues: [
-    { time: KNIGHT_SHIELD_CONTACT, sound: 'shieldfall' },
-    { time: SOUL_RELEASE, sound: 'souldepart' },
-  ],
-  gen() {
-    if (!frames) {
-      const knight = APPROVED_HERO_ART.knight;
-      const standing = knight.gen()[knight.idle[0]];
-      const parts = pieces(standing);
-      frames = poses.map((pose, index) => index ? drawPose(standing, parts, pose) : standing);
-      const landed = frames.at(-1);
-      const landedWeapons = blank(landed.w, landed.h);
-      fallenWeapons(landedWeapons, parts);
-      appendDecay(frames, landedWeapons);
-    }
-    return frames;
-  },
-};
+// `knight`: the steel Knight's sprite (approved-heroes.js).
+export function sentinelFall(knight) {
+  let frames;
+  return {
+    anchorY: knight.anchorY,
+    outline: false,
+    frameAt,
+    wisp: departingSoul,
+    cues: [
+      { time: KNIGHT_SHIELD_CONTACT, sound: 'shieldfall' },
+      { time: SOUL_RELEASE, sound: 'souldepart' },
+    ],
+    gen() {
+      if (!frames) {
+        const standing = knight.gen()[knight.idle[0]];
+        const parts = pieces(standing);
+        frames = poses.map((pose, index) => index ? drawPose(standing, parts, pose) : standing);
+        const landed = frames.at(-1);
+        const landedWeapons = blank(landed.w, landed.h);
+        fallenWeapons(landedWeapons, parts);
+        appendDecay(frames, landedWeapons);
+      }
+      return frames;
+    },
+  };
+}

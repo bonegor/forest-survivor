@@ -72,9 +72,9 @@ test('the starter uses the original plumed idle, walk and swing, with the same k
 });
 
 test('discarded sprite files, loaders and selection controls are absent from the shipped game', () => {
-  assert.deepEqual(readdirSync(new URL('../public/assets/heroes-approved/',import.meta.url)).sort(), ['index.js', ...Object.keys(approved).map(id=>id+'.js')].sort());
+  assert.deepEqual(readdirSync(new URL('../public/assets/heroes-approved/',import.meta.url)).sort(), ['index.js', 'game.js', ...Object.keys(approved).map(id=>id+'.js')].sort());
   assert.ok(!Object.values(approved).some(data => data.design === 'heroes7-brute'));
-  for(const path of ['assets/heroes-v3','assets/heroes-v4','assets/knight-plumed/data.js','js/art/hero-review.js','js/art/hero-skins.js','js/art/hero-v3.js','97sjbk94u6md/heroes']) {
+  for(const path of ['assets/heroes','assets/heroes-v3','assets/heroes-v4','assets/knight-plumed/data.js','js/art/hero-review.js','js/art/hero-skins.js','js/art/hero-v3.js','js/art/hero-sheets.js','js/art/portraits.js','js/art/knight-portrait-v2.js','js/game/ranger-animation.js','97sjbk94u6md/heroes']) {
     assert.equal(existsSync(new URL('../public/'+path,import.meta.url)),false,path);
     assert.ok(!releaseFiles().some(f=>f===path||f.startsWith(path+'/')),path+': absent from release');
   }

@@ -1,25 +1,16 @@
 import { colours, poses } from '../../assets/knight-plumed/fall-poses.js';
-import { blit } from '../engine/pixels.js';
+import { blit, fromRows } from '../engine/pixels.js';
 import { KNIGHT_PLUMED } from './knight-plumed.js';
 import { SOUL_RELEASE, appendDecay, blank, departingSoul, fallFrameAt, mix, paint } from './hero-fall.js';
 
-function pixels(rows, palette = colours) {
-  const width = Math.max(...rows.map(row => row.length));
-  const buf = blank(width, rows.length);
-  rows.forEach((row, y) => {
-    for (let x = 0; x < row.length; x++) buf.d[y * width + x] = palette[row[x]] || 0;
-  });
-  return buf;
-}
-
-const sword = pixels([
+const sword = fromRows([
   '..Gg', '..rb', '..rb', '..gb', '.gGGg', '..MWm', '..MWm', '..MWm',
   '..MWm', '..MWm', '..MWm', '..MWm', '..MWB', '...M',
-]);
-const shield = pixels([
+], colours);
+const shield = fromRows([
   '..Bmm', '.SmmMm', 'SmrrrmB', 'mrrbprmB', 'SrpmbrmB', 'SrpSmrmB',
   'BrrBprmB', '.SrrprmB', '.SrrprmB', '..SrrmB', '...SmB', '....B',
-]);
+], colours);
 
 // Seconds, pivot x/y, clockwise angle, projected length. The sword tip
 // catches on the turf. The shield clears the falling head and rocks on its rim.
@@ -51,7 +42,7 @@ function equipment(out, t, blade, guard) {
 const bodyTimes = [.10,.20,.35,.50,drop,.70,.80,.90,1,1.10,1.20,1.30,1.40,1.55];
 const samples = Array.from({ length: 32 }, (_, i) => [i / 20]);
 export function plumedFallFrames(standing, { blade = sword, guard = shield, palette = colours } = {}) {
-  const bodies = poses.map(([x, y, rows]) => [x, y, pixels(rows,palette)]);
+  const bodies = poses.map(([x, y, rows]) => [x, y, fromRows(rows, palette)]);
   const sequence = samples.map(([time]) => {
     const pose = bodyTimes.findLastIndex(start => time >= start);
     if (pose < 0) return standing;

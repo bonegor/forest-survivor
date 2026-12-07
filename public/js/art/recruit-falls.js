@@ -4,6 +4,10 @@ import {
 } from './hero-fall.js';
 import { recruitPoses } from './recruit-fall-poses.js';
 
+// A hero adopted from the Field Studio (field-picks.js) falls in frames baked from these rigs in
+// assets/field-heroes. After a change here, run node tools/bake-field-picks.mjs:
+// test/field-adoption.test.js fails until the bake matches.
+
 const clamp = (value, lo, hi) => Math.max(lo, Math.min(value, hi));
 const difference = (a, b) => [a[0] - b[0], a[1] - b[1]];
 const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);

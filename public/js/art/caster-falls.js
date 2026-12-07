@@ -5,6 +5,10 @@ import {
   fallFrameAt, lowest, mix, paint, segment, sinkingSoul, turn,
 } from './hero-fall.js';
 
+// A hero adopted from the Field Studio (field-picks.js) falls in frames baked from these rigs in
+// assets/field-heroes. After a change here, run node tools/bake-field-picks.mjs:
+// test/field-adoption.test.js fails until the bake matches.
+
 // Belt position, chest and skirt angles, skirt length, then knee and ankle
 // coordinates relative to the standing belt's x. Each fall has its own support.
 const staggers = {
