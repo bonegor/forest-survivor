@@ -61,6 +61,14 @@ export function textWidth(str, font = 'normal') {
   return last ? Math.max(0, w - last.adv + last.x0 + last.w) : 0;
 }
 
+// Text cut to w px with an ellipsis, whole when it fits.
+export function fitText(str, w, font = 'normal') {
+  let s = String(str);
+  if (textWidth(s, font) <= w) return s;
+  while (s.length > 1 && textWidth(s + '…', font) > w) s = s.slice(0, -1);
+  return s + '…';
+}
+
 // The glyph box's height of a font, and the rows its capitals take.
 export const fontHeight = (font = 'normal') => FONTS[font].h;
 export const capHeight = (font = 'normal') => FONTS[font].cap;

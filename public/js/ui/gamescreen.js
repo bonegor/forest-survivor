@@ -23,7 +23,7 @@ import { rankGrantName, itemIdentified, canEquipItem, CRYPT_ARMS } from '../shar
 import { unlockText, goalText, nearestLocks, codexName, codexRecord, codexIcon } from './ladder.js';
 import { UnlockReveal, unlockCards } from './recruit.js';
 import { FIELD_TARGETING } from './hero-selection.js';
-import { panel, button, dim, drawText, drawRich, wrapText, textWidth, textCanvas, logo } from './ui.js';
+import { panel, button, dim, drawText, drawRich, wrapText, textWidth, fitText, textCanvas, logo } from './ui.js';
 import { buttonFace } from './skin.js';
 import { OptionsScreen, codexBar } from './screens.js';
 import { saveSettings, seenBox } from '../engine/storage.js';
@@ -1873,13 +1873,6 @@ function chestChange(g, first, last) {
     return { text: `${label} ${fmt(of(p.derived(before), p))} → ${fmt(of(p.derived(after), p))}`, pct: '' };
   }
   return null;
-}
-
-// Text cut to fit a width, with an ellipsis.
-function fitText(s, w) {
-  if (textWidth(s) <= w) return s;
-  while (s.length > 1 && textWidth(s + '…') > w) s = s.slice(0, -1);
-  return s + '…';
 }
 
 // ------------------------------------------------------------------ pause --

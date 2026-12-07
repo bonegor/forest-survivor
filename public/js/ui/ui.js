@@ -3,7 +3,7 @@
 
 import { input } from '../engine/input.js';
 import { sfx } from '../engine/audio.js';
-import { drawText, textCanvas, textWidth, drawRich, wrapText, textMask, capHeight } from '../engine/font.js';
+import { drawText, textCanvas, textWidth, drawRich, wrapText, fitText, textMask, capHeight } from '../engine/font.js';
 import { makeCanvas, clamp, hexToRgb } from '../engine/util.js';
 import * as px from '../engine/pixels.js';
 import { bufToCanvas } from '../engine/sprites.js';
@@ -465,4 +465,4 @@ export function newDot(ctx, x, y, color = '#9ee562') {
   ctx.fillRect(x + 1, y + 1, 1, 1);
 }
 
-export { drawText, textCanvas, textWidth, drawRich, wrapText };
+export { drawText, textCanvas, textWidth, drawRich, wrapText, fitText };

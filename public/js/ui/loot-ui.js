@@ -16,7 +16,7 @@
 import { sfx } from '../engine/audio.js';
 import { input } from '../engine/input.js';
 import { SPR } from '../engine/sprites.js';
-import { drawText, drawRich, wrapText, textWidth } from '../engine/font.js';
+import { drawText, drawRich, wrapText, textWidth, fitText } from '../engine/font.js';
 import { RARITIES, LEGENDARY, POWERS, itemName, itemLines, itemIcon } from '../shared/items.js';
 import { MAX_STASH } from '../shared/profile.js';
 import { raritySlot, kindName } from '../game/loot/loot.js';
@@ -32,14 +32,7 @@ const iconOf = (name) => SPR[name]?.frames[0].c || null;
 // A line without its {highlight} marks, which take no width (engine/font.js wrapText).
 const bare = (s) => String(s).replace(/[{}]/g, '');
 
-// Text cut to fit a width, with an ellipsis (the game's two copies, game/hud.js and
-// ui/gamescreen.js, are private to their files).
-export function fitText(str, w) {
-  let s = String(str);
-  if (textWidth(s) <= w) return s;
-  while (s.length > 1 && textWidth(s + '…') > w) s = s.slice(0, -1);
-  return s + '…';
-}
+export { fitText };
 // The same for a line that may hold {highlight} marks.
 function fitRich(str, w) {
   let s = String(str);

@@ -1,6 +1,6 @@
 // In-game HUD, drawn into the low-res UI canvas (1 unit = 1 art pixel).
 
-import { drawText, textCanvas, textWidth, GLYPH_H } from '../engine/font.js';
+import { drawText, textCanvas, textWidth, fitText, GLYPH_H } from '../engine/font.js';
 import { logo, padlock } from '../ui/ui.js';
 import { SPR, buildSprite } from '../engine/sprites.js';
 import { input, padKey } from '../engine/input.js';
@@ -183,13 +183,6 @@ function stepBacking(ctx, x, y, w, h) {
   ctx.fillRect(x, y + 2, w, h - 4);
   ctx.fillRect(x + 1, y + h - 2, w - 2, 1);
   ctx.fillRect(x + 2, y + h - 1, w - 4, 1);
-}
-
-// A line of text cut to w px with an ellipsis, whole when it fits (as gamescreen.js's).
-function fitText(s, w) {
-  if (textWidth(s) <= w) return s;
-  while (s.length > 1 && textWidth(s + '…') > w) s = s.slice(0, -1);
-  return s + '…';
 }
 
 // The rows of a picture that are really there (alpha at least half), { top, bottom, h }: a hero's
