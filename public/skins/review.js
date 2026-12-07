@@ -1,6 +1,6 @@
 import { buildSprites, SPR } from '../js/engine/sprites.js';
 import { HEROES } from '../js/data/heroes.js';
-import { HERO_SELECTED_LOOKS } from '../js/data/hero-review.js';
+import { HERO_SELECTED_LOOKS } from './looks.js';
 import { HeroShowcase } from '../js/ui/hero-showcase.js';
 import { defaultProfile } from '../js/shared/profile.js';
 buildSprites();

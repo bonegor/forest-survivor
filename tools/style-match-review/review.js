@@ -25,7 +25,7 @@ function originalSprite(id, data) {
     }),
     ...Object.fromEntries(['idle', 'walk', 'attack', 'attackWalk', 'attackRelease', 'attackFps', 'anchorY', 'floating', 'hires', 'body', 'below'].map(k => [k, data[k]])),
     motionRate: data.motionRate ?? data.walkFps / (9.8 * clamp(WALK_ART_MOVE * (HEROES[id].stats.speed || 1), .6, 1.6)),
-    idleRate: data.idleRate ?? data.idleFps / 1.6, selfBob: true, outline: false, manualDelay: SPR[id].manualDelay,
+    idleRate: data.idleRate ?? data.idleFps / 1.6, selfBob: true, outline: false,
   });
 }
 const packedBefore = ['archer','berserker','eanasir'];

@@ -87,7 +87,7 @@ test('the release holds the game and its music, not the developer\'s tools, the 
 
 test('the release leaves out the hero table and sheets only the tool pages import', () => {
   const files = releaseFiles();
-  for (const f of ['js/art/heroes.js', 'js/data/hero-review.js', 'assets/heroes-approved/index.js']) assert.ok(!files.includes(f), `${f}: left out`);
+  for (const f of ['js/art/heroes.js', 'assets/heroes-approved/index.js']) assert.ok(!files.includes(f), `${f}: left out`);
   assert.ok(files.includes('assets/heroes-approved/game.js'));
   for (const id of Object.keys(approved)) {
     assert.equal(files.includes(`assets/heroes-approved/${id}.js`), id in decoded, `${id}: shipped only if the game decodes it`);

@@ -26,10 +26,10 @@ import { view } from '../engine/view.js';
 import { LOOT } from '../data/loot.js';
 import { say } from '../data/nanni.js';
 import { RARITIES } from '../shared/items.js';
-import { panel, button, dim, drawText } from './ui.js';
+import { panel, button, dim, drawText, fitText } from './ui.js';
 import { shopLayout } from './loot-layout.js';
 import {
-  fitText, priceTag, drawRow, itemCell, itemPane, paneWell, paneNote, panelHead, tabStep, armedLabel, Reveal, ItemSheet,
+  priceTag, drawRow, itemCell, itemPane, paneWell, paneNote, panelHead, tabStep, armedLabel, Reveal, ItemSheet,
 } from './loot-ui.js';
 
 const TABS = ['BUY', 'SELL', 'GAMBLE', 'SERVICES'];

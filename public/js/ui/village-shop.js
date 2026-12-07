@@ -19,10 +19,10 @@
 import { input, padKey } from '../engine/input.js';
 import { sfx } from '../engine/audio.js';
 import { view } from '../engine/view.js';
-import { UI, panel, button, drawText } from './ui.js';
+import { UI, panel, button, drawText, fitText } from './ui.js';
 import { villageLayout } from './village-layout.js';
 import {
-  fitText, itemCell, drawRow, itemPane, paneWell, paneNote, panelHead, tabStep, armedLabel, Reveal, ItemSheet,
+  itemCell, drawRow, itemPane, paneWell, paneNote, panelHead, tabStep, armedLabel, Reveal, ItemSheet,
 } from './loot-ui.js';
 import { LEGENDARY, sameItem } from '../shared/items.js';
 import { say as nanni } from '../data/nanni.js';

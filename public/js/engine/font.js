@@ -60,11 +60,22 @@ export function textWidth(str, font = 'normal') {
   return last ? Math.max(0, w - last.adv + last.x0 + last.w) : 0;
 }
 
+// A line without its {highlight} marks, which take no width.
+export const stripMarkup = (s) => String(s).replace(/[{}]/g, '');
+
 // Text cut to w px with an ellipsis, whole when it fits.
 export function fitText(str, w, font = 'normal') {
   let s = String(str);
   if (textWidth(s, font) <= w) return s;
   while (s.length > 1 && textWidth(s + '…', font) > w) s = s.slice(0, -1);
+  return s + '…';
+}
+
+// fitText for a line that may hold {highlight} marks (drawn by drawRich): measured without them.
+export function fitRich(str, w, font = 'normal') {
+  let s = String(str);
+  if (textWidth(stripMarkup(s), font) <= w) return s;
+  while (s.length > 1 && textWidth(stripMarkup(s) + '…', font) > w) s = s.slice(0, -1);
   return s + '…';
 }
 
@@ -247,8 +258,6 @@ export function drawText(ctx, str, x, y, opts = {}) {
   ctx.drawImage(c, Math.round(dx), Math.round(y - pad));
   return tw;
 }
-
-const stripMarkup = (s) => s.replace(/[{}]/g, '');
 
 // Word wrap; understands {highlight} markup (braces don't count as width).
 export function wrapText(str, maxW, font = 'normal') {

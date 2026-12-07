@@ -269,6 +269,16 @@ test("every ultimate's and relic's tile has its short line, never the whole desc
   assert.equal(codexSummary({ type: 'ult', id: 'footman', open: true }), codexSummary({ type: 'ult', id: 'knight', open: true }), 'one line for one ultimate');
 });
 
+test("a relic's tile names only numbers its rank adds or its description gives", () => {
+  const nums = (s) => (s.match(/\d+(\.\d+)?/g) || []).map(Number);
+  for (const [id, p] of Object.entries(PASSIVES)) {
+    const shares = Object.values(p.stat).flatMap((v) => [Math.abs(v), +(Math.abs(v) * 100).toFixed(2)]);
+    const told = new Set([...nums(p.desc), ...shares]);
+    for (const n of nums(codexSummary({ type: 'relic', id, open: true }))) assert.ok(told.has(n), `${id}: ${n}`);
+  }
+  assert.match(codexSummary({ type: 'relic', id: 'cooldown', open: true }), /^-\d+% cooldowns$/, 'a cut keeps its minus');
+});
+
 test("the NEXT line: a recruit's time and the Dungeon's night with any hero, a Dungeon clear with the named one", () => {
   assert.equal(goalText({ type: 'survive', hero: null, unlocks: 'archer', minutes: 5 }), 'Survive 5 minutes in one run with any hero to unlock the Ranger');
   assert.equal(goalText({ type: 'survivalHard', hero: null, unlocks: 'dungeon' }), 'Win a night with any hero to open the Dungeon');

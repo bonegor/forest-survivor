@@ -5,6 +5,7 @@
 import data from '../../assets/knight-plumed/recoloured.js';
 import { makeBuf } from '../engine/pixels.js';
 import { normalWalkRate } from '../game/hero-animation.js';
+import { bakedBuffers } from './baked.js';
 
 const { idle, walk, attack } = data.animations;
 // The source swing runs at 10 fps. Hold its six poses on the Knight's 24 Hz
@@ -52,14 +53,8 @@ function movingStrike(strike, legs, pose, step) {
 let decoded;
 export const KNIGHT_PLUMED = {
   gen() {
-    // Palette indices are one byte per pixel, or two (little-endian) past 256 colours.
-    const n = data.indexBytes || 1;
     if (decoded) return decoded;
-    const frames = data.frames.map(encoded => {
-      const bytes = atob(encoded), d = new Uint32Array(data.w * data.h);
-      for (let i = 0; i < d.length; i++) d[i] = data.palette[n === 2 ? bytes.charCodeAt(2 * i) | bytes.charCodeAt(2 * i + 1) << 8 : bytes.charCodeAt(i)];
-      return { w: data.w, h: data.h, d };
-    });
+    const frames = bakedBuffers(data);
     const legs = walk.map((_, step) => walkingLegs(frames, step));
     decoded = frames.concat(attack.flatMap((index, pose) =>
       legs.map((stride, step) => movingStrike(frames[index], stride, pose, step))));

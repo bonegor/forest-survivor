@@ -60,7 +60,7 @@ test('selected sprites preserve stats, weapons, movement, animation cadence and 
 });
 
 test('the selected Paladin opens on Smite and returns to guard in a quarter second', () => {
-  const spr = SPR[heroLook('paladin', { paladin: 'selected' }).sprite];
+  const spr = SPR[heroLook('paladin').sprite];
   const clip = strikeClip(spr);
   assert.deepEqual([spr.attack.length, spr.attackRelease, clip.delay], [18, 8, 0]);
   assert.equal((spr.attack.length - 1 - clip.from) / spr.attackFps, .25);

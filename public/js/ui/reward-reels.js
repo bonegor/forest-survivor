@@ -11,6 +11,7 @@ import { MenuDialog } from './menu-dialog.js';
 import { IDENTIFICATION_RULE } from './menu-copy.js';
 import { gearPreview } from './gear-preview.js';
 import { button, dim, drawText, logo, panel, wrapText } from './ui.js';
+import { stepPitch } from './card-fx.js';
 
 const CHEST_SYMBOLS = ['i_sword', 'i_bow', 'i_area', 'i_might', 'i_luck', 'i_greed'];
 const GEAR_SYMBOLS = SLOTS.map(slot => 'g_' + slot);
@@ -18,22 +19,21 @@ const NEUTRAL = '#c28569';
 const PAGE = 4;
 const SPIN = 0.78;
 const GAP = 0.22;
-// A reel's landing (the review of 22 November 2026, AN-8), in seconds: the kick (the prize punching
-// up, slipping past the line and back, a white wash fading) and the glints off a rare find's
-// corners (GLINT under GAP, so a page reopened, already played, shows none). The wash at most WASH,
-// WASH_SOFT under FLASHES: SOFT (the game's FLASH_SOFT, not imported: this file loads without the game).
+// A reel's landing, in seconds: the kick (the prize punching up, slipping past the line and back, a
+// white wash fading) and the glints off a rare find's corners (GLINT under GAP, so a page reopened,
+// already played, shows none). The wash at most WASH, WASH_SOFT under FLASHES: SOFT (the game's
+// FLASH_SOFT, not imported: this file loads without the game).
 const LAND = 0.14, GLINT = 0.2;
 const WASH = 0.6, WASH_SOFT = 0.2;
 // How much of the kick is left, landedFor s after the reel landed: 1 as it lands, down to 0.
 export const reelKick = (landedFor) => (landedFor >= 0 && landedFor < LAND ? 1 - landedFor / LAND : 0);
 
-// Identifying a find (the review of 22 November 2026, CB-13 and DF-4): the lines it brings out land one
-// by one, REVEAL_STEP apart, each a note up the scale (REVEAL_PITCH); a Legendary's power and skill
-// rank wait REVEAL_HOLD more and land last, the power with its slam. A line flashes white for
-// REVEAL_FLASH as it lands, and a gold halo round the card fades over REVEAL_GLOW from the power's
-// landing. Nothing waits on it: every button stays live, and any press shows the rest at once.
+// Identifying a find: the lines it brings out land one by one, REVEAL_STEP apart, each a note up the
+// scale (ui/card-fx.js stepPitch, its first five steps); a Legendary's power and skill rank wait
+// REVEAL_HOLD more and land last, the power with its slam. A line flashes white for REVEAL_FLASH as
+// it lands, and a gold halo round the card fades over REVEAL_GLOW from the power's landing. Nothing
+// waits on it: every button stays live, and any press shows the rest at once.
 const REVEAL_STEP = 0.18, REVEAL_HOLD = 0.35, REVEAL_FLASH = 0.12, REVEAL_GLOW = 1;
-const REVEAL_PITCH = [1, 1.122, 1.26, 1.498, 1.682];
 // When hidden line j (0-based) of `hidden` lands, the last `special` of them a power and a rank.
 export const revealAt = (j, hidden, special) => j * REVEAL_STEP + (j >= hidden - special ? REVEAL_HOLD : 0);
 // How many of them have landed t seconds after the identification (all of them when none is running).
@@ -58,12 +58,12 @@ function anyPress() {
   return false;
 }
 
-// Which way each line of a find's card and of the worn item's moves if the find is equipped (the
-// review of 22 November 2026, DF-5): 1 up, -1 down, 0 no mark, one entry per itemLines line. The
-// find: up where it beats what is worn (an empty slot counts as nothing), down where it falls short.
-// The worn item: down on a stat the find lacks altogether, lost on equipping. An unidentified find
-// only promises gains, since its hidden magic may make up a loss; a weapon of the other fighting
-// style marks nothing, as none of it would work.
+// Which way each line of a find's card and of the worn item's moves if the find is equipped: 1 up,
+// -1 down, 0 no mark, one entry per itemLines line. The find: up where it beats what is worn (an
+// empty slot counts as nothing), down where it falls short. The worn item: down on a stat the find
+// lacks altogether, lost on equipping. An unidentified find only promises gains, since its hidden
+// magic may make up a loss; a weapon of the other fighting style marks nothing, as none of it would
+// work.
 export function claimMarks(item, worn, hero) {
   if (!canEquipItem(item, hero)) return { fresh: [], old: [] };
   const other = worn && canEquipItem(worn, hero) ? worn : null, known = itemIdentified(item), has = itemStats(item);
@@ -632,7 +632,7 @@ export class SpoilsReveal {
       const from = this.revealHeard, newest = landed - 1, power = hidden - special;
       this.revealHeard = landed;
       if (special && from <= power && newest >= power) sfx('legendary');
-      else sfx('reveal', { pitch: special && newest >= power ? 2 : REVEAL_PITCH[Math.min(REVEAL_PITCH.length - 1, newest)] });
+      else sfx('reveal', { pitch: special && newest >= power ? 2 : stepPitch(Math.min(4, newest)) });
     }
     scroll = this.detailScroll[key] = clamp(scroll, 0, most);
     const cx = x + (w - (overflow ? 18 : 0)) / 2;

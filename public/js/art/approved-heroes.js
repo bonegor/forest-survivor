@@ -1,19 +1,6 @@
 import sheets from '../../assets/heroes-approved/game.js';
 import { normalWalkRate } from '../game/hero-animation.js';
-
-// Packing trims transparent margins only; world frames are reconstructed on the original pivot.
-function unpack(data, [x, y, w, h, encoded], box) {
-  const pixels = new Uint32Array(box.w * box.h);
-  const raw = atob(encoded), n = data.indexBytes;
-  for (let iy = 0; iy < h; iy++) {
-    for (let ix = 0; ix < w; ix++) {
-      const index = (iy * w + ix) * n;
-      const color = raw.charCodeAt(index) | (n === 2 ? raw.charCodeAt(index + 1) << 8 : 0);
-      pixels[(iy + y - box.y) * box.w + ix + x - box.x] = data.palette[color];
-    }
-  }
-  return { w: box.w, h: box.h, d: pixels };
-}
+import { indexedBuffer } from './baked.js';
 
 // The header fields of a packed sheet that approvedSprite reads: all it needs but the pixels.
 export const SHEET_HEADER = ['anchorY', 'hires', 'idle', 'walk', 'attack', 'attackRelease', 'attackFps',
@@ -32,15 +19,16 @@ export function approvedSprite(id, data) {
   };
 }
 
-// Each packed sheet as a sprite, its frames decoded on first use, and its menu pose: the idle
-// loop cut to the box the standing poses share.
+// Each packed sheet as a sprite, its frames decoded on first use (packing trims only clear margins,
+// so a world frame goes back on the sheet's whole w x h), and its menu pose: the idle loop cut to
+// the box the standing poses share.
 export function approvedArt(sheets) {
   const art = {};
   for (const [id, data] of Object.entries(sheets)) {
     const { w, h, idle, idleFps } = data;
     let worldFrames, portraitFrames;
     art[id] = {
-      gen: () => (worldFrames ??= data.frames.map(frame => unpack(data, frame, { x: 0, y: 0, w, h }))),
+      gen: () => (worldFrames ??= data.frames.map(frame => indexedBuffer(data, frame, { x: 0, y: 0, w, h }))),
       ...approvedSprite(id, data),
     };
     const standing = idle.map(i => data.frames[i]);
@@ -48,7 +36,7 @@ export function approvedArt(sheets) {
     const right = Math.max(...standing.map(f => f[0] + f[2])), bottom = Math.max(...standing.map(f => f[1] + f[3]));
     const box = { x, y, w: right - x, h: bottom - y };
     art[id + '_pose'] = {
-      gen: () => (portraitFrames ??= standing.map(frame => unpack(data, frame, box))),
+      gen: () => (portraitFrames ??= standing.map(frame => indexedBuffer(data, frame, box))),
       outline: false, fps: idleFps, hires: data.hires || 1,
     };
   }

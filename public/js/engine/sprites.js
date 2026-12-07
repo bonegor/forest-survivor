@@ -396,12 +396,3 @@ export function nightBuf(b, ring, halo = 0) {
 export function canvasFromBuf(buf) {
   return bufToCanvas(buf);
 }
-
-// Upscaled (Scale2x) copy of a sprite frame, for menus / portraits.
-export function smoothScaled(frame, times = 1) {
-  return frame.variant(`s2x${times}`, (b) => {
-    let out = b;
-    for (let i = 0; i < times; i++) out = px.scale2x(out);
-    return out;
-  });
-}

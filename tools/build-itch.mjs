@@ -29,9 +29,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
 const LEAVE_OUT = ['js/dev/', 'js/bots/'];
 // Modules no page of the release imports: the hero table with every approved sheet, which the
-// Field Studio and the tools pose from (the game's own is art/field-heroes.js GAME_HERO_ART), and
-// the look names of the /skins/ review page.
-const UNUSED = ['js/art/heroes.js', 'js/data/hero-review.js'];
+// Field Studio and the tools pose from (the game's own is art/field-heroes.js GAME_HERO_ART).
+const UNUSED = ['js/art/heroes.js'];
 // The approved hero sheets: the game decodes those game.js imports; index.js lists them all.
 const SHEETS = 'assets/heroes-approved/';
 // The release's pages: the game, and the weapon sound auditions (sound-lab/index.html).

@@ -190,12 +190,17 @@ function phaseAt(mode, time) {
 // Darkwood.
 const mapMore = (id) => (Object.hasOwn(MAPS, id) ? Math.max(1, MAPS[id].foe?.horde ?? 1) : 1);
 
+// What the gold a run finds is multiplied by at a phase of the night, 1 at dusk and 3 by dawn: a
+// level-up's purse and a chest's gold (Game.filler, Game.chestGold), and so the most a run could
+// pick up (goldCap).
+export const goldMul = (phase) => 1 + phase / 10;
+
 // The most gold a run could pick up (sanitizeRun): MAX_GOLD_PER_SEC for each second played, grown
-// as the filler purse grows with the phase (Game.filler, 1 + phase / 10), by the most greed the
-// run could have, its Armory's (`armory`, metaBonuses greed) times RUN_GREED, by the most luck
-// (RUN_LUCK) and by its map's more monsters (mapMore); and what selling a crypt lord's gear could pay.
+// with the phase as the game's gold grows (goldMul), by the most greed the run could have, its
+// Armory's (`armory`, metaBonuses greed) times RUN_GREED, by the most luck (RUN_LUCK) and by its
+// map's more monsters (mapMore); and what selling a crypt lord's gear could pay.
 export function goldCap(run, armory = TOP_GREED) {
-  const rate = MAX_GOLD_PER_SEC * (1 + phaseAt(run.mode, run.time) / 10) * armory * RUN_GREED * RUN_LUCK * mapMore(run.map);
+  const rate = MAX_GOLD_PER_SEC * goldMul(phaseAt(run.mode, run.time)) * armory * RUN_GREED * RUN_LUCK * mapMore(run.map);
   return Math.floor(100 + run.realTime * rate + run.found * RARITIES[LEGENDARY].price);
 }
 // The least time on the clock a win is believed at (sanitizeRun): the night's fifteen minutes, a

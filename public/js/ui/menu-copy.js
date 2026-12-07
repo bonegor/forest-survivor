@@ -1,6 +1,6 @@
 // Short labels for browsing; mechanics and full descriptions stay in the game data.
 import { MAX_WEAPON_LEVEL, WEAPONS } from '../data/weapons.js';
-import { PASSIVES } from '../data/passives.js';
+import { PASSIVES, TORC } from '../data/passives.js';
 import { HEROES, HERO_ORDER } from '../data/heroes.js';
 import { IDENTIFICATION_STEP, knownEvos } from '../shared/profile.js';
 import { PROGRESS } from '../shared/progress.js';
@@ -24,15 +24,29 @@ const WEAPON_SUMMARY = {
   bell: 'Makes foes flee', lantern: 'Sweeping fire beam', runestone: 'Bouncing projectile',
   scythe: 'Executes wounded foes', starfall: 'Falling stars',
 };
+// A share as a tile words it: 0.07 is '7%'; signed, '+7%' (or '-7%').
+const pct = (x) => `${+(x * 100).toFixed(2)}%`;
+const signed = (x) => (x < 0 ? '' : '+') + pct(x);
+// Each relic's rank (data/passives.js stat), so a tile's numbers are the ones a rank adds.
+const S = Object.fromEntries(Object.entries(PASSIVES).map(([id, p]) => [id, p.stat]));
 const RELIC_SUMMARY = {
-  might: '+10% damage', armor: '+1 armor', vitality: '+15% health', regen: '+0.3 health each second',
-  cooldown: '-7% cooldowns', area: '+10% area', projspeed: '+12% projectile speed',
-  duration: '+12% duration', movespeed: '+8% move speed', magnet: '+30% pickup range',
-  luck: '+10% luck, +2% crit', hunter: '+8% boss and elite damage', torc: '+4% damage, up to +10% at low health',
-  thornmail: 'Struck: spikes hit foes close by', cloak: '4% dodge chance', ember: '5% burn chance',
-  ramhorn: '+15% knockback', fang: '0.4% damage as healing', rime: 'Freeze foes when hit',
-  amount: '+1 projectile', growth: '+7% experience', phoenix: 'Revive + evolution aid',
-  bulwarkseal: 'Big hits deal 8% less', wardrum: '+7% fury from strong foes', pilgrimcord: 'Walking heals 0.5% health',
+  might: `${signed(S.might.might)} damage`, armor: `+${S.armor.armor} armor`,
+  vitality: `${signed(S.vitality.maxHp)} health`, regen: `+${S.regen.regen} health each second`,
+  cooldown: `${signed(S.cooldown.cooldown)} cooldowns`, area: `${signed(S.area.area)} area`,
+  projspeed: `${signed(S.projspeed.projSpeed)} projectile speed`,
+  duration: `${signed(S.duration.duration)} duration`, movespeed: `${signed(S.movespeed.speed)} move speed`,
+  magnet: `${signed(S.magnet.magnet)} pickup range`,
+  luck: `${signed(S.luck.luck)} luck, ${signed(S.luck.crit)} crit`, hunter: `${signed(S.hunter.bane)} boss and elite damage`,
+  torc: `${signed(TORC.full * S.torc.torc)} damage, up to ${signed(S.torc.torc)} at low health`,
+  thornmail: 'Struck: spikes hit foes close by', cloak: `${pct(S.cloak.dodge)} dodge chance`,
+  ember: `${pct(S.ember.ember)} burn chance`,
+  ramhorn: `${signed(S.ramhorn.knock)} knockback`, fang: `${pct(S.fang.fang)} damage as healing`,
+  rime: 'Freeze foes when hit',
+  amount: `+${S.amount.amount} projectile`, growth: `${signed(S.growth.growth)} experience`,
+  phoenix: 'Revive + evolution aid',
+  bulwarkseal: `Big hits deal ${pct(S.bulwarkseal.wardReduction)} less`,
+  wardrum: `${signed(S.wardrum.battleFury)} fury from strong foes`,
+  pilgrimcord: `Walking heals ${pct(S.pilgrimcord.marchHeal)} health`,
 };
 // By ultimate (data/heroes.js ult), so every hero who shares one has its line.
 const ULT_SUMMARY = {
@@ -57,10 +71,8 @@ export function codexSummary(e) {
   return ULT_SUMMARY[HEROES[e.id].ult] || HEROES[e.id].ultDesc;
 }
 
-// How the kills that open things are counted (shared/progress.js effort, 27 October 2026), for the
-// Codex beside every count of them.
-// A Normal kill is credited 2.59 at 0:00, falling to 1.38 by 15:00 (L7-14 of the 29 November 2026
-// review: 'as eight' put the milestones three to six times nearer than they are).
+// How the kills that open things are counted (shared/progress.js effort), for the Codex beside
+// every count of them. A Normal kill is credited 2.59 at 0:00, falling to 1.38 by 15:00.
 export const EFFORT_NOTE = 'Kills count as on Veteran: a Normal kill counts about double, an Elite one as half, a Nightmare one as a sixth';
 
 export function codexDescription(e) {
@@ -69,14 +81,14 @@ export function codexDescription(e) {
   return e.type === 'weapon' ? WEAPONS[e.id].desc : e.type === 'relic' ? PASSIVES[e.id].desc : HEROES[e.id].ultDesc;
 }
 
-// What an open weapon or relic sets up or cashes in (data/reactions.js, 21 November 2026), for the
-// Codex's panel under its description; '' for none.
+// What an open weapon or relic sets up or cashes in (data/reactions.js), for the Codex's panel
+// under its description; '' for none.
 export function codexReaction(e) {
   return !e.hidden && e.open && (e.type === 'weapon' || e.type === 'relic') ? reactionLine(e.id) : '';
 }
 
-// A weapon's evolution as the Codex tells it, for this profile (prof): the owner's (27 October
-// 2026), its relic is not named until a run has made that evolution (knownEvos).
+// A weapon's evolution as the Codex tells it, for this profile (prof): its relic is not named until
+// a run has made that evolution (knownEvos).
 export function evolutionRecipe(e, prof) {
   if (e.hidden || e.type !== 'weapon') return null;
   const evo = WEAPONS[e.id].evo;
@@ -146,10 +158,9 @@ export function relicEvolutions(relic, prof) {
 }
 
 // --------------------------------------------------------------- controls --
-// The Controls page (Options) for the device in hand (L8-08 and J4-05 of the 29 November 2026
-// review): every key and button read from engine/input.js's own table, by asking input.down on a
-// stand-in for its state with that one key or button held, so the page follows the bindings. It
-// changes none of them.
+// The Controls page (Options) for the device in hand: every key and button read from
+// engine/input.js's own table, by asking input.down on a stand-in for its state with that one key
+// or button held, so the page follows the bindings. It changes none of them.
 const CODES = ['Enter', 'NumpadEnter', 'Space', 'Escape', 'Backspace', 'Tab',
   ...[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((c) => 'Key' + c), 'ShiftLeft', 'ShiftRight',
   ...[...'1234567890'].map((d) => 'Digit' + d), ...[...'123456789'].map((d) => 'Numpad' + d),
@@ -205,9 +216,9 @@ export function controlLines(device = input.device) {
 
 }
 
-// A weapon's fusion as the Codex tells it (WB-8 of the 22 November 2026 review): that it can fuse,
-// never with what, until a run in this browser has made that fusion (shared/history.js knownFusions);
-// then the recipe. Null for a weapon in none.
+// A weapon's fusion as the Codex tells it: that it can fuse, never with what, until a run in this
+// browser has made that fusion (shared/history.js knownFusions); then the recipe. Null for a weapon
+// in none.
 export function fusionRecipe(e, known = knownFusions()) {
   if (e.hidden || e.type !== 'weapon') return null;
   const into = WEAPONS[e.id].evo?.into, f = into ? fusionWith(into) : null;
