@@ -1,12 +1,16 @@
 // The results' screen (ResultsOverlay): the run's rows and weapons tick in, its gold counts up as
 // a cascade, then what it opened and what comes next; a new hero's card and the spoils follow. It
 // sends the run's report to the store (submit). GameScreen and the pause open it.
-import { input } from '../engine/input.js';
+import { input, padKey } from '../engine/input.js';
+import { DEMO } from '../engine/build.js';
 import { sfx, playMusic } from '../engine/audio.js';
 import { SPR } from '../engine/sprites.js';
 import { saveSettings, seenBox } from '../engine/storage.js';
+import { stripMarkup } from '../engine/font.js';
 import { fmtTime, fmtClock, fmtNum, clamp, ease, TAU } from '../engine/util.js';
 import { BIOMES } from '../game/biomes.js';
+import { compact } from '../game/ultimate.js';
+import { LOOT } from '../data/loot.js';
 import { WEAPONS } from '../data/weapons.js';
 import { HEROES } from '../data/heroes.js';
 import { MODES, NIGHTMARE, DIFFS } from '../data/difficulty.js';
@@ -17,7 +21,9 @@ import { openFor, rankTitle, nextGoal, UPGRADES, upgradeCost, upgradeOpen, PROGR
 import { CRYPT_ARMS } from '../shared/items.js';
 import { tradeOf } from '../shared/trade.js';
 import { recordRun, momentsLine, loadHistory, saveHistory, recordFusions } from '../shared/history.js';
-import { panel, button, dim, drawText, textWidth, fitText, textCanvas, logo } from './ui.js';
+import { journey } from '../shared/journey.js';
+import { RunJourney } from './run-journey.js';
+import { panel, button, dim, drawText, drawRich, textWidth, fitText, textCanvas, logo } from './ui.js';
 import { unlockText, goalText, nearestLocks, codexName, codexRecord, codexIcon } from './ladder.js';
 import { UnlockReveal, unlockCards } from './recruit.js';
 import { SpoilsReveal, SpoilsSelection } from './reward-reels.js';
@@ -230,16 +236,77 @@ export function worstWound(res) {
   if (!res?.died || !st?.damageTaken || !st.wounds) return null;
   return [['boss', st.fromBoss], ['mobs', st.fromMobs], ['shots', st.fromShots]].sort((a, b) => b[1] - a[1])[0][0];
 }
-export function woundLines(res) {
+const SHORT_TIPS = {
+  boss: 'Step clear of the marked ground',
+  mobs: 'Try Armor, Vitality or Recovery',
+  shots: 'Keep moving to dodge shots',
+};
+export function woundLines(res, w = Infinity) {
   const st = res.stats, all = st?.damageTaken;
   if (!res.died || !all || !st.wounds) return [];
-  const top = Object.entries(st.wounds).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const top = Object.entries(st.wounds).sort((a, b) => b[1] - a[1]).slice(0, 3)
+    .map(([who, d]) => `${who} ${Math.round((100 * d) / all)}%`);
+  const line = () => 'Wounds: ' + top.join(' · ');
+  while (top.length > 1 && textWidth(line()) > w) top.pop();
   const worst = worstWound(res);
   return [
-    ['Wounds: ' + top.map(([who, d]) => `${who} ${Math.round((100 * d) / all)}%`).join(' · '), '#c0cbdc'],
-    [WOUND_TIPS[worst], '#8b9bb4'],
+    [line(), '#c0cbdc'],
+    [textWidth(WOUND_TIPS[worst]) <= w ? WOUND_TIPS[worst] : SHORT_TIPS[worst], '#8b9bb4'],
   ];
 }
+
+// One thing to take away from the run, using the same clock, controls and icons as in play.
+// The fatal hit itself can fill the orb. Only call out fury held for a few seconds beforehand.
+// A win remembers the best cast by kills, then damage (Powers.ultReceipt), including one
+// still in flight when the run ended. These details stay here, outside the save.
+export function runHighlight(g, reward, w = Infinity) {
+  const { result: res, player: p, loot } = g;
+  if (!res.died && !res.victory) return null;
+  const line = (icon, ...forms) => {
+    const text = forms.find(f => textWidth(stripMarkup(f)) + SPR[icon].frames[0].c.width + 4 <= w);
+    return text ? { icon, text } : null;
+  };
+  const name = p.hero.ultName;
+  if (res.victory) {
+    const best = res.stats.bestUlt, live = g.ultRun;
+    const cast = live && (!best || live.kills > best.kills || (live.kills === best.kills && live.dmg > best.dmg)) ? live : best;
+    if (cast?.kills || cast?.dmg) {
+      const kills = cast.kills ? `${fmtNum(cast.kills)} slain` : '', damage = `${compact(cast.dmg)} damage`;
+      return line('fury', `Best {${name}} · ${kills ? kills + ' in one cast · ' : ''}${damage}`, `Best {${name}} · ${kills || damage}`);
+    }
+  }
+  const touch = input.device === 'touch', pad = input.device === 'pad';
+  const fire = touch ? 'Tap the fury orb' : `Press ${pad ? padKey('X') : 'SPACE'}`;
+  if (res.died) {
+    const held = p.furyFullAt == null ? 0 : Math.floor(g.clock - p.furyFullAt);
+    if (!p.ultLocked && !p.ult && !g.ultLaunch && p.fury >= 100 && held >= 3) {
+      return line('fury', `Fury full for ${held} s · {${fire}} for ${name}`, `Fury full for ${held} s · {${fire}}`);
+    }
+    if (loot?.potions > 0 && p.potionMul > 0 && g.clock >= loot.drinkAt + LOOT.potion.wait) {
+      const drink = touch ? 'Tap the flask' : `Press ${pad ? padKey('RS') : 'C'}`;
+      const left = `${loot.potions} potion${loot.potions === 1 ? '' : 's'} left`;
+      return line('potion', `${left} · {${drink}} to heal when wounded`, `${left} · {${drink}} to heal`);
+    }
+  }
+  if (!reward?.unsaved && reward?.unlocked?.some(e => e.type === 'ult' && e.id === res.hero)) {
+    return line('fury', `${name} unlocked · {${fire}} when fury fills`, `Full fury · {${fire}} for ${name}`, `Full fury · {${fire}} to cast`);
+  }
+  if (res.died && res.stats?.killedBy === "a Bloater's gas") {
+    return line('i_movespeed', 'Bloater gas · {Leave the yellow ring} before it turns green', 'Gas · {Leave the ring} before it turns green');
+  }
+  if (res.died && g.world?.seals?.missed) {
+    return line('i_armor', '{Walk over all 3 suns} to heal and take half damage', '{Collect 3 suns} for half damage');
+  }
+  return null;
+}
+
+function drawHighlight(ctx, highlight, cx, y) {
+  const icon = SPR[highlight.icon].frames[0].c;
+  const x = Math.round(cx - (textWidth(stripMarkup(highlight.text)) + icon.width + 4) / 2);
+  ctx.drawImage(icon, x, y - Math.floor((icon.height - 7) / 2));
+  drawRich(ctx, highlight.text, x + icon.width + 4, y, { color: '#e8eef6', hi: '#fee761' });
+}
+
 // A fall's last blows (Game.result lastBlows, the hardest first) as their line (shared/history.js
 // momentsLine) in w: as many as fit whole, never a name cut through; the hardest alone where not
 // even two fit (cut to fit at the last, by the draw).
@@ -315,7 +382,6 @@ export class ResultsOverlay {
     // A fall's last moments under its wounds (shared/history.js; blowsLine fits them to the panel
     // as it is drawn), and the run kept for the Records' HISTORY (in this browser's localStorage
     // alone).
-    this.wounds = woundLines(res);
     this.blows = res.died && res.lastBlows?.length ? res.lastBlows : null;
     saveHistory(recordRun(loadHistory(), res));
     recordFusions(res.evos); // a fusion made: its recipe told from the next run on
@@ -324,6 +390,8 @@ export class ResultsOverlay {
     // The records as they stood before this run: a row beating one is stamped NEW BEST. All read
     // before submit, which the browser's own store applies at once.
     const prof = gs.app.store.profile;
+    // The full Journey includes lands and heroes outside the demo's roster.
+    this.journeyBefore = DEMO ? null : journey(prof);
     this.before = { ...prof.best };
     this.evosBefore = new Set(openFor(prof, res.hero).evos); // the recipes known before it (RECIPE LEARNED)
     this.btBefore = prof.bt?.[res.hero] || 0; // his longest run before this one (the NEXT bar's tick)
@@ -443,8 +511,18 @@ export class ResultsOverlay {
   // its destinations instead, where the new one is (ModeScreen.enter).
   home(hero) {
     const app = this.gs.app;
-    app.choice.hero = hero;
-    app.go('village', { again: !this.opened, atGate: true });
+    if (this.route) {
+      const { hero, mode, map, diff, nightmare } = this.route;
+      Object.assign(app.choice, { hero, mode, map, diff, nightmare, daily: null, oaths: [] });
+    } else app.choice.hero = hero;
+    // The destination step carries Ranked's one-time introduction to endless Elite.
+    const again = this.route ? this.route.mode !== 'ranked' || !!app.settings.rankedNote : !this.opened;
+    app.go('village', { again, atGate: true });
+  }
+
+  showJourney(from) {
+    this.journeyFrom = from;
+    this.journey.open(this.gs.app.ui);
   }
   // Whether the saved run opened a land or a trial (a map: or mode: unlock).
   get opened() {
@@ -542,6 +620,24 @@ export class ResultsOverlay {
 
   draw(ctx, W, H, dt) {
     const ui = this.gs.app.ui, app = this.gs.app, res = this.res;
+    const saved = this.reward && !this.reward.unsaved;
+    if (this.journeyBefore && saved) this.journey ??= new RunJourney(this.journeyBefore, app.store.profile, res, this.reward);
+    // Freeze the reveal clock while browsing. A route is only applied at home, after
+    // every card and gear decision has been handled by the ordinary results flow.
+    if (this.journeyFrom) {
+      this.backdrop(ctx, W, H);
+      const action = this.journey.draw(ctx, ui, W, H, dt);
+      if (action) {
+        if (action !== 'back') {
+          this.route = action;
+          this.hurried = true;
+        }
+        ui.focus(this.journeyFrom === 'finds_journey' && this.route ? 'finds_keep' : this.journeyFrom);
+        ui.lock(0.2);
+        this.journeyFrom = null;
+      }
+      return null;
+    }
     if (this.selection) {
       this.backdrop(ctx, W, H);
       this.selection.draw(ctx, W, H, dt);
@@ -566,7 +662,7 @@ export class ResultsOverlay {
     }
     const pending = !this.reveal && settled ? app.store.pendingReveal : null;
     if (pending && pending.id === this.gs.runId) {
-      this.reveal = new SpoilsReveal(app, pending);
+      this.reveal = new SpoilsReveal(app, pending, this.journey ? () => this.showJourney('finds_journey') : null);
     }
     if (this.reveal?.collected) {
       this.home(this.reveal.receipt.hero);
@@ -581,6 +677,10 @@ export class ResultsOverlay {
         ui.focus('camp');
         ui.lock(0.3);
       }
+      return null;
+    }
+    if (this.route && settled) {
+      this.home(res.hero);
       return null;
     }
     this.t += dt;
@@ -653,6 +753,14 @@ export class ResultsOverlay {
     }
     // The weapons beside the rows, or under them on a narrow screen.
     const pw = Math.min(W - 16, 340), side = pw >= 330, nw = Math.min(6, res.weapons.length);
+    if (this.woundWidth !== pw) {
+      this.woundWidth = pw;
+      this.wounds = woundLines(res, pw - 12);
+    }
+    const highlight = runHighlight(this.g, this.reward, pw - 12);
+    // Keep room for a concrete next-run action before a second page's worth of unlocks.
+    // A victory highlight takes only spare room, never displacing a first win's rewards.
+    const adviceH = res.died && highlight ? 10 : 0;
     // What the run opened (reward.unlocked, from applyRun), in rows of an icon and a name each
     // under UNLOCKED, and the one or two locks nearest to opening, told under the gold. Their room
     // is kept from the moment the store answers, so nothing moves when they show. They take the
@@ -661,7 +769,6 @@ export class ResultsOverlay {
     // the rows of the unlocked down to one. The gold's block and the lines under it stand on a
     // foot of 4 px (the 59 of need, 182 of base), clear of the frame's trim and bracket, which would
     // cut the last line's descenders.
-    const saved = this.reward && !this.reward.unsaved;
     const unlocked = saved ? this.reward.unlocked || [] : [];
     const near = saved ? (this.near ??= nearestLocks(this.gs.app.store.profile, 2)) : [];
     const cap = H - 52 - L.height * s;
@@ -669,19 +776,22 @@ export class ResultsOverlay {
     // The rows that give way do so for this frame only: taken from the full tally each frame, so a
     // window made taller again shows them again.
     this.rows = this.tallied;
-    const need = () => 16 + Math.max(this.rows.length * 10, side ? shownW * 15 : 0) + (side ? 0 : shownW * 15 + 4) + notes.length * 10 + 59;
+    // At the embed size two rows of unlocks and the advice can fit alongside the
+    // biggest wounds by narrowing the gap below the tally from seven pixels to two.
+    const inset = adviceH && side ? 11 : 16;
+    const need = () => inset + Math.max(this.rows.length * 10, side ? shownW * 15 : 0) + (side ? 0 : shownW * 15 + 4) + notes.length * 10 + 59;
     let tight = need();
     // The rows give way before the unlocked do: where not even one row of them fits under the rows
     // (a 240-high screen), Damage dealt is left out, so it is not pushed under the chips. It is
     // never a record, and each weapon's damage is told beside it. (Not where the weapons beside
     // the rows are the longer column: that frees nothing.)
-    if (unlocked.length && cap - tight < UNLOCK_ROW && this.rows[this.rows.length - 1][0] === 'Damage dealt' && (!side || this.rows.length * 10 > nw * 15)) {
+    if (cap - tight < (unlocked.length ? UNLOCK_ROW : 0) + adviceH && this.rows[this.rows.length - 1][0] === 'Damage dealt' && (!side || this.rows.length * 10 > nw * 15)) {
       this.rows = this.rows.slice(0, -1);
       this.ticked = Math.min(this.ticked, this.rows.length);
       tight = need();
     }
     let chips = chipRows(unlocked, pw - 16);
-    const fit = Math.max(1, Math.floor((cap - tight) / UNLOCK_ROW));
+    const fit = Math.max(1, Math.floor((cap - tight - adviceH) / UNLOCK_ROW));
     // More rows than fit: a page at a time (chipView), each row with room at its end for its "1/2".
     if (chips.length > fit) chips = chipRows(unlocked, pw - 16 - 10 - textWidth('9/9'));
     const nChips = Math.min(chips.length, fit);
@@ -713,7 +823,15 @@ export class ResultsOverlay {
     // A fall's wounds, their tip (woundLines) and its last blows (blowsLine) take the room the rest
     // leaves, the last of them giving way first, before the nearest locks do, so on a 480x270
     // screen they never push a fall's unlocked down onto its sixth weapon.
-    const wounds = this.blows ? [...this.wounds, [blowsLine(this.blows, pw - 12), '#f6757a']] : this.wounds;
+    // One tip per fall. Prefer a specific action to the general tip, even if only one
+    // line fits. The Armory still recommends a rank for the worst source of damage.
+    const feature = highlight && cap - tight - unH >= 10;
+    const wounds = feature ? this.wounds.slice(0, 1) : this.wounds.slice();
+    if (this.blows) wounds.push([blowsLine(this.blows, pw - 12), '#f6757a']);
+    if (feature) {
+      notes.unshift([highlight.text, null, 'highlight']);
+      tight += 10;
+    }
     const nWounds = clamp(Math.floor((cap - tight - unH) / 10), 0, wounds.length);
     notes.unshift(...wounds.slice(0, nWounds));
     tight += nWounds * 10;
@@ -762,7 +880,12 @@ export class ResultsOverlay {
     if (more && this.t >= wFrom + weapons.length * TALLY.weapon) drawText(ctx, `+${more} more`, wx + 18, wy + 1, { color: '#8b9bb4' });
     // The gold, counting up once the rows are in and the store has answered; then what next.
     const gy = y + ph - 55 - nNear * 10;
-    notes.forEach(([text, color], i) => (i < nWounds || this.landed) && drawText(ctx, fitText(text, pw - 12), W / 2, gy - 4 - (notes.length - i) * 10, { align: 'center', color }));
+    notes.forEach(([text, color, kind], i) => {
+      if (i >= nWounds && !this.landed) return;
+      const ny = gy - 4 - (notes.length - i) * 10;
+      if (kind === 'highlight') drawHighlight(ctx, highlight, W / 2, ny);
+      else drawText(ctx, fitText(text, pw - 12), W / 2, ny, { align: 'center', color });
+    });
     if (this.landed && unH) {
       this.chipsAt ??= this.t;
       const pages = chipPages(chips, nChips), view = chipView(pages, this.t - this.chipsAt);
@@ -866,16 +989,25 @@ export class ResultsOverlay {
     if (unsaved && this.reward.down && button(ctx, ui, 'resubmit', Math.round(W / 2 - 50), gy + 10, 100, 13, 'SAVE AGAIN')) this.submit();
     const by = Math.min(H - 20, y + ph + 6);
     const beforeSpoils = this.landed && !this.reveal && !!this.gs.runId && app.store.pendingReveal?.id === this.gs.runId;
+    const showJourney = !!this.journeyBefore && !unsaved;
+    const bw = showJourney ? Math.min(110, Math.floor((W - 28) / 3)) : 100;
+    const firstX = Math.round(W / 2 - (showJourney ? 1.5 * bw : bw) - 6);
+    const nextX = firstX + bw + (showJourney ? 6 : 12);
     // A new hero's card still to come (settled, above): a press brings it on, never leaves it unseen.
     const beforeCards = this.landed && this.unlockReveal === undefined && !unsaved && unlockCards(this.reward?.unlocks).length > 0;
     // Return to this hero or spend the spoils. Before the tally lands, a press only reveals it.
-    if (button(ctx, ui, 'camp', Math.round(W / 2 - 106), by, 100, 14, this.landed ? 'RETURN TO VILLAGE' : 'SHOW RESULTS', { color: this.landed ? '#fee761' : '#8b9bb4', disabled: beforeSpoils })) {
+    const home = this.landed ? (showJourney && bw < 108 ? 'VILLAGE' : 'RETURN TO VILLAGE') : (bw < 85 ? 'RESULTS' : 'SHOW RESULTS');
+    if (button(ctx, ui, 'camp', firstX, by, bw, 14, home, { color: this.landed ? '#fee761' : '#8b9bb4', disabled: beforeSpoils })) {
       if (this.landed && !beforeCards) this.home(res.hero);
       else if (!this.landed) this.skip();
     }
-    if (button(ctx, ui, 'upgrades', Math.round(W / 2 + 6), by, 100, 14, 'UPGRADES', { disabled: !this.landed || !this.reward || unsaved || beforeSpoils }) && !beforeCards) {
+    if (button(ctx, ui, 'upgrades', nextX, by, bw, 14, 'UPGRADES', { disabled: !this.landed || !this.reward || unsaved || beforeSpoils }) && !beforeCards) {
       app.choice.hero = res.hero;
       app.go('armory', { afterRun: true, again: !this.opened, focus: armoryRank?.id });
+    }
+    if (showJourney) {
+      const label = this.journey && this.landed && bw >= 86 ? `JOURNEY ${this.journey.after.pct}%` : 'JOURNEY';
+      if (button(ctx, ui, 'journey', nextX + bw + 6, by, bw, 14, label, { disabled: !this.landed || !this.journey, color: '#9ee562' })) this.showJourney('journey');
     }
     ui.end();
     return null;

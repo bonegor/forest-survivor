@@ -25,6 +25,28 @@ function openRoster(heroes = ['knight'], selected = heroes[0]) {
 
 const rosterRows = ui => ui.items.filter(item => item.id.startsWith('h_'));
 
+test('swiping the stats panel scrolls to the hero details and lifting over the stage never triggers an attack', () => {
+  const { screen } = openRoster(), oldMouse = { ...input.mouse }, oldDevice = input.device;
+  const draw = () => screen.draw(ctx, 240, 460, 0.1);
+  try {
+    input.device = 'touch';
+    draw(); draw();
+    const { info, stage } = screen.layout;
+    Object.assign(input.mouse, { x: info.x + 30, y: info.y + info.h - 20, down: true });
+    draw();
+    input.mouse.y -= 30;
+    draw();
+    assert.equal(screen.infoScroll, 30);
+    Object.assign(input.mouse, { y: stage.y + 20, down: false, clicked: true });
+    draw();
+    assert.equal(screen.infoScroll, screen.infoContentHeight - (info.h - 12));
+    assert.equal(screen.preview.manualAt, null);
+    assert.equal(screen.infoDrag, null);
+  } finally {
+    input.endFrame(); input.device = oldDevice; Object.assign(input.mouse, oldMouse);
+  }
+});
+
 test('the scrollable roster stays on the left and the preview, stats and footer fit the screen', () => {
   for (const [W, H] of [[640,360], [480,270], [844,390], [320,240], [293,633], [390,844]]) {
     const layout = heroSelectionLayout(W, H);

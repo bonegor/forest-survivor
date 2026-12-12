@@ -225,13 +225,20 @@ test('a map chosen that has shut since falls back to the one shown; the Dungeon 
 // An 854 x 480 window is 427 x 240 (an itch.io embed), a 1366 x 768 laptop 456 x 256, a phone held
 // upright about 293 x 633 (engine/view.js). Normal's notes are the longest.
 test('both destination and challenge steps fit short and portrait windows', () => {
-  for (const [W, H] of [[480, 270], [456, 256], [427, 240], [293, 633]]) {
+  for (const [W, H] of [[480, 270], [456, 256], [427, 240], [293, 633], [240, 492], [240, 210]]) {
     const { s, app } = trialScreen(winning(['desert']), { diff: 'easy' });
     for (const step of ['destination', 'difficulty']) {
       s.step = step;frame(s, W, H);
       for (const it of app.ui.items) assert.ok(it.x >= 0 && it.y >= 0 && it.x + it.w <= W && it.y + it.h <= H, `${W}x${H} ${step}: ${it.id}`);
       assert.equal(app.ui.items.some(i => i.id.startsWith('map_')), step === 'destination');
       assert.equal(!!item(app, 'd_easy'), step === 'difficulty');
+      if (step === 'destination') {
+        const tiles = app.ui.items.filter(it => it.id.startsWith('map_'));
+        assert.ok(tiles.every(it => it.h >= 30 && it.y + it.h + 12 <= item(app, 'next').y), 'room to inspect each map and read its description');
+      } else if (W < 300 && H > W) {
+        const music = item(app, 'combat_music');
+        assert.ok(music.w >= 200 && music.y + music.h < item(app, 'begin').y, 'music gets its own full row on a phone');
+      }
     }
   }
 });

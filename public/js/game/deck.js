@@ -16,6 +16,7 @@ import { releaseProjectile } from './projectiles.js';
 import { Ring, Beam } from './effects.js';
 import { CARD_WEIGHT, MILESTONES, MOMENT, SIGNATURE_PITY } from './tuning.js';
 import { goldMul } from '../shared/profile.js';
+import { demoHeroAllowed } from '../shared/demo.js';
 
 // Whether weapon w is the weapon id or grew from it: evolved in place (its baseId keeps the base it
 // was made as) or made as id's evolution outright (gear, the developer panel: its baseId is its own
@@ -91,7 +92,7 @@ export const Deck = {
     this.syncGearWeapons();
     const count = p.weapons.filter(isCopper).length;
     this.banner(`Poor Quality Copper · ${count}/6`, old ? `${old.def.name} replaced. No refunds.` : 'Another slot claimed. No refunds.', '#c28569', 3);
-    if (count === MAX_WEAPONS) this.banner('The copper contract is complete', 'Win this run with all six to recruit Ea-nāṣir', '#fee761', 5);
+    if (count === MAX_WEAPONS && demoHeroAllowed('eanasir')) this.banner('The copper contract is complete', 'Win this run with all six to recruit Ea-nāṣir', '#fee761', 5);
     return true;
   },
 
@@ -626,8 +627,10 @@ export const Deck = {
     if (!this.autoReady()) this.moment('levelup', MOMENT.levelup);
     sfx('levelup');
     const p = this.player;
-    this.effects.push(new Beam(this, p.x, p.y, '#2ce8f5', 0.8, 120));
-    this.effects.push(new Ring(this, p.x, p.y, 4, 60, 0.5, '#2ce8f5', true, 2));
+    const heal = this.world.seals?.rally(p);
+    const color = heal ? '#9ee562' : '#2ce8f5';
+    this.effects.push(new Beam(this, p.x, p.y, color, 0.8, 120));
+    this.effects.push(new Ring(this, p.x, p.y, 4, 60, 0.5, color, true, 2));
     this.particles.burst(p.x, p.y - 8, 4, 30, [PC.c, PC.w, PC.U], 100, 0.8, 1, P.GLOW | P.FADE, { vz: 80 });
     this.pushback(p.x, p.y, 50, 160);
   },

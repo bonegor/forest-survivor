@@ -1,4 +1,4 @@
-import { input } from '../engine/input.js';
+import { input, padKey } from '../engine/input.js';
 import { SPR } from '../engine/sprites.js';
 import { clamp } from '../engine/util.js';
 import { panel, button, dim, drawRich, drawText, wrapText } from './ui.js';
@@ -70,11 +70,17 @@ export class MenuDialog {
     // ones stay centred.
     const h = Math.min(H - (this.tight ? 20 : 44), Math.max(120, content + gridH + foot + 22));
     const y = Math.max(this.tight ? 14 : 38, Math.round((H - h) / 2)), grid = y + 14, top = grid + gridH, room = h - foot - 22 - gridH;
-    const most = Math.max(0, rows.length * 10 - room);
+    // Keep a full line in common between pages, with no fractional line at
+    // the foot. A sheet just a few pixels too tall still uses all its room.
+    const visible = room >= 10 && rows.length * 10 - room >= 10 ? Math.floor(room / 10) * 10 : room;
+    const most = Math.max(0, rows.length * 10 - visible);
     ui.begin(dt);
     const mouse = input.mouse;
-    const page = ui.lockT > 0 ? 0 : Number(input.pressed('pageDown')) - Number(input.pressed('pageUp'));
-    this.scroll = clamp(this.scroll + Math.sign(mouse.wheel || 0) * 30 + page * Math.max(10, room - 10), 0, most);
+    // Shoulder buttons turn the page without leaving the selected item or
+    // moving focus to an action. The menu's tabs are behind this dialog.
+    const page = ui.lockT > 0 || !most ? 0 :
+      Number(input.pressed('pageDown') || input.pressed('tabR')) - Number(input.pressed('pageUp') || input.pressed('tabL'));
+    this.scroll = clamp(this.scroll + Math.sign(mouse.wheel || 0) * 30 + page * Math.max(10, visible - 10), 0, most);
     if (most && mouse.down && !this.drag && mouse.x >= x && mouse.x < x + w - 24 && mouse.y >= top && mouse.y < top + room) {
       this.drag = { y: mouse.y, scroll: this.scroll, moved: false };
     }
@@ -88,12 +94,28 @@ export class MenuDialog {
       }
     }
     panel(ctx, x, y, w, h, { title: this.title, fill: '#15131f', rivets: false });
-    ctx.save();ctx.beginPath();ctx.rect(x + 8, top, w - 16, room);ctx.clip();
-    rows.forEach((r, i) => drawRich(ctx, r.text, x + 14, top + i * 10 - this.scroll, { color: r.color, hi: '#fee761' }));
+    ctx.save();ctx.beginPath();ctx.rect(x + 8, top, w - 16, visible);ctx.clip();
+    const end = Math.min(rows.length, Math.ceil((this.scroll + visible) / 10));
+    for (let i = Math.floor(this.scroll / 10); i < end; i++) {
+      drawRich(ctx, rows[i].text, x + 14, top + i * 10 - this.scroll, { color: rows[i].color, hi: '#fee761' });
+    }
     ctx.restore();
     if (most) {
-      if (button(ctx, ui, 'detail_up', x + w - 24, top, 18, 14, '↑', { disabled: this.scroll === 0 })) this.scroll = Math.max(0, this.scroll - 40);
-      if (button(ctx, ui, 'detail_down', x + w - 24, top + room - 15, 18, 14, '↓', { disabled: this.scroll === most })) this.scroll = Math.min(most, this.scroll + 40);
+      const pad = input.device === 'pad' && room >= 72, cx = x + w - 15;
+      if (pad) {
+        drawText(ctx, padKey('LB'), cx, top + 16, { align: 'center', color: '#c0cbdc' });
+        drawText(ctx, padKey('RB'), cx, top + room - 25, { align: 'center', color: '#c0cbdc' });
+      }
+      const inset = pad ? 27 : 17, track = room - 2 * inset - 1;
+      if (track >= 12) {
+        const thumb = Math.max(5, Math.round(track * visible / (visible + most)));
+        ctx.fillStyle = '#3a4466';
+        ctx.fillRect(cx - 1, top + inset, 2, track);
+        ctx.fillStyle = '#8b9bb4';
+        ctx.fillRect(cx - 1, top + inset + Math.round((track - thumb) * this.scroll / most), 2, thumb);
+      }
+      if (button(ctx, ui, 'detail_up', x + w - 24, top, 18, 14, '↑', { pointer: false, disabled: this.scroll === 0 })) this.scroll = Math.max(0, this.scroll - 40);
+      if (button(ctx, ui, 'detail_down', x + w - 24, top + room - 15, 18, 14, '↓', { pointer: false, disabled: this.scroll === most })) this.scroll = Math.min(most, this.scroll + 40);
     }
     let result = null;
     if (cells) {

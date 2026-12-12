@@ -1,4 +1,4 @@
-// Procedural audio: every sound effect is synthesised with WebAudio. Music plays only from the
+// Sound effects use Web Audio synthesis and short recordings. Music plays only from the
 // files listed in audio/music/tracks.json (title, results, forest, crypt, boss, a piece per Dungeon
 // Run floor, and each recording the music menus offer), crossfading from one piece to the next.
 // A piece is listed as its file, or as { "file": ..., "gain": ... } to play it louder or softer.
@@ -6,6 +6,7 @@
 
 import { DEBUG_FLAG } from './debugflag.js';
 import { RELEASE } from './build.js';
+import { mulberry32 } from './util.js';
 import { MUSIC_TRACKS, DEFAULT_MUSIC, normalizeMusicTrack, normalizeMusicTracks, musicRoleForCue } from './combat-music.js';
 import { weaponSoundChoice, resolveWeaponSound, scheduleWeaponSound } from './weapon-sounds.js';
 import { loadWeaponRecording, playWeaponRecording } from './weapon-recordings.js';
@@ -13,6 +14,9 @@ import { loadWeaponRecording, playWeaponRecording } from './weapon-recordings.js
 const MUSIC_DIR = 'audio/music/';
 // Recorded music is mastered loud; this keeps it level with the sound effects.
 const FILE_LEVEL = 0.55;
+// Timbre, noise and the choice of a recorded footstep must never advance
+// gameplay's random stream, even when the player mutes or unmutes mid-fight.
+const timbre = mulberry32(0x51b311);
 
 // The music ducks under the biggest beats (the top of the reward ladder: an evolution or a fusion, an Epic or
 // Legendary piece, a boss slain, a night won, a revive, a record, an unlock): DUCK.db for DUCK.secs,
@@ -38,7 +42,7 @@ export const COMBAT_DUCK = { db: -6, down: 0.03, up: 0.2 };
 // health every 0.9 to 0.55 s, a boss's drum in its last tenth every 0.7 s) dip for less than a
 // beat, so the fight breathes with them. A champion's horn and the thief's coins dip like a lord's
 // waking.
-export const CUTS = { furyready: 0.6, find: 0.5, treasure: 0.8, chestland: 0.4, levelup: 0.6, milestone: 1, lordsting: 0.6, champion: 0.8, thief: 0.8,
+export const CUTS = { sunrise: 0.45, sunseal: 0.3, suncrown: 0.75, furyready: 0.6, find: 0.5, treasure: 0.8, chestland: 0.4, levelup: 0.6, milestone: 1, lordsting: 0.6, champion: 0.8, thief: 0.8,
   warnswarm: 0.9, warnring: 0.9, warnpack: 1, warnstand: 1.2, rumble: 1.6, boss: 1.4, hurt: 0.35, heartbeat: 0.3, bossbeat: 0.3 };
 export const GEAR_CUT = { rarity: 2, secs: 0.6 };
 
@@ -56,7 +60,6 @@ const A = {
   comp: null,
   noiseBuf: null,
   vol: { music: 0.55, sfx: 0.75 },
-  last: new Map(),
   voices: new Map(),
   songName: null,
   requestedMusic: null, // the game's cue, retained while its selected recording is loading
@@ -150,11 +153,11 @@ export function initAudio() {
     A.combatBus.connect(A.sfxBus);
     A.comp.connect(A.master);
     A.master.connect(ctx.destination);
-    applyVolumes();
+    applyVolumes(true);
     const len = ctx.sampleRate * 1.5;
     A.noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = A.noiseBuf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    for (let i = 0; i < len; i++) d[i] = timbre() * 2 - 1;
   } catch (e) {
     // The browser would not make the sound (at its limit of sound contexts, or a profile or an
     // extension that blocks Web Audio): no sound this session, and no gesture asks again.
@@ -227,7 +230,7 @@ export async function prepareWeaponAudio(choice) {
 }
 export function setWeaponSoundAudition(style = null) {
   A.weaponAudition = style;
-  A.last.clear();
+  A.voices.clear();
 }
 export function preloadWeaponChoice(id, formId) {
   const choice = resolveWeaponSound(weaponSoundChoice(id), id, formId);
@@ -236,8 +239,12 @@ export function preloadWeaponChoice(id, formId) {
 
 // One of the sample's files, at random among those in.
 function sampleBuf(name) {
-  const bufs = (SAMPLES[name] || []).map((f) => BUFS.get(f)).filter(Boolean);
-  return bufs.length ? bufs[Math.floor(Math.random() * bufs.length)] : null;
+  const files = SAMPLES[name];
+  if (!files) return null;
+  // The repeated hits, weapon releases and rain loop all have one file.
+  if (files.length === 1) return BUFS.get(files[0]);
+  const bufs = files.map(f => BUFS.get(f)).filter(Boolean);
+  return bufs.length ? bufs[Math.floor(timbre() * bufs.length)] : null;
 }
 
 // A sample played once: false if none of its files is in yet. `echo` sends it through a few
@@ -285,11 +292,15 @@ export function setVolumes(music, sfx) {
   applyVolumes();
 }
 
-function applyVolumes() {
+function applyVolumes(initial = false) {
   if (!A.ctx) return;
   const t = A.ctx.currentTime;
-  A.musicBus.gain.setTargetAtTime(A.vol.music * 0.5, t, 0.05);
-  A.sfxBus.gain.setTargetAtTime(A.vol.sfx * 0.8, t, 0.05);
+  // A new gain defaults to unity. Apply the saved levels before the first
+  // sample. Later changes ease in, with a much shorter fade into silence.
+  for (const [bus, level] of [[A.musicBus, A.vol.music * 0.5], [A.sfxBus, A.vol.sfx * 0.8]]) {
+    if (initial) bus.gain.value = level;
+    else bus.gain.setTargetAtTime(level, t, level === 0 ? 0.003 : 0.05);
+  }
 }
 
 // ------------------------------------------------------------ primitives --
@@ -352,16 +363,42 @@ function noise(t, o) {
   src.connect(f);
   f.connect(g);
   g.connect(out(o.pan));
-  src.start(t, Math.random());
+  src.start(t, timbre());
   src.stop(t + o.dur + 0.05);
 }
 
 const arp = (t, notes, step, o) => notes.forEach((f, i) => tone(t + i * step, { ...o, f0: f }));
 
+// Follow the same bearing as the warning arrow. A flock or pack approaches
+// the centre without crossing it. Keep both ears audible, and use pitch to
+// separate north from south even on a mono speaker.
+function approach(t, from, seconds) {
+  if (!from) return 1;
+  const [x, y] = from, d = Math.hypot(x, y);
+  if (!d) return 1;
+  const pan = 0.68 * x / d;
+  if (Math.abs(pan) > 0.01 && A.ctx.createStereoPanner) {
+    BUS = out(pan); // one panner for the whole call, including the wing beats
+    BUS.pan.setValueAtTime?.(pan, t);
+    BUS.pan.linearRampToValueAtTime?.(pan * 0.45, t + seconds);
+  }
+  return 2 ** (-y / d / 4);
+}
+
+// Struck bronze with a short, slightly sharp upper partial. A quieter
+// answering note lets a collection ring on without masking the next one.
+function sunBell(t, f, level) {
+  tone(t, { type: 'sine', f0: f, dur: 0.85, vol: level, attack: 0.004 });
+  tone(t, { type: 'sine', f0: f * 2.013, dur: 0.23, vol: level * 0.44 });
+  tone(t + 0.08, { type: 'triangle', f0: f / 2, dur: 0.5, vol: level * 0.38, attack: 0.016 });
+}
+
 // ------------------------------------------------------------------ sfx --
 
 // [minInterval seconds, maxVoices]
 const LIMITS = {
+  villageStep: [0.18, 1], leaveTown: [0.7, 1],
+  sunrise: [0.75, 1], sunseal: [0.025, 2], suncrown: [0.75, 1],
   hit: [0.035, 6], crit: [0.05, 4], slash: [0.05, 3], whoosh: [0.3, 1], reap: [0.08, 2], arrow: [0.04, 4], dagger: [0.03, 4], fireball: [0.08, 3],
   explode: [0.06, 4], zap: [0.06, 3], axe: [0.08, 3], shard: [0.1, 2], gem: [0.025, 5], coin: [0.04, 4],
   die: [0.03, 6], hurt: [0.15, 1], flask: [0.1, 2], burn: [0.15, 2], blade: [0.12, 2], aura: [0.3, 1],
@@ -429,6 +466,39 @@ const ULT_VOICE = {
 export const ultVoices = () => Object.keys(ULT_VOICE);
 
 const SFX = {
+  // Off the cobbles, a longer brush of grass replaces the heel's sharp
+  // click. Keep the two feet a little different at the same walking pace.
+  villageStep: (t, o) => {
+    const p = o.p, toe = t + 0.027 + timbre() * 0.012;
+    if (o.kind === 'grass') {
+      noise(t, { f0: 610 * p, f1: 160, dur: 0.095, attack: 0.008, vol: 0.13 });
+      noise(toe, { filter: 'bandpass', f0: 3100 * p, f1: 1050, q: 1.6, dur: 0.115, attack: 0.018, vol: 0.058, curve: 'lin' });
+    } else {
+      tone(t, { type: 'sine', f0: 185 * p, f1: 86 * p, dur: 0.085, vol: 0.042 });
+      noise(t, { filter: 'bandpass', f0: 2350 * p, f1: 710, q: 1.4, dur: 0.04, vol: 0.09 });
+      noise(toe, { f0: 960 * p, f1: 260, dur: 0.063, vol: 0.072 });
+    }
+  },
+  // The gate opens onto the road. A breath of wind under the harp's
+  // open fifth, ending in a little shimmer above the octave.
+  leaveTown: t => {
+    noise(t, { filter: 'bandpass', f0: 420, f1: 2250, q: 0.85, attack: 0.17, dur: 0.42, curve: 'lin', vol: 0.056 });
+    tone(t, { type: 'triangle', f0: 220, attack: 0.02, dur: 0.48, vol: 0.052 });
+    arp(t + 0.025, [440, 659, 880], 0.075, { type: 'sine', attack: 0.013, dur: 0.6, vol: 0.079 });
+    tone(t + 0.175, { type: 'sine', f0: 1766, attack: 0.013, dur: 0.31, vol: 0.022 });
+  },
+  // Two little collar bells above the pulse of a purr.
+  purr: t => {
+    for (let i = 0; i < 2; i++) {
+      const pitch = i ? 1760 : 1318;
+      tone(t + i * 0.12, { type: 'sine', f0: pitch, f1: pitch * 0.99, vol: 0.036, dur: 0.38 });
+      tone(t + i * 0.12, { type: 'sine', f0: pitch * 2.45, vol: 0.012, dur: 0.18 });
+    }
+    for (let i = 0; i < 21; i++) {
+      const k = Math.sin(i * Math.PI / 21);
+      noise(t + i * 0.045, { filter: 'lowpass', f0: 335, f1: 140, dur: 0.085, attack: 0.012, vol: 0.15 * k, curve: 'lin' });
+    }
+  },
   hit: (t, o) => {
     tone(t, { type: 'square', f0: 260 * o.p, f1: 90, dur: 0.06, vol: 0.09, pan: o.pan });
     noise(t, { f0: 2400, f1: 500, dur: 0.05, vol: 0.12, pan: o.pan });
@@ -468,7 +538,7 @@ const SFX = {
     tone(t, { type: 'sine', f0: 110, f1: 38, dur: 0.35 * o.size, vol: 0.36, pan: o.pan });
   },
   zap: (t, o) => {
-    for (let i = 0; i < 3; i++) tone(t + i * 0.025, { type: 'sawtooth', f0: (1800 + Math.random() * 900) * o.p, f1: 300, dur: 0.06, vol: 0.06, pan: o.pan });
+    for (let i = 0; i < 3; i++) tone(t + i * 0.025, { type: 'sawtooth', f0: (1800 + timbre() * 900) * o.p, f1: 300, dur: 0.06, vol: 0.06, pan: o.pan });
     noise(t, { filter: 'highpass', f0: 2500, dur: 0.18, vol: 0.18, pan: o.pan });
     tone(t, { type: 'sine', f0: 90, f1: 50, dur: 0.15, vol: 0.18 });
   },
@@ -720,7 +790,7 @@ const SFX = {
     tone(t, { type: 'square', f0: 300 * o.p, f1: 60, dur: 0.1, vol: 0.05, pan: o.pan });
   },
   bones: (t, o) => {
-    for (let i = 0; i < 3; i++) tone(t + i * 0.035, { type: 'square', f0: (700 + Math.random() * 500) * o.p, f1: 300, dur: 0.03, vol: 0.05, pan: o.pan });
+    for (let i = 0; i < 3; i++) tone(t + i * 0.035, { type: 'square', f0: (700 + timbre() * 500) * o.p, f1: 300, dur: 0.03, vol: 0.05, pan: o.pan });
   },
   goo: (t, o) => tone(t, { type: 'sine', f0: 380 * o.p, f1: 90, dur: 0.14, vol: 0.12, pan: o.pan }),
   wood: (t, o) => {
@@ -798,10 +868,10 @@ const SFX = {
     noise(t + 0.1, { filter: 'highpass', f0: 6000, f1: 11000, dur: 0.6 + n * 0.3, vol: 0.03 + n * 0.015, attack: 0.15, curve: 'lin' });
   },
   // A swarm coming: wings, a fluttering hiss rising.
-  warnswarm: (t) => {
-    const k = LEVEL.warnswarm;
-    for (let i = 0; i < 8; i++) noise(t + i * 0.07, { filter: 'bandpass', f0: 1800 + i * 250, q: 3, dur: 0.06, vol: 0.09 * k });
-    tone(t, { type: 'triangle', f0: 880, f1: 1320, dur: 0.6, vol: 0.04 * k });
+  warnswarm: (t, o) => {
+    const k = LEVEL.warnswarm, p = approach(t, o.from, 0.5);
+    for (let i = 0; i < 8; i++) noise(t + i * 0.07, { filter: 'bandpass', f0: (1800 + i * 250) * p, q: 3, dur: 0.06, vol: 0.09 * k });
+    tone(t, { type: 'triangle', f0: 880 * p, f1: 1320 * p, dur: 0.6, vol: 0.04 * k });
   },
   // A ring closing: a bone rattle over two low drum beats.
   warnring: (t) => {
@@ -809,10 +879,12 @@ const SFX = {
     for (let i = 0; i < 6; i++) noise(t + 0.05 + i * 0.05, { filter: 'highpass', f0: 2500, dur: 0.03, vol: 0.08 });
   },
   // A pack on the hunt: a howl, rising and falling.
-  warnpack: (t) => {
-    const k = LEVEL.warnpack;
-    tone(t, { type: 'sawtooth', f0: 330, f1: 620, dur: 0.45, vol: 0.05 * k, lp: 1400, attack: 0.08 });
-    tone(t + 0.45, { type: 'sawtooth', f0: 620, f1: 400, dur: 0.5, vol: 0.05 * k, lp: 1400 });
+  warnpack: (t, o) => {
+    const k = LEVEL.warnpack, p = approach(t, o.from, 0.65);
+    tone(t, { type: 'sawtooth', f0: 330 * p, f1: 620 * p, dur: 0.45, vol: 0.04 * k, lp: 1400, attack: 0.08 });
+    tone(t + 0.45, { type: 'sawtooth', f0: 620 * p, f1: 400 * p, dur: 0.5, vol: 0.04 * k, lp: 1400 });
+    tone(t + 0.05, { type: 'sine', f0: 166 * p, f1: 303 * p, dur: 0.45, vol: 0.022 * k, attack: 0.33 });
+    tone(t + 0.44, { type: 'sine', f0: 303 * p, f1: 195 * p, dur: 0.46, vol: 0.02 * k, attack: 0.025 });
   },
   // The last stand (data/waves.js LAST_STAND): three heavy drum beats under a low horn rising.
   warnstand: (t) => {
@@ -829,7 +901,7 @@ const SFX = {
   // soft late rumble.
   thunder: (t, o) => {
     const k = o.size;
-    if (sample(t, 'thunder', { vol: THUNDER.vol * k, pan: o.pan, rate: 0.94 + Math.random() * 0.12 })) return;
+    if (sample(t, 'thunder', { vol: THUNDER.vol * k, pan: o.pan, rate: 0.94 + timbre() * 0.12 })) return;
     if (k > 0.6) noise(t, { filter: 'highpass', f0: 1800, f1: 500, dur: 0.3, vol: 0.22 * k, pan: o.pan });
     noise(t + 0.02, { filter: 'lowpass', f0: 250 + 700 * k, f1: 50, dur: 2.2 + 1.2 * (1 - k), vol: 0.42 * k, attack: 0.03 + 0.5 * (1 - k), pan: o.pan });
     tone(t, { type: 'sine', f0: 52, f1: 30, dur: 1.8, vol: 0.22 * k, attack: 0.05 + 0.4 * (1 - k) });
@@ -840,7 +912,7 @@ const SFX = {
     if (!sample(t, 'bigthunder', { vol: THUNDER.big, pan: o.pan, echo: THUNDER.echo })) SFX.thunder(t, o);
   },
   // A step on wet ground (game/player.js, while it rains): a squelch in the mud.
-  wetstep: (t) => sample(t, 'wetstep', { vol: WET_STEP, rate: 0.9 + Math.random() * 0.2 }),
+  wetstep: (t) => sample(t, 'wetstep', { vol: WET_STEP, rate: 0.9 + timbre() * 0.2 }),
   // A crypt's lord waking: a short sting, two low stabs.
   lordsting: (t) => {
     tone(t, { type: 'sawtooth', f0: 147, dur: 0.18, vol: 0.12, lp: 1200 });
@@ -923,6 +995,18 @@ const SFX = {
       tone(t, { type: 'sine', f0: 60, f1: 32, dur: 0.8, vol: 0.2 });
       noise(t + 0.1, { filter: 'highpass', f0: 5000, f1: 11000, dur: 1, vol: 0.05, attack: 0.1 });
     }
+  },
+  // The Sunscorch's three seals. The opening call leaves the fifth hanging.
+  // The player's footsteps play D, A, high D and release the chord.
+  sunrise: (t) => {
+    sunBell(t, 294, 0.14);
+    sunBell(t + 0.13, 440, 0.12);
+  },
+  sunseal: (t, o) => sunBell(t, o.size === 2 ? 880 : 587, 0.15),
+  suncrown: (t) => {
+    sunBell(t, 1175, 0.16);
+    tone(t, { type: 'sine', f0: 147, f1: 73, dur: 0.38, vol: 0.22, attack: 0.012 });
+    arp(t + 0.045, [294, 440, 587, 740, 880], 0.053, { type: 'triangle', vol: 0.08, dur: 0.84, attack: 0.023 });
   },
   shrine: (t) => {
     arp(t, [440, 554, 659, 880], 0.08, { type: 'triangle', dur: 0.6, vol: 0.08, attack: 0.04 });
@@ -1098,21 +1182,25 @@ export function weaponSfx(w, name, opts) {
 export function sfx(name, opts = {}) {
   if (!A.ctx || A.vol.sfx <= 0 || A.hushed) return;
   if (A.weaponAudition !== null && !opts.weaponId) return;
+  const fn = SFX[name];
+  if (!fn) return;
   const t = A.ctx.currentTime;
   const lim = LIMITS[name];
   if (lim) {
-    const last = A.last.get(name) || 0;
-    if (t - last < lim[0]) return;
-    const v = A.voices.get(name) || 0;
-    if (v >= lim[1]) return;
-    A.voices.set(name, v + 1);
-    setTimeout(() => A.voices.set(name, Math.max(0, (A.voices.get(name) || 1) - 1)), 160);
+    // Reuse a short queue per sound. Release voices on the audio clock
+    // even if the main thread is busy, without a timer on every hit.
+    let v = A.voices.get(name);
+    if (!v) {
+      v = { last: -Infinity, next: 0, free: new Float64Array(lim[1]) };
+      A.voices.set(name, v);
+    }
+    if (t - v.last < lim[0] || t < v.free[v.next]) return;
+    v.last = t;
+    v.free[v.next] = t + 0.16;
+    v.next = (v.next + 1) % lim[1];
   }
-  A.last.set(name, t);
-  const fn = SFX[name];
-  if (!fn) return;
   try {
-    const o = { p: opts.pitch ?? 1, pan: opts.pan ?? 0, size: opts.size ?? 1, kind: opts.kind };
+    const o = { p: opts.pitch ?? 1, pan: opts.pan ?? 0, size: opts.size ?? 1, kind: opts.kind, from: opts.from };
     // Nested recipes (thaw, banish) follow the outer name's bus.
     BUS = COMBAT.has(name) ? A.combatBus : A.sfxBus;
     const rate = (1 + (o.p - 1) * RECORDED.pitch) / Math.pow(o.size, 0.25);
@@ -1139,13 +1227,24 @@ export function sfx(name, opts = {}) {
   }
 }
 
+// A cue or a change of scene can arrive partway through an existing ramp.
+// Retain the current level before cancelling its endpoint.
+function anchorGain(g, now) {
+  const level = g.value;
+  if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(now);
+  else {
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(level, now);
+  }
+  return level;
+}
+
 // The music lowered by `db` for `secs` (down in DUCK.down, back up over DUCK.up), from wherever
 // it stands now, so a beat over a beat holds it down without a jump.
 export function duckMusic(secs = DUCK.secs, db = DUCK.db) {
   if (!A.ctx || !A.duck) return;
   const g = A.duck.gain, now = A.ctx.currentTime, low = Math.pow(10, db / 20);
-  g.cancelScheduledValues(now);
-  g.setValueAtTime(g.value, now);
+  anchorGain(g, now);
   g.linearRampToValueAtTime(low, now + DUCK.down);
   g.setValueAtTime(low, now + Math.max(DUCK.down, secs - DUCK.up));
   g.linearRampToValueAtTime(1, now + secs);
@@ -1157,11 +1256,40 @@ export function duckCombat(secs, db = COMBAT_DUCK.db) {
   if (!A.ctx || !A.combatBus || !(secs > 0) || !db) return;
   const g = A.combatBus.gain, now = A.ctx.currentTime, low = Math.pow(10, db / 20);
   const end = A.combatDuckEnd = Math.max(now + secs, A.combatDuckEnd);
-  g.cancelScheduledValues(now);
-  g.setValueAtTime(g.value, now);
+  anchorGain(g, now);
   g.linearRampToValueAtTime(low, now + COMBAT_DUCK.down);
   g.setValueAtTime(low, Math.max(now + COMBAT_DUCK.down, end - COMBAT_DUCK.up));
   g.linearRampToValueAtTime(1, end);
+}
+
+// A quiet fire close to the camp and the occasional pair of calls from
+// the eaves. Schedule only the current beat, so leaving the village never
+// leaves a loop playing, and returning from a background tab never catches up.
+let villageBeat = -1;
+export function villageBed(t, x, y, panel = false) {
+  if (!A.ctx || A.hushed || A.vol.sfx <= 0 || A.weaponAudition !== null) return;
+  const beat = Math.floor(t * 7);
+  if (beat === villageBeat) return;
+  villageBeat = beat;
+  const now = A.ctx.currentTime + 0.005, level = panel ? 0.25 : 1;
+  try {
+    const warmth = Math.max(0, 1 - Math.hypot(284 - x, 218 - y) / 136);
+    if (warmth > 0) {
+      const vol = level * warmth, pan = Math.max(-0.65, Math.min(0.65, (284 - x) / 90));
+      if (beat % 2 === 0) noise(now, { filter: 'lowpass', f0: 810, f1: 340, dur: 0.62, attack: 0.12, vol: vol * 0.055, pan, curve: 'lin' });
+      if (timbre() < 0.42) {
+        const k = timbre();
+        noise(now + k * 0.1, { filter: 'bandpass', f0: 900 + k * 2800, f1: 530, dur: 0.07 + 0.08 * k, vol: vol * (0.022 + 0.06 * k), pan });
+      }
+    }
+    if (beat % 53 === 13) {
+      const pan = Math.sin(beat) * 0.5, pitch = (beat % 3) * 140;
+      tone(now, { type: 'sine', f0: 2100 + pitch, f1: 2750 + pitch, dur: 0.12, vol: 0.009 * level, attack: 0.03, pan });
+      tone(now + 0.15, { type: 'sine', f0: 2420 + pitch, f1: 1690 + pitch, dur: 0.13, vol: 0.007 * level, attack: 0.023, pan });
+    }
+  } catch {
+    /* A missing sound must not interrupt a visit. */
+  }
 }
 
 // The weather's bed (game/weather.js): rain, the recorded shower looping under the sound effects'
@@ -1182,7 +1310,7 @@ function bed(make, buf) {
     f[f.length - 1].connect(g);
   } else src.connect(g);
   g.connect(A.sfxBus);
-  src.start(0, Math.random() * src.buffer.duration);
+  src.start(0, timbre() * src.buffer.duration);
   return { g, f, src, sampled: !!buf };
 }
 function retireBed() {
@@ -1208,7 +1336,7 @@ function hold(param, v, now) {
   param.setTargetAtTime(0, now + 0.6, 0.3);
 }
 export function weatherBed(rain) {
-  if (!A.ctx || !A.noiseBuf) return;
+  if (!A.ctx || A.hushed || A.vol.sfx <= 0 || !A.noiseBuf) return;
   try {
     const now = A.ctx.currentTime, shower = sampleBuf('rain');
     // The hiss gives way to the recording once it is in.
@@ -1485,6 +1613,17 @@ function wake() {
   if (A.refused && A.refused === A.songName && !A.preview && !A.startingPreview) startPiece(A.refused);
 }
 
+// Equal-power crossfade. Two unrelated recordings each at half gain lose
+// 3 dB in the middle. Eight short ramps follow a quarter circle to within
+// 0.05 dB, and can be interrupted immediately on another scene change.
+function fadeTrack(gain, now, secs, level, entering) {
+  for (let i = 1; i < 8; i++) {
+    const k = Math.sin((entering ? i : 8 - i) * Math.PI / 16);
+    gain.linearRampToValueAtTime(level * k, now + secs * i / 8);
+  }
+  gain.linearRampToValueAtTime(entering ? level : 0, now + secs);
+}
+
 function fadeFiles(except, secs) {
   const now = A.ctx.currentTime;
   for (const [n, t] of A.tracks) {
@@ -1492,9 +1631,8 @@ function fadeFiles(except, secs) {
     t.playing = false;
     t.pendingStart = null;
     cancelRecovery(t);
-    t.gain.gain.cancelScheduledValues(now);
-    t.gain.gain.setValueAtTime(t.gain.gain.value, now);
-    t.gain.gain.linearRampToValueAtTime(0, now + secs);
+    const level = anchorGain(t.gain.gain, now);
+    fadeTrack(t.gain.gain, now, secs, level, false);
     clearTimeout(t.fadeTimer);
     t.fadeTimer = setTimeout(() => t.el.pause(), secs * 1000 + 50);
   }
@@ -1515,7 +1653,7 @@ function finishPieceStart(name, t, pending) {
   fadeFiles(name, pending.fade);
   t.gain.gain.cancelScheduledValues(now);
   t.gain.gain.setValueAtTime(pending.slam ? t.level : 0, now);
-  if (!pending.slam) t.gain.gain.linearRampToValueAtTime(t.level, now + pending.fade);
+  if (!pending.slam) fadeTrack(t.gain.gain, now, pending.fade, t.level, true);
 }
 
 // Start a piece from its file; whatever played before fades out (over `fade` s; the new one comes

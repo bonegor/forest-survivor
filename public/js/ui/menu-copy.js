@@ -203,7 +203,7 @@ export function controlLines(device = input.device) {
     const move = uniq([...['up', 'down', 'left', 'right'].flatMap(buttonsOf)]).join(' / ');
     return [`Move: left stick / ${move}`, `Ultimate: ${buttons('ult')}`, `Crypt strike: ${buttons('strike')}; held, it keeps striking`,
       `Pause: ${buttons('pause')}`, `Potion: ${buttons('potion')} · Inventory: BAG in Pause`, `Map: ${buttons('map')} ${MAP_WHERE}`,
-      `Menus: D-pad or stick to browse · ${buttons('confirm')} to choose · ${buttons('back')} to go back · ${buttons('tabPrev')} / ${buttons('tabNext')} tabs`,
+      `Menus: D-pad or stick to browse · ${buttons('confirm')} to choose · ${buttons('back')} to go back\n${buttons('tabL')} / ${buttons('tabR')} change tabs or scroll dialogs`,
       `Village: stick to walk · ${buttons('tabL')} / ${buttons('tabR')} pick a stop · ${buttons('select')} goes there or talks · ${buttons('back')} to the heroes`,
       `Level-up: ${buttons('select')} takes the card in focus · ${buttons('reroll')} reroll · ${buttons('banishArm')} arms BANISH`,
       note('A keyboard\'s or touch controls show here once one is used.')];

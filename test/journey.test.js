@@ -6,12 +6,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { journey, journeyRows } from '../public/js/shared/journey.js';
-import { defaultProfile, openEverything, progressList, refundUpgrades, applyRun, HERO_ORDER, FEAT } from '../public/js/shared/profile.js';
+import { defaultProfile, openEverything, progressList, refundUpgrades, applyRun, canPlay, mapOpen, HERO_ORDER, FEAT } from '../public/js/shared/profile.js';
 import { PROGRESS } from '../public/js/shared/progress.js';
 import { featStars } from '../public/js/ui/ladder.js';
+import { RunJourney, adventures } from '../public/js/ui/run-journey.js';
+import { UI } from '../public/js/ui/ui.js';
+import { input } from '../public/js/engine/input.js';
 
 const ALL_STARS = FEAT.survivalHard | FEAT.nightVeteran | FEAT.nightElite | FEAT.nightNightmare | FEAT.dungeon | FEAT.dungeonVeteran | FEAT.dungeonElite | FEAT.dungeonNightmare;
 const part = (j, id) => j.parts.find((q) => q.id === id);
+const firstWin = { mode: 's15', map: 'desert', diff: 'easy', hero: 'knight', victory: true, time: 900 };
 
 test("a fresh save's Journey counts each part from its own source", () => {
   const p = defaultProfile(), j = journey(p), list = progressList(p);
@@ -61,4 +65,74 @@ test('the Journey never falls: not for a refund, nor for a night lost; it reads 
     assert.ok(Number.isFinite(j.pct), JSON.stringify(raw));
     assert.deepEqual(raw, copy, 'not changed');
   }
+});
+
+test('the run Journey measures progress and offers only adventures already playable on this save', () => {
+  const p = defaultProfile(), won = applyRun(p, firstWin), copy = structuredClone(won.profile);
+  const fresh = adventures(p, { ...firstWin, victory: false, time: 35 }, {});
+  assert.equal(fresh.length, 1, 'one destination, one actionable goal');
+  assert.match(fresh[0].goal, /5:00.*Ranger/);
+  const planner = new RunJourney(journey(p), won.profile, firstWin, won.reward);
+  assert.equal(part(planner.before, 'lands').have, 0);
+  assert.equal(part(planner.after, 'lands').have, 1);
+  assert.ok(planner.after.pct > planner.before.pct);
+  assert.deepEqual(planner.options.map(o => [o.hero, o.mode, o.map]), [
+    ['knight', 's15', 'frozen'], ['archer', 's15', 'desert'], ['knight', 'dungeon', 'desert'],
+  ]);
+  assert.match(planner.options[0].goal, /250 extra gold/);
+  assert.match(planner.options[1].goal, /2:00.*Arrow Storm/);
+  assert.match(planner.options[2].goal, /Ranger/);
+  for (const o of planner.options) {
+    assert.ok(canPlay(won.profile, o.mode, o.hero));
+    assert.ok(mapOpen(won.profile, o.map));
+  }
+  assert.deepEqual(won.profile, copy, 'browsing spends nothing and writes nothing');
+});
+
+test('the planner finds another hero’s missing star and personal Ranked targets even at 100%', () => {
+  const p = openEverything(defaultProfile());
+  p.heroes = [...HERO_ORDER];
+  p.feats = Object.fromEntries(HERO_ORDER.map(h => [h, ALL_STARS]));
+  p.mw = 2 ** 15 - 1;
+  p.wins.s15[0] = 1;
+  p.ranked.knight = 721;
+  const options = adventures(p, firstWin, {});
+  assert.equal(options.length, 1);
+  assert.equal(options[0].mode, 'ranked');
+  assert.match(options[0].goal, /15:00.*Champion/);
+  p.feats.archer &= ~FEAT.dungeonNightmare;
+  const [star] = adventures(p, firstWin, {});
+  assert.deepEqual([star.hero, star.mode, star.diff, star.nightmare], ['archer', 'dungeon', 'hard', true]);
+  p.ranked.knight = 3600;
+  const [rank] = adventures(p, { ...firstWin, mode: 'ranked' }, {});
+  assert.match(rank.goal, /best of 60:00/);
+});
+
+test('the adventure carousel browses with arrows and shoulders and fits small or portrait canvases', () => {
+  const p = defaultProfile(), won = applyRun(p, firstWin);
+  const planner = new RunJourney(journey(p), won.profile, firstWin, won.reward);
+  const ctx = document.createElement('canvas').getContext('2d');
+  const ui = new UI();
+  planner.open(ui);
+  const draw = (w, h) => {
+    planner.draw(ctx, ui, w, h, 0.3);
+    input.endFrame();
+    assert.equal(ui.items.length, 4);
+    for (const it of ui.items) {
+      assert.ok(it.x >= 0 && it.y >= 0 && it.x + it.w <= w && it.y + it.h <= h, it.id);
+    }
+  };
+  draw(480, 270);
+  input.justDown.add('ArrowRight');
+  draw(427, 240);
+  assert.equal(planner.index, 1);
+  input.justDown.add('KeyE');
+  draw(240, 427);
+  assert.equal(planner.index, 2);
+  input.justDown.add('KeyE');
+  draw(320, 240);
+  assert.equal(planner.index, 0, 'wraps forward');
+  input.justDown.add('ArrowLeft');
+  draw(320, 200);
+  assert.equal(planner.index, 2, 'wraps back');
 });

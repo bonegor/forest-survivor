@@ -6,17 +6,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { GameScreen, woundLines, worstWound, WOUND_TIPS, heroGoalBar, goldSteps, goldParts, PAYOUT, TALLY } from '../public/js/ui/gamescreen.js';
-import { blowsLine, nextLine } from '../public/js/ui/results.js';
+import { blowsLine, nextLine, runHighlight } from '../public/js/ui/results.js';
 import { unlockText } from '../public/js/ui/ladder.js';
 import { UI } from '../public/js/ui/ui.js';
 import { view } from '../public/js/engine/view.js';
-import { textWidth, textCanvas, fitText } from '../public/js/engine/font.js';
+import { textWidth, textCanvas, fitText, stripMarkup } from '../public/js/engine/font.js';
 import { SPR } from '../public/js/engine/sprites.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
-import { defaultProfile, applyRun, metaBonuses, sanitizeProfile, resolveSpoil, HERO_ORDER, heroUnlockTime, FIRST_WIN, PROGRESS } from '../public/js/shared/profile.js';
+import { defaultProfile, applyRun, metaBonuses, sanitizeProfile, resolveSpoil, HERO_ORDER, heroUnlockTime, FIRST_WIN, FEAT, LADDER, PROGRESS } from '../public/js/shared/profile.js';
 import { momentsLine } from '../public/js/shared/history.js';
 import { MAPS } from '../public/js/data/maps.js';
+import { HEROES } from '../public/js/data/heroes.js';
 import { DIFFS } from '../public/js/data/difficulty.js';
 import { COPPER_IDS, COPPER_EVOLUTIONS } from '../public/js/data/copper.js';
 import { MAX_WEAPON_LEVEL, WEAPONS } from '../public/js/data/weapons.js';
@@ -237,6 +238,7 @@ test('a run the store pays nothing for says it was not saved, and a run with not
   assert.equal(gs.overlay.reward.unsaved, true, 'the "not saved" line instead of +0 GOLD');
   for (let f = 0; f < 90; f++) frame(gs);
   assert.equal(gs.overlay.shown, 0, 'no gold counted up');
+  assert.ok(!refused.ui.items.some(i => i.id === 'journey'), 'no progress claimed on a rejected run');
   assert.ok(!gs.app.ui.items.some((i) => i.id === 'resubmit'), 'nothing to try again: the server is not down');
   gs.leave();
   // The game server down: the reason, and SAVE AGAIN.
@@ -264,6 +266,108 @@ test("a fall's results name what wounded the hero most, with a tip for the worst
   assert.equal(worstWound({ died: true, stats }), 'shots');
   assert.equal(worstWound({ died: false, victory: true, stats }), null, 'a win');
   assert.equal(worstWound({ died: false, stats }), null, 'a quit');
+  const narrow = woundLines({ died: true, stats }, 212);
+  assert.equal(narrow[0][0], "Wounds: Cultist's bolt 63% · Wolf 22%");
+  assert.ok(narrow.every(([text]) => textWidth(text) <= 212));
+});
+
+test('a fall coaches only a charge held before the hit, a drink off cooldown or a real unlock', () => {
+  const player = { hero: HEROES.knight, fury: 100, furyFullAt: 20, potionMul: 1 };
+  const loot = { potions: 1, drinkAt: 20 };
+  const g = { result: { hero: 'knight', died: true }, player, loot, clock: 20 };
+  assert.equal(runHighlight(g), null, 'the fatal hit can fill the orb, and another drink would have failed');
+  g.clock += 4;
+  assert.equal(runHighlight(g).text, 'Fury full for 4 s · {Press SPACE} for Whirlwind');
+  player.ult = { type: 'whirlwind' };
+  assert.match(runHighlight(g).text, /^1 potion left · \{Press C\}/, 'already casting');
+  player.ult = null;
+  player.ultLocked = true;
+  loot.potions++;
+  assert.match(runHighlight(g).text, /^2 potions left/);
+  player.potionMul = 0;
+  assert.equal(runHighlight(g), null, 'the oaths forbid both');
+  const saved = { unlocked: [{ type: 'ult', id: 'knight' }] };
+  assert.equal(runHighlight(g, saved).text, 'Whirlwind unlocked · {Press SPACE} when fury fills');
+  assert.equal(runHighlight(g, { ...saved, unsaved: true }), null);
+  assert.equal(runHighlight(g, { unlocked: [{ type: 'ult', id: 'mage' }] }), null);
+  g.result.died = false;
+  assert.equal(runHighlight(g, saved), null, 'a quit');
+});
+
+test('a fall to gas or a missed set of suns gives a movement tip even on a narrow phone', () => {
+  const g = { result: { died: true, stats: { killedBy: "a Bloater's gas" } }, player: { hero: HEROES.knight }, world: { seals: { missed: true } } };
+  assert.match(runHighlight(g, null, 212).text, /ring/);
+  g.result.stats.killedBy = 'Carrion Scarab';
+  assert.match(runHighlight(g, null, 212).text, /3 suns/);
+  g.world.seals.missed = false;
+  assert.equal(runHighlight(g), null);
+});
+
+test('a win celebrates the strongest single cast, counting the last one if still in flight', () => {
+  const stats = { bestUlt: { kills: 12, dmg: 9110 } };
+  const g = { result: { victory: true, stats }, player: { hero: HEROES.knight }, ultRun: { kills: 11, dmg: 12344 } };
+  assert.equal(runHighlight(g).text, 'Best {Whirlwind} · 12 slain in one cast · 9.1K damage');
+  g.ultRun.kills++;
+  assert.match(runHighlight(g).text, /12\.3K damage$/, 'the tie goes to the harder hit');
+  g.ultRun = null;
+  stats.bestUlt = { kills: 0, dmg: 857 };
+  assert.equal(runHighlight(g).text, 'Best {Whirlwind} · 857 damage');
+  stats.bestUlt = null;
+  assert.equal(runHighlight(g), null);
+});
+
+test('the advice uses the device in hand and fits the narrowest phone with every ultimate', () => {
+  const device = input.device, ps = input.pad.ps;
+  try {
+    for (const [dev, pad, fire, drink] of [['kb', false, 'SPACE', 'C'], ['touch', false, 'Tap the fury orb', 'Tap the flask'], ['pad', false, 'Press X', 'RS'], ['pad', true, 'Press □', 'R3']]) {
+      input.device = dev;
+      input.pad.ps = pad;
+      for (const hero of Object.values(HEROES)) {
+        const player = { hero, fury: 100, furyFullAt: 0, potionMul: 1 };
+        const g = { result: { hero: hero.id, died: true }, player, clock: 1200, loot: { potions: 3, drinkAt: 0 } };
+        const check = (word, reward) => {
+          const { icon, text } = runHighlight(g, reward, 212);
+          assert.ok(text.includes(word), text);
+          assert.ok(textWidth(stripMarkup(text)) + SPR[icon].frames[0].c.width + 4 <= 212, text);
+        };
+        check(fire);
+        player.fury = 0;
+        check(drink);
+        g.loot.potions = 0;
+        check(fire, { unlocked: [{ type: 'ult', id: hero.id }] });
+      }
+    }
+  } finally {
+    input.device = device;
+    input.pad.ps = ps;
+  }
+});
+
+test('the first fall fits the reminder between the unlocks and the receipt on a short screen', async () => {
+  const gs = await playToResults(makeApp({ hero: 'knight', mode: 's15', diff: 'easy', map: 'desert' }), { prepare(g) {
+    g.time = 181;
+    g.loot.tuck();
+    g.addWeapon('flask');
+    g.addWeapon('wisps');
+  } });
+  const o = gs.overlay, calls = [];
+  o.skip();
+  o.t += 0.6;
+  const rec = new Proxy(ctx, { get: (t, k) => k === 'drawImage' ? (c, x, y) => calls.push({ c, x, y }) : t[k] });
+  for (const [W, H] of [[480, 270], [427, 240], [240, 427], [480, 270]]) {
+    calls.length = 0;
+    o.draw(rec, W, H, 0);
+    const at = c => calls.find(d => d.c === c);
+    const action = at(textCanvas('Press C', '#fee761')), icon = at(SPR.potion.frames[0].c);
+    const head = at(textCanvas('UNLOCKED', ['#ffffff', '#9ee562', '#63c74d']));
+    const row = at(textCanvas(o.rows.at(-1)[0], '#8b9bb4'));
+    const total = at(textCanvas(`+${o.reward.total} GOLD`, ['#fff3a8', '#fee761', '#feae34'], '#181425'));
+    assert.ok(head.y - 3 >= row.y + 10, 'the chips clear the tally');
+    assert.ok(icon.y >= head.y - 3 + 16 && icon.y + icon.c.height < total.y, 'the flask is between the chips and the gold');
+    assert.ok(action.x > icon.x && action.x + action.c.width < W);
+    if (W === 480) assert.ok(at(textCanvas('Wounds: Unknown 100%', '#c0cbdc')), 'the wounds still fit in the embed');
+  }
+  gs.leave();
 });
 
 // UPGRADES opens the Armory on the rank the line names, bought or not yet, with the run's hero
@@ -334,6 +438,54 @@ test('a run with a new hero and crypt spoils: the ring of coins, then the card, 
   gs.leave();
 });
 
+test('choosing a Journey before the cards still reveals every unlock, then sets the gate without starting a run', async () => {
+  const app = makeApp({ hero: 'knight', mode: 's15', map: 'desert', diff: 'easy' });
+  const gs = await playToResults(app, { win: true });
+  const o = gs.overlay;
+  o.skip();
+  for (let f = 0; f < 65; f++) frame(gs);
+  click(gs, 'journey');
+  for (let f = 0; f < 100; f++) frame(gs);
+  assert.equal(o.unlockReveal, undefined, 'the cards wait for the planner to close');
+  click(gs, 'route_next');
+  frame(gs);
+  click(gs, 'route_choose');
+  for (let i = 0; i < 3; i++) {
+    for (let f = 0; f < 60; f++) frame(gs);
+    assert.equal(o.unlockReveal.i, i);
+    assert.equal(app.went, undefined);
+    assert.equal(app.choice.hero, 'knight', 'still on the completed run until all cards close');
+    click(gs, 'unlock_next');
+  }
+  frame(gs);
+  assert.equal(app.went, 'village');
+  assert.deepEqual(app.params, { again: true, atGate: true });
+  assert.deepEqual(app.choice, { hero: 'archer', mode: 's15', map: 'desert', diff: 'easy', nightmare: false, daily: null, oaths: [] });
+  assert.equal(app.sent.length, 1);
+});
+
+test('a Journey to Ranked still passes through its one-time introduction', async () => {
+  for (const seen of [false, true]) {
+    const app = makeApp({ hero: 'knight', mode: 's15', map: 'desert', diff: 'easy' });
+    app.settings.rankedNote = seen;
+    const p = app.store.profile;
+    p.heroes = [...LADDER];
+    p.feats = Object.fromEntries(LADDER.map(h => [h, FEAT.survivalHard | FEAT.dungeon]));
+    p.wins.s15[0] = 1;
+    const gs = await playToResults(app);
+    gs.overlay.skip();
+    for (let f = 0; f < 110; f++) frame(gs);
+    click(gs, 'journey');
+    for (let f = 0; f < 16; f++) frame(gs);
+    click(gs, 'route_prev'); // from the next land back to the last option, Ranked
+    click(gs, 'route_choose');
+    frame(gs);
+    assert.equal(app.choice.mode, 'ranked');
+    assert.equal(app.went, 'village');
+    assert.deepEqual(app.params, { again: seen, atGate: true });
+  }
+});
+
 test('collected gear keeps all and returns to the village, or leaves safely for the title', async () => {
   for (const collect of [true, false]) {
     const app = makeApp({ hero: 'knight', mode: 's15', diff: 'easy' });
@@ -353,6 +505,14 @@ test('collected gear keeps all and returns to the village, or leaves safely for 
     for (let f = 0; f < 160; f++) frame(gs);
     assert.ok(o.reveal, 'gear collection opens after the results');
     const before = structuredClone(app.store.profile);
+    assert.equal(app.ui.focusId, 'finds_keep', 'the planner stays optional');
+    click(gs, 'finds_journey');
+    for (let f = 0; f < 16; f++) frame(gs);
+    click(gs, collect ? 'route_choose' : 'route_back');
+    for (let f = 0; f < 16; f++) frame(gs);
+    assert.equal(app.went, undefined);
+    assert.equal(app.ui.focusId, collect ? 'finds_keep' : 'finds_journey');
+    assert.deepEqual(app.store.profile, before, 'browsing or setting a route never resolves gear');
     click(gs, collect ? 'finds_keep' : 'finds_leave');
     await new Promise(resolve => setImmediate(resolve));
     frame(gs);

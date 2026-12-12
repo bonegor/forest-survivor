@@ -54,3 +54,24 @@ test('a press focuses the game without scrolling the page around it', () => {
   assert.deepEqual(focused, [{ preventScroll: true }]);
   input.endFrame();
 });
+
+test('a mouse move before the frame runs leaves the click at its release position', () => {
+  const scale = view.S;
+  try {
+    view.S = 2;
+    assert.equal(input.mouse.release, null);
+    send(onCanvas, 'mousedown', 0, 100, 80);
+    send(onWindow, 'mouseup', 0, 104, 84);
+    send(onCanvas, 'mousemove', 0, 360, 240);
+    assert.equal(input.mouse.clicked, true);
+    assert.deepEqual(input.mouse.release, { x: 52, y: 42 });
+    assert.deepEqual([input.mouse.x, input.mouse.y], [180, 120], 'hover follows the pointer');
+    input.endFrame();
+    assert.equal(input.mouse.release, null);
+    send(onWindow, 'mouseup', 0);
+    assert.equal(input.mouse.release, null, 'a release without a press is ignored');
+  } finally {
+    view.S = scale;
+    input.endFrame();
+  }
+});

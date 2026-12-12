@@ -111,6 +111,32 @@ test("a Bloater's gas swells for half a second, paler, before its first bite; th
   assert.deepEqual(alphas, [0.19, 0.38], 'half as bright while it cannot bite');
 }));
 
+test('overlapping gas shares one bite clock on Normal only, and never shields from a separate hit', () => {
+  for (const normal of [true, false]) gameCase((g, p) => {
+    if (normal) g.diff = NORMAL;
+    const a = new Gas(g, p.x, p.y), b = new Gas(g, p.x + 5, p.y);
+    p.invuln = 0.1;
+    a.update(0.7);
+    b.update(0.7);
+    assert.equal(p.hp, p.maxHp, 'blocked gas does not consume its turn');
+    p.invuln = 0;
+    a.update(0.01);
+    const after = p.hp;
+    assert.ok(after < p.maxHp);
+    p.update(0.25);
+    g.time += 0.25;
+    const before = p.hp;
+    b.update(0.25);
+    assert.equal(p.hp === before, normal);
+    if (!normal) return;
+    assert.ok(p.hurt(4, null, 'a bolt') > 0);
+    p.update(0.25);
+    g.time += 0.25;
+    b.update(0.25);
+    assert.equal(p.lastBlow, "a Bloater's gas");
+  });
+});
+
 test('a Shaman rallies the horde about it: faster for a while, and mended', () => gameCase((g, p) => {
   const s = foe(g, 'shaman', 120), z = foe(g, 'zombie', 140);
   z.hp = z.maxHp / 2;

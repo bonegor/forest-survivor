@@ -3,7 +3,7 @@
 // trial screen. Pinned here as the player meets it: he walks on his own sheet and a standing hero
 // never turns; the walls, the buildings and the counters keep him out, and every place is reachable
 // from both spawns; Enter talks and Space, E and Q do nothing; the gate sets out by Enter or by
-// pushing on through it anywhere across its gap, never while a trade is saving; Esc goes back to the
+// walking out of town on any side, never while a trade is saving; Esc goes back to the
 // hero menu with the flag the village was entered with; I opens and closes the stash; a panel closed
 // by Esc, LEAVE or I never also acts on the village, a stop's button tapped twice leaves its panel
 // up, and under a panel the hero stands; the mouse's BACK and STASH buttons and its walk to someone;
@@ -200,7 +200,7 @@ test('he walks on his own walk sheet, turns only by a sideways press, and a stan
   }
 });
 
-test('the walls, the buildings, the counters and the edges keep him out', () => {
+test('ordinary movement and collisions keep feet clear of walls and shops until a departure starts', () => {
   const { app, s } = openVillage();
   const v = s.village;
   try {
@@ -219,12 +219,13 @@ test('the walls, the buildings, the counters and the edges keep him out', () => 
     for (const [x, y, n] of [[0, -1, 60], [-1, 0, 90], [0, 1, 60], [1, 0, 400], [0, -1, 400], [-1, 0, 400], [0, 1, 200]]) {
       input.bot = { x, y };
       for (let f = 0; f < n; f++) {
-        step(s);
+        // Exercise collision alone. The departure animation deliberately crosses the fence.
+        s.steer(DT, false);
         assert.ok(!inCell(v, p), `never in a blocked cell (${p.x.toFixed(1)}, ${p.y.toFixed(1)})`);
         assert.ok(p.x > MX && p.x < MX + VILLAGE.w && p.y > MY && p.y < MY + VILLAGE.h, 'never out of the town');
       }
     }
-    assert.equal(app.screenName, 'village', 'walking alone never leaves');
+    assert.equal(app.screenName, 'village');
   } finally {
     s.leave();
     restore();
@@ -290,7 +291,7 @@ test('Enter in a zone opens its panel; Space, E and Q do nothing', () => {
   }
 });
 
-test('the gate sets out by Enter or by half a second of pushing through it, with the flag passed on', () => {
+test('the gate accepts Enter or a single outward step and passes on the flag', () => {
   for (const again of [false, true]) {
     const { app, s } = openVillage({}, { again });
     try {
@@ -306,10 +307,11 @@ test('the gate sets out by Enter or by half a second of pushing through it, with
   try {
     standIn(s, 'gate');
     input.bot = { x: 1, y: 0 };
-    step(s, 28);
-    assert.deepEqual(app.visits, [], 'not before half a second');
-    for (let f = 0; f < 4 && !app.visits.length; f++) step(s);
-    assert.deepEqual(app.visits, [['mode', { again: true }]], 'out after half a second');
+    step(s);
+    assert.ok(s.departure);
+    input.bot = null;
+    step(s, 25);
+    assert.deepEqual(app.visits, [['mode', { again: true }]], 'out without holding the key');
   } finally {
     s.leave();
     restore();
@@ -319,7 +321,7 @@ test('the gate sets out by Enter or by half a second of pushing through it, with
 // The gap in the palisade's east side where the gate stands, town px (game/village.js GAP).
 const GAP = [136, 184];
 
-test('pushed against the east edge anywhere across the gate, the hero is at the gate and half a second sets out', () => {
+test('anywhere across the arch the hero is at the gate and can walk out', () => {
   for (let y = GAP[0] + 2; y <= GAP[1] - 2; y++) {
     const { app, s } = openVillage({}, { atGate: true });
     try {
@@ -337,6 +339,58 @@ test('pushed against the east edge anywhere across the gate, the hero is at the 
       restore();
     }
   }
+});
+
+test('the hero leaves by walking off any side, even due east or south straight from home', () => {
+  for (const [x, y, dx, dy] of [[178, 184, 1, 0], [178, 184, 0, 1], [178, 184, -1, 0], [149, 50, 0, -1],
+    [343, 94, 1, 0], [367, 247, 1, 0], [80, 152, -1, 0], [320, 236, 0, 1], [348, 182, 0.71, 0.71]]) {
+    const { app, s } = openVillage({}, { again: true });
+    try {
+      Object.assign(s.figure.player, { x: MX + x, y: MY + y });
+      input.bot = { x: dx, y: dy };
+      for (let i = 0; i < 250 && !s.departure; i++) step(s);
+      assert.ok(s.departure, `departure from ${x},${y} towards ${dx},${dy}`);
+      assert.ok(s.lane.dx * dx + s.lane.dy * dy > 0.5);
+      input.bot = null;
+      step(s, 30);
+      assert.deepEqual(app.visits, [['mode', { again: true }]]);
+      if (s.lane.road) assert.equal(s.figure.player.y, MY + 160, 'steps onto the road automatically');
+    } finally { s.leave(); restore(); }
+  }
+});
+
+test('idling, moving parallel to a wall, and turning back from the exit cue keep the hero in town', () => {
+  const { app, s } = openVillage();
+  try {
+    Object.assign(s.figure.player, { x: MX + 402, y: MY + 90 });
+    step(s, 12);
+    input.bot = { x: 0.1, y: 1 };
+    step(s, 15);
+    assert.equal(s.lane, null);
+    Object.assign(s.figure.player, { x: MX + 362, y: MY + 162, vx: 0, vy: 0 });
+    input.bot = { x: 1, y: 0 };
+    step(s, 3);
+    assert.ok(s.lane && !s.departure);
+    input.bot = { x: -1, y: 0 };
+    step(s, 20);
+    assert.equal(s.lane, null);
+    assert.equal(s.departure, null);
+    assert.deepEqual(app.visits, []);
+  } finally { s.leave(); restore(); }
+});
+
+test('clicking the forest walks to the chosen edge even when the pointer has already moved', () => {
+  const { app, s } = openVillage();
+  try {
+    input.device = 'mouse';
+    step(s);
+    input.mouse.release = { x: (MX - 5 - s.cam.x) * s.cam.S, y: (MY + 155 - s.cam.y) * s.cam.S };
+    Object.assign(input.mouse, { x: 27, y: 10, clicked: true });
+    step(s);
+    assert.equal(s.walkTo?.exit?.dx, -1);
+    for (let i = 0; i < 230 && !app.visits.length; i++) step(s);
+    assert.deepEqual(app.visits, [['mode', { again: false }]]);
+  } finally { s.leave(); restore(); }
 });
 
 test('the gate never sets out while a trade is saving', () => {
@@ -588,6 +642,27 @@ test('a stop asked for a second time on the way is reached at once', () => {
   } finally { s.leave(); restore(); }
 });
 
+test('a second click on a sign or a pad confirmation also skips the walk to that stop', () => {
+  for (const device of ['mouse', 'pad']) {
+    const { app, s } = openVillage();
+    try {
+      input.device = device;
+      step(s, 20);
+      const choose = () => {
+        const [x, y] = zone(s, 'gate').signRect;
+        Object.assign(input.mouse, { x: x + 3, y: y + 3, clicked: true });
+        step(s);
+      };
+      if (device === 'mouse') choose();
+      else { s.routeFocus = 4; press(s, 'Enter'); }
+      assert.equal(s.walkTo?.zone, 'gate');
+      if (device === 'mouse') choose();
+      else press(s, 'Enter');
+      assert.deepEqual(app.visits, [['mode', { again: false }]]);
+    } finally { s.leave(); restore(); }
+  }
+});
+
 test('a returning trader quotes an available ware or the actual fee for a sealed find, and following the tip selects it', () => {
   const app = villageApp({ gold: 80 }), s = new VillageScreen(), p = app.store.profile;
   p.runs = 1;
@@ -613,6 +688,57 @@ test('a returning trader quotes an available ware or the actual fee for a sealed
     step(s, 400);
     assert.equal(s.tipRect, null, 'the line fades from the square');
   } finally { s.leave(); restore(); }
+});
+
+test('a tap or click on the tabby walks over, pets it once and leaves the route controls free', () => {
+  for (const device of ['mouse', 'touch']) {
+    const { app, s } = openVillage({ heroes: HERO_ORDER }, { atGate: true });
+    const before = JSON.stringify(app.store.profile);
+    try {
+      input.device = device;
+      step(s);
+      const x = (MX + s.cat.x - s.cam.x) * s.cam.S / view.S;
+      const y = (MY + s.cat.y - 7 - s.cam.y) * s.cam.S / view.S;
+      if (device === 'mouse') Object.assign(input.mouse, { x, y, clicked: true });
+      else {
+        assert.equal(input.touchRegions(x, y), 'pet');
+        input.virtual.add('pet');
+      }
+      step(s);
+      assert.equal(s.walkTo?.pet, true);
+      for (let i = 0; i < 240 && s.walkTo; i++) step(s);
+      assert.ok(s.cat.near && s.pettedAt > 0);
+      const first = s.pettedAt;
+      step(s, 15);
+      assert.ok(s.cat.petAge < 1.5 && s.cat.pose < 4);
+      input.device = 'kb';
+      press(s, 'Enter');
+      assert.equal(s.pettedAt, first, 'no repeat until the hearts fade');
+      step(s, 90);
+      press(s, 'Enter');
+      assert.ok(s.pettedAt > first, 'pet again with the keyboard');
+      assert.equal(JSON.stringify(app.store.profile), before);
+      assert.deepEqual(app.visits, []);
+      assert.equal(s.panel, null);
+      press(s, 'Digit1');
+      assert.equal(s.walkTo?.zone, 'nanni');
+    } finally { s.leave(); restore(); }
+  }
+});
+
+test('the square and the gate frame the whole arch on desktop and a returning hero can see it on a phone', () => {
+  for (const [pxW, pxH, S] of [[960, 540, 2], [854, 480, 2], [1280, 720, 2], [720, 1476, 3]]) {
+    const { s } = openVillage({}, { atGate: pxW < pxH });
+    try {
+      Object.assign(view, { W: Math.round(pxW / S), H: Math.round(pxH / S), pxW, pxH, S });
+      s.syncCam(0, true);
+      step(s);
+      const [x, y, w, h] = s.village.gate._rect;
+      assert.ok(x > 0 && x + w <= pxW + S && y >= 0 && y + h < pxH, 'gate at ' + pxW);
+      const p = s.figure.player;
+      assert.ok(p.x > s.cam.x && p.x < s.cam.x + s.cam.W);
+    } finally { s.leave(); restore(); view.S = 1; }
+  }
 });
 
 test('a click on Kessa walks the hero to her and opens her table on arrival, once', () => {

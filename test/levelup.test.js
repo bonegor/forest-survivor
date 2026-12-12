@@ -9,6 +9,9 @@ import '../tools/headless.mjs';
 import { Game, MILESTONES, CARD_WEIGHT, SIGNATURE_PITY } from '../public/js/game/game.js';
 import { GameScreen, LevelUpOverlay, PauseOverlay, cardsReadyAt, LEVELUP_DELAY, cardChange, cardSynergy, UNTOLD, chainStamp } from '../public/js/ui/gamescreen.js';
 import { UI } from '../public/js/ui/ui.js';
+import { choiceInfo, toldCompletes } from '../public/js/ui/card-info.js';
+import { cardDescription, cardPreview } from '../public/js/ui/card-preview.js';
+import { textCanvas } from '../public/js/engine/font.js';
 import { view } from '../public/js/engine/view.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
@@ -49,6 +52,89 @@ const toLevel = (w, n) => {
 };
 const levelCard = (id, level) => ({ type: 'weapon', id, level });
 const relicCard = (id) => ({ type: 'passive', id, level: 1, isNew: true });
+const preview = (g, c) => cardPreview(g, c, choiceInfo(g, c), toldCompletes(g, c))?.text;
+
+test('the card preview explains the reaction with the held partner, even when its fusion is secret', () => {
+  screen((g) => {
+    const weapon = id => ({ type: 'weapon', id, isNew: true, level: 1 });
+    assert.match(preview(g, weapon('frost')), /Shatter .*×1\.5.*frozen/);
+    g.addWeapon('frost');
+    assert.match(preview(g, weapon('flask')), /Scald .*×2.*splash/);
+    assert.equal(preview(g, levelCard('sword', 2)), undefined, 'no new reaction from another rank');
+    g.addWeapon('miasma');
+    assert.match(preview(g, relicCard('ember')), /Combust .*×1\.5.*poison/);
+  }, { fusions: [] });
+});
+
+test('the last slot warns only for an open, known recipe and never reveals the secret partner', () => {
+  screen((g, gs, p) => {
+    g.maxRelics = 1;
+    const other = relicCard('armor'), pair = relicCard('might');
+    assert.equal(preview(g, other), undefined);
+    assert.equal(preview(g, pair), undefined);
+    g.open.evos = ['excalibur'];
+    assert.match(preview(g, other), /no room for Gauntlets of Might/);
+    assert.match(preview(g, pair), /Longsword.*rank 8.*chest/);
+    assert.equal(preview(g, relicCard('phoenix')), undefined, 'the Heart evolves it too');
+    g.banish(levelCard('sword', 2));
+    assert.equal(preview(g, other), undefined, 'further ranks are gone');
+    assert.equal(preview(g, pair), undefined);
+    g.banished.clear();
+    toLevel(sword(p), 8);
+    assert.equal(preview(g, pair), 'Open a chest to evolve');
+    g.open.evos = [];
+    assert.equal(preview(g, pair), undefined, 'no giveaway even with the weapon maxed');
+    g.open.evos = ['excalibur'];
+    g.banish(pair);
+    assert.equal(preview(g, other), undefined);
+    g.banished.clear();
+    p.noEvolve = true;
+    assert.equal(preview(g, other), undefined);
+    assert.equal(preview(g, pair), undefined);
+    assert.equal(p.passives.size, 0, 'looking at the cards takes none of them');
+  }, { open: { ...openFor(before(), 'knight'), evos: [] } });
+});
+
+test('Rimeheart shows the actual freeze and rest at its next rank, including gear', () => {
+  screen((g, gs, p) => {
+    const card = relicCard('rime'), copy = () => cardDescription(g, card, choiceInfo(g, card));
+    assert.match(copy(), /\{1s\}.*\{7s\}/);
+    p.gearRanks.allPassives = true;
+    assert.match(copy(), /\{1\.2s\}.*\{6\.4s\}/);
+    assert.match(copy(), /Bosses, lords and champions only slow/);
+  });
+});
+
+test('slot counts and the selected reaction fit desktop and touch screens, and no payoff leaks during the deal', () => {
+  screen((g, gs) => {
+    g.levelChoices = () => [{ type: 'weapon', id: 'frost', isNew: true, level: 1 }, relicCard('regen'), levelCard('sword', 2), relicCard('rime')];
+    g.state = 'levelup';
+    g.pendingLevels = 1;
+    g.addPassive('armor', 2);
+    g.maxWeapons = g.maxRelics = 3;
+    const lv = new LevelUpOverlay(gs);
+    const drawn = new Map(), spy = new Proxy(ctx, { get(t, k) {
+      return k === 'drawImage' ? (img, x, y) => drawn.set(img, { x, y }) : t[k];
+    } });
+    const payoff = textCanvas(preview(g, lv.choices[0]), '#2ce8f5');
+    lv.draw(spy, 480, 270, 0.1);
+    assert.ok(!drawn.has(payoff));
+    for (const [W, H] of [[640, 360], [240, 492], [390, 844]]) {
+      drawn.clear();
+      lv.draw(spy, W, H, 1);
+      for (const label of [textCanvas('WEAPONS 1/3', '#8fb8ff'), textCanvas('RELICS 1/3', '#9ee562'), payoff]) {
+        const pos = drawn.get(label);
+        assert.ok(pos && pos.x >= 0 && pos.x + label.width <= W, `label on screen at ${W}×${H}`);
+      }
+      assert.ok(drawn.get(payoff).y > lv.rects.at(-1).y + lv.rects.at(-1).h);
+      assert.ok(lv.rects.every(r => r.y + r.h < H));
+    }
+    gs.app.ui.focusId = 'c1';
+    drawn.clear();
+    lv.draw(spy, 640, 360, 0.1);
+    assert.ok(!drawn.has(payoff), 'no stale Shatter advice after moving focus');
+  });
+});
 
 test('a level that tops a weapon with its relic held completes its evolution', () => {
   screen((g, gs, p) => {

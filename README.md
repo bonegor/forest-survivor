@@ -68,6 +68,8 @@ Never publish an older tree to undo a bad release. Saves are at version 5 (`VERS
 | Inventory (in the village: the stash) | I, or BAG in the pause menu | BAG in the pause menu | BAG in the pause menu (the STASH button in the village) |
 | Nanni's shop, and the village's panels: the tab before or after | Page Up / Page Down, or Left / Right on the tab row | LB / RB | tap the tab |
 | In the village: talk, or set out at the gate | Enter | A | TALK (SET OUT at the gate) |
+| Walk out of the village on any side | Walk toward the edge or click beyond it | Push the stick outward | Walk toward the edge |
+| Pet the tabby | Click it, or press Enter nearby | A nearby | Tap it |
 | In the village: go to a stop (Trade, Gamble, Inventory, Upgrades, Set out); pressed again on the way, at once | 1–5, or click its button | LB / RB to pick, A to go | tap its button |
 | In the village: back to the hero menu | Esc / Backspace | B | BACK |
 | Pick a level-up card | 1–6, arrows + Enter, click | d-pad + A | tap |
@@ -78,11 +80,23 @@ Never publish an older tree to undo a bad release. Saves are at version 5 (`VERS
 
 **Options → CONTROLS** lists the controls for the device in hand, read from the bindings in `public/js/engine/input.js` (`controlLines` in `public/js/ui/menu-copy.js`).
 
-**Begin Adventure** starts a new player's first run: 15-minute Survival in the Sunscorch as Sir Aldric, the Knight, on Normal. Later, **Play** picks a hero, walks him through the village and out of its gate, and on to the trial screen. A Survival night on Normal among a save's first three runs opens with a minute of protection (`BLESSING` in `public/js/data/difficulty.js`).
+**Begin Adventure** starts a new player's first run in 15-minute Survival in the Sunscorch as Sir Aldric, the Knight, on Normal. Later, **Play** takes you to hero selection and the village. Walk out on any side to choose a trial. A Survival night on Normal among a save's first three runs opens with a minute of protection (`BLESSING` in `public/js/data/difficulty.js`).
 
-**Weapons fire by themselves**, except in the crypts. Monsters drop soul gems; every level offers cards: new weapons (the hero's own signature and the shared ones), weapon levels and relics. Levels give the hero nothing by themselves: only the cards make him stronger. The level-up screen pops up mid-fight, so its cards stay greyed for their first 0.75 s and a press then takes nothing (`LEVELUP_DELAY` in `public/js/ui/levelup.js`); Space, the ultimate's key, never takes a card. Rerolls and banishes come from the Armory's Insight and Exile ranks; a banished weapon or relic is never offered again that run. Once few upgrades are left, fillers fill the cards (`FILLERS` in `public/js/data/passives.js`): Blessings of Valor, Haste and Reach, an Overcharge for the strongest weapon at its top, Roast Chicken and a Purse of Gold. **ALWAYS** under a filler takes it at every later level-up without a screen, for the rest of the run (the pause menu's **ASK AGAIN** undoes it). Chests level the weapons and relics already held, and evolve a level-8 weapon whose relic is held.
+**Sun Seals** appear on Normal Sunscorch around 1:12, 2:16 and 3:50 into Survival. Walk over all three floating suns in any order within 14 seconds. The third pushes back the nearby horde, heals 30% of maximum health before healing modifiers, and grants 25 seconds of Protection (half damage and regeneration). The timer pauses in crypts. You can skip a set without losing anything. On the same map and difficulty, gaining levels 5, 10, 15, 20 and 25 on the surface restores 20% of maximum health before modifiers. The cards show the amount restored.
 
-**The fury orb** fills from kills (each worth less the faster you kill), from blows on bosses, crypt lords and champions, from your own wounds and from fury orbs; full, it fires the hero's ultimate (`FURY` in `public/js/game/player.js`).
+**Reading a fight** gets easier when you know the signals. A small shield marks a hit reduced by Protection. A Bloater's gas shows an exclamation mark and an expanding ring. Step out before the ring reaches the edge and the sign changes to a skull. On Normal, overlapping clouds deal at most one gas hit per half second. Each ordinary monster and champion also needs one second to land another contact hit. Other enemies can still hurt you.
+
+**Sound and controls** give extra warnings. Listen for the side a swarm or pack approaches from, and for the rising notes when you step on the suns. FLASHES set to SOFT keeps the hero steady during long invulnerability. Controls updates as you switch devices. Use the shoulder buttons to page through long dialogs.
+
+**Aiming on a keyboard** uses the last direction you walked. To keep the Ranger's next volley diagonal, release both directions within 80 milliseconds of one another. Keep holding one direction to turn.
+
+**Weapons fire by themselves**, except in the crypts. Monsters drop soul gems; every level offers cards: new weapons (the hero's own signature and the shared ones), weapon levels and relics. Cards provide lasting upgrades for the run. The level-up screen pops up mid-fight, so its cards stay greyed for their first 0.75 s and a press then takes nothing (`LEVELUP_DELAY` in `public/js/ui/levelup.js`); Space, the ultimate's key, never takes a card. Rerolls and banishes come from the Armory's Insight and Exile ranks; a banished weapon or relic is never offered again that run. Once few upgrades are left, fillers fill the cards (`FILLERS` in `public/js/data/passives.js`): Blessings of Valor, Haste and Reach, an Overcharge for the strongest weapon at its top, Roast Chicken and a Purse of Gold. **ALWAYS** under a filler takes it at every later level-up without a screen, for the rest of the run (the pause menu's **ASK AGAIN** undoes it). Chests level the weapons and relics already held, and evolve a level-8 weapon whose relic is held.
+
+**Planning a build** is easier if you check the weapon and relic counts under LEVEL UP before taking a new item. Highlight a card to preview a reaction or see if spending the last relic slot would block a known evolution. Recipes you have yet to discover stay hidden.
+
+**Journey** is available after banking a run in the full game. See what you earned across seven categories and pick a new objective. SET AT GATE prepares the next adventure, which you can still change at the gate. The selection lasts for this visit and leaves Daily and oath modifiers behind.
+
+**The fury orb** fills from kills (each worth less the faster you kill), from blows on bosses, crypt lords and champions, from your own wounds and from fury orbs. When full, it lets you fire the hero's ultimate (`FURY` in `public/js/game/player.js`).
 
 **Monsters** pass through props and trees and ease apart from one another, so a crowd spreads round the hero (`public/js/game/crowd.js`). Damage never knocks the hero back: monsters pressing on him only ease him off them, never as fast as he walks, and a boss or lord never moves him. A standing hero never turns.
 
@@ -174,6 +188,8 @@ The clock keeps real time; `GAME_SPEED` in `public/js/data/difficulty.js` sets h
 Weapons and relics open by milestones (`locks` in `public/js/shared/progress.js`): a time, a level, gold or bosses in one run, kills counted as on Veteran, an evolution, wins. A milestone reached mid-run says so at once and opens when the run ends.
 
 ### The village, gear and the stash
+
+Walk toward the edge of town and follow the gold arrows. The fence opens in front of you, or your hero takes the last turn onto the east road. You can turn back before crossing. Once you cross, the last steps happen automatically. **Set out** also takes the east road, and choosing it again skips the walk.
 
 Between runs the hero walks a walled market square (`public/js/game/village.js`, `public/js/ui/village.js`): **Nanni**'s stall sells nine identified pieces of gear, one of each kind and never Legendary, and buys anything for its value; **Kessa Knucklebones** gambles wrapped bundles whose kind is told but not their rarity, never Common; the **stash chest** opens the shared stash; the **lodge** is the Armory's door (the permanent upgrades, which the title's UPGRADES and the results' also open), and its RETURN TO VILLAGE comes back to that door; the **gate** sets out to the trial screen. Every village trade is saved at once.
 
@@ -373,6 +389,10 @@ node tools/mapgen/endless.mjs --biome=desert --views-only                    # a
 ```
 
 ## Bot play-testing
+
+`node tools/sun-seal-playtest.mjs 24 83` compares the same gem-seeking Knight with and without detours for Sun Seals, first on a fresh profile and then with 20 Armory ranks. Both routes run seeds 83–106 at 60 Hz. Each run stops at death or 5:45. The report counts first boss arrivals and survivors at the cutoff.
+
+`node tools/sun-seal-playtest.mjs 24 217 --first-run` focuses on the first 5:02 with a fresh Knight. It adds the opening strongbox at camp and has the bot try to drink a potion below 42% health. See [the gameplay review](reviews/2026-12-12-gameplay-polish.md) for the comparison.
 
 Scripted bots play the real game in Node, with no browser or server: draw calls go to a dummy canvas and `Math.random` is seeded per game, so a seed always replays the same game, many times faster than real time. Compare strategies, heroes and modes over many runs:
 

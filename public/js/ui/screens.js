@@ -16,10 +16,10 @@ import { PASSIVES } from '../data/passives.js';
 import { PROGRESS, needText } from '../shared/progress.js';
 import { panel, button, stepper, checkbox, checkboxWidth, logo, dim, drawText, drawRich, wrapText, textWidth, textCanvas, newDot, padlock, fitText } from './ui.js';
 import { goalText, lockReason, featStars, codexEntries, codexName, codexRecord, codexIcon, seenKey, isNewEntry, seenKeys } from './ladder.js';
-import { flank, pointer } from './skin.js';
+import { buttonFace, flank } from './skin.js';
 import { MenuDialog } from './menu-dialog.js';
 import { codexSummary, codexDescription, codexReaction, evolutionRecipe, shortNeed, EFFORT_NOTE, evolutionEntries, evolutionName, evolutionSummary, evolutionDetail, relicEvolutions, controlLines, fusionRecipe } from './menu-copy.js';
-import { metaBonuses, exclusionState, lastInPlay } from '../shared/profile.js';
+import { metaBonuses, exclusionState, lastInPlay, longestRun } from '../shared/profile.js';
 import { BUY_FX, buyPitch, shownGold, rowWash, rowStamp, iconScale, currentLine, rankPips, drawBuyFx } from './armory-fx.js';
 import { journey, journeyRows } from '../shared/journey.js';
 import { CombatMusicPicker } from './music-picker.js';
@@ -83,7 +83,7 @@ export function keysHint(ctx, W, H, text = 'ARROWS move · ENTER select · ESC b
   if (input.device === 'touch') return;
   if (input.device === 'pad') text = text.replace('ARROWS', 'D-PAD').replace('Q/E', `${padKey('LB')}/${padKey('RB')}`).replace('ENTER', padKey('A')).replace('ESC', padKey('B'));
   if (textWidth(text) > W - 2 * 76) return;
-  drawText(ctx, text, W / 2, H - 16, { align: 'center', color: '#5a6988', outline: null });
+  drawText(ctx, text, W / 2, H - 16, { align: 'center', color: '#a3b2cc' });
 }
 
 // ------------------------------------------------------------------ title --
@@ -114,11 +114,13 @@ export class TitleScreen {
     presentBackdrop();
     // The title in Jacquard 24, at twice its size only on a screen with room to spare; on narrow
     // (portrait) screens it stacks onto two lines.
-    const narrow = logo('Forest Survivor', undefined, undefined, 'title').width > W - 12;
-    const L = narrow ? logo('Survivor', undefined, undefined, 'title') : logo('Forest Survivor', undefined, undefined, 'title');
-    const scale = L.width * 2 < W * 0.7 ? 2 : 1;
+    const full = logo('Forest Survivor', undefined, undefined, 'title');
+    const narrow = full.width > W - 12 && H >= 270;
+    const L = narrow ? logo('Survivor', undefined, undefined, 'title') : full.width <= W - 12 ? full : logo('Forest Survivor', undefined, undefined, 'gothic');
+    const scale = H >= 290 && L.width * 2 < W * 0.7 ? 2 : 1;
     const lw = L.width * scale, lh = L.height * scale;
-    let ly = Math.round(H * 0.07 + Math.sin(this.t * 1.5) * 1.5);
+    const lift = app.settings.softFlash ? 0 : Math.round(Math.sin(this.t * 1.5) * 1.5);
+    let ly = (H < 230 ? 4 : Math.round(H * 0.07)) + lift;
     if (narrow) {
       const top = logo('Forest', undefined, undefined, 'title');
       ctx.drawImage(top, Math.round(W / 2 - (top.width * scale) / 2), ly, top.width * scale, top.height * scale);
@@ -139,7 +141,13 @@ export class TitleScreen {
 
     if (!this.ready) {
       const prompt = input.device === 'touch' ? 'TAP TO BEGIN' : input.device === 'pad' ? `PRESS ${padKey('A')} TO BEGIN` : 'CLICK OR PRESS ANY KEY';
-      drawText(ctx, prompt, W / 2, Math.round(H * 0.62), { align: 'center', color: ['#ffffff', '#fee761', '#feae34'] });
+      const box = Math.max(136, textWidth(prompt) + 32), py = Math.min(Math.round(H * 0.52), campTop(H) - 36);
+      const pulse = !app.settings.softFlash && Math.sin(this.t * 3) > 0;
+      buttonFace(ctx, Math.round((W - box) / 2), py, box, 21, pulse ? 'pulse' : 'focus');
+      drawText(ctx, prompt, W / 2, py + 6, { align: 'center', color: ['#ffffff', '#fee761', '#feae34'], outline: null });
+      const move = input.device === 'touch' ? 'Drag to move' : input.device === 'pad' ? 'Left stick to move' : 'Move with WASD or arrows';
+      const hint = `${move} · Attacks are automatic`;
+      if (textWidth(hint) < W - 12) drawText(ctx, hint, W / 2, py + 25, { align: 'center', color: '#ead4aa' });
       if (input.anyKey || input.mouse.clicked) {
         initAudio();
         app.audioUnlocked = true;
@@ -212,11 +220,15 @@ export class TitleScreen {
     // The Daily Night, so it is not found only in RECORDS' DAILY tab: a button of its own under
     // UPGRADES where a seventh row still stands clear of the campfire; else RECORDS carries its mark
     // and opens on it.
-    if (this.marks.dailyIn && my + 20 + (items.length + 1) * 15 - 2 + below <= camp) items.splice(2, 0, ['daily', 'DAILY NIGHT']);
+    const top = my - lift + 21; // the logo may float, the buttons and their hit areas stay put
+    if (this.marks.dailyIn && top + (items.length + 1) * 15 - 2 + below <= camp) items.splice(2, 0, ['daily', 'DAILY NIGHT']);
     this.dailyVia = items.some(([id]) => id === 'daily') ? 'daily' : this.marks.daily ? 'records' : null;
-    const tight = my + 20 + items.length * 19 + below > camp;
-    const bw = 104, bh = tight ? 13 : 15, gap = tight ? 2 : 4;
-    let y = Math.round(Math.max(my + 20, Math.min(H * 0.5 - (items.length * (bh + gap)) / 2 + 6, camp - below - items.length * (bh + gap))));
+    const recruit = goal?.type === 'survive';
+    const room = camp - top, meter = recruit && room >= items.length * 15 + 19;
+    const reserve = meter ? 19 : below;
+    const pitch = clamp(Math.floor((room - reserve) / items.length), 15, H > W ? 30 : 23);
+    const bw = H > W ? 152 : 134, gap = pitch >= 21 ? 4 : pitch >= 18 ? 3 : 2, bh = pitch - gap;
+    let y = Math.round(Math.max(top, Math.min(H * 0.5 - items.length * pitch / 2 + 6, camp - reserve - items.length * pitch)));
     // A pool of shadow under the buttons, so the trees behind don't fight them.
     const mh = items.length * (bh + gap), cy = y + mh / 2;
     const well = ctx.createRadialGradient(W / 2, cy, 8, W / 2, cy, bw);
@@ -226,11 +238,12 @@ export class TitleScreen {
     ctx.fillRect(W / 2 - bw, cy - bw, bw * 2, bw * 2);
     for (const [id, label] of items) {
       const bx = Math.round(W / 2 - bw / 2);
-      if (button(ctx, ui, id, bx, y, bw, bh, label)) this.pick(id);
-      if (id === 'codex' && this.marks.codex) newDot(ctx, bx + bw - 14, y + 5);
-      if (id === 'armory' && this.marks.armory) ctx.drawImage(SPR.h_coin.frames[0].c, bx + bw - 14, y + 5);
+      const markY = y + Math.floor((bh - 7) / 2);
+      if (button(ctx, ui, id, bx, y, bw, bh, label, { on: id === first[0] })) this.pick(id);
+      if (id === 'codex' && this.marks.codex) newDot(ctx, bx + bw - 17, markY);
+      if (id === 'armory' && this.marks.armory) ctx.drawImage(SPR.h_coin.frames[0].c, bx + bw - 18, markY);
       // Today's Daily Night unplayed: a blue mark (the daily's colour) on the way in to it.
-      if (id === this.dailyVia && this.marks.daily) newDot(ctx, bx + bw - 14, y + 5, '#8fb8ff');
+      if (id === this.dailyVia && this.marks.daily) newDot(ctx, bx + bw - 17, markY, '#8fb8ff');
       // The save's Journey on RECORDS, quiet, clear of its word (the daily's mark has the place first).
       if (id === 'records' && !DEBUG && this.dailyVia !== 'records') {
         const j = `${this.marks.journey}%`;
@@ -241,14 +254,29 @@ export class TitleScreen {
     const floor = Math.min(H - 17, camp), under = goal && y + 13 < floor;
     const goalWidth = under ? Math.min(360, W - 24) : W - 112;
     let next = goal && `NEXT · ${goalText(goal)}`;
-    if (goal?.type === 'survive' && textWidth(next) > goalWidth) {
-      const recruit = HEROES[goal.unlocks].title, time = fmtTime(goal.minutes * 60);
-      next = [`Recruit ${recruit} · Survive ${time} with any hero`, `${recruit} · ${time} with any hero`]
-        .find(line => textWidth(line) <= goalWidth) || `${recruit} · ${time}`;
+    if (recruit) {
+      // Only one recruit joins per run. A time already met asks it of the next run,
+      // just as on the hero screen, so a full bar never promises a missing hero.
+      const name = HEROES[goal.unlocks].title, target = goal.minutes * 60, time = fmtTime(target);
+      const best = goal.met ? 0 : longestRun(app.store.profile);
+      const tail = goal.met ? 'next run' : best ? `· Best ${fmtTime(best)}` : 'with any hero';
+      next = [`Recruit ${name} · Survive ${time} ${tail}`, `${name} · Survive ${time} ${tail}`]
+        .find(line => textWidth(line) <= goalWidth) || `${name} · ${time}${goal.met ? ' next run' : ''}`;
+      if (meter && under) {
+        const w = Math.min(goalWidth - 8, 166), x = Math.round((W - w) / 2), fill = Math.floor(w * best / target);
+        ctx.fillStyle = '#0d0b14';
+        ctx.fillRect(x - 1, y + 13, w + 2, 5);
+        ctx.fillStyle = '#52394a';
+        ctx.fillRect(x, y + 14, w, 3);
+        ctx.fillStyle = '#feae34';
+        ctx.fillRect(x, y + 14, fill, 3);
+        ctx.fillStyle = '#fff3a8';
+        ctx.fillRect(x, y + 14, fill, 1);
+      }
     }
     if (under) {
       const lines = y + 23 < floor ? wrapText(next, goalWidth).slice(0, 2) : [fitText(next, goalWidth)];
-      lines.forEach((line, i) => drawText(ctx, line, W / 2, y + 5 + i * 10, { align: 'center', color: '#fee761' }));
+      lines.forEach((line, i) => drawText(ctx, line, W / 2, y + (meter ? 2 : 5) + i * 10, { align: 'center', color: '#fee761' }));
     }
     ui.end();
     // Footer.
@@ -261,7 +289,7 @@ export class TitleScreen {
     else if (warning) drawText(ctx, warning, W / 2, H - 12, { align: 'center', color: '#f6757a' });
     else if (goal && !under) drawText(ctx, fitText(next, goalWidth), W / 2, H - 12, { align: 'center', color: '#fee761' });
     else if (this.marks.daily) drawText(ctx, fitText(`Today's Daily Night · ${MAPS[this.marks.daily.map].name} · heat ${heatOf(this.marks.daily.oaths)}${this.dailyVia === 'records' ? ' · in RECORDS' : ''}`, W - 112), W / 2, H - 12, { align: 'center', color: '#8fb8ff' });
-    else drawText(ctx, 'Progress saved automatically after each run', W / 2, H - 12, { align: 'center', color: '#8b9bb4', outline: null });
+    else drawText(ctx, W < 320 ? 'Saves after each run' : 'Progress saved automatically after each run', W / 2, H - 12, { align: 'center', color: '#8b9bb4', outline: null });
   }
 
   // A save exists but can't be read: say so and offer a clean start instead of
@@ -412,10 +440,27 @@ function wordsPlate(ctx, W, y, lines) {
   ctx.fillStyle = 'rgba(13,11,20,0.62)';
   ctx.fillRect(Math.round(W / 2 - w / 2), y, w, lines.length * 9 + 4);
 }
-// The map row's height and the gap under it: what the row moves the rest of the screen down by.
-const MAP_ROW = 17;
 // A map tab's pips, a night won on Normal, Veteran, Elite: the stars' colours.
 const PIP_WON = ['#fee761', '#c28569', '#c0cbdc'];
+
+// Window onto the actual Survival scene, at native pixel scale even on narrow screens.
+function mapTile(ctx, M, x, y, w, h, prof, open, on, focus) {
+  const trim = focus ? ['#fff6c2', '#feae34'] : on ? ['#feae34', '#733e39'] : ['#5a6988', '#3a4466'];
+  panel(ctx, x, y, w, h, { trim, rivets: false, fill: on ? '#3e2731' : '#15131f' });
+  const iw = w - 6, ih = h - 16, mid = Math.round(x + w / 2);
+  ctx.drawImage(trialScene('s15', true, M.id), Math.floor((SCENE.w - iw) / 2), Math.floor((SCENE.h - ih) / 2), iw, ih, x + 3, y + 3, iw, ih);
+  if (!open) {
+    ctx.fillStyle = focus ? 'rgba(13,11,20,0.28)' : 'rgba(13,11,20,0.52)';
+    ctx.fillRect(x + 3, y + 3, iw, ih);
+    padlock(ctx, mid - 5, y + 3 + Math.floor((ih - 9) / 2), 1, focus ? '#feae34' : '#8b9bb4', focus ? '#fee761' : '#c0cbdc');
+  }
+  const label = textWidth(M.short) <= w - 6 ? M.short : M.short.slice(0, 3);
+  drawText(ctx, label, mid, y + h - 12, { align: 'center', color: on ? '#fee761' : focus ? '#ffffff' : open ? M.color : '#a3b2cc', outline: null });
+  if (open) for (let d = 0; d < 3; d++) {
+    ctx.fillStyle = mapWonOn(prof, M.id, d) ? PIP_WON[d] : '#3a4466';
+    ctx.fillRect(mid - 7 + d * 5, y + h, 4, 2);
+  }
+}
 
 export class ModeScreen {
   enter(app, params = {}) {
@@ -447,7 +492,7 @@ export class ModeScreen {
     dim(ctx, W, H, 0.45);
     header(ctx, W, this.step === 'difficulty' ? 'Choose your Challenge' : 'Choose your Destination');
     if (this.step === 'difficulty') { this.drawDifficulty(ctx, W, H, dt, map); return; }
-    drawRich(ctx, '{1  DESTINATION}    ·    2  CHALLENGE', W / 2, 25, { align: 'center', color: '#8b9bb4', hi: '#fee761' });
+    if (H >= 230) drawRich(ctx, '{1  DESTINATION}    ·    2  CHALLENGE', W / 2, 25, { align: 'center', color: '#8b9bb4', hi: '#fee761' });
     // The note closed (below), the focus goes back onto the trials, not on to BEGIN: moving along
     // them picks one, so one browsing onto Ranked and closing its note with Enter would otherwise
     // begin an Elite run with the next press.
@@ -458,7 +503,7 @@ export class ModeScreen {
     const cw = Math.min(110, Math.floor((W - 24) / modes.length) - 6), ch = 84;
     const total = modes.length * cw + (modes.length - 1) * 6;
     let x = Math.round(W / 2 - total / 2);
-    const y = 41;
+    const y = H < 230 ? 27 : 41 + clamp(Math.floor((H - 290) / 6), 0, 35);
     let focusMode = null;
     let goOn = false; // Enter on an open trial or map goes on to the second step, as NEXT does
     // The trials, a row of choices: moving along it picks the trial in focus, if this hero may
@@ -477,20 +522,20 @@ export class ModeScreen {
       const sel = app.choice.mode === m;
       panel(ctx, x, y, cw, ch, { trim: f ? ['#ffffff', '#feae34'] : sel ? ['#feae34', '#733e39'] : ['#5a6988', '#3a4466'], rivets: sel, fill: sel ? '#241b2c' : open ? null : '#120e18' });
       // Each trial its own scene (scenes.js): Survival's the map it will be spent on (data/maps.js),
-      // the Dungeon's stairs, Ranked's blood moon; in shadow while locked. As large as the card's
-      // picture area allows, a whole-number scale.
+      // the Dungeon's stairs, Ranked's blood moon; in shadow while locked. Crop the sides
+      // on a phone so the picture never covers the frame.
       const scene = trialScene(m, open, m === 's15' ? map : undefined);
-      const k = Math.max(1, Math.floor(Math.min((cw - 8) / SCENE.w, (ch - 40) / SCENE.h)));
-      const sx0 = Math.round(x + cw / 2 - (SCENE.w * k) / 2), sy0 = Math.round(y + 4 + (ch - 38 - SCENE.h * k) / 2);
+      const sw = Math.min(SCENE.w, cw - 8), sx0 = Math.round(x + (cw - sw) / 2), sy0 = y + 5;
       ctx.fillStyle = '#0d0b14';
-      ctx.fillRect(sx0 - 1, sy0 - 1, SCENE.w * k + 2, SCENE.h * k + 2);
-      ctx.drawImage(scene, sx0, sy0, SCENE.w * k, SCENE.h * k);
+      ctx.fillRect(sx0 - 1, sy0 - 1, sw + 2, SCENE.h + 2);
+      ctx.drawImage(scene, Math.floor((SCENE.w - sw) / 2), 0, sw, SCENE.h, sx0, sy0, sw, SCENE.h);
       if (sel) {
         ctx.fillStyle = '#feae34';
         ctx.fillRect(x + 3, y + ch - 12, cw - 6, 9);
         drawText(ctx, 'SELECTED', x + cw / 2, y + ch - 11, { align: 'center', color: '#3e2731', outline: null });
       }
-      drawText(ctx, M.name.toUpperCase(), x + cw / 2, y + 52, { align: 'center', color: !open ? '#5a6988' : f || sel ? '#fee761' : '#c0cbdc' });
+      const title = M.name.toUpperCase();
+      drawText(ctx, textWidth(title) > cw - 6 ? title.split(' ')[0] : title, x + cw / 2, y + 52, { align: 'center', color: !open ? '#8b9bb4' : f || sel ? '#fee761' : '#c0cbdc' });
       // Under Survival the map's name in its colour (every map's is the same 15-minute night); under
       // Ranked, after its 'Endless', this hero's best time there, in amber. Both off the picture:
       // printed over its top edge, the time would run across the blood moon's sky.
@@ -499,14 +544,15 @@ export class ModeScreen {
         const line = [`${M.sub} · {best ${fmtTime(best)}}`, `${M.sub} · {${fmtTime(best)}}`].find((s) => textWidth(s.replace(/[{}]/g, '')) <= cw - 6);
         drawRich(ctx, line || `{${fmtTime(best)}}`, x + cw / 2, y + 61, { align: 'center', color: '#8b9bb4', hi: '#feae34' });
       } else {
-        const sub = !open ? DEMO ? 'FULL GAME' : 'LOCKED' : m === 's15' ? fitText(MAPS[map].name, cw - 6) : M.sub;
-        drawText(ctx, sub, x + cw / 2, y + 61, { align: 'center', color: !open ? '#5a6988' : m === 's15' ? MAPS[map].color : '#8b9bb4' });
+        const name = MAPS[map].name, place = textWidth(name) <= cw - 10 ? name : name.replace(/^The /, '');
+        const sub = !open ? DEMO ? 'FULL GAME' : 'LOCKED' : m === 's15' ? place : M.sub;
+        drawText(ctx, fitText(sub, cw - 6), x + cw / 2, y + 61, { align: 'center', color: open && m === 's15' ? MAPS[map].color : '#8b9bb4' });
       }
       // This hero's wins here, a star for each (any win, then Veteran, Elite, Nightmare), down the
       // margin left of the picture, each in its own place whether the ones before it are won or not;
       // in a row along the top, the third and fourth would stand on the picture.
       if (open && m !== 'ranked') {
-        const stars = featStars(prof, hero).filter((s) => s[3] === m), sx = Math.round((x + 1 + sx0) / 2 - 2.5);
+        const stars = featStars(prof, hero).filter((s) => s[3] === m), sx = Math.max(x + 5, Math.round((x + 1 + sx0) / 2 - 2.5));
         stars.forEach(([, col, got], i) => { if (got) drawText(ctx, '★', sx, y + 6 + i * 8, { color: col }); });
       }
       x += cw + 6;
@@ -528,35 +574,21 @@ export class ModeScreen {
     // is remembered with the settings, never for only coming to the screen. A shut one wears a
     // padlock and, in focus, says what opens it (below). All under the row moves down by its height.
     let focusMap = null;
-    const row = mode === 's15' ? MAP_ROW : 0;
+    const tileH = clamp(H - 205, 30, SCENE.h + 16), row = mode === 's15' ? tileH + 8 : 0;
     if (row) {
-      const n = MAP_LADDER.length, gap = 4, bw = Math.min(64, Math.floor((W - 24 - gap * (n - 1)) / n));
+      const n = MAP_LADDER.length, gap = W < 270 ? 2 : 4, margin = W < 270 ? 6 : 12;
+      const bw = Math.min(65, Math.floor((W - 2 * margin - gap * (n - 1)) / n));
       const mx0 = Math.round(W / 2 - (n * bw + gap * (n - 1)) / 2), my = y + ch + 4;
       MAP_LADDER.forEach((M, i) => {
         const id = 'map_' + M.id, open = mapOpen(prof, M.id), on = map === M.id, mx = mx0 + i * (bw + gap);
-        // Its short name, or its first three letters on a tab too narrow for it (a phone held upright).
-        const label = textWidth(M.short) <= bw - 14 ? M.short : M.short.slice(0, 3);
-        const activated = button(ctx, ui, id, mx, my, bw, 13, open ? label : '', { color: on ? '#fee761' : '#8b9bb4', on, disabled: !open, group: 'map', home: on });
+        const activated = ui.item(id, mx, my, bw, tileH, { disabled: !open, group: 'map', home: on });
         if (activated) { if (input.pressed('confirm')) goOn = true;else ui.focus('next'); }
-        // Under an open map's tab, a pip for each difficulty, lit where a night has been won on
-        // it (Normal gold, Veteran bronze, Elite silver, as the stars).
-        if (open) for (let d = 0; d < 3; d++) {
-          ctx.fillStyle = mapWonOn(prof, M.id, d) ? PIP_WON[d] : '#3a4466';
-          ctx.fillRect(Math.round(mx + bw / 2 - 7) + d * 5, my + 14, 4, 2);
-        }
         const f = ui.focused(id);
+        mapTile(ctx, M, mx, my, bw, tileH, prof, open, on, f);
         if (f) focusMap = M.id;
         if ((activated || (f && ui.focusSource !== 'pointer')) && open && !on) {
           map = app.choice.map = app.settings.map = M.id;
           saveSettings(app.settings);
-        }
-        if (!open) {
-          // The padlock, and the name beside it where both fit; in focus brighter, with the pointer at
-          // it as at a button in focus (one that can't be pressed shows none of its own).
-          const lw = textWidth(label), both = lw + 11 <= bw - 14, lx = Math.round(mx + bw / 2 - (both ? lw + 11 : 9) / 2);
-          padlock(ctx, lx, my + 2, 1, f ? '#feae34' : '#5a6988', f ? '#fee761' : '#8b9bb4');
-          if (both) drawText(ctx, label, lx + 11, my + 2, { color: f ? '#c0cbdc' : '#5d4a52' });
-          if (f) pointer(ctx, mx - 2 + Math.round(Math.sin(ui.t * 8)), my + 6);
         }
       });
     }
@@ -572,7 +604,7 @@ export class ModeScreen {
       : lockedFocus ? `${DEMO ? '' : 'To unlock: '}${lockReason(prof, focusMode, hero)}`
       : (focusMode || mode) === 's15' ? MAPS[map].desc : MODES[focusMode || mode].desc;
     // (rowDescN: the lines kept under the map row, which BEGIN's place keeps room for, below.)
-    const rowDescN = H < 250 ? 1 : 2, descN = row ? rowDescN : 2, lines = wrapText(desc, tw);
+    const rowDescN = H < 250 ? 1 : 2, descN = H > 295 ? 3 : row ? rowDescN : 2, lines = wrapText(desc, tw);
     if (lines.length > descN) lines[descN - 1] = fitText(lines.slice(descN - 1).join(' '), tw);
     // On a dark plate: a day map's sky behind it (the Sunscorch's, the Frostfell's) is as pale as the words.
     wordsPlate(ctx, W, y + ch + 3 + row, lines.slice(0, descN));
@@ -581,7 +613,8 @@ export class ModeScreen {
     const nextY = Math.min(H - 45, y + ch + row + 48);
     // Once a run has been played the second step opens on BEGIN, the difficulty chosen lit above it (as
     // back from a run: enter's again); a new save's on the difficulties, to choose one first.
-    if (button(ctx, ui, 'next', Math.round(W / 2 - 64), nextY, 128, 16, 'NEXT · CHALLENGE', { color: '#fee761' }) || (goOn && !this.dialog)) {
+    const nextW = H > W ? Math.min(210, W - 36) : 128;
+    if (button(ctx, ui, 'next', Math.round((W - nextW) / 2), nextY, nextW, H > W ? 24 : 16, 'NEXT · CHALLENGE', { color: '#fee761', on: true }) || (goOn && !this.dialog)) {
       this.step = 'difficulty';
       ui.focus(mode === 'ranked' || prof.runs > 0 ? 'begin' : 'd_' + app.choice.diff);
       ui.lock(0.2);
@@ -598,7 +631,7 @@ export class ModeScreen {
 
   drawDifficulty(ctx, W, H, dt, map) {
     const app = this.app, ui = app.ui, prof = app.store.profile, mode = app.choice.mode;
-    drawRich(ctx, '1  DESTINATION    ·    {2  CHALLENGE}', W / 2, 25, { align: 'center', color: '#8b9bb4', hi: '#fee761' });
+    if (H >= 230) drawRich(ctx, '1  DESTINATION    ·    {2  CHALLENGE}', W / 2, 25, { align: 'center', color: '#8b9bb4', hi: '#fee761' });
     ui.begin(dt);
     const musicWasOpen = this.musicPicker.open, musicLock = ui.lockT, musicFocus = ui.focusId, musicSource = ui.focusSource;
     if (musicWasOpen) ui.lockT = Infinity;
@@ -606,8 +639,9 @@ export class ModeScreen {
     const oathWasOpen = this.oathPicker.open && mode === 's15';
     if (oathWasOpen) ui.lockT = Infinity;
     const width = Math.min(360, W - 28), x = Math.round((W - width) / 2);
-    panel(ctx, x, 44, width, 36, { rivets: false, fill: '#15131f' });
-    drawText(ctx, `${MODES[mode].name} · ${HEROES[app.choice.hero].title}`, W / 2, 51, { align: 'center', color: '#ead4aa' });
+    const extra = H < 230 ? -14 : clamp(Math.floor((H - 290) / 6), 0, 35);
+    panel(ctx, x, 44 + extra, width, 36, { rivets: false, fill: '#15131f' });
+    drawText(ctx, `${MODES[mode].name} · ${HEROES[app.choice.hero].title}`, W / 2, 51 + extra, { align: 'center', color: '#ead4aa' });
     // Under Survival the map, and whether a night has been won on it on the difficulty chosen,
     // or what its first win there pays (FIRST_WIN), shortened, then left out, where it doesn't fit.
     let mapLine = mode === 's15' ? MAPS[map].name : MODES[mode].sub;
@@ -617,8 +651,8 @@ export class ModeScreen {
       mapLine = forms.find((f) => textWidth(f.replace(/[{}]/g, '')) <= width - 8) || mapLine;
     }
     this.mapLine = mapLine; // what the line tells (test/trial-maps.test.js reads it)
-    drawRich(ctx, mapLine, W / 2, 65, { align: 'center', color: mode === 's15' ? MAPS[map].color : '#8b9bb4', hi: '#fee761' });
-    const diffs = [NORMAL, VETERAN, ELITE], ty = 96;
+    drawRich(ctx, mapLine, W / 2, 65 + extra, { align: 'center', color: mode === 's15' ? MAPS[map].color : '#8b9bb4', hi: '#fee761' });
+    const diffs = [NORMAL, VETERAN, ELITE], ty = 96 + extra + Math.max(0, extra);
     if (mode === 'ranked') {
       drawText(ctx, 'ELITE · ENDLESS', W / 2, ty + 5, { align: 'center', color: '#fee761' });
       const best = prof.ranked[app.choice.hero] || 0;
@@ -654,10 +688,11 @@ export class ModeScreen {
         drawText(ctx, line, W / 2, ty + 72, { align: 'center', color: '#f6757a' });
       }
     }
-    const controlsY = Math.min(H - 45, 186), musicW = Math.min(210, W - 140);
-    const musicX = Math.round((W - musicW - 108) / 2), beginX = musicX + musicW + 8;
-    this.musicPicker.draw(ctx, ui, { x: musicX, y: controlsY, w: musicW, h: 16 }, app.settings.musicTracks?.battle);
-    if (button(ctx, ui, 'begin', beginX, controlsY, 100, 16, 'BEGIN', { color: '#fee761' })) {
+    const stack = W < 334 && H >= 300;
+    const controlsY = Math.min(H - 38, ty + 90), musicW = Math.min(210, W - (stack ? 36 : 140));
+    const musicX = Math.round((W - musicW - (stack ? 0 : 108)) / 2), beginX = stack ? musicX : musicX + musicW + 8;
+    this.musicPicker.draw(ctx, ui, { x: musicX, y: controlsY, w: musicW, h: stack ? 22 : 16 }, app.settings.musicTracks?.battle);
+    if (button(ctx, ui, 'begin', beginX, controlsY + (stack ? 32 : 0), stack ? musicW : 100, stack ? 24 : 16, 'BEGIN', { color: '#fee761', on: true })) {
       if (mode === 's15' && (app.choice.map ?? 'forest') !== map) app.choice.map = map;
       app.startRun();
     }
@@ -1181,11 +1216,12 @@ export class CodexScreen {
       const of = all.filter((e) => e.type === id), bid = `ct_${id}`, on = this.tab === id;
       const count = `${of.filter((e) => e.open).length}/${of.length}`;
       // Its name in full where the tab has room, else its short one, without the count at the last.
-      const text = [`${label} ${count}`, `${short} ${count}`].find((t) => textWidth(t) <= tw - 8) || short;
+      const fresh = all.some((e) => tabOf(e) === id && isNewEntry(e, this.fresh) && !this.looked.has(seenKey(e)));
+      const text = [`${label} ${count}`, `${short} ${count}`].find((t) => textWidth(t) <= tw - (fresh ? 20 : 10)) || short;
       if (button(ctx, ui, bid, tx + i * (tw + 4), 25, tw, 14, text, { on, group: 'codex_tabs', home: on })) this.setTab(id);
       if (ui.focused(bid) && ui.focusSource !== 'pointer') this.setTab(id);
       // A NEW mark while the tab holds a new entry not yet shown in full.
-      if (all.some((e) => tabOf(e) === id && isNewEntry(e, this.fresh) && !this.looked.has(seenKey(e)))) newDot(ctx, tx + i * (tw + 4) + tw - 9, 30);
+      if (fresh) newDot(ctx, tx + i * (tw + 4) + tw - 9, 30);
     });
   }
 
@@ -1629,6 +1665,9 @@ function pickSaveFile() {
   });
 }
 
+// A mouse and keyboard share a page. PlayStation shows its own button names.
+const controlsDevice = () => input.device === 'mouse' ? 'kb' : input.device === 'pad' && input.pad.ps ? 'ps' : input.device;
+
 export class OptionsScreen {
   enter(app) {
     this.app = app;
@@ -1716,6 +1755,12 @@ export class OptionsScreen {
     }
     header(ctx, W, 'Options');
     if (this.dialog) {
+      if (this.dialogFrom === 'controls' && this.controlsDevice !== controlsDevice()) {
+        this.controlsDevice = controlsDevice();
+        this.dialog.lines = controlLines();
+        this.dialog.scroll = 0;
+        this.dialog.drag = null;
+      }
       const shown = this.dialog, action = shown.draw(ctx, ui, W, H, dt);
       if (action === 'reset') {
         const visit = this.visit;
@@ -1818,9 +1863,8 @@ export class OptionsScreen {
       return app.go('title', { focus: 'options' });
     }
     if (button(ctx, ui, 'controls', W / 2 - 104, H - 44, 100, 15, 'CONTROLS')) {
-      this.dialogFrom = 'controls';
-      // The device in hand's, read from the bindings (menu-copy.js controlLines).
-      this.dialog = new MenuDialog('Controls', controlLines(input.device));ui.focus('detail_close');ui.lock(0.2);
+      this.controlsDevice = controlsDevice();
+      this.say('Controls', controlLines(), [], 'controls');
     }
     if (button(ctx, ui, 'credits', W / 2 + 4, H - 44, 100, 15, 'CREDITS')) {
       this.dialogFrom = 'credits';

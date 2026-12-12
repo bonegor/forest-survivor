@@ -28,14 +28,14 @@ class Context {
   createOscillator() { return source('osc', { type: 'sine', frequency: new Param(440), detune: { value: 0 } }); }
   createBufferSource() { return source('noise', { buffer: null, loop: false, playbackRate: { value: 1 } }); }
   createBiquadFilter() { return node('filter', { type: 'lowpass', frequency: new Param(350), Q: { value: 1 } }); }
-  createStereoPanner() { return node('panner', { pan: { value: 0 } }); }
+  createStereoPanner() { return node('panner', { pan: new Param(0) }); }
   createDynamicsCompressor() { return node('comp', Object.fromEntries(['threshold', 'knee', 'ratio', 'attack', 'release'].map((k) => [k, { value: 0 }]))); }
   createBuffer(channels, frames) { return { duration: frames / this.sampleRate, getChannelData: () => new Float32Array(frames) }; }
   resume() { this.resumes++; this.state = 'running'; return Promise.resolve(); }
   suspend() { this.suspends++; this.state = 'suspended'; return Promise.resolve(); }
 }
 
-// Voices free 160 ms after a sound (setTimeout): held here and let go when the test moves time on.
+// The rain bed uses a cleanup timer. Combat voices expire on the audio clock.
 const timers = [];
 const later = (secs) => {
   now += secs;
@@ -58,6 +58,46 @@ const reaches = (nodes, bus) => nodes.some((n) => n.connections.includes(bus));
 test('the combat bus comes after the others and feeds the effects bus, so the effects volume still applies', () => {
   assert.deepEqual(combatBus.connections, [sfxBus]);
   assert.equal(duck.connections[0].kind, 'comp');
+});
+
+test('village ambience stays on the effects bus, fades with distance and ends without cleanup', () => {
+  const fire = during(() => audio.villageBed(0, 284, 218));
+  assert.ok(fire.some(n => n.kind === 'noise') && reaches(fire, sfxBus));
+  assert.ok(fire.filter(n => n.kind === 'noise').every(n => n.end < now + 0.7));
+  assert.equal(during(() => audio.villageBed(0.1, 284, 218)).length, 0, 'same beat');
+  assert.equal(during(() => audio.villageBed(2, 60, 60)).length, 0, 'outside the fire');
+  const calls = during(() => audio.villageBed(13 / 7, 60, 60));
+  const quieter = during(() => audio.villageBed(66 / 7, 60, 60, true));
+  assert.equal(oscs(calls).length, 2);
+  assert.ok(reaches(calls, sfxBus));
+  const level = nodes => nodes.find(n => n.kind === 'gain').gain.events.find(e => e[0] === 'ramp')[1];
+  assert.equal(level(quieter), level(calls) / 4);
+  audio.setVolumes(1, 0);
+  try {
+    assert.equal(during(() => audio.villageBed(4, 284, 218)).length, 0);
+  } finally { audio.setVolumes(0.55, 0.75); }
+});
+
+test('village footsteps change surface and pitch on the stride, with a separate short gate chime', () => {
+  const step = (kind, pitch) => during(() => audio.sfx('villageStep', { kind, pitch }));
+  const stone = step('stone', 0.96);
+  assert.equal(step('stone', 1.04).length, 0, 'a repeated frame never doubles a footfall');
+  later(0.3);
+  const other = step('stone', 1.04);
+  assert.ok(oscs(stone)[0].frequency.value < oscs(other)[0].frequency.value);
+  later(0.3);
+  const grass = step('grass', 1.04);
+  assert.equal(oscs(grass).length, 0, 'no hard heel on grass');
+  assert.ok(grass.some(n => n.kind === 'noise'));
+  const gates = during(() => audio.sfx('leaveTown'));
+  assert.deepEqual(oscs(gates).map(n => n.frequency.value), [220, 440, 659, 880, 1766]);
+  assert.ok(gates.some(n => n.kind === 'noise'));
+  assert.equal(during(() => audio.sfx('leaveTown')).length, 0);
+  for (const nodes of [stone, other, grass, gates]) {
+    assert.ok(reaches(nodes, sfxBus) && !reaches(nodes, combatBus));
+    const sources = nodes.filter(n => n.kind === 'noise' || n.kind === 'osc');
+    assert.ok(sources.every(n => n.end - sources[0].at < (nodes === gates ? 0.9 : 0.22)));
+  }
 });
 
 test("the fight's sounds go through the combat bus, the cues over it straight to the effects bus", () => {
@@ -208,4 +248,73 @@ test('the rain bed stops once held at nothing a while, and the next rain starts 
   assert.ok(Object.hasOwn(first, 'end'), 'stopped');
   const next = loop(during(() => audio.weatherBed(0.6)));
   assert.ok(next && next !== first, 'a fresh bed for the next rain');
+});
+
+test('swarm and pack cues approach from their warned side, with a higher call from the north', () => {
+  for (const name of ['warnswarm', 'warnpack']) {
+    const sound = from => {
+      later(2);
+      return during(() => audio.sfx(name, { from }));
+    };
+    for (const side of [-1, 1]) {
+      const nodes = sound([side * 300, 0]);
+      const pans = nodes.filter(n => n.kind === 'panner');
+      assert.equal(pans.length, 1, 'one moving source for the whole call');
+      const [start, end] = pans[0].pan.events;
+      assert.ok(start[1] * side > end[1] * side && end[1] * side > 0);
+      assert.ok(end[2] > start[2] && Math.abs(start[1]) < 1);
+      assert.ok(pans[0].connections.includes(sfxBus));
+    }
+    const pitch = from => oscs(sound(from))[0].frequency.events[0][1];
+    assert.ok(pitch([0, -200]) > pitch(null) && pitch(null) > pitch([0, 100]));
+    assert.equal(pitch([3, 4]), pitch([300, 400]), 'distance does not change direction');
+    assert.ok(!during(() => audio.sfx('gem')).some(n => n.kind === 'panner'), 'no pan on the next cue');
+  }
+});
+
+test('the three seal strikes climb to the octave and resolve over combat, without borrowing a chest cue', () => {
+  later(2);
+  const strike = (name, size) => {
+    later(0.35);
+    const nodes = during(() => audio.sfx(name, { size }));
+    assert.ok(reaches(nodes, sfxBus) && !reaches(nodes, combatBus));
+    assert.ok(audio.CUTS[name] && audio.limited(name));
+    return oscs(nodes);
+  };
+  const call = strike('sunrise'), one = strike('sunseal', 1), two = strike('sunseal', 2), third = strike('suncrown');
+  const pitch = notes => notes[0].frequency.events[0][1];
+  assert.ok(pitch(call) < pitch(one) && pitch(one) < pitch(two) && pitch(two) < pitch(third));
+  assert.ok(Math.abs(pitch(third) / pitch(one) - 2) < 0.01);
+  assert.ok(third.length > two.length);
+});
+
+test('saved mute starts silent, and dense combat uses neither gameplay random rolls nor one timer per voice', async () => {
+  const fresh = await import('../public/js/engine/audio.js?audio-start-clock');
+  const before = now, random = Math.random, pending = timers.length;
+  try {
+    now = 0;
+    Math.random = () => assert.fail('audio used a gameplay roll');
+    fresh.setVolumes(0, 0);
+    const gains = during(() => fresh.initAudio()).filter(n => n.kind === 'gain');
+    assert.equal(gains[1].gain.value, 0);
+    assert.equal(gains[2].gain.value, 0);
+    assert.equal(during(() => { fresh.sfx('bones'); fresh.weatherBed(1); }).length, 0);
+    fresh.setVolumes(0, 0.5);
+    const rattle = () => oscs(during(() => fresh.sfx('bones'))).length;
+    assert.equal(rattle(), 3, 'a cue is audible from time zero');
+    assert.equal(rattle(), 0, 'same-frame repeats are folded together');
+    for (let i = 1; i < 6; i++) {
+      now += 0.02;
+      assert.equal(rattle(), 3);
+    }
+    now = 0.14;
+    assert.equal(rattle(), 0, 'six voices in use');
+    now = 0.16;
+    assert.equal(rattle(), 3, 'one voice free without a timer callback');
+    assert.ok(during(() => fresh.sfx('warnswarm')).some(n => n.kind === 'noise' && n.at > 0));
+    assert.equal(timers.length, pending);
+  } finally {
+    now = before;
+    Math.random = random;
+  }
 });

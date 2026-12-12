@@ -1650,6 +1650,23 @@ export class Dungeon {
 
   collide(e) {
     const r = Math.min(e.r, 6);
+    // A long step can put the centre inside a wall. Move to the nearest
+    // open face (diagonal at an inside corner) before testing the circle.
+    const col = Math.floor(e.x / T), row = Math.floor(e.y / T);
+    if (this.blocked(col, row)) {
+      const x = e.x, y = e.y;
+      let nearest = Infinity;
+      for (const [dx, dy] of STEPS) {
+        if (this.blocked(col + dx, row + dy)) continue;
+        const px = dx ? col * T + (dx < 0 ? -r : T + r) : x;
+        const py = dy ? row * T + (dy < 0 ? -r : T + r) : y;
+        const d2 = (px - x) ** 2 + (py - y) ** 2;
+        if (d2 >= nearest) continue;
+        nearest = d2;
+        e.x = px;
+        e.y = py;
+      }
+    }
     const x0 = Math.floor((e.x - r) / T), x1 = Math.floor((e.x + r) / T);
     const y0 = Math.floor((e.y - r) / T), y1 = Math.floor((e.y + r) / T);
     for (let ty = y0; ty <= y1; ty++) {
@@ -1659,19 +1676,18 @@ export class Dungeon {
         const dx = e.x - cx, dy = e.y - cy;
         const d2 = dx * dx + dy * dy;
         if (d2 >= r * r) continue;
-        if (d2 > 1e-6) {
-          const d = Math.sqrt(d2);
-          e.x += (dx / d) * (r - d);
-          e.y += (dy / d) * (r - d);
-        } else {
-          // Centre inside the tile: push out along the shallowest axis.
-          const l = e.x - tx * T, rr = tx * T + T - e.x, u = e.y - ty * T, b = ty * T + T - e.y;
-          const m = Math.min(l, rr, u, b);
-          if (m === l) e.x = tx * T - r;
-          else if (m === rr) e.x = tx * T + T + r;
-          else if (m === u) e.y = ty * T - r;
-          else e.y = ty * T + T + r;
+        // Exactly on a right or bottom edge the centre counts as floor.
+        if (d2 === 0) {
+          if (e.x === (tx + 1) * T && !this.blocked(tx + 1, ty)) e.x += r;
+          else if (e.y === (ty + 1) * T && !this.blocked(tx, ty + 1)) e.y += r;
+          continue;
         }
+        // A solid neighbour owns this part of the face. Resolving the
+        // shared corner too would push a slide back at every tile seam.
+        if ((dx && this.blocked(tx + Math.sign(dx), ty)) || (dy && this.blocked(tx, ty + Math.sign(dy)))) continue;
+        const d = Math.sqrt(d2);
+        e.x += (dx / d) * (r - d);
+        e.y += (dy / d) * (r - d);
       }
     }
   }

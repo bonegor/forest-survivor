@@ -1,59 +1,73 @@
-// The village gate, the way out to the night (game/village.js stands it in the palisade's east gap,
-// where the road leaves the town): a timber arch of two squared posts under a heavy lintel, the
-// opening between them left clear so the road shows through. A curved rib under the lintel makes
-// the arch; iron straps bind the lintel to the posts and iron bands ring the posts; an iron hook
-// juts from each post's outer face for a lantern (the lanterns are the village's own lantern
-// props, lit by its lights, so nothing here glows); a crest board on the lintel carries a carved
-// rising sun painted ochre; stone footings hold the posts. The sprite builder adds the 1 px outline.
-export const v_gate = {
-  frames: [[
-    '.................mmmmmm.................',
-    '...............mmtttBBBmm...............',
-    '.............mmttdbbdbdBBmm.............',
-    '............mmtbbybbybybbBmm............',
-    '............mtddbyybyyybddBm............',
-    '...........mtbbyybybyybyybbBm...........',
-    '..........mttdbbyyddddyybbdBBm..........',
-    '..........mtbbyyydYYyydyyybbBm..........',
-    '..........mtbbbbyYYYyyyybbbbBm..........',
-    '.ttBttQQQtBttttttBttttttBttttttBQQQtttB.',
-    'ttttttWWWtttttttttttttttttttttttWWWttttt',
-    'BBBBBBWgWBBBBBBBBBBBBBBBBBBBBBBBWgWBBBBB',
-    'BBbbbbWWWbBBBBBBBBBBBBBBBBBBBBBbWWWbbBBB',
-    'BBBBBBWWWBBBBBBBBBBBBbbbbbbbbbbBWWWBBBBB',
-    'BBBbbbWgWBBBbbbbbbBBBBBBBBBBBBBBWgWBBBBB',
-    'bBBBBBWWWBBBBBBBBttttttBBBBBBBBBWWWBBBBb',
-    '.mmmmmWWWmmmmmmttBBBBBBttmmmmmmmWWWmmmm.',
-    '.....bbbbbbbbmtBBmmmmmmBBtmbbbbbbbb.....',
-    '.....tBBBbmbbmBmm......mmBmbbtBBBbm.....',
-    '.....tBbBbmbtmm..........mmtbtBbBbm.....',
-    '.....tBbBbmtB..............BttBbBbm.....',
-    '....QQQQQQQBm..............mBQQQQQQQ....',
-    '....WWWgWWWm................mWWgWWWW....',
-    '.....tBbBbm..................tBbBbm.....',
-    '.WWWWtBbBbm..................tBbBbmWWWW.',
-    '.W...tBbBbm..................tBbBbm...W.',
-    '.QW..tBBBbm..................tBBBbm..WQ.',
-    '.....tBBBbm..................tBBBbm.....',
-    '.....tbBBbm..................tbBBbm.....',
-    '.....tbBBbm..................tbBBbm.....',
-    '.....tbBBbm..................tbBBbm.....',
-    '.....tbBBbm..................tbBBbm.....',
-    '.....tbBBbm..................tbBBbm.....',
-    '.....tbBBbm..................tbBBbm.....',
-    '.....tBBBbm..................tBBBbm.....',
-    '.....tBBBbm..................tBBBbm.....',
-    '.....tBBbbm..................tBBbbm.....',
-    '....QQQQQQQQ................QQQQQQQQ....',
-    '....WWWgWWWW................WWWgWWWW....',
-    '.....tBBbbm..................tBBbbm.....',
-    '.....tBBbbm..................tBBbbm.....',
-    '.....tBBbbm..................tBBbbm.....',
-    '....gggggggg................gggggggg....',
-    '....NNNnNNNN................NNNnNNNN....',
-    '...gNNNNgNNNN..............gNNNNgNNNN...',
-    '...NnNNNNNNgN..............NnNNNNNNgN...',
-    '..ENNgNNNnNNN.E..........e.NNgNNNnNNE...',
-    '..eEnnnnnnnnnEe...........ennnnnnnnnnE..',
-  ]],
-};
+// The gate to the east. A rising sun over a clear arch, between two blue
+// stone piers. The road and the hero stay visible through the opening.
+import { board, lantern, peacock, shingles } from './workshop.js';
+
+function gate() {
+  const b = board(40, 48);
+  for (const x of [5, 28]) {
+    b.rect(x, 12, 7, 34, 'K');
+    for (let y = 16; y < 43; y += 5) {
+      b.stamp(x, y, 'gggNNnn', 'gNNNNnn', 'NNNNnnK', 'NNNnnnK', 'nnnnnKK');
+    }
+    b.stamp(x - 1, 15, 'TTtCCDDbb', 'bBbbBBbbm', '.mhhhmmm.');
+    b.stamp(x - 1, 38, 'gGGgggNNn', 'gNNNNNnnK', '.nnnnnnK.');
+    b.stamp(x - 2, 41,
+      '.gggNNNNnn.',
+      '.gNNNNNnnK.',
+      'GGggggNNNnn',
+      'gNNNNNNNnnK',
+      'NnnnnnNNnnK',
+      'ngggNnnnnnK',
+      'nnnnnKKKKKK');
+    // Swallow-tail banners above the road.
+    b.stamp(x + 1, 18,
+      'DDtDD',
+      'rriRR',
+      'RrCrR',
+      'rCTCR',
+      'RrCrR',
+      'RrrRR',
+      'RrrRR',
+      'rR.RR',
+      'r...R');
+  }
+  // The rib rises to the keystone in line with the sun.
+  for (let i = 0; i < 10; i++) {
+    const bottom = 17 + Math.round(9 - Math.sqrt(81 - (9 - i) ** 2));
+    for (const x of [10 + i, 29 - i]) {
+      b.rect(x, 12, 1, bottom - 12, 'n');
+      b.rect(x, bottom - 3, 1, 4, 'N');
+      b.put(x, bottom - 3, 'g');
+      b.put(x, bottom, 'K');
+      if (!(i % 3)) b.put(x, bottom - 1, 'n');
+    }
+  }
+  b.stamp(18, 14, 'tCCt', 'tTTD', 'bCCb', '.DD.', '.bb.');
+  shingles(b, 5, 12, 9, peacock);
+  b.rect(1, 12, 38, 1, 'C');
+  b.rect(3, 13, 34, 2, 'b');
+  b.stamp(0, 9, 't.........', 'CtD.......', 'bCtDDDDDDb', '.bbttCCCCC');
+  b.stamp(30, 9, '.........t', '.......DtC', 'bDDDDDDtCb', 'CCCCCttbb.');
+  b.stamp(10, 0,
+    '.........Ct.........',
+    '........CttD........',
+    '......CCtbbtDD......',
+    '....CCbbybbybbDD....',
+    '...CTbbbybbybbbDb...',
+    '..CTbybbyooybbybDb..',
+    '.CTbbbYyyyyyyYbbbDb.',
+    'CTbbybyyYYYYyybybbDb',
+    'tbbbyyYYYYYYYYyybbbb',
+    'bbdyYYYfffffYYYYydbb',
+    'CTTTTTTCCCCCCCCCtDDb',
+    '.bBbbbbtCTTCbBbBbbm.',
+    '.......bDttDb.......');
+  for (const x of [3, 37]) {
+    b.stamp(x === 3 ? 2 : 33, 18, 'DDDDD', 'b...b');
+    lantern(b, x, 26, 4);
+  }
+  b.stamp(1, 42, '...L...', '.eeEe..', 'eLeEeve', 'eEeELeE', '.veEEEe', '..v.Ev.');
+  b.stamp(30, 44, '...ee.e..', '.LeEeeEe.', 'eEeEEeLev', '.vEEeveE.');
+  return b.prop('fY');
+}
+export const v_gate = gate();

@@ -65,6 +65,7 @@ export class HeroScreen {
     this.scrollFocus = null;
     this.rosterDrag = null;
     this.infoScroll = 0;
+    this.infoDrag = null;
     // Returning to camp switches from the results' echo guitar to the menu piece.
     playMusic('title');
     app.ui.lock(0.2);
@@ -99,20 +100,41 @@ export class HeroScreen {
     const roster = SHOWN_HEROES.filter(id => profile.heroes.includes(id));
     if (next && SHOWN_HEROES.includes(next)) roster.push(next);
     const L = this.layout = heroSelectionLayout(W, H, roster.length);
+    // Let a swipe finish outside the panel without activating the hero, stage or
+    // footer underneath the finger when it lifts.
+    const m = input.mouse, box = L.info;
+    if (m.down && !this.infoDrag && !this.rosterDrag && this.infoContentHeight > box.h - 12 &&
+        m.x >= box.x && m.x < box.x + box.w - 18 && m.y >= box.y && m.y < box.y + box.h) {
+      this.infoDrag = { y: m.y, start: this.infoScroll, moved: false };
+    }
+    if (this.infoDrag) {
+      const drag = this.infoDrag, dy = Math.round(drag.y - m.y);
+      if (Math.abs(dy) > 3) drag.moved = true;
+      if (drag.moved) this.infoScroll = drag.start + dy;
+      if (!m.down) {
+        if (drag.moved) m.clicked = false;
+        this.infoDrag = null;
+      }
+    }
     this.drawRoster(ctx, ui, L.roster, roster, next);
 
     const id = this.lastHero, h = heroLook(id), locked = !profile.heroes.includes(id);
     if (!this.preview || this.preview.game.player.id !== id || this.preview.game.player.hero.sprite !== h.sprite) {
       this.preview = new HeroShowcase(id, profile, app.settings);
       this.infoScroll = 0;
+      this.infoDrag = null;
     }
     this.preview.update(locked ? 0 : dt);
     const stage = L.stage;
     this.preview.draw(ctx, stage, locked);
     if (ui.item('preview_attack', stage.x, stage.y, stage.w, stage.h, { disabled: locked })) this.preview.attack();
-    if (ui.focused('preview_attack') && !locked) {
-      const hint = input.device === 'pad' ? `${padKey('A')}: ATTACK` : input.device === 'touch' ? 'TAP TO ATTACK' : ui.focusSource === 'pointer' ? 'CLICK TO ATTACK' : 'ENTER: ATTACK';
-      drawText(ctx, hint, stage.x + stage.w / 2, stage.y + stage.h - 10, { align: 'center', color: '#fee761' });
+    const focused = ui.focused('preview_attack'), touch = input.device === 'touch';
+    const striking = this.preview.manualAt !== null && this.preview.time - this.preview.manualAt < 0.9;
+    if ((focused || touch || input.device === 'mouse') && !locked && !striking) {
+      const hint = input.device === 'pad' ? `${padKey('A')} ATTACK` : touch ? 'TAP TO ATTACK' : input.device === 'mouse' ? 'CLICK TO ATTACK' : 'ENTER TO ATTACK';
+      const { foot, top, scale } = this.preview.geometry;
+      const hy = foot + top * scale >= stage.y + 13 ? stage.y + 3 : stage.y + stage.h - 9;
+      drawText(ctx, textWidth(hint) <= stage.w - 6 ? hint : hint.replace(' TO ', ' · '), stage.x + stage.w / 2, hy, { align: 'center', color: focused ? '#fee761' : '#c0cbdc' });
     }
     const doll = gearDollFits(L);
     this.identity(ctx, h, L.header, locked, doll ? DOLL_FOOT : 0);
@@ -122,7 +144,7 @@ export class HeroScreen {
     if (button(ctx, ui, 'back', L.x, H - 21, 44, 15, 'BACK', { fallback: true })) app.go('title');
     if (button(ctx, ui, 'equipment', L.x + 50, H - 21, 48, 15, 'GEAR', { disabled: locked })) this.equipment(id);
     if (button(ctx, ui, 'journey', L.x + 104, H - 21, 64, 15, 'JOURNEY')) this.journey();
-    if (button(ctx, ui, 'hero_continue', L.play.x, L.play.y, L.play.w, L.play.h, locked ? 'HERO LOCKED' : 'ENTER VILLAGE', { disabled: locked, color: '#fee761' })) {
+    if (button(ctx, ui, 'hero_continue', L.play.x, L.play.y, L.play.w, L.play.h, locked ? 'HERO LOCKED' : 'ENTER VILLAGE', { disabled: locked, color: '#fee761', pointer: L.play.x >= 18 })) {
       app.choice.hero = id;
       app.go('village', { again: this.again === id });
     }
@@ -161,7 +183,7 @@ export class HeroScreen {
     }
     this.rosterHeight = height;
     if (inside && m.wheel) this.rosterScroll += m.wheel * ROW_STEP;
-    if (inside && most && m.down && !this.rosterDrag) {
+    if (inside && most && m.down && !this.rosterDrag && !this.infoDrag) {
       if (track) this.rosterScroll = clamp((m.y - top - thumb / 2) / (room - thumb), 0, 1) * most;
       this.rosterDrag = { y: m.y, scroll: this.rosterScroll, track, moved: track };
     }
@@ -276,7 +298,7 @@ export class HeroScreen {
 
   details(ctx, ui, box, h, locked, dt) {
     const { x, y, w, h: height } = box, p = this.preview.game.player, profile = this.app.store.profile;
-    const inner = w - 24, tx = x + 10;
+    const inner = w - 30, tx = x + 10; // leave a clear lane for the scroll arrows
     const perk = wrapText(h.perk, inner);
     const ult = wrapText(h.ultDesc, inner);
     const loadout = new Map();
@@ -349,8 +371,8 @@ export class HeroScreen {
     if (most) {
       const bh = Math.max(12, Math.round((height - 8) ** 2 / total));
       ctx.fillStyle = '#3a4466';ctx.fillRect(x + w - 4, y + 4 + Math.round((height - 8 - bh) * this.infoScroll / most), 1, bh);
-      if (button(ctx, ui, 'hero_info_up', x + w - 18, y + 5, 14, 12, '↑', { pointer: false })) this.infoScroll = Math.max(0, this.infoScroll - 30);
-      if (button(ctx, ui, 'hero_info_down', x + w - 18, y + height - 17, 14, 12, '↓', { pointer: false })) this.infoScroll = Math.min(most, this.infoScroll + 30);
+      if (button(ctx, ui, 'hero_info_up', x + w - 18, y + 5, 14, 12, '↑', { pointer: false, disabled: this.infoScroll <= 0 })) this.infoScroll = Math.max(0, this.infoScroll - 30);
+      if (button(ctx, ui, 'hero_info_down', x + w - 18, y + height - 17, 14, 12, '↓', { pointer: false, disabled: this.infoScroll >= most })) this.infoScroll = Math.min(most, this.infoScroll + 30);
     }
     this.infoContentHeight = total;
   }

@@ -21,6 +21,7 @@ import { THIEF } from './enemies.js';
 import { faceAttack } from './facing.js';
 import { LOW_HEALTH } from './player.js';
 import { phaseMarks } from './bosses.js';
+import { SUN_SEALS } from './sun-seals.js';
 
 const ORB_R = 21, ORB_S = ORB_R * 2 + 6;
 // The fury orb's three states: filling; ALMOST from `almost`% (its rim glows and pulses, the
@@ -356,6 +357,7 @@ const IN_X = [0, -1, 0, 1], IN_Y = [1, 0, -1, 0];
 const MARK_BAR_W = 16, BAR_DX = [-9, -15, -9, -3], BAR_DY = [5, 5, -9, 5];
 // The icons: 6×6, 8×8 with the outline. A shrine's gem (#) is its shrine's colour.
 const MARK_ART = {
+  sun: ['..YY..', '.cwwc.', 'YwYYwY', 'YwYYwY', '.cwwc.', '..YY..'],
   boss: ['.zzzz.', 'zzzzzz', 'zxzzxz', 'zxzzxz', '.zzzz.', '.zkkz.'],
   chest: ['.bbbb.', 'bBBBBb', 'yyYYyy', 'bByyBb', 'bBBBBb', 'bbbbbb'],
   coin: ['.yyyy.', 'yYYYyo', 'yYyyyo', 'yYyyyo', 'yyyyoo', '.oooo.'],
@@ -684,6 +686,7 @@ export class Hud {
     // there. Nanni's stall stands clear of them (ui/loot-layout.js shopLayout), so they stay under it.
     if (!this.covered() || H >= 300 || g.loot?.visit) drawLoadout(ctx, belt, t);
     this.drawTop(ctx, W, t, dt);
+    if (this.showSeals()) this.drawSeals(ctx, W);
     if (input.device === 'touch') this.drawTouchHp(ctx, W, p, t); // the orb's corner is under the steering thumb
     this.drawOrbs(ctx, W, H, p, t, belt, dt);
     drawPotions(ctx, this, W, H, t); // the potions over the health orb, once the run has had one
@@ -995,11 +998,35 @@ export class Hud {
       ? belt.y - GLYPH_H - 3 : y;
   }
 
+  showSeals() {
+    const g = this.g;
+    return g.world?.seals?.sites && g.state === 'play' && !g.player.dead && !g.ultLaunch;
+  }
+
+  // A single line under the clock, clear of the steering thumb, reward
+  // screens and warnings. Its three suns light in the order they are taken.
+  drawSeals(ctx, W) {
+    const g = this.g, s = g.world.seals, left = Math.ceil(s.end - g.time);
+    const done = s.count === 3, urgent = !done && left <= 4;
+    const label = done ? (s.healed ? `+${s.healed} HP · ` : '') + `Protection ${SUN_SEALS.protection}s`
+      : W < 240 ? `Collect 3 suns · ${left}s` : `Walk over 3 suns · Heal & protect · ${left}s`;
+    const w = textWidth(label) + 42, x = Math.round((W - w) / 2), y = lineBottom(9) + 3;
+    stepBacking(ctx, x, y, w, 14);
+    ctx.fillStyle = done ? '#fee761' : urgent ? '#feae34' : '#2ce8f5';
+    ctx.fillRect(x + 1, y + 12, Math.round((w - 2) * (done ? 1 : (s.end - g.time) / SUN_SEALS.seconds)), 1);
+    for (let i = 0; i < 3; i++) {
+      ctx.globalAlpha = i < s.count ? 1 : 0.4;
+      ctx.drawImage(marks().sun, x + 3 + i * 10, y + 2);
+    }
+    ctx.globalAlpha = 1;
+    drawText(ctx, label, x + 35, y + 2, { color: done ? '#9ee562' : urgent ? '#fee761' : '#ffffff' });
+  }
+
   // The clock and level sit just below the experience bar; the weapon row is reserved separately.
   // A Dungeon Run floor's seal shows over its guardian (drawSeal), not on a line under the clock:
   // the top stays the clock's, and a line there would tell the seal a second time.
   topLines() {
-    return lineBottom(9);
+    return lineBottom(9) + (this.showSeals() ? 17 : 0);
   }
 
   // The boss's (or lord's) bar. When the one it showed falls, its bar stays on, empty, then flashes
@@ -1680,6 +1707,10 @@ export class Hud {
       // nor before his bar has slammed in after his name card.
       const bar = this.barE === b || (b.introT !== undefined && b.introT < (b.slamAt || 0));
       this.pointer(ctx, W, H, t, b.x, b.y - 10, '#e43b44', m.boss, bar ? -1 : clamp(b.hp / b.maxHp, 0, 1));
+    }
+    if (this.showSeals()) {
+      const s = g.world.seals.nearest(g.player);
+      if (s) this.pointer(ctx, W, H, t, s.x, s.y - 10, '#2ce8f5', m.sun);
     }
     for (const s of g.shrines) if (!s.used) this.pointer(ctx, W, H, t, s.x, s.y - 10, SHRINE_COLORS[s.type], m.shrine[s.type]);
     for (const d of g.crypts) if (!d.sealed) this.pointer(ctx, W, H, t, d.x, d.y - 12, '#b55088', m.crypt);

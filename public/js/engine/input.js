@@ -48,14 +48,17 @@ const BIND = {
   fullscreen: { keys: ['F11', 'KeyF'], pad: [] },
 };
 const PREVENT = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Space', 'Tab', 'Backspace', 'F3']);
+const MOVE_KEYS = new Set([...BIND.left.keys, ...BIND.right.keys, ...BIND.up.keys, ...BIND.down.keys]);
+const DIAGONAL_RELEASE_MS = 80;
 // Fingers down that act as a click when they lift, by touch id (initInput).
 const taps = new Map();
 
 export const input = {
   held: new Set(),
+  stopAim: null, // two movement keys lifted together this frame (aim only, never extra movement)
   justDown: new Set(),
   virtual: new Set(), // actions triggered by touch buttons this frame
-  mouse: { x: -1, y: -1, down: false, clicked: false, rclicked: false, moved: false, wheel: 0 },
+  mouse: { x: -1, y: -1, down: false, clicked: false, release: null, rclicked: false, moved: false, wheel: 0 },
   // lost: the steering finger let go as an overlay opened (releaseTouches), taken back as the stick
   // when it moves again in play, while it is still down.
   stick: { active: false, id: -1, lost: -1, ox: 0, oy: 0, x: 0, y: 0, vx: 0, vy: 0 },
@@ -173,9 +176,11 @@ export const input = {
   },
 
   endFrame() {
+    this.stopAim = null;
     this.justDown.clear();
     this.virtual.clear();
     this.mouse.clicked = false;
+    this.mouse.release = null;
     this.mouse.rclicked = false;
     this.mouse.moved = false;
     this.mouse.wheel = 0;
@@ -201,10 +206,15 @@ export function initInput(canvas) {
   if (window.matchMedia?.('(pointer: coarse)').matches) input.device = 'touch';
   // Typing into a form field (the developer panel) is not game input.
   const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '');
+  // Measure between real key events, so the same release works through a
+  // slow frame or slow motion. A fresh turn always cancels a pending stop.
+  const held = (dir) => BIND[dir].keys.some(k => input.held.has(k));
+  let diagonal = null;
   window.addEventListener('keydown', (e) => {
     if (typing(e)) return;
     if (PREVENT.has(e.code)) e.preventDefault();
     if (!e.repeat) {
+      if (MOVE_KEYS.has(e.code)) diagonal = input.stopAim = null;
       input.justDown.add(e.code);
       input.anyKey = true;
     }
@@ -212,13 +222,26 @@ export function initInput(canvas) {
     input.device = 'kb';
     if (e.key && e.key.length === 1) input.typed.push(e.key);
   });
-  window.addEventListener('keyup', (e) => input.held.delete(e.code));
+  window.addEventListener('keyup', (e) => {
+    if (!MOVE_KEYS.has(e.code) || !input.held.has(e.code)) {
+      input.held.delete(e.code);
+      return;
+    }
+    const x = held('right') - held('left'), y = held('down') - held('up');
+    input.held.delete(e.code);
+    if (x && y) diagonal = { aim: Math.atan2(y, x), at: e.timeStamp };
+    else if (diagonal && !held('left') && !held('right') && !held('up') && !held('down')) {
+      if (e.timeStamp - diagonal.at <= DIAGONAL_RELEASE_MS) input.stopAim = diagonal.aim;
+      diagonal = null;
+    }
+  });
   // The game left behind: a click on the page around its frame (itch.io), an alt-tab, another tab
   // or app. Keys held let go, and the frame is marked away for the game screen to pause the run
   // (GameScreen.pause). The tests' stand-in document may be missing or hear nothing, hence the ?.
   // Fingers and the mouse button too: switching apps with a thumb on the stick sends no touchend,
   // and the hero would walk on when the game came back.
   const away = () => {
+    diagonal = input.stopAim = null;
     input.held.clear();
     input.releaseTouches();
     input.stick.lost = -1; // a thumb on the stick as the app switched is not taken back
@@ -274,6 +297,8 @@ export function initInput(canvas) {
     if (e.button === 0 && input.mouse.down) {
       input.mouse.down = false;
       input.mouse.clicked = true;
+      // Hover can move again before the next frame processes this click.
+      input.mouse.release = toUI(e.clientX, e.clientY);
     }
     if (e.button === 2) input.mouse.rclicked = true;
   });

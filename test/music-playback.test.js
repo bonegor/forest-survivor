@@ -503,6 +503,24 @@ test('results keep playing until title is requested, then fade and pause', async
   assert.equal(title.el.paused, false);
 });
 
+test('a change of scene keeps equal power through the centre of the musical crossfade', async (t) => {
+  const { api, tick } = await player(t);
+  api.playMusic('results');
+  const tracks = api.musicState().tracks, out = tracks.get('results');
+  tick(1000);
+  out.gain.gain.value = out.level; // this stand-in records ramps but does not run them
+  api.playMusic('title');
+  const into = tracks.get('title');
+  const ramps = track => track.gain.gain.events.filter(e => e[0] === 'ramp' && e[2] > 1);
+  const a = ramps(out), b = ramps(into);
+  assert.equal(a.length, b.length);
+  assert.ok(a.length > 1 && a.some(e => e[2] === 1.45));
+  for (const [i, [, level, at]] of a.entries()) {
+    assert.equal(at, b[i][2]);
+    assert.ok(Math.abs((level / out.level) ** 2 + (b[i][1] / into.level) ** 2 - 1) < 1e-8);
+  }
+});
+
 test('returning to a native track cancels its pending fade-stop', async (t) => {
   const { api, tick } = await player(t);
   api.playMusic('results');

@@ -12,6 +12,7 @@
 //   more: the horde drops only soul gems, the odd coin and fury orbs).
 // The map kinds stand for none of them: every map's night has these four as they are.
 import { sfx } from '../engine/audio.js';
+import { buildSprite } from '../engine/sprites.js';
 import { Ring } from './effects.js';
 import { discSprite, groundRing } from './fxsprites.js';
 import { PC, P } from './particles.js';
@@ -22,8 +23,7 @@ export const GAS = { r: 34, dur: 4, dmg: 4, tick: 0.5, grow: 0.3, arm: 0.5 };
 // A foe the player can see, or nearly (the camera and 40 px about it, as hazards/gusts.js inView):
 // only then is a Shaman's rally or a Gem Eater's gulp heard, so the ones off the screen don't fill
 // the night.
-const heard = (g, e) => {
-  const c = g.cam;
+const nearView = (c, e) => {
   return !!c && e.x > c.x - 40 && e.x < c.x + c.W + 40 && e.y > c.y - 40 && e.y < c.y + c.H + 40;
 };
 const panOf = (g, e) => Math.max(-1, Math.min(1, (e.x - g.player.x) / 200));
@@ -44,6 +44,24 @@ function aim(d, k) {
 
 const GAS_COLORS = ['#9ee562', '#63c74d', '#3e8948'];
 
+// Different silhouettes before and after the first bite. Both keep their
+// ink outline in snow, sand and the dark, even with particles switched off.
+let warningArt, poisonArt;
+function gasSign(forming) {
+  if (forming) return warningArt ??= buildSprite('gasWarning', { burst: false, frames: [[
+    'YYY', 'wYY', 'YYY', 'YYY', '.y.', '...', '.Y.',
+  ]] }).frames[0].c;
+  return poisonArt ??= buildSprite('gasSkull', { burst: false, frames: [[
+    '...lllll...', '.llwwwwwll.', '.lwwwwwwll.', 'lwwwlllllll', 'llkkklkkkll',
+    'LlkkklkkklL', 'LlkklllkklL', '.elllkllle.', '...lklkl...', '...LkLkL...',
+  ]] }).frames[0].c;
+}
+
+function centered(ctx, img, x, y, S) {
+  const w = Math.round(img.width * S), h = Math.round(img.height * S);
+  ctx.drawImage(img, Math.round(x - w / 2), Math.round(y - h / 2), w, h);
+}
+
 // A Bloater's gas where it burst (Game.killEnemy): grows over GAS.grow s, lies GAS.dur s; the hero in
 // it is bitten every GAS.tick s (GAS.dmg as the night's monsters' blows grow), the first time only
 // once it has swelled GAS.arm s (drawn paler till then), so a kill in sword reach can be stepped out
@@ -63,7 +81,15 @@ export class Gas {
     const r = GAS.r * Math.min(1, this.t / GAS.grow);
     // Its clock rests only on a breath that landed: one refused by his grace or a dodge is tried
     // again the next frame, not lost for the whole tick.
-    if (this.hitT <= 0 && Math.hypot(p.x - this.x, (p.y - this.y) / 0.8) < r + p.r && p.hurt(GAS.dmg * g.dmgScale, null, "a Bloater's gas") > 0) this.hitT = GAS.tick;
+    // On Normal overlapping clouds read as one pool. They share the gas
+    // interval without granting extra immunity to monsters or their shots.
+    const shared = g.diff.id === 'easy';
+    if (this.hitT <= 0 && !(shared && p.gasUntil > g.clock) &&
+        Math.hypot(p.x - this.x, (p.y - this.y) / 0.8) < r + p.r &&
+        p.hurt(GAS.dmg * g.dmgScale, null, "a Bloater's gas") > 0) {
+      this.hitT = GAS.tick;
+      if (shared) p.gasUntil = g.clock + GAS.tick;
+    }
     if (Math.random() < 6 * dt) g.particles.emit(this.x + rand(-r, r), this.y + rand(-r, r) * 0.8, 2, 0, -6, 0, 1, 1, PC.l, P.GLOW | P.FADE, 0);
     return this.t < GAS.dur;
   }
@@ -79,12 +105,22 @@ export class Gas {
   drawThreat(ctx, cam) {
     // Keep the boundary legible above bodies and dropped gems. On Normal show
     // the whole footprint while it forms, then change colour when it can bite.
-    const forming = this.t < this.o.dur;
-    const r = forming ? GAS.r : Math.max(2, Math.round(GAS.r * Math.min(1, this.t / GAS.grow)));
-    const rim = groundRing(r, Math.max(1, Math.round(r * 0.8)), forming ? '#fee761' : '#9ee562');
-    const S = cam.S, w = Math.round(rim.width * S), h = Math.round(rim.height * S);
-    ctx.globalAlpha = (forming ? 0.85 : 0.65) * Math.min(1, (GAS.dur - this.t) / 0.8);
-    ctx.drawImage(rim, Math.round((this.x - cam.x) * S - w / 2), Math.round((this.y - cam.y) * S - h / 2), w, h);
+    const forming = this.t < this.o.dur, r = GAS.r, ry = Math.round(r * 0.8);
+    if (!nearView(cam, this)) return;
+    const S = cam.S, x = (this.x - cam.x) * S, y = (this.y - cam.y) * S;
+    const k = Math.min(1, (GAS.dur - this.t) / 0.65);
+    ctx.globalAlpha = 0.58 * k;
+    centered(ctx, groundRing(r + 1, ry + 1, '#181425', 3), x, y, S);
+    ctx.globalAlpha = 0.9 * k;
+    centered(ctx, groundRing(r, ry, forming ? '#fee761' : '#9ee562'), x, y, S);
+    // The thin wave meets the rim at the instant the gas becomes harmful.
+    if (forming) {
+      const rx = Math.round(3 + (r - 3) * this.t / this.o.dur);
+      ctx.globalAlpha = 0.65;
+      centered(ctx, groundRing(rx, Math.round(0.8 * rx), '#fee761'), x, y, S);
+    }
+    ctx.globalAlpha = k;
+    centered(ctx, gasSign(forming), x, y - ry * S, S);
     ctx.globalAlpha = 1;
   }
 }
@@ -125,7 +161,7 @@ export function shamanAI(e, dt) {
     g.effects.push(new Ring(g, e.x, e.y, 6, R.r, 0.5, '#9ee562', false, 2));
     // Its own grunts (engine/audio.js rally), not the hero's heal chime, and only from one he can
     // see.
-    if (heard(g, e)) sfx('rally', { pan: panOf(g, e) });
+    if (nearView(g.cam, e)) sfx('rally', { pan: panOf(g, e) });
   }
   return aim(g.world.steer(e, g.player), 1);
 }
@@ -164,7 +200,7 @@ export function gemEaterAI(e, dt) {
     e.resize(e.data.size * (1 + Math.min(GLUTTON.most, Math.sqrt(e.ate) / GLUTTON.per)));
     e.squash = 1;
     // Its own gulp (engine/audio.js), not the hero's gem ding, and only from one he can see.
-    if (heard(g, e)) sfx('gulp', { pan: panOf(g, e) });
+    if (nearView(g.cam, e)) sfx('gulp', { pan: panOf(g, e) });
   }
   if (!best) return aim(g.world.steer(e, g.player), 1);
   TO.x = best.x;

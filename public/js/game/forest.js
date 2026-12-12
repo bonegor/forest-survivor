@@ -16,6 +16,8 @@ import { BIOMES, NIGHT, biomeProp } from './biomes.js';
 import { LS } from './lighting.js';
 import { LANDMARK_SOLIDS, LANDMARK_TALL } from '../art/landmarks.js';
 import { FaeCourt } from './fae.js';
+import { SunSeals } from './sun-seals.js';
+import { drawSunlight } from './sunlight.js';
 import { TERRAIN_SOLIDS } from '../art/terrain.js';
 import { makeTopology, SURFACE, HERO_BLOCKED, FOE_SLOWED, TMAX } from './topology/index.js';
 import { sampleField, fieldGrad, surfaceOf, tkey } from './topology/terrain.js';
@@ -142,6 +144,7 @@ export class Forest {
     this.debrisT = 0;
     this.start = this.topo ? this.topo.start() : start();
     this.usedShrines = new Set();
+    this.seals = look.id === 'desert' && g.mode === 's15' && g.diffId === 'easy' && !g.daily ? new SunSeals() : null;
     this.shrineT = 0;
     // The Bloomvale's fae court (its look's `fae`: game/fae.js), the hero's own Fae Thread: a sowing's
     // preview fill goes on the ground after the world's own ground props, the thread and the sown
@@ -820,6 +823,7 @@ export class Forest {
         drawPoolLight(ctx, cam, time, p, false);
       }
     });
+    if (this.daylight) drawSunlight(ctx, cam, this, PROP_REACH);
   }
   // The tells over the horde (Game.draw, after the actors): every quicksand pool and ice sheet within
   // 160 px of the hero outlined, so none is ever hidden under the horde's feet.

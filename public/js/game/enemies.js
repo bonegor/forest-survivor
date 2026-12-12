@@ -269,6 +269,7 @@ export class Enemy {
     this.brandK = 0;
     this.rootT = 0;
     this.stunT = 0;
+    this.biteAt = 0;
     // Confused (confuse): it wanders any way, its touch hurts other monsters (confuseDmg a touch,
     // for confuseW) and the hero not at all. Cursed (curse): while curseT lasts it records the damage
     // it takes (curseRec); when it ends it takes curseShare of that again as one blow, for curseW.
@@ -661,11 +662,14 @@ export class Enemy {
     this.anim += dt * def.anim * (sp > 1 ? 1 : 0.25);
 
     // Contact damage.
-    if (this.dmg > 0 && this.freezeT <= 0 && this.stunT <= 0 && this.confuseT <= 0 && this.lullT <= 0 && !(this.counterUntil > g.clock)) {
+    if (this.dmg > 0 && this.freezeT <= 0 && this.stunT <= 0 && this.confuseT <= 0 && this.lullT <= 0 && !(this.counterUntil > g.clock) && !(this.biteAt > g.clock)) {
       const rr = this.r + p.r;
       if ((p.x - this.x) ** 2 + (p.y - this.y) ** 2 < rr * rr) {
         // It costs the hero health only: no blow, a boss's included, shoves him (Player.update).
-        p.hurt(this.dmg * (this.boss ? bossGrowth(g) : g.dmgScale) * (this.state === 'dash' ? 1.4 : 1), this);
+        const dealt = p.hurt(this.dmg * (this.boss ? bossGrowth(g) : g.dmgScale) * (this.state === 'dash' ? 1.4 : 1), this);
+        // A champion parked on the hero used to bite again every 0.22 s.
+        // Only a landed hit starts recovery. Its neighbours can still bite.
+        if (dealt > 0 && g.diff.biteRest && !this.boss && !this.lord) this.biteAt = g.clock + g.diff.biteRest;
       }
     }
   }

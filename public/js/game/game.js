@@ -372,6 +372,7 @@ export class Game {
   setTime(seconds) {
     const t = Math.max(0, seconds), d = t - this.time, sp = this.spawner;
     this.time = t;
+    this.world.seals?.seek(t);
     this.cryptTime -= d;
     if (this.mode === 'dungeon') this.floorTime = Math.max(0, this.floorTime + d);
     const ph = this.phase, from = this.mode === 'dungeon' ? FLOORS[this.floor - 1].phase0 + 1.5 : 0;
@@ -524,7 +525,7 @@ export class Game {
     // A batch's swarms each say which they are (data/waves.js batchEvents), "2 of 4".
     const which = ev.of > 1 ? `${ev.batch + 1} of ${ev.of}` : '';
     this.banner(title, [sub, which].filter(Boolean).join(' · '), '#e43b44', WARN.lead + 0.4);
-    sfx('warn' + ev.type);
+    sfx('warn' + ev.type, { from });
     this.warnings.push({ ev, from, t: 0 });
   }
 
@@ -672,6 +673,7 @@ export class Game {
     this.grid.rebuild(E, p.x, p.y);
 
     if (this.state === 'play') {
+      this.world.seals?.update(this);
       if (this.caveStrike) {
         const main = this.mainWeapon();
         if (main && !isCopper(main)) main.update(dt, true);

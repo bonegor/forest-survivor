@@ -2,7 +2,7 @@
 // and unlit, the hero (hero-stage.js) and his ring, the shrines and crypts, and the screen's own
 // effects over them.
 
-import { SPR, TINTS, idleFrame } from '../engine/sprites.js';
+import { SPR, TINTS, idleFrame, buildSprite } from '../engine/sprites.js';
 import { drawDawnLight } from './dawn-fx.js';
 import { rand, TAU, clamp, ease, makeCanvas } from '../engine/util.js';
 import { QUICKSAND, LOW_HEALTH, lowHealthAlpha } from './player.js';
@@ -16,11 +16,28 @@ import { shadowSprite, glow, vignette, groundRing } from './fxsprites.js';
 import { FLASH_SOFT, FURY_READY, HERO_MARK } from './tuning.js';
 import { placeHero, drawHeroFigure, drawHeroEmissive } from './hero-stage.js';
 
+// Protection halves damage. A small buckler catches the blow on that side,
+// distinct from the Ward Bubble which holds a whole hit off.
+let guard;
+function drawGuard(ctx, c, p, age, soft) {
+  const f = guard ??= buildSprite('guardImpact', { burst: false, frames: [[
+    '....Y....', '.YYywYyY.', 'Ywccccccy', 'YcUuwuUcy', 'YcUwwwUcY',
+    'ycUuwuUcy', 'ycuUwUucy', '.ycUUUcy.', '..ycUcy..', '...ycy...', '....y....',
+  ]] }).frames[0].c;
+  const S = c.S, t = age / 0.5;
+  const x = (p.x - c.x + p.guardSide * (14 + (soft ? 0 : 4 * (1 - t) ** 3))) * S;
+  const y = (p.y - c.y - 10 - (soft ? 0 : 6 * t)) * S;
+  ctx.globalAlpha = Math.min(1, (1 - t) * 2) * (soft ? 0.7 : 1);
+  ctx.drawImage(f, Math.round(x - f.width * S / 2), Math.round(y - f.height * S / 2), f.width * S, f.height * S);
+  ctx.globalAlpha = 1;
+}
+
 // Canvases the size of the screen, drawn into and laid over the scene within a frame: 0 the unlit
 // layers' (Game.drawUnlit) and a death blast's (drawDeathFx), 1 that blast in its colour (deathTint).
 // Each comes cleared, drawn into as the scene is (no smoothing).
 // Each canvas's 2D context is kept beside it: asked for again every frame it cost a little each time.
 const layers = [null, null], layerCtx = [null, null];
+let crowded;
 function screenLayer(i, c) {
   const w = Math.max(1, c.pxW), h = Math.max(1, c.pxH);
   let cv = layers[i];
@@ -213,6 +230,46 @@ export const SceneDraw = {
   draw(ctx) {
     this.syncCam();
     const c = this.cam;
+    // At 1080p the compositing passes work on nine screen pixels per art
+    // pixel. Under sustained load, compose at art resolution instead. Use
+    // the same field of view and integer upscale, leaving the HUD untouched.
+    // Separate thresholds avoid changing scale back and forth in a swarm.
+    if (this.enemies.length < 400 || c.S < 2 || !Number.isInteger(c.S) || !c.pxW || !c.pxH) {
+      this.crowdedFrames = 0;
+      return this.drawField(ctx);
+    }
+    if ((this.crowdedFrames || 0) < 6) {
+      if (this.enemies.length < 700) {
+        this.crowdedFrames = 0;
+        return this.drawField(ctx);
+      }
+      const start = performance.now();
+      this.drawField(ctx);
+      this.crowdedFrames = performance.now() - start > 15 ? (this.crowdedFrames || 0) + 1 : 0;
+      return;
+    }
+    const scale = c.S, width = c.pxW, height = c.pxH;
+    const w = Math.ceil(width / scale), h = Math.ceil(height / scale);
+    if (!crowded || crowded.width !== w || crowded.height !== h) crowded = makeCanvas(w, h);
+    const x = c.x, y = c.y;
+    try {
+      c.S = 1;
+      c.pxW = w;
+      c.pxH = h;
+      this.drawField(crowded.getContext('2d'));
+    } finally {
+      c.S = scale;
+      c.pxW = width;
+      c.pxH = height;
+      c.x = x;
+      c.y = y;
+    }
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(crowded, 0, 0, w * scale, h * scale);
+  },
+
+  drawField(ctx) {
+    const c = this.cam;
     const S = c.S;
     // Screen shake offsets the camera for this frame only. The camera sits on
     // whole screen pixels, so a fractional scale keeps a steady pixel pattern.
@@ -244,6 +301,8 @@ export const SceneDraw = {
     }
     ctx.globalAlpha = 1;
     if (this.world.drawGroundProps) this.world.drawGroundProps(ctx, c, this.clock);
+    const seals = this.world.seals;
+    if (seals?.sites && !p.dead) seals.drawGround(ctx, c, this.time);
     // A gust gathering on the snow, under everything standing (game/hazards/gusts.js).
     if (this.hazards) this.hazards.drawGround(ctx, c);
 
@@ -412,6 +471,7 @@ export const SceneDraw = {
     ctx.globalCompositeOperation = 'source-over';
 
     if (this.world.daylight) this.drawSkies(ctx, c);
+    if (seals?.sites && !p.dead) seals.draw(ctx, c, this.time);
     this.numbers.draw(ctx, c);
     // Hostile warning outlines stay readable over spell glows, pickups, weather and the numbers.
     for (const e of this.effects) if (e.drawThreat) e.drawThreat(ctx, c);
@@ -457,7 +517,8 @@ export const SceneDraw = {
   drawWard(ctx, c) {
     const p = this.player, S = c.S, t = this.clock, left = p.buffs.get('ward').t;
     const sx = (p.x - c.x) * S, sy = (p.y - 10 - c.y) * S, R = 17 * S * (1 + 0.03 * Math.sin(t * 6));
-    const a = left < 1 ? 0.4 + 0.4 * Math.sin(t * 30) : 1;
+    const soft = this.settings.softFlash === true;
+    const a = left >= 1 ? 1 : soft ? 0.3 + 0.7 * left : 0.4 + 0.4 * Math.sin(t * 30);
     const gr = ctx.createRadialGradient(sx, sy, R * 0.55, sx, sy, R);
     gr.addColorStop(0, 'rgba(44,232,245,0)');
     gr.addColorStop(1, 'rgba(44,232,245,0.45)');
@@ -468,7 +529,7 @@ export const SceneDraw = {
     ctx.fill();
     ctx.strokeStyle = '#d6fbff';
     ctx.lineWidth = Math.max(1, S * 0.6);
-    ctx.globalAlpha = a * (0.55 + 0.25 * Math.sin(t * 5));
+    ctx.globalAlpha = a * (soft ? 0.55 : 0.55 + 0.25 * Math.sin(t * 5));
     ctx.beginPath();
     ctx.arc(sx, sy, R, 0, TAU);
     ctx.stroke();
@@ -535,11 +596,12 @@ export const SceneDraw = {
     const low = p.hp / p.maxHp < M.low;
     const sx = Math.round((p.x - c.x) * S), sy = Math.round((p.y - c.y) * S) + Math.round(S);
     const img = groundRing(M.rx, M.ry, low ? M.hurt : p.hero.color, M.w);
-    ctx.globalAlpha = k * (0.7 + (low ? 0.3 : 0.2) * Math.sin(this.clock * (low ? 9 : 3)));
+    const soft = this.settings.softFlash === true;
+    ctx.globalAlpha = k * (soft ? 0.8 : 0.7 + (low ? 0.3 : 0.2) * Math.sin(this.clock * (low ? 9 : 3)));
     ctx.drawImage(img, sx - Math.round((img.width * S) / 2), sy - Math.round((img.height * S) / 2), img.width * S, img.height * S);
     if (p.fury >= 100 && !p.ult && !p.ultLocked) {
       const F = FURY_READY, rdy = groundRing(M.rx + F.grow, M.ry + F.grow, F.color);
-      ctx.globalAlpha = k * (0.55 + 0.35 * Math.sin(this.clock * F.rate));
+      ctx.globalAlpha = k * (soft ? 0.7 : 0.55 + 0.35 * Math.sin(this.clock * F.rate));
       ctx.drawImage(rdy, sx - Math.round((rdy.width * S) / 2), sy - Math.round((rdy.height * S) / 2), rdy.width * S, rdy.height * S);
     }
     ctx.globalAlpha = 1;
@@ -553,6 +615,8 @@ export const SceneDraw = {
     if (p.dead || !p._rect) return;
     if (this.heroCovered && !(p.ult && p.ult.type === 'shadowdance')) this.drawHeroRing(ctx, c);
     if (p.held || p.sink > 0) this.drawHold(ctx, c);
+    const sinceGuard = this.clock - p.guardAt;
+    if (sinceGuard >= 0 && sinceGuard < 0.5) drawGuard(ctx, c, p, sinceGuard, this.settings.softFlash);
     drawHeroFigure(ctx, p, c.S);
     drawHeroEmissive(ctx, p, c.S);
   },

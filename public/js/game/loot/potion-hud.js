@@ -23,8 +23,9 @@ const LEFT = 5, FOOT = 65, PITCH = 10;
 // A drink: the emptied place flashes white for `flash` s and the health it gave reads over the row
 // for `shown` s, both from Loot.drinkAt on Game.clock (which runs in a crypt too).
 const DRINK = { flash: 0.15, shown: 0.9 };
-// Under this share of his health, with a potion held, the key that drinks blinks.
+// Under this share of his health, call out the flask only when he can use it.
 const LOW = 0.35;
+const urgent = g => g.player.hp < g.player.maxHp * LOW && !g.loot.canDrink();
 // Where the revive feather's box starts from the safe left edge (Hud.drawOrbs). Under the safe
 // width NARROW the plates stand above the orbs (game/loadout.js loadoutLayout), their foot on the
 // line over the row.
@@ -37,11 +38,15 @@ const FEATHER = 46;
 export function drawPotions(ctx, hud, W, H, t) {
   const g = hud.g, loot = g.loot;
   if (!loot || !loot.seen) return;
-  const p = g.player, cap = loot.potionCap, held = loot.potions;
+  const cap = loot.potionCap, held = loot.potions;
   const bx = LEFT + view.safe.left, by = H - view.safe.bottom - FOOT;
   const since = g.clock - loot.drinkAt, waiting = since < LOOT.potion.wait;
   const soft = g.settings.softFlash === true;
   const frame = SPR.potion.frames[0];
+  // On the wide layout use the line normally reserved for healing received.
+  // The key stays beside the flasks on narrow displays, below the loadout.
+  const high = W - view.safe.left - view.safe.right < NARROW;
+  const ready = urgent(g);
   for (let i = 0; i < cap; i++) {
     // The place a drink has just emptied, in white (FLASHES: SOFT: no flash, it only goes faint).
     const flash = i === held && since < DRINK.flash && !soft;
@@ -51,12 +56,18 @@ export function drawPotions(ctx, hud, W, H, t) {
   ctx.globalAlpha = 1;
   // What the drink gave, on the line over the row: printed here because a floating number would
   // roll dice (game/numbers.js). Left out where the plates stand on that line.
-  const high = W - view.safe.left - view.safe.right < NARROW;
   const gain = Math.round(loot.healed);
   if (since < DRINK.shown && gain > 0 && !high) drawText(ctx, `+${gain}`, bx, by - 9, { color: '#9ee562' });
   // The key: C, or a pad's right stick pressed. None on touch, where the flask button says it.
   if (input.device === 'touch') return;
   const key = input.device === 'pad' ? padKey('RS') : 'C';
+  if (ready && !high) {
+    const label = key + ' HEAL';
+    ctx.fillStyle = '#181425';
+    ctx.fillRect(bx - 1, by - 10, textWidth(label) + 4, 10);
+    drawText(ctx, label, bx + 1, by - 9, { color: '#9ee562' });
+    return;
+  }
   const kx = bx + PITCH * cap + 2;
   // A pad's two letters after three places would run into the revive feather's box, 5 px lower:
   // they go up to the number's line, clear of it to the right; where the plates stand on that
@@ -64,8 +75,7 @@ export function drawPotions(ctx, hud, W, H, t) {
   const up = kx + textWidth(key) > view.safe.left + FEATHER;
   if (up && high) return;
   // Low on health with a potion in reach: it blinks white and red (FLASHES: SOFT: steady red).
-  const low = !p.dead && held > 0 && p.hp < p.maxHp * LOW;
-  const color = !low ? '#c0cbdc' : soft || Math.floor(t * 3) % 2 ? '#e43b44' : '#ffffff';
+  const color = !ready ? '#c0cbdc' : soft || Math.floor(t * 3) % 2 ? '#e43b44' : '#ffffff';
   drawText(ctx, key, kx, up ? by - 9 : by + 2, { color });
 }
 
@@ -76,7 +86,7 @@ export function potionBox(g, H) {
   const loot = g.loot;
   if (!loot || !loot.seen) return null;
   const bx = LEFT + view.safe.left, by = H - view.safe.bottom - FOOT;
-  return [bx - 1, by - 10, PITCH * loot.potionCap + 14, 22];
+  return [bx - 1, by - 10, Math.max(PITCH * loot.potionCap + 14, textWidth('RS HEAL') + 4), 22];
 }
 
 // The touch button that drinks, in the strip left of the pause button, the mirror of MAP on its
@@ -86,9 +96,20 @@ export function drawPotionButton(ctx, g, W, H) {
   const loot = g.loot;
   if (!loot || !(loot.potions > 0)) return;
   const x = Math.floor(W / 2) - 51, y = H - 20;
+  if (urgent(g)) {
+    ctx.fillStyle = '#9ee562';
+    ctx.fillRect(x - 1, y - 1, 34, 20);
+  }
   ctx.fillStyle = '#181425';
   ctx.fillRect(x, y, 32, 18);
+  const wait = clamp((g.clock - loot.drinkAt) / LOOT.potion.wait, 0, 1);
+  if (wait < 1) {
+    ctx.fillStyle = '#9ee562';
+    ctx.fillRect(x, y + 16, Math.round(32 * wait), 2);
+    ctx.globalAlpha = 0.5;
+  }
   ctx.drawImage(SPR.potion.frames[0].c, x + 5, y + 3);
+  ctx.globalAlpha = 1;
   drawText(ctx, `×${loot.potions}`, x + 16, y + 5, { color: '#c0cbdc' });
 }
 

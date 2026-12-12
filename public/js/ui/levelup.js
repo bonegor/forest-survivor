@@ -5,6 +5,7 @@ import { input, padKey } from '../engine/input.js';
 import { sfx } from '../engine/audio.js';
 import { SPR } from '../engine/sprites.js';
 import { clamp, ease } from '../engine/util.js';
+import { fitRich } from '../engine/font.js';
 import { MILESTONES } from '../game/tuning.js';
 import { isFiller } from '../game/deck.js';
 import { WEAPONS } from '../data/weapons.js';
@@ -15,6 +16,7 @@ import { buttonFace } from './skin.js';
 import { takenFlyer } from './taken.js';
 import { FLIP, drawCardBack, drawRays, flipCard, stepPitch } from './card-fx.js';
 import { toldCompletes, completesLine, choiceInfo } from './card-info.js';
+import { cardDescription, cardPreview } from './card-preview.js';
 import { DIM_IN, tiltedStamp } from './overlay-fx.js';
 
 // A card's levels as pips under its tag: those it has in gold, the one it brings blinking, those
@@ -29,6 +31,35 @@ function drawPips(ctx, cx, y, level, max, t) {
     ctx.fillStyle = k < level - 1 ? '#feae34' : k === level - 1 ? (Math.floor(t * 4) % 2 ? '#ffffff' : '#fee761') : '#3a4466';
     ctx.fillRect(x0 + k * (pw + 1), y, pw, 3);
   }
+}
+
+// Show the slots a pick can actually fill. Gear and temporary powers take no
+// space. Keep the centre line clear of both the chain and the LUCKY stamps.
+function drawSlots(ctx, W, y, g, level, color) {
+  const weapons = g.player.weapons.length, relics = g.player.passives.size;
+  const left = `WEAPONS ${weapons}/${g.maxWeapons}`, right = `RELICS ${relics}/${g.maxRelics}`;
+  const side = Math.max(textWidth(left), textWidth(right));
+  const prompt = level + ' · choose one';
+  const caption = W >= 2 * (side + 9) + textWidth(prompt) ? prompt : level;
+  const counts = W >= 2 * (side + 9) + textWidth(caption);
+  const pips = W >= 2 * (side + 20 + 6 * Math.max(g.maxWeapons, g.maxRelics)) + textWidth(caption);
+  const gap = Math.ceil(textWidth(caption) / 2) + (pips ? 15 : 6);
+  const cx = Math.round(W / 2);
+  drawText(ctx, caption, cx, y, { align: 'center', color });
+  if (!counts) return;
+  const row = (label, x, dir, used, max, tint) => {
+    drawText(ctx, label, x, y, { align: dir < 0 ? 'right' : 'left', color: tint });
+    if (!pips) return;
+    const start = dir < 0 ? x - textWidth(label) - 5 - 6 * max : x + textWidth(label) + 6;
+    for (let i = 0; i < max; i++) {
+      ctx.fillStyle = '#0d0b14';
+      ctx.fillRect(start + i * 6, y + 1, 6, 6);
+      ctx.fillStyle = i < used ? tint : '#3a4466';
+      ctx.fillRect(start + i * 6 + 1, y + 2, 4, 4);
+    }
+  };
+  row(left, cx - gap, -1, weapons, g.maxWeapons, '#8fb8ff');
+  row(right, cx + gap, 1, relics, g.maxRelics, '#9ee562');
 }
 
 // The key that does what a button of the level-up's foot does, on a small cap at its left.
@@ -281,9 +312,10 @@ export class LevelUpOverlay {
     const pop = this.t < 0.25 ? 1.6 - 0.6 * ease.outBack(this.t / 0.25) : 1;
     const s = Math.min(1, (W - 40) / L.width) * pop;
     ctx.drawImage(L, Math.round(W / 2 - (L.width * s) / 2), Math.round(18 - (L.height * (s - 1)) / 2), Math.round(L.width * s), Math.round(L.height * s));
-    // Levels give the hero no stats of their own: the line under the title names the level and asks
-    // for a card.
-    drawText(ctx, `${mile ? 'MILESTONE' : `LEVEL ${lvl}`} · choose one`, W / 2, 18 + L.height + 2, { align: 'center', color: mile ? '#feae34' : '#8b9bb4' });
+    const healed = g.world.seals?.heals.get(lvl);
+    const level = mile ? 'MILESTONE' : `LEVEL ${lvl}`;
+    drawSlots(ctx, W, 18 + L.height + 2, g, healed ? `LV ${lvl} · +${healed} HP` : level,
+      healed ? '#9ee562' : mile ? '#feae34' : '#c0cbdc');
     // Four cards: LUCKY!, stamped beside the title (where the screen is narrow, over its right end,
     // clear of the line under it).
     if (this.choices.length === 4 && !this.fillersOnly) {
@@ -306,8 +338,8 @@ export class LevelUpOverlay {
 
     ui.begin(dt);
     const n = this.choices.length;
-    // Stacked on a narrow screen, as on a phone held upright; a full build's five fillers already under 360.
-    const vertical = W < 300 || (n > 4 && W < 360);
+    // Stack the cards on an upright phone where four side by side would cut off the text.
+    const vertical = W < 300 || (n > 4 && W < 360) || (W < 420 && H >= 420 && n <= 4);
     const always = this.fillersOnly; // each card has its ALWAYS toggle: under it, or beside it when stacked
     const touch = input.device === 'touch';
     let result = null, act = null; // act: a card to banish, once all are drawn
@@ -318,15 +350,22 @@ export class LevelUpOverlay {
     let w, h;
     if (vertical) {
       w = W - 16 - (always ? 56 : 0);
-      h = Math.min(72, Math.floor((H - top - foot) / n) - 4);
+      // On a four-card phone deal leave the footer clear of the HUD plates.
+      h = Math.min(n === 4 ? 68 : 72, Math.floor((H - top - foot) / n) - 4);
     } else {
       w = Math.min(118, Math.floor((W - 20 - (n - 1) * 6) / n));
       h = Math.min(156, H - top - foot - (always ? 15 : 0));
     }
+    const compact = !always && (h < 150 || w < 90);
     const at = (i) => (vertical ? [8, top + i * (h + 4)] : [Math.round(W / 2 - (n * w + (n - 1) * 6) / 2) + i * (w + 6), top]);
     // The foot stands right under the cards (a tall phone's), else at the bottom of the screen.
     const bottom = vertical ? top + n * (h + 4) - 4 : top + h + (always ? 15 : 0);
-    const rowY = Math.min(H - 18, bottom + 18), tipY = always ? Math.min(H - 12, bottom + 6) : rowY - 11;
+    const p = g.player;
+    const hasB = p.banishes > 0 || this.banishing || (p.meta?.banish || 0) > 0, hasR = p.rerolls > 0 || (p.meta?.reroll || 0) > 0;
+    // Keep the buttons still as focus changes. Reserve a second line over them
+    // for the selected card's payoff only when the screen can fit both.
+    const separateTip = !always && (hasB || hasR) && H - bottom >= 47;
+    const rowY = Math.min(H - 18, bottom + (separateTip ? 29 : 18)), tipY = always ? Math.min(H - 12, bottom + 6) : rowY - 11;
     // A finger lifted after a long press (it banished a card) takes nothing.
     if (this.press && !input.mouse.down) {
       if (this.press.done) input.mouse.clicked = false;
@@ -334,12 +373,13 @@ export class LevelUpOverlay {
     }
     this.rects = [];
     const shown = this.choices;
-    let firstOutcome;
+    let firstOutcome, preview;
     for (let i = 0; i < n; i++) {
       if (result || this.choices !== shown) break; // a card was taken: the next level's cards come next frame
       const c = this.choices[i], info = choiceInfo(g, c);
+      const desc = cardDescription(g, c, info);
       const [x, y] = at(i);
-      this.rects[i] = { x, y, w, h, ix: vertical ? x + 22 : Math.round(x + w / 2), iy: vertical ? y + Math.min(21, h >> 1) : y + 24 }; // ix, iy: its icon's middle (ui/taken.js)
+      this.rects[i] = { x, y, w, h, ix: vertical ? x + 22 : Math.round(x + w / 2), iy: y + (vertical ? Math.min(21, h >> 1) : compact ? 16 : 24) }; // ix, iy: its icon's middle (ui/taken.js)
       const id = 'c' + i, held = this.heldCard(i);
       // Touch: a finger held on a card banishes it (BANISH_HOLD), its fill told on the card.
       const m = input.mouse, under = m.x >= x && m.x < x + w && m.y >= y && m.y < y + h;
@@ -377,7 +417,10 @@ export class LevelUpOverlay {
         }
       }
       const f = ui.focused(id);
-      if (f) this.lastCard = id;
+      if (f) {
+        this.lastCard = id;
+        preview = held || always ? null : cardPreview(g, c, info, this.completes[i]);
+      }
       if (f && this.teach && !held) {
         if (c.type === 'weapon' && c.isNew) firstOutcome = `Add ${info.name} to your attacks`;
         else if (c.type === 'passive' && c.isNew) firstOutcome = `Gain ${info.name} for this run`;
@@ -459,10 +502,11 @@ export class LevelUpOverlay {
         if (tag) drawText(ctx, tag, x + w - 6, y + lift + 6, { align: 'right', color: tagColor });
         // The lines that fit over the frame's foot, or over the gold line or the evolution's at it.
         const low = gold ? 33 : info.hint && h >= 64 ? 35 : 22;
-        const lines = wrapText(info.desc, w - 52), room = clamp(Math.floor((h - low) / 9), 0, gold || info.hint ? 3 : 4);
+        const lines = wrapText(desc, w - 52), room = Math.max(0, Math.floor((h - low) / 9));
         // Its change in numbers (cardChange), in green, on the lines the text leaves free.
         const change = info.change ? wrapText(info.change, w - 52) : [];
-        const told = lines.slice(0, room), more = change.slice(0, room - told.length);
+        const told = lines.slice(0, room), more = change.length <= room - told.length ? change : [];
+        if (room && lines.length > room) told[room - 1] = fitRich(told[room - 1] + '…', w - 52);
         told.forEach((ln, j) => drawRich(ctx, ln, x + 44, y + lift + 17 + j * 9, { color: '#c0cbdc' }));
         more.forEach((ln, j) => drawRich(ctx, ln, x + 44, y + lift + 17 + (told.length + j) * 9, { color: '#9ee562' }));
         // Its synergy with the hero's perk (cardSynergy), in his colour, on a line still free.
@@ -477,11 +521,11 @@ export class LevelUpOverlay {
           else drawText(ctx, '?', hx + 6, hy + 4, { color: '#8b9bb4' });
         }
       } else {
-        // Twice its size, each pixel a block of four, as a trophy's, the chest's and the
-        // evolution's icons are (no Scale2x here alone).
-        const ic = icon.c;
-        ctx.drawImage(ic, Math.round(x + w / 2 - ic.width), y + lift + 8, ic.width * 2, ic.height * 2);
-        let ty = y + lift + 44;
+        // Use the native icon on short cards so the text still fits above
+        // the evolution. Otherwise each pixel is a block of four.
+        const ic = icon.c, scale = compact ? 1 : 2;
+        ctx.drawImage(ic, Math.round(x + (w - ic.width * scale) / 2), y + lift + 8, ic.width * scale, ic.height * scale);
+        let ty = y + lift + (compact ? 27 : 44);
         for (const ln of wrapText(info.name, w - 10)) {
           drawText(ctx, ln, x + w / 2, ty, { align: 'center', color: info.color });
           ty += 9;
@@ -496,14 +540,16 @@ export class LevelUpOverlay {
           ty += 6;
         }
         ty += 3;
-        for (const ln of wrapText(info.desc, w - 12)) {
-          drawRich(ctx, ln, x + w / 2, ty, { align: 'center', color: '#c0cbdc' });
+        const low = (gold || info.hint) && h > 120 ? 28 : 6;
+        const lines = wrapText(desc, w - 12), room = Math.floor((y + lift + h - low - ty) / 9);
+        for (let j = 0; j < lines.length && j < room; j++) {
+          const cut = j + 1 === room && lines.length > room;
+          drawRich(ctx, fitRich(lines[j] + (cut ? '…' : ''), w - 12), x + w / 2, ty, { align: 'center', color: '#c0cbdc' });
           ty += 9;
         }
         // Its change in numbers (cardChange), in green, clear of the evolution's lines at the foot.
-        const low = (gold || info.hint) && h > 120 ? 28 : 6;
-        if (info.change) for (const ln of wrapText(info.change, w - 12)) {
-          if (ty + 9 > y + lift + h - low) break;
+        const change = info.change ? wrapText(info.change, w - 12) : [];
+        if (lines.length + change.length <= room) for (const ln of change) {
           drawRich(ctx, ln, x + w / 2, ty + 2, { align: 'center', color: '#9ee562' });
           ty += 9;
         }
@@ -575,7 +621,6 @@ export class LevelUpOverlay {
     }
     // A banished card going: it drops and fades, crossed out, before its place flips up anew.
     if (this.gone) this.drawGone(ctx);
-    const p = g.player;
     // A line of the foot fits between the HUD's orbs in the bottom corners (a phone's are far below).
     const room = vertical ? W - 8 : W - 120;
     const fit = (lines) => lines.find((s) => textWidth(s) <= room) || lines[lines.length - 1];
@@ -590,7 +635,6 @@ export class LevelUpOverlay {
       // bought in the Armory's Exile or Insight: shared/progress.js) has no button for it at all,
       // and the other stands alone in the middle; with neither, the line of help alone.
       const busy = this.busy(), pad = input.device === 'pad', kb = input.device === 'kb';
-      const hasB = p.banishes > 0 || this.banishing || (p.meta?.banish || 0) > 0, hasR = p.rerolls > 0 || (p.meta?.reroll || 0) > 0;
       const bw = Math.min(96, Math.floor((W - 22) / 2)), bx = Math.round(W / 2 - (hasB && hasR ? bw + 3 : bw / 2));
       const canB = this.choices.some((c) => this.canBanish(c));
       const bl = this.banishing ? 'CANCEL' : `BANISH ×${p.banishes}`;
@@ -623,6 +667,18 @@ export class LevelUpOverlay {
         color = '#8fb8ff';
       } else if (touch) tip = fit(canB ? ['Tap a card to take it · hold a card to banish it', 'Tap: take · hold: banish'] : take);
       else tip = fit(take);
+      // The selected card's payoff stays separate from the controls where
+      // there's room. Never reveal a replacement before it has flipped up.
+      if (preview && this.choices === shown && !this.banishing && ui.focusId === this.lastCard && textWidth(preview.text) <= room) {
+        if (separateTip || (!hasB && !hasR)) drawText(ctx, preview.text, W / 2, bottom + 7, { align: 'center', color: preview.color });
+        else {
+          const line = `${preview.text} · ${touch && canB ? 'Tap: take · hold: banish' : take[1]}`;
+          if (textWidth(line) <= room) {
+            tip = line;
+            color = preview.color;
+          }
+        }
+      }
       drawText(ctx, tip, W / 2, hasB || hasR ? tipY : rowY + 2, { align: 'center', color });
     }
     ui.end();

@@ -93,6 +93,7 @@ export const NORMAL = {
   pace: VETERAN.pace * 0.85,
   foePace: VETERAN.foePace * 0.9,
   contactGrace: 0.34, // time to step clear after an ordinary horde enemy touches the hero
+  biteRest: 1, // a single foe has to recover after landing a bite, even a champion
   gasWarning: 0.65, // enough time to walk from a newly bursting Bloater to the edge of its cloud
   desc: `A steady stream with smaller swarms; everyone moves 15% slower, the monsters slower still. Gold x${DIFF_GOLD.easy}.`,
 };

@@ -174,6 +174,9 @@ export class Player {
     this.ult = null; // active ultimate state
     this.invuln = 0;
     this.graceT = 0; // how much of invuln is only the grace after a wound (hurt)
+    this.gasUntil = 0; // on Normal all Bloater clouds share a bite interval (pressure.js)
+    this.guardAt = -Infinity;
+    this.guardSide = 1;
     this.flash = 0;
     this.buffs = new Map(); // id -> { t, max }
     this.revivals = meta.revival || 0;
@@ -562,6 +565,9 @@ export class Player {
       const pace = sp * this.sandPace;
       this.vx = damp(this.vx, ax.x * pace, 16, dt);
       this.vy = damp(this.vy, ax.y * pace, 16, dt);
+      // On stopping, keep the diagonal the two fingers meant to release
+      // together. The final one-key step still steers normally while held.
+      if (!pressed && this.moving && !input.bot && input.stopAim != null) this.aim = input.stopAim;
       this.moving = pressed;
       if (this.moving) {
         this.aim = Math.atan2(ax.y, ax.x);
@@ -752,7 +758,11 @@ export class Player {
     let dmg = armored(raw, this.armor);
     // Whether his armor itself turned PLATE.share of it or more (before the Protection and the rest).
     const turned = this.armor > 0 && dmg <= raw * (1 - PLATE.share);
-    if (this.buff('protection')) dmg *= 0.5;
+    if (this.buff('protection')) {
+      dmg *= 0.5;
+      this.guardAt = g.clock;
+      this.guardSide = (src && Math.sign(src.x - this.x)) || -this.face;
+    }
     if (kind !== 'projectile' && this.ult?.type === 'whirlwind') dmg *= 0.5;
     // Normal halves what he takes, after all of that (difficulty.js hurt). A blow always lands.
     dmg = sealDamage(this, Math.max(1, Math.round(dmg * g.diff.hurt * this.hurtMul))); // the Ember Crown's 10% more

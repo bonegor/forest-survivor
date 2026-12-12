@@ -1,7 +1,7 @@
 // The village between runs: a small walled town at
 // dusk where the hero chosen in the hero menu walks up to Nanni (buy and sell gear), Kessa
 // Knucklebones (gamble it), the stash chest every hero shares, the lodge that is the Armory's door
-// (the permanent upgrades), and the gate out to the night.
+// (the permanent upgrades), and the paths out to the night.
 // This is its world only: the fixed layout, the ground baked once, the collision grid, the props,
 // the people and their lights. The screen that steers the hero, follows him and opens the panels
 // is ui/village.js.
@@ -17,7 +17,8 @@ import { makeCanvas, clamp, hash2, fbm, valueNoise } from '../engine/util.js';
 import { hexPack } from '../engine/pixels.js';
 import { BAYER } from './topology/pixel.js';
 import { GRASS } from './darkwood.js';
-import { worldChest } from './chests.js';
+import { byCreek, paintCreek, drawRipples } from './village-creek.js';
+import { fenceOpening } from './village-exits.js';
 import { glow, shadowSprite } from './fxsprites.js';
 import { HEROES, heroLook } from '../data/heroes.js';
 
@@ -26,10 +27,9 @@ export const VT = 8;
 export const VILLAGE = {
   w: 416, h: 272,                            // the walkable town inside the palisade (52 x 34 cells)
   mx: 160, my: 240,                          // a dark margin of trees all round, never walkable
-  ambient: [210, 192, 198],                  // warm evening light in the sheltered market
+  ambient: [141, 154, 204],                  // blue hour, with warmer pools beneath the lights
   music: 'title',                            // the player's menu track, so it plays on seamlessly
   folk: 4,                                   // other recruited heroes idling round the campfire
-  push: 0.5,                                 // s of pushing on through the gate to set out (tuning.js CRYPT_PUSH)
 };
 // The tree margin around the enclosed town also fills larger camera views.
 const MX = VILLAGE.mx, MY = VILLAGE.my, TW = VILLAGE.w, TH = VILLAGE.h;
@@ -43,35 +43,55 @@ const GAP = [136, 184];
 // the cells under a tree's trunk), whether it fades while the hero stands behind it (a roof or a
 // tree, as forest.js drawProp fades a canopy), its lights ([key, r, x, y]) and the soft glows laid
 // over it unlit ([x, y, size, colour, alpha]: lamps and windows).
+function lamp(x, y) {
+  return { n: 'v_lamp', x, y, block: 'cell', lights: [['fire', 58, x + 2, y - 15]],
+    glows: [[x + 2, y - 18, 38, '#ff962c', 0.53]] };
+}
 const PLAN = [
-  { n: 'v_tavern', x: 208, y: 80, block: [172, 48, 244, 80], fade: true,
-    lights: [['fire', 58, 196, 66], ['fire', 58, 220, 66]], glows: [[196, 63, 18, '#feae34', 0.4], [220, 63, 18, '#feae34', 0.4]] },
-  { n: 'v_cottage', x: 83, y: 76, block: [55, 52, 111, 76], fade: true, lights: [['warm', 40, 95, 64]] },
-  { n: 'v_cottage', x: 333, y: 80, block: [305, 56, 361, 80], fade: true, lights: [['warm', 40, 345, 68]] },
-  { n: 'v_lodge', x: 73, y: 223, block: [45, 199, 101, 223], fade: true, lights: [['warm', 52, 85, 211]] },
+  { n: 'v_tavern', x: 208, y: 89, block: [172, 56, 244, 89], fade: true,
+    lights: [['fire', 58, 196, 75], ['fire', 58, 220, 75]], glows: [[196, 72, 28, '#feae34', 0.45], [220, 72, 28, '#feae34', 0.45]] },
+  { n: 'v_cottage', x: 83, y: 76, block: [55, 52, 111, 76], fade: true, lights: [['warm', 53, 95, 64]], glows: [[95, 63, 24, '#ff992a', 0.41]] },
+  { n: 'v_cottage_east', x: 333, y: 80, block: [305, 56, 361, 80], fade: true, lights: [['warm', 53, 345, 68]], glows: [[345, 67, 25, '#ff992a', 0.41]] },
+  { n: 'v_lodge', x: 73, y: 215, block: [45, 192, 101, 215], fade: true, lights: [['warm', 60, 85, 203]], glows: [[85, 202, 26, '#ff992a', 0.45], [53, 202, 19, '#ff992a', 0.28]] },
   { n: 'v_stall', x: 136, y: 126, block: [112, 102, 160, 126], fade: true,
     lights: [['warm', 75, 154, 102]], glows: [[155, 95, 20, '#feae34', 0.5]] },
-  { n: 'v_canopy', x: 268, y: 112, block: null },
-  { n: 'v_flowers', x: 66, y: 86, block: 'cell' }, { n: 'v_flowers', x: 348, y: 91, block: 'cell' },
-  { n: 'v_flowers', x: 59, y: 230, block: 'cell' }, { n: 'v_flowers', x: 181, y: 84, block: 'cell' },
+  { n: 'v_canopy', x: 268, y: 112, block: null,
+    lights: [['warm', 46, 257, 92]], glows: [[255, 86, 22, '#ffae44', 0.35], [281, 86, 22, '#ffae44', 0.35]] },
+  { n: 'v_flowers', x: 66, y: 86 }, { n: 'v_flowers', x: 348, y: 91 },
+  { n: 'v_flowers', x: 56, y: 222, block: 'cell' }, { n: 'v_flowers', x: 179, y: 93, block: 'cell' },
   { n: 'v_table', x: 268, y: 123, block: [256, 105, 280, 123] },
   { n: 'lantern', x: 289, y: 124, block: 'cell', lights: [['purple', 70, 289, 114]], glows: [[290, 110, 22, '#c49bd9', 0.45]] },
-  { n: 'v_well', x: 204, y: 162, block: [196, 154, 212, 162], fade: true },
-  { n: 'campfire', x: 284, y: 218, block: [276, 210, 292, 218], anim: 8, lights: [['fire', 110, 284, 212]], glows: [[284, 213, 38, '#f77622', 0.4]] },
-  { n: 'v_gate', x: 404, y: 178, block: null },
+  { n: 'v_well', x: 204, y: 162, block: [196, 154, 212, 162], fade: true,
+    lights: [['cyan', 50, 204, 155]], glows: [[204, 152, 25, '#53d9ff', 0.33]] },
+  { n: 'v_hearth', x: 284, y: 224, block: [276, 210, 292, 218], anim: 9, lights: [['fire', 94, 284, 208]],
+    glows: [[284, 208, 54, '#ff7826', 0.48], [284, 213, 25, '#ff4812', 0.25]] },
+  { n: 'v_gate', x: 404, y: 178, block: null, lights: [['warm', 54, 403, 157]],
+    glows: [[387, 156, 25, '#ffad38', 0.46], [421, 156, 25, '#ffad38', 0.46]] },
   { x: 398, y: 141, block: [392, 128, 400, 140] },
   { x: 398, y: 191, block: [392, 184, 400, 192] },
-  { n: 'lantern', x: 386, y: 136, block: 'cell', lights: [['warm', 60, 386, 130]] },
-  { n: 'lantern', x: 386, y: 189, block: 'cell', lights: [['warm', 60, 386, 183]] },
-  { n: 'crate', x: 98, y: 119, block: 'cell' }, { n: 'barrel', x: 85, y: 122, block: 'cell' },
-  { n: 'urn', x: 161, y: 90, block: 'cell' }, { n: 'barrel', x: 242, y: 83, block: 'cell' },
+  lamp(376, 136), lamp(379, 201), lamp(33, 138), lamp(156, 228), lamp(240, 228),
+  { n: 'v_cart', x: 65, y: 137, block: [48, 128, 80, 136], fade: true },
+  { n: 'crate', x: 98, y: 128, block: 'cell' }, { n: 'v_cask', x: 91, y: 137, block: 'cell' },
+  { n: 'v_cask', x: 237, y: 96, block: 'cell' },
   { n: 'crate', x: 300, y: 103, block: 'cell' }, { n: 'urn', x: 307, y: 109, block: 'cell' },
   { n: 'bloom_hay1', x: 356, y: 220, block: 'cell' }, { n: 'bloom_hay1', x: 362, y: 228, block: 'cell' },
-  { n: 'banner', x: 237, y: 81, lift: 12 }, { n: 'lantern', x: 115, y: 219, block: 'cell', lights: [['gold', 64, 115, 208]] },
-  { n: 'oak2', x: 33, y: 77, block: 'trunk', fade: true }, { n: 'pine1', x: 384, y: 95, block: 'trunk', fade: true },
-  { n: 'oak1', x: 28, y: 188, block: 'trunk', fade: true }, { n: 'pine2', x: 380, y: 218, block: 'trunk', fade: true },
+  { n: 'banner', x: 237, y: 90, lift: 12 }, lamp(114, 204),
+  { n: 'v_bench', x: 349, y: 123, block: [340, 119, 358, 123] },
+  { n: 'v_bench', x: 196, y: 230, block: [187, 225, 205, 230] },
+  { n: 'v_bench', x: 221, y: 230, block: [212, 225, 230, 230] },
+  ...[[36, 101], [47, 166], [29, 199], [380, 107], [350, 110], [376, 239], [166, 232],
+    [158, 241], [237, 241], [309, 136], [382, 199], [103, 189]].map(([x, y]) => ({ n: 'v_hedge', x, y })),
+  { n: 'v_amberTree', x: 32, y: 92, block: 'trunk', fade: true },
+  { n: 'pine1', x: 125, y: 58, block: 'trunk', fade: true },
+  { n: 'oak2', x: 156, y: 67, block: 'trunk', fade: true },
+  { n: 'pine2', x: 293, y: 64, block: 'trunk', fade: true },
+  { n: 'v_amberTree', x: 264, y: 70, block: 'trunk', fade: true },
+  { n: 'v_amberTree', x: 382, y: 103, block: 'trunk', fade: true },
+  { n: 'oak1', x: 28, y: 188, block: 'trunk', fade: true },
+  { n: 'pine2', x: 382, y: 231, block: 'trunk', fade: true },
+  { n: 'v_amberTree', x: 30, y: 247, block: 'trunk', fade: true },
 ];
-const CHEST = { x: 116, y: 228, block: [108, 220, 124, 228], light: ['gold', 44, 116, 222], open: 64 };
+const CHEST = { x: 116, y: 221, block: [108, 213, 124, 228], light: ['gold', 44, 116, 215], open: 64 };
 const PEOPLE = [
   { id: 'nanni', n: 'v_nanni', x: 136, y: 114, face: 1, drawn: 1, phase: 0 },
   { id: 'kessa', n: 'v_kessa', x: 268, y: 113, face: -1, drawn: -1, phase: 1.3 },
@@ -84,18 +104,20 @@ const ZONES = [
   // Before the lodge's door: the Armory's screen opens from it (ui/village.js).
   { id: 'armory', x: 73, y: 238, r: 14, label: 'ARMORY · UPGRADES', verb: 'OPEN' },
   // Its circle holds every place a body can stand against the town's east edge in the gate's gap
-  // (town x 411, y 141 to 179): pushing on east there sets out, however far off the road's middle.
+  // (town x 411, y 141 to 179). Walking out on any side is handled by village-exits.js.
   { id: 'gate', x: 400, y: 160, r: 24, label: 'SET OUT', verb: 'SET OUT' },
 ];
 // Both approaches face the square. A returning hero is still one short walk from the gate.
 const SPAWN = { gate: { x: 339, y: 160, face: -1 }, home: { x: 178, y: 184, face: 1 } };
 const PATHS = [
-  [TW + MX, 159, 200, 159], [202, 156, 136, 136], [202, 156, 268, 134],
-  [196, 176, 109, 242], [222, 169, 282, 218], [207, 159, 207, 78],
+  [207, 159, 207, 81, 11], [167, 193, 122, 234, 10], [122, 234, 72, 234, 9], [73, 234, 73, 210, 8],
+  [117, 231, 117, 220, 12], [222, 169, 282, 218, 9], [285, 215, 307, 218, 12],
+  [77, 70, 77, 90, 6], [77, 90, 104, 106, 6], [104, 106, 106, 149, 6], [61, 138, 106, 154, 7],
+  [326, 77, 326, 114, 7], [326, 114, 300, 158, 7],
 ];
-const PATH_HALF = 8, VERGE = 4;
+const VERGE = 4;
 const PLAZA = { x: 204, y: 158, rx: 100, ry: 51 };
-const HEARTH = { x: 284, y: 216, r: 15, embers: 8 };
+const HEARTH = { x: 284, y: 216, r: 16, embers: 12 };
 // The margin's trees, on a grid this many px apart, each nudged off it by up to JITTER px; only
 // low growth within LOW px of the palisade (and deeper below it, where a tree would stand in front
 // of the town), and none within ROAD_CLEAR px of the road out.
@@ -108,6 +130,7 @@ const TRUNK = { oak1: 3.5, oak2: 3.5, oak3: 3.5, pine1: 2.5, pine2: 2.5 };
 // The ground's colours beyond the Darkwood's exported grass and road: tufts, flowers, pebbles, ash
 // and embers (the first three as darkwood.js paints them).
 const P = (list) => list.map((h) => hexPack(h));
+const MEADOW = P(['#123239', '#174440', '#245746', '#34694b', '#528552']);
 const TUFT = { oak: P(['#3a6a44', '#4a7d4e', '#2f5a3a']), pine: P(['#2f5a46', '#3a6a52', '#264c3c']) };
 const FLOWER = P(['#e8e8d0', '#feae34', '#f6757a', '#8fb8ff', '#c49bd9']);
 const PEBBLE = P(['#5a6988', '#3a4466', '#8b9bb4']);
@@ -141,9 +164,59 @@ function segDist(x, y, ax, ay, bx, by) {
   return Math.hypot(x - ax - t * dx, y - ay - t * dy);
 }
 
-// Staggered cobbles with a warm stone rim around the square and the well.
-const COBBLE = P(['#534953', '#75616a', '#8e7779', '#a38b81', '#ac9488', '#b1a092']);
-const RIM = P(['#5f4b43', '#a98568', '#c4aa82', '#d2bc93', '#b99b78', '#d8bd91']);
+// Slate lanes, radial flagstones, and the inn's eight-pointed star picked out in
+// brass and glazed tile. Paint in the plane of the ground, foreshortened towards the inn.
+const COBBLE = P(['#474054', '#675969', '#796976', '#897680', '#9c8b87', '#b9a593']);
+const RIM = P(['#574455', '#977459', '#ac906c', '#c4a477', '#d2b88a', '#e3ca96']);
+const SLATE = P(['#403c50', '#5d576a', '#696073', '#746978', '#867783', '#978991', '#ad9c9b']);
+const BLUE = P(['#222940', '#273954', '#275064', '#29616c', '#40787b', '#57a395']);
+const BRASS = P(['#65474d', '#985d42', '#b97e46', '#db9d52', '#edbf73', '#ffe09c']);
+function rosette(dx, dy) {
+  const y = dy * 1.65, radius = Math.hypot(dx, y);
+  const phi = Math.atan2(y, dx) * 4 / Math.PI;
+  const sector = Math.round(phi), off = (phi - sector) * Math.PI / 4;
+  const along = Math.cos(off) * radius, across = Math.sin(off) * radius;
+  const facet = Math.abs(across);
+  if (radius < 15) return BRASS[radius > 13 ? 4 : radius > 11 ? 1 : 0];
+  if (radius < 46) {
+    const tip = (sector & 1) ? 37 : 44;
+    const edge = along + facet * (tip - 15) / 7;
+    if (edge < tip + 3) {
+      if (edge >= tip) return BLUE[0];
+      if (tip - edge < 4) return BRASS[across > 0 ? 2 : 5];
+      return BRASS[across > 0 ? 1 : 3];
+    }
+    const gem = Math.abs(Math.abs(phi - sector) - 0.5) * 58 + Math.abs(radius - 32);
+    if (gem < 5) return gem < 2 ? BRASS[5] : BRASS[2];
+    if (radius > 41 || radius < 20) return BLUE[1];
+    const cut = (radius - 20) % 7;
+    return cut < 1 ? BLUE[1] : cut < 2 ? BLUE[4] : BLUE[2 + (Math.round(phi * 3) & 1)];
+  }
+  if (radius < 56) {
+    if (radius < 47 || radius > 54) return BLUE[0];
+    if (radius < 49 || radius > 52.3) return BRASS[y < 0 ? 4 : 3];
+    const bead = Math.abs(phi * 4 - Math.round(phi * 4));
+    return bead < 0.14 ? BRASS[5] : BLUE[2];
+  }
+  return 0;
+}
+function square(x, y, dist) {
+  const dx = x - PLAZA.x, dy = y - PLAZA.y;
+  const jewel = Math.abs(dx) < 56 && Math.abs(dy) < 34 && rosette(dx, dy);
+  if (jewel) return jewel;
+  const radius = Math.sqrt(dist) * PLAZA.rx;
+  const ring = Math.floor((radius + 2) / 9), around = Math.max(12, ring * 5);
+  const angle = Math.atan2(dy * PLAZA.rx, dx * PLAZA.ry) / (Math.PI * 2);
+  const u = (angle + 1) * around + (ring & 1) * 0.5;
+  const tile = Math.floor(u) % around, edge = u % 1;
+  const k = hash2(tile, ring, SEED), v = (radius + 2) % 9;
+  if (radius > 98) return edge < 0.09 || radius > 101 ? RIM[0] : RIM[2 + Math.floor(k * 3)];
+  if (radius > 92) return radius > 96.5 || radius < 93 ? BLUE[0] :
+    Math.abs(edge - 0.5) * 10 + Math.abs(radius - 95) < 2.4 ? BRASS[4] : BLUE[2];
+  if (v < 1.1 || edge < 0.07 || (v < 2 && edge > 0.92)) return SLATE[0];
+  const tint = Math.floor(k * 3);
+  return SLATE[2 + tint + (v < 2.5 && edge < 0.8 ? 2 : v > 7 ? -1 : 0)];
+}
 function paving(x, y, border) {
   const row = Math.floor(y / 5), u = x + Math.floor(hash2(row, 0, SEED) * 12), stone = Math.floor(u / 11);
   const k = hash2(stone, row, SEED + 2), tint = border ? RIM : COBBLE;
@@ -164,8 +237,8 @@ function rugAt(x, y, rug) {
   return rug.colors[edge < 1 ? 0 : edge < 2 || (Math.abs(dx % 10 - 5) + dy === 4) ? 3 : (y & 1) ? 1 : 2];
 }
 
-// The ground, painted once for every village (it is fixed): the grass of the Darkwood's oak meadows
-// inside the palisade and its darker pinewoods' outside, the roads and paths in its road's tones with
+// The ground, painted once for every village (it is fixed): a green meadow
+// inside the palisade and darker pinewoods outside, the roads and paths with
 // a trodden verge (darkwood.js paintChunk's method, without its fields: a slow patch noise sampled
 // every 8 px, the Bayer matrix and hash2's noise picking the tone), the plaza's flagstones, the
 // hearth, then tufts, flowers and pebbles strewn by hash2 thresholds. Returns the packed pixels of
@@ -183,15 +256,12 @@ function paintGround() {
       const inTown = tx >= 0 && tx < TW && ty >= 0 && ty < TH;
       const plazaDist = ((tx - PLAZA.x) / PLAZA.rx) ** 2 + ((ty - PLAZA.y) / PLAZA.ry) ** 2;
       if (inTown && plazaDist <= 1.04) {
-        const dx = Math.abs(tx - PLAZA.x), dy = Math.abs(ty - PLAZA.y) * 1.6;
-        const ring = Math.hypot(dx, dy), ray = Math.max(dx, dy) + Math.min(dx, dy) * 3;
-        const compass = ring > 21 && (ring < 25 || ray < 44);
         const rug = ty > 118 && ty < 141 ? rugAt(tx, ty, RUGS[0]) || rugAt(tx, ty, RUGS[1]) : 0;
-        px[at] = rug || paving(tx, ty, plazaDist > 0.88 || compass);
+        px[at] = rug || square(tx, ty, plazaDist);
         kind[at] = FLAGS;
         continue;
       }
-      const hd = Math.hypot(tx - HEARTH.x, ty - HEARTH.y);
+      const hd = Math.hypot(tx - HEARTH.x, (ty - HEARTH.y) * 1.65);
       if (hd < HEARTH.r + b * 2) {
         // Ash darkest at the fire's heart, a few embers glowing in it.
         const k = clamp(Math.floor((hd / HEARTH.r) * 3 + b + n * 0.6), 0, 2);
@@ -201,8 +271,11 @@ function paintGround() {
         kind[at] = ASH_K;
         continue;
       }
-      let d = Infinity;
-      for (const [ax, ay, bx, by] of PATHS) d = Math.min(d, segDist(tx, ty, ax, ay, bx, by) - PATH_HALF);
+      let d = tx >= 100 ? Math.abs(ty - 159) - 10 : Infinity;
+      if (inTown) for (const [ax, ay, bx, by, half] of PATHS) {
+        d = Math.min(d, segDist(tx, ty, ax, ay, bx, by) - half);
+      }
+      if (tx > 252 && tx < 322) d = Math.min(d, Math.hypot(tx - HEARTH.x, (ty - 216) * 1.54) - 32);
       const edge = b * 2.2 + n * 1.6;
       if (d < edge) {
         px[at] = paving(tx + MX, ty + MY, d > -1.5);
@@ -219,7 +292,7 @@ function paintGround() {
       const q = Math.hypot((tx - PLAZA.x) / PLAZA.rx, (ty - PLAZA.y) / PLAZA.ry);
       const trodden = d < VERGE + edge || (inTown && q < 1 + (VERGE + 2) / PLAZA.ry);
       if (trodden) t -= 0.25;
-      const zone = wood ? GRASS.pine : GRASS.oak;
+      const zone = wood ? GRASS.pine : MEADOW;
       px[at] = zone[clamp(Math.floor(t * 5), 0, 4)];
       kind[at] = wood ? WOODS : trodden ? VERGE_K : GROUND;
     }
@@ -241,10 +314,14 @@ function paintGround() {
           put(x + 2, y - 1, T[1]);
           put(x + 1, y + 1, T[2]);
           if (hash2(x, y, SEED + 3) < 0.4) put(x + 1, y - 2, T[1]);
-        } else if (k === GROUND && hash2(x, y, SEED + 4) < 0.004 && valueNoise(x / 70, y / 70, SEED + 91) > 0.58) {
+        } else if (k === GROUND && hash2(x, y, SEED + 4) < 0.014 && valueNoise(x / 29, y / 29, SEED + 91) > 0.57) {
           const col = FLOWER[Math.floor(hash2(x, y, SEED + 5) * FLOWER.length)];
           put(x, y, col);
           put(x, y + 1, TUFT.oak[2]);
+          if (x & 1) {
+            put(x - 1, y + 1, TUFT.oak[1]);
+            put(x + 2, y - 1, col);
+          }
         }
       } else if ((k === ROAD_K || k === VERGE_K) && hash2(x, y, SEED + 6) < (k === ROAD_K ? 0.008 : 0.002)) {
         put(x, y, PEBBLE[2]);
@@ -254,7 +331,14 @@ function paintGround() {
       }
     }
   }
-  return { px, em };
+  paintCreek(px, W, MX, MY);
+  // Keep the walkable portion of the material map for matching footfalls to paving.
+  const surface = new Uint8Array(TW * TH);
+  for (let y = 0; y < TH; y++) {
+    const start = (y + MY) * W + MX;
+    surface.set(kind.subarray(start, start + TW), y * TW);
+  }
+  return { px, em, surface };
 }
 
 // Packed pixels onto a new canvas of the bake's size.
@@ -276,7 +360,7 @@ function woodsPlan() {
       const x = Math.round(i * WOOD.step + (hash2(i, j, 61) - 0.5) * WOOD.jitter) - MX;
       const y = Math.round(j * WOOD.step + (hash2(i, j, 62) - 0.5) * WOOD.jitter) - MY;
       const out0 = Math.max(-x, x - TW, -y, y - TH);
-      if (out0 <= 4) continue;
+      if (out0 <= 4 || byCreek(x, y)) continue;
       if (x > TW && Math.abs(y - 159) < WOOD.roadClear) continue;
       const low = out0 < WOOD.low || (y > TH && y - TH < WOOD.south), h = hash2(i, j, 63);
       const list = low || h < 0.12 ? SHRUBS : TREES;
@@ -327,11 +411,10 @@ export class Village {
     this.gate = null;
     this.lodge = null;
     for (const q of PLAN) this.place(q);
+    this.chest = this.addProp({ n: 'v_chest', x: CHEST.x, y: CHEST.y });
+    this.townProps = this.props.slice();
     for (const [n, x, y] of woodsPlan()) this.addProp({ n, x, y, fade: true });
     this.fence();
-    // The chest is the big chest's world frame (game/chests.js), once the sprites are built.
-    const chest = SPR.chest ? worldChest('boss') : null;
-    this.chest = chest && this.addProp({ spr: { frames: [{ c: chest, em: null }], w: chest.width, h: chest.height }, x: CHEST.x, y: CHEST.y });
     this.blockRect(CHEST.block);
     this.chestLight = { x: CHEST.light[2] + MX, y: CHEST.light[3] + MY, r: CHEST.light[1], key: CHEST.light[0] };
     // The people: the two who trade, and the folk round the fire.
@@ -501,40 +584,68 @@ export class Village {
   bake() {
     if (this.canvas) return;
     if (!BAKED) {
-      const { px, em } = paintGround();
-      BAKED = { canvas: toCanvas(px), em: toCanvas(em) };
+      const { px, em, surface } = paintGround();
+      BAKED = { canvas: toCanvas(px), em: toCanvas(em), surface };
     }
     this.canvas = BAKED.canvas;
     this.em = BAKED.em;
   }
 
-  drawGround(ctx, cam) {
+  footfall(x, y) {
     this.bake();
-    blitWorld(ctx, cam, this.canvas);
+    const k = BAKED.surface[Math.floor(y - MY) * TW + Math.floor(x - MX)];
+    return k === ROAD_K || k === FLAGS ? 'stone' : 'grass';
   }
 
-  // The gold cord runs between the two awnings. Shallow swags and swinging swallowtails
-  // connect both counters to the inn, even before anyone has recruited another hero.
+  drawGround(ctx, cam, t = 0) {
+    this.bake();
+    blitWorld(ctx, cam, this.canvas);
+    drawRipples(ctx, cam, t, MX, MY);
+  }
+
+  // The three garlands tie to the street lamps and the awnings. Paper lanterns
+  // light the flags even in the shade, so draw them after the light map.
   drawBunting(ctx, cam, t) {
     const S = cam.S, ox = Math.round((MX - cam.x) * S), oy = Math.round((MY - cam.y) * S);
     const pixel = (x, y, col, w = 1, h = 1) => {
       ctx.fillStyle = col;
       ctx.fillRect(ox + x * S, oy + y * S, w * S, h * S);
     };
-    const flag = ['#d77b5d', '#dbb968', '#5f96a1', '#97668b'];
-    for (const [a, b, slope] of [[148, 204, -15], [204, 257, 15]]) {
-      const base = slope < 0 ? 74 : 59;
+    const flag = ['#ea6751', '#ddaa54', '#40a9a7', '#bd5d91'];
+    const aura = glow('#ff9325');
+    for (const [a, b, start, end, sag] of [[34, 114, 111, 79, 6], [154, 250, 79, 74, 25], [288, 377, 75, 109, 13]]) {
       for (let x = a; x <= b; x++) {
         const u = (x - a) / (b - a);
-        const y = Math.round(base + u * slope + 7 * Math.sin(Math.PI * u));
-        pixel(x, y, '#a18c6f');
+        const y = Math.round(start + u * (end - start) + 4 * u * (1 - u) * sag);
+        pixel(x, y, '#41263b', 1, 2);
+        pixel(x, y, '#ba8660');
         const i = x - a;
-        if (i % 9 !== 4 || i > b - a - 5) continue;
-        const ink = flag[(Math.floor(i / 9) + (slope > 0 ? 2 : 0)) % flag.length];
-        const fold = Math.round(Math.sin(t * 2.4 + i * 0.13));
-        pixel(x - 2, y + 1, ink, 5, 2);
-        pixel(x - 1 + fold, y + 3, ink, 3, 2);
-        pixel(x + fold, y + 5, ink);
+        if (i % 6 !== 0 || !i || x > b - 4) continue;
+        const fold = Math.round(Math.sin(t * 1.65 + x * 0.14));
+        if (i % 24 === 0) {
+          const cx = x + fold;
+          pixel(x, y, '#f7be60', 1, 3);
+          pixel(cx - 2, y + 3, '#4d2840', 5, 7);
+          pixel(cx - 3, y + 4, '#a53636', 7, 5);
+          pixel(cx - 2, y + 4, '#ff7625', 5, 5);
+          pixel(cx - 1, y + 4, '#ffc143', 3, 5);
+          pixel(cx, y + 5, '#fff3b4', 1, 3);
+          pixel(cx, y + 10, '#fba33b', 1, 2);
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = 0.38 + 0.06 * Math.sin(t * 3 + x);
+          ctx.drawImage(aura, ox + (cx - 14) * S, oy + (y - 8) * S, 29 * S, 29 * S);
+          ctx.globalAlpha = 1;
+          ctx.globalCompositeOperation = 'source-over';
+        } else if (i % 12 === 0) {
+          const ink = flag[(Math.floor(i / 24) + a) % flag.length];
+          pixel(x - 2, y + 1, '#43263d', 6, 3);
+          pixel(x - 2, y + 1, ink, 5, 2);
+          pixel(x - 1 + fold, y + 3, ink, 3, 2);
+          pixel(x + fold, y + 5, '#f9cf81');
+        } else {
+          pixel(x, y + 1, '#ff982b', 2, 2);
+          pixel(x, y + 1, '#fff0a3');
+        }
       }
     }
   }
@@ -565,6 +676,15 @@ export class Village {
   // shadowSprite(10) at 0.55 under the feet.
   drawShadows(ctx, cam) {
     const S = cam.S, shd = shadowSprite(10), w = shd.width * S, h = shd.height * S;
+    for (const p of this.townProps) {
+      if (p.lift || p.x < cam.x - 50 || p.x > cam.x + cam.W + 50 || p.y < cam.y - 20 || p.y > cam.y + cam.H + 20) continue;
+      const width = Math.round(p.spr.w * 1.24), depth = Math.max(5, Math.round(width * 0.26));
+      const x = Math.round((p.x - cam.x) * S), y = Math.round((p.y - cam.y) * S);
+      ctx.globalAlpha = 0.47;
+      ctx.drawImage(shadowSprite(width), x - Math.round(width * S / 2), y - Math.round(depth * S * 0.6), width * S, depth * S);
+      ctx.globalAlpha = 0.66;
+      ctx.drawImage(shadowSprite(width), x - Math.round(width * S * 0.39), y - Math.round(depth * S * 0.38), Math.round(width * S * 0.78), Math.round(depth * S * 0.56));
+    }
     ctx.globalAlpha = 0.55;
     for (const p of this.npcs) {
       if (p.x < cam.x - 20 || p.x > cam.x + cam.W + 20 || p.y < cam.y - 10 || p.y > cam.y + cam.H + 10) continue;
@@ -590,7 +710,7 @@ export class Village {
   // `anim` a second), a roof or tree faded while the hero stands behind it; a person by his idle
   // (the title fire's recipe, background.js drawCamp) at his art's density, turned the way he faces.
   // Where it was drawn is kept in p._rect (screen px), for its unlit pixels and for a click on it.
-  drawProp(ctx, cam, p, time = this.clock, hero = this.walker) {
+  drawProp(ctx, cam, p, time = this.clock, hero = this.walker, exit = null) {
     const S = cam.S;
     if (p.npc) {
       const spr = p.spr, fr = idleFrame(spr, Math.floor((time + p.phase) * 1.6 * spr.idleRate)), img = fr.get(p.flip);
@@ -603,6 +723,12 @@ export class Village {
     const frames = p.spr.frames, fr = p.anim ? frames[Math.floor(time * p.anim + p.t) % frames.length] : frames[p.frame] || frames[0];
     const img = fr.c, w = img.width * S, h = img.height * S;
     const X = Math.round((p.x - cam.x) * S - w / 2), Y = Math.round((p.y - p.lift - cam.y) * S - h + S);
+    const drop = Math.round(fenceOpening(p, exit) * img.height);
+    if (drop) {
+      p._rect = null;
+      if (drop < img.height) ctx.drawImage(img, 0, 0, img.width, img.height - drop, X, Y + drop * S, w, h - drop * S);
+      return;
+    }
     const behind = p.fade && hero && hero.y < p.y - 2 && hero.y > p.y - img.height + 4 && Math.abs(hero.x - p.x) < img.width / 2;
     if (behind) ctx.globalAlpha = 0.45;
     ctx.drawImage(img, X, Y, w, h);

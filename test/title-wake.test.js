@@ -9,6 +9,7 @@ import { input, initInput } from '../public/js/engine/input.js';
 import { view } from '../public/js/engine/view.js';
 import { TitleScreen } from '../public/js/ui/screens.js';
 import { defaultProfile } from '../public/js/shared/profile.js';
+import { textCanvas } from '../public/js/engine/font.js';
 
 const W = 480, H = 270;
 const ctx = document.createElement('canvas').getContext('2d'), uiCanvas = document.createElement('canvas');
@@ -53,6 +54,28 @@ function beginAt() {
   assert.ok(it, 'BEGIN ADVENTURE on the awake title');
   return [it.x + it.w / 2, it.y + it.h / 2];
 }
+
+test('the title shows the best run toward the next recruit, then asks for a fresh run once that time is met', () => {
+  for (const [seconds, tail] of [[150, '· Best 02:30'], [730, 'next run']]) {
+    const app = titleApp(true), s = new TitleScreen();
+    Object.assign(app.store.profile, { runs: 2, heroes: ['knight', 'archer'], bt: { knight: 60, archer: seconds } });
+    s.enter(app);
+    const images = new Set(), bars = [];
+    const watched = new Proxy(ctx, { get(t, k) {
+      if (k === 'drawImage') return img => images.add(img);
+      if (k === 'fillRect') return (x, y, w, h) => { if (h === 3) bars.push([t.fillStyle, w]); };
+      return t[k];
+    } });
+    s.draw(watched, W, H, 0.1);
+    assert.ok(images.has(textCanvas(`Recruit Sorcerer · Survive 05:00 ${tail}`, '#fee761')));
+    const width = bars.find(([color]) => color === '#52394a')[1];
+    assert.equal(bars.find(([color]) => color === '#feae34')[1], seconds < 300 ? width / 2 : 0);
+    const rects = () => app.ui.items.map(({ x, y, w, h }) => [x, y, w, h]);
+    const first = rects();
+    s.draw(ctx, W, H, 1);
+    assert.deepEqual(rects(), first, 'the floating logo leaves the menu hit areas steady');
+  }
+});
 
 for (const [device, press, lift] of [['finger', (x, y) => touch('touchstart', x, y), (x, y) => touch('touchend', x, y)], ['mouse', mouseDown, mouseUp]]) {
   test(`a ${device} held on the sleeping title and lifted over BEGIN ADVENTURE only wakes it`, () => {

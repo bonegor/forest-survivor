@@ -1,60 +1,62 @@
-// Kessa Knucklebones, the village's old dice-woman: wiry and stooped on a stool,
-// seen three-quarter from the front and facing left, in a patched indigo hooded shawl with a grey
-// braid over her shoulder and a cord of bone dice round her neck. Her barrel-top table (v_table) is
-// drawn in front of her, so her lap and stool below row 20 sit behind its board.
+// Kessa Knucklebones, her embroidered hood, white braid and upturned palm.
+// The front of the table crosses at row 20. The two ivory dice are cast
+// by Village.drawDice over the felt, leaving her raised palm clear.
 export const v_kessa = {
-  // Indigo for the shawl, deep to light, laid over three violet keys this sprite alone uses.
-  palette: { q: '#28264f', p: '#3d3c7c', j: '#5b5aa6' },
-  // She never dies in a burst, so her indigo stays off the particle list (engine/sprites.js buildSprite).
+  palette: { q: '#30204a', p: '#514088', j: '#8264c2' },
   burst: false,
   frames: [
-    // Two bone dice rest on her open palm.
     [
-      '....................',
-      '...........qq.......',
-      '.........qqjq.......',
-      '.......qqjjjpq......',
-      '......qjjjjpppq.....',
-      '.....qjjpppppppq....',
-      '....qjjpppppppqq....',
-      '....qpqqqqqppppq....',
-      '....qhhSshhqpppppq..',
-      '....SSkSSShgqppppq..',
-      '...sssSSSShZgqbBpq..',
-      '....bbSSShqgZqBbppq.',
-      '.....SSSqbpZgpppppq.',
-      '....qZbzzbZgZpppppqq',
-      '...qjjpZzppZgppnNppq',
-      '...qqqqqpppgrppNnpqq',
-      's.z.z.HHIqqqZpppqpq.',
-      'SssssSHHHIIIHqqq.q..',
-      '.SSS.IHHHIIIHHHI....',
-      '....IIHHHHIIHHHHI...',
-      '...IIHHHIIIHHHHII...',
-      '...IHHHIIIbBBBBBb...',
-      '..hhIIII..bbbbbbm...',
-      '..hhh......b...b....',
-      '...........b...b....',
-      '..........mb...bm...',
+      '.........C..........',
+      '........tPTq........',
+      '.......pjqqpq.......',
+      '......pjpjpppq......',
+      '.....jjjpqppppq.....',
+      '....jjpCTttCpqpq....',
+      '....jpTqGzGGtppq....',
+      '...qpCggmSSbZCqq....',
+      '...qTSSssSSSSgqq....',
+      '...pCkzStSkzsGYq....',
+      '....StssSSstBggq....',
+      '....qSSbRBSBgGgqq...',
+      '.....pGSSSBqgZgppq..',
+      '.....pjqSTqqGGgqpqq.',
+      '.....pjpbbpqgGqjppq.',
+      '.....qjpTjjqGgqjpqq.',
+      '....sqpppYCqgGpppqq.',
+      '...SsSCTpppqtbppCTq.',
+      '...sSSbtqpppgGqbSsS.',
+      '...BbbppppqqqppbBbb.',
+      '....qqqqpppppqqqq...',
+      '.....qppppqqqqpq....',
+      '.....qppqqqppppq....',
+      '.....bBbbBBBbbbm....',
+      '......bm......bm....',
+      '.....mbm......mbm...',
     ],
-    // A flick of the wrist: the dice jump from her palm.
+    // A flick of the wrist as the dice leave the table.
     { from: 0, rows: {
-      13: '..z.qZbzzbZgZpppppqq',
-      14: 'z..qjjpZzppZgppnNppq',
-      16: '......HHIqqqZpppqpq.',
+      14: 's....pjpbbpqgGqjppq.',
+      15: 's...sqjpTjjqGgqjpqq.',
+      16: 'SsssSCpppYCqgGpppqq.',
+      17: '.SSSBbtTpppqtbppCTq.',
+      18: '..BbbbpqqpppgGqbSsS.',
     } },
-    // They land again, on other faces.
+    // Follow the throw and blink, then beckon the player over.
     { from: 0, rows: {
-      16: 'sz.z..HHIqqqZpppqpq.',
+      9: '...pCmbStSmbsGYq....',
+      15: '....sqjpTjjqGgqjpqq.',
+      16: 'sSssSCpppYCqgGpppqq.',
+      17: '.SSSBbtTpppqtbppCTq.',
+      18: '..BbbbpqqpppgGqbSsS.',
     } },
-    // Her fist closes over them.
     { from: 0, rows: {
-      16: '..sS..HHIqqqZpppqpq.',
-      17: '.SssSSHHHIIIHqqq.q..',
-      18: '..SS.IHHHIIIHHHI....',
+      16: '.....qpppYCqgGpppqq.',
+      17: '.s..ssCTpppqtbppCTq.',
+      18: '.sSssSbpqpppgGqbSsS.',
+      19: '..BBbbppppqqqppbBbb.',
     } },
   ],
-  // Rests with the dice shown, throws, lets them lie, then holds them shut a beat longer.
-  idle: [0, 0, 1, 2, 2, 3, 3, 3],
-  idleRate: 2,
+  // The village clock starts Kessa 1.3 seconds in, at step 4 of the cast.
+  idle: [0, 0, 0, 0, 1, 1, 2, 3, 3, 3, 3, 3, 3, 0, 0, 0],
+  idleRate: 16 / (1.6 * 4.2),
 };

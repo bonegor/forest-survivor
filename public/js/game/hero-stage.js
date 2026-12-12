@@ -44,8 +44,8 @@ export function placeHero(g, c) {
   const X = Math.round((p.x - c.x) * S) - Math.round(w / 2);
   const Y = Math.round((p.y - c.y) * S) - Math.round((spr.anchorY / density - bob + p.hop) * S) + Math.round(sink * S);
   let alpha = 1;
-  if (p.invuln > HERO_BLINK && !(p.ult && p.ult.type === 'shadowdance') && Math.floor(p.invuln * 18) % 2 === 0) alpha = 0.45;
-  if (p.ult && p.ult.type === 'shadowdance') alpha = 0.35 + 0.15 * Math.sin(g.clock * 20);
+  if (p.invuln > HERO_BLINK) alpha = g.settings?.softFlash ? 0.75 : Math.floor(p.invuln * 18) % 2 === 0 ? 0.45 : 1;
+  if (p.ult && p.ult.type === 'shadowdance') alpha = g.settings?.softFlash ? 0.45 : 0.35 + 0.15 * Math.sin(g.clock * 20);
   p._rect = [X, Y, w, h, fr, flip, img, alpha, sink];
 }
 

@@ -84,6 +84,26 @@ async function menus(suffix) {
   return { DEMO, TitleScreen, RecordsScreen, app, frame, input, ids: (a) => a.ui.items.map((i) => i.id) };
 }
 const full = await menus(''), demo = await menus(DEMO_COPY);
+
+test('both editions take six cursed discs, but only the full game promises and grants Ea-nāṣir', async () => {
+  for (const suffix of ['', DEMO_COPY]) {
+    const { Game } = await import(`../public/js/game/game.js${suffix}`);
+    const profile = await import(`../public/js/shared/profile.js${suffix}`);
+    const p = profile.defaultProfile();
+    const g = new Game({ hero: 'knight', mode: 's15', map: 'desert', diff: 'easy', meta: profile.metaBonuses(p), settings: {}, headless: true });
+    g.inCrypt = {};
+    for (let i = 0; i < 6; i++) assert.ok(g.infestCopper());
+    assert.ok(g.banners.some(b => b.title === 'Poor Quality Copper · 6/6'));
+    const contract = g.banners.find(b => b.title === 'The copper contract is complete');
+    assert.equal(contract?.sub, suffix ? undefined : 'Win this run with all six to recruit Ea-nāṣir');
+    g.inCrypt = null;
+    g.time = 900;
+    const won = profile.applyRun(p, g.runReport(true, false));
+    assert.ok(won.ok);
+    assert.equal(won.profile.heroes.includes('eanasir'), !suffix);
+  }
+});
+
 // A save with a night won: the full game's title offers the Daily Night to it.
 const won = () => applyRun(defaultProfile(), { mode: 's15', diff: 'easy', hero: 'knight', victory: true, time: 900, gold: 0 }).profile;
 

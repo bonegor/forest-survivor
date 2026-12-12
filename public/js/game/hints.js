@@ -36,7 +36,7 @@ const TOLD = {
   ice: ['Slick ice', 'You slide on until a wall stops you or the ice ends'],
   gust: ['A gust gathers', 'When it blows, all in its ring freeze, you too: step out'],
   dust: ['A duststorm', 'Sight closes in; markers show what the sand hides'],
-  bloater: ['A Bloater', 'It bursts into gas where it dies: kill it from afar'],
+  bloater: ['A Bloater', 'When it bursts, leave the ring before the gas turns green'],
   shieldbearer: ['A Shieldbearer', 'Its shield blunts blows from your side: strike it from behind'],
   shaman: ['A Shaman', 'It speeds and heals the horde about it: kill it first'],
   gemeater: ['A Gem Eater', 'It eats your soul gems; slay it and they fall again'],

@@ -1,27 +1,26 @@
-// Kessa Knucklebones' gambling table in the village (game/village.js stands it in front of her,
-// foot-anchored, so its top hides her lap): a barrel with a round board on top under a dark
-// green gambler's felt, gold-hemmed, one corner hanging down in front with a tassel; three
-// bundles of undyed cloth tied with red cord in i_bundle's look (two stacked, one lying); a
-// brass-banded leather dice cup and a bone die tipped out of it. The felt is green, not violet,
-// so the table stands apart from Kessa's indigo shawl behind it. Nothing on it glows: her light
-// is the lantern on its post beside her. The sprite builder adds the 1 px outline.
-export const v_table = {
-  frames: [[
-    '....rR..................',
-    '...zTRD............tB...',
-    '...rrRREvvvvvvvvvvthhB..',
-    '...ECRHvvvvrRrvvvvtBBb..',
-    '.EzTTrCDvzTTrCDvvvyDDHv.',
-    'EErrrRRRvrrrRRRvvvBbbmvh',
-    'EvTCTRDHvTCTRDHvzzvhhhvh',
-    '.EvCDRHhhhCDRHhhZgvvvvh.',
-    '.hvEvhvvEvvvvvhvvEvhvvh.',
-    '.hvvEvhvvEvvvvhvvvEhvvh.',
-    '..DDDDDDDvEvvhvDDDDDDD..',
-    '......bNgDvEvhDgNb......',
-    '......bBtBDEvDBbbm......',
-    '......bBtBBDDBbbbm......',
-    '......bNgNNyNNNgNb......',
-    '.......bmmmmmmmmb.......',
-  ]],
-};
+// A brass-bound drum under a peacock felt. The cup and coins sit at the
+// back so both dice, including their shadows, land on the open felt.
+import { board } from './workshop.js';
+
+function diceTable() {
+  const b = board(24, 16);
+  b.stamp(0, 0,
+    '..................tCCtb.',
+    '....mDCCCCCCCCDDDDtmhDb.',
+    '..yYy3333333322222bBbb..',
+    '.bttD22vv111111vvvtDbbD.',
+    'Cyytyy221111111111bmmm2D',
+    'CDbt2222111111111111112b',
+    'C3211111111111111111112D',
+    'C3211111111111111111112D',
+    'C3211111111111111111112D',
+    'C3211111111111111111112D',
+    'C3222222222222222222222D',
+    'bD323333333333333333333D',
+    '.bDDDDtCCCCCCCCtDDDbbbmm',
+    '..bbm11332CTTC23311mmm..',
+    '....DbDDb212D121bDDbbm..',
+    '.....mmmmmbtybmmbbmm....');
+  return b.prop();
+}
+export const v_table = diceTable();

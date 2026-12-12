@@ -1,7 +1,7 @@
 // The village between runs: the screen where the hero chosen in the hero menu walks a small town
 // at dusk (game/village.js holds the town itself) up to Nanni, who buys and sells gear, Kessa
 // Knucklebones, who gambles it, the stash chest every hero shares and the lodge, whose door opens
-// the Armory's screen (the permanent upgrades), and out by the gate to the trial screen. The hero
+// the Armory's screen (the permanent upgrades), and out on any side to the trial screen. The hero
 // menu's ENTER VILLAGE leads here, and so does the results' RETURN TO VILLAGE; Esc goes back to
 // the hero menu, the gate on to the trial screen.
 //
@@ -18,18 +18,20 @@
 // game/hero-stage.js), as the hero screen's showcase's is (ui/hero-showcase.js).
 
 import { input, padKey } from '../engine/input.js';
-import { sfx, playMusic } from '../engine/audio.js';
+import { sfx, playMusic, villageBed } from '../engine/audio.js';
 import { view } from '../engine/view.js';
 import { saveSettings } from '../engine/storage.js';
-import { clamp, damp } from '../engine/util.js';
-import { drawText, textWidth, wrapText, fitText, dim } from './ui.js';
-import { buttonFace, buttonShade } from './skin.js';
+import { clamp, damp, fmtNum } from '../engine/util.js';
+import { drawText, drawRich, textWidth, wrapText, dim } from './ui.js';
+import { villageButton, routeButton, routeLabel, nameplate, caption, speech } from './village-signs.js';
 import { goldTag } from './screens.js';
 import { HeroStage } from '../game/hero-stage.js';
 import { faceAlong } from '../game/facing.js';
 import { Lighting } from '../game/lighting.js';
 import { vignette, shadowSprite, ringSprite } from '../game/fxsprites.js';
 import { Village, VILLAGE, VT } from '../game/village.js';
+import { catPose, drawVillageLife, drawVillageSparks } from '../game/village-life.js';
+import { clickedExit, drawExitLane, exitLane } from '../game/village-exits.js';
 import { moveFor } from '../data/difficulty.js';
 import { metaBonuses } from '../shared/profile.js';
 import { demoHeroAllowed } from '../shared/demo.js';
@@ -37,17 +39,17 @@ import { VillageTrade } from './village-trade.js';
 import { VillagePanel } from './village-shop.js';
 
 // The line a first visit ever shows, for WELCOME seconds.
-const WELCOME_TEXT = 'Your village between runs. Pick a stop below, or walk there.';
+const WELCOME_TEXT = 'Visit a stop or walk out on any side';
 // The village's stops, in the order of their buttons along the foot and of their number keys: who
 // trades, the chest, the Armory's door, and last the way out. label: the button's word (short: on a
 // button too narrow for it); sign: the plate at the place itself, dx world px off the zone's middle
 // (the lodge and the chest stand side by side).
 const ROUTES = [
-  { id: 'nanni', label: 'Trade', sign: 'Nanni', ink: '#f5bc8d', key: 'one' },
-  { id: 'kessa', label: 'Gamble', sign: 'Kessa', ink: '#d8b7f0', key: 'two' },
-  { id: 'stash', label: 'Inventory', short: 'Items', sign: 'Inventory', ink: '#d5dfac', key: 'three', dx: 4 },
-  { id: 'armory', label: 'Upgrades', short: 'Armory', sign: 'Armory', ink: '#f2d27a', key: 'four', dx: -4 },
-  { id: 'gate', label: 'Set out', sign: 'East gate', ink: '#c4dbe6', key: 'five' },
+  { id: 'nanni', label: 'Trade', sign: 'Nanni', prompt: 'Trade with Nanni', ink: '#f5bc8d', key: 'one' },
+  { id: 'kessa', label: 'Gamble', sign: 'Kessa', prompt: 'Gamble with Kessa', ink: '#d8b7f0', key: 'two' },
+  { id: 'stash', label: 'Inventory', short: 'Items', sign: 'Inventory', prompt: 'Open inventory', ink: '#d5dfac', key: 'three', dx: 4 },
+  { id: 'armory', label: 'Upgrades', short: 'Armory', sign: 'Armory', prompt: 'Browse upgrades', ink: '#f2d27a', key: 'four', dx: -4 },
+  { id: 'gate', label: 'Set out', short: 'Leave', sign: 'East gate', prompt: 'Leave town', ink: '#c4dbe6', key: 'five' },
 ];
 const WELCOME = 8;
 // After a panel closes, the village reads nothing for HOLD seconds: the press that closed it is no
@@ -56,8 +58,8 @@ const HOLD = 0.25;
 // A walk by the mouse gives up once the hero has been held this long by something in his way.
 const STUCK = 0.25;
 // The foot line's words, the menus' way (ui/screens.js keysHint).
-const KEYS = `Arrows walk   Enter talk   1-${ROUTES.length} go there   Esc heroes`;
-const padKeys = () => `Stick walk   ${padKey('LB')}/${padKey('RB')} choose   ${padKey('A')} visit   ${padKey('B')} heroes`;
+const KEYS = `{Arrows} walk    {Enter} talk    {1-${ROUTES.length}} visit    {Esc} heroes`;
+const padKeys = () => `{Stick} walk    {${padKey('LB')}/${padKey('RB')}} choose    {${padKey('A')}} visit    {${padKey('B')}} heroes`;
 const WORDS = '#ead4aa', GOLD = '#fee761';
 // The eight ways a walk by the mouse steps from cell to cell.
 const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
@@ -121,8 +123,14 @@ export class VillageScreen {
     this.held = false; // held by hand (a test, the developer panel): as if a trade were saving
     this.hold = 0;
     this.t = 0;
+    this.catTime = 0;
+    this.pettedAt = -Infinity;
+    this.cat = null;
     this.near = null; // the zone the hero's feet are in
-    this.push = 0; // s pushed on through the gate
+    this.lane = null;
+    this.departure = null;
+    this.stride = 0;
+    this.leftFoot = false;
     this.walkTo = null; // a walk by the mouse: { zone, path, stuck }
     this.arrived = null; // the zone such a walk reached this frame, opened by the controls
     this.greets = {}; // how often each panel has opened this visit, for its greeting in turn
@@ -133,7 +141,8 @@ export class VillageScreen {
       if (button) return button.action;
       if (this.returnTip && within(this.tipRect, x, y)) return 'visit_' + this.returnTip.id;
       const sign = this.village.zones.find(z => within(z.signRect, x, y));
-      return sign ? 'visit_' + sign.id : null;
+      if (sign) return 'visit_' + sign.id;
+      return this.overCat(x, y) ? 'pet' : null;
     };
     this.makeFigure(this.village.spawn(this.atGate, at));
     if (at) this.hold = HOLD; // the press that left the Armory is no press here
@@ -205,10 +214,11 @@ export class VillageScreen {
   }
 
   routeButtons(W = view.W, H = view.H, safe = view.safe) {
-    const gap = 3, h = input.device === 'touch' ? 29 : 19, n = ROUTES.length;
-    const w = Math.min(75, Math.floor((W - safe.left - safe.right - 14 - (n - 1) * gap) / n));
+    const gap = 3, n = ROUTES.length;
+    const w = Math.min(82, Math.floor((W - safe.left - safe.right - 14 - (n - 1) * gap) / n));
+    const tall = input.device === 'touch' || w < 58, h = tall ? 29 : 19;
     const x = safe.left + Math.floor((W - safe.left - safe.right - n * w - (n - 1) * gap) / 2);
-    const y = H - safe.bottom - h - (input.device === 'touch' ? 6 : 17);
+    const y = H - safe.bottom - h - (tall ? 6 : 17);
     return ROUTES.map((r, i) => ({ ...r, action: 'visit_' + r.id, rect: [x + i * (w + gap), y, w, h] }));
   }
 
@@ -226,6 +236,7 @@ export class VillageScreen {
   frame(dt) {
     const app = this.app, ui = app.ui, W = view.W, H = view.H, ctx = view.uctx;
     this.t += dt;
+    if (this.departure) return this.walkOut(dt);
     this.welcome = Math.max(0, this.welcome - dt);
     this.refit();
     // A panel up as the frame starts has this frame's input to itself, even if it closes in it.
@@ -244,10 +255,15 @@ export class VillageScreen {
     }
     const a = this.steer(dt, still);
     this.near = this.village.zoneAt(this.figure.player.x, this.figure.player.y);
+    const edge = this.walkTo?.exit;
+    const p = this.figure.player;
+    const target = edge && Math.hypot(edge.x - p.x, edge.y - p.y) < 33 ? edge : a;
+    this.lane = still ? null : exitLane(VILLAGE, p, target);
+    this.updateCat(dt);
     this.syncCam(dt);
     this.drawWorld(view.ctx);
     if (!up) this.drawHud(ctx, W, H);
-    if (!still && this.controls(a, pressed, dt)) return;
+    if (!still && this.controls(pressed)) return;
     if (up) {
       dim(ctx, W, H, 0.55);
       if (this.panel.draw(ctx, W, H, dt)) {
@@ -263,13 +279,14 @@ export class VillageScreen {
   // The hero's step this frame, Player.update's plain branch without its ground (player.js): the
   // stick or the keys, or a walk by the mouse, damped to his pace, turned only by a sideways move
   // (a standing hero never turns), pushed out of the walls and nothing else. Under a panel, the
-  // hold or a save he stands, idling. Returns the stick's or the keys' axis, for the gate's push.
+  // hold or a save he stands, idling. Return the manual axis so that a route past
+  // the edge of town cannot accidentally set out.
   steer(dt, still) {
     const p = this.figure.player, v = this.village;
     if (still || input.away) {
       p.vx = p.vy = 0;
       p.moving = false;
-      this.push = 0;
+      this.stride = 0;
       this.walkTo = null;
       this.arrived = null;
       p.advanceAnimation(dt, 0);
@@ -295,6 +312,14 @@ export class VillageScreen {
     v.collide(p);
     const moved = Math.hypot(p.x - x0, p.y - y0);
     p.advanceAnimation(dt, Math.min(moved, Math.hypot(p.vx, p.vy) * dt));
+    if (moving) {
+      this.stride += moved;
+      if (this.stride >= 24) {
+        this.stride %= 24;
+        this.leftFoot = !this.leftFoot;
+        sfx('villageStep', { kind: v.footfall(p.x, p.y), pitch: this.leftFoot ? 0.96 : 1.04 });
+      }
+    } else this.stride = 0;
     if (auto && this.walkTo) {
       this.walkTo.stuck = moved < pace * dt * 0.1 ? this.walkTo.stuck + dt : 0;
       if (this.walkTo.stuck >= STUCK) this.walkTo = null;
@@ -330,12 +355,59 @@ export class VillageScreen {
     this.walkTo = { zone, path, stuck: 0 };
   }
 
+  walkToEdge(edge) {
+    const v = this.village, p = this.figure.player;
+    // A trunk can stand at the clicked spot. Take the nearest clear lane instead.
+    for (const n of [0, -1, 1, -2, 2, -3, 3, -4, 4]) {
+      const x = edge.x + edge.dy * n * VT, y = edge.y + edge.dx * n * VT;
+      const path = pathTo(v, p.x, p.y, x, y);
+      if (!path) continue;
+      this.walkTo = { path, exit: { ...edge, x, y }, stuck: 0 };
+      return;
+    }
+  }
+
+  // The tabby waits for a visitor, then picks up its walk at the same spot.
+  // It has no collision cell and never takes priority over a shop or route.
+  updateCat(dt) {
+    const p = this.figure.player, hx = p.x - VILLAGE.mx, hy = p.y - VILLAGE.my;
+    const petAge = this.t - this.pettedAt;
+    if (!this.walkTo?.pet && petAge >= 1.5) this.catTime += dt;
+    const cat = this.cat = catPose(this.catTime, hx, hy);
+    cat.near = Math.hypot(cat.x - hx, cat.y - hy) < 27;
+    if (petAge < 1.5 || this.walkTo?.pet) {
+      cat.pose = (petAge < 1.2 ? 2 : 0) + Math.floor(this.t * 4) % 2;
+      cat.flip = hx < cat.x;
+      cat.petAge = petAge;
+      cat.greeting = false;
+    }
+  }
+
+  overCat(x, y) {
+    if (!this.cat) return false;
+    const c = this.cam, dx = c.x + x * view.S / c.S - VILLAGE.mx - this.cat.x;
+    const dy = c.y + y * view.S / c.S - VILLAGE.my - this.cat.y;
+    return Math.abs(dx) <= 13 && dy >= -20 && dy <= 4;
+  }
+
+  petCat() {
+    if (!this.cat.near) {
+      this.walk(VILLAGE.mx + this.cat.x, VILLAGE.my + this.cat.y);
+      this.walkTo.pet = true;
+    } else if (this.t - this.pettedAt >= 1.5) {
+      this.walkTo = null;
+      this.pettedAt = this.t;
+      sfx('purr');
+    }
+    return false;
+  }
+
   // ------------------------------------------------------------------ input --
 
   // What the player asked for this frame, with no panel up, no hold and no save running: back to
-  // the hero menu, the stash, a talk or the gate, the gate's push, a click on someone or on the
+  // the hero menu, the stash, a talk or the gate, walking out, a click on someone or on the
   // ground. True when the screen was left (nothing more is drawn by this one).
-  controls(a, pressed, dt) {
+  controls(pressed) {
     const v = this.village;
     // A walk's arrival counts on this frame only: taken before any early return, so a press that
     // wins the frame cannot leave it standing to open the zone, unasked, once that panel closes.
@@ -351,25 +423,35 @@ export class VillageScreen {
       sfx('ui');
     }
     if (this.routeFocus >= 0 && input.device === 'pad' && input.pressed('select')) return this.visit(ROUTES[this.routeFocus].id);
+    if (this.walkTo?.zone && input.device === 'pad' && input.pressed('select')) return this.visit(this.walkTo.zone);
     if (this.near && input.pressed('select')) return this.activate(this.near);
-    if (arrived && this.near === arrived) return this.activate(arrived);
-    // Pushing on east through the gate for VILLAGE.push seconds sets out, as a crypt's door opens.
-    if (this.near?.id === 'gate' && a && a.x > 0.5) {
-      this.push += dt;
-      if (this.push >= VILLAGE.push) return this.setOut();
-    } else this.push = 0;
+    if (arrived && this.near === arrived) {
+      if (arrived.id === 'gate') {
+        const lane = exitLane(VILLAGE, this.figure.player, { x: 1, y: 0 });
+        if (lane) return this.startDeparture(lane);
+      }
+      return this.activate(arrived);
+    }
+    if (input.pressed('pet') || (this.cat.near && (this.walkTo?.pet || (!this.walkTo && input.pressed('select'))))) return this.petCat();
+    if (this.lane && (this.lane.open >= 1 || (this.walkTo?.exit && this.lane.gap <= 24))) {
+      return this.startDeparture(this.lane);
+    }
     if (input.mouse.clicked && input.device === 'mouse') {
-      const mx = input.mouse.x, my = input.mouse.y;
+      const { x: mx, y: my } = input.mouse.release ?? input.mouse;
       input.mouse.clicked = false;
       if (this.returnTip && within(this.tipRect, mx, my)) return this.visit(this.returnTip.id);
       if (this.near && within(this.promptRect, mx, my)) return this.activate(this.near);
       const hit = v.zones.find(z => within(z.signRect, mx, my) || z.prop?._rect && within(z.prop._rect, mx * view.S, my * view.S));
       if (hit) {
-        if (this.near === hit) return this.activate(hit);
+        if (this.near === hit || this.walkTo?.zone === hit.id) return this.activate(hit);
         this.walk(hit.x, hit.y, hit.id);
-      } else {
+      } else if (this.overCat(mx, my)) return this.petCat();
+      else {
         const c = this.cam;
-        this.walk(c.x + (mx * view.S) / c.S, c.y + (my * view.S) / c.S);
+        const x = c.x + (mx * view.S) / c.S, y = c.y + (my * view.S) / c.S;
+        const exit = clickedExit(VILLAGE, x, y);
+        if (exit) this.walkToEdge(exit);
+        else this.walk(x, y);
       }
     }
     return false;
@@ -389,7 +471,7 @@ export class VillageScreen {
     p.vx = p.vy = 0;
     this.walkTo = null;
     this.arrived = null;
-    this.push = 0;
+    this.lane = null;
     this.panel = new VillagePanel(this.app, this.model, who, { greet: n });
     if (this.returnTip?.id === who && this.t < 9.5) {
       this.panel.sel = this.returnTip.key;
@@ -400,7 +482,47 @@ export class VillageScreen {
     return false;
   }
 
-  // Out by the gate to the trial screen, once nothing is saving.
+  // Once across the threshold the last few strides are automatic. The player
+  // can release the stick immediately, with no second press or sustained hold.
+  startDeparture(lane) {
+    if (this.busy || this.hold > 0 || this.panel) return false;
+    this.walkTo = null;
+    this.lane = { ...lane, open: 1 };
+    const p = this.figure.player;
+    this.departure = { x: p.x, y: p.y, age: 0 };
+    if (lane.dx) p.face = lane.dx;
+    p.moving = true;
+    sfx('leaveTown');
+    return false;
+  }
+
+  walkOut(dt) {
+    const d = this.departure, lane = this.lane, p = this.figure.player;
+    if (this.busy || this.hold > 0 || this.panel || d.done) return;
+    const duration = 0.34;
+    d.age += dt;
+    const progress = Math.min(1, d.age / duration);
+    const distance = (lane.gap + 9) * progress;
+    p.x = d.x + lane.dx * distance;
+    // Take the last bend onto the east road for the player.
+    const u = Math.min(1, progress * 1.6);
+    p.y = lane.road ? d.y + (lane.y - d.y) * u * u * (3 - 2 * u) : d.y + lane.dy * distance;
+    p.advanceAnimation(dt, dt * (lane.gap + 9) / duration);
+    this.syncCam(dt);
+    this.drawWorld(view.ctx);
+    const ctx = view.uctx;
+    ctx.clearRect(0, 0, view.W, view.H);
+    ctx.fillStyle = '#100f20';
+    ctx.globalAlpha = progress * progress;
+    ctx.fillRect(0, 0, view.W, view.H);
+    ctx.globalAlpha = 1;
+    if (progress === 1) {
+      d.done = true;
+      this.app.go('mode', { again: this.again });
+    }
+  }
+
+  // Direct confirmation and the shortcut's second press skip the walk.
   setOut() {
     if (this.busy || this.hold > 0) return false;
     sfx('select');
@@ -441,8 +563,15 @@ export class VillageScreen {
     const fit = (pos, margin, size, span) => size + 32 <= span ? margin + (size - span) / 2 :
       clamp(pos - span / 2, margin - 16, margin + size + 16 - span);
     // On a phone, keep the market in sight while the hero walks the east road.
-    const lookX = portrait ? clamp(VILLAGE.mx + VILLAGE.w / 2, p.x - c.W * 0.30, p.x + c.W * 0.30) : p.x;
-    const tx = fit(lookX, VILLAGE.mx, VILLAGE.w, c.W), ty = fit(p.y - 20, VILLAGE.my, VILLAGE.h, c.H);
+    const pan = c.W * (portrait ? 0.14 : 0.31);
+    // Include the nine pixels of the gate's eave beyond the palisade.
+    const lookX = clamp(VILLAGE.mx + (VILLAGE.w + 9) / 2, p.x - pan, p.x + pan);
+    // Let the roofline breathe on entry. Only track vertically when the hero nears the HUD.
+    const lookY = clamp(VILLAGE.my + 145, p.y - c.H * 0.22, p.y + c.H * 0.27);
+    const tx = clamp(fit(lookX, VILLAGE.mx, VILLAGE.w, c.W), p.x - c.W + 45, p.x - 45);
+    const extra = clamp((p.y - VILLAGE.my - 192) / 42, 0, 1) * 28;
+    const foot = Math.min(c.H * 0.45, 34 + extra + 38 * view.S / c.S);
+    const ty = clamp(fit(lookY, VILLAGE.my, VILLAGE.h, c.H), p.y - c.H + foot, p.y - 58);
     this.bx = snap ? tx : damp(this.bx, tx, 9, dt);
     this.by = snap ? ty : damp(this.by, ty, 9, dt);
     const S = c.S;
@@ -460,8 +589,8 @@ export class VillageScreen {
     ctx.globalAlpha = 1;
     ctx.fillStyle = '#0d0b14';
     ctx.fillRect(0, 0, c.pxW, c.pxH);
-    v.drawGround(ctx, c);
-    if (this.walkTo?.zone) {
+    v.drawGround(ctx, c, this.app.settings.weather === false || this.app.settings.softFlash ? 0 : t);
+    if (this.walkTo?.zone || this.walkTo?.exit) {
       ctx.fillStyle = '#e8c67e';
       for (let i = 1; i < this.walkTo.path.length; i += 2) {
         const node = this.walkTo.path[i];
@@ -477,15 +606,20 @@ export class VillageScreen {
     list.length = 0;
     v.collectProps(list, c);
     list.sort((a, b) => a.y - b.y);
-    for (const o of list) v.drawProp(ctx, c, o, t, p);
-    v.drawBunting(ctx, c, t);
+    for (const o of list) v.drawProp(ctx, c, o, t, p, this.lane);
     v.drawDice(ctx, c, this.app.settings.softFlash ? 1 : t);
+    drawVillageLife(ctx, c, t, p, VILLAGE, this.app.settings, this.cat);
+    villageBed(t, p.x - VILLAGE.mx, p.y - VILLAGE.my, !!this.panel);
     v.addLights(this.lighting, t, this.panel?.who || null);
-    this.lighting.add(p.x, p.y - 6, 90, 'warm', 1);
+    if (this.lane) this.lighting.add(this.lane.x, this.lane.y, 52, 'gold', this.lane.open);
+    this.lighting.add(p.x, p.y - 6, 64, 'warm', 0.72);
     this.lighting.render(ctx, c, VILLAGE.ambient);
-    ctx.drawImage(vignette(256, 144, '18,14,28', 0.26), 0, 0, c.pxW, c.pxH);
+    ctx.drawImage(vignette(256, 144, '11,11,36', 0.39), 0, 0, c.pxW, c.pxH);
     v.drawGroundEmissive(ctx, c);
     for (const o of list) v.drawPropEmissive(ctx, c, o, t);
+    v.drawBunting(ctx, c, this.app.settings.softFlash ? 1 : t);
+    drawVillageSparks(ctx, c, t, VILLAGE, this.app.settings);
+    if (this.lane) drawExitLane(ctx, c, this.lane, this.app.settings.softFlash ? 0 : t);
     this.figure.draw(ctx, c, true);
   }
 
@@ -497,11 +631,11 @@ export class VillageScreen {
     if (dev !== 'kb' && dev !== 'mouse') return null;
     const r = [view.safe.left + 4, 4, 36, 14];
     const m = input.mouse;
-    const over = dev === 'mouse' && within(r, m.x, m.y), state = over && live ? 'focus' : 'idle';
-    buttonFace(ctx, r[0], r[1], r[2], r[3], state);
-    drawText(ctx, 'BACK', r[0] + r[2] / 2, r[1] + Math.floor((r[3] - 8) / 2), { align: 'center', color: over && live ? GOLD : WORDS, outline: null, shadow: buttonShade(state) });
-    let hit = live && m.clicked && within(r, m.x, m.y) ? 'back' : null;
-    if (!hit && live && m.clicked) hit = this.routeButtons().find(b => within(b.rect, m.x, m.y))?.action;
+    const over = dev === 'mouse' && within(r, m.x, m.y);
+    villageButton(ctx, r, 'BACK', over && live);
+    const click = m.release ?? m;
+    let hit = live && m.clicked && within(r, click.x, click.y) ? 'back' : null;
+    if (!hit && live && m.clicked) hit = this.routeButtons().find(b => within(b.rect, click.x, click.y))?.action;
     if (hit) m.clicked = false;
     return hit;
   }
@@ -512,70 +646,88 @@ export class VillageScreen {
   drawHud(ctx, W, H) {
     const app = this.app, safe = view.safe, dev = input.device;
     const c = this.cam, m = input.mouse;
-    const signs = [];
+    const destinations = this.routeButtons(W, H, safe);
+    const walking = destinations.find(r => r.id === this.walkTo?.zone);
+    const pad = dev === 'pad' && destinations[this.routeFocus];
+    const buttonOver = dev === 'mouse' && destinations.find(r => within(r.rect, m.x, m.y));
+    let signOver;
+    // Keep the touch action at the lower right clear of signs, even when
+    // the camera brings two off-screen stops to the same edge.
+    const signs = dev === 'touch' ? this.touchButtons(W, H).map(b => b.rect) : [];
     // The lowest a sign stands, clear of the stops' buttons along the foot: a sign that would fall
     // lower stands here.
     const foot = H - safe.bottom - 55;
     for (const z of this.village.zones) {
       z.signRect = null;
-      const r = ROUTES.find(route => route.id === z.id);
-      if (this.near === z || !r) continue;
-      const w = textWidth(r.sign) + 10;
+      const r = destinations.find(route => route.id === z.id);
+      if (this.near === z || !r || (this.lane?.dx > 0 && z.id === 'gate')) continue;
+      const w = textWidth(r.sign) + 14;
       const projected = Math.round(((z.x + (r.dx || 0) - c.x) * c.S) / view.S - w / 2);
       const x = clamp(projected, safe.left + 5, W - safe.right - w - 5);
       let y = Math.min(Math.round(((z.y + 2 - c.y) * c.S) / view.S), foot);
-      while (signs.some(([sx, sy, sw]) => x < sx + sw && x + w > sx && Math.abs(y - sy) < 12)) y -= 13;
-      if (y < 28) continue;
-      ctx.fillStyle = '#402c2c'; ctx.fillRect(x, y, w, 11);
-      ctx.fillStyle = r.ink; ctx.fillRect(x + 1, y + 10, w - 2, 1);
-      if (projected !== x) {
-        const left = projected < x;
-        for (let j = 0; j < 3; j++) ctx.fillRect(left ? x - j - 1 : x + w + j, y + 2 + j, 1, 5 - 2 * j);
+      // Keep the passage under the arch visible. On short screens the row
+      // of shortcuts can push a sign up across its building, so hang that
+      // one just above the roof instead. Edge arrows keep the stop's height.
+      const box = z.prop?._rect;
+      if (box && Math.abs(projected - x) < w / 2 && (z.id === 'stash' || z.id === 'armory' || z.id === 'gate')) {
+        const top = Math.floor(box[1] / view.S), bottom = Math.ceil((box[1] + box[3]) / view.S);
+        if (z.id === 'gate') y = Math.min(foot, bottom + 2);
+        if (top < y + 13 && bottom + 1 > y) y = top - 15;
       }
-      drawText(ctx, r.sign, x + w / 2, y + 1, { align: 'center', color: r.ink });
-      z.signRect = [x, y, w, 11];
+      while (signs.some(([sx, sy, sw, sh]) => x < sx + sw + 1 && x + w + 1 > sx && y < sy + sh + 1 && y + 14 > sy)) y -= 15;
+      if (y < 28) continue;
+      z.signRect = [x, y, w, 13];
       signs.push(z.signRect);
+      if (dev === 'mouse' && within(z.signRect, m.x, m.y)) signOver = r;
+      const lit = r === signOver || r === buttonOver || r === pad || r === walking;
+      nameplate(ctx, r, z.signRect, projected, lit);
     }
     this.promptRect = this.near ? this.drawPrompt(ctx, W, this.near) : null;
     this.tipRect = this.returnTip && this.t >= 0.55 && this.t < 6.5 && !this.near && !this.walkTo ? this.drawReturnTip(ctx, W) : null;
-    goldTag(ctx, app, W - safe.right - 4, 6);
-    const destinations = this.routeButtons(W, H, safe);
+    const purse = textWidth(fmtNum(app.store.profile.gold)) + 12, right = W - safe.right - 10;
+    caption(ctx, right - purse / 2, 7, purse);
+    goldTag(ctx, app, right, 6);
     for (const [i, r] of destinations.entries()) {
-      const [x, y, w, h] = r.rect;
-      const chosen = this.walkTo?.zone === r.id || dev === 'pad' && this.routeFocus === i;
-      const hover = dev === 'mouse' && within(r.rect, m.x, m.y);
-      buttonFace(ctx, x, y, w, h, chosen ? 'on' : hover ? 'focus' : 'idle');
-      // With a keyboard in hand, the number key that goes there before its word, where both fit;
-      // its short word on a button too narrow for the full one (a phone held upright).
-      const keyed = (dev === 'kb' || dev === 'mouse') && textWidth(r.label) + 22 <= w;
-      const label = textWidth(r.label) + 8 <= w ? r.label : r.short || r.label;
-      const ty = y + Math.floor((h - 8) / 2);
-      if (keyed) drawText(ctx, String(i + 1), x + 8, ty, { color: chosen ? GOLD : '#8b9bb4' });
-      drawText(ctx, label, x + w / 2 + (keyed ? 4 : 0), ty, { align: 'center', color: chosen ? GOLD : r.ink });
+      const chosen = r === walking || r === pad;
+      const hover = r === buttonOver || r === signOver;
+      routeButton(ctx, r, dev === 'kb' || dev === 'mouse' ? i + 1 : null, chosen || hover);
     }
-    if (this.welcome > 0 && !this.walkTo && !this.tipRect) {
+    const pet = !this.near && !this.walkTo && !pad && !this.tipRect && this.t - this.pettedAt >= 1.5 &&
+      (this.cat.near || (dev === 'mouse' && this.overCat(m.x, m.y)));
+    if (this.lane && this.lane.open > 0.05 && !this.near && this.lane.dy >= 0) {
+      const mid = (safe.left + W - safe.right) / 2;
+      caption(ctx, mid, 7, textWidth('Leave town'));
+      drawText(ctx, 'Leave town', mid, 7, { align: 'center', color: GOLD, outline: null });
+    } else if (pet) {
+      const label = dev === 'touch' ? 'Tap the cat' : dev === 'mouse' ? 'Click the cat' : (dev === 'pad' ? padKey('A') : 'Enter') + ' · Pet the cat';
+      const mid = (safe.left + W - safe.right) / 2;
+      caption(ctx, mid, 7, textWidth(label));
+      drawText(ctx, label, mid, 7, { align: 'center', color: WORDS, outline: null });
+    } else if ((walking && !pad) || (this.welcome > 0 && !this.walkTo && !this.tipRect && !this.near)) {
       // Along the top, between BACK and the purse: over the stops' buttons it would cover a sign.
-      const text = fitText(WELCOME_TEXT, W - safe.left - safe.right - 2 * 46), y = 7;
-      this.plate(ctx, W / 2, y, textWidth(text));
-      drawText(ctx, text, W / 2, y, { align: 'center', color: WORDS });
-    }
-    if (dev === 'touch') this.drawTouch(ctx, W, H);
-    else {
-      // The keys, on a plate of their own: the town behind them is no menu's dark ground.
-      const text = dev === 'pad' ? padKeys() : KEYS;
-      if (textWidth(text) <= W - safe.left - safe.right - 12) {
-        this.plate(ctx, W / 2, H - 16, textWidth(text));
-        drawText(ctx, text, W / 2, H - 16, { align: 'center', color: '#c0cbdc', outline: null });
+      const room = W - safe.left - safe.right - 2 * Math.max(50, purse + 17), y = 7;
+      const key = dev === 'pad' ? padKey('A') : destinations.indexOf(walking) + 1;
+      const skip = dev === 'touch' ? 'Tap' : dev === 'mouse' ? 'Click' : 'Press';
+      const action = walking && (dev === 'touch' || dev === 'mouse') ? routeLabel(walking) : key;
+      const messages = walking ? [`${skip} ${action} again to skip the walk`, `${skip} ${action} again to skip`, 'Choose again to skip']
+        : [WELCOME_TEXT, 'Visit a stop or walk out', 'Walk out to leave'];
+      const text = messages.find(line => textWidth(line) <= room);
+      if (text) {
+        const mid = (safe.left + W - safe.right) / 2;
+        caption(ctx, mid, y, textWidth(text));
+        drawText(ctx, text, mid, y, { align: 'center', color: WORDS, outline: null });
       }
     }
-  }
-
-  // A dark plate behind a line of words centred on cx, so they read over the town.
-  plate(ctx, cx, y, w) {
-    ctx.globalAlpha = 0.72;
-    ctx.fillStyle = '#0d0b14';
-    ctx.fillRect(Math.round(cx - w / 2) - 5, y - 2, w + 10, 12);
-    ctx.globalAlpha = 1;
+    if (dev === 'touch') this.drawTouch(ctx, W, H);
+    else if (destinations[0].rect[3] === 19) {
+      // The keys, on a plate of their own: the town behind them is no menu's dark ground.
+      const text = dev === 'pad' ? padKeys() : KEYS, width = textWidth(text.replace(/[{}]/g, ''));
+      if (width <= W - safe.left - safe.right - 12) {
+        const mid = (safe.left + W - safe.right) / 2, y = H - safe.bottom - 13;
+        caption(ctx, mid, y, width);
+        drawRich(ctx, text, mid, y, { align: 'center', color: '#c0cbdc', hi: '#ebc284', outline: null });
+      }
+    }
   }
 
   drawReturnTip(ctx, W) {
@@ -585,17 +737,10 @@ export class VillageScreen {
     const safe = view.safe;
     if (tip < safe.left + 5 || tip > W - safe.right - 5) return null;
     const lines = wrapText(this.returnTip.text, Math.min(150, W - safe.left - safe.right - 24));
-    const w = Math.max(...lines.map(line => textWidth(line))) + 10, h = lines.length * 10 + 5;
+    const w = Math.max(...lines.map(line => textWidth(line))) + 14, h = lines.length * 10 + 8;
     const x = clamp(tip - Math.floor(w / 2), safe.left + 4, W - safe.right - w - 4);
     const y = Math.max(22, Math.round(stall[1] / view.S) - h - 9);
-    ctx.fillStyle = '#362934';
-    ctx.fillRect(x, y, w, h);
-    ctx.fillRect(tip - 2, y + h, 5, 2);
-    ctx.fillRect(tip, y + h + 2, 2, 2);
-    ctx.fillStyle = '#e3d1a7';
-    ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
-    ctx.fillRect(tip - 1, y + h - 1, 3, 2);
-    lines.forEach((line, i) => drawText(ctx, line, x + 5, y + 3 + 10 * i, { color: '#362934', outline: null, shadow: null }));
+    speech(ctx, x, y, w, h, clamp(tip, x + 8, x + w - 8), lines);
     return [x, y, w, h];
   }
 
@@ -604,18 +749,16 @@ export class VillageScreen {
   // Returns its box, UI px.
   drawPrompt(ctx, W, z) {
     const c = this.cam, safe = view.safe, dev = input.device;
-    const key = dev === 'touch' ? z.verb || 'TALK' : dev === 'pad' ? padKey('A') : dev === 'mouse' ? 'CLICK' : 'ENTER';
-    const lw = textWidth(z.label), w = lw + 6 + textWidth(key) + 8, h = 12;
+    const key = dev === 'touch' ? '' : dev === 'pad' ? padKey('A') : dev === 'mouse' ? 'Click' : 'Enter';
+    const prompt = ROUTES.find(r => r.id === z.id)?.prompt || z.label;
+    const text = key ? `{${key}} · ${prompt}` : prompt;
+    const w = textWidth(text.replace(/[{}]/g, '')) + 16, h = 14;
     const r = z.prop?._rect;
     const cx = r ? (r[0] + r[2] / 2) / view.S : ((z.x - c.x) * c.S) / view.S;
     const top = r ? r[1] / view.S : ((z.y - 30 - c.y) * c.S) / view.S;
-    const x = Math.round(clamp(cx - w / 2, safe.left + 2, W - safe.right - 2 - w)), y = Math.round(Math.max(2, top - h - 2));
-    ctx.globalAlpha = 0.8;
-    ctx.fillStyle = '#0d0b14';
-    ctx.fillRect(x, y, w, h);
-    ctx.globalAlpha = 1;
-    drawText(ctx, z.label, x + 4, y + 2, { color: WORDS });
-    drawText(ctx, key, x + 4 + lw + 6, y + 2, { color: GOLD });
+    const x = Math.round(clamp(cx - w / 2, safe.left + 2, W - safe.right - 2 - w)), y = Math.round(Math.max(21, top - h - 2));
+    caption(ctx, x + w / 2, y + 3, w - 12);
+    drawRich(ctx, text, x + 8, y + 3, { color: WORDS, hi: GOLD, outline: null });
     return [x, y, w, h];
   }
 
@@ -633,9 +776,7 @@ export class VillageScreen {
       ctx.globalAlpha = 1;
     }
     for (const b of this.touchButtons(W, H)) {
-      const [x, y, w, h] = b.rect;
-      buttonFace(ctx, x, y, w, h, b.action === 'select' ? 'on' : 'idle');
-      drawText(ctx, b.label, x + w / 2, y + Math.floor((h - 8) / 2), { align: 'center', color: b.action === 'select' ? GOLD : WORDS, outline: null, shadow: buttonShade('idle') });
+      villageButton(ctx, b.rect, b.label, b.action === 'select');
     }
   }
 }

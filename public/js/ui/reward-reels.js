@@ -199,8 +199,9 @@ export class SpoilsSelection {
 }
 
 export class SpoilsReveal {
-  constructor(app, receipt) {
+  constructor(app, receipt, onJourney = null) {
     this.app = app;
+    this.onJourney = onJourney;
     this.receipt = receipt;
     this.entries = unpackSpoils(receipt.spoils);
     this.page = 0;
@@ -410,11 +411,15 @@ export class SpoilsReveal {
       }
     }
     const foot = y + h - 30, center = Math.round(W / 2), leaveW = Math.min(104, w - 124);
-    const keepW = Math.min(174, w - 18);
-    if (button(ctx, ui, 'finds_keep', center - keepW / 2, foot - 22, keepW, 17, this.saving ? 'SAVING…' : needed ? 'MAKE ROOM IN INVENTORY' : 'KEEP ALL & CONTINUE', { disabled: this.saving, color: '#fee761' })) {
+    // Results can offer the Journey here too. A receipt resumed from the title
+    // has no pre-run snapshot and keeps the single centred button.
+    const extra = this.onJourney ? 70 : 0, keepW = Math.min(174, w - 18 - extra), keepX = center - (keepW + extra) / 2;
+    const keep = needed ? (keepW < 144 ? 'MAKE ROOM' : 'MAKE ROOM IN INVENTORY') : 'KEEP ALL & CONTINUE';
+    if (button(ctx, ui, 'finds_keep', keepX, foot - 22, keepW, 17, this.saving ? 'SAVING…' : keep, { disabled: this.saving, color: '#fee761' })) {
       if (needed) this.openInventory();
       else this.keepAll();
     }
+    if (this.onJourney && button(ctx, ui, 'finds_journey', keepX + keepW + 6, foot - 22, 64, 17, 'JOURNEY', { disabled: this.saving, color: '#9ee562' })) this.onJourney();
     if (pages > 1) {
       if (button(ctx, ui, 'finds_prev', x + 9, foot, 44, 15, '< PREV', { disabled: this.saving || page === 0 })) { this.overviewPage--; ui.focus(`find_${finds[(page - 1) * perPage].index}`); }
       if (button(ctx, ui, 'finds_next', x + w - 53, foot, 44, 15, 'NEXT >', { disabled: this.saving || page === pages - 1 })) { this.overviewPage++; ui.focus(`find_${finds[(page + 1) * perPage].index}`); }
