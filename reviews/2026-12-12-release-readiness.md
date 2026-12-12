@@ -86,7 +86,7 @@ The owner asked for the final fixes and play tests before the game goes to free 
 **Results and the hero menu**
 - A first win's UNLOCKED row no longer prints over the tally at the 960×540 embed.
 - The results lines keep their numbers and names whole (the gold receipt, the last blows, the NEXT line). A Veteran receipt no longer prints "× 1".
-- After a run as long as the next recruit's time, his card used to say "survive 5 minutes" next to a 12:13 run. It now asks it of the next run, since one recruit joins per run. Only the next recruit's bar fills.
+- After a run as long as the next recruit's time, that recruit's card used to say "survive 5 minutes" next to a 12:13 run. It now asks it of the next run, since one recruit joins per run. Only the next recruit's bar fills.
 - After a run that opened a land or a trial, the trial screen starts at its destinations, also when the way home goes through the Armory.
 - The Inspect item dialog is compact, so a legendary's power and sale line show at the embed size.
 
