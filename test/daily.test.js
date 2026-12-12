@@ -12,6 +12,8 @@ import { PROGRESS } from '../public/js/shared/progress.js';
 import { OATH_IDS } from '../public/js/data/oaths.js';
 import { dailyKey, dailyNight, dailyDate, dailyLine, recordDaily, dailyOpen } from '../public/js/data/daily.js';
 import { TitleScreen, RecordsScreen } from '../public/js/ui/screens.js';
+import { GameScreen, PauseOverlay } from '../public/js/ui/gamescreen.js';
+import { textCanvas } from '../public/js/engine/font.js';
 import { UI } from '../public/js/ui/ui.js';
 import { view } from '../public/js/engine/view.js';
 import { applyRun } from '../public/js/shared/profile.js';
@@ -48,6 +50,44 @@ test('the first try a day counts, with the days played in a row; the rest are pr
   assert.deepEqual(run('2026-11-24'), { counted: true, streak: 1 }, 'a day missed starts again');
   const line = dailyLine(settings.daily, 'The Frostfell', 'Sir Aldric');
   assert.equal(line, 'Forest Survivor · Daily 24 Nov 2026 · The Frostfell · Oaths 3 · Sir Aldric · fell at 6:40 · 1 boss · 900 kills');
+});
+
+test("a try quit is shared as left, one lost as fell and one won as DAWN; QUIT RUN says when the try counts", () => {
+  const line = (o) => {
+    const settings = {};
+    recordDaily(settings, { daily: '2026-11-21', hero: 'knight', map: 'frozen', oaths: [], time: 4.6, bosses: 0, kills: 12, ...o });
+    return dailyLine(settings.daily, 'The Frostfell', 'Knight');
+  };
+  assert.equal(line({ victory: false, died: false }), 'Forest Survivor · Daily 21 Nov 2026 · The Frostfell · Oaths 0 · Knight · left at 0:04 · 0 bosses · 12 kills');
+  assert.match(line({ victory: false, died: true }), / · fell at 0:04 · /);
+  assert.match(line({ victory: true, died: false, time: 900 }), / · DAWN · /);
+  // The pause's word once QUIT RUN is armed: on the day's first try, that it is the one that counts.
+  const note = (settings, daily) => {
+    const old = Math.random;
+    Math.random = mulberry32(5);
+    try {
+      const g = new Game({ hero: 'knight', mode: 's15', meta: metaBonuses(defaultProfile()), settings: { numbers: false }, crypts: false, daily });
+      const gs = new GameScreen();
+      gs.app = { ui: new UI(), settings, devHold: false, store: {} };
+      gs.game = g;
+      g.state = 'paused';
+      const pause = new PauseOverlay(gs);
+      gs.app.ui.focusId = 'quit';
+      pause.confirm = true;
+      const calls = [];
+      pause.draw(new Proxy({}, { get: (t, k) => (...a) => calls.push([k, ...a]), set: () => true }), 480, 270, 0.1);
+      const said = ["Quitting ends today's Daily Night: this try counts.", 'Quitting ends the run. The gold you found is kept.'];
+      return said.find((s) => calls.some((c) => c[0] === 'drawImage' && c[1] === textCanvas(s, '#c0cbdc')));
+    } finally {
+      Math.random = old;
+    }
+  };
+  const c2d = document.createElement('canvas').getContext('2d');
+  Object.assign(view, { ctx: c2d, uctx: c2d, W: 480, H: 270, S: 1 });
+  assert.equal(note({}, '2026-11-21'), "Quitting ends today's Daily Night: this try counts.");
+  assert.equal(note({ daily: { key: '2026-11-20' } }, '2026-11-21'), "Quitting ends today's Daily Night: this try counts.", "yesterday's try kept");
+  assert.equal(note({ daily: { key: '2026-11-21' } }, '2026-11-21'), 'Quitting ends the run. The gold you found is kept.', 'practice');
+  assert.equal(note({}, undefined), 'Quitting ends the run. The gold you found is kept.', 'not a daily night');
 });
 
 test("a daily night plays on its own seed and says which day it is; any other on a seed rolled", () => {

@@ -192,10 +192,10 @@ test('reward screens return to collection, and finishing supports keyboard and t
   g.hints = null;
   g.spawner.update = () => {};
   g.player.devGod = true;
+  g.player.addXp(g.player.xpNext); // a level filled before the dawn: its cards come on the won field
   complete(g);
   g.pickups.length = 0;
   step(g, 6);
-  g.player.addXp(g.player.xpNext);
   g.momentT = 0;
   gs.frame(1 / 60);
   assert.equal(g.state, 'levelup');
@@ -230,6 +230,29 @@ test('reward screens return to collection, and finishing supports keyboard and t
     input.device = oldDevice;
     input.endFrame();
   }
+});
+
+test('once the level is complete, gems raise no level and the heart beats no more', () => {
+  const lowHeart = (won) => {
+    const g = make(), p = g.player;
+    p.devGod = true;
+    if (won) {
+      complete(g);
+      g.pickups.length = 0;
+      step(g, 6);
+      assert.equal(g.state, 'cleared');
+    }
+    const { level, xp } = p;
+    p.addXp(p.xpNext * 20);
+    assert.equal(p.level > level, !won, won ? 'no level on the won field' : 'a level in the fight');
+    if (won) assert.deepEqual([p.level, p.xp, g.pendingLevels], [level, xp, 0]);
+    g.pendingLevels = 0;
+    p.hp = p.maxHp * 0.1;
+    g.update(1 / 60);
+    return p.heartT;
+  };
+  assert.ok(lowHeart(false) > 0, 'his heart beats near death in the fight');
+  assert.equal(lowHeart(true), 0, 'and not on the won field');
 });
 
 test('Enter and gamepad A finish only after the completion prompt is ready', () => {

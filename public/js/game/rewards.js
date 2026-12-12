@@ -271,7 +271,7 @@ export const Rewards = {
     const base = itemLines(it).find(line => line.startsWith('+') || line.startsWith('-'));
     const R = RARITIES[it.rarity], sealed = !itemIdentified(it);
     const title = sealed ? `${R.name} ${itemBaseName(it)}!` : `${itemName(it)} collected`;
-    this.banner(title, `${base ? base + ' · ' : ''}Equip or keep in Inventory · ${sealed ? 'Identify at camp · ' : ''}${this.collectedGear.length} found`, R.color, 3.2);
+    this.banner(title, `${base ? base + ' · ' : ''}Equip or keep in Inventory · ${sealed ? 'Identify in the village · ' : ''}${this.collectedGear.length} found`, R.color, 3.2);
   },
 
   // A piece of gear walked over (pickups.js), by its rarity (GEAR_TAKEN): a ring of its colour about

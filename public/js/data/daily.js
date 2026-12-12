@@ -41,9 +41,10 @@ export function dailyNight(key) {
 // A night's date as the line says it: "21 Nov 2026".
 export const dailyDate = (key) => `${+key.slice(8, 10)} ${MONTHS[+key.slice(5, 7) - 1]} ${key.slice(0, 4)}`;
 
-// The line to paste: the day, the map, the oaths, the hero, and how far the night went.
+// The line to paste: the day, the map, the oaths, the hero, and how far the night went: DAWN for
+// a night won, 'left at' its time for one quit, 'fell at' for one lost.
 export function dailyLine(r, mapName, heroName) {
-  const how = r.victory ? 'DAWN' : `fell at ${fmtClock(r.time)}`;
+  const how = r.victory ? 'DAWN' : `${r.quit ? 'left' : 'fell'} at ${fmtClock(r.time)}`;
   return `Forest Survivor · Daily ${dailyDate(r.key)} · ${mapName} · Oaths ${heatOf(r.oaths || [])} · ${heroName} · ${how} · ${r.bosses} boss${r.bosses === 1 ? '' : 'es'} · ${r.kills} kills`;
 }
 
@@ -51,13 +52,14 @@ export function dailyLine(r, mapName, heroName) {
 export const dailyOaths = (night) => night.oaths.map((id) => OATH_OF[id].name.replace('Oath of ', '')).join(' · ');
 
 // A daily run has ended (res: Game.result, with its daily key): the first that day is kept as the
-// day's, with the run of days played in a row; a later one is practice. Whether it counted.
+// day's, with the run of days played in a row; a later one is practice. Whether it counted. quit:
+// it ended by QUIT RUN, neither won nor fallen (Game.finish's died).
 export function recordDaily(settings, res) {
   if (!res.daily) return null;
   const was = settings.daily;
   if (was && was.key === res.daily) return { counted: false };
   const prev = new Date(Date.parse(res.daily + 'T00:00:00Z') - 864e5).toISOString().slice(0, 10);
   const streak = was && was.key === prev ? (was.streak || 1) + 1 : 1;
-  settings.daily = { key: res.daily, hero: res.hero, map: res.map, oaths: res.oaths || [], victory: !!res.victory, time: Math.floor(res.time || 0), bosses: res.stats?.bosses ?? res.bosses ?? 0, kills: res.kills || 0, streak };
+  settings.daily = { key: res.daily, hero: res.hero, map: res.map, oaths: res.oaths || [], victory: !!res.victory, quit: !res.victory && res.died === false, time: Math.floor(res.time || 0), bosses: res.stats?.bosses ?? res.bosses ?? 0, kills: res.kills || 0, streak };
   return { counted: true, streak };
 }

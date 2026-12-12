@@ -119,10 +119,12 @@ export class PauseOverlay {
     const x = Math.round(W / 2 - pw / 2), y = Math.max(14, clear ? Math.min(centred, belt.y - 6 - ph) : belt.y + belt.h - ph);
     panel(ctx, x, y, pw, ph, { title: 'PAUSED' });
     // The run so far along the top (the clock as the HUD showed it: in a timed run, the time left),
-    // or, once QUIT RUN is pressed, what quitting means.
+    // or, once QUIT RUN is pressed, what quitting means; on a Daily Night with no try kept for its
+    // day yet, that the try it ends is the one that counts (data/daily.js recordDaily).
     const stats = `${clockCountsDown(g) ? 'TIME LEFT' : 'TIME'} ${fmtTime(clockTime(g))} · LV ${p.level} · KILLS ${fmtNum(g.kills)} · GOLD ${fmtNum(g.gold)}`;
     if (this.confirm && ui.focusId !== 'quit') this.confirm = false;
-    const note = this.confirm ? 'Quitting ends the run. The gold you found is kept.' : stats;
+    const dailyTry = !!g.daily && app.settings?.daily?.key !== g.daily;
+    const note = !this.confirm ? stats : dailyTry ? "Quitting ends today's Daily Night: this try counts." : 'Quitting ends the run. The gold you found is kept.';
     drawText(ctx, fitText(note, pw - 12), W / 2, y + 11, { align: 'center', color: this.confirm ? '#c0cbdc' : '#feae34' }); // a phone held upright is narrower than the line
     // The build in two columns, a rule between: weapons and their levels, relics and their ranks.
     // After each weapon not yet evolved, its partner relic (Game.evoState): its icon full if owned,

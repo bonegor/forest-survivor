@@ -730,7 +730,7 @@ export class SpoilsScreen {
   async resume(report = this.app.store.pendingRun) {
     this.saving = true;
     const store = this.app.store;
-    // Whatever throws, saving ends: BACK TO CAMP shows only then, and a screen stuck on
+    // Whatever throws, saving ends: BACK TO TITLE shows only then, and a screen stuck on
     // "Saving your spoils…" would have no way out.
     try {
       if (report) {
@@ -772,7 +772,7 @@ export class SpoilsScreen {
     drawText(ctx, this.saving ? 'Saving your spoils…' : unsavedLine(this.error), center, y - 24, { align: 'center', color: '#fee761' });
     ui.begin(dt);
     if (this.error?.down && !this.saving && button(ctx, ui, 'resume_run', center - 48, y - 7, 96, 15, 'SAVE AGAIN')) this.resume();
-    if (!this.saving && button(ctx, ui, 'back', center - 48, y + 13, 96, 15, 'BACK TO CAMP')) app.go('title');
+    if (!this.saving && button(ctx, ui, 'back', center - 48, y + 13, 96, 15, 'BACK TO TITLE')) app.go('title');
     // A run kept to save again blocks every new one (ui/flow.js guardedScreen), so one that fails
     // every time (a server that always errs, a disk that always refuses) needs a way out: asked twice.
     const kept = this.error?.down && !this.saving && app.store.pendingRun;

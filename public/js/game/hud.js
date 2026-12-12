@@ -679,7 +679,10 @@ export class Hud {
     this.drawLetterbox(ctx, W, H);
     this.drawArrivalEdge(ctx, W, H); // the edge a boss comes in by, inside the bars
     this.drawXp(ctx, W, p, dt);
-    drawLoadout(ctx, belt, t);
+    // No plates under a screen over the run (covered) less than 300 px high: its foot line and
+    // buttons (the level-up's tip, BANISH and REROLL; a chest's gold and COLLECT) run across them
+    // there. Nanni's stall stands clear of them (ui/loot-layout.js shopLayout), so they stay under it.
+    if (!this.covered() || H >= 300 || g.loot?.visit) drawLoadout(ctx, belt, t);
     this.drawTop(ctx, W, t, dt);
     if (input.device === 'touch') this.drawTouchHp(ctx, W, p, t); // the orb's corner is under the steering thumb
     this.drawOrbs(ctx, W, H, p, t, belt, dt);
@@ -705,6 +708,14 @@ export class Hud {
 
   loadout(W, H) {
     return loadoutLayout(W, H, input.device === 'touch', loadoutItems(this.g, this.held), view.safe);
+  }
+
+  // Whether a screen stands over the run: the level-up's cards ('levelup'), or a chest's, a
+  // trophy's or Nanni's stall ('chest'). The level and the ultimate's name are not drawn under
+  // it, as they would peek out beside its panels.
+  covered() {
+    const s = this.g.state;
+    return s === 'levelup' || s === 'chest';
   }
 
   // dt: real seconds since the last frame (the wrap runs on it, under the cards too: XP_WRAP).
@@ -762,8 +773,8 @@ export class Hud {
       ctx.fillRect(Math.round(at), 1, 6, 5);
       ctx.globalAlpha = 1;
     }
-    // The level as the bar has come to it, a step at each flash.
-    drawText(ctx, `LV ${this.xpLevel + (this.xpFlash > 0 ? 1 : 0)}`, W - 3, 9, { align: 'right', color: ['#ffffff', '#fee761', '#feae34'] });
+    // The level as the bar has come to it, a step at each flash; none under a screen over the run.
+    if (!this.covered()) drawText(ctx, `LV ${this.xpLevel + (this.xpFlash > 0 ? 1 : 0)}`, W - 3, 9, { align: 'right', color: ['#ffffff', '#fee761', '#feae34'] });
   }
 
   // The clock at the top of the screen; and, once a frame, the gold counter's roll, which drawGold
@@ -915,24 +926,24 @@ export class Hud {
     }
     // The ultimate's name above the orb, flush with its right edge (centred, a long one would run
     // off); not while its cut-in is up, which shows it big (its band's rule would run through this
-    // one).
-    const cutIn = (this.ultT() ?? Infinity) < ULT_LAUNCH.dur;
+    // one), nor under a screen over the run (covered).
+    const cutIn = (this.ultT() ?? Infinity) < ULT_LAUNCH.dur, named = !this.covered();
     if (p.ultLocked) {
       // Over a locked orb, only where this run opens it: its name and the time to that, slate, the
       // last ten seconds blinking, then gold (lockLabel). Not while a boss's name card is up.
-      const lt = g.card ? '' : this.lockLabel(W);
+      const lt = g.card || !named ? '' : this.lockLabel(W);
       if (lt) {
         const left = this.lockLeft;
         const color = left > 10 ? '#8b9bb4' : left > 0 && Math.floor(t * 3) % 2 === 0 ? '#ffffff' : '#fee761';
         drawText(ctx, lt, fx + fImg.width, this.ultLabelY(W, H, belt, lt), { align: 'right', color });
       }
     } else if (p.ult) {
-      if (!cutIn) drawText(ctx, this.ultLabel(), fx + fImg.width, this.ultLabelY(W, H, belt), { align: 'right', color: '#f6757a' });
+      if (!cutIn && named) drawText(ctx, this.ultLabel(), fx + fImg.width, this.ultLabelY(W, H, belt), { align: 'right', color: '#f6757a' });
     } else if (full) {
       const key = input.device === 'pad' ? padKey('X') : input.device === 'touch' ? 'TAP' : 'SPACE';
       const blink = Math.floor(t * 3) % 2 === 0;
       drawText(ctx, key, fx + fImg.width / 2, fy + fImg.height / 2 - 4, { align: 'center', color: blink ? '#ffffff' : '#fee761' });
-      drawText(ctx, this.ultLabel(), fx + fImg.width, this.ultLabelY(W, H, belt), { align: 'right', color: blink ? '#fee761' : '#f6757a' });
+      if (named) drawText(ctx, this.ultLabel(), fx + fImg.width, this.ultLabelY(W, H, belt), { align: 'right', color: blink ? '#fee761' : '#f6757a' });
     } else {
       drawText(ctx, `${Math.floor(shown)}%`, fx + fImg.width / 2, fy + fImg.height / 2 - 4, { align: 'center', color: '#e8b796' });
     }

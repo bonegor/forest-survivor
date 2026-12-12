@@ -682,9 +682,10 @@ export class Player {
     this.flash = Math.max(0, this.flash - dt);
 
     // Near death his heart beats, quicker and louder the lower he is (LOW_HEALTH, heartEvery), the
-    // first beat the moment he drops under the line.
+    // first beat the moment he drops under the line; not once the level is complete, when no blow
+    // can fell him.
     const low = this.hp / this.maxHp;
-    if (low < LOW_HEALTH.at && !this.dead) {
+    if (low < LOW_HEALTH.at && !this.dead && !g.levelComplete) {
       this.heartT -= dt;
       if (this.heartT <= 0) {
         this.heartEvery = this.heartT = heartEvery(low);
@@ -862,8 +863,10 @@ export class Player {
   }
 
   // Experience in, and every level it fills queued for its level-up (Game.queueLevelUp). A level
-  // changes no stat, so nothing is recomputed here: the card each level-up gives does that.
+  // changes no stat, so nothing is recomputed here: the card each level-up gives does that. None
+  // once the level is complete (Game.levelComplete): the gems left on a won field level no one.
   addXp(v) {
+    if (this.g.levelComplete) return;
     this.xp += this.gemXp(v);
     while (this.xp >= this.xpNext) {
       this.xp -= this.xpNext;

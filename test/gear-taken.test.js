@@ -11,6 +11,7 @@ import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
 import { rollItem, itemBaseName, itemIdentified } from '../public/js/shared/items.js';
+import { textWidth } from '../public/js/engine/font.js';
 
 function game(fn) {
   const oldRandom = Math.random, oldBot = input.bot;
@@ -58,7 +59,8 @@ test('a Legendary taken: a ring, a beam and a flash, and its notice names it Leg
   assert.ok(g.whiteFlash >= Math.max(flash, GEAR_TAKEN[4].flash));
   const b = g.banners.at(-1);
   assert.equal(b.title, `Legendary ${itemBaseName(it)}!`);
-  assert.match(b.sub, /Identify at camp · 1 found$/);
+  assert.match(b.sub, /Identify in the village · 1 found$/);
+  assert.ok(textWidth(b.sub) <= 480 - 8, 'the notice whole at 480 wide');
   assert.ok(!/match/.test(b.sub), 'no word of a match');
 }));
 

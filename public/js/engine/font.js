@@ -42,9 +42,10 @@ const FONTS = {
   heading: { g: parsePixtura(JACQUARD12), h: JACQUARD12.h, cap: JACQUARD12.ascent, lead: 0 },
 };
 const GOTHIC_SWAP = { '—': '-', '–': '-' };
-// These transliteration accents are absent from the bundled bitmap faces, and the plain face has
-// no en dash ('1–6' would print '1?6'): each is drawn as its nearest glyph where a face lacks it.
-const NAME_SWAP = { 'ā': 'a', 'ṣ': 's', 'Ā': 'A', 'Ṣ': 'S', '–': '-', '—': '-' };
+// Characters the bundled bitmap faces lack, each drawn as its nearest glyph where a face lacks it
+// (else it would print '?'): the transliteration accents, the dashes ('1–6'), the curly quotes
+// ('Nanni’s') and the minus sign ('−8%').
+const NAME_SWAP = { 'ā': 'a', 'ṣ': 's', 'Ā': 'A', 'Ṣ': 'S', '–': '-', '—': '-', '’': "'", '‘': "'", '“': '"', '”': '"', '−': '-' };
 
 function glyph(ch, font) {
   if (!FONTS[font].g[ch]) ch = NAME_SWAP[ch] || ch;
