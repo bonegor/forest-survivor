@@ -140,7 +140,7 @@ try {
   await pressButton(page, 'play');
   await pressButton(page, 'hero_continue');
   await page.waitForFunction(() => window.__fs.app.screenName === 'village' && window.__fs.app.ui.lockT <= 0);
-  await page.keyboard.press('4');
+  await page.keyboard.press('5');
   await page.waitForFunction(() => window.__fs.app.screenName === 'mode');
   assert.equal(await page.evaluate(() => window.__fs.app.choice.hero), 'knight');
   await context.close();
