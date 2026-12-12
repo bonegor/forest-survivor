@@ -89,12 +89,28 @@ function readCookie(name) {
   }
 }
 
+// Whether the game plays in a frame of another origin's page (itch.io's, for one): that page's
+// address can't be read from here.
+function inForeignFrame() {
+  try {
+    return globalThis.top !== globalThis.self && globalThis.top.location.origin !== globalThis.location?.origin;
+  } catch {
+    return true;
+  }
+}
+
+// In another origin's frame (on https) the cookie is written as a third party's: SameSite=None and
+// Secure, without which a frame of another site keeps none, and Partitioned (kept for the framing
+// site alone), which a browser that blocks third parties' cookies still keeps if it knows the
+// attribute. A browser that keeps none even so is found when the game loads (keepsSave). Elsewhere
+// SameSite=Lax.
 function writeCookie(name, value) {
   if (!globalThis.document) return;
-  const secure = globalThis.location?.protocol === 'https:' ? '; Secure' : '';
+  const https = globalThis.location?.protocol === 'https:';
+  const site = https && inForeignFrame() ? 'SameSite=None; Secure; Partitioned' : `SameSite=Lax${https ? '; Secure' : ''}`;
   try {
-    if (value == null) document.cookie = `${name}=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
-    else document.cookie = `${name}=${value}; Path=/; Max-Age=${MAX_AGE}; SameSite=Lax${secure}`;
+    if (value == null) document.cookie = `${name}=; Path=/; Max-Age=0; ${site}`;
+    else document.cookie = `${name}=${value}; Path=/; Max-Age=${MAX_AGE}; ${site}`;
   } catch {}
 }
 
@@ -333,6 +349,36 @@ function writeProfile(raw) {
   return saveBox.write(LOCAL_PROFILE, raw) !== false && saveBox.read(LOCAL_PROFILE) === raw;
 }
 
+// A throwaway key, written and removed again to learn whether the browser keeps a save (keepsSave).
+const PROBE = LOCAL_PROFILE + '_probe';
+
+// Whether the browser keeps a save of `length` characters, tried on PROBE and cleared again whatever
+// the answer: localStorage with room for it, else a cookie at all. The cookie is tried with one
+// character, never the save's length: Chrome holds a frame's partitioned cookies to about 10 KB a
+// site and drops some of the site's past that, which may be the save's own. A desktop shell's file
+// says with each write whether it kept it (saveBox.write).
+function keepsSave(length) {
+  if (desktopStore()) return true;
+  const s = browserStore();
+  if (s) {
+    const value = 'x'.repeat(length);
+    try {
+      s.setItem(PROBE, value);
+      if (s.getItem(PROBE) === value) return true;
+    } catch {
+      // full, or refused: the cookie is tried
+    } finally {
+      try { s.removeItem(PROBE); } catch {}
+    }
+  }
+  try {
+    writeCookie(PROBE, '1');
+    return readCookie(PROBE) === '1';
+  } finally {
+    writeCookie(PROBE, null);
+  }
+}
+
 // A save's text as the browser or a file keeps it: { newer: true } for one a newer build of the game
 // wrote (P.fromNewerBuild, told by its version alone, whatever else its format changed: never read
 // in), else { profile } (decodeState, then sanitizeProfile), or null for anything that isn't a save
@@ -354,7 +400,7 @@ export const store = {
   unreadable: null, // { profile: true } when a save exists but can't be read
   offline: false, // the game's server can't be reached: nothing can be loaded or saved
   watching: false, // another tab's saving is heard (init)
-  kept: true, // this tab's last save is what the browser now holds (saveLocal)
+  kept: true, // this tab's last save is what the browser now holds (saveLocal); false from the start where it keeps none (checkKeeping)
   // The save is one a newer build of the game wrote (P.fromNewerBuild): never read in, and nothing
   // written over it or beside it while this page lasts; a reload brings the newer build.
   newerSave: false,
@@ -464,6 +510,9 @@ export const store = {
         if (DEBUG) unlockEverything(this.profile);
       });
     }
+    // Not beside a newer build's save (kept false already), nor an unreadable one, whose fresh start
+    // (reset) checks again.
+    if (!this.newerSave && !this.unreadable) this.checkKeeping();
     return this;
   },
 
@@ -472,6 +521,18 @@ export const store = {
   markNewer() {
     this.newerSave = true;
     this.kept = false;
+  },
+
+  // Whether the browser keeps a save the size of the one in hand with a kilobyte to grow on
+  // (keepsSave), checked when the game loads and after an erase. Where it keeps none, kept is false
+  // from the start: the title says so before a run is lost to it, and the session's changes are
+  // kept in hand (commitLocal).
+  checkKeeping() {
+    // A save already stored is written over in place, so only its growth needs room beside it: where
+    // the space is shared and nearly full (itch.io's one origin for every game), a probe of the whole
+    // save would fail though the next save fits.
+    const length = P.encodeState(P.packProfile(this.profile)).length;
+    this.kept = keepsSave(Math.max(0, length - (saveBox.read(LOCAL_PROFILE)?.length || 0)) + 1024);
   },
 
   // Accept the loss of an unreadable save: wipe it and carry on.
@@ -830,17 +891,20 @@ export const store = {
   },
 
   // A save read from a file (readSaveFile) in place of this browser's: the NEW marks, the fusions
-  // seen and the runs waiting to be saved go with the old one, as at reset. True when the browser
-  // kept it (saveLocal); never over a newer build's save.
+  // seen and the runs waiting to be saved go with the old one, as at reset. Where the browser does
+  // not keep it (replaceLocal false, the old save left as it was), it is played in hand for the
+  // session (kept false, which the title says), unless a run of the old save waits in the browser
+  // to be saved: that one would be offered to the file's save. True when the save is loaded; never
+  // over a newer build's save.
   async importSave(profile) {
     if (this.mode !== 'local' || !profile || this.newerSave) return false;
     return withProfileLock(async () => {
       const replacement = P.sanitizeProfile(profile);
       if (DEBUG) unlockEverything(replacement);
-      const packed = P.encodeState(P.packProfile(replacement));
-      if (!this.replaceLocal(packed)) return false;
+      const kept = this.replaceLocal(P.encodeState(P.packProfile(replacement)));
+      if (!kept && REPORTS.some((key) => savedReport(key))) return false;
       this.profile = replacement;
-      this.kept = true;
+      this.kept = kept;
       this.finishReplacement();
       return true;
     });
@@ -881,7 +945,7 @@ export const store = {
         }
         this.profile = P.defaultProfile();
         if (DEBUG) unlockEverything(this.profile);
-        this.kept = true;
+        this.checkKeeping();
       }
       this.finishReplacement();
     });
@@ -902,14 +966,22 @@ const DEFAULT_SETTINGS = { music: 0.55, sfx: 0.75, shake: true, numbers: true, w
 
 // A setting of the wrong kind (a damaged or tampered save) is taken as its default, and the volumes
 // kept within 0 to 1: a volume that isn't a number makes initAudio throw half way (setTargetAtTime
-// NaN), leaving the game without sound for the rest of the session.
+// NaN), leaving the game without sound for the rest of the session. The settings without a default
+// alike: the Daily Night's first try (daily, data/daily.js recordDaily) is kept only with a day
+// (YYYY-MM-DD) for its key and its oaths in a list, as the Records' DAILY tab reads them; the hints
+// said (hints) only as an object, and the oaths last sworn (oaths) only as a list.
+const plainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const dailyRecord = (d) => plainObject(d) && typeof d.key === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.key) && (d.oaths === undefined || Array.isArray(d.oaths));
 function wellFormed(s) {
   for (const [k, d] of Object.entries(DEFAULT_SETTINGS)) {
     const v = s[k];
     if (typeof d === 'number') s[k] = Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : d;
     else if (typeof d === 'boolean' || typeof d === 'string') s[k] = typeof v === typeof d ? v : d;
-    else if (v === null || typeof v !== 'object' || Array.isArray(v)) s[k] = {};
+    else if (!plainObject(v)) s[k] = {};
   }
+  if (!dailyRecord(s.daily)) delete s.daily;
+  if (Object.hasOwn(s, 'hints') && !plainObject(s.hints)) s.hints = {};
+  if (!Array.isArray(s.oaths)) delete s.oaths;
   return s;
 }
 
