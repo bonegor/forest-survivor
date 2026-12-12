@@ -506,13 +506,16 @@ export class VillageScreen {
     return hit;
   }
 
-  // The UI over the town: the prompt over whoever the hero stands by, the purse and the stash's
-  // count, the first visit's welcome, the keys at the foot, and on a touch screen the stick and the
-  // touch buttons.
+  // The UI over the town: the places' signs, the prompt over whoever the hero stands by, the purse
+  // and the stash's count, the first visit's welcome, the keys at the foot, and on a touch screen
+  // the stick and the touch buttons.
   drawHud(ctx, W, H) {
     const app = this.app, safe = view.safe, dev = input.device;
     const c = this.cam, m = input.mouse;
     const signs = [];
+    // The lowest a sign stands, clear of the stops' buttons along the foot: a sign that would fall
+    // lower stands here.
+    const foot = H - safe.bottom - 55;
     for (const z of this.village.zones) {
       z.signRect = null;
       const r = ROUTES.find(route => route.id === z.id);
@@ -520,9 +523,9 @@ export class VillageScreen {
       const w = textWidth(r.sign) + 10;
       const projected = Math.round(((z.x + (r.dx || 0) - c.x) * c.S) / view.S - w / 2);
       const x = clamp(projected, safe.left + 5, W - safe.right - w - 5);
-      let y = Math.round(((z.y + 2 - c.y) * c.S) / view.S);
+      let y = Math.min(Math.round(((z.y + 2 - c.y) * c.S) / view.S), foot);
       while (signs.some(([sx, sy, sw]) => x < sx + sw && x + w > sx && Math.abs(y - sy) < 12)) y -= 13;
-      if (y < 28 || y > H - 55) continue;
+      if (y < 28) continue;
       ctx.fillStyle = '#402c2c'; ctx.fillRect(x, y, w, 11);
       ctx.fillStyle = r.ink; ctx.fillRect(x + 1, y + 10, w - 2, 1);
       if (projected !== x) {

@@ -83,7 +83,9 @@ const ZONES = [
   { id: 'stash', x: 117, y: 241, r: 17, label: 'INVENTORY', verb: 'OPEN' },
   // Before the lodge's door: the Armory's screen opens from it (ui/village.js).
   { id: 'armory', x: 73, y: 238, r: 14, label: 'ARMORY · UPGRADES', verb: 'OPEN' },
-  { id: 'gate', x: 392, y: 159, r: 20, label: 'SET OUT', verb: 'SET OUT' },
+  // Its circle holds every place a body can stand against the town's east edge in the gate's gap
+  // (town x 411, y 141 to 179): pushing on east there sets out, however far off the road's middle.
+  { id: 'gate', x: 400, y: 160, r: 24, label: 'SET OUT', verb: 'SET OUT' },
 ];
 // Both approaches face the square. A returning hero is still one short walk from the gate.
 const SPAWN = { gate: { x: 339, y: 160, face: -1 }, home: { x: 178, y: 184, face: 1 } };

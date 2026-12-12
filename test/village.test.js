@@ -3,12 +3,14 @@
 // trial screen. Pinned here as the player meets it: he walks on his own sheet and a standing hero
 // never turns; the walls, the buildings and the counters keep him out, and every place is reachable
 // from both spawns; Enter talks and Space, E and Q do nothing; the gate sets out by Enter or by
-// pushing on through it, never while a trade is saving; Esc goes back to the hero menu with the flag
-// the village was entered with; I opens and closes the stash; a panel closed by Esc, LEAVE or I
-// never also acts on the village, and under a panel the hero stands; the mouse's BACK and STASH
-// buttons and its walk to someone; the touch buttons and the prompt inside the screen's insets; no
-// hero stands twice; the hero is drawn last; nothing rolls a die; the menu's music plays on; every
-// panel fits every screen size. The store's calls are stubs that never answer: no trade is made.
+// pushing on through it anywhere across its gap, never while a trade is saving; Esc goes back to the
+// hero menu with the flag the village was entered with; I opens and closes the stash; a panel closed
+// by Esc, LEAVE or I never also acts on the village, a stop's button tapped twice leaves its panel
+// up, and under a panel the hero stands; the mouse's BACK and STASH buttons and its walk to someone;
+// the touch buttons and the prompt inside the screen's insets; every place's sign, clear of the
+// others and of the stops' buttons; no hero stands twice; the hero is drawn last; nothing rolls a
+// die; the menu's music plays on; every panel fits every screen size. The store's calls are stubs
+// that never answer: no trade is made.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -314,6 +316,29 @@ test('the gate sets out by Enter or by half a second of pushing through it, with
   }
 });
 
+// The gap in the palisade's east side where the gate stands, town px (game/village.js GAP).
+const GAP = [136, 184];
+
+test('pushed against the east edge anywhere across the gate, the hero is at the gate and half a second sets out', () => {
+  for (let y = GAP[0] + 2; y <= GAP[1] - 2; y++) {
+    const { app, s } = openVillage({}, { atGate: true });
+    try {
+      const p = s.figure.player;
+      Object.assign(p, { x: MX + VILLAGE.w - p.r, y: MY + y, vx: 0, vy: 0 });
+      s.village.collide(p);
+      s.syncCam(0, true);
+      step(s);
+      assert.equal(s.near?.id, 'gate', `against the east edge at ${y}: at the gate`);
+      input.bot = { x: 1, y: 0 };
+      for (let f = 0; f < 40 && !app.visits.length; f++) step(s);
+      assert.deepEqual(app.visits, [['mode', { again: false }]], `pushed through at ${y}`);
+    } finally {
+      s.leave();
+      restore();
+    }
+  }
+});
+
 test('the gate never sets out while a trade is saving', () => {
   const { app, s } = openVillage({ gold: 10000 });
   try {
@@ -397,7 +422,7 @@ test("Enter on LEAVE inside Nanni's zone closes his panel and never reopens it",
   try {
     standIn(s, 'nanni');
     press(s, 'Enter');
-    step(s, 20);
+    step(s, 40); // past the moment LEAVE holds a press after the panel opens
     app.ui.focusId = 'vp_leave';
     press(s, 'Enter');
     assert.equal(s.panel, null, 'LEAVE closes it on one press');
@@ -405,6 +430,42 @@ test("Enter on LEAVE inside Nanni's zone closes his panel and never reopens it",
     assert.equal(s.panel, null, 'an Enter on its heels is held');
     step(s, 40);
     assert.equal(s.panel, null, 'nothing opens by itself');
+    assert.equal(app.screenName, 'village');
+  } finally {
+    s.leave();
+    restore();
+  }
+});
+
+// On a phone held upright the panel stands at the screen's foot, LEAVE where the stops' buttons
+// are: a stop's button tapped twice opens the panel with the first tap and lands the second on LEAVE.
+test("a stop's button tapped twice on a phone held upright leaves its panel up; LEAVE answers after a moment", () => {
+  Object.assign(view, { W: 293, H: 633, pxW: 293, pxH: 633 });
+  const { app, s } = openVillage();
+  try {
+    input.device = 'touch';
+    standIn(s, 'nanni');
+    const [x, y, w, h] = s.routeButtons().find((r) => r.id === 'nanni').rect, tx = x + w / 2, ty = y + h / 2;
+    // The first tap: the stop's button answers as the finger lands.
+    const action = input.touchRegions(tx, ty);
+    assert.equal(action, 'visit_nanni', "the first tap lands on Trade, Nanni's stop");
+    input.virtual.add(action);
+    step(s);
+    assert.equal(s.panel?.who, 'nanni', 'the first tap opens the panel');
+    // Under a panel a tap is a click where the finger lifts. A frame is 1/60 s: the second tap comes
+    // on the panel's 18th frame (0.3 s), the third on its 42nd (0.7 s).
+    const tap = () => {
+      Object.assign(input.mouse, { x: tx, y: ty, clicked: true });
+      step(s);
+    };
+    step(s, 17);
+    tap();
+    const leave = app.ui.items.find((it) => it.id === 'vp_leave');
+    assert.ok(leave && tx >= leave.x && ty >= leave.y && tx < leave.x + leave.w && ty < leave.y + leave.h, 'LEAVE stands where the button was');
+    assert.equal(s.panel?.who, 'nanni', 'a tap on LEAVE 0.3 s after it opened leaves it up');
+    step(s, 23);
+    tap();
+    assert.equal(s.panel, null, 'a tap on LEAVE at 0.7 s closes it');
     assert.equal(app.screenName, 'village');
   } finally {
     s.leave();
@@ -624,6 +685,36 @@ test("the prompt over whoever he stands by stays inside the screen's insets at 2
       } finally {
         s.leave();
         restore();
+      }
+    }
+  }
+});
+
+test("every place carries its sign at 480 x 270, clear of the other signs and of the stops' buttons", () => {
+  for (const safe of [{ left: 0, right: 0, bottom: 0 }, { left: 20, right: 20, bottom: 10 }]) {
+    for (const device of ['kb', 'touch']) {
+      for (const atGate of [false, true]) {
+        Object.assign(view, { safe });
+        const { s } = openVillage({}, { atGate });
+        try {
+          input.device = device;
+          step(s);
+          const at = `from the ${atGate ? 'gate' : 'square'} (${device}, insets ${safe.bottom})`;
+          const signed = s.village.zones.filter((z) => z !== s.near);
+          for (const z of signed) assert.ok(z.signRect, `${z.id} ${at}: a sign`);
+          const foot = Math.min(...s.routeButtons().map((b) => b.rect[1]));
+          for (const z of signed) assert.ok(z.signRect[1] + z.signRect[3] < foot, `${z.id} ${at}: above the stops' buttons`);
+          for (const a of signed) {
+            for (const b of signed) {
+              if (a === b) continue;
+              const [ax, ay, aw, ah] = a.signRect, [bx, by, bw, bh] = b.signRect;
+              assert.ok(ax + aw <= bx || bx + bw <= ax || ay + ah <= by || by + bh <= ay, `${a.id} and ${b.id} ${at}: apart`);
+            }
+          }
+        } finally {
+          s.leave();
+          restore();
+        }
       }
     }
   }

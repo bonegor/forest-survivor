@@ -13,7 +13,8 @@
 // - while a trade is saving, everything stands frozen under "Saving..." and nothing answers: no
 //   press, no tab, no LEAVE, no back;
 // - between runs there is no fight, so LEAVE and back close it on one press (the stall's LEAVE asks
-//   twice because it opens by itself mid-fight), and I closes the chest's;
+//   twice because it opens by itself mid-fight), and I closes the chest's; for the panel's first
+//   LEAVE_HOLD seconds a press on LEAVE only takes the focus;
 // - Space, E and Q do nothing (the village reads select, never confirm).
 
 import { input, padKey } from '../engine/input.js';
@@ -37,6 +38,9 @@ const WHO = {
 };
 const SAID = 2.5; // s a word on an action stands before the greeting is back
 const PRIZE_LOCK = 0.5; // s the sheet after a reveal holds its buttons, so a press mashed through the reveal lands on nothing
+// s LEAVE holds a press after the panel opens: a stop's button tapped twice opens the panel with the
+// first tap, and on a phone held upright LEAVE stands where that button was, under the second.
+const LEAVE_HOLD = 0.6;
 const CAPTION = '#8b9bb4', AMBER = '#feae34', GOLD = '#fee761';
 const VEIL = 'rgba(8,6,16,0.45)', SAVING = 'rgba(8,6,16,0.6)';
 
@@ -195,7 +199,7 @@ export class VillagePanel {
       if (this.armed && !kit.focused(this.armed)) this.armed = null;
     }
     const [lx, ly, lw, lh] = lay.leave;
-    if (button(ctx, kit, 'vp_leave', lx, ly, lw, lh, 'LEAVE', { held, color: CAPTION, pointer: false })) leave = true;
+    if (button(ctx, kit, 'vp_leave', lx, ly, lw, lh, 'LEAVE', { held: held || this.t < LEAVE_HOLD, color: CAPTION, pointer: false })) leave = true;
 
     // Held, the panel stands under a veil, from the tabs down; a reveal plays bright over it.
     if (held) {
