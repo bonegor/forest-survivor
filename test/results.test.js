@@ -6,14 +6,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { GameScreen, woundLines, worstWound, WOUND_TIPS, heroGoalBar, goldSteps, goldParts, PAYOUT, TALLY } from '../public/js/ui/gamescreen.js';
+import { blowsLine, nextLine } from '../public/js/ui/results.js';
+import { unlockText } from '../public/js/ui/ladder.js';
 import { UI } from '../public/js/ui/ui.js';
 import { view } from '../public/js/engine/view.js';
-import { textWidth } from '../public/js/engine/font.js';
+import { textWidth, textCanvas, fitText } from '../public/js/engine/font.js';
+import { SPR } from '../public/js/engine/sprites.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
-import { defaultProfile, applyRun, metaBonuses, sanitizeProfile, resolveSpoil } from '../public/js/shared/profile.js';
+import { defaultProfile, applyRun, metaBonuses, sanitizeProfile, resolveSpoil, HERO_ORDER, heroUnlockTime, FIRST_WIN, PROGRESS } from '../public/js/shared/profile.js';
+import { momentsLine } from '../public/js/shared/history.js';
+import { MAPS } from '../public/js/data/maps.js';
+import { DIFFS } from '../public/js/data/difficulty.js';
 import { COPPER_IDS, COPPER_EVOLUTIONS } from '../public/js/data/copper.js';
-import { MAX_WEAPON_LEVEL } from '../public/js/data/weapons.js';
+import { MAX_WEAPON_LEVEL, WEAPONS } from '../public/js/data/weapons.js';
 import { Game } from '../public/js/game/game.js';
 import { musicState, playMusic } from '../public/js/engine/audio.js';
 import { rollItem } from '../public/js/shared/items.js';
@@ -272,7 +278,7 @@ test("UPGRADES opens the Armory on the rank the results name, its BACK set to th
   assert.ok(pick, 'a rank named');
   click(gs, 'upgrades');
   assert.equal(app.went, 'armory');
-  assert.deepEqual(app.wentWith, { afterRun: true, focus: pick.id });
+  assert.deepEqual(app.wentWith, { afterRun: true, again: true, focus: pick.id });
   assert.equal(app.choice.hero, 'knight', "the run's hero, as RETURN TO CAMP sets him");
   gs.leave();
 });
@@ -518,4 +524,122 @@ test("a first win's bounty is a stamp of its own after the victory bonus", () =>
   const stale = goldSteps({ ...r, bonus: 300, total: 1260 }, 2.5);
   assert.ok(!stale.stamps.some((st) => st.key === 'first'), 'not paid: no split');
   assert.equal(stale.first, 0);
+});
+
+// The receipt tells a rate only where it is not 1; where its words do not fit the panel (a first
+// win's wage, bonus, first win and bounty), it gives the numbers alone after the word Gold, whole,
+// so the sum can be read.
+test("the receipt drops a rate of 1, and gives a first win's long sum whole, in numbers alone", () => {
+  const vet = { gold: 3903, multiplier: 1, collected: 3903, wage: 450, bonus: 300, total: 3903 + 450 + 300 };
+  const parts = goldParts(vet, 3903, 900, goldSteps(vet, 2.5), 1000);
+  assert.deepEqual(parts, ['Collected 3903', ' + 450 wage for 15:00', ' + 300 victory bonus']);
+  assert.ok(!parts.join('').includes('×'), 'no × 1');
+  const r = { gold: 2096, multiplier: 0.75, collected: 1572, wage: 338, bonus: 200 + 250, total: 1572 + 338 + 450 + 1200 };
+  const plan = goldSteps({ ...r, first: 250 }, 2.5);
+  assert.deepEqual(plan.stamps.map((st) => st.key), ['wage', 'bonus', 'first', 'bounty']);
+  assert.ok(textWidth(goldParts(r, 2096, 900, plan, 1000).join('')) > 328, 'its words do not fit the 328 of the panel');
+  const line = goldParts(r, 2096, 900, plan, 328).join('');
+  assert.equal(line, 'Gold 2096 × 0.75 + 338 + 200 + 250 + 1200');
+  assert.ok(textWidth(line) <= 328);
+  const [, ...added] = line.split(' + ');
+  assert.equal(2096 * 0.75 + added.reduce((n, x) => n + Number(x), 0), r.total, 'and it adds up to the total');
+});
+
+// A fall's last blows are told as many whole as fit the panel, the hardest first: a name is never cut.
+test("a fall's last blows are told whole, as many as fit, the hardest first", async () => {
+  const blows = [['Carrion Scarab', 4, 20], ['Quicksand Ooze', 1, 7], ['Carrion Vulture', 1, 5], ['Bone Archer', 2, 4], ['Dune Stalker', 1, 3]].map(([who, n, dmg]) => ({ who, n, dmg }));
+  assert.equal(blowsLine(blows, Infinity), momentsLine(blows));
+  assert.equal(blowsLine(blows, 328), 'Last 5 s: 4× Carrion Scarab 20 · 1× Quicksand Ooze 7');
+  assert.equal(blowsLine(blows, 100), momentsLine(blows.slice(0, 1)), 'the hardest alone, cut only as it is drawn');
+  const gs = await playToResults(makeApp({ hero: 'knight', mode: 's15', diff: 'medium' }));
+  const o = gs.overlay, drawn = new Set(), rec = new Proxy(ctx, { get: (t, k) => (k === 'drawImage' ? (c) => drawn.add(c) : t[k]) });
+  o.blows = blows;
+  o.skip();
+  o.draw(rec, 480, 600, 0);
+  assert.ok(drawn.has(textCanvas('Last 5 s: 4× Carrion Scarab 20 · 1× Quicksand Ooze 7', '#f6757a')), 'two whole');
+  assert.ok(!drawn.has(textCanvas(fitText(momentsLine(blows), 328), '#f6757a')), 'none cut through');
+  gs.leave();
+});
+
+// The NEXT line where it is no bar: the goal whole where it fits, else the recruit first, with any
+// hero and then without, so a long name is never cut; a time the save's longest run has met already
+// is asked of the next run, as one recruit joins a run.
+test("the results' NEXT line names the next recruit whole, and asks a time met already of the next run", () => {
+  const necro = { type: 'survive', hero: null, unlocks: 'necromancer', minutes: 5 };
+  assert.equal(nextLine(necro, 1000), 'NEXT: Survive 5 minutes in one run with any hero to unlock the Necromancer');
+  assert.equal(nextLine(necro, 328), 'NEXT: Necromancer · survive 5:00 in one run with any hero');
+  assert.equal(nextLine(necro, 220), 'NEXT: Necromancer · survive 5:00 in one run');
+  assert.equal(nextLine({ ...necro, unlocks: 'mage', met: true }, 328), 'NEXT: Sorcerer · survive 5:00 in your next run with any hero');
+  for (const id of HERO_ORDER.slice(1, -1)) {
+    for (const met of [false, true]) {
+      const line = nextLine({ type: 'survive', hero: null, unlocks: id, minutes: heroUnlockTime(id) / 60, ...(met && { met }) }, 328);
+      assert.ok(!line.endsWith('…'), line);
+    }
+  }
+  assert.equal(nextLine({ type: 'dungeon', hero: 'knight', unlocks: 'archer' }, 328), 'NEXT: Beat the Dungeon with the Knight to bring the Ranger into it', 'any other goal as it was');
+});
+
+// After a run that opened a land or a trial, the way home has the trial screen start at its
+// destinations, where the new one is (ModeScreen.enter's again); after any other run, at BEGIN.
+test('after a run that opened a land or a trial, RETURN TO VILLAGE has the trial screen open at its destinations', async () => {
+  for (const [unlocks, again] of [[['map:frozen'], false], [['mode:dungeon'], false], [['hero:archer'], true], [['dungeon:archer'], true]]) {
+    const app = makeApp({ hero: 'knight', mode: 's15', diff: 'medium' });
+    const gs = await playToResults(app);
+    const o = gs.overlay;
+    o.reward = { ...o.reward, unlocks };
+    o.skip();
+    for (let f = 0; f < 160; f++) frame(gs); // the total stood (PAYOUT.reveal), then a card's lock (RECRUIT.lock)
+    while (o.unlockReveal && !o.unlockReveal.done) {
+      click(gs, 'unlock_next');
+      for (let f = 0; f < 60; f++) frame(gs);
+    }
+    click(gs, 'camp');
+    assert.equal(app.went, 'village', unlocks[0]);
+    assert.deepEqual(app.params, { again, atGate: true }, unlocks[0]);
+    gs.leave();
+  }
+});
+
+// A first win's notes at the 480x270 embed size: where the panel cannot hold them all, the lines a
+// card of its own tells again give way, the last first, then the recipes' note, so the UNLOCKED row
+// stands clear under the rows and the weapons; where not even one row of it fits after that, it is
+// left out rather than printed over them.
+test("a first win's results at the embed size let the lines its cards tell again give way, and never print UNLOCKED over the rows", async () => {
+  const app = makeApp({ hero: 'knight', mode: 's15', diff: 'easy', map: 'desert' });
+  const gs = await playToResults(app, { gold: 332, win: true });
+  const o = gs.overlay;
+  assert.deepEqual(o.reward.unlocks, ['hero:archer', 'mode:dungeon', 'map:frozen'], 'a new hero, trial and land: a card each');
+  assert.ok(o.reward.unlocked.length > 0, 'and milestones, the UNLOCKED row');
+  // Six weapons, and a recipe learned: six notes in all.
+  o.res.weapons = ['sword', 'flask', 'wisps', 'arcane', 'axe', 'daggers'].map((id, i) => ({ id, level: 3, dmg: 5000 - 700 * i, kills: 10, since: 0 }));
+  o.learned = ['excalibur'];
+  o.skip();
+  const cards = o.reward.unlocks.map((k) => [unlockText(k), '#fee761']), recipe = [`RECIPE LEARNED · ${WEAPONS.excalibur.name} · its relic is named from now on`, '#9ee562'];
+  const notes = [[`FIRST WIN · ${MAPS.desert.name.toUpperCase()} · ${DIFFS.easy.name.toUpperCase()} · +${FIRST_WIN.easy} GOLD`, '#fee761'], ...cards, recipe, [`THE SECOND CIRCLE STIRS · ${PROGRESS.locks.filter((l) => l.deep && !l.retired).length} weapons revealed`, '#fee761']];
+  const calls = [], rec = new Proxy(ctx, { get: (t, k) => (k === 'drawImage' ? (c, x, y) => calls.push({ c, x, y }) : t[k]) });
+  const at = (text, color) => calls.filter((d) => d.c === textCanvas(text, color)).map((d) => d.y + 1); // a line's y, as drawText had it
+  const draw = (W, H) => {
+    calls.length = 0;
+    o.draw(rec, W, H, 0);
+    // The foot of the rows, and of the weapons' icons (16 high) in their column beside them.
+    const icon = (id) => SPR[WEAPONS[id].icon].frames[0].c, col = calls.find((d) => d.c === icon('sword')).x;
+    const weapons = calls.filter((d) => d.x === col && o.res.weapons.some((w) => d.c === icon(w.id))).map((d) => d.y + 16);
+    const shown = notes.filter(([text, color]) => at(fitText(text, 328), color).length);
+    return { foot: Math.max(at(o.rows.at(-1)[0], '#8b9bb4')[0] + 9, ...weapons), chips: at('UNLOCKED', ['#ffffff', '#9ee562', '#63c74d']).map((y) => y - 4), shown, top: Math.min(...shown.map(([text, color]) => at(fitText(text, 328), color)[0])) };
+  };
+  let d = draw(480, 600);
+  assert.deepEqual(d.shown, notes, 'room for every note');
+  assert.ok(d.chips[0] >= d.foot);
+  d = draw(480, 270);
+  const gone = notes.filter((n) => !d.shown.includes(n));
+  assert.ok(gone.length > 0, 'some give way');
+  assert.deepEqual(gone, cards.slice(cards.length - gone.length), "the lines a card tells again, the last first");
+  assert.equal(d.chips.length, 1, 'one row of UNLOCKED');
+  assert.ok(d.chips[0] >= d.foot, `UNLOCKED at ${d.chips[0]}, under the rows and weapons (to ${d.foot})`);
+  assert.ok(d.top >= d.chips[0] + 17, 'the notes under it');
+  d = draw(427, 240);
+  assert.deepEqual(notes.filter((n) => !d.shown.includes(n)), [...cards, recipe], 'lower still, the recipes too');
+  assert.deepEqual(d.chips, [], 'and UNLOCKED left out rather than printed over the rows');
+  assert.ok(d.top >= d.foot, 'the notes under the rows');
+  gs.leave();
 });

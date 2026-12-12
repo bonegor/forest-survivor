@@ -666,8 +666,14 @@ export function unlocksNext(p, hero) {
 // Whether a night of Survival has been won on Elite (a Nightmare's too).
 export const wonElite = (p) => (p.wins.s15[DIFFICULTIES.indexOf('hard')] || 0) > 0;
 
+// The save's longest run on the clock with any hero, in any mode (bt): what the next recruit's time
+// is measured against (nextGoal, the hero screen's bar and note).
+export const longestRun = (p) => Math.max(0, ...Object.values(p.bt || {}));
+
 // What the player should aim for next, or null once Ranked is open and a night has been won on Elite:
-//   { type: 'survive', hero: null, unlocks: the next recruit, minutes }: a run that long, any hero;
+//   { type: 'survive', hero: null, unlocks: the next recruit, minutes, met? }: a run that long, any
+//     hero; met where the save's longest run is that long already, as one recruit joins a run
+//     (applyRun) and so it is the next run that must last it;
 //   { type: 'survivalHard', hero: null, unlocks: 'dungeon' }: a night won with any hero;
 //   { type: 'dungeon', hero, unlocks: the next of LADDER or 'ranked' }: the Dungeon beaten with him;
 //   { type: 'elite' }: a night won on Elite. The demo's is { type: 'demo', complete }.
@@ -675,7 +681,7 @@ export function nextGoal(p) {
   if (DEMO) return { type: 'demo', complete: DEMO_HEROES.every(h => hasFeat(p, h, FEAT.survivalHard)) };
   const next = nextHeroUnlock(p);
   // hero: null, for a run with any hero brings the next in (applyRun).
-  const survive = next && { type: 'survive', hero: null, unlocks: next, minutes: heroUnlockTime(next) / 60 };
+  const survive = next && { type: 'survive', hero: null, unlocks: next, minutes: heroUnlockTime(next) / 60, ...(longestRun(p) >= heroUnlockTime(next) && { met: true }) };
   // The ladder's five come first; the extras after them wait until the Dungeon and Ranked are open.
   if (next && LADDER.includes(next)) return survive;
   if (!modeUnlocked(p, 'dungeon')) return { type: 'survivalHard', hero: null, unlocks: 'dungeon' };

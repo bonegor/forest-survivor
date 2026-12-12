@@ -21,14 +21,17 @@ const prevHero = (id) => HERO_ORDER[HERO_ORDER.indexOf(id) - 1];
 const land = (id) => MAPS[id].name.replace(/^The /, 'the ');
 
 // One line describing the player's next goal (shared/profile.js nextGoal). A survive goal and the
-// night that opens the Dungeon are any hero's; a Dungeon clear is the named hero's.
+// night that opens the Dungeon are any hero's; a Dungeon clear is the named hero's. A survive goal
+// the save's longest run has met already is the next run's, as one recruit joins a run.
 export function goalText(goal) {
   if (!goal) return 'Every trial is open. Climb the Ranked ladder!';
   switch (goal.type) {
     case 'demo':
       return goal.complete ? 'Demo mastered! Try new builds and hunt rare crypt gear.' : 'Survive the Sunscorch with each of the three demo heroes';
     case 'survive':
-      return `Survive ${goal.minutes} minutes in one run with any hero to unlock ${title(goal.unlocks)}`;
+      return goal.met
+        ? `Survive ${goal.minutes} minutes in your next run with any hero to unlock ${title(goal.unlocks)} (one recruit joins per run)`
+        : `Survive ${goal.minutes} minutes in one run with any hero to unlock ${title(goal.unlocks)}`;
     case 'survivalHard':
       return 'Win a night with any hero to open the Dungeon';
     case 'dungeon':

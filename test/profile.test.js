@@ -6,6 +6,7 @@ import { packSpoils, unpackSpoils } from '../public/js/shared/spoils.js';
 import { stallVisits, STALL_SHELF, STALL_GAMBLES, TRADE_REPORT_VERSION } from '../public/js/shared/trade.js';
 import { OATH_IDS } from '../public/js/data/oaths.js';
 import { mulberry32 } from '../public/js/engine/util.js';
+import { goalText } from '../public/js/ui/ladder.js';
 
 const LEGACY_SLOTS = ['helm', 'armor', 'gloves', 'boots', 'amulet', 'ring'];
 const TIMED_HEROES = P.HERO_ORDER.filter(id => id !== 'eanasir');
@@ -400,6 +401,30 @@ test("a run with any hero recruits the next in the line, one a run, and the Knig
   for (let i = 0; i < 40 && P.nextHeroUnlock(p); i++) run('knight', 900);
   assert.equal(P.nextHeroUnlock(p), null, 'every recruit with the Knight alone');
   assert.ok(!p.heroes.includes('eanasir'), 'but never the merchant');
+});
+
+// One recruit joins a run: where the save's longest run is as long as the next recruit's time
+// already, his goal is met, and asked of the next run in so many words.
+test("after one long run the next recruit's time is met already, and the goal asks it of the next run", () => {
+  let p = P.defaultProfile();
+  const run = (time) => {
+    const r = P.applyRun(p, { mode: 's15', hero: 'knight', time, gold: 0, kills: 10, level: 5 });
+    if (r.ok) p = r.profile;
+    return r;
+  };
+  assert.deepEqual(run(733).reward.unlocks, ['hero:archer'], 'a 12:13 night brings in the Ranger alone');
+  assert.equal(P.longestRun(p), 733);
+  const goal = P.nextGoal(p);
+  assert.deepEqual(goal, { type: 'survive', hero: null, unlocks: 'mage', minutes: 5, met: true });
+  assert.match(goalText(goal), /your next run/);
+  assert.equal(goalText(goal), 'Survive 5 minutes in your next run with any hero to unlock the Sorcerer (one recruit joins per run)');
+  assert.deepEqual(run(299).reward.unlocks, [], 'a shorter run brings none');
+  assert.equal(P.nextGoal(p).met, true, 'still met: the longest run stands');
+  assert.deepEqual(run(300).reward.unlocks, ['hero:mage'], 'the next that lasts it brings him in');
+  // A save whose longest run falls short of the next recruit's time: not met, the words as they were.
+  const short = P.applyRun(P.defaultProfile(), { mode: 's15', hero: 'knight', time: 299, gold: 0, kills: 10, level: 5 }).profile;
+  assert.deepEqual(P.nextGoal(short), { type: 'survive', hero: null, unlocks: 'archer', minutes: 5 });
+  assert.equal(goalText(P.nextGoal(short)), 'Survive 5 minutes in one run with any hero to unlock the Ranger');
 });
 
 test('a save from before keeps its heroes, and a night won brings in the next hero', () => {

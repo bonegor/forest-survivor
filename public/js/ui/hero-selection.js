@@ -7,7 +7,7 @@ import { HEROES, HERO_ORDER, heroLook, startWeapons } from '../data/heroes.js';
 import { WEAPONS } from '../data/weapons.js';
 import { PROGRESS } from '../shared/progress.js';
 import { MAP_LADDER } from '../data/maps.js';
-import { nextHeroUnlock, nextGoal, openFor, heroUnlockTime, transferUnlocked, gearRevision, TRANSFER_ACHIEVEMENT, identificationCost, MAX_STASH } from '../shared/profile.js';
+import { nextHeroUnlock, nextGoal, openFor, heroUnlockTime, longestRun, transferUnlocked, gearRevision, TRANSFER_ACHIEVEMENT, identificationCost, MAX_STASH } from '../shared/profile.js';
 import { SLOTS, SLOT_NAMES, itemName, itemLines, itemBaseLines, itemPrice, RARITIES, itemIdentified, canEquipItem, sameItem, itemIcon, slotIcon, wearRefusal, WEAR_WHY, identifyLabel, sellLabel } from '../shared/items.js';
 import { panel, button, dim, drawText, wrapText, textWidth, textCanvas, fitText } from './ui.js';
 import { heroCrop, mix } from './scenes.js';
@@ -24,8 +24,9 @@ import { DEMO_HEROES, DEMO_DETAILS } from '../shared/demo.js';
 const SHOWN_HEROES = DEMO ? DEMO_HEROES : HERO_ORDER;
 
 const ROW_H = 34, ROW_STEP = 36, ROSTER_HEADER = 19;
-// The save's longest run on the clock with any hero (profile bt), what the next recruit's bar measures.
-const longestAny = (p) => Math.max(0, ...Object.values(p.bt || {}));
+// Whether the save's longest run with any hero (shared/profile.js longestRun) is as long as a
+// recruit's time already: one recruit joins a run (applyRun), so the next run must last it again.
+const recruitTimeMet = (p, id) => longestRun(p) >= heroUnlockTime(id);
 
 export function heroSelectionLayout(W, H, count = SHOWN_HEROES.length) {
   const width = Math.min(620, W - (W < 400 ? 12 : 24)), x = Math.round((W - width) / 2);
@@ -249,8 +250,11 @@ export class HeroScreen {
     drawText(ctx, fitText(label, room), tx, y + (showSub ? 6 : 12), { color: selected ? '#fee761' : '#ead4aa' });
     if (showSub) drawText(ctx, sub, tx, y + 18, { color: locked ? '#e4a672' : '#8b9bb4' });
     if (locked && !h.unlock) {
-      // The longest run with any hero, for any hero's run brings the next in.
-      const progress = clamp(longestAny(this.app.store.profile) / heroUnlockTime(id), 0, 1);
+      // Only the next recruit's bar fills, as one recruit joins a run, in order: with the longest run
+      // with any hero, for any hero's run brings him in, and empty where that run is as long as his
+      // time already, as the next run starts from nothing.
+      const profile = this.app.store.profile;
+      const progress = id === nextHeroUnlock(profile) && !recruitTimeMet(profile, id) ? clamp(longestRun(profile) / heroUnlockTime(id), 0, 1) : 0;
       ctx.fillStyle = '#3d3540';ctx.fillRect(tx, y + 29, room, 2);
       ctx.fillStyle = '#feae34';ctx.fillRect(tx, y + 29, Math.round(room * progress), 2);
     }
@@ -284,10 +288,13 @@ export class HeroScreen {
     const next = nextHeroUnlock(profile);
     // Each hero's longest run on the clock, any mode (profile bt): the next hero's note tells the
     // save's longest run with any hero (any hero's run recruits him), a hero of the save his own
-    // under the note.
+    // under the note. Where that run is as long as his time already, the note asks it of the next
+    // run instead, as one recruit joins a run.
     const longest = (hid) => profile.bt?.[hid] || 0;
-    const prevRun = locked && h.id === next && longestAny(profile) ? ` Your longest run: ${fmtTime(longestAny(profile))}.` : '';
-    const note = locked ? h.unlock || `Survive ${heroUnlockTime(h.id) / 60} minutes in one run, with any hero, to recruit this hero.${prevRun}` : !ownedUltimate ? `Survive ${fmtTime(PROGRESS.ultTime)} with this hero to use ${h.ultName} next run.` : goalText(nextGoal(profile));
+    const met = locked && h.id === next && recruitTimeMet(profile, h.id), minutes = heroUnlockTime(h.id) / 60;
+    const prevRun = locked && h.id === next && longestRun(profile) ? ` Your longest run: ${fmtTime(longestRun(profile))}.` : '';
+    const recruit = met ? `Survive ${minutes} minutes in your next run, with any hero, to recruit this hero. One recruit joins per run.` : `Survive ${minutes} minutes in one run, with any hero, to recruit this hero.${prevRun}`;
+    const note = locked ? h.unlock || recruit : !ownedUltimate ? `Survive ${fmtTime(PROGRESS.ultTime)} with this hero to use ${h.ultName} next run.` : goalText(nextGoal(profile));
     const notes = wrapText(note, inner);
     const runs = !locked && longest(h.id) ? wrapText(`Longest run with this hero: ${fmtTime(longest(h.id))}`, inner) : [];
     const statsY = locked ? notes.length * 9 + 20 : 0;
@@ -439,6 +446,8 @@ export class HeroScreen {
     // NEXT RUN STATS. Never on IDENTIFY, on SELL only once it is armed, and on BACK just after a
     // reveal or an error, so a fast second Enter does nothing.
     const focus = armed ? 'sell' : revealed || error ? undefined : source === 'stash' ? (refusal ? undefined : 'equip') : 'compare';
+    // Compact (no blank row after each line), as the village's item sheet is, so at the 480x270 embed
+    // size a worn legendary's power and sale line show with its stats.
     this.gearDialog(revealed ? 'Magic revealed' : 'Inspect item', lines, actions, async action => {
       if (action === 'close') return this.inventory(hero, source);
       if (action === 'sell' && !sell.armed) return this.inspectOwned(hero, source, entry, { revealed, armed: true });
@@ -466,7 +475,7 @@ export class HeroScreen {
         sfx(action === 'sell' ? 'coin' : 'pick');
         this.inventory(hero, source);
       } else this.gearDialog('Inventory unchanged', [result.error], [], () => this.inventory(hero, source));
-    }, { focus });
+    }, { focus, compact: true });
     // Armed, a moment's lock before the press that sells, as an item sheet's (ui/loot-ui.js).
     if (armed) this.app.ui.lock(0.35);
     else if (revealed) this.app.ui.lock(0);

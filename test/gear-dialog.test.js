@@ -131,6 +131,24 @@ test('a slot cell opens the item, and BACK from it returns to the slots', () => 
   assert.equal(ui.focusId, 'equipment', 'back on the GEAR button');
 });
 
+// Inspect item is compact, as the village's item sheet is: at the 480x270 embed size a worn
+// legendary is told whole, its power and its sale line with its stats, not scroll steps down.
+test('Inspect item lays its lines out compact, so a legendary is told whole at the embed size', () => {
+  input.mouse.x = input.mouse.y = -1;
+  const helm = legend(1, 'helm');
+  const { screen } = camp({ worn: { helm } });
+  screen.inspectOwned('knight', 'gear', { item: helm, slot: 'helm' });
+  assert.equal(screen.dialog.title, 'Inspect item');
+  assert.equal(screen.dialog.compact, true);
+  assert.ok(helm.power && screen.dialog.lines.length >= 8, 'a legendary of many lines');
+  frame(screen, 480, 270);
+  frame(screen, 480, 270, 'PageDown');
+  assert.ok(screen.dialog.scroll < 10, `less than a row below the fold (${screen.dialog.scroll} px)`);
+  screen.inspectOwned('knight', 'gear', { item: helm, slot: 'helm' }, { revealed: true });
+  assert.equal(screen.dialog.title, 'Magic revealed');
+  assert.equal(screen.dialog.compact, true, 'and as its magic is revealed');
+});
+
 test('a dialog without options lays its lines out as before, a blank row after each', () => {
   const lines = Array.from({ length: 8 }, (_, i) => `Line ${i + 1}`);
   const closeY = dialog => {

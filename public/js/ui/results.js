@@ -5,7 +5,7 @@ import { input } from '../engine/input.js';
 import { sfx, playMusic } from '../engine/audio.js';
 import { SPR } from '../engine/sprites.js';
 import { saveSettings, seenBox } from '../engine/storage.js';
-import { fmtTime, fmtNum, clamp, ease, TAU } from '../engine/util.js';
+import { fmtTime, fmtClock, fmtNum, clamp, ease, TAU } from '../engine/util.js';
 import { BIOMES } from '../game/biomes.js';
 import { WEAPONS } from '../data/weapons.js';
 import { HEROES } from '../data/heroes.js';
@@ -107,16 +107,19 @@ export function goldSteps(r, span) {
   stamps.forEach((st, i) => (st.at = count + (i + 1) * TALLY.beat));
   return { count, countTo, stamps, end: stamps.length ? stamps[stamps.length - 1].at : count, first };
 }
-// The formula's parts, in the longest of its three forms whose whole line fits w: the gold found
-// (with its rate, where that is no stamp of its own), then one part for each stamp.
+// The formula's parts, in the longest of its four forms whose whole line fits w: the gold found
+// (with its rate, where that is no stamp of its own and not 1), then one part for each stamp. The
+// fourth form is the numbers alone after the word Gold, so a first win's long sum is read whole;
+// where not even that fits, the third, cut.
 export function goldParts(r, gold, time, plan, w) {
   // The rate as it reads (× 2.4, × 0.825), not as the float it is kept in (2.4000000000000004):
   // each is a difficulty's rate times its oaths' (1 + 0.1 a heat), three decimals at most. What is
   // paid is still the kept rate's (runReward), which the receipt's check matches as it is.
   const m = +Number(r.multiplier).toFixed(3), own = plan.stamps.some((st) => st.key === 'mult');
-  const forms = [0, 1, 2].map((form) => {
-    const part = { mult: ` × ${m}`, wage: ` + ${r.wage} ${form === 0 ? `wage for ${fmtTime(time)}` : 'wage'}`, bonus: ` + ${r.bonus - (plan.first || 0)} ${form < 2 ? 'victory bonus' : 'bonus'}`, first: ` + ${plan.first} first win`, armory: ` + ${r.armoryGrant} ${form < 2 ? 'Armory grant' : 'grant'}`, bounty: ` + ${bountyOf(r)} ${form < 2 ? 'unlock bounty' : 'bounty'}` };
-    return [`${form < 2 ? 'Collected' : 'Gold'} ${gold}${own ? '' : ` × ${m}`}`, ...plan.stamps.map((st) => part[st.key])];
+  const forms = [0, 1, 2, 3].map((form) => {
+    const say = (words) => (form < 3 ? ` ${words}` : '');
+    const part = { mult: ` × ${m}`, wage: ` + ${r.wage}${say(form === 0 ? `wage for ${fmtTime(time)}` : 'wage')}`, bonus: ` + ${r.bonus - (plan.first || 0)}${say(form < 2 ? 'victory bonus' : 'bonus')}`, first: ` + ${plan.first}${say('first win')}`, armory: ` + ${r.armoryGrant}${say(form < 2 ? 'Armory grant' : 'grant')}`, bounty: ` + ${bountyOf(r)}${say(form < 2 ? 'unlock bounty' : 'bounty')}` };
+    return [`${form < 2 ? 'Collected' : 'Gold'} ${gold}${own || m === 1 ? '' : ` × ${m}`}`, ...plan.stamps.map((st) => part[st.key])];
   });
   return forms.find((p) => textWidth(p.join('')) <= w) || forms[2];
 }
@@ -187,6 +190,19 @@ function drawChips(ctx, row, cx, y, tail, shown = row.length) {
 // results say how many.
 const SECOND_CIRCLE = PROGRESS.locks.filter((l) => l.deep && !l.retired).length;
 
+// The results' NEXT line where it is no bar (heroGoalBar): the next goal's words (ui/ladder.js
+// goalText) in the longest of their forms that fits w. A time to survive then names the recruit
+// first ('NEXT: Necromancer · survive 5:00 in one run with any hero'), the last form without
+// 'with any hero', cut to fit at the last.
+export function nextLine(goal, w) {
+  const forms = ['NEXT: ' + goalText(goal)];
+  if (goal?.type === 'survive') {
+    const short = `NEXT: ${HEROES[goal.unlocks].title} · survive ${fmtClock(goal.minutes * 60)} in ${goal.met ? 'your next run' : 'one run'}`;
+    forms.push(`${short} with any hero`, short);
+  }
+  return fitText(forms.find((f) => textWidth(f) <= w) || forms.at(-1), w);
+}
+
 // The locks nearest to opening, as lines under the gold: 'NEXT: Frost Nova · Survive 3:00 in a run
 // — 2:14 best', all in the longest form that fits every one of them, cut to fit at the last.
 function nearLines(list, w) {
@@ -223,6 +239,14 @@ export function woundLines(res) {
     ['Wounds: ' + top.map(([who, d]) => `${who} ${Math.round((100 * d) / all)}%`).join(' · '), '#c0cbdc'],
     [WOUND_TIPS[worst], '#8b9bb4'],
   ];
+}
+// A fall's last blows (Game.result lastBlows, the hardest first) as their line (shared/history.js
+// momentsLine) in w: as many as fit whole, never a name cut through; the hardest alone where not
+// even two fit (cut to fit at the last, by the draw).
+export function blowsLine(blows, w) {
+  let n = blows.length;
+  while (n > 1 && textWidth(momentsLine(blows.slice(0, n))) > w) n--;
+  return momentsLine(blows.slice(0, n));
 }
 
 // The results' weapons in `lines` lines of the panel: all of them where they fit; else those that
@@ -288,10 +312,11 @@ export class ResultsOverlay {
     // A Daily Night: the first that day is the day's (data/daily.js), kept with the settings.
     this.daily = recordDaily(gs.app.settings, res);
     if (this.daily?.counted) saveSettings(gs.app.settings);
-    // A fall's last moments under its wounds (shared/history.js), and the run kept for the
-    // Records' HISTORY (in this browser's localStorage alone).
+    // A fall's last moments under its wounds (shared/history.js; blowsLine fits them to the panel
+    // as it is drawn), and the run kept for the Records' HISTORY (in this browser's localStorage
+    // alone).
     this.wounds = woundLines(res);
-    if (res.died && res.lastBlows?.length) this.wounds.push([momentsLine(res.lastBlows), '#f6757a']);
+    this.blows = res.died && res.lastBlows?.length ? res.lastBlows : null;
     saveHistory(recordRun(loadHistory(), res));
     recordFusions(res.evos); // a fusion made: its recipe told from the next run on
     // Quit Run: no win and no fall (Game.finish's died). Its own neutral title, and the title piece.
@@ -413,6 +438,19 @@ export class ResultsOverlay {
     }
   }
 
+  // Home through the village's gate, the run's hero (again: the hero menu's and the trial screen's
+  // focus on PLAY and BEGIN). After a run that opened a land or a trial the trial screen starts at
+  // its destinations instead, where the new one is (ModeScreen.enter).
+  home(hero) {
+    const app = this.gs.app;
+    app.choice.hero = hero;
+    app.go('village', { again: !this.opened, atGate: true });
+  }
+  // Whether the saved run opened a land or a trial (a map: or mode: unlock).
+  get opened() {
+    return !this.reward?.unsaved && (this.reward?.unlocks || []).some((k) => k.startsWith('map:') || k.startsWith('mode:'));
+  }
+
   land() {
     if (this.landed) return;
     this.landed = true;
@@ -531,8 +569,7 @@ export class ResultsOverlay {
       this.reveal = new SpoilsReveal(app, pending);
     }
     if (this.reveal?.collected) {
-      app.choice.hero = this.reveal.receipt.hero;
-      app.go('village', { again: true, atGate: true });
+      this.home(this.reveal.receipt.hero);
       return null;
     }
     if (this.reveal && !this.reveal.done) {
@@ -578,7 +615,9 @@ export class ResultsOverlay {
     // Personal bests and anything this run unlocked, shown above the gold once it has landed; a
     // fall's wounds over them, in what room is left (below). Their room is kept from the moment
     // the store answers, as the unlocked's is, so nothing moves when they show (nor the weapons,
-    // which give way to them on a low screen).
+    // which give way to them on a low screen). Each [text, colour, kind]: 'card' for a line a
+    // card of its own tells again (unlockCards: a new hero, land or trial), 'recipe' for the
+    // recipes learned; on a screen too low for them those give way (below).
     const notes = this.hunt ? [[this.hunt, '#fee761']] : [];
     if (this.reward) {
       const rk = this.reward.ranked;
@@ -589,13 +628,13 @@ export class ResultsOverlay {
       // A first win on this map and difficulty, where the store paid it.
       const firstWon = this.first && this.reward.bonus > this.first && !this.reward.unsaved;
       if (firstWon) notes.push([`FIRST WIN · ${MAPS[res.map].name.toUpperCase()} · ${DIFFS[res.diff].name.toUpperCase()} · +${fmtNum(this.first)} GOLD`, '#fee761']);
-      for (const k of this.reward.unlocks || []) notes.push([unlockText(k), '#fee761']);
+      for (const k of this.reward.unlocks || []) notes.push([unlockText(k), '#fee761', !this.reward.unsaved && unlockCards([k]).length ? 'card' : '']);
       if (!this.reward.unsaved) {
         // The evolutions this run made for the first time (read after the save, as this.near is):
         // their relics are named on the cards from now on. One line, however many.
         this.learned ??= openFor(this.gs.app.store.profile, res.hero).evos.filter((id) => !this.evosBefore.has(id));
         const n = this.learned.length;
-        if (n) notes.push([n === 1 ? `RECIPE LEARNED · ${WEAPONS[this.learned[0]].name} · its relic is named from now on` : `${n} RECIPES LEARNED · their relics are named from now on`, '#9ee562']);
+        if (n) notes.push([n === 1 ? `RECIPE LEARNED · ${WEAPONS[this.learned[0]].name} · its relic is named from now on` : `${n} RECIPES LEARNED · their relics are named from now on`, '#9ee562', 'recipe']);
       }
       if (this.reward.gearConflict) notes.push(['Gear moved during the run. Current slots kept.', '#c28569']);
       if (this.reward.spoilsGold) notes.push([`Excess gear sold · +${fmtNum(this.reward.spoilsGold)} gold`, '#feae34']);
@@ -646,27 +685,37 @@ export class ResultsOverlay {
     // More rows than fit: a page at a time (chipView), each row with room at its end for its "1/2".
     if (chips.length > fit) chips = chipRows(unlocked, pw - 16 - 10 - textWidth('9/9'));
     const nChips = Math.min(chips.length, fit);
-    const unH = unlocked.length ? nChips * UNLOCK_ROW : 0;
+    let unH = unlocked.length ? nChips * UNLOCK_ROW : 0;
     // Where even that is more than the panel holds (a low screen: a full build's weapons down from
     // the top met the gold, the notes and the unlocked up from the foot, printed over them), Damage
     // dealt and the weapons give way in turn, the weapons that dealt least first, a line saying how
     // many more; side by side, each only while its column is the longer. A run that shopped has a
     // row more (tally), and it goes as Damage dealt does, right after it (SPARE_ROWS): so on a
-    // screen too low for it the results are laid out as they would be without it.
+    // screen too low for it the results are laid out as they would be without it. Then the notes
+    // a card of its own tells again give way, the last first, then the recipes' note, so a first
+    // win's many notes leave the unlocked their row at the 480x270 embed size; where not even one
+    // row of them fits after all that, they are left out rather than printed over the rows (the
+    // Codex marks what opened NEW).
     while (tight + unH > cap) {
       const rowsH = this.rows.length * 10, wH = shownW * 15;
       if (SPARE_ROWS.includes(this.rows[this.rows.length - 1][0]) && (!side || rowsH >= wH)) {
         this.rows = this.rows.slice(0, -1);
         this.ticked = Math.min(this.ticked, this.rows.length);
       } else if (shownW > 1 && (!side || wH >= rowsH)) shownW--;
-      else break;
+      else {
+        const card = notes.findLastIndex((n) => n[2] === 'card'), at = card >= 0 ? card : notes.findIndex((n) => n[2] === 'recipe');
+        if (at < 0) break;
+        notes.splice(at, 1);
+      }
       tight = need();
     }
-    // A fall's wounds and their tip (woundLines) take the room the rest leaves, the tip giving way
-    // first, then the wounds, before the nearest locks do, so on a 480x270 screen they never push a
-    // fall's unlocked down onto its sixth weapon.
-    const nWounds = clamp(Math.floor((cap - tight - unH) / 10), 0, this.wounds.length);
-    notes.unshift(...this.wounds.slice(0, nWounds));
+    if (tight + unH > cap) unH = 0;
+    // A fall's wounds, their tip (woundLines) and its last blows (blowsLine) take the room the rest
+    // leaves, the last of them giving way first, before the nearest locks do, so on a 480x270
+    // screen they never push a fall's unlocked down onto its sixth weapon.
+    const wounds = this.blows ? [...this.wounds, [blowsLine(this.blows, pw - 12), '#f6757a']] : this.wounds;
+    const nWounds = clamp(Math.floor((cap - tight - unH) / 10), 0, wounds.length);
+    notes.unshift(...wounds.slice(0, nWounds));
     tight += nWounds * 10;
     const base = 182 + notes.length * 10 + (side ? 0 : shownW * 15 - 10);
     const nNear = clamp(Math.floor((cap - tight - unH) / 10), 0, near.length);
@@ -809,7 +858,7 @@ export class ResultsOverlay {
           ctx.fillRect(bx + 1 + Math.round((bw - 2) * was), ny + 1, 1, 6);
         }
         drawText(ctx, text, bx + bw + 4, ny, { color: '#feae34' });
-      } else drawText(ctx, fitText('NEXT: ' + goalText(goal), pw - 12), W / 2, ny, { align: 'center', color: '#feae34' });
+      } else drawText(ctx, nextLine(goal, pw - 12), W / 2, ny, { align: 'center', color: '#feae34' });
       drawText(ctx, fitText(this.reward.volatile ? 'Progress kept for this session only' : armoryLine(prof, armoryRank), pw - 12), W / 2, y + ph - 14, { align: 'center', color: '#c0cbdc' });
     }
     this.burst(ctx, W / 2, gy + 18);
@@ -821,14 +870,12 @@ export class ResultsOverlay {
     const beforeCards = this.landed && this.unlockReveal === undefined && !unsaved && unlockCards(this.reward?.unlocks).length > 0;
     // Return to this hero or spend the spoils. Before the tally lands, a press only reveals it.
     if (button(ctx, ui, 'camp', Math.round(W / 2 - 106), by, 100, 14, this.landed ? 'RETURN TO VILLAGE' : 'SHOW RESULTS', { color: this.landed ? '#fee761' : '#8b9bb4', disabled: beforeSpoils })) {
-      if (this.landed && !beforeCards) {
-        app.choice.hero = res.hero;
-        app.go('village', { again: true, atGate: true }); // home through the gate, the run's hero
-      } else if (!this.landed) this.skip();
+      if (this.landed && !beforeCards) this.home(res.hero);
+      else if (!this.landed) this.skip();
     }
     if (button(ctx, ui, 'upgrades', Math.round(W / 2 + 6), by, 100, 14, 'UPGRADES', { disabled: !this.landed || !this.reward || unsaved || beforeSpoils }) && !beforeCards) {
       app.choice.hero = res.hero;
-      app.go('armory', { afterRun: true, focus: armoryRank?.id });
+      app.go('armory', { afterRun: true, again: !this.opened, focus: armoryRank?.id });
     }
     ui.end();
     return null;
