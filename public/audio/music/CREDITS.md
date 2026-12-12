@@ -35,7 +35,8 @@ The guitar loops in `menu/` were composed for the game (`tools/music/songs/`, as
 by `tools/music/render.mjs`. The `*-sf*.ogg` renders play the MIT-licensed **MuseScore_General**
 SoundFont, whose notices travel with them: FluidR3 by Frank Wen (c) 2000-02; FluidR3Mono by
 Michael Cowgill (c) 2014-17; MuseScore_General adaptation by S. Christian Collins (c) 2018-19;
-MIT licence, https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/. The `*-ks.ogg`
+MIT licence (in full in [licences/MuseScore_General-MIT.txt](licences/MuseScore_General-MIT.txt)),
+https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/. The `*-ks.ogg`
 renders are a plucked-string synthesizer and contain no samples. `menu/candidates.json` lists them
 for the audition page (unlisted).
 
@@ -168,8 +169,9 @@ and MIDI are in `tools/music/handmade-fight/` in the repository.
   Cakewalk SI-Bass Guitar and SI-Drum Kit, and MuseScore_General banjo and
   piano. MuseScore_General sample notices: FluidR3 by Frank Wen (c) 2000-02;
   FluidR3Mono by Michael Cowgill (c) 2014-17; adaptation by S. Christian Collins
-  (c) 2018-19. MIT licence and font source:
-  https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/.
+  (c) 2018-19. The MIT licence with all of the font's notices, as the font
+  gives them: [licences/MuseScore_General-MIT.txt](licences/MuseScore_General-MIT.txt).
+  Font source: https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/.
 
 - **combat/steel-tread-v2-15m.mp3 — Steel Tread v2:** original repeating metal
   riffs and variations, with two distinct Shreddage 3 Stratus FREE guitar
@@ -180,7 +182,9 @@ and MIDI are in `tools/music/handmade-fight/` in the repository.
   Shreddage 3 Stratus FREE through a Guitar Rig 7 Player clean amp, Cakewalk
   SI-Bass Guitar and SI-Drum Kit, and MuseScore_General banjo (bank 0,
   program 105). The MuseScore_General MIT notices listed for Dusty Trail
-  Stampede above also apply to this recording.
+  Stampede above, and the licence in
+  [licences/MuseScore_General-MIT.txt](licences/MuseScore_General-MIT.txt),
+  also apply to this recording.
 - **combat/neon-motor-v2-15m.mp3 — Neon Motor v2** and
   **combat/breakbeat-circuit-v2-15m.mp3 — Breakbeat Circuit v2:** original
   synth bass, chord stabs, counter-pulses and electronic percussion, with

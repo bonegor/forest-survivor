@@ -5,6 +5,10 @@ import '../tools/headless.mjs';
 import { WEAPON_SOUND_KEY, WEAPON_CHOICES_KEY, WEAPON_SOUND_STYLES, WEAPON_SOUND_NAMES, applyWeaponSoundChoice, resolveWeaponSound, weaponSoundChoice, weaponSoundRecipe } from '../public/js/engine/weapon-sounds.js';
 import { WEAPONS, MAX_WEAPON_LEVEL } from '../public/js/data/weapons.js';
 import { makeWeaponPreview, PREVIEW_WEAPONS, PREVIEW_SECONDS } from '../public/sound-lab/preview.js';
+import { OptionsScreen } from '../public/js/ui/screens.js';
+import { UI } from '../public/js/ui/ui.js';
+import { input } from '../public/js/engine/input.js';
+import { defaultProfile } from '../public/js/shared/profile.js';
 
 const knifeDraw = 'clip:weapons-melee/lugaru/knifedraw.ogg';
 const katanaHit = 'clip:weapons-melee/teeworlds/wp-ninja-hit-01.ogg';
@@ -96,6 +100,69 @@ test('a whole-game style left in storage changes no sound and is cleared', async
   assert.equal(sounds.weaponSoundChoice('bow'), 'heavy', "a weapon's own pick still holds");
   assert.equal(preferences.has(WEAPON_SOUND_KEY), false);
   assert.equal('weaponSoundStyle' in sounds, false);
+});
+
+// The page's choices reach the game that opened it by a message (weapon-sounds.js): on itch.io the
+// game plays in another site's frame, whose storage the page's own tab does not share.
+test('a sound applied on the weapon sound page reaches the game that opened it, from its own origin only', async t => {
+  const listeners = {}, saved = ['location', 'addEventListener'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]);
+  t.after(() => {
+    for (const [key, d] of saved) if (d) Object.defineProperty(globalThis, key, d); else delete globalThis[key];
+  });
+  const game = 'https://game.example';
+  globalThis.location = { origin: game };
+  globalThis.addEventListener = (type, fn) => { listeners[type] = fn; };
+  const preferences = new Map();
+  const sounds = await withStorage(t, preferences);
+  const send = (origin, data) => listeners.message({ origin, data });
+  const message = (id, sound) => ({ type: sounds.WEAPON_SOUND_MESSAGE, id, sound });
+  send(game, message('axe', 'heavy'));
+  assert.equal(sounds.weaponSoundChoice('axe'), 'heavy', 'applied in the game');
+  assert.deepEqual(JSON.parse(preferences.get(sounds.WEAPON_CHOICES_KEY)), { axe: 'heavy' }, 'and kept in its own storage');
+  for (const [why, origin, data] of [
+    ['another origin', 'https://elsewhere.example', message('bow', 'arcade')],
+    ['another kind of message', game, { type: 'something-else', id: 'bow', sound: 'arcade' }],
+    ['no sound of the game', game, message('bow', 'loud')],
+    ['no weapon id', game, message('Bow!', 'arcade')],
+    ['an id that is not text', game, message(['bow'], 'arcade')],
+    ['no data', game, null],
+    ['plain text', game, sounds.WEAPON_SOUND_MESSAGE],
+  ]) {
+    send(origin, data);
+    assert.equal(sounds.weaponSoundChoice('bow'), 'current', why);
+  }
+  assert.deepEqual(JSON.parse(preferences.get(sounds.WEAPON_CHOICES_KEY)), { axe: 'heavy' }, 'nothing else kept');
+  globalThis.location = {}; // an address without an origin hears nothing
+  send(undefined, message('bow', 'arcade'));
+  assert.equal(sounds.weaponSoundChoice('bow'), 'current');
+});
+
+// A host without folder pages (itch.io) refuses 'sound-lab/': the page is opened by its file name,
+// with the game as its opener (no 'noopener'), which the page's Apply and its way back use.
+test("Options' WEAPON SOUNDS opens the page by its file name, the game its opener; its way back names the game's page", t => {
+  const opened = [], hadWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  t.after(() => {
+    if (hadWindow) Object.defineProperty(globalThis, 'window', hadWindow); else delete globalThis.window;
+    delete document.baseURI;
+  });
+  globalThis.window = { open: (...args) => opened.push(args) };
+  document.baseURI = 'https://html.example/html/12345/index.html';
+  const a = { ui: new UI(), scene: { draw() {} }, store: { profile: defaultProfile() }, settings: {}, choice: { hero: 'knight', mode: 's15', diff: 'easy' }, go() {}, applySettings() {} };
+  const s = new OptionsScreen(), ctx = document.createElement('canvas').getContext('2d');
+  s.enter(a);
+  s.draw(ctx, 480, 270, 0.3);
+  a.ui.lockT = 0;
+  a.ui.focusId = 'o_weapon_sounds';
+  input.justDown.add('Enter');
+  try {
+    s.draw(ctx, 480, 270, 0.3);
+  } finally {
+    input.justDown.clear();
+  }
+  assert.deepEqual(opened, [['https://html.example/html/12345/sound-lab/index.html', '_blank']]);
+  const page = readFileSync(new URL('../public/sound-lab/index.html', import.meta.url), 'utf8');
+  assert.match(page, /<a id="game" href="index\.html">Forest Survivor<\/a>/, "the game's page by its file name");
+  assert.doesNotMatch(page, /href="\.\/"/, 'no folder address');
 });
 
 test('sound choices preserve the original default and leave non-weapon audio untouched', () => {

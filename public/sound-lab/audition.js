@@ -1,4 +1,4 @@
-import { WEAPON_SOUND_STYLES, WEAPON_CHOICES_KEY, weaponSoundChoice, applyWeaponSoundChoice, resolveWeaponSound } from '../js/engine/weapon-sounds.js';
+import { WEAPON_SOUND_STYLES, WEAPON_CHOICES_KEY, WEAPON_SOUND_MESSAGE, weaponSoundChoice, applyWeaponSoundChoice, resolveWeaponSound } from '../js/engine/weapon-sounds.js';
 import { weaponRecordingCatalog } from '../js/engine/weapon-recordings.js';
 import { prepareWeaponAudio, setWeaponSoundAudition, setVolumes, stopMusic } from '../js/engine/audio.js';
 import { MAX_WEAPON_LEVEL, WEAPONS } from '../js/data/weapons.js';
@@ -19,6 +19,9 @@ buildSprites();
 let library = new Map(), suggestions = [], selected = 'current';
 let current, request = 0, last = 0, running = false, cues = 0;
 const weapon = () => PREVIEW_WEAPONS.find(w => w.id === $('weapon').value);
+// The game that opened this page (its Options' WEAPON SOUNDS) while it is still open; null for a
+// page opened on its own.
+const openGame = () => { try { return window.opener && !window.opener.closed ? window.opener : null; } catch { return null; } };
 const style = id => WEAPON_SOUND_STYLES.find(s => s.id === id);
 const title = id => style(id)?.name || library.get(id.slice(5))?.title || 'Saved recording';
 for (const name of ['Shared weapons','Hero signatures','Cursed copper','Fusions']) {
@@ -151,8 +154,21 @@ $('weapon').onchange = showWeapon;
 $('search').oninput = $('category').onchange = () => { stop('Ready'); sounds(); };
 $('recording').onchange = () => { stop('Ready'); selected = $('recording').value; credit(); saved(); };
 $('apply').onclick = () => {
-  const ok = applyWeaponSoundChoice(weapon().id, selected);
-  saved(ok ? 'Applied · ' + title(selected) + ' for ' + weapon().name : 'Applied for this tab. Browser storage is unavailable.');
+  const id = weapon().id, ok = applyWeaponSoundChoice(id, selected), game = openGame(), what = title(selected) + ' for ' + weapon().name;
+  // The game that opened this page is told as well (weapon-sounds.js): on itch.io it plays in a
+  // frame whose storage is not this tab's.
+  let told = false;
+  if (game) try { game.postMessage({ type: WEAPON_SOUND_MESSAGE, id, sound: selected }, location.origin); told = true; } catch {}
+  saved(told ? 'Applied in the open game · ' + what : ok ? 'Applied · ' + what : 'Applied for this tab. Browser storage is unavailable.');
+};
+// The way back, from a page the game opened: that game's tab, and this one closed, rather than a
+// second copy of the game loaded here (on itch.io one without the framed game's progress).
+$('game').onclick = event => {
+  const game = openGame();
+  if (!game) return;
+  event.preventDefault();
+  game.focus();
+  window.close();
 };
 $('stop').onclick = () => stop();
 $('volume').oninput = () => { $('volume-value').textContent = $('volume').value + '%'; if (running) setVolumes(0, Number($('volume').value) / 100); };

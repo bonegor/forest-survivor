@@ -34,7 +34,7 @@ export function resolveWeaponSound(choice, weaponId, formId = weaponId) {
   return choice;
 }
 export function applyWeaponSoundChoice(id, sound) {
-  if (!/^[a-z0-9_]+$/.test(id) || !validChoice(sound)) return false;
+  if (typeof id !== 'string' || !/^[a-z0-9_]+$/.test(id) || !validChoice(sound)) return false;
   try {
     const storage = globalThis.localStorage;
     if (!storage) throw new Error('no storage');
@@ -46,6 +46,16 @@ export function applyWeaponSoundChoice(id, sound) {
 globalThis.addEventListener?.('storage', event => {
   if (event.key === WEAPON_CHOICES_KEY) choices = readChoices(event.newValue);
   if (event.key === null) choices = {};
+});
+// The weapon sound page (sound-lab/), opened from the game's Options, also sends each sound applied
+// there to the game that opened it: on itch.io the game plays in a frame of another site's, whose
+// storage is not the page's own tab's, so the storage event above never reaches it. Only a message
+// from the game's own origin is heard, and applyWeaponSoundChoice checks the weapon and the sound.
+export const WEAPON_SOUND_MESSAGE = 'fs-weapon-sound';
+globalThis.addEventListener?.('message', event => {
+  const origin = globalThis.location?.origin;
+  if (!origin || event.origin !== origin || event.data?.type !== WEAPON_SOUND_MESSAGE) return;
+  applyWeaponSoundChoice(event.data.id, event.data.sound);
 });
 
 // Each family keeps its own pitch and envelope; styles change its materials.

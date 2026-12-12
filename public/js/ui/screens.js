@@ -31,16 +31,17 @@ import { MusicMenu } from './music-menu.js';
 import { DEMO, PRODUCT_URL } from '../engine/build.js';
 import { DEMO_DETAILS } from '../shared/demo.js';
 
-// What an erased save forgets beside the profile: the settings' last choices (tier, Nightmare,
-// oaths, map), its teaching (hints shown, the first run begun), the Daily's line and streak, the run
-// history, and the hero and mode in hand, so a fresh save opens as a new player's does and never
-// starts a night with a hero it doesn't own. Sound, display and looks stay.
 // A row's least height in the Records' tables before they go to two columns: a line of text (font.js).
 const LINE_STEP = 10;
 
+// What an erased save forgets beside the profile: the settings' last choices (tier, Nightmare,
+// oaths, map), its teaching (hints shown, the first run begun, the village's welcome, Ranked's word
+// that it is always Elite), the Daily's line and streak, the run history, and the hero and mode in
+// hand, so a fresh save opens as a new player's does and never starts a night with a hero it doesn't
+// own. Sound, display and looks stay.
 function forgetSave(app) {
   const s = app.settings;
-  for (const k of ['diff', 'nightmare', 'oaths', 'map', 'daily', 'firstRunStarted', 'prologueDone', 'hints', 'hintsDone']) delete s[k];
+  for (const k of ['diff', 'nightmare', 'oaths', 'map', 'daily', 'firstRunStarted', 'prologueDone', 'hints', 'hintsDone', 'villageSeen', 'rankedNote']) delete s[k];
   delete app.choice.map;
   delete app.choice.daily;
   Object.assign(app.choice, { hero: 'knight', mode: 's15', diff: 'easy', nightmare: false, oaths: [] });
@@ -146,6 +147,11 @@ export class TitleScreen {
         playMusic('title');
         sfx('select');
         ui.lock(0.25);
+        // The press that woke the title is spent: the finger or mouse button still down lifts as no
+        // click, however long it is held, so it never lands on the menu that now stands under it.
+        input.releaseTouches();
+        input.mouse.down = false;
+        input.mouse.clicked = false;
       }
       return;
     }
@@ -263,7 +269,12 @@ export class TitleScreen {
   drawUnreadable(ctx, W, H, dt, top) {
     const app = this.app, ui = app.ui;
     const pw = Math.min(236, W - 16);
-    const lines = ['Your saved progress could not be read.', 'The save may be damaged, or the game server\'s key has changed. It cannot be recovered.'];
+    // Only the game server keeps a key; a save kept in this browser has a save file to fall back on
+    // where Options writes one (saveFiles), loaded there once a fresh start has replaced this one.
+    const why = app.store.mode !== 'local' ? 'The save may be damaged, or the game server\'s key has changed. It cannot be recovered.'
+      : saveFiles(app) ? 'The save may be damaged. It cannot be recovered. If you kept a save file, start anew, then load it with SAVE FILE in Options.'
+        : 'The save may be damaged. It cannot be recovered.';
+    const lines = ['Your saved progress could not be read.', why];
     const wrapped = [];
     for (const l of lines) wrapped.push(...wrapText(l, pw - 16), '');
     wrapped.pop();
@@ -742,11 +753,13 @@ export function upgradeEffect(p, id) {
 }
 export class ArmoryScreen {
   // afterRun: opened from a run's results; from: 'village', opened by the lodge's door there
-  // (again: the village's own flag, handed back to it). Either way BACK returns to the village.
-  enter(app, { focus, afterRun = false, from = null, again = false } = {}) {
+  // (again: the village's own flag, handed back to it; after a run, false where the run opened a
+  // land or a trial, so the trial screen starts at its destinations). Either way BACK returns to
+  // the village.
+  enter(app, { focus, afterRun = false, from = null, again } = {}) {
     this.afterRun = afterRun;
     this.fromVillage = from === 'village';
-    this.again = again === true;
+    this.again = again === undefined ? afterRun : again === true;
     const group = UPGRADE_GROUPS.find(([, , ids]) => ids.includes(focus));
     this.app = app;this.selected = group ? focus : DEBUG || !app.store?.profile ? 'might' : armoryStartRow(app.store.profile);this.busy = false;this.scroll = 0;this.seen = null;this.drag = null;
     this.bought = null; // the rank just bought, for its beat (armory-fx.js)
@@ -756,7 +769,7 @@ export class ArmoryScreen {
   // or, after a run's results, the village gate.
   exit() {
     if (this.fromVillage) this.app.go('village', { again: this.again, at: 'armory' });
-    else if (this.afterRun) this.app.go('village', { again: true, atGate: true });
+    else if (this.afterRun) this.app.go('village', { again: this.again, atGate: true });
     else this.app.go('title', { focus: 'armory' });
   }
   buy(u) {
@@ -1121,7 +1134,8 @@ export class CodexScreen {
     const shown = list.find(e => tileId(e) === this.shown) || list[0];
     const clipped = shown && this.drawDetail(ctx, shown, L.x0, L.y0 + L.ch + 34, L.gw, L.detail);
     const shownIndex = Math.max(0, list.indexOf(shown));
-    drawText(ctx, `${shownIndex + 1} / ${list.length} · SCROLL TO BROWSE`, W / 2, L.y0 + L.ch + 11, { align: 'center', color: '#8b9bb4' });
+    // A finger moves the strip by dragging it sideways (scrollGrid); a mouse also by its wheel.
+    drawText(ctx, `${shownIndex + 1} / ${list.length} · ${input.device === 'touch' ? 'DRAG THE TILES' : 'SCROLL TO BROWSE'}`, W / 2, L.y0 + L.ch + 11, { align: 'center', color: '#8b9bb4' });
     if (button(ctx, ui, 'back', 14, H - 20, 50, 13, 'BACK', { fallback: true })) return this.exit();
     if (clipped && button(ctx, ui, 'read_entry', W - 82, H - 20, 68, 13, 'READ MORE')) {
       this.detailDialog = new MenuDialog(tileName(shown), codexDetail(shown, prof));
@@ -1301,6 +1315,50 @@ export function codexBar(ctx, x, y, w, k, col) {
 // memory only, nothing saved; a page load brings it back while the night is unplayed).
 let dailyLooked = '';
 
+// Puts text on the clipboard; resolves true once it is there. The Clipboard API is refused in a
+// frame of another site's that was not let use it (itch.io's) and is missing on plain http; the
+// browser's copy command on a hidden text box still copies there while the press that asked for it
+// is fresh. In a frame the copy command goes first, elsewhere the Clipboard API, each the other's
+// fallback.
+function copyText(text) {
+  let framed = true;
+  try { framed = globalThis.self !== globalThis.top; } catch {}
+  const byApi = () => {
+    try {
+      const writing = globalThis.navigator?.clipboard?.writeText(text);
+      return writing ? writing.then(() => true, () => false) : Promise.resolve(false);
+    } catch {
+      return Promise.resolve(false);
+    }
+  };
+  if (framed) return copyByCommand(text) ? Promise.resolve(true) : byApi();
+  return byApi().then((ok) => ok || copyByCommand(text));
+}
+
+// The copy command on a hidden, read-only text box holding text (no keyboard comes up for it, and
+// at 12pt a phone does not zoom to it), the focus given back where it was; true once the browser
+// says it copied.
+function copyByCommand(text) {
+  const doc = globalThis.document, was = doc?.activeElement;
+  let box = null, copied = false;
+  try {
+    box = doc.createElement('textarea');
+    box.value = text;
+    box.setAttribute('readonly', '');
+    Object.assign(box.style, { position: 'fixed', top: '0', left: '-9999px', fontSize: '12pt' });
+    doc.body.appendChild(box);
+    box.focus({ preventScroll: true });
+    box.select();
+    box.setSelectionRange(0, text.length);
+    copied = doc.execCommand('copy') === true;
+  } catch {}
+  try {
+    box?.remove();
+    if (was && was !== doc.activeElement) was.focus({ preventScroll: true });
+  } catch {}
+  return copied;
+}
+
 export class RecordsScreen {
   enter(app, params = {}) { this.app = app;this.tab = params.tab === 'daily' ? 'daily' : 'overview';this.from = params.from === 'daily' ? 'daily' : 'records';if (this.tab === 'daily') app.ui.focusId = 'daily_play';this.page = 0;app.ui.lock(0.2); }
 
@@ -1473,17 +1531,11 @@ export class RecordsScreen {
     const line = dailyLine(done, MAPS[done.map]?.name || 'The Darkwood', HEROES[done.hero]?.title || '');
     const lines = wrapText(line, w - 70).slice(0, 2);
     lines.forEach((ln, i) => drawText(ctx, ln, x + 8, 144 + i * 9, { color: today ? '#ead4aa' : '#8b9bb4' }));
-    // COPIED only once the copy is made: writeText answers later, and is refused in a cross-origin
-    // frame (itch.io) or missing on plain http, where nothing is copied.
+    // COPIED only once the copy is made (copyText answers later), FAILED when no way copied it.
     const copyLabel = this.copied === line ? 'COPIED' : this.copyFailed === line ? 'FAILED' : 'COPY';
     if (button(ctx, ui, 'daily_copy', x + w - 58, 144, 50, 13, copyLabel, { color: this.copyFailed === line ? '#f6757a' : '#9ee562' })) {
       this.copied = this.copyFailed = null;
-      const failed = () => { this.copyFailed = line; };
-      try {
-        const copying = navigator.clipboard?.writeText(line);
-        if (copying) copying.then(() => { this.copied = line; }, failed);
-        else failed();
-      } catch { failed(); }
+      copyText(line).then((ok) => { if (ok) this.copied = line; else this.copyFailed = line; });
     }
     drawText(ctx, `${today ? 'Today' : 'Last ' + dailyDate(done.key)} · ${done.streak || 1} day${(done.streak || 1) === 1 ? '' : 's'} in a row`, cx, 170, { align: 'center', color: '#8fb8ff' });
   }
@@ -1636,7 +1688,10 @@ export class OptionsScreen {
     app.store.importSave(prof).then((kept) => {
       if (kept) forgetSave(app);
       if (visit !== this.visit) return;
-      if (kept) this.say('Save loaded', ['Your adventure is ready.']);
+      // Held for this visit only where the browser keeps no save (store.kept false): the file is
+      // what carries it to the next visit.
+      if (kept && app.store.kept === false) this.say('Loaded for this visit', ['This browser could not keep the save, so it lasts until this tab closes. Keep the file, and load it again next time.']);
+      else if (kept) this.say('Save loaded', ['Your adventure is ready.']);
       else this.say('Load from file', ['Storage could not keep the imported save. Your previous adventure is still available.']);
     }, () => { if (visit === this.visit) this.say('Load from file', ['The save could not be loaded.']); });
   }
@@ -1698,7 +1753,10 @@ export class OptionsScreen {
     const audioHalf = Math.floor((w - 4) / 2);
     if (button(ctx, ui, 'o_tracks', x, y, audioHalf, 13, 'CHOOSE MUSIC')) this.musicMenu = new MusicMenu(app);
     if (button(ctx, ui, 'o_weapon_sounds', x + audioHalf + 4, y, w - audioHalf - 4, 13, 'WEAPON SOUNDS')) {
-      window.open(new URL('sound-lab/', document.baseURI).href, '_blank', 'noopener');
+      // The page by its file name: a host without folder pages (itch.io) refuses 'sound-lab/'. This
+      // game stays its opener, which hears each sound applied there (weapon-sounds.js) even where the
+      // page's storage is not this frame's, and which its way back returns to.
+      window.open(new URL('sound-lab/index.html', document.baseURI).href, '_blank');
     }
     y += step;
     d = stepper(ctx, ui, 'o_sfx', x, y, w, 'SOUND EFFECTS', `${Math.round(s.sfx * 100)}%`);
@@ -1767,11 +1825,12 @@ export class OptionsScreen {
     if (button(ctx, ui, 'credits', W / 2 + 4, H - 44, 100, 15, 'CREDITS')) {
       this.dialogFrom = 'credits';
       this.dialog = new MenuDialog('Credits', [
-        'Music: original pieces made for the game; CC0 tracks by nene, Juhani Junkala, cynicmusic, MintoDog, Umplix and Cal McEachern. Full music credits: audio/music/CREDITS.md',
-        'Sound effects: 0 A.D. by Wildfire Games, Flare, UFO: Alien Invasion, MegaGlest, Ardentryst, HyperRogue (CC BY-SA); OpenClonk by K-Pone (CC BY); artisticdude, Ogrebane, Jan Schupke, Stendhal, Endless Sky, M.A.R.S. (CC0 / public domain)',
+        'Music: original pieces made for the game; CC0 tracks by nene, Juhani Junkala, cynicmusic, MintoDog, Umplix and Cal McEachern.',
+        'Sound effects: 0 A.D. by Wildfire Games, Flare, UFO: Alien Invasion, MegaGlest, Ardentryst, HyperRogue, Lugaru HD by Wolfire Games, Teeworlds by Magnus Auvinen and contributors (CC BY-SA); OpenClonk by K-Pone (CC BY); artisticdude, Ogrebane, Jan Schupke, Stendhal, Endless Sky, M.A.R.S. (CC0 / public domain)',
+        'Art: drawn for the game, with CC0 packs by Foozle, Luis Zuno (ansimuz), 0x72, Pixel-Boy and AAA, ETTiNGRiNDER and the Dungeon Crawl Stone Soup artists; the Knight by Mattz Art; weapon effects from Sprite Fusion\'s pixel-art VFX by Hugo Duprez (MIT).',
         'UI: Foozle Lucifer RPG UI and Kenney Fantasy UI Borders (CC0).',
         'Fonts: Pixtura12 by eishiya; Jacquard by Sarah Cadigan-Fried (SIL OFL).',
-        'Full credits and licences for every track and sound are included with the game.',
+        'Full credits and licences for the music, sounds and art are included with the game.',
       ]);ui.focus('detail_close');ui.lock(0.2);
     }
     keysHint(ctx, W, H, 'ARROWS adjust · ENTER select · ESC back');
