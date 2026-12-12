@@ -332,16 +332,32 @@ test('Controls: the device in hand, its keys read from the bindings', () => {
   assert.match(kb, /Pause: Esc \/ P/);
   assert.match(kb, /Map: Tab \/ M \(in crypts and the Dungeon\)/);
   assert.match(kb, /Level-up: 1–6 take a card/);
-  assert.match(kb, /Q \/ E tabs/);
+  assert.match(kb, /Q \/ E tabs \(shop tabs: Page Up \/ Page Down\) · Page Up \/ Page Down a page/, 'the shops turn their tabs by Page Up / Page Down, not Q / E');
+  assert.match(kb, /Fullscreen: F \/ F11 · in a fight and in the village, F11 only/);
   assert.doesNotMatch(kb, /1–5|finger|D-pad/);
   assert.equal(page('mouse'), kb, 'a mouse goes with the keyboard');
   const pad = page('pad');
   assert.match(pad, /Potion: RS · Inventory: BAG in Pause/);
   assert.match(pad, /Ultimate: X \/ LT \/ RT/);
   assert.match(pad, /Crypt strike: LB \/ RB/);
-  assert.match(pad, /Map: Back \(in crypts and the Dungeon\)/);
+  assert.match(pad, /Pause: Menu\n/);
+  assert.match(pad, /Map: View \(in crypts and the Dungeon\)/, 'the button the HUD calls VIEW');
   assert.match(pad, /Y reroll · LS arms BANISH/);
-  assert.doesNotMatch(pad, /WASD|finger/);
+  assert.doesNotMatch(pad, /WASD|finger|\bBack\b|\bStart\b/);
+  // A PlayStation pad: its own names for every button, Share for the map as the HUD has it.
+  const ps = input.pad.ps;
+  try {
+    input.pad.ps = true;
+    const sony = page('pad');
+    assert.match(sony, /Ultimate: □ \/ L2 \/ R2/);
+    assert.match(sony, /Crypt strike: L1 \/ R1/);
+    assert.match(sony, /Pause: Options\n/);
+    assert.match(sony, /Map: Share \(in crypts and the Dungeon\)/);
+    assert.match(sony, /Potion: R3 /);
+    assert.doesNotMatch(sony, /\b(LT|RT|LB|RB|LS|RS|Start|Back|View|Menu)\b/);
+  } finally {
+    input.pad.ps = ps;
+  }
   const touch = page('touch');
   assert.match(touch, /Potion: tap the flask/);
   assert.match(touch, /Crypt strike: hold a second finger down; it keeps striking while held/);

@@ -46,6 +46,27 @@ export const view = {
 const MAX_PIXELS = 2560 * 1600;
 const MAX_RATIO = 3;
 
+// The scale S for a canvas pxW × pxH at dpr canvas pixels per CSS pixel: about 270-330 art pixels
+// on the short side. On a touch screen (coarse) where that leaves an art pixel under 1.25 CSS
+// pixels (at one CSS pixel, text is 7 CSS pixels tall and buttons 13-17: a 360-wide phone at 2
+// canvas pixels per CSS pixel, a phone on its side under a browser's bars), one step more, as
+// long as the short side keeps TOUCH_SHORT art pixels.
+const TOUCH_SHORT = 240;
+export function pickScale(pxW, pxH, dpr, coarse) {
+  const short = Math.min(pxW, pxH);
+  const S = Math.max(1, Math.round(short / 300));
+  return coarse && S / dpr < 1.25 && short / (S + 1) >= TOUCH_SHORT ? S + 1 : S;
+}
+
+// The world's scale relative to the HUD's S for a canvas pxW × pxH. The world keeps the field the
+// plain scale (no touch step) shows: a touch screen's larger menus and HUD never zoom the world in,
+// so a phone sees as much of the field as before. Under PIXEL_WORLD the world's own scale, S × zoom,
+// is a whole number of canvas pixels per art pixel.
+export function worldZoom(pxW, pxH, S) {
+  const plain = Math.max(1, Math.round(Math.min(pxW, pxH) / 300));
+  return PIXEL_WORLD ? Math.max(1, Math.round(plain * WORLD_ZOOM)) / S : WORLD_ZOOM * plain / S;
+}
+
 export function initView(canvas) {
   view.canvas = canvas;
   view.ctx = canvas.getContext('2d', { alpha: false });
@@ -76,9 +97,8 @@ function resize() {
   view.pxH = pxH;
   view.canvas.width = pxW;
   view.canvas.height = pxH;
-  // Aim for roughly 270-330 art pixels on the short side.
-  view.S = Math.max(1, Math.round(Math.min(pxW, pxH) / 300));
-  if (PIXEL_WORLD) view.zoom = Math.max(1, Math.round(view.S * WORLD_ZOOM)) / view.S;
+  view.S = pickScale(pxW, pxH, dpr, !!window.matchMedia?.('(pointer: coarse)').matches);
+  view.zoom = worldZoom(pxW, pxH, view.S);
   view.W = Math.ceil(pxW / view.S);
   view.H = Math.ceil(pxH / view.S);
   const style = window.getComputedStyle?.(view.canvas);

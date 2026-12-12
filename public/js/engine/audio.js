@@ -67,19 +67,38 @@ const A = {
   files: null, // piece -> file name, from tracks.json
   tracks: new Map(), // piece -> its player and gain, created only when requested
   refused: null, // the piece whose start the browser refused for want of a gesture; wake() starts it
+  dead: false, // the browser would not make the sound (initAudio): the game goes on silent
 };
 
-// The list of music files; a piece asked for before it arrives starts once it does.
+// The list of music files (tracks.json), asked for again after each of LIST_RETRY's waits (ms) when
+// a request fails or is refused; {} (no music) only once the last has. The list stays null meanwhile,
+// so a piece asked for waits for it.
+const LIST_RETRY = [2000, 4000, 8000, 16000];
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+export async function loadTrackList(fetchFile, wait = sleep) {
+  for (let i = 0; ; i++) {
+    try {
+      const r = await fetchFile(MUSIC_DIR + 'tracks.json', { cache: 'no-cache' });
+      if (r.ok) {
+        const list = await r.json();
+        return list && typeof list === 'object' ? list : {};
+      }
+    } catch {
+      // a dropped connection, or a list cut short: asked for again
+    }
+    if (i >= LIST_RETRY.length) return {};
+    await wait(LIST_RETRY[i]);
+  }
+}
+
+// A piece asked for before the list arrives starts once it does.
 if (typeof fetch === 'function' && typeof document !== 'undefined' && typeof Audio === 'function') {
-  fetch(MUSIC_DIR + 'tracks.json', { cache: 'no-cache' })
-    .then((r) => (r.ok ? r.json() : {}))
-    .then((list) => {
-      A.files = list && typeof list === 'object' ? list : {};
-      menuOverride();
-      if (A.requestedMusic) A.songName = resolveMusic(A.requestedMusic);
-      if (A.ctx && !A.preview && A.songName && A.files[A.songName]) startPiece(A.songName);
-    })
-    .catch(() => (A.files = {}));
+  loadTrackList((url, o) => fetch(url, o)).then((list) => {
+    A.files = list;
+    menuOverride();
+    if (A.requestedMusic) A.songName = resolveMusic(A.requestedMusic);
+    if (A.ctx && !A.preview && A.songName && A.files[A.songName]) startPiece(A.songName);
+  }).catch((e) => console.error(e));
 }
 
 // Debug only (the debug flag): the music audition page (an unlisted page) can pick one of the menu-music
@@ -105,35 +124,49 @@ export function initAudio() {
     return;
   }
   const Ctx = window.AudioContext || window.webkitAudioContext;
-  if (!Ctx) return;
-  const ctx = new Ctx();
-  A.ctx = ctx;
-  A.comp = ctx.createDynamicsCompressor();
-  A.comp.threshold.value = -14;
-  A.comp.knee.value = 12;
-  A.comp.ratio.value = 4;
-  A.comp.attack.value = 0.003;
-  A.comp.release.value = 0.2;
-  A.master = ctx.createGain();
-  A.master.gain.value = 0.9;
-  A.sfxBus = ctx.createGain();
-  A.musicBus = ctx.createGain();
-  A.backgroundMusicBus = ctx.createGain();
-  A.backgroundMusicBus.connect(A.musicBus);
-  A.sfxBus.connect(A.comp);
-  A.duck = ctx.createGain();
-  A.musicBus.connect(A.duck);
-  A.duck.connect(A.comp);
-  // Made after the others: test/music-playback.test.js finds them by their order of creation.
-  A.combatBus = ctx.createGain();
-  A.combatBus.connect(A.sfxBus);
-  A.comp.connect(A.master);
-  A.master.connect(ctx.destination);
-  applyVolumes();
-  const len = ctx.sampleRate * 1.5;
-  A.noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
-  const d = A.noiseBuf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  if (!Ctx || A.dead) return;
+  let ctx = null;
+  try {
+    ctx = new Ctx();
+    A.ctx = ctx;
+    A.comp = ctx.createDynamicsCompressor();
+    A.comp.threshold.value = -14;
+    A.comp.knee.value = 12;
+    A.comp.ratio.value = 4;
+    A.comp.attack.value = 0.003;
+    A.comp.release.value = 0.2;
+    A.master = ctx.createGain();
+    A.master.gain.value = 0.9;
+    A.sfxBus = ctx.createGain();
+    A.musicBus = ctx.createGain();
+    A.backgroundMusicBus = ctx.createGain();
+    A.backgroundMusicBus.connect(A.musicBus);
+    A.sfxBus.connect(A.comp);
+    A.duck = ctx.createGain();
+    A.musicBus.connect(A.duck);
+    A.duck.connect(A.comp);
+    // Made after the others: test/music-playback.test.js finds them by their order of creation.
+    A.combatBus = ctx.createGain();
+    A.combatBus.connect(A.sfxBus);
+    A.comp.connect(A.master);
+    A.master.connect(ctx.destination);
+    applyVolumes();
+    const len = ctx.sampleRate * 1.5;
+    A.noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = A.noiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  } catch (e) {
+    // The browser would not make the sound (at its limit of sound contexts, or a profile or an
+    // extension that blocks Web Audio): no sound this session, and no gesture asks again.
+    try {
+      ctx?.close?.()?.catch?.(() => {});
+    } catch {
+      // already unusable
+    }
+    Object.assign(A, { ctx: null, comp: null, master: null, sfxBus: null, musicBus: null, backgroundMusicBus: null, duck: null, combatBus: null, noiseBuf: null, dead: true });
+    console.warn('No sound:', e?.message || e);
+    return;
+  }
   A.samplesReady = loadSamples();
   if (A.songName && !A.preview && !A.startingPreview) startPiece(A.songName);
   globalThis.document?.addEventListener?.('visibilitychange', () => (globalThis.document.hidden ? hush() : wake()));

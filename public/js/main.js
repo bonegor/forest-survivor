@@ -194,9 +194,10 @@ function loop(now) {
   // Input inside the try too: a throw there would otherwise stop the loop for good.
   try {
     input.update();
-    // F11 at any time; F only off the battlefield, where a stray F mid-fight would leave the window
-    // with nothing paused.
-    if (input.pressed('fullscreen') && (input.justDown.has('F11') || app.screen?.game?.state !== 'play')) app.toggleFullscreen();
+    // F11 at any time; F only off the battlefield and out of the village, where the hand is on WASD
+    // and a stray F would leave the window (mid-fight with nothing paused).
+    const plainF = app.screen?.game?.state !== 'play' && app.screenName !== 'village';
+    if (input.pressed('fullscreen') && (input.justDown.has('F11') || plainF)) app.toggleFullscreen();
     if (s.frame) s.frame(dt);
     else s.draw(view.uctx, view.W, view.H, dt);
     presentUI();
@@ -270,7 +271,8 @@ async function boot() {
     throw e;
   }
   document.getElementById('loading')?.remove();
-  canvas.focus();
+  // Not scrolled into view: a portal page that starts the game on load stays where its reader is.
+  canvas.focus({ preventScroll: true });
   requestAnimationFrame(loop);
   // Developer panel: loaded on demand with ` (or straight away with ?dev, for its DEV button),
   // where developer mode is on (the server's --dev or DEV_KEY, or the static game on this

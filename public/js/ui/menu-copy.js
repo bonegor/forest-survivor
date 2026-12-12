@@ -169,7 +169,7 @@ const KEY_WORD = { NumpadEnter: 'Enter', Escape: 'Esc', ShiftLeft: 'Shift', Shif
   ArrowLeft: 'Left', ArrowRight: 'Right', PageUp: 'Page Up', PageDown: 'Page Down' };
 const keyWord = (code) => KEY_WORD[code] || (/^(Key|Digit|Numpad)./.test(code) ? code.slice(-1) : code);
 // The standard mapping's buttons, as an Xbox pad names them (padKey: a PlayStation pad's own).
-const PAD = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'LS', 'RS', 'D-pad', 'D-pad', 'D-pad', 'D-pad'];
+const PAD = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'LS', 'RS', 'D-pad', 'D-pad', 'D-pad', 'D-pad'];
 const held = (action, code, button) => input.down.call({ held: new Set(code ? [code] : []), pad: { buttons: PAD.map((_, i) => i === button) }, joystickEnabled: false }, action);
 const uniq = (a) => [...new Set(a)];
 export const keysOf = (action) => uniq(CODES.filter((c) => held(action, c)).map(keyWord));
@@ -211,8 +211,8 @@ export function controlLines(device = input.device) {
   const fullscreen = keysOf('fullscreen');
   return [`Move: ${moveKeys()}`, `Ultimate: ${keys('ult')}`, `Crypt strike: ${keys('strike')}; held, it keeps striking`,
     `Pause: ${keys('pause')}`, `Potion: ${keys('potion')} · Inventory: ${keys('bag')}`, `Map: ${keys('map')} ${MAP_WHERE}`,
-    `Fullscreen: ${fullscreen.join(' / ')}${fullscreen.includes('F11') && fullscreen.length > 1 ? ' · in a fight, F11 only' : ''} · Frame rate: ${keys('fps')} in a run`,
-    `Menus: arrows to browse · ${keys('confirm')} to choose · ${keys('back')} to go back · ${keys('tabPrev')} / ${keys('tabNext')} tabs · ${keys('pageUp')} / ${keys('pageDown')} a page`,
+    `Fullscreen: ${fullscreen.join(' / ')}${fullscreen.includes('F11') && fullscreen.length > 1 ? ' · in a fight and in the village, F11 only' : ''} · Frame rate: ${keys('fps')} in a run`,
+    `Menus: arrows to browse · ${keys('confirm')} to choose · ${keys('back')} to go back · ${keys('tabPrev')} / ${keys('tabNext')} tabs (shop tabs: ${keys('pageUp')} / ${keys('pageDown')}) · ${keys('pageUp')} / ${keys('pageDown')} a page`,
     `Village: ${moveKeys()} to walk · ${keys('select')} to talk · number keys go to a stop · ${keys('bag')} inventory · ${keys('back')} to the heroes`,
     `Level-up: 1–${n} take a card · ${keys('always')} + number takes it at every level-up (ALWAYS) · ${keys('reroll')} reroll · ${keys('banish')} banish`,
     note('A gamepad\'s or touch controls show here once one is used.')];

@@ -186,8 +186,8 @@ export const input = {
 };
 
 // The standard mapping's buttons as the pad in hand names them: the same places, a PlayStation
-// pad's symbols for an Xbox pad's letters.
-const PS_KEYS = { A: '×', B: '○', X: '□', Y: '△', LB: 'L1', RB: 'R1', LS: 'L3', RS: 'R3' };
+// pad's symbols and names for an Xbox pad's.
+const PS_KEYS = { A: '×', B: '○', X: '□', Y: '△', LB: 'L1', RB: 'R1', LT: 'L2', RT: 'R2', View: 'Share', Menu: 'Options', LS: 'L3', RS: 'R3' };
 export const padKey = (k) => (input.pad.ps ? PS_KEYS[k] || k : k);
 
 function toUI(clientX, clientY) {
@@ -253,8 +253,15 @@ export function initInput(canvas) {
     input.mouse.moved = true;
     input.device = 'mouse';
   });
+  // A mouse's back and forward buttons (3 and 4) over the game would take the page, or the portal
+  // page around its frame, to another address and end the run: they do nothing here.
+  const noHistory = (e) => {
+    if (e.button === 3 || e.button === 4) e.preventDefault();
+  };
   canvas.addEventListener('mousedown', (e) => {
-    canvas.focus();
+    noHistory(e);
+    // Not scrolled into view: a portal page around the frame stays where its reader left it.
+    canvas.focus({ preventScroll: true });
     const p = toUI(e.clientX, e.clientY);
     input.mouse.x = p.x;
     input.mouse.y = p.y;
@@ -263,12 +270,14 @@ export function initInput(canvas) {
     input.anyKey = true;
   });
   window.addEventListener('mouseup', (e) => {
+    noHistory(e);
     if (e.button === 0 && input.mouse.down) {
       input.mouse.down = false;
       input.mouse.clicked = true;
     }
     if (e.button === 2) input.mouse.rclicked = true;
   });
+  canvas.addEventListener('auxclick', noHistory);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('wheel', (e) => { input.mouse.wheel += Math.sign(e.deltaY); }, { passive: true });
 
