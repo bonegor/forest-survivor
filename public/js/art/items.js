@@ -8,6 +8,39 @@ import {LOOT_ICONS} from './icons/loot.js';
 import { SIGNATURE_ICONS } from './icons/hero-signatures.js';
 
 export const PICKUP_ART = {
+  // The travelling counter. The striped roof, roll of cream wool, blue cap
+  // and gold earring tie the trader to his full-size booth in the village.
+  road_stall: {
+    emissive: 'Yf',
+    frames: [[
+      '....y..................y....',
+      '...yYy................yYo...',
+      '....OTTTiiiTzzzirrrTTTTO....',
+      '...rTTTTrirTzzzTrrrTTTTrR...',
+      '..rrTzzTrirTzzzTrrrTzzzTrR..',
+      '.irrTzzTrrrTzzTTrirTzzTTrRR.',
+      'rrrrTTTTrrrTTTTTrrrTTTTTrrrR',
+      'RRRRtttTRRRtttttRRRtttttRRRm',
+      '.RR.CTC.RR..ttt..RR.TTTC.RR.',
+      '...bkmbmkkkUUUUukkkmmbmkD...',
+      '...BkmmmmmUcuUuuuummmmkkD...',
+      '...Bk..mmuCCTTTTTDmm..kkyD..',
+      '...Bk...mmbBBbbSSbm...koyok.',
+      '...Bk.d.kYbBzkStzkm.D.kYfyk.',
+      '...Bk.w.mmbSSttttsb.w.kYfyk.',
+      '...BkrirkmmbbmbbmbmMcMkRoRk.',
+      '..TTriRrTDmbmkkmdbMyUMTTTT..',
+      '..BTRrRRTTDDyYYyDDDMMMTCbB..',
+      '..BTtTTTTTTTTTTTTTTTTTTTbB..',
+      '..bbBBbBBBBBBBBBbBBbBbbbbm..',
+      '...mBBmmRrrRRrrRRrrRmmBBm...',
+      '..mBtBbmRyTyyyyyTyTRmBtBbm..',
+      '..BbmmbBRRRRrrrRRRRRBbmmbB..',
+      '..BbDDbbmmmRryrRmmmmbbDDbb..',
+      '..mbbBbm...mRRRm....mbbBbm..',
+      '...mbbm..............mbbm...',
+    ]],
+  },
   coin: {
     emissive: 'Y',
     frames: [

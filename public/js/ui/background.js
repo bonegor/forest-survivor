@@ -12,6 +12,7 @@
 import { SPR, idleFrame, buildSprite } from '../engine/sprites.js';
 import { makeCanvas, mulberry32, clamp, rand, TAU, hexToRgb } from '../engine/util.js';
 import { BAYER } from '../game/topology/pixel.js';
+import { fireRing } from './title-art.js';
 
 // The campfire's heroes in a ring round it: their sheet, how far across from the fire (left of
 // it facing right, right of it facing left) and how far down from its base (up is beyond it),
@@ -737,6 +738,7 @@ export class MenuScene {
   drawCamp(ctx, W, H, dt) {
     const t = this.t;
     const fx = Math.round(W / 2), fy = campY(H);
+    ctx.drawImage(this.s.ground ??= fireRing(W), 0, fy - 30);
     // Firelight on the ground.
     const r = H * 0.35 * (0.95 + 0.05 * Math.sin(t * 13) * Math.sin(t * 7));
     const lg = ctx.createRadialGradient(fx, fy - 4, 0, fx, fy - 4, r);

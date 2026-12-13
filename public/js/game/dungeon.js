@@ -13,6 +13,7 @@
 // shortest walk there (A*).
 
 import { SPR, Frame, bufToCanvas } from '../engine/sprites.js';
+import { laySeal } from '../art/inlays.js';
 import { textWidth } from '../engine/font.js';
 import { panel } from '../ui/ui.js';
 import { makeCanvas, mulberry32, hexToRgb, clamp, rand, TAU, pick, shuffle, hash2 } from '../engine/util.js';
@@ -614,17 +615,30 @@ export class Dungeon {
           if (fl(tx, ty + 1)) for (let x = 0; x < T; x++) set(ox + x, oy + T - 1, RIM);
           continue;
         }
-        // Flagstone floor: two slabs per tile, offset on alternate rows.
+        // Stagger the courses by half a flagstone. Work in global x so the
+        // two halves straddling a tile boundary get the same stone and bevel.
         const shift = ty % 2 ? 8 : 0;
+        const sill = this.isWall(tx, ty - 1);
+        const kerb = this.isWall(tx - 1, ty) ? 1 : this.isWall(tx + 1, ty) ? -1 : 0;
         for (let y = 0; y < T; y++) {
           for (let x = 0; x < T; x++) {
             const gx = ox + x, gy = oy + y;
-            const slab = Math.floor((x + shift) / 8);
-            const sv = hash(tx * 2 + slab + (shift ? 1 : 0), ty * 3);
+            const slab = Math.floor((gx + shift) / T), u = (gx + shift) % T;
+            const sv = hash(slab, ty * 3);
             let k = Math.floor(clamp(sv * 3.2 + BAYER[(gy & 3) * 4 + (gx & 3)] * 0.6 + (hash(gx, gy) - 0.5) * 0.5, 0, 3.99));
             let col = F[k];
-            if (y === 0 || (x + shift) % 8 === 0) col = FM;
-            else if (y === 1 || (x + shift) % 8 === 1) col = F[Math.min(3, k + 1)];
+            if (!y || !u || (u === 1 && y === 1)) col = FM;
+            else if (y === 1 || u === 1) col = F[Math.min(3, k + 1)];
+            else if (y === T - 1 || u === T - 1) col = F[Math.max(0, k - 1)];
+            else if (sv > 0.87 && Math.abs(y - 8) + Math.abs(u - 8) === 4) col = F[y < 8 ? 0 : 3];
+            // The foot of a wall casts a scalloped shadow. A slim ledge
+            // runs the length of side walls, interrupted by door openings.
+            if (kerb) {
+              const edge = kerb > 0 ? x : T - 1 - x;
+              if (!edge || edge === 3) col = FACEM;
+              else if (edge < 3) col = FACE[y === 0 ? 3 : edge === 1 ? 0 : 2];
+            }
+            if (sill && y < 5) col = y < 2 || u === 0 ? FM : F[Math.max(0, k - 2)];
             set(gx, gy, col);
           }
         }
@@ -669,6 +683,13 @@ export class Dungeon {
             else {
               const shade = y > T + 3 ? 3 : y > T - 2 ? 2 : (hash(gx >> 3, gy) < 0.2 ? 1 : 0) + (BAYER[(gy & 3) * 4 + (gx & 3)] > 0.3 ? 1 : 0);
               col = FACE[Math.min(3, shade)];
+            }
+            // Capstones, recessed courses and intermittent brass studs.
+            if (y === 2 || y === T + 3) col = FACEM;
+            if (y === 3 || y === T + 4) col = x ? FACE[0] : FACEM;
+            if (tx % 3 === 0 && x >= 5 && x <= 11) {
+              const d = Math.abs(x - 8) + Math.abs(y - 11);
+              if (d <= 3) col = d === 3 ? FACEM : d === 2 ? FACE[y < 11 ? 0 : 3] : pack(y < 12 ? '#bb9565' : '#694340');
             }
             set(gx, gy, col);
           }
@@ -725,6 +746,12 @@ export class Dungeon {
 
     // Stamped decor: cobwebs in room corners, bones, blood, banners.
     for (const r of this.rooms) {
+      if (!theme.tiles && (r === this.startRoom || hash(r.cx, r.cy) > 0.62)) {
+        let clear = true;
+        for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++)
+          if (this.tile(r.cx + x, r.cy + y) !== FLOOR) clear = false;
+        if (clear) laySeal(ctx, this.look, r.cx * T + T / 2, r.cy * T + T / 2, r === this.startRoom ? 0.92 : 0.56);
+      }
       if (rng() < 0.6) ctx.drawImage(SPR.cobweb.frames[0].c, r.x * T, r.y * T);
       if (rng() < 0.5) {
         const w = SPR.cobweb.frames[0].cf;

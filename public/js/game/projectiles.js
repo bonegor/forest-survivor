@@ -1,6 +1,8 @@
 // Player projectiles and enemy missiles.
 
 import { SPR } from '../engine/sprites.js';
+import { beginTrail, recordTrail, drawReturnTrail } from './return-trail.js';
+import { weaponSfx } from '../engine/audio.js';
 import { rand, TAU, lerp } from '../engine/util.js';
 import { shadowSprite, glow, crescentSprite } from './fxsprites.js';
 import { PC, P } from './particles.js';
@@ -79,6 +81,7 @@ export class Projectile {
   init(g, o) {
     this.g = g;
     this.kind = o.kind;
+    if (o.kind === 'glaive' && !g.headless) beginTrail(this);
     this.sprite = o.sprite ? SPR[o.sprite] : null;
     this.x = o.x;
     this.y = o.y;
@@ -135,6 +138,7 @@ export class Projectile {
     this.a0 = o.a0 || 0;
     this.v0 = o.speed || 0;
     this.out = o.out || 0;
+    this.discCue = o.leadDisc ? 1 : 0;
     this.pull = o.pull || 0;
     this.glowSpec = o.glow || null;
     this.target = null;
@@ -193,6 +197,7 @@ export class Projectile {
         break;
       }
       case 'glaive': {
+        if (!g.headless) recordTrail(this);
         // Out along the throw, slowing to a stop, then back to the hand.
         const p = g.player;
         this.rot += this.spin * dt;
@@ -203,7 +208,18 @@ export class Projectile {
         } else {
           const dx = p.x - this.x, dy = p.y - 2 - this.y;
           const d = Math.hypot(dx, dy) || 1;
-          if (d < 8) return false;
+          if (d < 8) {
+            if (this.discCue) weaponSfx(this.w, 'glaiveCatch');
+            return false;
+          }
+          if (this.discCue === 1) {
+            // Only the leading disc of each volley makes a returning rush.
+            this.discCue = 2;
+            weaponSfx(this.w, 'glaiveBack', {
+              pan: Math.max(-0.65, Math.min(0.65, -dx / 130)),
+              flightTime: Math.sqrt(2 * (d - 8) / (3 * this.v0)),
+            });
+          }
           const sp = this.v0 * Math.min(1.4, (this.t - this.out) * 3);
           this.vx = (dx / d) * this.v0;
           this.vy = (dy / d) * this.v0;
@@ -377,6 +393,7 @@ export class Projectile {
       ctx.globalAlpha = 1;
     }
     let img;
+    if (this.kind === 'glaive') drawReturnTrail(this, ctx, cam, sx, sy - this.z * S);
     switch (this.kind) {
       case 'wave': {
         const ai = Math.round((this.ang / TAU) * 32) & 31;

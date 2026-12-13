@@ -336,7 +336,10 @@ test('the clock stays small in every mode, without extra counters', () => {
     const images = calls.filter((c) => c[0] === 'drawImage');
     assert.equal(images.length, 1, `${mode}: the clock alone`);
     assert.ok(images[0].length < 6 || (images[0][4] === images[0][1].width && images[0][5] === images[0][1].height), 'clock uses its native pixel size');
-    assert.equal(calls.filter((c) => c[0] === 'fillRect').length, 0, 'no progress indicators');
+    const side = Math.ceil((images[0][1].width - 2) / 2) + 6;
+    const plate = calls.filter((c) => c[0] === 'fillRect');
+    assert.equal(plate.length, 7, 'five rows of stepped backing and two brass pins');
+    assert.ok(plate.every(([, x, y, w, h]) => x >= 240 - side && x + w <= 240 + side && y >= 7 && y + h <= 20), 'no progress indicators outside the clock');
   }, { mode });
 });
 
@@ -716,6 +719,48 @@ test('banners stack upward from the line at 22% of the height, the newest on it,
   assert.ok(rows[1].y >= rows[0].y + rows[0].h);
 }));
 
+test('combat notices fit the upper third, even mid-fade with another notice and a boss warning', () => game((g) => {
+  g.banners.length = 0;
+  g.stir = { t: 0.6, words: 'Something stirs beneath the snows...' };
+  for (const [title, sub] of [['Goreeye', 'Champion defeated'], ['Nanni sets up his stall', 'Gold buys what he carries']]) {
+    g.banner(title, sub, '#feae34', 5).t = 0.05;
+  }
+  for (const [W, H] of [[480, 270], [427, 240], [240, 492], [240, 210]]) {
+    const rows = g.hud.layoutBanners(W, H);
+    assert.equal(rows.length, 2);
+    if (W >= 427) assert.ok(rows.every(r => r.inline));
+    assert.ok(rows[0].y + rows[0].h + 4 <= rows[1].y, 'separate plates');
+    assert.ok(g.hud.bannerSpan.bottom <= H / 3, `${W}×${H} leaves the hero clear`);
+    const { ctx, calls } = recorder();
+    g.hud.drawBanners(ctx, W);
+    for (const r of rows) {
+      const [, , x, y, w = r.c.width, h = r.c.height] = calls.find(c => c[0] === 'drawImage' && c[1] === r.c);
+      assert.equal(y, r.y);
+      assert.ok(x >= 0 && x + w <= W && h <= r.h, 'no enlarged first frame');
+    }
+    g.hud.drawArrival({ createRadialGradient: () => ({ addColorStop() {} }), fillRect: ctx.fillRect, drawImage: ctx.drawImage }, W, H);
+    const warning = calls.find(c => c[0] === 'drawImage' && c[1] === textCanvas(g.stir.words, '#c0cbdc'));
+    assert.ok(warning[3] >= g.hud.bannerSpan.bottom + 2, 'the warning clears the lower plate');
+    assert.ok(warning[3] + GLYPH_H + 2 < H * 0.42, 'the warning stops above the hero');
+  }
+}));
+
+test('the crypt prompt clears the scaled entrance, its steps and the hero on the approach', () => game((g, p) => {
+  for (const [W, H, z] of [[640, 360, 2], [480, 270, 1.5], [427, 240, 1], [240, 492, 1.5]]) {
+    g.cam.S = view.S * z;
+    g.cam.x = p.x - W / (2 * z);
+    g.cam.y = p.y - H / (2 * z);
+    for (const [dx, dy] of [[0, 0], [22, -9], [-49, 18], [0, 60]]) {
+      const door = { x: p.x + dx, y: p.y + dy }, w = Math.min(224, W - 6), h = 60;
+      const [x, y] = g.hud.cryptSignPosition(W, H, door, w, h, true), box = [x, y, w, h];
+      assert.ok(x >= 0 && x + w <= W && y >= g.hud.topLines() && y + h <= H);
+      assert.ok(!hit(box, [W / 2 - 12, H / 2 - 20, 24, 28]), 'hero');
+      const arch = [W / 2 + (dx - 27) * z, H / 2 + (dy - 46) * z, 54 * z, 54 * z];
+      assert.ok(!hit(box, arch), `${W}×${H} at ${z}×, entrance offset ${dx},${dy}`);
+    }
+  }
+}));
+
 // drawBanners draws the rows Hud.draw laid out for the boss's bar, not a second layout of its own.
 test('a HUD frame lays its banners out once and draws them as laid out', () => game((g) => {
   g.banners.length = 0;
@@ -798,6 +843,7 @@ test('only the four pieces of gear nearest the hero are named, nearest first', (
 // One pass names gear on the ground: a whole HUD frame prints a landed piece's name once.
 test("a whole HUD frame names a landed piece of gear once, and Nanni's stall once", () => game((g, p) => {
   g.pickups.length = 0;
+  g.banners.length = 0; // the start-of-run notices would sit directly on Nanni's label
   g.itemsFound = 1;
   // A common piece: its inventory name and its base name are one, so a second pass would print it again.
   const it = rollItem(mulberry32(5), { slot: 'helm', minute: 1, hero: 'knight' });

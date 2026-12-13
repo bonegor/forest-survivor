@@ -42,7 +42,7 @@ const LOOK = {
   chest: { sprite: 'chest', glow: '#feae34', light: 'gold' },
   trophy: { sprite: 'i_trophy', glow: '#f6757a', light: 'red' }, // a boss's (Game.takeTrophy)
   altar: { sprite: 'i_altar', glow: '#b55088', light: 'purple' }, // a crypt's, its last lord's (Game.takeAltar)
-  stall: { sprite: 'i_stall', glow: '#feae34', light: 'gold' }, // the night's merchant (Game.stallTick)
+  stall: { sprite: 'road_stall', glow: '#feae34', light: 'gold' }, // the night's merchant (Game.stallTick)
 };
 
 // The light a piece of gear casts, by rarity.
@@ -349,10 +349,11 @@ export class Pickup {
     const sx = (this.x - cam.x) * S, sy = (this.y - cam.y) * S;
     this._rect = null;
     if (this.hold > 0) return;
-    if (sx < -40 || sy < -40 || sx > cam.pxW + 40 || sy > cam.pxH + 40) return;
+    const pad = this.kind === 'stall' ? Math.max(40, (this.art.h + this.z + 1) * S) : 40;
+    if (sx < -pad || sy < -pad || sx > cam.pxW + pad || sy > cam.pxH + pad) return;
     const big = this.kind === 'chest';
     shadows ||= [shadowSprite(14), shadowSprite(5 * GEM_SIZE), shadowSprite(6)];
-    const sh = shadows[big ? 0 : this.kind === 'gem' ? 1 : 2];
+    const sh = shadows[big || this.kind === 'stall' ? 0 : this.kind === 'gem' ? 1 : 2];
     ctx.globalAlpha = 0.45;
     ctx.drawImage(sh, Math.round(sx - (sh.width * S) / 2), Math.round(sy - (sh.height * S) / 2), sh.width * S, sh.height * S);
     ctx.globalAlpha = 1;
@@ -364,7 +365,7 @@ export class Pickup {
     fi = Math.min(fi, frames.length - 1);
     // A px to an art px, a boss's big chest and the gems too (worldChest, defaultGem).
     const img = big ? worldChest(this.opts.kind) : frames[fi].c;
-    const bob = big || this.pulled ? 0 : Math.sin(this.t * 4) * 1.2;
+    const bob = big || this.pulled || this.kind === 'stall' ? 0 : Math.sin(this.t * 4) * 1.2;
     const w = img.width * S, h = img.height * S;
     const X = Math.round(sx - w / 2), Y = Math.round(sy - h - (this.z + bob + 1) * S);
     ctx.drawImage(img, X, Y, w, h);
@@ -402,9 +403,18 @@ export class Pickup {
     if (this.hold > 0) return;
     const S = cam.S;
     const sx = (this.x - cam.x) * S, sy = (this.y - this.z - 3 - cam.y) * S;
-    if (sx < -60 || sy < -60 || sx > cam.pxW + 60 || sy > cam.pxH + 60) return;
+    const pad = this.kind === 'stall' ? Math.max(60, 22 * S) : 60;
+    if (sx < -pad || sy < -pad || sx > cam.pxW + pad || sy > cam.pxH + pad) return;
     if (this.kind === 'gem') return this.drawBling(ctx, S, sx, sy);
-    const big = this.kind === 'chest' || this.kind === 'relic' || this.kind === 'elixir' || this.kind === 'item' || this.kind === 'trophy' || this.kind === 'altar' || this.kind === 'stall';
+    if (this.kind === 'stall') {
+      // The lantern throws the light. Leave his face and wares legible.
+      ctx.globalAlpha = 0.41 + 0.07 * Math.sin(this.t * 4);
+      ctx.drawImage(this.glowSprite(), sx + 2 * S, sy - 18 * S, 18 * S, 18 * S);
+      ctx.globalAlpha = 1;
+      this.g.light(this.x, this.y - 11, 64, 'gold', 0.8);
+      return;
+    }
+    const big = this.kind === 'chest' || this.kind === 'relic' || this.kind === 'elixir' || this.kind === 'item' || this.kind === 'trophy' || this.kind === 'altar';
     const s = (big ? 40 * (this.scale || 1) : this.kind === 'gem' ? 12 : 14) * S;
     if (this.kind === 'item') this.drawPillar(ctx, cam, sx, sy);
     // EVOLVE READY: while a weapon waits on a chest to evolve, or two to fuse, every chest lying

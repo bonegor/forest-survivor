@@ -43,8 +43,8 @@ test('real attack cues select axe defaults at level one, maximum and evolution a
     ['axe', 'whirlwind', 'axe', 'whirlwind', katanaHit],
     ['daggers', 1, 'dagger', 'daggers', 'current'],
     ['daggers', 'shadowstrike', 'dagger', 'shadowstrike', 'current'],
-    ['glaive', 1, 'axe', 'glaive', 'current'],
-    ['stormglaive', 'stormglaive', 'axe', 'lodestar', 'current'],
+    ['glaive', 1, 'glaive', 'glaive', 'current'],
+    ['stormglaive', 'stormglaive', 'glaive', 'lodestar', 'current'],
   ];
   for (const [weapon, stage, cue, form, expected] of stages) {
     const { game } = makeWeaponPreview(weapon, stage, { headless: true });

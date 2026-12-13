@@ -1,8 +1,9 @@
 # Sound-effect credits
 
-Every other sound effect is synthesised in `js/engine/audio.js`. These are recordings: the
-Darkwood's weather (`js/game/weather.js`), its thunder, its rain and the hero's steps on wet ground,
-and the weapons' blows. Each file's licence is given with it:
+Forest Survivor synthesises its effects in `js/engine/audio.js`, `js/engine/weapon-voices.js`
+and `js/engine/encounters.js`. The returning disc's whistle, turn and catch, the boss stings
+and the landscape calls are original synthesis. The weather, wet footsteps, some blows and
+the Sound Lab also use existing recordings. The credits and licences for those files follow.
 
 - **CC0 1.0** (public domain, https://creativecommons.org/publicdomain/zero/1.0/) and **public
   domain** files ask for nothing; the credit is given gladly.

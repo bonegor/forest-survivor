@@ -202,12 +202,12 @@ function stoneTexture() {
   const c = makeCanvas(32, 32);
   const g = c.getContext('2d');
   const img = g.createImageData(32, 32);
-  const base = hexToRgb('#1d1928');
+  const base = hexToRgb('#171b2e');
   for (let i = 0; i < 32 * 32; i++) {
     const x = i % 32, y = (i / 32) | 0;
     const n = ((Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 + 1) % 1;
-    const crack = (x + y * 3) % 17 === 0 && n > 0.5;
-    const k = crack ? -10 : n > 0.85 ? 6 : n < 0.1 ? -5 : 0;
+    const weave = (x + y) % 16 === 0 || (x - y) % 16 === 0;
+    const k = weave ? -4 : n > 0.9 ? 4 : n < 0.1 ? -3 : 0;
     img.data[i * 4] = base[0] + k;
     img.data[i * 4 + 1] = base[1] + k;
     img.data[i * 4 + 2] = base[2] + k;
@@ -231,7 +231,7 @@ export function panel(ctx, x, y, w, h, o = {}) {
   y = Math.round(y);
   w = Math.round(w);
   h = Math.round(h);
-  const trim = o.trim || ['#b86f50', '#733e39'];
+  const trim = o.trim || ['#ce925d', '#81503a'];
   if (w >= PANEL_MIN && h >= PANEL_MIN) {
     if (o.fill) {
       ctx.fillStyle = o.fill;
@@ -285,7 +285,7 @@ function panelTitle(ctx, x, y, w, title) {
   drawText(ctx, text, x + w / 2, py + (big ? 2 : 1), { align: 'center', color: PLATE_INK, font });
 }
 
-// Lucifer's pointed button (skin.js): iron at rest, bronze when it is the one chosen (o.on), rimmed
+// The menu button (skin.js): enamel at rest, brass when it is the one chosen (o.on), rimmed
 // in pulsing gold with focus, with Lucifer's gold arrow pointing at it.
 // Text on a button's face goes without the dark ring: round letters a pixel apart, the ring fills
 // the gaps into a slab over the face and its top rim. A shadow in the face's own shade instead.
@@ -298,8 +298,8 @@ export function button(ctx, ui, id, x, y, w, h, label, o = {}) {
   const lit = f && !o.disabled;
   const state = o.disabled ? 'off' : lit ? (Math.sin(ui.t * 6) > 0 ? 'pulse' : 'focus') : o.on ? 'on' : 'idle';
   buttonFace(ctx, x, y, w, h, state);
-  const color = o.disabled ? '#5d4a52' : f ? ['#ffffff', '#fee761', '#feae34'] : o.color || '#ead4aa';
-  drawText(ctx, label, x + w / 2, y + Math.floor((h - 8) / 2), { align: 'center', color, ...onFace(state) });
+  const color = o.disabled ? '#808aa0' : f ? ['#ffffff', '#fee761', '#feae34'] : o.color || '#fff0c4';
+  drawText(ctx, label, x + w / 2 + (o.offset || 0), y + Math.floor((h - 8) / 2), { align: 'center', color, ...onFace(state) });
   // The arrow reaches 17 to the left. Not in a row of choices (o.group: tabs, difficulties), whose
   // pulsing rim marks the one in focus, nor where it would land on a control drawn before this one
   // (BEGIN beside the music, a pair of buttons 4 apart), nor on a pointer-only one (the mouse is on
@@ -339,9 +339,9 @@ export function checkbox(ctx, ui, id, x, y, label, on, o = {}) {
   // o.h: taller than 13 (the oath list on a touch screen), the box and its label centred in it.
   const h = o.h ?? 13, off = (h - 13) >> 1;
   const hit = button(ctx, ui, id, x, y, o.w ?? checkboxWidth(label), h, '', { pointer: true, disabled: o.disabled });
-  const f = ui.focused(id), color = o.disabled ? '#5d4a52' : o.color || '#fee761';
+  const f = ui.focused(id), color = o.disabled ? '#8b9bb4' : o.color || '#fee761';
   const bx = Math.round(x) + 9, by = Math.round(y) + 2 + off;
-  ctx.fillStyle = on ? color : o.disabled ? '#4a3540' : '#9e5b47';
+  ctx.fillStyle = on ? color : o.disabled ? '#5a6988' : '#ce925d';
   ctx.fillRect(bx, by, 9, 9);
   ctx.fillStyle = '#0d0b14';
   ctx.fillRect(bx + 1, by + 1, 7, 7);

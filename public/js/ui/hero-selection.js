@@ -10,7 +10,7 @@ import { MAP_LADDER } from '../data/maps.js';
 import { nextHeroUnlock, nextGoal, openFor, heroUnlockTime, longestRun, transferUnlocked, gearRevision, TRANSFER_ACHIEVEMENT, identificationCost, MAX_STASH } from '../shared/profile.js';
 import { SLOTS, SLOT_NAMES, itemName, itemLines, itemBaseLines, itemPrice, RARITIES, itemIdentified, canEquipItem, sameItem, itemIcon, slotIcon, wearRefusal, WEAR_WHY, identifyLabel, sellLabel } from '../shared/items.js';
 import { panel, button, dim, drawText, wrapText, textWidth, textCanvas, fitText } from './ui.js';
-import { heroCrop, mix } from './scenes.js';
+import { heroCrop, mix, trialScene, SCENE } from './scenes.js';
 import { goalText, featStars } from './ladder.js';
 import { flank } from './skin.js';
 import { MenuDialog } from './menu-dialog.js';
@@ -24,6 +24,7 @@ import { DEMO_HEROES, DEMO_DETAILS } from '../shared/demo.js';
 const SHOWN_HEROES = DEMO ? DEMO_HEROES : HERO_ORDER;
 
 const ROW_H = 34, ROW_STEP = 36, ROSTER_HEADER = 19;
+const STAT_ICONS = ['i_vitality', 'i_armor', 'i_might', 'i_movespeed'];
 // Whether the save's longest run with any hero (shared/profile.js longestRun) is as long as a
 // recruit's time already: one recruit joins a run (applyRun), so the next run must last it again.
 const recruitTimeMet = (p, id) => longestRun(p) >= heroUnlockTime(id);
@@ -117,6 +118,7 @@ export class HeroScreen {
       }
     }
     this.drawRoster(ctx, ui, L.roster, roster, next);
+    if (next && roster.includes(next) && !HEROES[next].unlock) this.drawRecruit(ctx, L, next);
 
     const id = this.lastHero, h = heroLook(id), locked = !profile.heroes.includes(id);
     if (!this.preview || this.preview.game.player.id !== id || this.preview.game.player.hero.sprite !== h.sprite) {
@@ -150,6 +152,27 @@ export class HeroScreen {
     }
     ui.end();
     if (input.pressed('back') && ui.lockT <= 0) app.go('title');
+  }
+
+  // Give a small roster a visible goal without displacing any of the selectable
+  // rows. The longest run belongs to the save, regardless of the hero in focus.
+  drawRecruit(ctx, L, id) {
+    const { x, y, w, h } = L.roster, top = y + h + 5;
+    if (top + 92 > L.info.y + L.info.h) return;
+    const profile = this.app.store.profile, met = recruitTimeMet(profile, id);
+    const hero = heroLook(id), cx = x + (w >> 1);
+    const spr = SPR[hero.sprite], frame = idleFrame(spr, 0), crop = heroCrop(spr);
+    const dw = Math.round(crop.w / (spr.hires || 1)), dh = Math.round(crop.h / (spr.hires || 1));
+    panel(ctx, x, top, w, 92, { rivets: false, trim: ['#81503a', '#473144'] });
+    const name = 'Recruit ' + hero.title;
+    drawText(ctx, textWidth(name) <= w - 12 ? name : fitText(hero.title, w - 12), cx, top + 6, { align: 'center', color: '#fee761' });
+    ctx.drawImage(trialScene('s15', true, 'forest'), cx - (SCENE.w >> 1), top + 17);
+    if (dw <= SCENE.w && dh <= SCENE.h) {
+      ctx.drawImage(frame.c, crop.x, crop.y, crop.w, crop.h, cx - (dw >> 1), top + 17 + Math.max(0, SCENE.h - dh - 2), dw, dh);
+    }
+    const target = fmtTime(heroUnlockTime(id));
+    drawText(ctx, 'Survive ' + target, cx, top + 64, { align: 'center', color: '#fff0c4' });
+    drawText(ctx, met ? 'Next run' : longestRun(profile) ? 'Best ' + fmtTime(longestRun(profile)) : 'Any hero', cx, top + 76, { align: 'center', color: '#c0cbdc' });
   }
 
   drawRoster(ctx, ui, box, ids, next) {
@@ -285,7 +308,7 @@ export class HeroScreen {
   // foot: the header's bottom rows kept for the gear row (gear-doll.js).
   identity(ctx, h, box, locked, foot = 0) {
     const { x, y, w, h: height } = box;
-    panel(ctx, x, y, w, height, { rivets: false, fill: '#1c1923', trim: ['#59505b', '#262b44'] });
+    panel(ctx, x, y, w, height, { rivets: false, fill: '#171b2e', trim: [locked ? '#59505b' : '#b47c55', '#262b44'] });
     const earned = locked ? [] : featStars(this.app.store.profile, h.id).filter(s => s[2]);
     const title = h.title.toUpperCase();
     const wrapStars = earned.length && textWidth(title) + earned.length * 7 + 20 > w;
@@ -347,12 +370,15 @@ export class HeroScreen {
     text(locked ? 'STARTING STATS' : 'EQUIPPED STATS', tx, top + statsY, { color: '#8b9bb4' });
     const stats = [['HEALTH', p.maxHp], ['ARMOR', p.armor], ['DAMAGE', `${Math.round(p.might * 100)}%`], ['SPEED', `${Math.round(p.speedMul * 100)}%`]];
     const sw = Math.floor((inner - 3 * (cols - 1)) / cols);
+    const withIcons = stats.every(([label, value], i) => Math.max(textWidth(label), textWidth(String(value))) + SPR[STAT_ICONS[i]].frames[0].c.width + 7 <= sw);
     stats.forEach(([label, value], i) => {
       const sx = tx + i % cols * (sw + 3), sy = top + statsY + 13 + Math.floor(i / cols) * 28;
       if (!shown(sy, 25)) return;
-      ctx.fillStyle = '#201e2b';ctx.fillRect(sx, sy, sw, 25);
-      drawText(ctx, label, sx + 4, sy + 3, { color: '#8b9bb4' });
+      ctx.fillStyle = '#20253b';ctx.fillRect(sx, sy, sw, 25);
+      drawText(ctx, label, sx + 4, sy + 3, { color: '#afbdd2' });
       drawText(ctx, String(value), sx + 4, sy + 14, { color: '#ead4aa' });
+      const icon = SPR[STAT_ICONS[i]].frames[0].c;
+      if (withIcons) ctx.drawImage(icon, sx + sw - icon.width - 1, sy + ((24 - icon.height) >> 1));
       ctx.fillStyle = mix(h.color, '#3a4466', 0.55);ctx.fillRect(sx, sy + 24, sw, 1);
     });
     rates.forEach((line, i) => text(line, tx, top + ratesY + i * 9, { color: '#c0cbdc' }));

@@ -164,7 +164,7 @@ export class VillagePanel {
       const id = 'vp_' + cell.key;
       shown.set(id, cell);
       if (lay.list && i % 2 === 0) {
-        ctx.fillStyle = '#211c29';
+        ctx.fillStyle = '#1b2034';
         ctx.fillRect(rect[0] + 1, rect[1], rect[2] - 2, rect[3]);
       }
       const draw = lay.list ? drawRow : itemCell;
@@ -184,7 +184,7 @@ export class VillagePanel {
     const sheet = inspect?.ref && !inspect.empty ? m.sheet(inspect.ref, { shop: this.tabName === 'sell' }) : null;
     let whole = false;
     if (!this.reveal) {
-      if (sheet) whole = itemPane(ctx, lay.pane, sheet.pane);
+      if (sheet) whole = itemPane(ctx, lay.pane, sheet.pane, inspect);
       else paneNote(ctx, lay.pane, cur ? 'Empty.' : hint());
     }
     if (lay.primary && cur && sheet && !this.reveal) {

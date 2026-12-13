@@ -123,9 +123,9 @@ export function potionRegion(g, x, y, W, H) {
 // The keeper's name over his stall while it stands (Hud.draw, after the names Hud.drawNames
 // places; gear lies only in crypts and the stall only in the open, so his name never meets a piece
 // of gear's). Outlined text and no box, in HUD pixels (the world is drawn smaller than the HUD): its
-// foot OVER world px over the stall's, clear of its 14 px icon (16 with its outline) as it bobs,
+// foot OVER world px over the stall's, clear of the travelling counter,
 // kept whole on the screen. Only while the stall is on the screen and on ground the hero has seen.
-const OVER = 19;
+const OVER = 31;
 const STALL_NAME = 'Nanni', STALL_TEXT = { align: 'center', color: '#feae34' };
 export function drawStallLabel(ctx, hud, W, H) {
   const g = hud.g;
@@ -136,7 +136,14 @@ export function drawStallLabel(ctx, hud, W, H) {
     const x = (pk.x - cam.x) * z, y = (pk.y - cam.y) * z;
     if (x < 0 || y < 0 || x > W || y > H || (world.seenAt && !world.seenAt(pk.x, pk.y))) continue;
     const half = textWidth(STALL_NAME) / 2 + 2;
-    const top = (pk.y - OVER - cam.y) * z - GLYPH_H;
-    drawText(ctx, STALL_NAME, Math.round(clamp(x, half, W - half)), Math.round(clamp(top, 2, H - GLYPH_H - 3)), STALL_TEXT);
+    const tx = Math.round(clamp(x, half, W - half));
+    const top = Math.round(clamp((pk.y - OVER - cam.y) * z - GLYPH_H, 2, H - GLYPH_H - 3));
+    // The travelling stall stays visible. Let a notice or the boss's
+    // advance warning take precedence over a name in the same space.
+    const span = hud.bannerSpan;
+    if (span && top <= span.bottom + 3 && top + GLYPH_H >= span.top - 3 && tx + half >= span.x0 && tx - half <= span.x1) continue;
+    if (g.stir && !g.stir.done && Math.abs(top - hud.stirLineY(H)) <= GLYPH_H + 2 &&
+      Math.abs(tx - W / 2) <= half + textWidth(g.stir.words || 'Something stirs in the dark…') / 2 + 4) continue;
+    drawText(ctx, STALL_NAME, tx, top, STALL_TEXT);
   }
 }

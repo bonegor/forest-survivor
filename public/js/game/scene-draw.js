@@ -59,18 +59,18 @@ function screenLayer(i, c) {
 // far this frame, a figure's (FIGURE: a foe's, a minion's, a boss's), one standing still (STILL: a
 // prop's, a crypt's) or one on the ground (GROUND: a pickup's); and whether any was drawn at all.
 const UNLIT_CELL = 16, FIGURE = 1, STILL = 2, GROUND = 4, ANY_GLOW = FIGURE | STILL | GROUND;
-let cells = new Uint8Array(0), cellsW = 0, cellsH = 0, unlitAny = false;
+let cells = new Uint8Array(0), cellsW = 0, cellsH = 0, unlitAny = 0;
 function unlitCells(c) {
   cellsW = Math.ceil(c.pxW / UNLIT_CELL);
   cellsH = Math.ceil(c.pxH / UNLIT_CELL);
   if (cells.length < cellsW * cellsH) cells = new Uint8Array(cellsW * cellsH);
   else cells.fill(0, 0, cellsW * cellsH);
-  unlitAny = false;
+  unlitAny = 0;
 }
 // The cells under a screen rectangle: marked with `bit` (unlitMark), or whether any holds one of
 // `bits` (unlitUnder).
 function unlitMark(X, Y, w, h, bit) {
-  unlitAny = true;
+  unlitAny |= bit;
   const x0 = Math.max(0, Math.floor(X / UNLIT_CELL)), x1 = Math.min(cellsW - 1, Math.floor((X + w) / UNLIT_CELL));
   const y0 = Math.max(0, Math.floor(Y / UNLIT_CELL)), y1 = Math.min(cellsH - 1, Math.floor((Y + h) / UNLIT_CELL));
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) cells[y * cellsW + x] |= bit;
@@ -184,14 +184,30 @@ export const SceneDraw = {
       const r = pk._rect;
       if (r) unlitMark(r[0], r[1], r[2], r[3], GROUND);
     }
-    for (const o of list) {
+    // Figures only cut out a stationary light. Their glow only needs to
+    // be indexed when a later prop or boss can cover it. Skip both grid
+    // operations where a late wave entirely fills the foreground.
+    let lastCover = list.length;
+    if (!tops.length) {
+      lastCover--;
+      while (lastCover >= 0) {
+        const o = list[lastCover];
+        if (o !== p && !o.def && !o.minion) break;
+        lastCover--;
+      }
+    }
+    for (let i = 0; i < list.length; i++) {
+      const o = list[i];
       if (o === p) continue;
-      const figure = !!(o.def || o.minion), drawn = drawnAs(o, c);
-      if (drawn) unlitCut(l, figure ? STILL : ANY_GLOW);
+      const figure = !!(o.def || o.minion);
+      const cut = unlitAny & (figure ? STILL : ANY_GLOW);
+      const drawn = (!figure || cut || i < lastCover) && drawnAs(o, c);
+      if (drawn && cut) unlitCut(l, figure ? STILL : ANY_GLOW);
       if (figure) {
         o.drawEmissive(l, c);
         // A foe's marks (a brand, a curse, a confusion) stand over its head.
-        if (drawn) unlitMark(DRAWN[0], DRAWN[1] - 14 * S, DRAWN[2], DRAWN[3] + 14 * S, FIGURE);
+        if (drawn && i < lastCover) unlitMark(DRAWN[0], DRAWN[1] - 14 * S, DRAWN[2], DRAWN[3] + 14 * S, FIGURE);
+        else unlitAny |= FIGURE;
       } else if (o.crypt) {
         this.drawCryptEmissive(l, o);
         if (drawn && !o.sealed && o._rect[4].em) unlitMark(DRAWN[0], DRAWN[1], DRAWN[2], DRAWN[3], STILL);
@@ -301,6 +317,11 @@ export const SceneDraw = {
     }
     ctx.globalAlpha = 1;
     if (this.world.drawGroundProps) this.world.drawGroundProps(ctx, c, this.clock);
+    for (const d of this.crypts) {
+      if (!d.spr?.apron || !onScreen(c, d.x, d.y, 60)) continue;
+      const step = d.spr.step;
+      ctx.drawImage(step, Math.round((d.x - 28 - c.x) * S), Math.round((d.y - 7 - c.y) * S), step.width * S, step.height * S);
+    }
     const seals = this.world.seals;
     if (seals?.sites && !p.dead) seals.drawGround(ctx, c, this.time);
     // A gust gathering on the snow, under everything standing (game/hazards/gusts.js).
@@ -472,6 +493,14 @@ export const SceneDraw = {
 
     if (this.world.daylight) this.drawSkies(ctx, c);
     if (seals?.sites && !p.dead) seals.draw(ctx, c, this.time);
+    // Under heavy overlap, shade the pixels behind the hero's silhouette.
+    // Keep numbers, threats, shots and the hero's own colour above the shade.
+    if (list.length > 120 && !p.dead) {
+      const d = 60 * S;
+      ctx.globalAlpha = Math.min(0.58, (list.length - 120) / 650);
+      ctx.drawImage(glow('#160e24'), Math.round((p.x - c.x) * S - d / 2), Math.round((p.y - c.y - 12) * S - d / 2), d, d);
+      ctx.globalAlpha = 1;
+    }
     this.numbers.draw(ctx, c);
     // Hostile warning outlines stay readable over spell glows, pickups, weather and the numbers.
     for (const e of this.effects) if (e.drawThreat) e.drawThreat(ctx, c);
@@ -661,7 +690,8 @@ export const SceneDraw = {
   },
 
   drawCrypt(ctx, c, d) {
-    const S = c.S, fr = d.spr.frames[d.sealed ? 1 : 0], img = fr.c;
+    const beat = d.spr.apron && !this.settings.softFlash ? Math.floor(d.t * 4) % 4 : 0;
+    const S = c.S, fr = d.spr.frames[d.sealed ? 1 : beat ? beat + 1 : 0], img = fr.c;
     const w = img.width * S, h = img.height * S;
     const X = Math.round((d.x - c.x) * S - w / 2), Y = Math.round((d.y - c.y) * S - h + S);
     ctx.drawImage(img, X, Y, w, h);
@@ -677,9 +707,16 @@ export const SceneDraw = {
   drawCryptGlow(ctx, c, d) {
     const S = c.S;
     const sx = (d.x - c.x) * S, sy = (d.y - 7 - c.y) * S;
-    const sz = (24 + 3 * Math.sin(d.t * 2)) * S;
+    const sz = (28 + 3 * Math.sin(d.t * 2) + 10 * (d.push || 0)) * S;
     ctx.globalAlpha = 0.6;
     ctx.drawImage(glow(this.look.crypt.glow || '#8f5bb0'), sx - sz / 2, sy - sz / 2, sz, sz);
+    if (d.spr.apron) {
+      const r = (14 + 2 * Math.sin(d.t * 3)) * S;
+      ctx.globalAlpha = 0.37;
+      const lamp = glow(this.look.crypt.glow || '#8f5bb0');
+      for (let side = -1; side <= 1; side += 2)
+        ctx.drawImage(lamp, sx + side * 15.5 * S - r / 2, sy - 11 * S - r / 2, r, r);
+    }
     ctx.globalAlpha = 1;
   },
 

@@ -869,6 +869,15 @@ export class ResultsOverlay {
     weapons.forEach((w, j) => {
       if (this.t < wFrom + j * TALLY.weapon) return;
       const def = WEAPONS[w.id], star = w === mvp && w.dmg > 0;
+      // Total damage relative to the MVP. Keep the per-second number alongside
+      // it for weapons picked up late, and the strip clear of both numbers.
+      if (mvp?.dmg > 0) {
+        const width = x + pw - 8 - (wx + 18);
+        ctx.fillStyle = '#30364e';
+        ctx.fillRect(wx + 18, wy + 11, width, 2);
+        ctx.fillStyle = star ? '#feae34' : '#6fb8b0';
+        ctx.fillRect(wx + 18, wy + 11, Math.round(width * w.dmg / mvp.dmg), 2);
+      }
       ctx.drawImage(SPR[def.icon].frames[0].c, wx, wy - 3);
       const name = fitText(def.name, x + pw - 74 - wx - 18 - (star ? textWidth('MVP') + 4 : 0));
       drawText(ctx, name, wx + 18, wy + 1, { color: def.evolved ? '#f77622' : '#c0cbdc' });

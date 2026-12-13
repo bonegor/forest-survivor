@@ -835,7 +835,7 @@ test("with nothing chosen the pane names the number keys the tab's rows answer t
     const o = openShop(gs, g);
     pastHold(gs);
     const [, , w] = shopLayout(480, 270, false, view.safe, g.hud.loadout(480, 270), g.kit.finds().length).pane;
-    // The pane's first quiet line, as note() draws it, among what one frame drew.
+    // The pane's first line in the centred prompt under the pouch.
     const says = (text) => {
       const drawn = [], draw = ctx.drawImage;
       ctx.drawImage = function (img, ...rest) {
@@ -847,7 +847,7 @@ test("with nothing chosen the pane names the number keys the tab's rows answer t
       } finally {
         ctx.drawImage = draw;
       }
-      return drawn.includes(textCanvas(wrapText(text, w - 8)[0], '#5a6988'));
+      return drawn.includes(textCanvas(wrapText(text, w - 8)[0], '#c0cbdc'));
     };
     const keys = (n) => `${n > 1 ? '1–' + n : '1'} or arrows to inspect. Enter or the same number to trade.`;
     const counts = {};

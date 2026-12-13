@@ -318,3 +318,47 @@ test('saved mute starts silent, and dense combat uses neither gameplay random ro
     Math.random = random;
   }
 });
+
+test('all eight arrival stings have the same warning but a distinct answer', () => {
+  const answers = new Set();
+  for (const kind of ['boneking', 'butcher', 'lich', 'demonlord', 'pharaoh', 'frostgiant', 'thornqueen', 'pitlord']) {
+    later(2);
+    const nodes = during(() => audio.sfx('boss', { kind }));
+    assert.ok(reaches(nodes, sfxBus) && !reaches(nodes, combatBus));
+    const pitches = oscs(nodes).map(n => n.frequency.events[0][1]);
+    assert.equal(pitches[0], 110);
+    assert.ok(pitches.length >= 4);
+    answers.add(pitches.slice(3).join());
+    for (const n of nodes.filter(n => n.kind === 'osc' || n.kind === 'noise'))
+      assert.ok(n.at >= now && n.end > n.at && n.end < now + 2, kind);
+  }
+  assert.equal(answers.size, 8);
+});
+
+test('landscape calls leave room for warnings and never queue a backlog', () => {
+  const game = { settings: {}, world: {}, look: { id: 'forest' }, clock: 4 };
+  const call = () => during(() => audio.landscapeSound(game));
+  assert.ok(reaches(call(), combatBus));
+  assert.equal(call().length, 0);
+  game.clock += 100;
+  assert.equal(call().length, 0, 'clock jump within one audio frame');
+  for (const id of ['forest', 'desert', 'frozen', 'meadow', 'hell']) {
+    game.look.id = id;
+    game.clock += 15;
+    later(15);
+    const visit = call();
+    assert.ok(reaches(visit, combatBus), id);
+    assert.equal(call().length, 0);
+  }
+  for (const key of ['boss', 'card', 'weather']) {
+    game[key] = { now: { rain: 1 } };
+    game.clock += 20;
+    later(20);
+    assert.equal(call().length, 0, key);
+    delete game[key];
+  }
+  game.settings.weather = false;
+  game.clock += 20;
+  later(20);
+  assert.equal(call().length, 0);
+});

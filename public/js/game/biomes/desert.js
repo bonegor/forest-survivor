@@ -165,7 +165,7 @@ export const DESERT = {
   hazards: { haze: { key: 'murk', clear: 120, full: 200, alpha: 0.82, rgb: [200, 164, 112] } },
   // Its crypts are caves: their mouths cut in the foot of the top range every once in a while
   // (topology), a tomb within.
-  crypt: { door: 'crypt_cave', inside: 'tomb', kinds: ['Cave', 'Tomb', 'Necropolis'] },
+  crypt: { door: 'crypt_cave', inside: 'tomb', kinds: ['Cave', 'Tomb', 'Necropolis'], light: 'warm', glow: '#ffc553' },
   flicker: ['fire'],
   lightK: { cyan: 0.55, bloom: 0.7 },
   // Its ground (game/topology/corridor.js): an endless corridor along x, open sand `band` px across

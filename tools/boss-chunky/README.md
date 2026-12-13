@@ -1,8 +1,10 @@
-# Forest Survivor boss field art
+# Forest Survivor boss field art underpainting
+
+The current build uses `node tools/boss-guild/build.mjs --apply`. See [the boss art review](../../reviews/2026-12-13-boss-art.md) for staging and Chrome checks. This folder contains the earlier limb shapes, base paint and legacy pose generators used by that build.
 
 The eight main bosses use dark contours, hard color blocks and bright stepped highlights drawn from the Knight and monsters. Each detailed rig uses one world pixel per paint cell. The original alpha within each cell carries the existing hit silhouette. The Bone King and Demon Lord already render at that resolution and retain their outer rim effects.
 
-From the repository root, run `node tools/boss-chunky/build.mjs` to stage all eight candidates. Supply one or more boss IDs to build only those sprites. `BOSS_CHUNKY_OUT` sets the candidate directory. Use `node tools/boss-chunky/build.mjs --apply` to rebuild the game assets from the reviewed source. The previous Bone King and Demon Lord data in `base/` are the source of their animation frames. The other six paint over the original articulated models from `tools/boss-art`.
+From the repository root, run `node tools/boss-chunky/build.mjs` to stage the previous designs. Supply one or more boss IDs to build only those sprites. `BOSS_CHUNKY_OUT` sets the candidate directory. Passing `--apply` here overwrites the current costumes and the later King corrections. The previous Bone King and Demon Lord data in `base/` are the source of their animation frames. The other six paint over the original articulated models from `tools/boss-art`.
 
 The floating Bone King carries a shield on his free arm. His larger drawing canvas gives the shield and sword sweep room while the encounter uses its original hit geometry. `node tools/boss-chunky/build.mjs boneking` builds both the encounter sprite and its floating drawing. In Options, choose **Bone King → Floating** or **Bone King → Legged**. The game saves the choice and offers it from the pause menu. Both styles use the same pose indices. The legged drawing can be rebuilt separately as `boneking_legs`. Use `node tools/boss-chunky/review.mjs --legs --motion` to compare the styles through the game setting.
 

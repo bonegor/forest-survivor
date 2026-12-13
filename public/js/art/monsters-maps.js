@@ -12,22 +12,22 @@ export const MAP_MONSTER_ART = {
     emissive: 'x',
     frames: [
       [
-        '...MMMu.....M.',
-        '.MMXuuuuK....u',
-        'MuuuuuKKKkMuuu',
-        'KuuuuKKKKkuKxu',
-        '.KKKKKKKKKKKKK',
-        '.NN...NN...NN.',
-        'N.......N.N...',
+        '...XMyu.....C.',
+        '.MXUUuCyK....D',
+        'MUUuUuKDVmMucD',
+        'uUDKuuKuKVukxK',
+        '.NKDDHHKVkKKVn',
+        '.Nu...Nu...Nu.',
+        'K.......K.K...',
       ],
       [
-        '...MMMu.....M.',
-        '.MMXuuuuK....u',
-        'MuuuuuKKKkMuuu',
-        'KuuuuKKKKkuKxu',
-        '.KKKKKKKKKKKKK',
-        '..NN...NN.NN..',
-        '....N.N.....N.',
+        '...XMyu....C..',
+        '.McXUuCyK...D.',
+        'MUUuUuKDVmMucD',
+        'uUDKuuKuKVukxK',
+        '.NKDDHHKVkKKVn',
+        '..uN...uN.Nu..',
+        '....K.K.....K.',
       ],
     ],
   },
@@ -491,13 +491,13 @@ export const MAP_MONSTER_ART = {
       [
         '.......w..w...',
         '.......zi.zi..',
-        '.......zi.zi..',
-        '....ww.wzzzz..',
-        '..wzzzGwzhxxz.',
-        '.wGzzGGGzzzGGi',
-        '..zzGGgggRwRw.',
-        '..GggggjjGg...',
-        '...zzzGg.zg...',
+        '.......zP.zi..',
+        '....ww.Gwzzz..',
+        '..wzzzGGzhxxz.',
+        '.wGzGGgGzzwwGi',
+        '..GzwGGggPwPw.',
+        '..gGGgNjGzg...',
+        '...Gzwgj.Gz...',
       ],
       [
         '...wzzz.......',
@@ -959,7 +959,28 @@ MAP_MONSTER_ART.sandslimelet = { ...MONSTER_ART.slimelet, palette: { l: '#ead4aa
 MAP_MONSTER_ART.jackal = { ...MONSTER_ART.wolf, palette: { G: '#44444e', g: '#d77643', N: '#b86f50', n: '#2a1f2d' } };
 MAP_MONSTER_ART.dustwraith = { ...MONSTER_ART.ghost, palette: { z: '#ead4aa', G: '#a08870', g: '#7d6a6a', N: '#4b3d44' } };
 // frozen
-MAP_MONSTER_ART.lemming = { ...MONSTER_ART.rat, palette: { A: '#cc9640', S: '#5e3426', a: '#8a5630', i: '#ead4aa' } };
+// Winter ruff, dark ear and mask. The crouch tucks the legs beneath the belly.
+MAP_MONSTER_ART.lemming = {
+  emissive: 'x',
+  frames: [
+    [
+      '......zTt.Sk...',
+      '.....TttdSbmt..',
+      '....ttdBSbbkxt.',
+      '..ZtBdBBaGmzTzk',
+      'Z.gBbbgGzwwZk..',
+      '...kB.....kB...',
+    ],
+    [
+      '......TttSk....',
+      '....TtddSbbmt..',
+      '...TtdBBSbbkxt.',
+      'Z.gtdBBBbGmzTzk',
+      '.ggBbbgGzwwZG..',
+      '......kB.k.....',
+    ],
+  ],
+};
 MAP_MONSTER_ART.frostslime = { ...MONSTER_ART.slime, palette: { l: '#c8f4ec', L: '#4fd8e8', e: '#0099db', E: '#124e89' } };
 MAP_MONSTER_ART.frostslimelet = { ...MONSTER_ART.slimelet, palette: { l: '#c8f4ec', L: '#4fd8e8', e: '#0099db', E: '#124e89' } };
 MAP_MONSTER_ART.frostbitten = { ...MONSTER_ART.zombie, palette: { l: '#c8f4ec', L: '#8fb8c8', e: '#5a8098', E: '#3b3a62', Y: '#2ce8f5', t: '#c8f4ec', B: '#9a6c58', b: '#62403e' } };
@@ -976,7 +997,28 @@ MAP_MONSTER_ART.petalslimelet = { ...MONSTER_ART.slimelet, palette: { l: '#ffc2e
 MAP_MONSTER_ART.thornwitch = { ...MONSTER_ART.cultist, palette: { r: '#2e6e50', R: '#193c3e', p: '#3b2346', d: '#ffc2e6', T: '#e978b9' } };
 MAP_MONSTER_ART.thornknight = { ...MONSTER_ART.deathknight, palette: { G: '#d2c393', g: '#949f56', N: '#47522c', n: '#2b331f', K: '#2c2721', c: '#9ee562', R: '#e978b9', m: '#b55088', y: '#ffc2e6', O: '#b55088' } };
 // hell
-MAP_MONSTER_ART.cinderrat = { ...MONSTER_ART.rat, palette: { S: '#feae34', A: '#64525c', a: '#a22633', i: '#f77622', x: '#fee761' } };
+// Furnace cracks breathe between the plates. Tail burns from the tip back.
+MAP_MONSTER_ART.cinderrat = {
+  emissive: 'Yy',
+  frames: [
+    [
+      '.....o..F.yR...',
+      '....rFoyOmRmA..',
+      'o..OAaORWQkYYV.',
+      'YF.WmKRkkkVFFRo',
+      '.OrkRRVkmroRk..',
+      '...kO.....kO...',
+    ],
+    [
+      '......o..r.O...',
+      'o...FoyFOrRmA..',
+      'y..OQRaOWQkYYV.',
+      '.o.WmKOmVVkFFRo',
+      '..rmRrVkmRoRV..',
+      '......mO.O.....',
+    ],
+  ],
+};
 MAP_MONSTER_ART.magmaslime = { ...MONSTER_ART.slime, palette: { l: '#fee761', L: '#f77622', e: '#be4a2f', E: '#a22633' } };
 MAP_MONSTER_ART.magmaslimelet = { ...MONSTER_ART.slimelet, palette: { l: '#fee761', L: '#f77622', e: '#be4a2f', E: '#a22633' } };
 MAP_MONSTER_ART.damned = { ...MONSTER_ART.zombie, palette: { l: '#dcd0cc', L: '#ac9896', e: '#80605e', E: '#4b2a36', Y: '#ff9b3d', t: '#9e8c60', B: '#6e5f43', b: '#4a4030', m: '#2c2721' } };

@@ -6,9 +6,11 @@ import { SPR } from '../engine/sprites.js';
 import { saveSettings, DEBUG, seenBox, NEWER, NEWER_SHORT, newerFix } from '../engine/storage.js';
 import { presentBackdrop } from '../engine/view.js';
 import { campTop } from './background.js';
+import { titleBadge } from './title-art.js';
+import { itemMount } from './item-mount.js';
 import { fmtTime, fmtNum, clamp } from '../engine/util.js';
 import { HEROES, HERO_ORDER } from '../data/heroes.js';
-import { trialScene, SCENE } from './scenes.js';
+import { trialScene, SCENE, challengeShield, heroCrop } from './scenes.js';
 import { MODES, NORMAL, VETERAN, ELITE, NIGHTMARE } from '../data/difficulty.js';
 import { MAPS, MAP_LADDER, FIRST_MAP } from '../data/maps.js';
 import { UPGRADES, upgradeCost, upgradeOpen, totalWins, nextGoal, canPlay, rankTitle, modeUnlocked, wonElite, affordableRanks, mapOpen, mapWonOn, mapWins, FIRST_WIN, DIFFICULTIES } from '../shared/profile.js';
@@ -240,6 +242,7 @@ export class TitleScreen {
       const bx = Math.round(W / 2 - bw / 2);
       const markY = y + Math.floor((bh - 7) / 2);
       if (button(ctx, ui, id, bx, y, bw, bh, label, { on: id === first[0] })) this.pick(id);
+      ctx.drawImage(titleBadge(id), bx + 8, markY - 2);
       if (id === 'codex' && this.marks.codex) newDot(ctx, bx + bw - 17, markY);
       if (id === 'armory' && this.marks.armory) ctx.drawImage(SPR.h_coin.frames[0].c, bx + bw - 18, markY);
       // Today's Daily Night unplayed: a blue mark (the daily's colour) on the way in to it.
@@ -529,6 +532,7 @@ export class ModeScreen {
       ctx.fillStyle = '#0d0b14';
       ctx.fillRect(sx0 - 1, sy0 - 1, sw + 2, SCENE.h + 2);
       ctx.drawImage(scene, Math.floor((SCENE.w - sw) / 2), 0, sw, SCENE.h, sx0, sy0, sw, SCENE.h);
+      if (!open) padlock(ctx, sx0 + Math.floor((sw - 18) / 2), sy0 + 13, 2, '#8b9bb4', '#c0cbdc');
       if (sel) {
         ctx.fillStyle = '#feae34';
         ctx.fillRect(x + 3, y + ch - 12, cw - 6, 9);
@@ -641,7 +645,8 @@ export class ModeScreen {
     const width = Math.min(360, W - 28), x = Math.round((W - width) / 2);
     const extra = H < 230 ? -14 : clamp(Math.floor((H - 290) / 6), 0, 35);
     panel(ctx, x, 44 + extra, width, 36, { rivets: false, fill: '#15131f' });
-    drawText(ctx, `${MODES[mode].name} · ${HEROES[app.choice.hero].title}`, W / 2, 51 + extra, { align: 'center', color: '#ead4aa' });
+    const hero = HEROES[app.choice.hero], label = `${MODES[mode].name} · ${hero.title}`;
+    drawText(ctx, label, W / 2, 51 + extra, { align: 'center', color: '#ead4aa' });
     // Under Survival the map, and whether a night has been won on it on the difficulty chosen,
     // or what its first win there pays (FIRST_WIN), shortened, then left out, where it doesn't fit.
     let mapLine = mode === 's15' ? MAPS[map].name : MODES[mode].sub;
@@ -652,6 +657,14 @@ export class ModeScreen {
     }
     this.mapLine = mapLine; // what the line tells (test/trial-maps.test.js reads it)
     drawRich(ctx, mapLine, W / 2, 65 + extra, { align: 'center', color: mode === 's15' ? MAPS[map].color : '#8b9bb4', hi: '#fee761' });
+    const sceneRoom = width - Math.max(textWidth(mapLine.replace(/[{}]/g, '')), textWidth(label));
+    if (sceneRoom >= 104) {
+      ctx.drawImage(trialScene(mode, true, map), 12, 8, 40, 28, x + 5, 48 + extra, 40, 28);
+      const spr = SPR[hero.sprite], crop = heroCrop(spr), density = spr.hires || 1;
+      const cw = Math.min(42 * density, crop.w), ch = Math.min(28 * density, crop.h);
+      ctx.drawImage(crop.list[0].c, crop.x + ((crop.w - cw) >> 1), crop.y, cw, ch,
+        x + width - 26 - Math.round(cw / density / 2), 76 + extra - Math.round(ch / density), Math.round(cw / density), Math.round(ch / density));
+    }
     const diffs = [NORMAL, VETERAN, ELITE], ty = 96 + extra + Math.max(0, extra);
     if (mode === 'ranked') {
       drawText(ctx, 'ELITE · ENDLESS', W / 2, ty + 5, { align: 'center', color: '#fee761' });
@@ -661,7 +674,8 @@ export class ModeScreen {
       const bw = Math.min(90, Math.floor((width - 12) / 3)), gap = 6, bx = Math.round((W - bw * 3 - gap * 2) / 2);
       diffs.forEach((d, i) => {
         const id = 'd_' + d.id, on = app.choice.diff === d.id;
-        const activated = button(ctx, ui, id, bx + i * (bw + gap), ty, bw, 17, d.name.toUpperCase(), { on, color: on ? '#fee761' : '#8b9bb4', group: 'diff', home: on });
+        const activated = button(ctx, ui, id, bx + i * (bw + gap), ty, bw, 17, d.name.toUpperCase(), { on, color: on ? '#fee761' : '#b5c3da', group: 'diff', home: on, offset: bw < 76 ? 5 : 0 });
+        challengeShield(ctx, bx + i * (bw + gap) + 5, ty + 3, i);
         // Until the save has won a night, where a new player starts.
         if (d === NORMAL && totalWins(prof) === 0) drawText(ctx, 'START HERE', bx + i * (bw + gap) + bw / 2, ty - 10, { align: 'center', color: '#9ee562' });
         if ((activated || (ui.focused(id) && ui.focusSource !== 'pointer')) && !on) {
@@ -924,6 +938,7 @@ export class ArmoryScreen {
     const big = detailW >= 200, tx = detailX + (big ? 65 : 9), tw = detailW - (big ? 74 : 18);
     // The icon pops about its middle as a rank is bought (iconScale).
     const pop = iconScale(this.bought, selected.id);
+    if (big) itemMount(ctx, detailX + 33, top + 34, 26, 54, open ? '#feae34' : '#8b9bb4');
     if (big) { ctx.save();ctx.translate(detailX + 33 - 8 * pop, top + 34 - 8 * pop);ctx.scale(pop, pop);ctx.drawImage(SPR[UP_ICONS[selected.id]].frames[0].c, 0, 0);ctx.restore(); }
     let dy = top + 10;
     drawText(ctx, selected.name, tx, dy - 2, { color: ['#fff6c2', '#fee761', '#feae34', '#d77643'], font: 'gothic' });
@@ -1268,7 +1283,10 @@ export class CodexScreen {
   drawDetail(ctx, e, x, y, w, h) {
     panel(ctx, x, y, w, h, { title: tileName(e), fill: '#15131f', rivets: false });
     const big = w >= 300 && h >= 64 && !e.hidden, tx = x + (big ? 68 : 10), tw = w - (big ? 78 : 20);
-    if (big) { ctx.save();ctx.translate(x + 10, y + 12);ctx.scale(3, 3);entryIcon(ctx, e, 0, 0);ctx.restore(); }
+    if (big) {
+      itemMount(ctx, x + 34, y + 36, Math.min(26, h - 40), 54, e.open ? '#ce925d' : '#5a6988');
+      ctx.save();ctx.translate(x + 10, y + 12);ctx.scale(3, 3);entryIcon(ctx, e, 0, 0);ctx.restore();
+    }
     const lines = codexDetail(e, this.app.store.profile);
     if (this.message) lines.unshift({ text: this.message, color: '#f6757a' });
     const rows = lines.flatMap((l) => {

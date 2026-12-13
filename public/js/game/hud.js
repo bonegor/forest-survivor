@@ -60,6 +60,43 @@ const GLASS = new Uint8Array(ORB_S * ORB_S);
     }
   }
 }
+
+// Four brass clasps outside the glass, in slate for a locked skill. Keep the
+// painted orb independent of its mount and use its mask to spare all liquid.
+let brass, slate;
+function orbMount(locked) {
+  const cached = locked ? slate : brass;
+  if (cached) return cached;
+  const s = ORB_S, c = makeCanvas(s, s), g = c.getContext('2d');
+  const clasp = [
+    '............',
+    '...kk.......',
+    '..kYyk......',
+    '.kYynk..kkk.',
+    '.kybnkkkynyk',
+    '..knnbyybkk.',
+    '...kkYnykk..',
+    '....kyYyk...',
+    '...kybyk....',
+    '...knkk.....',
+    '...kyk......',
+    '....k.......',
+  ];
+  const ink = locked
+    ? { k: '#181425', y: '#5a6988', Y: '#8b9bb4', b: '#3a4466', n: '#262b44' }
+    : { k: '#181425', y: '#feae34', Y: '#ffeda7', b: '#81503a', n: '#3a4466' };
+  for (let y = 0; y < clasp.length; y++) for (let x = 0; x < clasp[y].length; x++) {
+    const color = ink[clasp[y][x]];
+    if (!color) continue;
+    g.fillStyle = color;
+    for (const i of [x, s - 1 - x]) for (const j of [y, s - 1 - y]) {
+      if (SHAPE[j * s + i] !== LIQUID) g.fillRect(i, j, 1, 1);
+    }
+  }
+  if (locked) slate = c;
+  else brass = c;
+  return c;
+}
 // The liquid's tones, by depth from the surface (an orb's own colours), and the dark above it.
 const DEEP = 0, MID = 1, TOP = 2, FOAM = 3, EMPTY = 4;
 const EMPTY_RGB = [13, 11, 20];
@@ -176,7 +213,7 @@ const DAWN_LOGO = ['#ffffff', '#fee761', '#feae34', '#f77622', '#be4a2f'];
 // The clock's colours (drawTop): under a minute left, past a Ranked best, else; made once.
 const CLOCK_GOLD = ['#ffffff', '#fee761', '#feae34'], CLOCK_GREEN = ['#ffffff', '#9ee562', '#63c74d'], CLOCK_PLAIN = ['#ffffff', '#ffffff', '#c0cbdc'];
 
-// A dark backing behind a line by day (the banners', the stir's): w by h at x, y, stepped at its
+// A dark backing behind a line (the banners', the stir's): w by h at x, y, stepped at its
 // ends, in the caller's alpha.
 function stepBacking(ctx, x, y, w, h) {
   ctx.fillStyle = '#181425';
@@ -676,6 +713,7 @@ export class Hud {
     // half).
     this.drawRingWarnings(ctx, W, H, t);
     this.drawUltDim(ctx, W, H);
+    this.layoutBanners(W, H); // shared by the stall label, boss bar, crypt and arrival
     this.drawNames(ctx, W, H);
     drawStallLabel(ctx, this, W, H); // Nanni's name over his stall (game/loot)
     this.drawLetterbox(ctx, W, H);
@@ -690,10 +728,9 @@ export class Hud {
     if (input.device === 'touch') this.drawTouchHp(ctx, W, p, t); // the orb's corner is under the steering thumb
     this.drawOrbs(ctx, W, H, p, t, belt, dt);
     drawPotions(ctx, this, W, H, t); // the potions over the health orb, once the run has had one
-    this.layoutBanners(W, H); // once a frame: the block the boss's bar keeps off, and what drawBanners draws
     this.drawBoss(ctx, W, dt, H);
     this.drawCryptStrike(ctx, W, H, belt);
-    this.drawCryptDoor(ctx, W, H);
+    this.drawCryptDoor(ctx, W, H, belt);
     this.drawIndicators(ctx, W, H, t, belt);
     this.drawMapHint(ctx, W, H, belt);
     this.drawSpeech(ctx, W, H);
@@ -794,7 +831,14 @@ export class Hud {
     const last = g.mode === 's15' && g.finalBossDefeated && remain > 0 && remain <= DAWN_COUNT;
     const color = last && Math.ceil(remain) - remain < 0.2 ? '#ffffff' : base;
     // On the level's line (topLines): at 8 its outline would run into the experience bar's frame.
-    drawText(ctx, fmtTime(remain), Math.floor(W / 2), 9, { align: 'center', color });
+    const time = fmtTime(remain), mid = Math.floor(W / 2), side = Math.ceil(textWidth(time) / 2) + 6;
+    ctx.globalAlpha = 0.84;
+    stepBacking(ctx, mid - side, 7, side * 2, 13);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#ce925d';
+    ctx.fillRect(mid - side + 1, 10, 1, 5);
+    ctx.fillRect(mid + side - 2, 10, 1, 5);
+    drawText(ctx, time, mid, 9, { align: 'center', color });
     // Gold, rolling up to what it is (never down: a fresh run, or a shown chest's held gold, snaps).
     const want = this.held ? this.held.gold : g.gold;
     if (want < this.goldRoll) this.goldRoll = want;
@@ -843,6 +887,7 @@ export class Hud {
     const hpImg = this.hp.render(p.hp / p.maxHp, t, false, dt);
     const ox = 4 + view.safe.left, oy = H - view.safe.bottom - hpImg.height - 4;
     ctx.drawImage(hpImg, ox, oy);
+    ctx.drawImage(orbMount(false), ox, oy);
     // Near death (LOW_HEALTH) its number goes light red over the emptied glass, and its rim glows
     // red, beating with his heart (FLASHES: SOFT: steady).
     const hcx = ox + hpImg.width / 2, hcy = oy + hpImg.height / 2, soft = g.settings.softFlash === true;
@@ -874,6 +919,7 @@ export class Hud {
       ctx.drawImage(lockedOrb(), fx, fy);
       padlock(ctx, ocx - 9, ocy - 9, 2, '#3a4466', '#5a6988');
     } else ctx.drawImage(fImg, fx, fy);
+    ctx.drawImage(orbMount(p.ultLocked), fx, fy);
     if (almost) {
       // ALMOST: the rim glows, pulsing.
       ctx.globalAlpha = 0.45 + 0.4 * Math.sin(t * 7);
@@ -1235,6 +1281,10 @@ export class Hud {
     ctx.globalAlpha = 1;
   }
 
+  stirLineY(H) {
+    return stirY(Math.round(H * 0.3), GLYPH_H + 2, this.bannerSpan, this.topLines() + 2, Math.round(H * 0.42));
+  }
+
   // A boss's arrival (arrival.js): before it, the screen's edges darken with "Something stirs in the
   // dark…" (its words by the map and by which boss: stirWords; the line kept clear of the banners,
   // stirY, on a dark backing by day as theirs); as it comes, its name card (its name big in its
@@ -1250,11 +1300,9 @@ export class Hud {
       ctx.fillRect(0, 0, W, H);
       if (!s.done) {
         const la = clamp(s.t / 0.5, 0, 1), words = fitText(s.words || 'Something stirs in the dark…', W - 8);
-        const y = stirY(Math.round(H * 0.3), GLYPH_H, this.bannerSpan, this.topLines() + 2, Math.round(H * 0.44));
-        if (g.look?.sun) {
-          ctx.globalAlpha = 0.5 * la;
-          stepBacking(ctx, Math.round(W / 2 - (textWidth(words) + 8) / 2), y - 1, textWidth(words) + 8, GLYPH_H + 2);
-        }
+        const y = this.stirLineY(H);
+        ctx.globalAlpha = (g.look?.sun ? 0.86 : 0.65) * la;
+        stepBacking(ctx, Math.round(W / 2 - (textWidth(words) + 8) / 2), y - 1, textWidth(words) + 8, GLYPH_H + 2);
         ctx.globalAlpha = la;
         drawText(ctx, words, W / 2, y, { align: 'center', color: '#c0cbdc' });
         ctx.globalAlpha = 1;
@@ -1570,20 +1618,37 @@ export class Hud {
       // People read this while still fighting. Keep the hero, the stair and
       // room to dodge in view, even when a pickup banner occupies the ceiling.
       const p = this.g.player, px = (p.x - cam.x) * z, py = (p.y - cam.y) * z;
-      const west = Math.min(sx, px) - 30 - w, east = Math.max(sx, px) + 30;
+      // The outside entrance stands 54 world pixels wide, from 46 above
+      // its anchor to 8 below. Its silhouette scales with the world camera.
+      const outside = !this.g.inCrypt;
+      const side = outside ? Math.max(30, Math.ceil(27 * z) + 4) : 30;
+      const west = Math.min(sx - side, px - 30) - w, east = Math.max(sx + side, px + 30);
       if (west >= 3 && (sx <= px || east + w > W - 3)) left = west;
       else if (east + w <= W - 3) left = east;
-      else top = Math.max(py, sy) + 23;
+      else {
+        top = Math.max(py + 23, sy + (outside ? Math.max(23, 8 * z + 4) : 23));
+        if (outside && top + h > H - 30) {
+          // On approaching from below, there may still be room above the arch.
+          const x = Math.round(clamp(left, 3, W - w - 3));
+          const above = Math.floor(Math.min(sy - 46 * z, py - 30)) - h - 4;
+          if (this.cryptSignY(x, above, w, h, H) <= above) top = above;
+        }
+      }
     }
     const x = Math.round(clamp(left, 3, W - w - 3));
     return [x, this.cryptSignY(x, top, w, h, H)];
   }
 
   // Signs stay on screen as the road bends and the player turns a phone sideways.
-  cryptSign(ctx, W, H, at, lines, color, progress, deciding = false) {
+  cryptSign(ctx, W, H, at, lines, color, progress, deciding = false, belt = null) {
     const w = Math.min(W - 6, Math.max(...lines.map(s => textWidth(s))) + 12);
     const h = lines.length * 10 + 3 + (progress != null ? 4 : 0);
-    const [x, y] = this.cryptSignPosition(W, H, at, w, h, deciding);
+    let [x, y] = this.cryptSignPosition(W, H, at, w, h, deciding);
+    if (belt) {
+      // The road sign can drift down into the belt as the hero moves north.
+      y = Math.min(y, belt.y - h - 2);
+      if (y + h > H - view.safe.bottom - ORB_S - 18) x = clamp(x, 3, Math.max(3, W - w - 90));
+    }
     ctx.fillStyle = '#181425';
     ctx.fillRect(x, y, w, h);
     ctx.fillStyle = color;
@@ -1629,7 +1694,7 @@ export class Hud {
     this.cryptSign(ctx, W, H, stair, lines, '#8fd3ff', leave ? leave.k : null, !!leave);
   }
 
-  drawCryptDoor(ctx, W, H) {
+  drawCryptDoor(ctx, W, H, belt = this.loadout(W, H)) {
     const g = this.g, d = g.cryptDoor || g.nearDoor;
     if (g.state !== 'play') return;
     if (g.inCrypt) return this.drawReturnStairs(ctx, W, H);
@@ -1641,7 +1706,7 @@ export class Hud {
       const post = { x: road.x + dx / dist * 36, y: road.y + dy / dist * 36 };
       const info = g.doorInfo(door);
       const lines = info.hunt ? [`Hunt · ${info.hunt.name}`, info.hunt.short] : [info.name, `${info.lords} lord${info.lords > 1 ? 's' : ''} · gear below`];
-      this.cryptSign(ctx, W, H, post, lines, '#ecd59b');
+      this.cryptSign(ctx, W, H, post, lines, '#ecd59b', null, false, belt);
       return;
     }
     const info = g.doorInfo(d);
@@ -1651,24 +1716,40 @@ export class Hud {
     const key = !g.cryptDoor ? 'APPROACH THE STEPS' : input.device === 'touch' ? 'PUSH UP TO ENTER' : 'HOLD UP TO ENTER';
     const hunt = info.hunt && `Deepest lord · ${Math.round(lordItemChance() * 100)}% ${info.hunt.name}`;
     const w = Math.min(W - 4, Math.max(...[info.name, sub, loot, key, hunt || ''].map(s => textWidth(s))) + 12), h = hunt ? 60 : 50;
-    const [x, y] = this.cryptSignPosition(W, H, d, w, h, true);
-    ctx.globalAlpha = 0.88;
-    ctx.fillStyle = '#181425';
-    ctx.fillRect(x, y, w, h);
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = '#b55088';
-    ctx.fillRect(x, y, w, 1);
-    ctx.fillRect(x, y + h - 1, w, 1);
-    drawText(ctx, info.name, x + w / 2, y + 3, { align: 'center', color: ['#ffffff', '#f4c4e4', '#b55088'] });
-    drawText(ctx, sub, x + w / 2, y + 13, { align: 'center', color: '#c0cbdc' });
-    drawText(ctx, fitText(loot, w - 4), x + w / 2, y + 23, { align: 'center', color: '#ecd59b' });
-    if (hunt) drawText(ctx, fitText(hunt, w - 4), x + w / 2, y + 33, { align: 'center', color: '#fee761' });
-    const bw = w - 16, bx = x + 8, by = y + h - 16;
+    let [x, y] = this.cryptSignPosition(W, H, d, w, h, true);
+    // At embed height a few pixels of lift clear the weapon captions. On
+    // shorter screens give the odds their own line of sight above the door
+    // and keep the enter prompt below the hero, off the touch controls.
+    const z = g.cam.S / view.S;
+    const clear = Math.ceil(Math.max((g.player.y - g.cam.y) * z + 10, (d.y - g.cam.y + 8) * z + 3));
+    const labelY = H - view.safe.bottom - ORB_S - 18;
+    const bottom = Math.min(belt.y - 2, x + w > W - 90 ? labelY : H);
+    const split = y + h > bottom && clear + h > bottom;
+    const panelH = split ? 26 : h;
+    if (y + h > bottom) y = Math.min(belt.y - panelH - 1, Math.max(clear, Math.min(y, bottom - panelH)));
+    const detailsY = split ? this.cryptSignY(x, this.topLines() + 3, w, h - 26, H) : y + 10;
+    const width = split ? Math.max(textWidth(info.name), textWidth(key)) + 10 : w;
+    const left = Math.round(clamp(x + (w - width) / 2, 3, Math.max(3, W - width - (y + panelH > labelY ? 90 : 3))));
+    const plate = (px, top, pw, height) => {
+      ctx.globalAlpha = 0.9;
+      stepBacking(ctx, px, top, pw, height);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#b55088';
+      ctx.fillRect(px + 2, top, pw - 4, 1);
+      ctx.fillRect(px + 2, top + height - 1, pw - 4, 1);
+    };
+    if (split) plate(x, detailsY, w, h - 26);
+    plate(left, y, width, panelH);
+    drawText(ctx, info.name, left + width / 2, y + (split ? 2 : 3), { align: 'center', color: ['#ffffff', '#f4c4e4', '#b55088'] });
+    drawText(ctx, sub, x + w / 2, detailsY + 3, { align: 'center', color: '#c0cbdc' });
+    drawText(ctx, fitText(loot, w - 4), x + w / 2, detailsY + 13, { align: 'center', color: '#ecd59b' });
+    if (hunt) drawText(ctx, fitText(hunt, w - 4), x + w / 2, detailsY + 23, { align: 'center', color: '#fee761' });
+    const bw = width - 16, bx = left + 8, by = y + panelH - (split ? 15 : 16);
     ctx.fillStyle = '#3a4466';
     ctx.fillRect(bx, by, bw, 3);
     ctx.fillStyle = info.k >= 1 ? '#ffffff' : '#b55088';
     ctx.fillRect(bx, by, Math.round(bw * info.k), 3);
-    drawText(ctx, key, x + w / 2, y + h - 11, { align: 'center', color: info.k > 0 ? '#fee761' : '#8b9bb4' });
+    drawText(ctx, key, left + width / 2, y + panelH - 11, { align: 'center', color: info.k > 0 ? '#fee761' : '#c0cbdc' });
   }
 
   // What a boss says: after the names and the edge markers, over them; on the screen, below the
@@ -1912,34 +1993,33 @@ export class Hud {
     let y = 0, x0 = W, x1 = 0;
     for (const b of g.banners) {
       if (b.hint && held) continue; // a first-run hint waits its turn (Game.hintsHeld)
-      // Twice its size where that fits the screen, else at its own (as drawSlain), cut short only
-      // if even that is too wide; its sub-line cut to the screen (an ultimate's receipt would run
-      // off both edges of a phone).
-      // A night won's (b.logo, Game.victory) in the big logo's letters where it fits, made once and
-      // kept on the banner.
-      let c, s;
+      // Ordinary notices share a line when there is room. Keep their size steady through
+      // the fade so even two arrivals together leave the hero and the next warning clear.
+      // Reserve the big lettering for a won night (b.logo, Game.victory).
+      let c;
       if (b.logo && (b.art ??= logo(b.title.toUpperCase(), DAWN_LOGO)).width <= W - 8) {
         c = b.art;
-        s = 1;
       } else {
         c = textCanvas(b.title, ['#ffffff', b.color, b.color], '#181425');
-        s = c.width * 2 <= W - 8 ? 2 : 1;
         if (c.width > W - 8) c = textCanvas(fitText(b.title, W - 10), ['#ffffff', b.color, b.color], '#181425');
       }
-      const sub = b.sub ? fitText(b.sub, W - 8) : '', th = c.height * s;
-      const w = Math.max(c.width * s, sub ? textWidth(sub) + 2 : 0), h = sub ? th + GLYPH_H : th;
+      const sub = b.sub ? fitText(b.sub, W - 10) : '', sw = sub ? textWidth(sub) + 2 : 0;
+      const inline = !!sub && !b.logo && c.width + 9 + sw <= Math.min(W - 14, 320);
+      const w = inline ? c.width + 9 + sw : Math.max(c.width, sw);
+      const h = sub && !inline ? c.height + GLYPH_H : c.height;
       const r = (pool[rows.length] ??= {});
       r.b = b;
       r.c = c;
-      r.s = s;
+      r.s = 1;
+      r.inline = inline;
       r.y = y;
       r.sub = sub;
       r.w = w;
       r.h = h;
       rows.push(r);
-      x0 = Math.min(x0, Math.floor(W / 2 - w / 2));
-      x1 = Math.max(x1, Math.ceil(W / 2 + w / 2));
-      y += sub ? th + 12 : th + 2;
+      x0 = Math.min(x0, Math.max(0, Math.floor((W - w) / 2) - 7));
+      x1 = W - x0;
+      y += h + 6;
     }
     if (rows.length) {
       // The newest (the last: Game.banner pushes) holds the line at 22% of the height, and an older
@@ -1965,21 +2045,22 @@ export class Hud {
     for (const r of this.bannerRows) {
       const b = r.b, c = r.c, u = b.t / b.dur;
       const a = clamp(u < 0.12 ? u / 0.12 : u > 0.8 ? (1 - u) / 0.2 : 1, 0, 1);
-      // By day (the Sunscorch, the Frostfell) the light ground swallows the white of the letters and
-      // the sub-line's grey: a dark backing behind each banner, stepped at its ends.
-      if (sun) {
-        const w = r.w + 8;
-        ctx.globalAlpha = 0.5 * a;
-        stepBacking(ctx, Math.round(W / 2 - w / 2), r.y - 1, w, r.h + 2);
-      }
-      // It pops in one size up, then its own, in whole steps (a fraction draws some strokes a pixel
-      // wider than others), the step up only where it fits.
-      const pop = u < 0.12 ? 1.6 - ease.outCubic(u / 0.12) * 0.6 : 1;
-      let s = Math.round(r.s * pop);
-      if (c.width * s > W - 8) s = r.s;
+      const w = Math.min(W, r.w + 14), x = Math.round((W - w) / 2);
+      ctx.globalAlpha = (sun ? 0.87 : 0.76) * a;
+      stepBacking(ctx, x, r.y - 2, w, r.h + 4);
       ctx.globalAlpha = a;
-      ctx.drawImage(c, Math.round(W / 2 - (c.width * s) / 2), Math.round(r.y - (c.height * (s - r.s)) / 2), c.width * s, c.height * s);
-      if (r.sub) drawText(ctx, r.sub, Math.round(W / 2), r.y + c.height * r.s - 1, { align: 'center', color: '#c0cbdc' });
+      ctx.fillStyle = b.color;
+      const mid = r.y + (r.h >> 1);
+      ctx.fillRect(x + 1, mid - 2, 1, 5);
+      ctx.fillRect(x + w - 2, mid - 2, 1, 5);
+      const tx = Math.round((W - (r.inline ? r.w : c.width)) / 2);
+      ctx.drawImage(c, tx, r.y);
+      if (r.inline) {
+        const d = tx + c.width + 4;
+        ctx.fillRect(d - 1, mid, 3, 1);
+        ctx.fillRect(d, mid - 1, 1, 3);
+        drawText(ctx, r.sub, d + 6, r.y + 1, { color: '#e4e6ed' });
+      } else if (r.sub) drawText(ctx, r.sub, Math.round(W / 2), r.y + c.height - 1, { align: 'center', color: '#e4e6ed' });
     }
     ctx.globalAlpha = 1;
   }

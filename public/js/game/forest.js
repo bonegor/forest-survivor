@@ -9,6 +9,8 @@
 // own (game/topology). The Darkwood's look is the forest itself.
 
 import { SPR } from '../engine/sprites.js';
+import { laySeal, footShade } from '../art/inlays.js';
+import { cryptPortal } from '../art/crypt-portals.js';
 import { makeCanvas, hash2, fbm, rand, lerp, clamp, pick, mulberry32 } from '../engine/util.js';
 import { PC, P } from './particles.js';
 import { CHUNK as CH, DARKWOOD, TREE_NAMES, setWorld, layoutChunk, paintChunk, shrinesNear, cryptsNear, start, trimCaches } from './darkwood.js';
@@ -18,6 +20,7 @@ import { LANDMARK_SOLIDS, LANDMARK_TALL } from '../art/landmarks.js';
 import { FaeCourt } from './fae.js';
 import { SunSeals } from './sun-seals.js';
 import { drawSunlight } from './sunlight.js';
+import { glow } from './fxsprites.js';
 import { TERRAIN_SOLIDS } from '../art/terrain.js';
 import { makeTopology, SURFACE, HERO_BLOCKED, FOE_SLOWED, TMAX } from './topology/index.js';
 import { sampleField, fieldGrad, surfaceOf, tkey } from './topology/terrain.js';
@@ -300,15 +303,15 @@ export class Forest {
       g.shrines.push({ x: s.x, y: s.y, type: s.type, used: this.usedShrines.has(s.key), t: hash2(Math.round(s.x), Math.round(s.y), 7) * 6, shrine: true, key: s.key });
     }
     // Crypt doors the same way; the game remembers which ones it has cleared, and which the
-    // hero fainted in (both shut for good). Each in its look's stone (look.crypt.door, the same
-    // 26 x 29 frames: every look's is drawn), the Darkwood's mausoleum should one be missing.
+    // hero fainted in (both shut for good). The compact two-frame door remains
+    // the fallback for a look without a full roadside monument.
     const doors = new Set(), near = T ? T.cryptRange.near : SHRINE_NEAR, far = T ? T.cryptRange.far : SHRINE_FAR;
     for (let i = g.crypts.length - 1; i >= 0; i--) {
       const d = g.crypts[i];
       if (Math.hypot(d.x - p.x, d.y - p.y) > far) g.crypts.splice(i, 1);
       else doors.add(d.key);
     }
-    const door = SPR[this.look.crypt.door] || SPR.crypt;
+    const door = cryptPortal(this.look.id) || SPR[this.look.crypt.door] || SPR.crypt;
     for (const d of T ? T.cryptsNear(p.x, p.y, near) : cryptsNear(p.x, p.y, near)) {
       if (!doors.has(d.key)) g.crypts.push({ ...d, sealed: g.cleared.has(d.key) || g.lost.has(d.key), t: hash2(d.x, d.y, 9) * 6, spr: door, crypt: true });
     }
@@ -352,6 +355,11 @@ export class Forest {
       if (tc && tc.any) paintTerrain(tc, px32, pad && pad.px, look, this.topo);
       if (this.court) this.court.paintInto(px32, cx, cy, tc);
       ctx.putImageData(img, 0, 0);
+      // The camp puts the hero four across and eighteen below its plaza centre.
+      // Stamp into every intersected chunk in integer world pixels.
+      const mx = this.start.x - 4 - cx * CH, my = this.start.y - 18 - cy * CH;
+      if (mx >= -36 && mx < CH + 36 && my >= -36 && my < CH + 36)
+        laySeal(ctx, look.id, mx, my, look.id === 'hell' ? 0.9 : 0.66);
       if (pad) {
         pad.g.putImageData(pad.img, 0, 0);
         glow = makeCanvas(CH / LS, CH / LS);
@@ -373,6 +381,10 @@ export class Forest {
       const trunk = tree ? (look.trunks?.[q.n] ?? TRUNK[q.n] ?? TRUNK[q0.n]) : (tall && look.trunks?.[q.n]) || 0;
       const p = { spr, x: q.x, y: q.y, frame: 0, anim: q.anim || 0, light: q.light || null, tree: tree || tall, fade: q.fade || false, t: hash2(q.x, q.y, 11) * 10, solid: 0, trunk };
       props.push(p);
+      if (q.n === 'campfire' || q.n === 'lantern') p.flame = q.n === 'campfire' ? 2 : 1;
+      if (!this.g.headless && (tree || (!this.daylight && spr.h >= 8))) {
+        p.shade = footShade(look.id, tree, Math.floor(p.t) % 6);
+      }
       if (p.trunk) trunks.push(p);
       // A landmark's solid parts (its posts, its stone) stop the hero as trunks do; so do a topology's
       // rocks, bones and bridge posts (art/terrain.js).
@@ -393,6 +405,23 @@ export class Forest {
       const x0 = Math.round((c.cx * CH - cam.x) * S), x1 = Math.round(((c.cx + 1) * CH - cam.x) * S);
       const y0 = Math.round((c.cy * CH - cam.y) * S), y1 = Math.round(((c.cy + 1) * CH - cam.y) * S);
       ctx.drawImage(c.canvas, x0, y0, x1 - x0, y1 - y0);
+    });
+    // Keep the entire footprint when a trunk straddles a chunk boundary.
+    this.forEachVisible(cam, 24, (c) => {
+      for (const p of c.props) {
+        if (p.flame && !this.daylight) {
+          const fire = p.flame === 2;
+          const flicker = this.g.settings.softFlash ? 0 : 0.06 * Math.sin(this.g.clock * 8 + p.t);
+          const size = (fire ? 80 : 44) * S;
+          const x = (p.x + (fire ? 0 : 2) - cam.x) * S, y = (p.y - (fire ? 4 : 11) - cam.y) * S;
+          ctx.globalAlpha = (fire ? 0.48 : 0.34) + flicker;
+          ctx.drawImage(glow(fire ? '#fd7829' : '#ffc15c'), x - size / 2, y - size / 2, size, size);
+          ctx.globalAlpha = 1;
+        }
+        if (!p.shade || p.x < cam.x - 24 || p.x > cam.x + cam.W + 24 || p.y < cam.y - 8 || p.y > cam.y + cam.H + 8) continue;
+        const w = p.tree ? 48 : Math.min(42, p.spr.w * 1.7), h = p.tree ? 16 : Math.min(12, w / 3);
+        ctx.drawImage(p.shade, Math.round((p.x - w / 2 - cam.x) * S), Math.round((p.y - h / 2 - cam.y) * S), Math.round(w * S), Math.round(h * S));
+      }
     });
   }
 

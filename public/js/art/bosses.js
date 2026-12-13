@@ -1,4 +1,5 @@
-// Boss sprites, facing right.
+// Boss sprites, facing right. Rebuild the king and demon with
+// node tools/boss-guild/build.mjs --apply boneking boneking_floating boneking_legs demonlord
 
 import BONEKING from '../../assets/art/bosses-polished/boneking.js';
 import BONEKING_FLOATING from '../../assets/art/bosses-polished/boneking_floating.js';

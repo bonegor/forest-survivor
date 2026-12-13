@@ -147,7 +147,7 @@ export const FROZEN = {
   // the hero `hero` s; at his feet `aim` of the time, else `near` px off, `most` at once.
   hazards: { gusts: { key: 'gust', after: 120, every: [5, 11], tell: 1.2, r: [35, 50], foes: 3, hero: 1.5, aim: 0.35, near: [40, 220], most: 3 } },
   // Its crypts' doors are igloos here and there, an ice cave within.
-  crypt: { door: 'crypt_igloo', inside: 'icecave', kinds: ['Ice Cave', 'Glacier Vault'] },
+  crypt: { door: 'crypt_igloo', inside: 'icecave', kinds: ['Ice Cave', 'Glacier Vault'], light: 'cyan', glow: '#56e5ff' },
   flicker: ['fire'],
   lightK: { cyan: 0.55, ice: 0.6 },
   // Its ground (game/topology/corridor.js): an endless corridor along y, open snow `band` px across,

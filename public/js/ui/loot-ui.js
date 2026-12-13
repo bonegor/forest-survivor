@@ -21,9 +21,10 @@ import { RARITIES, LEGENDARY, POWERS, itemName, itemLines, itemIcon } from '../s
 import { MAX_STASH } from '../shared/profile.js';
 import { raritySlot, kindName } from '../game/loot/loot.js';
 import { MenuDialog } from './menu-dialog.js';
+import { itemMount } from './item-mount.js';
 
 const DIM = '#8b9bb4', GOLD = '#fee761', AMBER = '#feae34', RED = '#e43b44', WHITE = '#ffffff', TEXT = '#c0cbdc';
-const WELL = '#15131f', INK = '#0d0b14', CHOSEN = '#2a1f2d', RIM = '#3a4466', FAINT = '#5a6988';
+const WELL = '#101321', INK = '#0d0b14', CHOSEN = '#30364e', RIM = '#46516e', FAINT = '#8b9bb4';
 const VEIL = 'rgba(8,6,16,0.45)';
 const LINE = 10; // a line of text and the room under it
 
@@ -196,10 +197,31 @@ export function paneWell(ctx, [x, y, w, h]) {
   ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
 }
 
-// A quiet line in the pane where there is no thing to show, wrapped, as many rows as the pane has.
+// The same sprite as the row. A wrapped item shows the bundle over its slot
+// symbol here too. This display only spends space left over after the text.
+function showItem(ctx, cx, cy, w, h, row) {
+  const icon = iconOf(row.icon), wrap = row.cover && iconOf('i_bundle');
+  if (!icon) return;
+  const large = h >= 62 && w >= 80;
+  const scale = large && !wrap && row.icon !== 'i_pouch' ? 3 : 2;
+  const width = icon.width + (wrap ? 7 : 0);
+  if (width * scale > w - 8 || Math.max(icon.height, wrap?.height || 0) * scale > h - 4) return;
+  itemMount(ctx, cx, cy, large ? 28 : 18, w - 12, row.color || AMBER);
+  const left = Math.round(cx - scale * width / 2);
+  ctx.drawImage(icon, left, cy - ((icon.height * scale) >> 1), icon.width * scale, icon.height * scale);
+  if (wrap) ctx.drawImage(wrap, left + 7 * scale, cy - ((wrap.height * scale) >> 1), wrap.width * scale, wrap.height * scale);
+}
+
+// Empty slots keep a quiet note. The first visit gets a centred trading hint
+// under the purse where there is room for it.
 export function paneNote(ctx, [x, y, w, h], text) {
   const rows = Math.max(1, Math.floor((h - 6) / LINE));
-  wrapText(text, w - 8).slice(0, rows).forEach((line, i) => drawText(ctx, line, x + 4, y + 4 + i * LINE, { color: FAINT }));
+  const lines = wrapText(text, w - 8).slice(0, rows), spare = h - lines.length * LINE - 12;
+  if (text !== 'Empty.' && spare >= 42 && w >= 76) {
+    const cx = x + (w >> 1);
+    showItem(ctx, cx, y + 3 + (spare >> 1), w, spare, { icon: 'i_pouch' });
+    lines.forEach((line, i) => drawText(ctx, line, cx, y + spare + 6 + i * LINE, { align: 'center', color: TEXT }));
+  } else lines.forEach((line, i) => drawText(ctx, line, x + 4, y + 4 + i * LINE, { color: FAINT }));
 }
 
 // One entry of a pane as the rows it takes at a width: { text, color, hi (what {marks} are in) }.
@@ -219,7 +241,7 @@ const POWER_INK = RARITIES[LEGENDARY].color;
 // then is gold moved straight from a row; otherwise the row's sheet is opened, where the dialog
 // scrolls). The lines stand 10 apart, or 9 in a rect with no height to spare, so that the first
 // and the last clear a well's rim.
-export function itemPane(ctx, rect, pane) {
+export function itemPane(ctx, rect, pane, row = null) {
   const [x, y, w, h] = rect, tw = w - 8, room = Math.floor(h / LINE);
   if (!pane) return true;
   if (room < 1) return false;
@@ -258,6 +280,8 @@ export function itemPane(ctx, rect, pane) {
   const pitch = h - room * LINE >= 2 ? LINE : LINE - 1;
   const top = y + Math.floor((h - room * pitch) / 2) + 1;
   rows.forEach((r, i) => drawRich(ctx, r.text, x + 4, top + i * pitch, { color: r.color, hi: r.hi }));
+  const base = top + rows.length * pitch + 2, free = y + h - 3 - base;
+  if (row?.icon && !row.sold && free >= 42) showItem(ctx, x + (w >> 1), base + (free >> 1), w, free, row);
   return whole;
 }
 

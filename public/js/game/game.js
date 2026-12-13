@@ -17,7 +17,7 @@ import { mapFor } from '../data/maps.js';
 import { RANKS } from '../shared/profile.js';
 import { sanitizeGear } from '../shared/items.js';
 import { SPR } from '../engine/sprites.js';
-import { sfx, playMusic } from '../engine/audio.js';
+import { sfx, playMusic, landscapeSound } from '../engine/audio.js';
 import { ARRIVAL, LOW_HP, CARD_END } from './arrival.js';
 import { ULT_LAUNCH } from './ultimate.js';
 import { WARN, eventWords, sideWord } from './events.js';
@@ -659,6 +659,7 @@ export class Game {
 
     this.world.update(dt);
     if (this.weather) this.weather.update(dt);
+    if (!this.headless && this.state === 'play') landscapeSound(this);
     // What the weather does to the fight (game/hazards: its own sleep in a crypt and outside play).
     if (this.hazards) this.hazards.update(dt);
     // Sweep last frame's dead before indexing; the grid must match the array.

@@ -1,5 +1,10 @@
 # In-game art credits
 
+The roadside crypt entrances, camp and floor inlays, travelling merchant cart,
+interface ornaments and December 2026 boss costume drawings were made for
+Forest Survivor. The Bone King and Demon Lord costumes retain the animation
+bases credited below. The other six large encounters use the game's own rigs.
+
 Sprites cut from the Creative Commons library kept beside the game
 (`forest-survivor-assets/cc-graphics`) and baked here by `tools/bake-art.mjs`, each group from its
 list in `tools/art/`. The game recolours some of them to its palette and night. CC0 asks for no

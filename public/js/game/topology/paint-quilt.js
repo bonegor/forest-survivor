@@ -1,7 +1,7 @@
 // How the Bloomvale's quilt (game/topology/quilt.js) is painted: over what darkwood.js
 // paintChunk laid down, every pixel but the places' cuts (their plazas, walks and door aprons keep
 // paintChunk's pale walk and meadow grass). A bright, colourful flower farm: each crop field one
-// colour of flowers in rows 8 px apart (3 px of leafy furrow, 5 of flowers in 2 x 2 clusters;
+// colour of flowers in loose rows 8 px apart (leaves and irregular clusters of petals;
 // tulips in beds of four rows, each bed another crop's colour), a 1 px rim where the flowers meet
 // the headland, the headland a teal green strewn with a few petals of the field's flowers; the farm
 // lanes a grassy crown between two pale ruts; the orchards mown in stripes under their petals; the
@@ -123,11 +123,19 @@ export function paintQuilt(tc, px, P, topo) {
         const row = Math.floor(along / pitch), pos = along - row * pitch;
         const C = d.tulip ? tulips[(((d.bed + Math.floor((row * pitch) / beds)) % nt) + nt) % nt] : d.C;
         if (b < 1.2) px[k] = C.rim;
-        else if (pos < furrow) px[k] = d.C.leaf[hash2(wx, wy, 7) < 0.5 ? 0 : 1];
-        else if (d.daisy && !((wx | wy) & 1) && hash2(wx, wy, 11) < 0.12) px[k] = C.heart;
         else {
-          let t = Math.floor((hash2(wx >> 1, wy >> 1, 9) + bay * 0.6) * 3);
-          px[k] = C.bloom[t < 0 ? 0 : t > 2 ? 2 : t];
+          // A staggered cell has room for a flower and a few leaves. Vary the
+          // head's position, size and value in world space, even across seams.
+          const u = (d.axis === 0 ? wx : wy) + (row & 1) * 3;
+          const cell = Math.floor(u / 7), h = hash2(cell, row, 31);
+          const dx = Math.abs(u - cell * 7 - 2 - Math.floor(3 * h));
+          const dy = Math.abs(Math.floor(pos) - furrow + 1 - Math.floor(4 * hash2(cell, row, 32)));
+          const leaf = hash2(wx >> 1, wy >> 1, 7), patch = hash2(wx >> 4, wy >> 4, 33);
+          if (dx + dy === 0 && h > 0.24) px[k] = d.daisy ? C.heart : C.bloom[2];
+          else if (dx + dy <= (h < 0.24 ? 0 : h > 0.78 ? 3 : 2) && dx < 3 && dy < 3)
+            px[k] = C.bloom[leaf + patch * 0.36 > 0.63 ? 1 : 0];
+          else if (leaf + patch * 0.24 > 0.9) px[k] = C.bloom[0];
+          else px[k] = d.C.leaf[leaf + bay * 0.2 < 0.32 ? 0 : 1];
         }
       } else if (d.kind === 1) {
         // An orchard: mown in stripes between its rows of trees, petals fallen on it.

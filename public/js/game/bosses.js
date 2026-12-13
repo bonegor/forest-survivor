@@ -60,7 +60,7 @@ export const phaseMarks = (e) => (e.boss && PHASE_AT[e.def.kit ?? e.type]) || NO
 function enrage(e, text) {
   const g = e.g;
   say(e, text);
-  sfx('boss');
+  sfx('boss', { kind: e.type, size: 0.75 });
   g.shake(0.6);
   g.effects.push(new Ring(g, e.x, e.y, 6, 120, 0.7, e.def.color, false, 3));
 }
@@ -121,14 +121,14 @@ function shoot(g, e, ang, kind, speed, dmg, opts) {
 function ring(g, e, n, kind, speed, dmg, off = 0, opts) {
   const o = { ...opts, gap: TAU / n };
   for (let i = 0; i < n; i++) shoot(g, e, off + (i / n) * TAU, kind, speed, dmg, o);
-  sfx('enemyshot');
+  sfx('enemyshot', { kind });
 }
 
 function fan(g, e, n, spread, kind, speed, dmg, opts) {
   const a0 = opts?.aim ?? angP(e);
   const o = { ...opts, gap: spread };
   for (let i = 0; i < n; i++) shoot(g, e, a0 + (i - (n - 1) / 2) * spread, kind, speed, dmg, o);
-  sfx('enemyshot');
+  sfx('enemyshot', { kind });
 }
 
 function strike(g, e, x, y, r, dmg, delay, style = 'fire') {
@@ -285,7 +285,7 @@ export const BOSS_AI = {
       cast(e, 0.9, 'summon');
       if (Math.random() < 0.6) say(e, pick(e.def.lines?.summon ?? ['RISE, MY SERVANTS!', 'KNEEL BEFORE YOUR KING!', 'THE DEAD OBEY ME!']));
       g.summonRing(e.def.summon ?? 'skeleton', e.phase ? 10 : 7, 72, { elite: false });
-      sfx('boss');
+      sfx('boss', { kind: e.type, size: 0.75 });
       return [0, 0, 0];
     }
     if (e.phase && e.cd3 <= 0 && distance <= ENGAGE_RANGE) {

@@ -6,6 +6,7 @@ import { ENEMIES } from '../data/enemies.js';
 import { monsterHp, HORDE_CAP } from '../data/waves.js';
 import { foeAt } from '../data/maps.js';
 import { sprite } from '../engine/sprites.js';
+import { spriteExtent } from './hitbox.js';
 import { sfx, playMusic, cutToMusic, primeMusic } from '../engine/audio.js';
 import { ARRIVAL, stirWords } from './arrival.js';
 import { rand, TAU, clamp } from '../engine/util.js';
@@ -75,11 +76,18 @@ export const Horde = {
   bossStir(id, last = false) {
     this.stir = { id, t: 0, after: 0, last, words: stirWords(this.look, this.map, last) };
     sfx('rumble');
-    // Decode the approaching boss in a spare frame before its entrance.
-    // In a busy or unsupported browser its first draw resolves the same sprite.
+    // Prime the same bounds Enemy.resize needs. Resolving the asset alone
+    // leaves a scan of every pose's alpha on the first frame of the fight.
     globalThis.requestIdleCallback?.(() => {
-      if (this.stir?.id === id && !this.stir.done) sprite(ENEMIES[id].sprite);
-    });
+      if (this.stir?.id !== id || this.stir.done) return;
+      const spr = sprite(ENEMIES[id].sprite);
+      spriteExtent(spr);
+      // The King's selectable costume is separate from his geometry.
+      const art = id === 'boneking' ? sprite(this.settings.boneKingLegs ? 'boneking_legs' : 'boneking_floating') : spr;
+      const pose = art.frames[art.idle?.[0] ?? 0];
+      pose.get(false);
+      pose.get(true);
+    }, { timeout: 850 });
     primeMusic('boss');
   },
 
@@ -117,7 +125,7 @@ export const Horde = {
         this.effects.push(new Ring(this, clamp(e.x, c.x + R.in, c.x + c.W - R.in), clamp(e.y, c.y + lb + R.in, c.y + c.H - lb - R.in), 4, R.r, R.dur, color, false, 3));
       }
       if (full) this.whiteFlash = Math.max(this.whiteFlash, ARRIVAL.flash);
-      sfx('boss');
+      sfx('boss', { kind: e.type });
       if (full) cutToMusic('boss', ARRIVAL.gap);
       else playMusic('boss');
     }

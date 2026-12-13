@@ -103,27 +103,27 @@ function arrange(items, width, room, bottom, safe, header, powerRows) {
 }
 
 function plate(ctx, { x, y, w, h, name, header }) {
-  // Stepped end caps, a cast bronze rim and inset black iron.
-  ctx.fillStyle = '#171217';
+  // Stepped end caps, brass trim and dark enamel.
+  ctx.fillStyle = '#0d0b19';
   ctx.fillRect(x + 2, y, w - 4, h); ctx.fillRect(x, y + 2, w, h - 4);
-  ctx.fillStyle = '#8c765c'; ctx.fillRect(x + 3, y + 1, w - 6, 1);
-  ctx.fillStyle = '#524338'; ctx.fillRect(x + 1, y + 3, 2, h - 6);
-  ctx.fillStyle = '#30292a'; ctx.fillRect(x + w - 3, y + 3, 2, h - 6);
-  ctx.fillStyle = '#625044'; ctx.fillRect(x + 3, y + h - 2, w - 6, 1);
-  ctx.fillStyle = '#29252a'; ctx.fillRect(x + 3, y + 2, w - 6, h - 5);
+  ctx.fillStyle = '#dba569'; ctx.fillRect(x + 3, y + 1, w - 6, 1);
+  ctx.fillStyle = '#46516e'; ctx.fillRect(x + 1, y + 3, 2, h - 6);
+  ctx.fillStyle = '#262b44'; ctx.fillRect(x + w - 3, y + 3, 2, h - 6);
+  ctx.fillStyle = '#81503a'; ctx.fillRect(x + 3, y + h - 2, w - 6, 1);
+  ctx.fillStyle = '#222a44'; ctx.fillRect(x + 3, y + 2, w - 6, h - 5);
   if (header !== HEADER) return; // captionless: its rivets would sit under the first cells
-  ctx.fillStyle = '#ad8c5e';
+  ctx.fillStyle = '#dba569';
   ctx.fillRect(x + 3, y + 4, 2, 2); ctx.fillRect(x + w - 5, y + 4, 2, 2);
-  drawText(ctx, name, x + Math.floor(w / 2), y + 2, { align:'center', color:'#c5ad88', outline:null });
+  drawText(ctx, name, x + Math.floor(w / 2), y + 2, { align:'center', color:'#f4dfb0', outline:null });
 }
 
 function cell(ctx, x, y, item, power, t) {
   const w = 18;
-  const metal = item?.evolved ? '#efb657' : power ? '#667777' : '#88745a';
+  const metal = item?.evolved ? '#efb657' : power ? '#6d969d' : '#988166';
   ctx.fillStyle = '#100f14'; ctx.fillRect(x, y, w, w);
   ctx.fillStyle = metal; ctx.fillRect(x, y, w - 1, 1); ctx.fillRect(x, y + 1, 1, w - 2);
-  ctx.fillStyle = '#38333a'; ctx.fillRect(x + 1, y + 1, w - 2, w - 2);
-  ctx.fillStyle = '#211e25'; ctx.fillRect(x + 2, y + 2, w - 3, w - 3);
+  ctx.fillStyle = '#343f5c'; ctx.fillRect(x + 1, y + 1, w - 2, w - 2);
+  ctx.fillStyle = '#15182a'; ctx.fillRect(x + 2, y + 2, w - 3, w - 3);
   if (!item) return;
   if (item.more) {
     // The powers a short screen has no room for, counted.

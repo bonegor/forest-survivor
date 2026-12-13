@@ -66,14 +66,14 @@ export function loadWeaponRecording(ctx, id) {
   });
 }
 
-export function playWeaponRecording(ctx, output, sound, time, rate) {
+export function playWeaponRecording(ctx, output, sound, time, rate, level = 1) {
   const source = ctx.createBufferSource(), gain = ctx.createGain();
   source.buffer = sound.buffer;
   source.playbackRate.value = rate;
   const length = Math.min(1.2, (sound.buffer.duration - sound.offset) / rate);
   const end = time + length;
-  gain.gain.setValueAtTime(sound.gain, time);
-  gain.gain.setValueAtTime(sound.gain, Math.max(time, end - 0.055));
+  gain.gain.setValueAtTime(sound.gain * level, time);
+  gain.gain.setValueAtTime(sound.gain * level, Math.max(time, end - 0.055));
   gain.gain.linearRampToValueAtTime(0, end);
   source.connect(gain); gain.connect(output);
   source.onended = () => { source.disconnect(); gain.disconnect(); };

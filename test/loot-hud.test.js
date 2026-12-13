@@ -134,7 +134,9 @@ test('with the belt shown the pinned scene is as it was: five 18 x 18 cells, thr
     const top = recorder();
     g.hud.drawTop(top.ctx, 480, 0);
     assert.equal(top.calls.filter((c) => c[0] === 'drawImage').length, 1, 'the clock alone');
-    assert.equal(top.calls.filter((c) => c[0] === 'fillRect').length, 0, 'no counter');
+    const plate = top.calls.filter((c) => c[0] === 'fillRect');
+    assert.equal(plate.length, 7, 'clock backing and its pins alone');
+    assert.ok(plate.every(([, x, y, w, h]) => x >= 216 && x + w <= 264 && y >= 7 && y + h <= 20), 'no counter');
   }));
 
 test('the edge markers keep off the belt at 480, 427, 320 and 240 wide', () => {
@@ -229,6 +231,33 @@ test("Nanni's name: none without his stall in view, never a piece of gear's, his
     drawStallLabel(stall.ctx, g.hud, 480, 270);
     assert.ok(stall.calls.some((c) => c[0] === 'drawImage' && c[1] === textCanvas('Nanni', '#feae34')), 'Nanni over his stall');
     assert.equal(stall.calls.length, 1, 'his name alone');
+  }));
+
+test('Nanni’s name yields to notices at the stall and returns as soon as the space clears', () =>
+  game((g) => {
+    const W = 480, H = 270, z = g.cam.S / view.S;
+    g.pickups.length = g.banners.length = 0;
+    const pk = { kind: 'stall', x: g.cam.x + W / (2 * z), y: 0 };
+    g.pickups.push(pk);
+    const visible = (y) => {
+      pk.y = g.cam.y + y / z + 31 + 9 / z;
+      const { ctx, calls } = recorder();
+      drawStallLabel(ctx, g.hud, W, H);
+      return calls.some(c => c[0] === 'drawImage' && c[1] === textCanvas('Nanni', '#feae34'));
+    };
+    g.banner('A merchant', 'Gold buys what he carries', '#feae34', 5);
+    const notice = g.hud.layoutBanners(W, H)[0].y;
+    assert.ok(!visible(notice));
+    g.stir = { t: .6, words: 'Something stirs beneath the snows...' };
+    const warning = g.hud.stirLineY(H);
+    assert.ok(!visible(warning));
+    pk.x += W / (3 * z);
+    assert.ok(visible(warning), 'away from the words');
+    pk.x -= W / (3 * z);
+    g.stir = null;
+    g.banners.length = 0;
+    g.hud.layoutBanners(W, H);
+    assert.ok(visible(notice) && visible(warning));
   }));
 
 test('none of the five draws or asks a die', () =>

@@ -12,6 +12,7 @@ import { IDENTIFICATION_RULE } from './menu-copy.js';
 import { gearPreview } from './gear-preview.js';
 import { button, dim, drawText, logo, panel, wrapText } from './ui.js';
 import { stepPitch } from './card-fx.js';
+import { itemMount } from './item-mount.js';
 
 const CHEST_SYMBOLS = ['i_sword', 'i_bow', 'i_area', 'i_might', 'i_luck', 'i_greed'];
 const GEAR_SYMBOLS = SLOTS.map(slot => 'g_' + slot);
@@ -97,8 +98,9 @@ export function drawRewardReel(ctx, { x, y, w, h, progress, icon, color, seed, g
   ctx.beginPath();
   ctx.rect(x + 3, y + 3, w - 6, h - 6);
   ctx.clip();
-  ctx.fillStyle = '#201929';
+  ctx.fillStyle = '#1b1e33';
   ctx.fillRect(x + 3, y + Math.round(h / 2) - 9, w - 6, 18);
+  if (progress >= 1) itemMount(ctx, x + w / 2, y + h / 2, h >= 48 ? 21 : 10, w - 14, accent);
   for (let index = Math.max(0, row - 1); index <= row + 1; index++) {
     const id = index === 0 ? icon : symbols[(index + seed) % symbols.length];
     const img = (SPR[id] ?? SPR.i_greed).frames[0].c;

@@ -322,11 +322,11 @@ export class ShopOverlay {
       return false;
     }
     const pays = cur.cell ? cur.m.price : null;
-    if (pays == null) return itemPane(ctx, rect, cur.m.pane);
+    if (pays == null) return itemPane(ctx, rect, cur.m.pane, cur.m);
     const [x, y, w, h] = rect, foot = y + h - 10;
     drawText(ctx, 'Nanni pays', x + 4, foot, { color: CAPTION });
     priceTag(ctx, pays, x + w - 4, foot, false, 'right');
-    return itemPane(ctx, [x, y, w, h - 10], cur.m.pane);
+    return itemPane(ctx, [x, y, w, h - 10], cur.m.pane, cur.m);
   }
 
   // Nanni's word on an action stands SAID seconds, then his greeting is back. The visit holds it

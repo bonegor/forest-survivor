@@ -146,7 +146,7 @@ export class BagPanel {
     // The pane shows the chosen cell, never the focus; with none chosen, the purse and the hint.
     const chosen = shown.get('bag_' + this.sel);
     paneWell(ctx, lay.pane);
-    if (chosen?.pane) itemPane(ctx, lay.pane, chosen.pane);
+    if (chosen?.pane) itemPane(ctx, lay.pane, chosen.pane, chosen);
     else paneNote(ctx, lay.pane, chosen ? 'Empty.' : `Equip to wear now. Inventory is shared between heroes. ${purseLine(g)} ${hint()}`);
 
     if (leave) {

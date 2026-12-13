@@ -111,16 +111,16 @@ export const MEADOW = {
   // ruts and hay stay far less saturated than the gold gem.
   terrain: {
     crops: {
-      cornflower: { bloom: tones(['#4c66c0', '#6482d8', '#8ea6ec']), leaf: tones(['#3a7464', '#447e6e']), rim: H('#2e3e80') },
-      coral: { bloom: tones(['#e87862', '#f4927a', '#fcae98']), leaf: tones(['#5b9271', '#649979']), rim: H('#a04a3c') },
-      lavender: { bloom: tones(['#9070d0', '#a68ae0', '#c0aaee']), leaf: tones(['#4f8270', '#5c8e7a']), rim: H('#5a4490') },
+      cornflower: { bloom: tones(['#516e9a', '#718eca', '#aec5f3']), leaf: tones(['#395f69', '#447577']), rim: H('#354d62') },
+      coral: { bloom: tones(['#b66f69', '#e89381', '#ffc49e']), leaf: tones(['#596e58', '#70845f']), rim: H('#6d554b') },
+      lavender: { bloom: tones(['#786198', '#a388ca', '#dcc0ee']), leaf: tones(['#45696a', '#527b76']), rim: H('#524771') },
       daisy: { bloom: tones(['#d0d6c4', '#e4e8da', '#f4f6ec']), leaf: tones(['#9cc8a8', '#a8d2b2']), rim: H('#6a8a64'), heart: H('#e6d48a') },
       pinks: { bloom: tones(['#d8709c', '#e88ab4', '#f4a8c8']), leaf: tones(['#4f8f6c', '#5c9c78']), rim: H('#9c4a72') },
       tulips: { leaf: tones(['#4f8f6c', '#5c9c78']) }, // each bed in that crop's flowers and rim
     },
     headland: tones(['#4f9a6a', '#5aa676', '#66b282']),
     lane: { crown: tones(['#78ae8a', '#86ba96']), ruts: tones(['#c8b494', '#b8a484']), edge: H('#4f9a6a') },
-    straw: tones(['#ead4aa', '#e0c694', '#d2b27e']), strawRim: H('#b08a62'), // circles and the start's disc
+    straw: tones(['#d0b782', '#c9ae78', '#c2a371']), strawRim: H('#9b7856'), // circles and the start's disc
     tread: tones(['#e0c89a', '#d4b888']), // the walked track's stamp (game/fae.js)
     orchard: { mown: tones(['#58a070', '#62ac7a']), petals: tones(['#ffb8d8', '#ffffff', '#ffd6ea']) },
     hay: tones(['#a4a868', '#b2b474', '#c0c082']), windrow: H('#8e945a'), stubble: H('#ccc892'),
@@ -188,7 +188,7 @@ export const MEADOW = {
   ],
   weather,
   // Barrows and hollows, a third of them Undercrofts as in the Darkwood, the rest as their minute makes them.
-  crypt: { door: 'crypt_meadow', inside: null, kinds: ['Barrow', 'Hollow'] },
+  crypt: { door: 'crypt_meadow', inside: null, kinds: ['Barrow', 'Hollow'], glow: '#fa87cc' },
   flicker: ['fire'],
   lightK: { cyan: 0.55, pink: 0.6 },
   // The map holds a fae court, the hero's Fae Thread (game/fae.js FaeCourt, its numbers

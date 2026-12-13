@@ -398,7 +398,7 @@ export const Worlds = {
     this.state = 'travel';
     this.travelT = 0;
     this.travelGo = go;
-    sfx('descend');
+    sfx('descend', { kind: this.inCrypt ? 'exit' : 'enter' });
   },
 
   // A journey (travel): the screen fades out, the move is made at its darkest (travelGo), and it

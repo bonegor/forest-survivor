@@ -108,11 +108,13 @@ function shoot(w, i) {
   if (!e && !w.hand) return;
   const ang = e ? bearing(p, e) : p.aim;
   if (!i) recordHeroAttack(w, ang);
-  weaponSfx(w, 'blade', { pitch: w.evolved ? 0.85 : 1.12 });
   const kind = w.def.kind;
+  weaponSfx(w, kind === 'copper_return' ? 'glaive' : 'blade', {
+    pitch: w.evolved ? 0.85 : 1.12, pan: Math.cos(ang) * 0.5, salvo: kind === 'copper_return' && i > 0,
+  });
   if (kind === 'copper_return') {
     disc(w, ang + (i - (w.s.amount - 1) / 2) * 0.13, {
-      kind: 'glaive', speed: 265 * w.s.speed, out: 0.65, life: w.s.dur,
+      kind: 'glaive', speed: 265 * w.s.speed, out: 0.65, leadDisc: i === 0, life: w.s.dur,
       pierce: 999, hitCd: 0.3,
     });
   } else if (kind === 'copper_burst') {

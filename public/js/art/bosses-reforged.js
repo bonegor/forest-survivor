@@ -1,6 +1,5 @@
-// Original detailed models with authored, connected animation rigs.
-// See tools/boss-art/build.mjs for source, joints, complete pose cycles, and
-// the conversion that keeps each boss's world size and AI scale.
+// tools/boss-guild/build.mjs paints native pixel costumes over the joined
+// animation rigs in tools/boss-art/build.mjs. World size and AI scale stay fixed.
 import butcher from '../../assets/art/bosses-reforged/butcher.js';
 import lich from '../../assets/art/bosses-reforged/lich.js';
 import pharaoh from '../../assets/art/bosses-reforged/pharaoh.js';

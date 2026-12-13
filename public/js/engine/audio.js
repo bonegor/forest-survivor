@@ -5,11 +5,13 @@
 // Each piece is one file the browser loops natively. A piece with no file is silent.
 
 import { DEBUG_FLAG } from './debugflag.js';
+import { scoreEncounter, scoreLandscape } from './encounters.js';
 import { RELEASE } from './build.js';
 import { mulberry32 } from './util.js';
 import { MUSIC_TRACKS, DEFAULT_MUSIC, normalizeMusicTrack, normalizeMusicTracks, musicRoleForCue } from './combat-music.js';
 import { weaponSoundChoice, resolveWeaponSound, scheduleWeaponSound } from './weapon-sounds.js';
 import { loadWeaponRecording, playWeaponRecording } from './weapon-recordings.js';
+import { playWeaponVoice } from './weapon-voices.js';
 
 const MUSIC_DIR = 'audio/music/';
 // Recorded music is mastered loud; this keeps it level with the sound effects.
@@ -208,6 +210,9 @@ const SAMPLES = {
 // spread, so a high or low call doesn't turn it into a chipmunk or a growl, and a bigger blast
 // (`size`) plays deeper.
 const RECORDED = { names: new Set(['slash', 'hit', 'crit', 'arrow', 'axe', 'dagger', 'fireball', 'explode', 'zap', 'flask', 'shard', 'blade', 'whoosh', 'wood']), vol: 0.55, pitch: 0.4 };
+// Leave space for the attack itself in a horde. Continuous weapon contact
+// voices have their own levels. Only the generic impact layer loses 4 dB.
+const IMPACT_GAIN = 10 ** (-4 / 20);
 const BUFS = new Map(); // file -> AudioBuffer
 
 function loadSamples() {
@@ -500,13 +505,13 @@ const SFX = {
     }
   },
   hit: (t, o) => {
-    tone(t, { type: 'square', f0: 260 * o.p, f1: 90, dur: 0.06, vol: 0.09, pan: o.pan });
-    noise(t, { f0: 2400, f1: 500, dur: 0.05, vol: 0.12, pan: o.pan });
+    tone(t, { type: 'square', f0: 260 * o.p, f1: 90, dur: 0.06, vol: 0.09 * IMPACT_GAIN, pan: o.pan });
+    noise(t, { f0: 2400, f1: 500, dur: 0.05, vol: 0.12 * IMPACT_GAIN, pan: o.pan });
   },
   crit: (t, o) => {
-    tone(t, { type: 'square', f0: 520 * o.p, f1: 140, dur: 0.09, vol: 0.12, pan: o.pan });
-    tone(t, { type: 'triangle', f0: 1650 * o.p, f1: 1500, dur: 0.18, vol: 0.06, pan: o.pan });
-    noise(t, { f0: 5000, f1: 900, dur: 0.07, vol: 0.14, pan: o.pan });
+    tone(t, { type: 'square', f0: 520 * o.p, f1: 140, dur: 0.09, vol: 0.12 * IMPACT_GAIN, pan: o.pan });
+    tone(t, { type: 'triangle', f0: 1650 * o.p, f1: 1500, dur: 0.18, vol: 0.06 * IMPACT_GAIN, pan: o.pan });
+    noise(t, { f0: 5000, f1: 900, dur: 0.07, vol: 0.14 * IMPACT_GAIN, pan: o.pan });
   },
   slash: (t, o) => {
     noise(t, { filter: 'bandpass', f0: 3200 * o.p, f1: 700, q: 1.6, dur: 0.16, vol: 0.32, attack: 0.01, pan: o.pan });
@@ -786,13 +791,34 @@ const SFX = {
     }
   },
   die: (t, o) => {
-    noise(t, { f0: 1800 * o.p, f1: 200, dur: 0.12, vol: 0.12, pan: o.pan });
-    tone(t, { type: 'square', f0: 300 * o.p, f1: 60, dur: 0.1, vol: 0.05, pan: o.pan });
+    const pan = o.pan, p = o.p * (0.94 + timbre() * 0.12);
+    if (o.kind === 'ice') {
+      noise(t, { filter: 'bandpass', f0: 3900, f1: 820, q: 1.1, dur: 0.13, vol: 0.18, pan });
+      tone(t + 0.012, { type: 'sine', f0: 1130 * p, f1: 960 * p, dur: 0.17, vol: 0.036, pan });
+    } else if (o.kind === 'ecto' || o.kind === 'dark') {
+      noise(t, { filter: 'bandpass', f0: 1440, f1: 280, q: 4, dur: 0.26, attack: 0.024, vol: 0.19, pan });
+      tone(t, { type: 'triangle', f0: 401 * p, f1: 82, dur: 0.25, vol: 0.063, pan });
+    } else if (o.kind === 'sand' || o.kind === 'ash') {
+      noise(t, { filter: 'bandpass', f0: o.kind === 'ash' ? 1840 : 3560, f1: 380, q: 1, dur: 0.2, vol: 0.134, pan });
+      tone(t, { type: 'sine', f0: 228 * p, f1: 63, dur: 0.15, vol: 0.069, pan });
+    } else {
+      noise(t, { f0: 2400 * p, f1: 200, dur: 0.104, vol: 0.185, pan });
+      tone(t, { type: 'triangle', f0: 239 * p, f1: 65, dur: 0.13, vol: 0.09, pan });
+    }
   },
   bones: (t, o) => {
-    for (let i = 0; i < 3; i++) tone(t + i * 0.035, { type: 'square', f0: (700 + timbre() * 500) * o.p, f1: 300, dur: 0.03, vol: 0.05, pan: o.pan });
+    // Three hollow knocks. A loose joint rebounds sooner and more softly.
+    for (let i = 0; i < 3; i++) {
+      const f = (580 + timbre() * 520) * o.p;
+      tone(t + i * (0.046 - i * 0.006), { type: 'triangle', f0: f, f1: f * 0.69, dur: 0.063, vol: 0.092 - i * 0.018, pan: o.pan });
+    }
+    noise(t, { filter: 'bandpass', f0: 2760, f1: 1220, q: 1, dur: 0.058, vol: 0.13, pan: o.pan });
   },
-  goo: (t, o) => tone(t, { type: 'sine', f0: 380 * o.p, f1: 90, dur: 0.14, vol: 0.12, pan: o.pan }),
+  goo: (t, o) => {
+    const sap = o.kind === 'sap';
+    tone(t, { type: 'sine', f0: 324 * o.p, f1: 80, dur: 0.133, vol: 0.105, pan: o.pan });
+    noise(t + 0.02, { filter: 'bandpass', f0: sap ? 3300 : 570, f1: sap ? 720 : 1890, q: sap ? 1 : 5, dur: 0.146, attack: 0.013, vol: 0.17, pan: o.pan });
+  },
   wood: (t, o) => {
     noise(t, { filter: 'bandpass', f0: 600, f1: 300, q: 2, dur: 0.18, vol: 0.3, pan: o.pan });
     tone(t, { type: 'square', f0: 180, f1: 90, dur: 0.08, vol: 0.07, pan: o.pan });
@@ -805,7 +831,7 @@ const SFX = {
   // took: Player.hurt): a bite, and a blow of 15% of his health or more with a low thump under it.
   hurt: (t, o) => {
     const v = 0.14 + 0.1 * o.size;
-    tone(t, { type: 'square', f0: 180, f1: 70, dur: 0.18 * o.size, vol: v });
+    tone(t, { type: 'square', f0: 180, f1: 70, dur: 0.18 * o.size, vol: v, lp: 1500 });
     noise(t, { f0: 1500, f1: 200, dur: 0.15, vol: v });
     tone(t, { type: 'sawtooth', f0: 420, f1: 160, dur: 0.12, vol: 0.1, lp: 1600 });
     if (o.size >= 1.4) tone(t, { type: 'sine', f0: 90, f1: 40, dur: 0.3, vol: 0.3 });
@@ -1020,11 +1046,7 @@ const SFX = {
     arp(t, [392, 494, 587, 784], 0.07, { type: 'triangle', dur: 0.5, vol: 0.052, attack: 0.01 });
     tone(t + 0.28, { type: 'sine', f0: 1568, dur: 0.9, vol: 0.034, attack: 0.005 });
   },
-  boss: (t) => {
-    tone(t, { type: 'sawtooth', f0: 110, f1: 55, dur: 1.4, vol: 0.2, lp: 700, attack: 0.05 });
-    tone(t, { type: 'sawtooth', f0: 116, f1: 52, dur: 1.4, vol: 0.18, lp: 500, attack: 0.05 });
-    noise(t, { f0: 500, f1: 120, dur: 1.4, vol: 0.25, attack: 0.1 });
-  },
+  boss: (t, o) => scoreEncounter(tone, noise, t, o.kind, o.size < 1),
   bell: (t) => {
     for (const [f, v] of [[220, 0.2], [440, 0.1], [556, 0.06], [660, 0.05], [880, 0.03]]) {
       tone(t, { type: 'sine', f0: f, dur: 2.5, vol: v, attack: 0.005 });
@@ -1064,8 +1086,13 @@ const SFX = {
   },
   // A foe's shot: a rising zip and a short glint over it, so the threat is heard in a fight.
   enemyshot: (t, o) => {
-    tone(t, { type: 'sawtooth', f0: 300, f1: 900, dur: 0.15, vol: 0.13, lp: 1800, pan: o.pan });
-    tone(t + 0.02, { type: 'square', f0: 900, f1: 600, dur: 0.06, vol: 0.05, pan: o.pan });
+    const fire = o.kind === 'firebolt' || o.kind === 'cryptfireball';
+    const dry = o.kind === 'arrow' || o.kind === 'bone' || o.kind === 'thornbolt' || o.kind === 'queenthorn';
+    const ice = o.kind === 'iceshard';
+    // Same rising interval on every hostile volley, with different releases.
+    tone(t, { type: 'triangle', f0: 330, f1: 990, dur: 0.16, vol: 0.127, pan: o.pan });
+    noise(t, { filter: 'bandpass', f0: fire ? 660 : 3400, f1: fire ? 1460 : 760, q: 1.5, dur: dry ? 0.085 : 0.18, vol: 0.24, pan: o.pan });
+    tone(t + 0.023, { type: 'sine', f0: ice ? 1830 : dry ? 756 : 928, f1: ice ? 1720 : 602, dur: dry ? 0.08 : 0.19, vol: 0.061, pan: o.pan });
   },
   // A charger's dash, a swarm's batch, a champion come (enemies.js, spawner.js, bosses.js).
   charge: (t, o) => tone(t, { type: 'sawtooth', f0: 90, f1: 240, dur: 0.35, vol: 0.16, lp: 900, pan: o.pan }),
@@ -1148,15 +1175,17 @@ const SFX = {
     tone(t, { type: 'sawtooth', f0: 98, f1: 49, dur: 0.22, vol: 0.12, lp: 500 });
     noise(t, { filter: 'lowpass', f0: 700, f1: 120, dur: 0.08, vol: 0.1 });
   },
-  ui: (t, o) => tone(t, { type: 'square', f0: 660 * o.p, dur: 0.04, vol: 0.04 }),
-  select: (t) => {
-    tone(t, { type: 'square', f0: 784, dur: 0.06, vol: 0.06 });
-    tone(t + 0.06, { type: 'square', f0: 1046, dur: 0.12, vol: 0.06 });
+  ui: (t, o) => {
+    tone(t, { type: 'triangle', f0: 740 * o.p, f1: 637 * o.p, dur: 0.062, vol: 0.071 });
+    tone(t, { type: 'sine', f0: 1661 * o.p, dur: 0.029, vol: 0.024 });
   },
-  back: (t) => tone(t, { type: 'square', f0: 440, f1: 330, dur: 0.1, vol: 0.05 }),
+  select: (t) => {
+    arp(t, [784, 1046], 0.056, { type: 'triangle', dur: 0.15, vol: 0.089 });
+    tone(t + 0.059, { type: 'sine', f0: 1568, dur: 0.175, vol: 0.028 });
+  },
+  back: (t) => arp(t, [523, 392], 0.045, { type: 'triangle', dur: 0.095, vol: 0.078 }),
   deny: (t) => {
-    tone(t, { type: 'square', f0: 200, dur: 0.08, vol: 0.06 });
-    tone(t + 0.09, { type: 'square', f0: 150, dur: 0.14, vol: 0.06 });
+    arp(t, [208, 156], 0.074, { type: 'square', lp: 940, dur: 0.13, vol: 0.063 });
   },
   // Fresh snow underfoot (the Frostfell's, Player.update): two short crunches, a little under the
   // wet step.
@@ -1164,35 +1193,49 @@ const SFX = {
     noise(t, { filter: 'bandpass', f0: 1800, f1: 900, q: 0.8, dur: 0.07, vol: 0.14 });
     noise(t + 0.035, { filter: 'bandpass', f0: 1400, f1: 700, q: 0.8, dur: 0.05, vol: 0.08 });
   },
-  descend: (t) => {
-    arp(t, [392, 330, 262, 196, 131], 0.12, { type: 'triangle', dur: 0.5, vol: 0.1 });
+  descend: (t, o) => {
+    const up = o.kind === 'exit';
+    arp(t, up ? [131, 196, 262, 330, 392] : [392, 330, 262, 196, 131], 0.12, { type: 'triangle', dur: 0.5, vol: 0.1 });
+    if (o.kind) {
+      // The portcullis catches as the scene changes at the fade's midpoint.
+      noise(t, { filter: 'bandpass', f0: 260, f1: 830, dur: 0.59, vol: 0.155, attack: 0.26, curve: 'lin' });
+      tone(t + 0.565, { type: 'sine', f0: 165, f1: 48, dur: 0.39, vol: 0.17 });
+      noise(t + 0.569, { f0: 2100, f1: 310, dur: 0.17, vol: 0.18 });
+      tone(t + 0.591, { type: 'sine', f0: up ? 1568 : 785, dur: 0.59, vol: 0.047 });
+    }
     noise(t, { f0: 400, f1: 100, dur: 1.5, vol: 0.2, attack: 0.3 });
   },
 };
 
 const weaponFamily = { hit: 'slash', crit: 'shard', bones: 'wood', burn: 'fireball', aura: 'shard', rumble: 'whoosh',
-  reap: 'whoosh', gem: 'shard', explode: 'fireball' };
+  reap: 'whoosh', gem: 'shard', explode: 'fireball', glaive: 'blade', glaiveBack: 'blade', glaiveCatch: 'wood' };
+// Persistent fields report every contact. Hear the material in pulses and
+// keep the limits separate from pickups, enemy blows and other weapons.
+const weaponLimits = { hit: [0.19, 1], crit: [0.18, 1], bones: [0.12, 2], arrow: [0.054, 3], dagger: [0.055, 3],
+  explode: [0.21, 1], zap: [0.074, 3],
+  glaive: [0.075, 2], glaiveBack: [0.16, 1], glaiveCatch: [0.16, 1] };
 export function weaponSfx(w, name, opts) {
   const id = w?.soundId || w?.baseId || w?.id;
   const formId = w?.id || id;
-  w?.g?.onWeaponCue?.(id, name, formId);
+  w?.g?.onWeaponCue?.(id, name, formId, opts);
   sfx(name, id ? { ...opts, weaponId: id, formId } : opts);
 }
 
 export function sfx(name, opts = {}) {
   if (!A.ctx || A.vol.sfx <= 0 || A.hushed) return;
   if (A.weaponAudition !== null && !opts.weaponId) return;
-  const fn = SFX[name];
+  const fn = SFX[name] || (opts.weaponId && SFX[weaponFamily[name]]);
   if (!fn) return;
   const t = A.ctx.currentTime;
-  const lim = LIMITS[name];
+  const lim = (opts.weaponId && weaponLimits[name]) || LIMITS[name];
   if (lim) {
     // Reuse a short queue per sound. Release voices on the audio clock
     // even if the main thread is busy, without a timer on every hit.
-    let v = A.voices.get(name);
+    const key = opts.weaponId ? opts.weaponId + '/' + name : name;
+    let v = A.voices.get(key);
     if (!v) {
       v = { last: -Infinity, next: 0, free: new Float64Array(lim[1]) };
-      A.voices.set(name, v);
+      A.voices.set(key, v);
     }
     if (t - v.last < lim[0] || t < v.free[v.next]) return;
     v.last = t;
@@ -1202,20 +1245,28 @@ export function sfx(name, opts = {}) {
   try {
     const o = { p: opts.pitch ?? 1, pan: opts.pan ?? 0, size: opts.size ?? 1, kind: opts.kind, from: opts.from };
     // Nested recipes (thaw, banish) follow the outer name's bus.
-    BUS = COMBAT.has(name) ? A.combatBus : A.sfxBus;
+    BUS = opts.weaponId || COMBAT.has(name) ? A.combatBus : A.sfxBus;
     const rate = (1 + (o.p - 1) * RECORDED.pitch) / Math.pow(o.size, 0.25);
     // A cue that is not a weapon's keeps its own sound.
-    const choice = opts.weaponId
-      ? resolveWeaponSound(A.weaponAudition ?? weaponSoundChoice(opts.weaponId), opts.weaponId, opts.formId)
-      : 'current';
+    const style = opts.weaponId ? A.weaponAudition ?? weaponSoundChoice(opts.weaponId) : 'current';
+    const choice = resolveWeaponSound(style, opts.weaponId, opts.formId);
     if (choice.startsWith('clip:')) {
       const loading = loadWeaponRecording(A.ctx, choice.slice(5));
-      if (loading.ready) { playWeaponRecording(A.ctx, out(o.pan), loading.ready, t + 0.005, rate); return; }
+      if (loading.ready) {
+        // A custom recording is the complete throw, never replayed on the turn and catch.
+        if (name === 'glaiveBack' || name === 'glaiveCatch') return;
+        playWeaponRecording(A.ctx, out(o.pan), loading.ready, t + 0.005, rate, style === 'current' ? 0.81 : 1);
+        if (style === 'current') playWeaponVoice(A.ctx, BUS, name, style, opts, t + 0.005, true);
+        return;
+      }
       loading.catch(() => {});
     }
+    if (opts.weaponId && opts.weaponSound !== false &&
+      playWeaponVoice(A.ctx, BUS, name, style.startsWith('clip:') ? 'current' : style, opts, t + 0.005)) return;
     const family = opts.weaponId ? weaponFamily[name] || name : name;
     const alternative = opts.weaponSound !== false && scheduleWeaponSound(A.ctx, BUS, family, choice, opts, t + 0.005);
-    if (!alternative && !(RECORDED.names.has(name) && sample(t + 0.005, name, { vol: RECORDED.vol, pan: o.pan, rate }))) fn(t + 0.005, o);
+    const vol = name === 'hit' || name === 'crit' ? RECORDED.vol * IMPACT_GAIN : RECORDED.vol;
+    if (!alternative && !(RECORDED.names.has(name) && sample(t + 0.005, name, { vol, pan: o.pan, rate }))) fn(t + 0.005, o);
     if (ducks(name, o.size)) duckMusic();
     // After the limits above: a cue its limit swallowed dips nothing.
     const cut = name === 'gear' ? (o.size >= GEAR_CUT.rarity ? GEAR_CUT.secs : 0) : CUTS[name];
@@ -1289,6 +1340,28 @@ export function villageBed(t, x, y, panel = false) {
     }
   } catch {
     /* A missing sound must not interrupt a visit. */
+  }
+}
+
+// Schedule the next sound against the run clock and guard against fast-forward
+// on the audio clock as well. A pause or a map change never queues missed calls.
+let lastLandscape = -Infinity;
+export function landscapeSound(game) {
+  const now = game.clock;
+  if (now < (game.nextLandscape ?? 1.8)) return;
+  game.nextLandscape = now + 5.5 + 6.5 * timbre();
+  if (!A.ctx || A.hushed || A.weaponAudition !== null || A.vol.sfx <= 0 ||
+      A.ctx.currentTime - lastLandscape < 2 || game.boss || game.card ||
+      game.settings.weather === false || (!game.inCrypt && game.weather?.now.rain > 0.3)) return;
+  const kind = game.world.info ? game.world.look : game.look.id;
+  lastLandscape = A.ctx.currentTime;
+  try {
+    BUS = A.combatBus;
+    scoreLandscape(tone, noise, lastLandscape + 0.005, kind, 0.86 + timbre() * 0.28, 1.32 * timbre() - 0.66);
+  } catch {
+    // Audio support is optional.
+  } finally {
+    BUS = null;
   }
 }
 

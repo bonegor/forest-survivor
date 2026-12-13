@@ -102,6 +102,7 @@ try {
 
   const result = await page.evaluate(async () => {
     const { scheduleWeaponSound, resolveWeaponSound, WEAPON_SOUND_STYLES, WEAPON_SOUND_NAMES } = await import('/js/engine/weapon-sounds.js');
+    const { playWeaponVoice } = await import('/js/engine/weapon-voices.js');
     const { loadWeaponRecording, playWeaponRecording } = await import('/js/engine/weapon-recordings.js');
     const { makeWeaponPreview, PREVIEW_SECONDS } = await import('/sound-lab/preview.js');
     const { setVolumes, stopMusic } = await import('/js/engine/audio.js');
@@ -127,8 +128,8 @@ try {
       const ctx = new OfflineAudioContext(1, 44100 * 9, 44100);
       const current = style.id === 'current' ? await loadWeaponRecording(ctx, currentId) : null;
       for (const when of captures[level]) {
-        if (current) playWeaponRecording(ctx, ctx.destination, current, when, 1);
-        else scheduleWeaponSound(ctx, ctx.destination, 'axe', style.id, {}, when);
+        if (current) playWeaponRecording(ctx, ctx.destination, current, when, 1, 0.81);
+        playWeaponVoice(ctx, ctx.destination, 'axe', style.id, { weaponId: 'axe' }, when, !!current);
       }
       const buffer = await ctx.startRendering();
       metrics.push({ style: style.id, level, shots: captures[level].length, ...measure(buffer) });
@@ -136,7 +137,7 @@ try {
       for (let i = 0; i < samples.length; i++) pcm[i] = Math.round(Math.max(-1, Math.min(1, samples[i])) * 32767);
       clips.push({ name: `${style.id}-axe-level-${level}.wav`, pcm: Array.from(new Uint8Array(pcm.buffer)) });
     }
-    // Simultaneous six-way volleys test the raw synth before the game's limiter/compressor.
+    // Keep checking the fallback for an unknown form separately from the live axe.
     const stress = [];
     for (const style of WEAPON_SOUND_STYLES.slice(1)) for (const name of WEAPON_SOUND_NAMES) {
       const ctx = new OfflineAudioContext(1, 44100, 44100);

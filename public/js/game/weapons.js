@@ -939,10 +939,10 @@ export const KINDS = {
       }
       spawnProjectile(g, {
         kind: 'glaive', sprite: w.s.pull ? 'starglaive' : 'glaive', x: p.x, y: p.y - 1, z: 6, ang, speed: 250 * w.s.speed,
-        out: 0.65, life: 3, r: 6 * w.s.area, dmg: w.s.dmg, pierce: 999, kb: w.s.kb, w, spin: 18, scale: w.s.area,
+        out: 0.65, leadDisc: i === 0, life: 3, r: 6 * w.s.area, dmg: w.s.dmg, pierce: 999, kb: w.s.kb, w, spin: 18, scale: w.s.area,
         hitCd: 0.3, pull: w.s.pull, glow: w.s.pull ? ['#fee761', 24, 'holy', 34] : null, trail: w.s.pull ? PC.Y : null,
       });
-      if (!w.s.ring || i === 0) weaponSfx(w, 'axe', { pitch: rand(1.3, 1.5) });
+      if (!w.s.ring || i === 0) weaponSfx(w, 'glaive', { pitch: rand(0.93, 1.07), pan: Math.cos(ang) * 0.58, salvo: i > 0 });
     },
   },
 

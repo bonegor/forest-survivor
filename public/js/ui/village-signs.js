@@ -1,5 +1,6 @@
 // The village uses its own brass-bound signboards. Everything is drawn on the
 // UI canvas, including the 13-pixel emblems, so the camera never scales a glyph.
+import { bevel, enamel } from './enamel.js';
 import { packedPalette } from '../art/palette.js';
 import { fromRows } from '../engine/pixels.js';
 import { bufToCanvas } from '../engine/sprites.js';
@@ -91,40 +92,9 @@ function emblem(id) {
 const INK = '#0d0b19', IVORY = '#fff0c4', GOLD = '#fee761';
 const type = { outline: null, shadow: INK, align: 'center' };
 
-// Two steps at the corners, the edge catching light from above.
-function bevel(ctx, x, y, w, h, color) {
-  ctx.fillStyle = color;
-  ctx.fillRect(x, y + 2, w, h - 4);
-  ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
-  ctx.fillRect(x + 2, y, w - 4, h);
-}
-
-function frame(ctx, x, y, w, h, lit, gold) {
-  bevel(ctx, x, y, w, h, INK);
-  bevel(ctx, x + 1, y + 1, w - 2, h - 2, lit ? '#d07a35' : gold ? '#81503a' : '#3a425d');
-  bevel(ctx, x + 2, y + 2, w - 4, h - 4, lit ? '#473144' : '#171a30');
-  ctx.fillStyle = lit ? '#613d42' : '#222a44';
-  ctx.fillRect(x + 3, y + 3, w - 6, Math.floor(h / 2) - 3);
-  ctx.fillStyle = lit ? '#8a5545' : '#343f5c';
-  ctx.fillRect(x + 4, y + 2, w - 8, 1);
-  ctx.fillStyle = lit ? GOLD : gold ? '#f0b955' : '#8f7658';
-  ctx.fillRect(x + 3, y + 1, w - 6, 1);
-  // Brass shoulder pieces and a highlight at the turn of the metal.
-  for (const i of [0, 1]) {
-    const side = i ? x + w - 2 : x + 1, corner = i ? x + w - 3 : x + 2;
-    ctx.fillStyle = lit ? '#fff3a8' : gold ? '#ffe28f' : '#dba569';
-    ctx.fillRect(corner, y + 2, 1, 1);
-    ctx.fillRect(side, y + 3, 1, 3);
-    ctx.fillStyle = lit ? GOLD : gold ? '#eca457' : '#a17950';
-    ctx.fillRect(side, y + h - 5, 1, 2);
-    ctx.fillRect(corner, y + h - 3, 1, 1);
-    ctx.fillRect(i ? corner - 3 : corner + 1, y + h - 2, 3, 1);
-  }
-}
-
 export function villageButton(ctx, rect, label, lit) {
   const [x, y, w, h] = rect;
-  frame(ctx, x, y, w, h, lit, false);
+  enamel(ctx, x, y, w, h, lit, false);
   drawText(ctx, label, x + w / 2, y + Math.floor((h - 8) / 2), { ...type, color: lit ? GOLD : IVORY });
 }
 
@@ -136,7 +106,7 @@ export function routeLabel(r) {
 export function routeButton(ctx, r, number, lit) {
   const [x, y, w, h] = r.rect, gate = r.id === 'gate';
   const label = routeLabel(r), lw = textWidth(label), icon = emblem(r.id);
-  frame(ctx, x, y, w, h, lit, gate);
+  enamel(ctx, x, y, w, h, lit, gate);
   // Portrait: a full row for the emblem, a second for its word. In landscape
   // the key sits in its own dark recess to the right of the legend.
   // Change the whole row together. Inventory is the widest word.

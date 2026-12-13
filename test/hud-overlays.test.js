@@ -43,7 +43,7 @@ function shown(g, W, H) {
   const ult = g.player.ultLocked ? g.hud.lockLabel(W) : g.hud.ultLabel();
   return {
     level: drawn.has(textCanvas(`LV ${g.player.level}`, ['#ffffff', '#fee761', '#feae34'])),
-    plates: drawn.has(textCanvas('WEAPONS', '#c5ad88', null)),
+    plates: drawn.has(textCanvas('WEAPONS', '#f4dfb0', null)),
     ult: !!ult && ['#fee761', '#f6757a', '#8b9bb4'].some((color) => drawn.has(textCanvas(ult, color))),
   };
 }

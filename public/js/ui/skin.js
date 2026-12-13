@@ -1,4 +1,4 @@
-// The menus' frames, buttons, pointer and dividers, cut from the Creative Commons library
+// The menus' frames, small buttons, pointer and dividers, cut from the Creative Commons library
 // (public/assets/ui, baked by tools/bake-ui.mjs) and recoloured into the game's palette here.
 // Each piece is drawn nine-sliced: its corners as they are, its edges and middle stretched.
 
@@ -6,6 +6,7 @@ import PIECES from '../../assets/ui/pieces.js';
 import { bufToCanvas } from '../engine/sprites.js';
 import { hexPack } from '../engine/pixels.js';
 import { makeCanvas } from '../engine/util.js';
+import { enamel } from './enamel.js';
 
 const decoded = new Map();
 function piece(name) {
@@ -81,13 +82,19 @@ export function panelFrame(ctx, x, y, w, h, trim, rivets) {
 // Lucifer's pointed button, in rows 1-13 of its sheet: the rim, the face, the face's shade, the
 // drop shadow below and its black outline.
 const BUTTON = {
-  idle: { '#8d8d8d': '#9e5b47', '#757575': '#3e2731', '#393a3b': '#2b1b26', '#28221f': '#0d0b14', '#000000': INK },
-  focus: { '#8d8d8d': '#fee761', '#757575': '#733e39', '#393a3b': '#4f2a2e', '#28221f': '#0d0b14', '#000000': '#be4a2f' },
-  pulse: { '#8d8d8d': '#fff6c2', '#757575': '#7f4540', '#393a3b': '#4f2a2e', '#28221f': '#0d0b14', '#000000': '#f77622' },
-  on: { '#8d8d8d': '#feae34', '#757575': '#733e39', '#393a3b': '#4f2a2e', '#28221f': '#0d0b14', '#000000': INK },
-  off: { '#8d8d8d': '#4a3540', '#757575': '#221820', '#393a3b': '#1a1219', '#28221f': '#0d0b14', '#000000': INK },
+  idle: { '#8d8d8d': '#8f7658', '#757575': '#222a44', '#393a3b': '#171a30', '#28221f': '#0d0b14', '#000000': INK },
+  focus: { '#8d8d8d': '#fee761', '#757575': '#613d42', '#393a3b': '#473144', '#28221f': '#0d0b14', '#000000': '#be4a2f' },
+  pulse: { '#8d8d8d': '#fff6c2', '#757575': '#613d42', '#393a3b': '#473144', '#28221f': '#0d0b14', '#000000': '#f77622' },
+  on: { '#8d8d8d': '#feae34', '#757575': '#343f5c', '#393a3b': '#171a30', '#28221f': '#0d0b14', '#000000': INK },
+  off: { '#8d8d8d': '#3a425d', '#757575': '#1b1e2d', '#393a3b': '#131522', '#28221f': '#0d0b14', '#000000': INK },
 };
 export function buttonFace(ctx, x, y, w, h, state = 'idle') {
+  // Keep the pointed shape on small controls and disabled actions. Full controls
+  // have room for the brass shoulders of the village's signs.
+  if (state !== 'off' && w >= 22 && h >= 13) {
+    enamel(ctx, x, y, w, h, state === 'focus' || state === 'pulse', state === 'on', state === 'pulse');
+    return;
+  }
   const img = skin('button', BUTTON[state] || BUTTON.idle, state);
   // A short one (under 13) keeps its top and bottom rows and loses the middle.
   const top = Math.min(6, h >> 1), bottom = Math.min(6, h - top);

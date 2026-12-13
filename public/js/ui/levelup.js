@@ -15,6 +15,7 @@ import { panel, button, dim, drawText, drawRich, wrapText, textWidth, fitText, t
 import { buttonFace } from './skin.js';
 import { takenFlyer } from './taken.js';
 import { FLIP, drawCardBack, drawRays, flipCard, stepPitch } from './card-fx.js';
+import { itemMount } from './item-mount.js';
 import { toldCompletes, completesLine, choiceInfo } from './card-info.js';
 import { cardDescription, cardPreview } from './card-preview.js';
 import { DIM_IN, tiltedStamp } from './overlay-fx.js';
@@ -463,8 +464,8 @@ export class LevelUpOverlay {
       }
       if (lit) {
         // Just past the hold the ring flashes white, then pulses in the card's colour.
-        const snap = this.t - Math.max(this.readyAt, this.flips[i] + FLIP.dur) < 0.12;
-        ctx.fillStyle = red ? '#e43b44' : snap || Math.sin(this.t * 6) > 0 ? '#ffffff' : gold ? '#fee761' : info.color;
+        const snap = this.g.settings.softFlash !== true && this.t - Math.max(this.readyAt, this.flips[i] + FLIP.dur) < 0.12;
+        ctx.fillStyle = red ? '#e43b44' : snap ? '#ffffff' : gold ? '#fee761' : info.color;
         ctx.fillRect(x - 3, y + lift - 3, w + 6, 2);
         ctx.fillRect(x - 3, y + lift + h + 1, w + 6, 2);
         ctx.fillRect(x - 3, y + lift - 1, 2, h + 2);
@@ -482,7 +483,9 @@ export class LevelUpOverlay {
         ctx.globalAlpha = 1;
       }
       const icon = SPR[info.icon].frames[0];
-      const blink = Math.floor(this.t * 4) % 2;
+      const blink = this.g.settings.softFlash !== true && Math.floor(this.t * 4) % 2;
+      const accent = gold ? '#fee761' : info.color;
+      const nameColor = info.color === '#0099db' ? '#62d8ff' : info.color === '#63c74d' ? '#9ee562' : info.color;
       // FIRST FIND in green over NEW's gold (firstFind); its short form where the card is narrow. Its
       // white blink holds steady green with FLASHES: SOFT. A card that takes the last free slot says
       // so in orange in NEW's place (lastSlot), its short form LAST SLOT; a FIRST FIND keeps its own
@@ -495,9 +498,10 @@ export class LevelUpOverlay {
         // as twice it and the pips under it reach 46 px down, past a frame that short.
         const tall = h >= 50, ic = icon.c, iw = tall ? ic.width * 2 : ic.width, ih = tall ? ic.height * 2 : ic.height;
         const iy = tall ? 5 : Math.max(3, (h - ih - (info.max > 1 ? 5 : 0)) >> 1);
+        if (tall) itemMount(ctx, x + 22, y + lift + 21, 17, 38, accent);
         ctx.drawImage(ic, x + 22 - (iw >> 1), y + lift + iy, iw, ih);
         drawPips(ctx, x + 22, y + lift + (tall ? 41 : iy + ih + 2), c.level, info.max, this.t);
-        drawText(ctx, info.name, x + 44, y + lift + 6, { color: info.color });
+        drawText(ctx, info.name, x + 44, y + lift + 6, { color: nameColor });
         const tag = textWidth(info.name) + textWidth(full) + 58 <= w ? full : short;
         if (tag) drawText(ctx, tag, x + w - 6, y + lift + 6, { align: 'right', color: tagColor });
         // The lines that fit over the frame's foot, or over the gold line or the evolution's at it.
@@ -524,10 +528,11 @@ export class LevelUpOverlay {
         // Use the native icon on short cards so the text still fits above
         // the evolution. Otherwise each pixel is a block of four.
         const ic = icon.c, scale = compact ? 1 : 2;
+        itemMount(ctx, x + w / 2, y + lift + (compact ? 16 : 24), compact ? 10 : 18, w - 16, accent);
         ctx.drawImage(ic, Math.round(x + (w - ic.width * scale) / 2), y + lift + 8, ic.width * scale, ic.height * scale);
         let ty = y + lift + (compact ? 27 : 44);
         for (const ln of wrapText(info.name, w - 10)) {
-          drawText(ctx, ln, x + w / 2, ty, { align: 'center', color: info.color });
+          drawText(ctx, ln, x + w / 2, ty, { align: 'center', color: nameColor });
           ty += 9;
         }
         if (full) {

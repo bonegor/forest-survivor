@@ -896,7 +896,7 @@ export class Enemy {
           this.counterUntil = g.clock + LORD_COUNTER.recovery;
           this.counterReady = true;
         }
-        sfx('enemyshot', { pan: clamp((this.x - p.x) / 200, -1, 1) });
+        sfx('enemyshot', { kind: s.kind, pan: clamp((this.x - p.x) / 200, -1, 1) });
       }
       return aim(0, 0, 0);
     }

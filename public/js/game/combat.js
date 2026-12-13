@@ -391,7 +391,7 @@ export const Combat = {
       case 'blood':
         ps.burst(e.x, e.y, 6, 8, [PC.r, PC.R, PC.x], 70, 0.7, 1, P.GROUND | P.FADE, { vz: 70, grav: 280, angle: ang, spread: DP.spread });
         if (chance(0.6)) this.addDecal('blood', dx0, dy0, 3 + e.r * 0.6);
-        sfx('die', { pitch: rand(0.8, 1.1), pan });
+        sfx('die', { kind: D, pitch: rand(0.8, 1.1), pan });
         break;
       case 'bones':
         ps.burst(e.x, e.y, 8, 6, [PC.z, PC.Z, PC.T], 80, 1, 1, P.GROUND | P.FADE, { vz: 100, grav: 300, angle: ang, spread: DP.spread });
@@ -401,22 +401,22 @@ export const Combat = {
       case 'goo':
         ps.burst(e.x, e.y, 4, 10, [PC.L, PC.l, PC.e], 70, 0.7, 1, P.GROUND | P.FADE, { vz: 60, grav: 250, angle: ang, spread: DP.spread });
         this.addDecal('goo', dx0, dy0, 3 + e.r * 0.6);
-        sfx('goo', { pitch: rand(0.9, 1.3), pan });
+        sfx('goo', { kind: D, pitch: rand(0.9, 1.3), pan });
         break;
       case 'ecto':
         ps.burst(e.x, e.y - 6, 4, 14, [PC.c, PC.G, PC.w], 40, 1, 2, P.GLOW | P.FADE | P.SHRINK, { vz: 40, drag: 2 });
-        sfx('die', { pitch: 1.5, pan });
+        sfx('die', { kind: D, pitch: 1.5, pan });
         break;
       case 'ash':
         ps.burst(e.x, e.y - 4, 4, 12, [PC.o, PC.y, PC.O], 80, 0.8, 1, P.GLOW | P.FADE, { vz: 60 });
         ps.burst(e.x, e.y, 4, 6, [PC.a, PC.A], 40, 1.2, 2, P.FADE, { vz: 30 });
         this.addDecal('ash', e.x, e.y, 4);
-        sfx('die', { pitch: 0.7, pan });
+        sfx('die', { kind: D, pitch: 0.7, pan });
         break;
       case 'dark':
         ps.burst(e.x, e.y - 4, 4, 10, [PC.P, PC.p, PC.q], 70, 0.7, 1, P.GLOW | P.FADE, { vz: 50 });
         if (chance(0.5)) this.addDecal('dark', e.x, e.y, 3 + e.r * 0.5);
-        sfx('die', { pitch: rand(1, 1.3), pan });
+        sfx('die', { kind: D, pitch: rand(1, 1.3), pan });
         break;
       // The Survival maps' (data/enemies.js): the desert's dead crumble to sand and dust, the
       // Frostfell's shatter in shards of ice, the Bloomvale's burst in sap and petals. Each with the
@@ -425,25 +425,25 @@ export const Combat = {
         ps.burst(e.x, e.y, 6, 10, [PC.T, PC.C, PC.D], 60, 0.8, 1, P.GROUND | P.FADE, { vz: 60, grav: 260, angle: ang, spread: DP.spread });
         ps.burst(e.x, e.y - 4, 4, 6, [PC.t, PC.D, PC.H], 25, 1.2, 2, P.FADE, { vz: 20, drag: 1.5 });
         if (chance(0.5)) this.addDecal('sand', dx0, dy0, 3 + e.r * 0.6);
-        sfx('die', { pitch: rand(0.6, 0.75), pan });
+        sfx('die', { kind: D, pitch: rand(0.6, 0.75), pan });
         break;
       case 'ice':
         ps.burst(e.x, e.y - 4, 6, 12, [PC.w, PC.X, PC.c, PC.G], 80, 0.7, 1, P.GLOW | P.GROUND | P.FADE, { vz: 90, grav: 300, angle: ang, spread: DP.spread });
         if (chance(0.5)) this.addDecal('ice', dx0, dy0, 3 + e.r * 0.5);
-        sfx('die', { pitch: rand(1.4, 1.7), pan });
+        sfx('die', { kind: D, pitch: rand(1.4, 1.7), pan });
         break;
       case 'sap':
         ps.burst(e.x, e.y, 6, 8, [PC.L, PC.e, PC.y], 70, 0.7, 1, P.GROUND | P.FADE, { vz: 70, grav: 280, angle: ang, spread: DP.spread });
         ps.burst(e.x, e.y - 6, 6, 6, [PC.i, PC.P, PC.Y, PC.l], 30, 1.3, 1, P.FADE, { vz: 25, drag: 2.5 });
         if (chance(0.6)) this.addDecal('sap', dx0, dy0, 3 + e.r * 0.6);
-        sfx('goo', { pitch: rand(0.7, 0.9), pan });
+        sfx('goo', { kind: D, pitch: rand(0.7, 0.9), pan });
         break;
       case 'gold':
         ps.burst(e.x, e.y - 4, 6, 24, [PC.Y, PC.y, PC.w], 120, 1, 1, P.GLOW | P.FADE, { vz: 90 });
         sfx('chest');
         break;
       default:
-        sfx('die', { pan });
+        sfx('die', { kind: D, pan });
     }
     if (e.elite || e.boss || e.def.mass >= 3) {
       sfx('bigdie', { pan });

@@ -40,7 +40,7 @@
 //             the weather's full wind; rain, hidden where rain is seen, as the fireflies are }
 //   weather   the climate (weather.js): null, the Darkwood's rain and clear (weather.js SKIES and
 //             SPELLS); else { skies, spells, and how its weather looks and falls }
-//   crypt     { door: its crypts' sprite (26 x 29, open and sealed: forest.js, Game.drawCrypt),
+//   crypt     { door: compact fallback for art/crypt-portals.js (open and sealed),
 //             inside: the Dungeon look within (dungeon.js THEMES; null: the Darkwood's, cryptLook),
 //             kinds: what its crypts are called (null: worlds.js CRYPT_KIND), light and glow: the
 //             light an open door casts and its glow's colour (Game.draw; the Darkwood's violet without) }

@@ -16,6 +16,31 @@ import { bounds, hexPack, unpack } from '../engine/pixels.js';
 export const SCENE = { w: 64, h: 44 };
 const cache = new Map();
 
+// Three coloured shields. Count the chevrons to read the challenge even
+// without the colour. Kept at one UI pixel per stitch on the smallest button.
+const SHIELD = [['#63c74d', '#265c42'], ['#2ce8f5', '#124e89'], ['#f6757a', '#a22633']];
+export function challengeShield(ctx, x, y, rank) {
+  const [light, dark] = SHIELD[rank];
+  for (let i = 0; i < 11; i++) {
+    const side = i < 7 ? 0 : i - 6;
+    ctx.fillStyle = '#0d0b14';
+    ctx.fillRect(x + side, y + i, 11 - 2 * side, 1);
+    if (i === 10) continue;
+    ctx.fillStyle = i === 0 ? '#fff0c4' : '#ce925d';
+    ctx.fillRect(x + side + 1, y + i, 9 - 2 * side, 1);
+  }
+  ctx.fillStyle = dark;
+  ctx.fillRect(x + 2, y + 1, 7, 6);
+  ctx.fillRect(x + 3, y + 7, 5, 1);
+  ctx.fillRect(x + 4, y + 8, 3, 1);
+  ctx.fillStyle = light;
+  for (let i = 0; i <= rank; i++) {
+    const top = y + 4 - rank + 2 * i;
+    ctx.fillRect(x + 3, top, 5, 1);
+    ctx.fillRect(x + 5, top + 1, 1, 1);
+  }
+}
+
 export function trialScene(mode, open, map) {
   const own = mode === 's15' && Object.hasOwn(MAP_SCENES, map ?? '') ? map : null;
   const key = mode + (own ? ':' + own : '') + (open ? '' : ':locked');
@@ -24,9 +49,9 @@ export function trialScene(mode, open, map) {
   x.imageSmoothingEnabled = false;
   (mode === 'dungeon' ? stairs : mode === 'ranked' ? bloodMoon : own ? MAP_SCENES[own] : dusk)(x, SCENE.w, SCENE.h);
   if (!open) {
-    // In shadow: the picture all but gone, its shapes still there.
+    // Keep the landscape identifiable behind the padlock.
     x.globalCompositeOperation = 'source-atop';
-    x.fillStyle = 'rgba(14,10,22,0.82)';
+    x.fillStyle = 'rgba(14,10,22,0.64)';
     x.fillRect(0, 0, SCENE.w, SCENE.h);
     x.globalCompositeOperation = 'source-over';
   }
@@ -470,8 +495,45 @@ export function portraitBackdrop(w, h, color, locked = false) {
   x.fillRect(0, floorY + 1, w, h - floorY - 1);
   x.fillStyle = tones[4];
   x.fillRect(0, floorY + Math.ceil((h - floorY) / 2), w, h);
+  if (w >= 70 && h >= 42) stageLights(x, w, floorY, tones, locked);
   backdrops.set(key, c);
   return c;
+}
+
+// Two stone piers and their hanging lanterns. Behind the figure, so a cape or
+// a long sweep of the blade can pass in front of either lamp uninterrupted.
+function stageLights(ctx, w, floor, tones, locked) {
+  for (const sign of [-1, 1]) {
+    const origin = sign < 0 ? 0 : w;
+    const mark = (x, y, width, height, ink) => {
+      ctx.fillStyle = ink;
+      ctx.fillRect(origin + (sign < 0 ? x : -x - width), y, width, height);
+    };
+    for (let i = 0; i < 6; i++) {
+      mark(0, i * 2, 20 - i * 3, 2, '#0f1020');
+      mark(18 - i * 3, i * 2, 3, 1, '#3a3850');
+    }
+    mark(1, 9, 6, floor - 8, '#191a2d');
+    mark(5, 10, 1, floor - 9, '#3a3b52');
+    mark(5, 14, 1, 11, locked ? '#3a4466' : '#77514c');
+    for (const y of [10, floor - 4]) {
+      mark(0, y, 9, 3, '#222339');
+      mark(0, y, 9, 1, '#655160');
+      mark(7, y, 2, 1, locked ? '#5a6988' : '#ce925d');
+    }
+    const y = Math.max(13, Math.round(floor * .32));
+    mark(12, 4, 1, y - 4, '#71515a');
+    mark(10, y - 1, 5, 1, '#ce925d');
+    mark(9, y, 7, 9, '#0d0b14');
+    mark(10, y + 1, 5, 6, locked ? '#3a4466' : '#be4a2f');
+    mark(11, y + 1, 3, 5, locked ? '#5a6988' : '#feae34');
+    mark(12, y + 2, 1, 3, locked ? '#8b9bb4' : '#fff6c2');
+    mark(10, y + 7, 5, 1, '#ce925d');
+    mark(12, y + 9, 1, 2, '#81503a');
+    mark(0, floor, 10, 2, '#191a2d');
+    mark(12, floor + 2, 6, 1, tones[1]);
+    mark(9, floor + 4, 4, 1, tones[2]);
+  }
 }
 
 // A flat pixel ellipse (a ground shadow), centred on (cx, cy).
