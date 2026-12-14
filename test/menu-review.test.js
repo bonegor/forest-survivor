@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { UI } from '../public/js/ui/ui.js';
 import { input } from '../public/js/engine/input.js';
+import { view } from '../public/js/engine/view.js';
 import { CodexScreen, ArmoryScreen, RecordsScreen, ModeScreen, OptionsScreen, menuEntries, upgradeEffect, armoryRowPrice, armoryStartRow, UP_ICONS, UPGRADE_GROUPS } from '../public/js/ui/screens.js';
 import { SPR } from '../public/js/engine/sprites.js';
 import { codexSummary, evolutionRecipe, controlLines, EFFORT_NOTE, fusionRecipe } from '../public/js/ui/menu-copy.js';
@@ -376,6 +377,62 @@ test('Enter on a volume row steps it up, wherever the mouse last was', () => {
   activate(s, a, 'o_music');
   assert.equal(a.settings.music, 0.6);
   input.mouse.x = input.mouse.y = -1;
+});
+
+test('Options keeps touch targets separated in portrait, landscape, pause and short frames', () => {
+  const device = input.device, safe = view.safe;
+  try {
+    input.device = 'touch';
+    for (const [W, H, inset, bottom] of [[293, 633, 0, 12], [240, 426, 0, 0], [633, 293, 22, 12],
+      [426, 240, 0, 0], [406, 228, 15, 16], [320, 180, 0, 0], [228, 172, 0, 0]]) {
+      view.safe = { left: inset, right: inset, bottom };
+      for (const paused of [true, false]) {
+        const a = app(), s = new OptionsScreen();
+        Object.assign(a.store, { mode: 'local', exportSave: () => 'save' });
+        Object.assign(a.settings, { music: 0.55, sfx: 0.75 });
+        s.enter(a);
+        s.draw(ctx, W, H, .3, paused);
+        assert.equal(a.ui.items.some(i => i.id === 'o_reset'), !paused);
+        for (const [j, b] of a.ui.items.entries()) {
+          const label = `${W}x${H} ${b.id}`;
+          assert.ok(b.x >= inset && b.y >= 24 && b.x + b.w <= W - inset && b.y + b.h <= H - bottom, label);
+          if (H >= 240) assert.ok(b.h >= 22, label);
+          for (const c of a.ui.items.slice(0, j)) {
+            assert.ok(b.x + b.w <= c.x || c.x + c.w <= b.x || b.y + b.h <= c.y || c.y + c.h <= b.y, `${label}/${c.id}`);
+          }
+        }
+      }
+    }
+  } finally { input.device = device; view.safe = safe; }
+});
+
+test('the volume ends step down and up, and the meter sets an exact level from a half step', () => {
+  const a = app(), s = new OptionsScreen();
+  a.applySettings = () => {};
+  Object.assign(a.settings, { music: .5, sfx: .55 });
+  s.enter(a);
+  draw(s, a);
+  const click = (id, offset) => {
+    const b = a.ui.items.find(b => b.id === id);
+    Object.assign(input.mouse, { x: b.x + offset, y: b.y + (b.h >> 1), clicked: true });
+    draw(s, a);
+  };
+  try {
+    click('o_music', 8);
+    assert.equal(a.settings.music, .4);
+    click('o_music', 212);
+    assert.equal(a.settings.music, .5);
+    // At 220 px, the ten divisions span x = 101 to 171.
+    click('o_sfx', 143);
+    assert.equal(a.settings.sfx, .6);
+    click('o_sfx', 115);
+    assert.equal(a.settings.sfx, .2);
+    click('o_sfx', 171);
+    assert.equal(a.settings.sfx, 1);
+    click('o_sfx', 101);
+    assert.equal(a.settings.sfx, 0);
+    assert.equal(a.settings.music, .5);
+  } finally { input.mouse.x = input.mouse.y = -1; }
 });
 
 // L7-01 of the 29 November 2026 review: SAVE FILE beside RESET PROGRESS where the save is this

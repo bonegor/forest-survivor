@@ -1,6 +1,7 @@
 // Keyboard, mouse, touch and gamepad input folded into a few named actions.
 
 import { view } from './view.js';
+import { fullscreenState } from './fullscreen.js';
 
 const BIND = {
   up: { keys: ['KeyW', 'ArrowUp'], pad: [12] },
@@ -53,6 +54,50 @@ const DIAGONAL_RELEASE_MS = 80;
 // Fingers down that act as a click when they lift, by touch id (initInput).
 const taps = new Map();
 
+// Keep the last reading per controller. A held button on the spare pad is neither a fresh
+// press when switching to it nor a reason to take control from the pad currently in hand.
+const controllers = new Map();
+const NAV = ['', 'up', 'down', 'left', 'right'];
+function pollControllers(pads, active) {
+  let best = null, priority = -1;
+  for (const c of controllers.values()) c.connected = false;
+  for (const gp of pads) {
+    if (!gp?.connected) continue;
+    let c = controllers.get(gp.index);
+    if (!c || c.id !== gp.id) {
+      c = { index: gp.index, id: gp.id, buttons: [], prev: [], nav: 0, tilted: false,
+        ps: /054c|playstation|dualshock|dualsense/i.test(gp.id || '') };
+      controllers.set(gp.index, c);
+    }
+    c.connected = true;
+    const reuse = c.prev;
+    c.prev = c.buttons;
+    c.buttons = reuse;
+    c.buttons.length = gp.buttons.length;
+    c.pressed = false;
+    for (let i = 0; i < gp.buttons.length; i++) {
+      const b = gp.buttons[i];
+      c.buttons[i] = b.pressed || b.value > 0.5;
+      if (c.buttons[i] && !c.prev[i]) c.pressed = true;
+    }
+    const x = c.ax = gp.axes[0] || 0, y = c.ay = gp.axes[1] || 0;
+    // Let go nearer the centre than the point of engagement. A stick wavering on the
+    // threshold mustn't flick through a row of choices or keep stealing the focus.
+    const dir = y < -0.6 ? 1 : y > 0.6 ? 2 : x < -0.6 ? 3 : x > 0.6 ? 4 :
+      (c.nav === 1 && y < -0.42 || c.nav === 2 && y > 0.42 ||
+       c.nav === 3 && x < -0.42 || c.nav === 4 && x > 0.42) ? c.nav : 0;
+    c.step = dir && dir !== c.nav ? NAV[dir] : null;
+    c.nav = dir;
+    const tilted = x * x + y * y > (c.tilted ? 0.35 ** 2 : 0.5 ** 2);
+    c.action = c.pressed ? 2 : c.step || (tilted && !c.tilted) ? 1 : 0;
+    c.tilted = tilted;
+    const score = 2 * c.action + Number(c === active);
+    if (score > priority) { best = c; priority = score; }
+  }
+  for (const [index, c] of controllers) if (!c.connected) controllers.delete(index);
+  return best;
+}
+
 export const input = {
   held: new Set(),
   stopAim: null, // two movement keys lifted together this frame (aim only, never extra movement)
@@ -65,7 +110,7 @@ export const input = {
   joystickEnabled: false,
   touchRegions: null, // (x, y) => action | null, set by the active screen
   device: 'kb',
-  pad: { index: -1, buttons: [], prev: [], ax: 0, ay: 0, navPrev: 0, ps: false },
+  pad: { index: -1, buttons: [], prev: [], ax: 0, ay: 0, nav: null, navHeld: '', ps: false },
   anyKey: false,
   typed: [],
   // The game was left this frame (initInput): its window lost the focus or its tab was hidden.
@@ -144,35 +189,23 @@ export const input = {
     try {
       pads = navigator.getGamepads?.() || [];
     } catch {}
-    let gp = null;
-    for (const p of pads) if (p && p.connected) { gp = p; break; }
     const pad = this.pad;
-    // The pad in hand went (asleep, flat, its cable out): the run pauses as for a lost focus, rather
-    // than leave the hero standing still while the horde hits.
-    if (!gp && pad.index >= 0 && this.device === 'pad') this.away = true;
-    pad.index = gp ? gp.index : -1;
-    pad.prev = pad.buttons;
-    pad.nav = null;
-    if (gp) {
-      pad.buttons = gp.buttons.map((b) => b.pressed || b.value > 0.5);
-      pad.ax = gp.axes[0] || 0;
-      pad.ay = gp.axes[1] || 0;
-      // A PlayStation pad (Sony's vendor id, or its name): the hints show its symbols (padKey).
-      pad.ps = /054c|playstation|dualshock|dualsense/i.test(gp.id || '');
-      if (pad.buttons.some((b, i) => b && !pad.prev[i]) || Math.hypot(pad.ax, pad.ay) > 0.5) this.device = 'pad';
-      // Stick-to-dpad edge for menu navigation.
-      let dir = 0;
-      if (pad.ay < -0.6) dir = 1;
-      else if (pad.ay > 0.6) dir = 2;
-      else if (pad.ax < -0.6) dir = 3;
-      else if (pad.ax > 0.6) dir = 4;
-      if (dir && dir !== pad.navPrev) pad.nav = ['', 'up', 'down', 'left', 'right'][dir];
-      pad.navPrev = dir;
-    } else {
-      pad.buttons = [];
-      pad.ax = pad.ay = 0;
-    }
-    if (this.anyKey === false && pad.buttons.some((b, i) => b && !pad.prev[i])) this.anyKey = true;
+    const active = controllers.get(pad.index);
+    const c = pollControllers(pads, active);
+    // Pause on losing the pad in hand even if a spare is still connected. Don't let a
+    // simultaneous press on the spare confirm a decision in the newly opened menu.
+    const lost = active && !active.connected && this.device === 'pad';
+    if (lost) this.away = true;
+    pad.index = c?.index ?? -1;
+    pad.buttons = c?.buttons ?? [];
+    pad.prev = lost ? pad.buttons : c?.prev ?? [];
+    pad.nav = lost ? null : c?.step ?? null;
+    pad.navHeld = c ? NAV[c.nav] : '';
+    pad.ax = c?.ax ?? 0;
+    pad.ay = c?.ay ?? 0;
+    pad.ps = c?.ps ?? false;
+    if (c?.action) this.device = 'pad';
+    if (!lost && c?.pressed) this.anyKey = true;
   },
 
   endFrame() {
@@ -212,6 +245,13 @@ export function initInput(canvas) {
   let diagonal = null;
   window.addEventListener('keydown', (e) => {
     if (typing(e)) return;
+    // Let the browser handle its own shortcut in a locked or already expanded
+    // embed. Else the browser and the game can both toggle on the same press.
+    if (e.code === 'F11') {
+      const state = fullscreenState();
+      if (state === 'blocked' || state === 'host') return;
+      e.preventDefault();
+    }
     if (PREVENT.has(e.code)) e.preventDefault();
     if (!e.repeat) {
       if (MOVE_KEYS.has(e.code)) diagonal = input.stopAim = null;

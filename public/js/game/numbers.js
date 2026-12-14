@@ -16,7 +16,7 @@
 // tier never pushes out one of a higher. No hit on the horde is shown within CLEAR px of the hero,
 // and no number but a boss's own is born on a boss's or a lord's body.
 
-import { textCanvas, textWidth, digitLayers, digitsWidth, paintDigits } from '../engine/font.js';
+import { textCanvas, textWidth, digitLayers, digitsWidth, paintDigits, GLYPH_H } from '../engine/font.js';
 import { rand, ease, clamp, makeCanvas } from '../engine/util.js';
 import { glint } from './fxsprites.js';
 
@@ -138,6 +138,7 @@ export class Numbers {
     this.count = [0, 0, 0]; // numbers alive in each tier
     this.hero = null; // the hero (Game): the clear zone round him
     this.bodies = null; // the bosses and lords drawn this frame (Game.topList): none is born on one
+    this.places = new Float32Array((MAX + 1) * 4);
   }
 
   clear() {
@@ -192,7 +193,10 @@ export class Numbers {
       // tier frees up on time.
       const n = target._num;
       n.value += value;
-      if (!refused) n.t = 0.05;
+      if (!refused) {
+        n.t = 0.05;
+        n.folded = false;
+      }
       n.boost = boostFor(n.value, style);
       n.str = (STYLES[style].prefix || '') + n.value;
       return;
@@ -284,6 +288,7 @@ export class Numbers {
     n.font = 'bold';
     n.word = false;
     n.alive = true;
+    n.folded = false;
     n.spin = 0;
     n.seed = (Math.random() * 1000) | 0;
     this.list.push(n);
@@ -325,9 +330,45 @@ export class Numbers {
     }
   }
 
+  // Packed volleys: give words, heals, gold and held totals first claim, then crits, then
+  // plain hits. Reserve their settled size, independent of the pop and shake. A label that
+  // would overprint another stays folded until a fresh hit, so it can't blink in and out
+  // during its arc. Its value, lifetime, merging and the run's random draws are unchanged.
+  separate(cam) {
+    const S = cam.S, places = this.places, p = this.hero;
+    let end = 0;
+    if (p) {
+      places[end++] = (p.x - 12) * S;
+      places[end++] = (p.y - 28) * S;
+      places[end++] = (p.x + 12) * S;
+      places[end++] = (p.y + 7) * S;
+    }
+    for (let tier = TIER.big; tier >= TIER.plain; tier--) {
+      nextLabel: for (const n of this.list) {
+        if (n.tier !== tier || n.folded) continue;
+        const unit = Math.max(1, Math.round(STYLES[n.style].scale * n.boost * S));
+        const hw = (textWidth(n.str, n.font) + 2) * unit / 2, hh = (GLYPH_H + 2) * unit / 2;
+        const x = n.x * S, y = (n.y - n.z) * S - (n.style === 'held' ? hh : 0);
+        const l = x - hw, t = y - hh, r = x + hw, b = y + hh;
+        if (tier !== TIER.big) {
+          for (let j = 0; j < end; j += 4) {
+            if (r <= places[j] || b <= places[j + 1] || l >= places[j + 2] || t >= places[j + 3]) continue;
+            n.folded = true;
+            continue nextLabel;
+          }
+        }
+        places[end++] = l;
+        places[end++] = t;
+        places[end++] = r;
+        places[end++] = b;
+      }
+    }
+  }
+
   // The numbers, then the words over them (a reaction's word over its own splash's numbers).
   draw(ctx, cam) {
-    for (const n of this.list) if (!n.word) this.drawOne(ctx, cam, n);
+    if (this.list.length >= 12) this.separate(cam);
+    for (const n of this.list) if (!n.word && !n.folded) this.drawOne(ctx, cam, n);
     for (const n of this.list) if (n.word) this.drawOne(ctx, cam, n);
     ctx.globalAlpha = 1;
   }

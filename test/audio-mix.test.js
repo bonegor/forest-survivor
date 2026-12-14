@@ -100,6 +100,30 @@ test('village footsteps change surface and pitch on the stride, with a separate 
   }
 });
 
+test('a crypt hold sounds each step just once on the effects bus with no note scheduled for a cancelled hold', () => {
+  const fire = (a, b, d, kind) => during(() => audio.stairSound(a, b, d, kind));
+  for (const [direction, seconds, hz] of [['enter', 0.5, 23], ['exit', 0.5, 60], ['exit', 1, 144]]) {
+    const notes = [];
+    for (let i = 0; i < seconds * hz; i++) {
+      later(1 / hz);
+      const made = fire(i / hz, (i + 1) / hz, seconds, direction);
+      if (!made.length) continue;
+      assert.ok(reaches(made, sfxBus) && !reaches(made, combatBus));
+      const tones = oscs(made);
+      assert.ok(tones.every(t => t.at < now + 0.04 && t.end < now + 0.28));
+      notes.push(tones[1].frequency.events[0][1]);
+    }
+    assert.deepEqual(notes, direction === 'enter' ? [523.25, 392] : [392, 523.25]);
+  }
+  later(0.5);
+  assert.equal(fire(0, 0.1, 0.5, 'enter').length, 0);
+  assert.ok(fire(0.1, 0.17, 0.5, 'enter').length);
+  assert.equal(fire(0.1, 0.17, 0.5, 'enter').length, 0, 'rapid resetting cannot stack voices');
+  later(0.5);
+  assert.equal(fire(0.17, 0, 0.5, 'enter').length, 0);
+  assert.equal(fire(0, 0.6, 0.5, 'enter').length, 0, 'a completed door has its own sound');
+});
+
 test("the fight's sounds go through the combat bus, the cues over it straight to the effects bus", () => {
   later(1);
   const die = during(() => audio.sfx('die'));

@@ -22,6 +22,27 @@ function send(on, type, button, x = 100, y = 80) {
   return cancelled;
 }
 
+test('F11 belongs to the game only where it can toggle fullscreen', () => {
+  const doc = globalThis.document;
+  const key = () => {
+    let cancelled = false;
+    onWindow.keydown({ code: 'F11', preventDefault() { cancelled = true; } });
+    const pressed = input.pressed('fullscreen');
+    onWindow.keyup({ code: 'F11' });
+    input.endFrame();
+    return [cancelled, pressed];
+  };
+  try {
+    globalThis.document = { fullscreenEnabled: false, documentElement: { requestFullscreen() {} } };
+    assert.deepEqual(key(), [false, false]);
+    globalThis.document.fullscreenEnabled = true;
+    assert.deepEqual(key(), [true, true]);
+  } finally {
+    if (doc === undefined) delete globalThis.document;
+    else globalThis.document = doc;
+  }
+});
+
 test("the mouse's back and forward buttons never leave the page", () => {
   for (const button of [3, 4]) {
     assert.ok(send(onCanvas, 'mousedown', button), `${button}: mousedown cancelled`);

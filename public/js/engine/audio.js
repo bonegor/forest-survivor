@@ -5,7 +5,7 @@
 // Each piece is one file the browser loops natively. A piece with no file is silent.
 
 import { DEBUG_FLAG } from './debugflag.js';
-import { scoreEncounter, scoreLandscape } from './encounters.js';
+import { scoreEncounter, scoreLandscape, scoreStair, stairBeat } from './encounters.js';
 import { RELEASE } from './build.js';
 import { mulberry32 } from './util.js';
 import { MUSIC_TRACKS, DEFAULT_MUSIC, normalizeMusicTrack, normalizeMusicTracks, musicRoleForCue } from './combat-music.js';
@@ -402,6 +402,7 @@ function sunBell(t, f, level) {
 
 // [minInterval seconds, maxVoices]
 const LIMITS = {
+  stair: [0.12, 2],
   villageStep: [0.18, 1], leaveTown: [0.7, 1],
   sunrise: [0.75, 1], sunseal: [0.025, 2], suncrown: [0.75, 1],
   hit: [0.035, 6], crit: [0.05, 4], slash: [0.05, 3], whoosh: [0.3, 1], reap: [0.08, 2], arrow: [0.04, 4], dagger: [0.03, 4], fireball: [0.08, 3],
@@ -1193,6 +1194,7 @@ const SFX = {
     noise(t, { filter: 'bandpass', f0: 1800, f1: 900, q: 0.8, dur: 0.07, vol: 0.14 });
     noise(t + 0.035, { filter: 'bandpass', f0: 1400, f1: 700, q: 0.8, dur: 0.05, vol: 0.08 });
   },
+  stair: (t, o) => scoreStair(tone, noise, t, o.kind === 'exit', o.size),
   descend: (t, o) => {
     const up = o.kind === 'exit';
     arp(t, up ? [131, 196, 262, 330, 392] : [392, 330, 262, 196, 131], 0.12, { type: 'triangle', dur: 0.5, vol: 0.1 });
@@ -1219,6 +1221,11 @@ export function weaponSfx(w, name, opts) {
   const formId = w?.id || id;
   w?.g?.onWeaponCue?.(id, name, formId, opts);
   sfx(name, id ? { ...opts, weaponId: id, formId } : opts);
+}
+
+export function stairSound(before, after, duration, direction) {
+  const beat = stairBeat(before, after, duration);
+  if (beat) sfx('stair', { kind: direction, size: beat });
 }
 
 export function sfx(name, opts = {}) {

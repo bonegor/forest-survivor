@@ -8,6 +8,12 @@ import { metaBonuses } from '../shared/profile.js';
 
 const number = value => String(Number(value.toFixed(2)));
 const percent = value => `${Number((value * 100).toFixed(1))}%`;
+// Both places that show the starting loadout use the same labels and rounding.
+export const STAT_ICONS = ['i_vitality', 'i_armor', 'i_might', 'i_movespeed'];
+export function equippedStats(p) {
+  return [['HEALTH', p.maxHp], ['ARMOR', p.armor], ['DAMAGE', `${Math.round(p.might * 100)}%`], ['SPEED', `${Math.round(p.speedMul * 100)}%`]];
+}
+
 const STATS = [
   ['might', 'Damage multiplier', percent], ['armor', 'Armor', number], ['maxHp', 'Health', number],
   ['speedMul', 'Move speed multiplier', percent], ['cooldown', 'Cooldown multiplier', percent],

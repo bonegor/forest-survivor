@@ -257,7 +257,12 @@ export const Worlds = {
       p.clearTerrain();
       this.gatherMinions();
       this.snapCam();
-      this.banner(name, this.world.eanasir ? 'Ea-nāṣir waits below. Beware his poor quality copper.' : `Here the night stands still. ${LORDS_WORD[this.world.lordCount] || this.world.lordCount} lords${this.world.keeper ? ' and a hoard keeper' : ''} sleep below`, this.world.eanasir ? '#c28569' : '#b55088', 3.2).cryptOnly = true;
+      const n = this.world.lordCount, keeper = this.world.keeper;
+      const quiet = this.look.sun ? 'Time stands still.' : 'Here the night stands still.';
+      const below = `${LORDS_WORD[n] || n} lord${n === 1 ? '' : 's'}${keeper ? ' and a hoard keeper' : ''} sleep${n === 1 && !keeper ? 's' : ''} below`;
+      const notice = this.banner(name, this.world.eanasir ? 'Ea-nāṣir waits below. Beware his poor quality copper.' : `${quiet} ${below}`, this.world.eanasir ? '#c28569' : '#b55088', 3.2);
+      notice.cryptOnly = true;
+      notice.shortSub = this.world.eanasir ? "Beware Ea-nāṣir's copper" : `Clock paused · ${n} lord${n === 1 ? '' : 's'}${keeper ? ' + hoard keeper' : ''}`;
       // The other weapons wait outside: their blades and auras go out until he is back, a fusion's
       // parts' too (Hallowed Aegis's blades and holy ground).
       const main = this.mainWeapon();
@@ -270,7 +275,10 @@ export const Worlds = {
       // A second finger held keeps striking, as a held key does (engine/input.js).
       const keys = input.device === 'touch' ? 'Hold a second finger' : `Press or hold ${input.device === 'pad' ? padKey('RB') : 'X or Shift'}`;
       const copper = p.weapons.some(isCopper);
-      this.banner(copper ? 'Copper follows you below' : `Your ${main ? main.def.name : 'weapon'} alone`, copper ? 'Copper discs attack automatically. Other weapons wait outside.' : `${keys} to ${STRIKE_VERB[main?.def.kind] || 'strike'}`, '#feae34', 4).cryptOnly = true;
+      const verb = STRIKE_VERB[main?.def.kind] || 'strike';
+      const lesson = this.banner(copper ? 'Copper follows you below' : `Your ${main ? main.def.name : 'weapon'} alone`, copper ? 'Copper discs attack automatically. Other weapons wait outside.' : `${keys} to ${verb}`, '#feae34', 4);
+      lesson.cryptOnly = true;
+      lesson.shortSub = copper ? 'Discs attack automatically' : input.device === 'touch' ? `Hold 2nd finger to ${verb}` : `${keys} to ${verb}`;
       playMusic('crypt');
     });
   },

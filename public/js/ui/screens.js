@@ -4,7 +4,8 @@ import { input, padKey } from '../engine/input.js';
 import { sfx, playMusic, initAudio, setMusicTrack } from '../engine/audio.js';
 import { SPR } from '../engine/sprites.js';
 import { saveSettings, DEBUG, seenBox, NEWER, NEWER_SHORT, newerFix } from '../engine/storage.js';
-import { presentBackdrop } from '../engine/view.js';
+import { presentBackdrop, view } from '../engine/view.js';
+import { fullscreenState } from '../engine/fullscreen.js';
 import { campTop } from './background.js';
 import { titleBadge } from './title-art.js';
 import { itemMount } from './item-mount.js';
@@ -977,7 +978,7 @@ export class ArmoryScreen {
       if (at >= 0) {
         ui.take('up', 'down', 'left', 'right');
         const page = Number(input.pressed('pageDown')) - Number(input.pressed('pageUp'));
-        const dir = page * Math.floor(height / step) || input.pressed('down') - input.pressed('up');
+        const dir = page * Math.floor(height / step) || ui.listStep(at, ids.length);
         if (dir) { ui.focus(at === ids.length - 1 && dir > 0 ? 'back' : 'u_' + ids[clamp(at + dir, 0, ids.length - 1)]);ui.focusSource = 'keys'; }
         if (input.pressed('right') && canBuy) ui.focus('buy_upgrade');
       } else if (ui.focusId === 'buy_upgrade') {
@@ -1196,7 +1197,7 @@ export class CodexScreen {
     const weapon = at >= 0 && codexSwitchable(list[at], prof);
     keysHint(ctx, W, H, clipped ? 'Q/E tabs · ESC back' : `ARROWS move · Q/E tabs · ${weapon ? `ENTER ${list[at].home ? 'include' : 'exclude'} · ` : ''}ESC back`);
     if (at >= 0 && ui.lockT <= 0) {
-      const dir = input.pressed('right') - input.pressed('left');
+      const dir = ui.listStep(at, list.length, true);
       if (dir) { ui.take('left', 'right');ui.focus(tileId(list[clamp(at + dir, 0, list.length - 1)])); }
       if (input.pressed('up')) { ui.take('up');ui.focus('ct_' + this.tab); }
       if (input.pressed('down')) { ui.take('down');ui.focus(clipped ? 'read_entry' : 'back'); }
@@ -1686,6 +1687,47 @@ function pickSaveFile() {
 // A mouse and keyboard share a page. PlayStation shows its own button names.
 const controlsDevice = () => input.device === 'mouse' ? 'kb' : input.device === 'pad' && input.pad.ps ? 'ps' : input.device;
 
+// A phone on its side has space for two banks of seven rows. Keep the
+// drawing and hit areas together, including the footer and paused Options.
+function optionsLayout(W, H, embedded) {
+  const touch = input.device === 'touch';
+  const left = touch ? view.safe.left : 0, right = touch ? view.safe.right : 0;
+  const width = W - left - right, height = H - (touch ? view.safe.bottom : 0);
+  const wide = touch && width >= 406 && width > height && height >= 176;
+  const tall = touch && !wide && height >= 350;
+  const w = wide ? Math.min(256, Math.floor((width - 22) / 2)) : Math.min(tall ? 274 : 220, width - 30);
+  const x = left + Math.round((width - (wide ? 2 * w + 8 : w)) / 2);
+  const half = Math.floor((w - 4) / 2);
+  if (wide || tall) {
+    const count = wide ? 7 : embedded ? 13 : 14;
+    const step = Math.min(40, Math.floor((height - (wide ? 38 : 52)) / count));
+    const h = step - (step >= 30 ? 5 : 3);
+    const start = wide ? 32 : 36;
+    const line = i => start + i * step;
+    const at = i => [x, line(i) + (wide ? 0 : i >= 11 ? 12 : i >= 10 ? 6 : i >= 3 ? 3 : 0)];
+    const help = at(count - 2), back = at(count - 1);
+    return { x, w, h, half, step, y: start, gap: wide ? 0 : 6,
+      effects: wide ? [x + w + 8, start] : at(3), screen: at(wide ? 3 : 10),
+      back: [...back, w, h], controls: [...help, half, h], credits: [x + half + 4, help[1], w - half - 4, h] };
+  }
+  // A short embed or a phone with bottom insets may lose a few more rows.
+  // Keep the footer together so the last settings can never cover Back.
+  if (height < 228) {
+    const n = embedded ? 11 : 12, step = Math.floor((height - 30) / (n + 1));
+    const h = Math.min(13, step), y = 25, third = Math.floor((w - 8) / 3), foot = height - h - 2;
+    return { x, w, h, half, y, step, gap: 1, compact: true,
+      effects: [x, y + 3 * step], screen: [x, y + 10 * step],
+      back: [x, foot, third, h], controls: [x + third + 4, foot, w - 2 * third - 8, h],
+      credits: [x + w - third, foot, third, h] };
+  }
+  const foot = height - 46, rows = 11;
+  const y = clamp(foot - (rows + (embedded ? 0 : 1)) * 13 - (embedded ? 0 : 2), 24, 36);
+  const step = clamp(Math.floor((foot - y - 13 - (embedded ? 0 : 8)) / (embedded ? rows - 1 : rows)), 13, 17);
+  return { x, w, h: 13, half, step, y, gap: clamp(foot - y - 13 - rows * step, 2, 8),
+    effects: [x, y + 3 * step], screen: [x, y + 10 * step],
+    back: [left + 14, height - 20, 50, 13], controls: [x, height - 44, half, 15], credits: [x + half + 4, height - 44, w - half - 4, 15] };
+}
+
 export class OptionsScreen {
   enter(app) {
     this.app = app;
@@ -1801,56 +1843,62 @@ export class OptionsScreen {
       return null;
     }
     ui.begin(dt);
-    const w = Math.min(220, W - 30), x = Math.round(W / 2 - w / 2);
-    // Pack the rows and the reset button above the footer in a 240px-high embed.
-    const foot = H - 46, rows = 11;
-    let y = clamp(foot - (rows + (embedded ? 0 : 1)) * 13 - (embedded ? 0 : 2), 24, 36);
-    const step = clamp(Math.floor((foot - y - 13 - (embedded ? 0 : 8)) / (embedded ? rows - 1 : rows)), 13, 17);
-    const gap = clamp(foot - y - 13 - rows * step, 2, 8);
-    let d = stepper(ctx, ui, 'o_music', x, y, w, 'MUSIC VOLUME', `${Math.round(s.music * 100)}%`);
+    const layout = optionsLayout(W, H, embedded), { w, h, half, step, gap } = layout;
+    let { x, y } = layout;
+    let d = stepper(ctx, ui, 'o_music', x, y, w, 'MUSIC VOLUME', `${Math.round(s.music * 100)}%`, { h, level: s.music });
     if (d) {
       s.music = clamp(Math.round(s.music * 10 + d) / 10, 0, 1);
       changed();
     }
     y += step;
-    const audioHalf = Math.floor((w - 4) / 2);
-    if (button(ctx, ui, 'o_tracks', x, y, audioHalf, 13, 'CHOOSE MUSIC')) this.musicMenu = new MusicMenu(app);
-    if (button(ctx, ui, 'o_weapon_sounds', x + audioHalf + 4, y, w - audioHalf - 4, 13, 'WEAPON SOUNDS')) {
+    if (button(ctx, ui, 'o_tracks', x, y, half, h, 'CHOOSE MUSIC')) this.musicMenu = new MusicMenu(app);
+    if (button(ctx, ui, 'o_weapon_sounds', x + half + 4, y, w - half - 4, h, 'WEAPON SOUNDS')) {
       // The page by its file name: a host without folder pages (itch.io) refuses 'sound-lab/'. This
       // game stays its opener, which hears each sound applied there (weapon-sounds.js) even where the
       // page's storage is not this frame's, and which its way back returns to.
       window.open(new URL('sound-lab/index.html', document.baseURI).href, '_blank');
     }
     y += step;
-    d = stepper(ctx, ui, 'o_sfx', x, y, w, 'SOUND EFFECTS', `${Math.round(s.sfx * 100)}%`);
+    d = stepper(ctx, ui, 'o_sfx', x, y, w, 'SOUND EFFECTS', `${Math.round(s.sfx * 100)}%`, { h, level: s.sfx });
     if (d) {
       s.sfx = clamp(Math.round(s.sfx * 10 + d) / 10, 0, 1);
       changed();
       sfx('hit');
     }
-    y += step;
+    [x, y] = layout.effects;
     // FLASHES: FULL, or SOFT for eyes that want less: white flashes held to FLASH_SOFT, crits in
     // steady gold, no white pulse on a boss's bar.
-    if (stepper(ctx, ui, 'o_flash', x, y, w, 'FLASHES', s.softFlash ? 'SOFT' : 'FULL')) {
+    if (stepper(ctx, ui, 'o_flash', x, y, w, 'FLASHES', s.softFlash ? 'SOFT' : 'FULL', { h })) {
       s.softFlash = !s.softFlash;
       changed();
     }
     y += step;
     for (const [key, label] of [['shake', 'SCREEN SHAKE'], ['numbers', 'DAMAGE NUMBERS'], ['weather', 'WEATHER'], ['crt', 'CRT SCANLINES'], ['fps', 'SHOW FPS']]) {
-      if (stepper(ctx, ui, 'o_' + key, x, y, w, label, s[key] ? 'ON' : 'OFF')) {
+      if (stepper(ctx, ui, 'o_' + key, x, y, w, label, s[key] ? 'ON' : 'OFF', { h })) {
         s[key] = !s[key];
         changed();
       }
       y += step;
     }
-    if (stepper(ctx, ui, 'o_bone_king', x, y, w, 'BONE KING', s.boneKingLegs === true ? 'LEGGED' : 'FLOATING')) {
+    if (stepper(ctx, ui, 'o_bone_king', x, y, w, 'BONE KING', s.boneKingLegs === true ? 'LEGGED' : 'FLOATING', { h })) {
       s.boneKingLegs = s.boneKingLegs !== true;
       changed();
     }
-    y += step;
-    const half = Math.floor((w - 4) / 2);
-    if (button(ctx, ui, 'o_full', x, y, half, 13, document.fullscreenElement ? 'EXIT FULLSCREEN' : 'FULLSCREEN')) app.toggleFullscreen();
-    if (button(ctx, ui, 'o_effects', x + half + 4, y, w - half - 4, 13, 'EFFECTS PRESETS')) {
+    [x, y] = layout.screen;
+    const full = fullscreenState();
+    const fullLabel = full === 'game' ? 'EXIT FULLSCREEN' : full === 'host' ? 'HOST FULLSCREEN' : 'FULLSCREEN';
+    if (button(ctx, ui, 'o_full', x, y, half, h, fullLabel)) {
+      const visit = this.visit;
+      app.toggleFullscreen(reason => {
+        if (this.visit !== visit || this.dialog || this.musicMenu) return;
+        const host = reason === 'host';
+        const exit = input.device === 'touch' ? 'Use the hosting page or browser to leave fullscreen.' : 'Press Esc or use the hosting page to leave fullscreen.';
+        const lines = host ? ['The game already fills this screen.', exit] :
+          ['Fullscreen is unavailable here.', 'Try the fullscreen control on the hosting page or in the browser menu.'];
+        this.say(host ? 'Host fullscreen' : 'Fullscreen unavailable', lines, [], 'o_full');
+      });
+    }
+    if (button(ctx, ui, 'o_effects', x + half + 4, y, w - half - 4, h, 'EFFECTS PRESETS')) {
       this.dialogFrom = 'o_effects';
       this.dialog = new MenuDialog('Effects presets', [
         'Low effects softens flashes and turns off shake, damage numbers, and ambient weather.',
@@ -1866,25 +1914,25 @@ export class OptionsScreen {
       // SAVE FILE beside it where the save is this browser's alone (saveFiles): its dialog writes
       // the save to a file or reads one back.
       const files = saveFiles(app), rw = files ? w - half - 4 : w;
-      if (files && button(ctx, ui, 'o_savefile', x, y, half, 13, 'SAVE FILE')) {
+      if (files && button(ctx, ui, 'o_savefile', x, y, half, h, 'SAVE FILE')) {
         this.say('Save file', ['Your progress lives in this browser alone. Keep a copy in a file, to bring it back after the browser\'s data is cleared or to play on in another browser.'],
           [{ id: 'export', label: 'SAVE TO FILE' }, { id: 'import', label: 'LOAD FROM FILE' }]);
       }
-      if (button(ctx, ui, 'o_reset', x + w - rw, y, rw, 13, 'RESET PROGRESS', { color: '#f6757a' })) {
+      if (button(ctx, ui, 'o_reset', x + w - rw, y, rw, h, 'RESET PROGRESS', { color: '#f6757a' })) {
         this.dialogFrom = 'o_reset';
         this.dialog = new MenuDialog('Erase progress?', ['This deletes your gold, heroes, equipment, upgrades and records.', 'This cannot be undone.'], [{ id: 'reset', label: 'ERASE ALL PROGRESS', color: '#f6757a' }]);ui.focus('detail_close');ui.lock(0.2);
       }
       y += step;
     }
-    if (button(ctx, ui, 'back', 14, H - 20, 50, 13, 'BACK', { fallback: true }) || input.pressed('back')) {
+    if (button(ctx, ui, 'back', ...layout.back, 'BACK', { fallback: true }) || input.pressed('back')) {
       if (embedded) return 'close';
       return app.go('title', { focus: 'options' });
     }
-    if (button(ctx, ui, 'controls', W / 2 - 104, H - 44, 100, 15, 'CONTROLS')) {
+    if (button(ctx, ui, 'controls', ...layout.controls, 'CONTROLS')) {
       this.controlsDevice = controlsDevice();
       this.say('Controls', controlLines(), [], 'controls');
     }
-    if (button(ctx, ui, 'credits', W / 2 + 4, H - 44, 100, 15, 'CREDITS')) {
+    if (button(ctx, ui, 'credits', ...layout.credits, 'CREDITS')) {
       this.dialogFrom = 'credits';
       this.dialog = new MenuDialog('Credits', [
         'Music: original pieces made for the game; CC0 tracks by nene, Juhani Junkala, cynicmusic, MintoDog, Umplix and Cal McEachern.',
@@ -1895,7 +1943,7 @@ export class OptionsScreen {
         'Full credits and licences for the music, sounds and art are included with the game.',
       ]);ui.focus('detail_close');ui.lock(0.2);
     }
-    keysHint(ctx, W, H, 'ARROWS adjust · ENTER select · ESC back');
+    if (!layout.compact) keysHint(ctx, W, H, 'ARROWS adjust · ENTER select · ESC back');
     // Enter the two audio choices from either full-width volume row. Geometric
     // navigation otherwise skips the pair for the next centred control. The same goes for
     // FULLSCREEN and EFFECTS PRESETS under the Bone King's row, and Left and Right keep to that row.

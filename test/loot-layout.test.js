@@ -268,6 +268,13 @@ test("the village's panels: whole pixels, on the screen, nothing a press lands o
         assertOnScreen(r, c, `${what} ${n}`);
       }
       if (lay.mode === 'small') assert.equal(lay.primary, null, `${what}: LEAVE alone in the small layout`);
+      if (lay.wearer) {
+        assert.ok(rows.length > 1 && lay.mode !== 'small');
+        const [x, y, w, h] = lay.wearer;
+        const [bx, by, bw, bh] = lay.body;
+        assert.ok(x >= bx && x + w <= bx + bw && y >= by && y + h <= by + bh);
+        assertApart([...grid, ['wearer', lay.wearer]], what);
+      }
       const buttons = lay.mode === 'small' ? [['leave', lay.leave]]
         : [['primary', lay.primary], ['secondary', lay.secondary], ['leave', lay.leave]];
       assertApart([...lay.tabs.map((r, i) => ['tab' + i, r]), ...grid, ['pane', lay.pane], ...buttons], what);

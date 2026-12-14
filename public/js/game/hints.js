@@ -32,14 +32,14 @@ const GUST_NEAR = 120;
 const SCAN = 0.5;
 // What each says, the hazards' and the foes' (one line under its name, as the reactions' are).
 const TOLD = {
-  quicksand: ['Quicksand', 'It slows you to a crawl: walk out of it'],
-  ice: ['Slick ice', 'You slide on until a wall stops you or the ice ends'],
-  gust: ['A gust gathers', 'When it blows, all in its ring freeze, you too: step out'],
-  dust: ['A duststorm', 'Sight closes in; markers show what the sand hides'],
-  bloater: ['A Bloater', 'When it bursts, leave the ring before the gas turns green'],
-  shieldbearer: ['A Shieldbearer', 'Its shield blunts blows from your side: strike it from behind'],
-  shaman: ['A Shaman', 'It speeds and heals the horde about it: kill it first'],
-  gemeater: ['A Gem Eater', 'It eats your soul gems; slay it and they fall again'],
+  quicksand: ['Quicksand', 'Walk onto solid ground to regain speed'],
+  ice: ['Slick ice', 'You slide until you hit a wall or leave the ice'],
+  gust: ['A gust gathers', 'Leave the ring before the frost hits'],
+  dust: ['A duststorm', 'Follow the markers through the sand'],
+  bloater: ['A Bloater', 'Leave the ring before the gas turns green'],
+  shieldbearer: ['A Shieldbearer', 'Strike from behind to bypass its shield'],
+  shaman: ['A Shaman', 'Take it down first. It heals and speeds up the horde.'],
+  gemeater: ['A Gem Eater', 'Slay it to recover the gems it swallowed'],
 };
 const COLOR = '#8fb8ff';
 const DUR = 4.5;
@@ -50,20 +50,20 @@ function words(id, g, firstChoice) {
   if (id === 'move') {
     return [dev === 'pad' ? 'Left stick to move' : dev === 'touch' ? 'Drag anywhere to move' : 'WASD or arrows to move', 'Your weapon attacks automatically'];
   }
-  if (id === 'gem') return ['A soul gem', 'Gems fill the bar: a full bar is a level, and a card to choose'];
+  if (id === 'gem') return ['A soul gem', 'Collect gems to level up and choose a card'];
   if (id === 'weapons') return [firstChoice || 'Upgrade chosen', 'Gather soul gems for your next choice'];
   if (id === 'fury') {
     const key = dev === 'pad' ? padKey('X') : dev === 'touch' ? 'Tap the orb' : 'SPACE';
-    return [`Fury full: ${key}`, `${p.hero.ultName}: ${p.hero.ultDesc}`];
+    return [`Fury full: ${key}`, `${p.hero.ultName} · ${p.hero.ultDesc}`];
   }
   if (REACT_WORD[id]) return [REACT_WORD[id].name, REACT_WORD[id].hint];
   if (TOLD[id]) return TOLD[id];
   if (id === 'farCrypt') {
     // The walk at his pace now, in tens of seconds: a minute or more on the day maps.
     const d = nearCrypt(g), secs = d && p.moveSpeed > 0 ? Math.max(10, Math.round(d.dist / p.moveSpeed / 10) * 10) : 0;
-    return ['A crypt, far off', secs ? `Its arrow at the edge points the way: about ${secs} s on foot` : 'Its arrow at the edge points the way'];
+    return ['A crypt, far off', secs ? `Follow the pink arch · about ${secs} s on foot` : 'Follow the pink arch at the edge of the screen'];
   }
-  return ['A crypt', 'Walk up its steps: below, time stands still and lords guard their gear'];
+  return ['A crypt', 'Hold up on the steps. The clock stops while you hunt the lords.'];
 }
 
 // The nearest crypt still open to the hero, and how far it is (world px); null if none.

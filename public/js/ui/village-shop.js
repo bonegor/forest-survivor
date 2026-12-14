@@ -20,7 +20,13 @@
 import { input, padKey } from '../engine/input.js';
 import { sfx } from '../engine/audio.js';
 import { view } from '../engine/view.js';
-import { UI, panel, button, drawText, fitText } from './ui.js';
+import { SPR, idleFrame } from '../engine/sprites.js';
+import { heroLook } from '../data/heroes.js';
+import { HeroStage } from '../game/hero-stage.js';
+import { MAX_STASH, gearRevision, metaBonuses } from '../shared/profile.js';
+import { UI, panel, button, drawText, fitText, textWidth } from './ui.js';
+import { SCENE, trialScene, heroCrop } from './scenes.js';
+import { STAT_ICONS, equippedStats } from './gear-preview.js';
 import { villageLayout } from './village-layout.js';
 import {
   itemCell, drawRow, itemPane, paneWell, paneNote, panelHead, tabStep, armedLabel, Reveal, ItemSheet,
@@ -174,6 +180,7 @@ export class VillagePanel {
       else if (r === 'act' && cell.ref && !cell.empty) open = id;
     });
     this.captions(ctx, lay, rows);
+    if (lay.wearer) this.drawWearer(ctx, lay.wearer);
     if (this.sel && !shown.has('vp_' + this.sel)) this.sel = null;
     const cur = this.sel ? shown.get('vp_' + this.sel) : null;
     const inspect = cur || (lay.list && (flat.find(cell => !cell.poor && !cell.sold) || flat[0]));
@@ -257,6 +264,7 @@ export class VillagePanel {
     const p = this.model.profile;
     panelHead(ctx, lay, {
       face: this.def.face, name: this.def.name, words: this.said || this.greeting, purse: p.gold, stash: p.stash.length, key: this,
+      capacity: this.who === 'stash',
     });
   }
 
@@ -265,9 +273,57 @@ export class VillagePanel {
   captions(ctx, lay, rows) {
     if (rows.length < 2) return;
     const beside = lay.mode === 'small', mid = (lay.cs - 7) >> 1;
-    ['WORN', beside ? 'STORED' : 'INVENTORY'].forEach((text, i) => {
+    ['WORN', beside ? 'STORED' : `STORED · ${this.model.profile.stash.length}/${MAX_STASH}`].forEach((text, i) => {
       const at = lay.caps[i];
       if (at) drawText(ctx, text, at[0], beside ? at[1] + mid : at[1], { color: CAPTION });
+    });
+  }
+
+  // The chest is shared. Show who a piece goes to and how their starting stats
+  // change after a trade. A highlighted piece alone never changes these figures.
+  drawWearer(ctx, [x, y, w, h]) {
+    const { profile, hero } = this.model, rev = gearRevision(profile, hero);
+    if (this.wearer?.profile !== profile || this.wearer.rev !== rev) {
+      const stage = new HeroStage(hero, profile.gear[hero] || {}, metaBonuses(profile));
+      this.wearer = { profile, rev, stats: equippedStats(stage.player) };
+    }
+    const look = heroLook(hero), spr = SPR[look.sprite], crop = heroCrop(spr);
+    const scale = h >= 96 && w >= 282 ? 2 : 1, sw = SCENE.w * scale, sh = SCENE.h * scale;
+    const left = x + 3, top = y + ((h - sh) >> 1), cx = left + (sw >> 1);
+    ctx.fillStyle = '#10131f';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#3a4466';
+    ctx.fillRect(left - 1, top - 1, sw + 2, sh + 2);
+    ctx.drawImage(trialScene('s15', true, 'forest'), left, top, sw, sh);
+    const pose = idleFrame(spr, Math.floor(this.t * SPR[look.pose].fps));
+    const f = scale / (spr.hires || 1), dw = Math.round(crop.w * f), dh = Math.round(crop.h * f);
+    // The Copper Merchant stands taller than the moonlit frame. Keep his full
+    // silhouette on the panel in every idle pose.
+    const feet = Math.max(y + dh + 1, top + sh - 2 * scale);
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillRect(cx - 10 * scale, feet - 2 * scale, 20 * scale, 3 * scale);
+    ctx.drawImage(pose.c, crop.x, crop.y, crop.w, crop.h, cx - (dw >> 1), feet - dh, dw, dh);
+
+    const tx = left + sw + 5, width = x + w - tx - 3;
+    const two = h >= 76, step = Math.floor((width + 2) / (two ? 2 : 4));
+    const ty = y + ((h - (two ? 68 : 40)) >> 1);
+    const name = look.title + ' · LEVEL 1';
+    drawText(ctx, textWidth(name) <= width ? name : look.title + ' · LV 1', tx, ty + 1, { color: GOLD });
+    const icons = this.wearer.stats.every(([label, value], i) =>
+      Math.max(textWidth(label), textWidth(String(value))) + SPR[STAT_ICONS[i]].frames[0].c.width + 9 <= step);
+    this.wearer.stats.forEach(([label, value], i) => {
+      const bx = tx + (two ? i % 2 : i) * step, by = ty + 13 + (two && i >= 2 ? 28 : 0);
+      ctx.fillStyle = '#20253b';
+      ctx.fillRect(bx, by, step - 2, 25);
+      const title = textWidth(label) <= step - 7 ? label : ['HP', 'ARM', 'DMG', 'SPD'][i];
+      drawText(ctx, title, bx + 3, by + 3, { color: '#afbdd2' });
+      drawText(ctx, String(value), bx + 3, by + 14, { color: '#ead4aa' });
+      const icon = SPR[STAT_ICONS[i]].frames[0].c;
+      if (icons) {
+        ctx.drawImage(icon, bx + step - icon.width - 4, by + ((24 - icon.height) >> 1));
+      }
+      ctx.fillStyle = look.color;
+      ctx.fillRect(bx, by + 24, step - 2, 1);
     });
   }
 

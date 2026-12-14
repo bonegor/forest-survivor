@@ -32,6 +32,9 @@ export class UI {
   }
 
   begin(dt) {
+    if (!this.listActive || this.lockT > 0 || input.away || input.anyKey ||
+        input.mouse.moved || input.mouse.clicked || input.mouse.wheel) this.repeat = null;
+    this.listActive = false;
     this.t += dt;
     this.lockT = Math.max(0, this.lockT - dt);
     this.items.length = 0;
@@ -55,6 +58,28 @@ export class UI {
   // they don't also move the focus away from it.
   take(...dirs) {
     for (const d of dirs) this.taken.add(d);
+  }
+
+  // Only a long list opts in. A fresh tap can leave the list at either end, but a held
+  // direction stops on the last row. Walking into a menu never starts a repeat.
+  listStep(at, count, horizontal = false) {
+    this.listActive = true;
+    const neg = horizontal ? 'left' : 'up', pos = horizontal ? 'right' : 'down';
+    const dir = input.pressed(pos) - input.pressed(neg);
+    if (dir) {
+      this.repeat = { key: dir > 0 ? pos : neg, dir, next: this.t + 0.38 };
+      return dir;
+    }
+    const r = this.repeat;
+    if (!r) return 0;
+    if (this.fired || r.key !== (r.dir > 0 ? pos : neg) ||
+        (!input.down(r.key) && input.pad.navHeld !== r.key) || at + r.dir < 0 || at + r.dir >= count) {
+      this.repeat = null;
+      return 0;
+    }
+    if (this.t < r.next) return 0;
+    r.next = this.t + 0.11;
+    return r.dir;
   }
 
   // Ignore input for a moment (e.g. right after a modal opens).
@@ -306,16 +331,34 @@ export function button(ctx, ui, id, x, y, w, h, label, o = {}) {
   // it); o.pointer asks for it or not outright.
   const ay = y + Math.floor((h - 1) / 2);
   const crowded = () => ui.items.some((i) => i.id !== id && i.x < x - 1 && i.x + i.w > x - 17 && i.y < ay + 7 && i.y + i.h > ay - 6);
-  if (lit && (o.pointer ?? !(o.group || o.pointerOnly)) && !crowded()) pointer(ctx, x - 2 + Math.round(Math.sin(ui.t * 8)), ay);
+  if (lit && x >= 18 && input.device !== 'touch' && (o.pointer ?? !(o.group || o.pointerOnly)) && !crowded()) pointer(ctx, x - 2 + Math.round(Math.sin(ui.t * 8)), ay);
   return hit;
 }
 
-// Left/right selector: returns -1/0/+1.
+// The two arrows stand on the halves that actually answer them. A volume
+// row also accepts a direct pick on its meter and returns the steps to it.
 export function stepper(ctx, ui, id, x, y, w, label, value, o = {}) {
-  const hit = button(ctx, ui, id, x, y, w, 13, '', { pointer: true });
+  const h = o.h ?? 13, ty = y + ((h - 8) >> 1);
+  const hit = button(ctx, ui, id, x, y, w, h, '', { pointer: true });
   const f = ui.focused(id), face = onFace(f ? 'focus' : 'idle');
-  drawText(ctx, label, x + 14, y + 2, { color: f ? '#fee761' : '#ead4aa', ...face });
-  drawText(ctx, `< ${value} >`, x + w - 14, y + 2, { align: 'right', color: f ? '#ffffff' : '#c28569', ...face });
+  const level = Number.isFinite(o.level), color = f ? '#ffffff' : '#ead4aa';
+  drawText(ctx, level ? '-' : '<', x + 6, ty, { color, ...face });
+  drawText(ctx, label, x + 17, ty, { color: f ? '#fee761' : '#ead4aa', ...face });
+  drawText(ctx, value, x + w - 17, ty, { align: 'right', color: f ? '#ffffff' : '#e5ac7e', ...face });
+  drawText(ctx, level ? '+' : '>', x + w - 6, ty, { align: 'right', color, ...face });
+  const units = level ? o.level * 10 : 0;
+  const pitch = level ? Math.min(10, Math.floor((w - 145) / 10)) : 0;
+  const left = x + w - 49 - 10 * pitch;
+  if (pitch >= 4) {
+    for (let i = 0; i < 10; i++) {
+      ctx.fillStyle = '#4b4b64';
+      ctx.fillRect(left + i * pitch, ty + 1, pitch - 1, 6);
+      if (i < units) {
+        ctx.fillStyle = f ? '#fee761' : '#63b8b2';
+        ctx.fillRect(left + i * pitch, ty + 1, Math.round(Math.min(1, units - i) * (pitch - 1)), 6);
+      }
+    }
+  }
   if (f) ui.take('left', 'right');
   if (!f || ui.lockT > 0) return hit ? 1 : 0;
   if (input.pressed('left')) return -1;
@@ -325,6 +368,7 @@ export function stepper(ctx, ui, id, x, y, w, label, value, o = {}) {
     // the mouse's last place.
     if (input.pressed('confirm') || input.pressed('select')) return 1;
     const m = input.mouse;
+    if (pitch >= 4 && m.x >= left && m.x <= left + 10 * pitch) return Math.round((m.x - left) / pitch) - units;
     return m.x < x + w / 2 ? -1 : 1;
   }
   return 0;

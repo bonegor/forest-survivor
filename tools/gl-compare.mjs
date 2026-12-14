@@ -10,6 +10,7 @@
 //     [--nightmare] [--at=SECONDS] [--fill=SECONDS] [--map=forest] [--mode=s15|dungeon|ranked] [--crypt] [--shrine]
 //     [--hero=knight] [--weapons=a,b]
 //     [--shots=3] [--gap=2] [--tol=8] [--seed=3] [--crop=x,y,w,h (the -hero.png's place instead)]
+//     [--art] start at the reduced compositing scale available in large swarms
 
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -26,7 +27,7 @@ const cfg = {
   diff: String(args.diff || 'medium'), nightmare: !!args.nightmare, at: Number(args.at ?? 300), fill: Number(args.fill ?? 20),
   map: String(args.map || 'forest'), mode: String(args.mode || 's15'), crypt: !!args.crypt, shrine: !!args.shrine, hero: String(args.hero || 'knight'), weapons: String(args.weapons ?? 'blades,aura,fireball').split(',').filter(Boolean),
   crop: args.crop ? String(args.crop).split(',').map(Number) : null,
-  shots: Number(args.shots ?? 3), gap: Number(args.gap ?? 2), tol: Number(args.tol ?? 8),
+  shots: Number(args.shots ?? 3), gap: Number(args.gap ?? 2), tol: Number(args.tol ?? 8), art: !!args.art,
 };
 const url = String(args.url || 'http://localhost:3000/');
 const out = resolve(String(args.out || 'output/gl-compare/frame'));
@@ -58,11 +59,15 @@ await page.waitForTimeout(300);
 const setup = await page.evaluate(async (c) => {
   const { app } = window.__fs;
   app.choice = { ...app.choice, hero: c.hero, mode: c.mode, diff: c.diff, nightmare: c.nightmare, map: c.map };
+  // Neither the title animation nor the monitor refresh rate should choose this horde.
+  const { mulberry32 } = await import('/js/engine/util.js');
+  Math.random = mulberry32(c.seed);
   app.startRun();
-  await new Promise((r) => setTimeout(r, 600));
   const scr = app.screen, g = scr.game;
+  scr.frame = () => {};
   g.player.devGod = true;
   g.cryptsOpen = false;
+  g.world.syncShrines?.();
   for (const id of c.weapons) g.addWeapon(id, 8);
   if (c.mode !== 'dungeon') g.setTime(c.at);
   // Beside the nearest shrine (its fire, its glow, its particles in the frame).
@@ -77,21 +82,27 @@ const setup = await page.evaluate(async (c) => {
     g.enterCrypt(g.crypts.reduce((a, b) => (Math.hypot(a.x - p.x, a.y - p.y) < Math.hypot(b.x - p.x, b.y - p.y) ? a : b)));
   }
   if (c.fill > 0) await window.__fs.sim(c.fill, { bot: 'autopilot', hz: 60 });
-  // The screen's own frames stop: only this tool draws from now on.
-  scr.frame = () => {};
   return { time: g.time, monsters: g.hostileCount };
-}, cfg);
+}, { ...cfg, seed });
 console.log(`set at ${Math.floor(setup.time / 60)}:${String(Math.floor(setup.time % 60)).padStart(2, '0')}, ${setup.monsters} monsters, ${cfg.diff}${cfg.nightmare ? ' Nightmare' : ''}, ${cfg.mode} ${cfg.map}${cfg.crypt ? ' (in a crypt)' : ''}`);
 
 mkdirSync(dirname(out), { recursive: true });
 for (let k = 0; k < cfg.shots; k++) {
   if (k) await page.evaluate((s) => window.__fs.sim(s, { bot: 'autopilot', hz: 60 }), cfg.gap);
-  const r = await page.evaluate(async ([tol, area]) => {
+  const r = await page.evaluate(async ([tol, area, art]) => {
     const { view, app } = window.__fs;
     const { holdGpu } = await import('/js/engine/glbatch.js');
     const g = app.screen.game, ctx = view.ctx, W = view.pxW, H = view.pxH;
     const game = Math.random;
+    // Drawing spends the previous frame's light queue and advances the slow-frame
+    // counter. The three draws must share both inputs, even after a long sim gap.
+    const crowded = art ? 6 : 0;
+    const l = g.lighting;
+    const lights = Array.from({ length: l.n }, (_, i) => [l.lx[i], l.ly[i], l.lr[i], l.lk[i], l.li[i]]);
     const once = (gpu) => {
+      g.crowdedFrames = crowded;
+      l.n = 0;
+      for (const light of lights) l.add(...light);
       let a = 12345;
       Math.random = () => {
         a = (a + 0x6d2b79f5) | 0;
@@ -156,7 +167,7 @@ for (let k = 0; k < cfg.shots; k++) {
     }
     const crop = side.toDataURL('image/png').split(',')[1];
     return { W, H, gl: count(b, c), floor: count(a, c), real, crop, drawn: g.drawList.length + g.topList.length, png2d: png(c), pngGl: png(b), pngDiff: png(d) };
-  }, [cfg.tol, cfg.crop]);
+  }, [cfg.tol, cfg.crop, cfg.art]);
   const n = r.W * r.H, pct = (v) => ((100 * v) / n).toFixed(3) + '%';
   console.log(`frame ${k + 1}: ${r.drawn} figures; GPU vs 2D ${r.gl} px (${pct(r.gl)}), 2D vs 2D ${r.floor} px (${pct(r.floor)}); GPU apart where the 2D draws agree: ${r.real} px (${pct(r.real)}, magenta in -diff)`);
   writeFileSync(`${out}-${k + 1}-2d.png`, Buffer.from(r.png2d, 'base64'));

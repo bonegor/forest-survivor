@@ -14,6 +14,7 @@
 
 import { SPR, Frame, bufToCanvas } from '../engine/sprites.js';
 import { laySeal } from '../art/inlays.js';
+import { brazier, stairArt } from '../art/crypt-stairs.js';
 import { textWidth } from '../engine/font.js';
 import { panel } from '../ui/ui.js';
 import { makeCanvas, mulberry32, hexToRgb, clamp, rand, TAU, pick, shuffle, hash2 } from '../engine/util.js';
@@ -28,7 +29,7 @@ import { BAYER } from './topology/pixel.js';
 import { drawFootProp, drawFootPropEmissive } from './forest.js';
 import { PC, P } from './particles.js';
 import { glow } from './fxsprites.js';
-import { sfx } from '../engine/audio.js';
+import { sfx, stairSound } from '../engine/audio.js';
 
 // A tile's size (px), here T for short.
 export const TILE = 16;
@@ -904,6 +905,20 @@ export class Dungeon {
     };
     for (const r of this.crypt ? this.lordRooms : [this.guardRoom]) this.dressLordRoom(r, deco, spot);
     if (this.look === 'inferno') this.dressInferno(deco, spot);
+    if (this.crypt) {
+      // The landing is a landmark on the way back. Keep the two fires paired,
+      // clear of the walls, the path through the middle and any starting chests.
+      const { cx, cy } = this.startRoom, spr = brazier(this.look);
+      for (const [dx, dy] of [[3, -2], [2, -2], [3, -1], [2, -1]]) {
+        const y = cy + dy;
+        if (!spot.free(cx - dx, y) || !spot.free(cx + dx, y)) continue;
+        for (const sign of [-1, 1]) {
+          this.props.push({ x: (cx + sign * dx + 0.5) * T, y: (y + 0.8) * T, spr,
+            t: sign + 1, anim: 7, light: spr.light });
+        }
+        break;
+      }
+    }
   }
 
   // A lord's room: Lucifer's red carpet under him, an arched door in the wall behind it, a suit of
@@ -1426,8 +1441,10 @@ export class Dungeon {
     // Up onto it from below; never set back down if he came onto it higher.
     const hold = Math.min(e.y + CRYPT_LEAVE.top, e.from);
     if (p.y < hold) p.y = hold;
+    const before = e.push, need = this.leaveNeed();
     e.push += dt;
-    if (e.push >= this.leaveNeed()) g.leaveCrypt();
+    stairSound(before, e.push, need, 'exit');
+    if (e.push >= need) g.leaveCrypt();
   }
 
   // The prompt over a way up e (the entrance, or the refuge) while he stands or holds up on it,
@@ -1925,27 +1942,31 @@ export class Dungeon {
       ctx.drawImage(fr[k], X, Y, Z, Z);
       ctx.drawImage(fr[3 + k], X, Y + Z, Z, Z);
     }
-    const S = cam.S, img = SPR.stairs.frames[0].c;
-    const w = img.width * S, h = img.height * S;
+    const S = cam.S;
     for (const s of [this.stairs, this.entrance, this.refuge]) {
-      if (s) ctx.drawImage(img, Math.round((s.x - cam.x) * S - w / 2), Math.round((s.y - cam.y) * S - 2 * S), w, h);
+      if (!s) continue;
+      const img = stairArt(this.look, s === this.stairs, time, this.g.settings.softFlash);
+      ctx.drawImage(img, Math.round((s.x - cam.x - img.width / 2) * S), Math.round((s.y - cam.y - 10) * S), img.width * S, img.height * S);
     }
   }
 
   collectProps(cam, list) {
     for (const p of this.props) {
       if (p.x < cam.x - 30 || p.x > cam.x + cam.W + 30 || p.y < cam.y - 10 || p.y > cam.y + cam.H + 40) continue;
+      if (this.vision && !this.seenAt(p.x, p.y)) continue;
       list.push(p);
     }
     for (const t of this.torches) {
       if (t.x < cam.x - 20 || t.x > cam.x + cam.W + 20 || t.y < cam.y - 20 || t.y > cam.y + cam.H + 30) continue;
+      if (this.vision && !this.seenAt(t.x, t.y)) continue;
       list.push(t);
     }
   }
 
   // A prop or torch standing on its foot, as the forest's stand (forest.js drawFootProp); none fades.
   drawProp(ctx, cam, p, time) {
-    drawFootProp(ctx, cam, p, time);
+    // Read the current setting, including a change made from pause on this floor.
+    drawFootProp(ctx, cam, p, this.g.settings.softFlash && p.light ? 0 : time);
   }
 
   drawPropEmissive(ctx, p) {
@@ -1954,15 +1975,17 @@ export class Dungeon {
 
   addLights(g) {
     const t = g.clock, cam = g.cam;
-    const vis = (x, y, m) => x > cam.x - m && x < cam.x + cam.W + m && y > cam.y - m && y < cam.y + cam.H + m;
+    const vis = (x, y, m) => x > cam.x - m && x < cam.x + cam.W + m && y > cam.y - m && y < cam.y + cam.H + m &&
+      (!this.vision || this.seenAt(x, y));
+    const steady = this.g.settings.softFlash;
     for (const tr of this.torches) {
       if (!vis(tr.x, tr.y, 120)) continue;
-      const f = 0.85 + 0.15 * Math.sin(t * 11 + tr.t) * Math.sin(t * 6.7 + tr.t * 3);
+      const f = steady ? 0.85 : 0.85 + 0.15 * Math.sin(t * 11 + tr.t) * Math.sin(t * 6.7 + tr.t * 3);
       g.light(tr.x, tr.y - 4, 95 * f, 'fire', 1);
     }
     for (const p of this.props) {
       if (!p.light || !vis(p.x, p.y, 120)) continue;
-      const f = 0.85 + 0.15 * Math.sin(t * 13 + p.t);
+      const f = steady ? 0.85 : 0.85 + 0.15 * Math.sin(t * 13 + p.t);
       g.light(p.x, p.y - 10, p.light[1] * f, p.light[0], 1);
     }
     for (const l of this.lavaSpots) {
@@ -2006,10 +2029,24 @@ export class Dungeon {
       blitWorld(ctx, cam, this.emissive);
       ctx.globalAlpha = 1;
     }
+    // The two lamps on the way up brighten together with the actual hold.
+    // Releasing the direction leaves no independent timer or after-flash.
+    for (const s of [this.entrance, this.refuge]) {
+      if (!s?.push) continue;
+      const k = Math.min(1, s.push / this.leaveNeed()), r = (7 + 7 * k) * S;
+      const lamp = glow('#8fd3ff');
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.62 * k;
+      for (const sign of [-1, 1]) {
+        ctx.drawImage(lamp, (s.x - cam.x + sign * 14) * S - r, (s.y - cam.y - 3) * S - r, 2 * r, 2 * r);
+      }
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+    }
     if (this.stairs) {
       ctx.globalCompositeOperation = 'lighter';
       const s = this.stairs;
-      const sz = (60 + 8 * Math.sin(time * 3)) * S;
+      const sz = (60 + (this.g.settings.softFlash ? 0 : 8 * Math.sin(time * 3))) * S;
       ctx.globalAlpha = 0.5;
       ctx.drawImage(glow('#63c74d'), (s.x - cam.x) * S - sz / 2, (s.y + 8 - cam.y) * S - sz / 2, sz, sz);
       ctx.globalAlpha = 1;
@@ -2038,7 +2075,13 @@ export class Dungeon {
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
     }
-    // Unexplored areas stay black.
+    // On a Dungeon Run the horde approaches through walls. In crypts the fog
+    // goes on later so even unlit eyes and stray torch sparks stay behind it.
+    if (!this.vision) this.drawFog(ctx, cam);
+  }
+
+  drawFog(ctx, cam) {
+    const S = cam.S;
     if (this.fogDirty) {
       const d = this.fogImg.data;
       for (let i = 0; i < this.seen.length; i++) d[i * 4 + 3] = this.seen[i] ? 0 : 255;

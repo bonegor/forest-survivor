@@ -154,7 +154,9 @@ export function itemCell(ctx, ui, id, rect, cell, o = {}) {
   const icon = iconOf(cell.empty && cell.kind === 'potion' ? 'potion' : cell.icon);
   if (icon) {
     if (cell.empty || cell.cover) ctx.globalAlpha = cell.empty ? 0.25 : 0.7;
-    ctx.drawImage(icon, x + ((w - icon.width) >> 1), y + ((h - icon.height) >> 1));
+    const scale = w >= 34 && h >= 34 && icon.width * 2 <= w - 2 && icon.height * 2 <= h - 2 ? 2 : 1;
+    const iw = icon.width * scale, ih = icon.height * scale;
+    ctx.drawImage(icon, x + ((w - iw) >> 1), y + ((h - ih) >> 1), iw, ih);
     ctx.globalAlpha = 1;
   }
   if (!cell.empty) {
@@ -320,7 +322,7 @@ function goldShown(key, gold) {
 // the small layout's has no room for words.
 // o: { face (a sprite's name), name, words, purse, stash (how many pieces it holds), belt
 // ([potions, places], in a run), key (the object the purse's count-up is kept by: the run's
-// visit, or the village's panel) }.
+// visit, or the village's panel), capacity (show room left in the shared chest) }.
 export function panelHead(ctx, lay, o) {
   const [hx, hy, hw, hh] = lay.head, [px, py, pw] = lay.panel;
   // One line: centred in the header, but never less than 3 px under its top. The small layout's
@@ -340,7 +342,10 @@ export function panelHead(ctx, lay, o) {
     tx = fx + fw + 4;
   }
   const said = o.words || '', words = { color: '#ead4aa', hi: GOLD };
-  const counts = `INVENTORY ${o.stash}/${MAX_STASH}` + (o.belt ? ` · BELT ${o.belt[0]}/${o.belt[1]}` : '');
+  const free = MAX_STASH - o.stash;
+  const counts = o.capacity ? (free <= 0 ? 'FULL' : `${free} SLOT${free === 1 ? '' : 'S'} FREE`) :
+    `INVENTORY ${o.stash}/${MAX_STASH}` + (o.belt ? ` · BELT ${o.belt[0]}/${o.belt[1]}` : '');
+  const countColor = o.capacity && o.stash >= MAX_STASH ? RED : DIM;
   const purse = o.purse;
   const nw = drawText(ctx, o.name, tx, y1, { color: AMBER });
   const shown = goldShown(o.key, purse);
@@ -350,14 +355,14 @@ export function panelHead(ctx, lay, o) {
   // the counts would step sideways and back while the purse runs to its sum.
   const gw = 10 + textWidth('0'.repeat(String(Math.max(shown, purse)).length));
   const cw = textWidth(counts), cx = right - gw - 8 - cw, beside = cx >= tx + nw + 8;
-  if (beside) drawText(ctx, counts, cx, y1, { color: DIM });
+  if (beside) drawText(ctx, counts, cx, y1, { color: countColor });
   if (lines && beside) {
     const rows = wrapText(said, right - tx);
     if (rows.length > 2) rows[1] = fitRich(rows.slice(1).join(' '), right - tx);
     rows.slice(0, 2).forEach((row, i) => drawRich(ctx, row, tx, hy + 13 + i * 11, words));
   } else if (lines) {
     drawRich(ctx, fitRich(said, right - tx), tx, hy + 13, words);
-    drawText(ctx, counts, tx, hy + 24, { color: DIM });
+    drawText(ctx, counts, tx, hy + 24, { color: countColor });
   } else if (beside && lay.mode !== 'small' && cx - tx - nw - 16 >= 60) {
     drawRich(ctx, fitRich(said, cx - tx - nw - 16), tx + nw + 8, y1, words);
   }

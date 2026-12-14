@@ -21,7 +21,7 @@ import { SPR } from '../public/js/engine/sprites.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { rollItem } from '../public/js/shared/items.js';
 import { musicState, playMusic } from '../public/js/engine/audio.js';
-import { defaultProfile } from '../public/js/shared/profile.js';
+import { defaultProfile, manageInventory } from '../public/js/shared/profile.js';
 import { HERO_ORDER } from '../public/js/data/heroes.js';
 import { VILLAGE, VT } from '../public/js/game/village.js';
 import { VillageScreen } from '../public/js/ui/village.js';
@@ -427,6 +427,49 @@ test('Esc goes back to the hero menu with the flag the village was entered with,
       s.leave();
       restore();
     }
+  }
+});
+
+test('the chest shows the equipped hero, changing only when a trade is committed', () => {
+  const { app, s } = openVillage();
+  try {
+    const armor = rollItem(mulberry32(42), { slot: 'armor', maxRarity: 0 });
+    app.store.profile.stash = [armor];
+    press(s, 'KeyI');
+    step(s, 20);
+    const base = s.panel.wearer.stats;
+    s.panel.sel = 's0';
+    step(s);
+    assert.equal(s.panel.wearer.stats, base);
+    const wear = manageInventory(app.store.profile, { hero: 'knight', source: 'stash', index: 0, expected: armor, expectedGearRev: 0, action: 'equip' });
+    assert.ok(wear.ok, wear.error);
+    app.store.profile = wear.profile;
+    step(s);
+    assert.notDeepEqual(s.panel.wearer.stats, base);
+    const store = manageInventory(wear.profile, { hero: 'knight', source: 'gear', slot: 'armor', expected: armor, expectedGearRev: 1, action: 'stash' });
+    assert.ok(store.ok, store.error);
+    app.store.profile = store.profile;
+    step(s);
+    assert.deepEqual(s.panel.wearer.stats, base);
+  } finally { restore(); }
+});
+
+test('the chest fits every hero and every starting readout on the smallest and largest portrait frames', () => {
+  for (const hero of HERO_ORDER) {
+    const { s } = openVillage({ heroes: [hero] });
+    try {
+      press(s, 'KeyI');
+      for (const [w, h] of [[190, 48], [232, 56], [220, 76], [282, 96], [370, 176]]) {
+        const check = (x, y, dw, dh) => {
+          assert.ok(x >= 0 && x + dw <= w && y >= 0 && y + dh <= h, `${hero} ${w}x${h} at ${[x, y, dw, dh]}`);
+        };
+        const ctx = { fillRect: check, drawImage(img, ...p) {
+          if (p.length === 2) check(...p, img.width, img.height);
+          else check(...p.slice(-4));
+        } };
+        s.panel.drawWearer(ctx, [0, 0, w, h]);
+      }
+    } finally { restore(); }
   }
 });
 

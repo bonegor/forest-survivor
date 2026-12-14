@@ -16,7 +16,7 @@ import { flank } from './skin.js';
 import { MenuDialog } from './menu-dialog.js';
 import { drawGearDoll, gearDollFits, DOLL_FOOT, storedFits, slotLines } from './gear-doll.js';
 import { IDENTIFICATION_RULE } from './menu-copy.js';
-import { gearPreview } from './gear-preview.js';
+import { gearPreview, equippedStats, STAT_ICONS } from './gear-preview.js';
 import { HeroShowcase } from './hero-showcase.js';
 import { DEMO } from '../engine/build.js';
 import { DEMO_HEROES, DEMO_DETAILS } from '../shared/demo.js';
@@ -24,7 +24,6 @@ import { DEMO_HEROES, DEMO_DETAILS } from '../shared/demo.js';
 const SHOWN_HEROES = DEMO ? DEMO_HEROES : HERO_ORDER;
 
 const ROW_H = 34, ROW_STEP = 36, ROSTER_HEADER = 19;
-const STAT_ICONS = ['i_vitality', 'i_armor', 'i_might', 'i_movespeed'];
 // Whether the save's longest run with any hero (shared/profile.js longestRun) is as long as a
 // recruit's time already: one recruit joins a run (applyRun), so the next run must last it again.
 const recruitTimeMet = (p, id) => longestRun(p) >= heroUnlockTime(id);
@@ -190,7 +189,7 @@ export class HeroScreen {
     let at = ids.findIndex(id => ui.focused('h_' + id));
     if (at >= 0 && ui.lockT <= 0) {
       const page = Number(input.pressed('pageDown')) - Number(input.pressed('pageUp'));
-      const dir = page * Math.max(1, Math.floor(height / ROW_STEP)) || Number(input.pressed('down')) - Number(input.pressed('up'));
+      const dir = page * Math.max(1, Math.floor(height / ROW_STEP)) || ui.listStep(at, ids.length);
       if (dir && (page || ids[at + dir])) {
         ui.take('up', 'down');
         at = clamp(at + dir, 0, ids.length - 1);
@@ -368,7 +367,7 @@ export class HeroScreen {
       notes.forEach((line, i) => text(line, tx, top + 12 + i * 9, { color: '#ead4aa' }));
     }
     text(locked ? 'STARTING STATS' : 'EQUIPPED STATS', tx, top + statsY, { color: '#8b9bb4' });
-    const stats = [['HEALTH', p.maxHp], ['ARMOR', p.armor], ['DAMAGE', `${Math.round(p.might * 100)}%`], ['SPEED', `${Math.round(p.speedMul * 100)}%`]];
+    const stats = equippedStats(p);
     const sw = Math.floor((inner - 3 * (cols - 1)) / cols);
     const withIcons = stats.every(([label, value], i) => Math.max(textWidth(label), textWidth(String(value))) + SPR[STAT_ICONS[i]].frames[0].c.width + 7 <= sw);
     stats.forEach(([label, value], i) => {

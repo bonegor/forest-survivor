@@ -7,14 +7,15 @@ import { drawDawnLight } from './dawn-fx.js';
 import { rand, TAU, clamp, ease, makeCanvas } from '../engine/util.js';
 import { QUICKSAND, LOW_HEALTH, lowHealthAlpha } from './player.js';
 import { drawNightEdge } from './enemies.js';
+import { frontRanks, sortRanks } from './crowd-depth.js';
 import { maskHorde, maskBosses, keepHorde, putHorde, maskFromLayer, maskRole } from './horde-over.js';
-import { gpuBatch, MASK_SHOW } from '../engine/glbatch.js';
+import { gpuBatch, MASK_SHOW, MASK_SKIP } from '../engine/glbatch.js';
 import { PC, P } from './particles.js';
 import { dayLightShare } from './lighting.js';
 import { SHRINE_COLORS } from './hud.js';
 import { shadowSprite, glow, vignette, groundRing } from './fxsprites.js';
-import { FLASH_SOFT, FURY_READY, HERO_MARK } from './tuning.js';
-import { placeHero, drawHeroFigure, drawHeroEmissive } from './hero-stage.js';
+import { FLASH_SOFT, FURY_READY, HERO_MARK, CRYPT_PUSH } from './tuning.js';
+import { placeHero, drawCrowdRim, drawHeroFigure, drawHeroEmissive } from './hero-stage.js';
 
 // Protection halves damage. A small buckler catches the blow on that side,
 // distinct from the Ward Bubble which holds a whole hit off.
@@ -170,9 +171,8 @@ export const SceneDraw = {
   // into a layer of their own in the order the scene was drawn (the pickups on the ground, the
   // y-sorted list, the bosses over it all), each thing cutting its shape out of the glows behind it
   // before its own go on, as drawNightEdge cuts the night layer; and only where a glow already lies
-  // (UNLIT_CELL). A foe or a minion cuts
-  // only a prop's or a crypt's glow (STILL): the crowd's eyes over one another and the pickups'
-  // shine at its feet stay as they were, a cut for every foe of the horde being too dear. The hero,
+  // (UNLIT_CELL). Solid figures hide the glowing eyes of the ranks behind them. A fading
+  // or ghostly one still lets them shine through. Pickups stay visible at their feet. The hero,
   // drawn last over it all, cuts nothing; his own glow goes with him (drawHero).
   drawUnlit(ctx, c, list, tops, p) {
     const gpu = gpuBatch();
@@ -184,30 +184,17 @@ export const SceneDraw = {
       const r = pk._rect;
       if (r) unlitMark(r[0], r[1], r[2], r[3], GROUND);
     }
-    // Figures only cut out a stationary light. Their glow only needs to
-    // be indexed when a later prop or boss can cover it. Skip both grid
-    // operations where a late wave entirely fills the foreground.
-    let lastCover = list.length;
-    if (!tops.length) {
-      lastCover--;
-      while (lastCover >= 0) {
-        const o = list[lastCover];
-        if (o !== p && !o.def && !o.minion) break;
-        lastCover--;
-      }
-    }
     for (let i = 0; i < list.length; i++) {
       const o = list[i];
       if (o === p) continue;
       const figure = !!(o.def || o.minion);
-      const cut = unlitAny & (figure ? STILL : ANY_GLOW);
-      const drawn = (!figure || cut || i < lastCover) && drawnAs(o, c);
-      if (drawn && cut) unlitCut(l, figure ? STILL : ANY_GLOW);
+      const drawn = drawnAs(o, c);
+      const bits = !figure ? ANY_GLOW : drawnAlpha === 1 ? STILL | FIGURE : STILL;
+      if (drawn && (unlitAny & bits)) unlitCut(l, bits);
       if (figure) {
         o.drawEmissive(l, c);
         // A foe's marks (a brand, a curse, a confusion) stand over its head.
-        if (drawn && i < lastCover) unlitMark(DRAWN[0], DRAWN[1] - 14 * S, DRAWN[2], DRAWN[3] + 14 * S, FIGURE);
-        else unlitAny |= FIGURE;
+        if (drawn) unlitMark(DRAWN[0], DRAWN[1] - 14 * S, DRAWN[2], DRAWN[3] + 14 * S, FIGURE);
       } else if (o.crypt) {
         this.drawCryptEmissive(l, o);
         if (drawn && !o.sealed && o._rect[4].em) unlitMark(DRAWN[0], DRAWN[1], DRAWN[2], DRAWN[3], STILL);
@@ -331,23 +318,6 @@ export const SceneDraw = {
     this.drawDeathFx(ctx, c, 'drawGround');
     for (const pk of this.pickups) pk.draw(ctx, c);
 
-    // Shadows. Where the GPU draws (engine/glbatch.js: the horde's passes in a few calls, not a
-    // drawImage each), on its batch, laid over the scene as one picture.
-    const gpu = gpuBatch();
-    const sctx = gpu ? gpu.begin(c.pxW, c.pxH) : ctx;
-    for (const e of this.enemies) {
-      if (!e.dead && onScreen(c, e.x, e.y, 40) && this.inView(e)) e.drawShadow(sctx, c);
-    }
-    for (const m of this.minions) if (onScreen(c, m.x, m.y, 40)) m.drawShadow(sctx, c);
-    if (gpu && gpu.count) ctx.drawImage(gpu.canvas, 0, 0);
-    if (!p.dead) {
-      const shd = shadowSprite(10);
-      ctx.globalAlpha = 0.55;
-      ctx.drawImage(shd, Math.round((p.x - c.x) * S) - Math.round((shd.width * S) / 2), Math.round((p.y - c.y) * S) - Math.round((shd.height * S) / 2), shd.width * S, shd.height * S);
-      ctx.globalAlpha = 1;
-      this.drawHeroRing(ctx, c);
-    }
-
     // Y-sorted actors and props. Bosses and crypt lords aren't among them: they stand over it all.
     // In a crypt a foe behind a wall from the hero isn't drawn at all (inView), nor its night layer.
     const list = this.drawList, tops = this.topList;
@@ -356,11 +326,17 @@ export const SceneDraw = {
     this.world.collectProps(c, list);
     for (const s of this.shrines) list.push(s);
     for (const d of this.crypts) if (onScreen(c, d.x, d.y, 60)) list.push(d);
+    const scenery = list.length;
     // And how many of the horde flash on the screen this frame (enemies.js FLASH_CROWD), counted as
     // they are gathered, before any is drawn.
-    let struck = 0;
+    let struck = 0, pressure = 0;
     for (const e of this.enemies) {
+      if (this.inCrypt && !this.world.seenAt(e.x, e.y)) continue;
       if (e.dead || !onScreen(c, e.x, e.y, 60) || !this.inView(e)) continue;
+      if (!e.prop && pressure < 9) {
+        const d2 = (e.x - p.x) ** 2 + (e.y - p.y) ** 2;
+        if (d2 < 1600) pressure += 1 - d2 / 1600;
+      }
       if (e.boss || e.lord) tops.push(e);
       else {
         list.push(e);
@@ -368,9 +344,33 @@ export const SceneDraw = {
       }
     }
     this.flashCrowd = struck;
+    const packed = list.length - scenery >= 384;
     for (const m of this.minions) if (onScreen(c, m.x, m.y, 60)) list.push(m);
     list.push(p);
-    list.sort((a, b) => a.y - b.y);
+    if (packed) {
+      sortRanks(list, c);
+      frontRanks(list, c);
+    } else list.sort((a, b) => a.y - b.y);
+    // Shadows use the same visible ranks as the figures, including the bosses set aside.
+    const gpu = gpuBatch();
+    const sctx = gpu ? gpu.begin(c.pxW, c.pxH) : ctx;
+    // At high density, keep the shadow quads in the figure batch to avoid an extra
+    // full-screen copy. Neither those nor the hero's rings belong in the weapons' mask.
+    const joined = packed && gpu;
+    if (joined) gpu.mask = MASK_SKIP;
+    for (const o of list) {
+      if ((o.def || o.minion) && onScreen(c, o.x, o.y, 40)) o.drawShadow(sctx, c);
+    }
+    for (const e of tops) if (onScreen(c, e.x, e.y, 40)) e.drawShadow(sctx, c);
+    if (gpu && !joined && gpu.count) ctx.drawImage(gpu.canvas, 0, 0);
+    if (!p.dead) {
+      const shd = shadowSprite(10);
+      const floor = joined || ctx;
+      floor.globalAlpha = 0.55;
+      floor.drawImage(shd, Math.round((p.x - c.x) * S) - Math.round((shd.width * S) / 2), Math.round((p.y - c.y) * S) - Math.round((shd.height * S) / 2), shd.width * S, shd.height * S);
+      floor.globalAlpha = 1;
+      this.drawHeroRing(floor, c);
+    }
     // The hero keeps his place in the sort, for what stands in front of him and the night's cut,
     // but is drawn only at the end, over everything (drawHero).
     if (!p.dead) this.placePlayer(c);
@@ -380,7 +380,7 @@ export const SceneDraw = {
     // picture; each quad also told its part in the weapons' mask (horde-over.js maskRole): a monster
     // or a raised dead shown, one still rising left out, a tree, a box, a shrine or a crypt cutting
     // out what it hides. `shown`: whether a monster or a raised dead is among them.
-    const fig = gpu ? gpu.begin(c.pxW, c.pxH) : null, dc = fig || ctx;
+    const fig = joined || (gpu ? gpu.begin(c.pxW, c.pxH) : null), dc = fig || ctx;
     let shown = false;
     for (const o of list) {
       if (o === p) {
@@ -482,7 +482,8 @@ export const SceneDraw = {
     for (const pk of this.pickups) pk.drawGlow(ctx, c);
     if (p.buff('ward') && !p.dead) this.drawWard(ctx, c);
     for (const s of this.eshots) s.drawGlow(ctx, c);
-    for (const e of this.enemies) if (!e.dead && (e.elite || e.boss) && onScreen(c, e.x, e.y, 60) && this.inView(e)) e.drawGlow(ctx, c);
+    for (const e of list) if (e.elite || e.boss) e.drawGlow(ctx, c);
+    for (const e of tops) if (e.elite || e.boss) e.drawGlow(ctx, c);
     for (const m of this.minions) if (onScreen(c, m.x, m.y, 40)) m.drawGlow(ctx, c);
     // Their glow additive on the batch, laid over with 'lighter' (ctx's blend here).
     if (gpu) {
@@ -492,14 +493,16 @@ export const SceneDraw = {
     ctx.globalCompositeOperation = 'source-over';
 
     if (this.world.daylight) this.drawSkies(ctx, c);
+    if (this.inCrypt) this.world.drawFog(ctx, c);
     if (seals?.sites && !p.dead) seals.draw(ctx, c, this.time);
-    // Under heavy overlap, shade the pixels behind the hero's silhouette.
+    // Let the rim fade in with the local press of bodies, not the size of the whole wave.
     // Keep numbers, threats, shots and the hero's own colour above the shade.
-    if (list.length > 120 && !p.dead) {
-      const d = 60 * S;
-      ctx.globalAlpha = Math.min(0.58, (list.length - 120) / 650);
+    if (pressure > 2 && !p.dead) {
+      const d = 86 * S, k = Math.min(1, (pressure - 2) / 7);
+      ctx.globalAlpha = 0.8 * k;
       ctx.drawImage(glow('#160e24'), Math.round((p.x - c.x) * S - d / 2), Math.round((p.y - c.y - 12) * S - d / 2), d, d);
       ctx.globalAlpha = 1;
+      drawCrowdRim(ctx, p, k);
     }
     this.numbers.draw(ctx, c);
     // Hostile warning outlines stay readable over spell glows, pickups, weather and the numbers.
@@ -707,12 +710,14 @@ export const SceneDraw = {
   drawCryptGlow(ctx, c, d) {
     const S = c.S;
     const sx = (d.x - c.x) * S, sy = (d.y - 7 - c.y) * S;
-    const sz = (28 + 3 * Math.sin(d.t * 2) + 10 * (d.push || 0)) * S;
+    const hold = clamp((d.push || 0) / CRYPT_PUSH, 0, 1);
+    const t = this.settings.softFlash ? 0 : d.t;
+    const sz = (28 + 3 * Math.sin(t * 2) + 10 * hold) * S;
     ctx.globalAlpha = 0.6;
     ctx.drawImage(glow(this.look.crypt.glow || '#8f5bb0'), sx - sz / 2, sy - sz / 2, sz, sz);
     if (d.spr.apron) {
-      const r = (14 + 2 * Math.sin(d.t * 3)) * S;
-      ctx.globalAlpha = 0.37;
+      const r = (14 + 2 * Math.sin(t * 3) + 10 * hold) * S;
+      ctx.globalAlpha = 0.37 + 0.41 * hold;
       const lamp = glow(this.look.crypt.glow || '#8f5bb0');
       for (let side = -1; side <= 1; side += 2)
         ctx.drawImage(lamp, sx + side * 15.5 * S - r / 2, sy - 11 * S - r / 2, r, r);

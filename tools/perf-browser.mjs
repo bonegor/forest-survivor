@@ -19,6 +19,8 @@
 //   node tools/perf-browser.mjs [--scene=normal|cap|natural] [--url=http://localhost:3000/] [--seed=3]
 //     [--frames=N] [--at=SECONDS] [--fill=SECONDS] [--hero=knight] [--map=forest] [--weapons=a,b]
 //     [--overlays=0|1] [--take=50] [--mortal] [--trace] [--profile[=N]] [--headed] [--shot=FILE.png] [--json=FILE]
+//     [--fixedHz=60] Reseed at run start and advance the same amount of game time every frame.
+//     Frame intervals are still measured in real time. Useful for comparing the same crowd twice.
 
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -49,6 +51,12 @@ const cfg = {
 };
 const url = String(args.url || 'http://localhost:3000/');
 const seed = Number(args.seed ?? 3);
+if (args.fixedHz !== undefined) {
+  const hz = Number(args.fixedHz);
+  if (!Number.isFinite(hz) || hz < 1 || hz > 1000) throw new Error('--fixedHz must be between 1 and 1000');
+  cfg.fixedHz = hz;
+  cfg.seed = seed;
+}
 
 const flags = ['--autoplay-policy=no-user-gesture-required', '--ignore-gpu-blocklist', '--enable-gpu', '--enable-gpu-rasterization', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'];
 if (process.platform === 'win32') flags.push('--use-angle=d3d11'); // the GPU, not SwiftShader, in headless Chrome
@@ -87,8 +95,14 @@ const setup = await page.evaluate(async (c) => {
     const P = await import('./js/shared/profile.js');
     app.store.profile.up = Object.fromEntries(P.UPGRADES.map((u) => [u.id, u.max]));
   }
+  if (c.fixedHz) {
+    const { mulberry32 } = await import('./js/engine/util.js');
+    Math.random = mulberry32(c.seed);
+  }
   app.startRun();
-  await new Promise((r) => setTimeout(r, 600));
+  // Keep the main loop from taking a variable number of steps before the bot attaches.
+  if (c.fixedHz) app.screen.frame = () => {};
+  else await new Promise((r) => setTimeout(r, 600));
   const g = app.screen.game;
   if (!c.mortal) g.player.devGod = true;
   g.cryptsOpen = false; // a crypt stops the night's clock and takes the scene away (as for the bots)
@@ -109,6 +123,7 @@ await page.evaluate(async (c) => {
   const { app, input } = window.__fs;
   const { Driver } = await import('./js/bots/driver.js');
   const scr = app.screen, g = scr.game;
+  if (c.fixedHz) delete scr.frame;
   const d = new Driver(g, { bot: c.bot, pick: c.pick, hz: 60 });
   const close = () => {
     scr.overlay = null;
@@ -150,9 +165,10 @@ await page.evaluate(async (c) => {
   };
   let last = 0, warm = 5, held = 0, prevOv = '', prevBoss = g.boss, prevState = g.state;
   scr.frame = (dt) => {
+    if (c.fixedHz && M.done) return;
     const now = performance.now();
     tu = td = th = 0;
-    frame(dt);
+    frame(c.fixedHz ? 1 / c.fixedHz : dt);
     const tf = performance.now() - now;
     const ov = scr.overlay ? scr.overlay.constructor.name : '';
     const ev = [];

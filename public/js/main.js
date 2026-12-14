@@ -13,6 +13,7 @@ import { drawText } from './engine/font.js';
 import { makeCanvas } from './engine/util.js';
 import { loadHistory, lastHero } from './shared/history.js';
 import { UI } from './ui/ui.js';
+import { toggleFullscreen } from './engine/fullscreen.js';
 import { MenuScene } from './ui/background.js';
 import { TitleScreen, HeroScreen, ModeScreen, ArmoryScreen, CodexScreen, RecordsScreen, OptionsScreen } from './ui/screens.js';
 import { GameScreen } from './ui/gamescreen.js';
@@ -88,11 +89,7 @@ const app = {
     }
   },
 
-  toggleFullscreen() {
-    const el = document.documentElement;
-    if (!document.fullscreenElement) el.requestFullscreen?.().catch(() => {});
-    else document.exitFullscreen?.()?.catch(() => {});
-  },
+  toggleFullscreen,
 };
 
 // Normal, Veteran or Elite, and Nightmare or not, as the player last chose (the trial screen saves

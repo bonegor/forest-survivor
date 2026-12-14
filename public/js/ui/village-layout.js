@@ -48,7 +48,8 @@ function place(lx, ly, lw, rows, c, beside) {
 // the words, the purse and the stash's count), the tabs (two places; a panel with one tab uses the
 // first), the body of cells with the pane beside or under it, and the action bar.
 // Returns { mode, panel, face (null without one), head, tabs: [2], grid, caps, body, pane, reveal
-// (where a gamble's reveal plays), primary, secondary (both null in the small layout), leave, cs }.
+// (where a gamble's reveal plays), wearer (null on short screens and stock tabs),
+// primary, secondary (both null in the small layout), leave, cs }.
 // The body has the same height for every tab of a size, so the panel keeps its shape as the tabs
 // change; the cells take the largest side that fits it without wrapping, wrapping only where none
 // does.
@@ -88,15 +89,21 @@ export function villageLayout(W, H, touch, safe, rows) {
   const body = [px + edge, by, lw, bodyH]; // the cells' room, lw wide
   // The largest side whose cells fit the body unwrapped; else the largest that fits it wrapped;
   // else the smallest.
-  const tries = sides.map((c) => ({ c, ...place(px + edge, by, lw, rows, c, small) }));
+  // Give the shared chest and the sell grid bigger targets, with space below them
+  // for the hero wearing the first row. Keep the compact layout on low screens.
+  const roomy = !stock && !small && bodyH >= 136;
+  const sizes = roomy ? [40, 36, 34, 30, 28, 26, 24, 22, 20, 18, 16].filter(c => 3 * c + 24 + 54 <= bodyH) : sides;
+  const tries = sizes.map((c) => ({ c, ...place(px + edge, by, lw, rows, c, small) }));
   const fit = tries.find((t) => t.h <= bodyH && !t.wrapped) || tries.find((t) => t.h <= bodyH) || tries[tries.length - 1];
   // Shelved wares get full-width named lines. Tiny landscape screens keep the compact icon shelf.
   const rh = Math.floor(bodyH / rows[0]);
   const list = stock && !small && rh >= 13;
   const grid = list ? Array.from({ length: rows[0] }, (_, i) => [body[0], by + i * rh, lw, rh]) : fit.grid;
+  const space = bodyH - fit.h - 4;
+  const wearer = !stock && !small && space >= 48 && lw >= 190 ? [body[0], by + fit.h + 4, lw, space] : null;
   const { face, head, pane, reveal, primary, secondary, leave } = parts;
   return {
-    mode, panel: [px, py, pw, ph], face, head, tabs, grid, list, caps: fit.caps, body, pane, reveal,
+    mode, panel: [px, py, pw, ph], face, head, tabs, grid, list, caps: fit.caps, body, pane, reveal, wearer,
     primary, secondary, leave, cs: fit.c,
   };
 }

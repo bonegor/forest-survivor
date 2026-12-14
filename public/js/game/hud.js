@@ -1,9 +1,10 @@
 // In-game HUD, drawn into the low-res UI canvas (1 unit = 1 art pixel).
 
-import { drawText, textCanvas, textWidth, fitText, GLYPH_H } from '../engine/font.js';
+import { drawText, textCanvas, textWidth, fitText, wrapText, GLYPH_H } from '../engine/font.js';
 import { logo, padlock } from '../ui/ui.js';
 import { SPR, buildSprite } from '../engine/sprites.js';
 import { input, padKey } from '../engine/input.js';
+import { STAIR_CATCHES } from '../engine/encounters.js';
 import { fmtTime, fmtNum, clamp, makeCanvas, hexToRgb, TAU, ease } from '../engine/util.js';
 import { WEAPONS, MAX_WEAPON_LEVEL } from '../data/weapons.js';
 import { isCopper } from '../data/copper.js';
@@ -24,6 +25,63 @@ import { phaseMarks } from './bosses.js';
 import { SUN_SEALS } from './sun-seals.js';
 
 const ORB_R = 21, ORB_S = ORB_R * 2 + 6;
+
+// A one-time hint can explain an entire ability. On a tall phone use the spare height
+// for the last few words. Keep both plates inside the top third even with two hints.
+function fitCaption(r, words, width, maxLines) {
+  if (r.words === words && r.width === width && r.maxLines === maxLines) return;
+  r.words = words;
+  r.width = width;
+  r.maxLines = maxLines;
+  let lines = [];
+  if (words && maxLines > 1 && textWidth(words) > width) {
+    lines = wrapText(words, width);
+    if (lines.length > maxLines) {
+      lines.splice(maxLines - 1, Infinity, lines.slice(maxLines - 1).join(' '));
+    } else {
+      // Narrow just enough to balance the lines without adding a row. Do this
+      // once per notice or resize, never on every frame of the fade.
+      let lo = Math.floor(width / lines.length), hi = width;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        const attempt = wrapText(words, mid);
+        if (attempt.length > lines.length) lo = mid + 1;
+        else { hi = mid; lines = attempt; }
+      }
+    }
+  } else if (words) lines = [words];
+  r.sw = 0;
+  for (let i = 0; i < lines.length; i++) {
+    lines[i] = fitText(lines[i], width);
+    r.sw = Math.max(r.sw, textWidth(lines[i]) + 2);
+  }
+  r.lines = lines;
+  r.sub = lines[0] || '';
+}
+
+// Each brass stop catches on the same frame as the corresponding sound. The
+// filled centre also gives muted play a distinct signal at both points.
+function stairMeter(ctx, x, y, w, h, k, color) {
+  const fill = Math.round(w * clamp(k, 0, 1));
+  ctx.fillStyle = '#3a4466';
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, fill, h);
+  if (fill) {
+    ctx.fillStyle = '#fff3cf';
+    ctx.fillRect(x + fill - 1, y, 1, h);
+  }
+  for (const point of STAIR_CATCHES) {
+    const cx = x + Math.round(point * w);
+    ctx.fillStyle = '#181425';
+    ctx.fillRect(cx - 2, y, 5, h);
+    ctx.fillStyle = k >= point ? '#ffca68' : '#997950';
+    ctx.fillRect(cx - 1, y, 3, h);
+    ctx.fillRect(cx, y - 1, 1, h + 2);
+    ctx.fillStyle = k >= point ? '#fffbea' : '#20172b';
+    ctx.fillRect(cx, y, 1, h);
+  }
+}
 // The fury orb's three states: filling; ALMOST from `almost`% (its rim glows and pulses, the
 // liquid shines `glow` of a full orb's); FULL (a chime and a ring bursting out of it for `burst` s
 // when it fills: Player.addFury, then the key to press).
@@ -1552,6 +1610,7 @@ export class Hud {
 
   drawCryptStrike(ctx, W, H, belt = this.loadout(W, H)) {
     const g = this.g, p = g.player;
+    this.strikeBox = 0;
     if (!g.caveStrike || p.dead) return;
     const weapon = g.mainWeapon();
     if (!weapon) return;
@@ -1565,8 +1624,11 @@ export class Hud {
     const beside = ready && aimed && weapon.def.kind === 'sword' && aimed.target && !aimed.lands;
     const label = copper ? 'COPPER · AUTO' : `${key} · ${beside ? 'STEP BESIDE IT' : ready ? 'READY' : 'RECOVERING'}`;
     const color = ready ? '#fee761' : '#c0cbdc';
-    if ((g.inCrypt.strikes || 0) < 10) {
+    const learning = g.banners.some(b => b.cryptOnly) && !g.inCrypt.strikes;
+    const climbing = g.world.entrance?.on || g.world.refuge?.on;
+    if ((g.inCrypt.strikes || 0) < 10 && !climbing && (!learning || beside || !ready)) {
       const width = textWidth(label) + 10, left = Math.round(clamp(x - width / 2, 2, W - width - 2));
+      this.strikeBox = Math.ceil(width / 2) + 4;
       const top = Math.round(clamp(y + 12, 0, belt.y - 15));
       ctx.fillStyle = '#181425';
       ctx.fillRect(left, top, width, 13);
@@ -1614,19 +1676,27 @@ export class Hud {
     const cam = this.g.cam, z = cam.S / view.S;
     const sx = (at.x - cam.x) * z, sy = (at.y - cam.y) * z;
     let left = sx - w / 2, top = sy - h - 9;
-    if (deciding) {
+    if (deciding || this.g.inCrypt) {
       // People read this while still fighting. Keep the hero, the stair and
       // room to dodge in view, even when a pickup banner occupies the ceiling.
       const p = this.g.player, px = (p.x - cam.x) * z, py = (p.y - cam.y) * z;
       // The outside entrance stands 54 world pixels wide, from 46 above
       // its anchor to 8 below. Its silhouette scales with the world camera.
       const outside = !this.g.inCrypt;
-      const side = outside ? Math.max(30, Math.ceil(27 * z) + 4) : 30;
-      const west = Math.min(sx - side, px - 30) - w, east = Math.max(sx + side, px + 30);
+      const side = Math.max(30, Math.ceil((outside ? 27 : 19) * z) + 4);
+      // When the strike instruction is at the player's feet it can be wider than
+      // the stairs. Leave space for it on either side or use the space overhead.
+      const reach = outside ? 30 : Math.max(30, this.strikeBox || 0);
+      const west = Math.min(sx - side, px - reach) - w, east = Math.max(sx + side, px + reach);
       if (west >= 3 && (sx <= px || east + w > W - 3)) left = west;
       else if (east + w <= W - 3) left = east;
       else {
-        top = Math.max(py + 23, sy + (outside ? Math.max(23, 8 * z + 4) : 23));
+        top = Math.max(py + (outside ? 23 : 29), sy + (outside ? Math.max(23, 8 * z + 4) : Math.max(23, 16 * z + 4)));
+        if (!outside) {
+          const x = Math.round(clamp(left, 3, W - w - 3));
+          const above = Math.floor(Math.min(sy - 10 * z, py - Math.max(30, 32 * z))) - h - 4;
+          if (this.cryptSignY(x, above, w, h, H) <= above) top = above;
+        }
         if (outside && top + h > H - 30) {
           // On approaching from below, there may still be room above the arch.
           const x = Math.round(clamp(left, 3, W - w - 3));
@@ -1656,12 +1726,7 @@ export class Hud {
     for (let i = 0; i < lines.length; i++) {
       drawText(ctx, fitText(lines[i], w - 6), x + w / 2, y + 3 + i * 10, { align: 'center', color: i ? '#eadcc0' : color });
     }
-    if (progress != null) {
-      ctx.fillStyle = '#3a4466';
-      ctx.fillRect(x + 4, y + h - 4, w - 8, 2);
-      ctx.fillStyle = color;
-      ctx.fillRect(x + 4, y + h - 4, Math.round((w - 8) * clamp(progress, 0, 1)), 2);
-    }
+    if (progress != null) stairMeter(ctx, x + 4, y + h - 4, w - 8, 2, progress, color);
   }
 
   // The sign over the nearer way up out of a crypt: the stairs he came down (entrance) or the refuge
@@ -1677,13 +1742,14 @@ export class Hud {
     const stair = dist(b) < dist(a) ? b : a, distance = dist(stair);
     if (!stair || !stair.armed || distance > (stair === b ? 110 : 40) || !w.lineOfSight(p.x, p.y, stair.x, stair.y + 6)) return;
     const leave = w.leaveInfo(stair);
-    const lines = ['Stairs to daylight'];
+    if (!leave && stair === a && g.banners.some(b => b.cryptOnly)) return;
+    const lines = ['Stairs to the surface'];
     if (leave) {
-      lines[0] = 'Hold up to leave · tomb seals';
+      lines[0] = input.device === 'touch' ? 'Push up to leave · tomb seals' : 'Hold up to leave · tomb seals';
       const packed = g.collectedGear.length - (g.inCrypt.gearAtEntry || 0);
       const loose = g.pickups.filter(pk => pk.kind === 'item' && !pk.dead).length;
       if (packed || loose) lines.push(`Gear · ${packed} packed · ${loose} loose`);
-      lines.push('Climb with loose loot · faint and lose it');
+      if (loose) lines.push('Loose gear comes with you');
       const left = leave.lords, hunt = !w.eanasir && cryptArmFor(g.map.id);
       if (left === 0) lines.push('Its lords are slain');
       else {
@@ -1745,10 +1811,7 @@ export class Hud {
     drawText(ctx, fitText(loot, w - 4), x + w / 2, detailsY + 13, { align: 'center', color: '#ecd59b' });
     if (hunt) drawText(ctx, fitText(hunt, w - 4), x + w / 2, detailsY + 23, { align: 'center', color: '#fee761' });
     const bw = width - 16, bx = left + 8, by = y + panelH - (split ? 15 : 16);
-    ctx.fillStyle = '#3a4466';
-    ctx.fillRect(bx, by, bw, 3);
-    ctx.fillStyle = info.k >= 1 ? '#ffffff' : '#b55088';
-    ctx.fillRect(bx, by, Math.round(bw * info.k), 3);
+    stairMeter(ctx, bx, by, bw, 3, info.k, info.k >= 1 ? '#ffffff' : '#b55088');
     drawText(ctx, key, left + width / 2, y + panelH - 11, { align: 'center', color: info.k > 0 ? '#fee761' : '#c0cbdc' });
   }
 
@@ -1760,6 +1823,7 @@ export class Hud {
     for (const e of this.g.enemies) {
       // A boss with his head off the top still speaks over his bar, held under the clock (drawBoss).
       if (e.dead || !e.speech || (!this.overHead(e, W, H) && e !== this.barE)) continue;
+      if (this.g.inCrypt && e !== this.barE && !seenBy(this.g, e)) continue;
       const tw = textWidth(e.speech.text), base = e === this.barE ? this.barPoint.y - 2 : AT.y;
       const x = Math.round(clamp(AT.x, tw / 2 + 5, W - tw / 2 - 5)), y = Math.round(Math.max(base, top + 14));
       ctx.fillStyle = '#181425';
@@ -2003,17 +2067,17 @@ export class Hud {
         c = textCanvas(b.title, ['#ffffff', b.color, b.color], '#181425');
         if (c.width > W - 8) c = textCanvas(fitText(b.title, W - 10), ['#ffffff', b.color, b.color], '#181425');
       }
-      const sub = b.sub ? fitText(b.sub, W - 10) : '', sw = sub ? textWidth(sub) + 2 : 0;
-      const inline = !!sub && !b.logo && c.width + 9 + sw <= Math.min(W - 14, 320);
-      const w = inline ? c.width + 9 + sw : Math.max(c.width, sw);
-      const h = sub && !inline ? c.height + GLYPH_H : c.height;
       const r = (pool[rows.length] ??= {});
+      const words = b.shortSub && textWidth(b.sub) > W - 16 ? b.shortSub : b.sub;
+      fitCaption(r, words, W - 16, b.logo || H < 300 ? 1 : H < 390 ? 2 : 3);
+      const inline = r.lines.length === 1 && !b.logo && c.width + 9 + r.sw <= Math.min(W - 14, 320);
+      const w = inline ? c.width + 9 + r.sw : Math.max(c.width, r.sw);
+      const h = c.height + (inline ? 0 : r.lines.length * GLYPH_H);
       r.b = b;
       r.c = c;
       r.s = 1;
       r.inline = inline;
       r.y = y;
-      r.sub = sub;
       r.w = w;
       r.h = h;
       rows.push(r);
@@ -2028,7 +2092,9 @@ export class Hud {
       // on the hero's head and his bar, mid-screen. Only on a screen too short for that does the
       // block run down.
       const span = (this.span ??= {}), last = rows[rows.length - 1];
-      const top = Math.max(this.topLines() + 4, Math.round(H * 0.22) - last.y);
+      // Pin the height at the notice's arrival so killing the pack won't make it jump.
+      const line = last.b.compact && !last.b.logo ? 0.14 : 0.22;
+      const top = Math.max(this.topLines() + 4, Math.round(H * line) - last.y);
       for (const r of rows) r.y += top;
       span.x0 = x0;
       span.x1 = x1;
@@ -2060,7 +2126,11 @@ export class Hud {
         ctx.fillRect(d - 1, mid, 3, 1);
         ctx.fillRect(d, mid - 1, 1, 3);
         drawText(ctx, r.sub, d + 6, r.y + 1, { color: '#e4e6ed' });
-      } else if (r.sub) drawText(ctx, r.sub, Math.round(W / 2), r.y + c.height - 1, { align: 'center', color: '#e4e6ed' });
+      } else {
+        for (let i = 0; i < r.lines.length; i++) {
+          drawText(ctx, r.lines[i], Math.round(W / 2), r.y + c.height - 1 + i * GLYPH_H, { align: 'center', color: '#e4e6ed' });
+        }
+      }
     }
     ctx.globalAlpha = 1;
   }

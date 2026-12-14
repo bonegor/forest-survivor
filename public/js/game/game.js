@@ -17,7 +17,7 @@ import { mapFor } from '../data/maps.js';
 import { RANKS } from '../shared/profile.js';
 import { sanitizeGear } from '../shared/items.js';
 import { SPR } from '../engine/sprites.js';
-import { sfx, playMusic, landscapeSound } from '../engine/audio.js';
+import { sfx, playMusic, landscapeSound, stairSound } from '../engine/audio.js';
 import { ARRIVAL, LOW_HP, CARD_END } from './arrival.js';
 import { ULT_LAUNCH } from './ultimate.js';
 import { WARN, eventWords, sideWord } from './events.js';
@@ -48,7 +48,7 @@ import { Combat } from './combat.js';
 import { Worlds } from './worlds.js';
 import { Powers } from './powers.js';
 import { RunEnd } from './run-end.js';
-import { SceneDraw } from './scene-draw.js';
+import { SceneDraw, onScreen } from './scene-draw.js';
 import { fitCam } from './hero-stage.js';
 
 // What the menus, the tools and the tests take from the run, wherever it is kept.
@@ -480,12 +480,24 @@ export class Game {
     this.effects.push(new Beam(this, p.x, p.y, color, 1.2, 150), new Ring(this, p.x, p.y, 4, 80, 0.6, color, true, 2));
   }
 
-  // A banner: at most BANNERS_MOST at once (the oldest gives way), and one with the same title
-  // takes its twin's place rather than stacking under it.
+  // Sleeping camps off camera and unopened crypt rooms put no pressure on the HUD.
+  // Count only until the first crowded screenful, and only when a notice needs room.
+  get crowdedScreen() {
+    if (this.hostileCount < 100) return false;
+    let n = 0;
+    for (const e of this.enemies) {
+      if (e.dead || e.prop || !onScreen(this.cam, e.x, e.y, 0)) continue;
+      if (this.inCrypt && (!this.world.seenAt(e.x, e.y) || !this.inView(e))) continue;
+      if (++n === 100) return true;
+    }
+    return false;
+  }
+
+  // At most BANNERS_MOST at once. The oldest gives way and a repeated title replaces its twin.
   banner(title, sub = '', color = '#ffffff', dur = 2.4) {
     const twin = this.banners.findIndex((b) => b.title === title);
     if (twin >= 0) this.banners.splice(twin, 1);
-    const b = { title, sub, color, dur, t: 0 };
+    const b = { title, sub, color, dur, t: 0, compact: this.crowdedScreen };
     this.banners.push(b);
     if (this.banners.length > BANNERS_MOST) this.banners.shift();
     return b;
@@ -494,7 +506,9 @@ export class Game {
   // Whether a banner can come up without pushing the oldest off (banner): a first-run hint waits
   // for that (hints.js say).
   get bannerRoom() {
-    return this.banners.length < BANNERS_MOST;
+    // Let optional hints and Codex unlocks take turns during a heavy wave. Urgent
+    // events still go straight to banner() and can use both slots.
+    return !this.banners.length || (this.banners.length < BANNERS_MOST && !this.crowdedScreen);
   }
 
   // Whether a first-run hint must wait (hints.js): while an event's warning, the ultimate's cut-in, a
@@ -738,9 +752,11 @@ export class Game {
       if (d.turnoff && !d.sealed && this.cryptsOpen && Math.hypot(p.x - d.turnoff.x, p.y - d.turnoff.y) < 169) this.roadDoor = d;
       if (!d.sealed && this.cryptsOpen && Math.abs(p.x - d.x) < 30 && p.y >= d.y - 6 && p.y < d.y + 42) this.nearDoor = d;
       const on = !d.sealed && this.cryptsOpen && this.state === 'play' && Math.abs(p.x - d.x) < CRYPT_STEPS.w && p.y > d.y - 6 && p.y < d.y + CRYPT_STEPS.below;
-      d.push = on && p.vy < -10 ? (d.push || 0) + dt : 0;
+      const before = d.push || 0;
+      d.push = on && p.vy < -10 ? before + dt : 0;
       if (!on) continue;
       this.cryptDoor = d;
+      if (d.push) stairSound(before, d.push, CRYPT_PUSH, 'enter');
       if (d.push >= CRYPT_PUSH) this.enterCrypt(d);
     }
     this.particles.budget = this.particles.n > 3500 ? 0.4 : this.particles.n > 2000 ? 0.7 : 1;

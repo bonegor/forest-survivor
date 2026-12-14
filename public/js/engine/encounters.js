@@ -1,5 +1,31 @@
 // Short original Web Audio gestures. The surrounding mixer owns bus routing,
 // visibility, voice limits, panning and randomisation independent of gameplay.
+// Two quiet catches as the hero holds the stairs. Trigger on crossing, never on a
+// timer, so letting go halfway leaves the second catch and the gate silent.
+export const STAIR_CATCHES = [0.26, 0.68]; // also the brass stops on the hold meter
+export function stairBeat(before, after, duration) {
+  if (after >= duration || after <= before) return 0;
+  for (let i = 0; i < STAIR_CATCHES.length; i++) {
+    const threshold = duration * STAIR_CATCHES[i];
+    if (before < threshold && after >= threshold) return i + 1;
+  }
+  return 0;
+}
+
+export function scoreStair(tone, noise, t, up, beat) {
+  // A little grit underfoot and a pitched brass latch. The second catches
+  // higher on the way out and lower on the way in, just like the door chord.
+  const second = beat === 2;
+  const f = second === up ? 523.25 : 392;
+  const ring = second ? 1.24 : 1;
+  const pan = second ? 0.12 : -0.12;
+  noise(t, { filter: 'bandpass', f0: 1250, f1: 265, q: 0.82, vol: 0.12, dur: 0.097, pan });
+  tone(t + 0.008, { type: 'sine', f0: 187, f1: 71, dur: 0.09, vol: 0.09, pan });
+  tone(t + 0.014, { type: 'triangle', f0: f, f1: f * 0.99, vol: 0.068 * ring, dur: 0.17, pan });
+  tone(t + 0.014, { type: 'sine', f0: f * 2.67, f1: f * 2.64, vol: 0.031 * ring, dur: 0.14, pan });
+  tone(t + 0.022, { type: 'sine', f0: f * 4.12, f1: f * 4.07, vol: 0.018 * ring, dur: 0.085, pan });
+}
+
 // A common descending horn identifies danger. Each encounter answers it in
 // its own material, leaving the middle register clear for the incoming music.
 export function scoreEncounter(tone, noise, t, kind, phase) {

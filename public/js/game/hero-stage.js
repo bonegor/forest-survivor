@@ -4,6 +4,7 @@
 // outside a run, on a HeroStage: the few things of a game his Player and his drawing read, no more.
 
 import { SPR, TINTS, walkFrame, idleFrame } from '../engine/sprites.js';
+import { outline, pack, rimRing } from '../engine/pixels.js';
 import { view } from '../engine/view.js';
 import { oathFlags } from '../data/oaths.js';
 import { Player } from './player.js';
@@ -47,6 +48,32 @@ export function placeHero(g, c) {
   if (p.invuln > HERO_BLINK) alpha = g.settings?.softFlash ? 0.75 : Math.floor(p.invuln * 18) % 2 === 0 ? 0.45 : 1;
   if (p.ult && p.ult.type === 'shadowdance') alpha = g.settings?.softFlash ? 0.45 : 0.35 + 0.15 * Math.sin(g.clock * 20);
   p._rect = [X, Y, w, h, fr, flip, img, alpha, sink];
+}
+
+// In a mob the hero catches a thin line of warm light, strongest at the helmet,
+// with dark ink on the outside so it reads on snow as well as against dark robes.
+// Cache the pair per pose. Nothing is painted into the hero's own silhouette.
+export function crowdRim(buf) {
+  const ring = rimRing(buf, '#fff3cf');
+  for (let y = 0; y < ring.h; y++) {
+    const col = y < ring.h * 0.45 ? pack(255, 247, 215) : y < ring.h * 0.72 ? pack(255, 221, 130) : pack(235, 155, 73);
+    for (let i = y * ring.w; i < (y + 1) * ring.w; i++) if (ring.d[i]) ring.d[i] = col;
+  }
+  const rim = outline(ring, pack(22, 14, 36, 210));
+  for (let y = 0; y < buf.h; y++) {
+    for (let x = 0; x < buf.w; x++) if (buf.d[y * buf.w + x] >>> 24) rim.d[(y + 2) * rim.w + x + 2] = 0;
+  }
+  return rim;
+}
+
+export function drawCrowdRim(ctx, p, k) {
+  const r = p._rect;
+  if (!r || r[8] || p.ult?.type === 'shadowdance') return;
+  const fr = r[4], img = fr.variant('crowd-rim', crowdRim, r[5]);
+  const sx = r[2] / fr.w, sy = r[3] / fr.h;
+  ctx.globalAlpha = k * r[7];
+  ctx.drawImage(img, r[0] - 2 * sx, r[1] - 2 * sy, img.width * sx, img.height * sy);
+  ctx.globalAlpha = 1;
 }
 
 // His picture where placeHero put it, at its alpha, at S screen px a world px.

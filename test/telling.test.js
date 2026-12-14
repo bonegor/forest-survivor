@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
+import { HEROES } from '../public/js/data/heroes.js';
 import { Hints, HINT_IDS, FAR_CRYPT } from '../public/js/game/hints.js';
 import { PauseOverlay, lastSlot } from '../public/js/ui/gamescreen.js';
 import { UI } from '../public/js/ui/ui.js';
@@ -39,6 +40,36 @@ function game(fn, o = {}) {
 }
 // The hints' banners up now, by title.
 const told = (g) => g.banners.filter((b) => b.hint).map((b) => b.title);
+
+test('one-time hints and every hero’s aim and Fury descriptions survive phone rotation in full', () =>
+  game((g, p) => {
+    const ctx = document.createElement('canvas').getContext('2d');
+    const check = () => {
+      for (const [w, h] of [[240, 426], [633, 293], [293, 633], [240, 390]]) {
+        const rows = g.hud.layoutBanners(w, h);
+        assert.ok(rows.length && g.hud.bannerSpan.bottom <= h / 3);
+        for (const row of rows) {
+          assert.equal(row.lines.join(' '), row.b.sub, row.b.title);
+          assert.ok(row.w <= w - 8);
+        }
+        g.hud.drawBanners(ctx, w);
+      }
+      g.banners.length = 0;
+      g.hints.out.clear();
+    };
+    for (const id of HINT_IDS.filter(id => id !== 'levelup')) {
+      g.hints.say(id);
+      check();
+    }
+    for (const hero of Object.values(HEROES)) {
+      p.hero = hero;
+      g.hints.aim = [hero.name, hero.targeting];
+      g.hints.say('aim');
+      g.hints.say('fury');
+      assert.equal(g.banners.length, 2);
+      check();
+    }
+  }, { map: 'desert' }));
 // A fresh look: the banners gone, the opening's line said.
 function fresh(g) {
   g.banners.length = 0;
