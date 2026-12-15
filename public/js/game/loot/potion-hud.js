@@ -25,7 +25,7 @@ const LEFT = 5, FOOT = 65, PITCH = 10;
 const DRINK = { flash: 0.15, shown: 0.9 };
 // Under this share of his health, call out the flask only when he can use it.
 const LOW = 0.35;
-const urgent = g => g.player.hp < g.player.maxHp * LOW && !g.loot.canDrink();
+export const urgentPotion = g => g.player.hp < g.player.maxHp * LOW && g.loot?.canDrink() === null;
 // Where the revive feather's box starts from the safe left edge (Hud.drawOrbs). Under the safe
 // width NARROW the plates stand above the orbs (game/loadout.js loadoutLayout), their foot on the
 // line over the row.
@@ -46,7 +46,7 @@ export function drawPotions(ctx, hud, W, H, t) {
   // On the wide layout use the line normally reserved for healing received.
   // The key stays beside the flasks on narrow displays, below the loadout.
   const high = W - view.safe.left - view.safe.right < NARROW;
-  const ready = urgent(g);
+  const ready = urgentPotion(g);
   for (let i = 0; i < cap; i++) {
     // The place a drink has just emptied, in white (FLASHES: SOFT: no flash, it only goes faint).
     const flash = i === held && since < DRINK.flash && !soft;
@@ -96,7 +96,7 @@ export function drawPotionButton(ctx, g, W, H) {
   const loot = g.loot;
   if (!loot || !(loot.potions > 0)) return;
   const x = Math.floor(W / 2) - 51, y = H - 20;
-  if (urgent(g)) {
+  if (urgentPotion(g)) {
     ctx.fillStyle = '#9ee562';
     ctx.fillRect(x - 1, y - 1, 34, 20);
   }

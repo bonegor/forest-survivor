@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import '../tools/headless.mjs';
 import { HEROES, heroLook } from '../public/js/data/heroes.js';
+import { ART } from '../public/js/art/defs.js';
 import { HERO_ART } from '../public/js/art/heroes.js';
 import { APPROVED_HERO_ART } from '../public/js/art/approved-heroes.js';
 import { buildSprite, SPR } from '../public/js/engine/sprites.js';
@@ -46,8 +47,8 @@ test('packed sheets reconstruct the native art underlying every registered sprit
   }
 });
 
-test('the starter keeps its plumed poses and selected walking legs, with the same knight on the menu', () => {
-  const { knight, knight_pose: pose } = SPR;
+test('the V1 starter keeps its plumed poses and selected walking legs, with the same knight on the menu', () => {
+  const knight = buildSprite('knight', ART.knight), pose = buildSprite('knight_pose', ART.knight_pose);
   assert.deepEqual(knight.idle, plumed.animations.idle);
   assert.deepEqual(knight.walk, plumed.animations.walk);
   assert.deepEqual([...new Set(knight.attack)], plumed.animations.attack);

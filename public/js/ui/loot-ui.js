@@ -101,8 +101,8 @@ function rowIcon(ctx, img, x, y, h) {
 export function drawRow(ctx, ui, id, rect, row, o = {}) {
   const [x, y, w, h] = rect;
   const got = press(ui, id, x, y, w, h, !!o.held || !o.selected);
-  if (o.selected) {
-    ctx.fillStyle = CHOSEN;
+  if (o.selected || o.preview) {
+    ctx.fillStyle = o.selected ? CHOSEN : '#222a41';
     ctx.fillRect(x, y, w, h);
     ctx.fillStyle = row.color || RARITIES[row.q || 0].color;
     ctx.fillRect(x, y, 2, h);

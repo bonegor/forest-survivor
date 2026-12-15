@@ -1,3 +1,4 @@
+import { splinterPairs } from './limits.js';
 import { weaponSfx } from '../../engine/audio.js';
 import { recordHeroAttack } from '../../game/hero-animation.js';
 import { spawnProjectile } from '../../game/projectiles.js';
@@ -22,7 +23,7 @@ function splitPin(pin, foe) {
       if (fragment.onHit === spreadHit) fragment.hits.add(victim.id);
     }
   };
-  const pairs = Math.min(4, w.s.amount);
+  const pairs = splinterPairs(w.s);
   for (let i = 0; i < pairs; i++) {
     const offset = Math.PI / 2 + (i - (pairs - 1) / 2) * FAN_STEP;
     for (const side of [-1, 1]) {

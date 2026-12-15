@@ -55,7 +55,7 @@ export const RECRUITS = [
   // so she has no design of her own.
   { id: 'sentinel', minutes: 10, name: 'Dame Maera', title: 'Sentinel',
     color: '#d6b674', stats: { maxHp: 96, armor: 2, speed: 0.94 }, perk: 'Tower Guard: +2 armor, −6% movement speed',
-    targeting: 'Land two cuts. When your shield glints, face a packed lane to bash and stagger it', ultimate: 'paladin' },
+    targeting: 'Face left or right. Land two cuts, then bash a lane when your shield glints', ultimate: 'paladin' },
 ];
 
 export const APPROVED_DESIGNS = { ...LEGACY_DESIGNS, ...Object.fromEntries(RECRUITS.filter(h => h.design).map(h => [h.id, h.design])) };

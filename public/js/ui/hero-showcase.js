@@ -25,7 +25,10 @@ const extents = new Map();
 export function showcaseBounds(spr) {
   if (extents.has(spr)) return extents.get(spr);
   let left = 0, right = 0, top = 0, bottom = 0;
-  for (const frame of spr.frames) {
+  // Only these clips are played here. Avoid generating an entire moving
+  // strike matrix when the player highlights someone in the roster.
+  const clips = spr.idle && spr.walk && spr.attack ? [...spr.idle, ...spr.walk, ...spr.attack] : null;
+  for (const frame of clips ? clips.map(i => spr.frames[i]) : spr.frames) {
     const b = bounds(frame.buf);
     if (!b) continue;
     left = Math.min(left, b.x0 - frame.w / 2);
@@ -73,13 +76,12 @@ export class HeroShowcase {
     const g = this.game, p = g.player, h = p.hero, spr = SPR[h.sprite];
     const { x, y, w, h: height } = box;
     const { radius, top, bottom } = showcaseBounds(spr);
-    // One menu pixel per art pixel, as the title's campfire figure: menus are drawn on the W×H UI
-    // canvas and blown up by view.S, so a smaller blit there drops whole rows and columns of the
-    // art, a different set each frame. Every hero fits the hero screen's stage at 1:1; only a box
-    // too small for that shrinks him.
-    const scale = Math.min(1, Math.max(1, w - 8) / (radius * 2),
-      Math.max(1, height - 14) / Math.max(1, bottom - top));
-    const foot = y + Math.round(Math.min(height - 8 - bottom * scale, Math.max(height * .80, 4 - top * scale)));
+    // Keep whole pixels even on the large portrait stage. Reserve space
+    // above the tallest frame for the touch hint and below for the dais.
+    const limit = Math.min(Math.max(1, w - 8) / (radius * 2),
+      Math.max(1, height - (box.zoom ? 32 : 14)) / Math.max(1, bottom - top));
+    const scale = limit < 1 ? limit : Math.min(box.zoom || 1, Math.floor(limit));
+    const foot = y + Math.round(Math.min(height - 8 - bottom * scale, Math.max(height * .80, (box.zoom ? 16 : 4) - top * scale)));
     const center = Math.round(x + w / 2);
     const camera = { S: scale, x: -center / scale, y: -foot / scale };
     this.geometry = { scale, foot, center, radius, top, bottom };
@@ -90,9 +92,10 @@ export class HeroShowcase {
     ctx.fillStyle = mix(h.color, '#0d0b14', locked ? 0.88 : 0.65);
     ctx.fillRect(x, y, 1, height);ctx.fillRect(x + w - 1, y, 1, height);
     const plinth = Math.round(Math.min(34 * scale, w * .42));
-    pixelEllipse(ctx, center, foot + 2, plinth, 6, '#13131f');
-    pixelEllipse(ctx, center, foot, plinth, 5, mix(h.color, '#262b44', 0.7));
-    pixelEllipse(ctx, center, foot, Math.round(plinth * .88), 4, '#191a27');
+    const depth = Math.max(1, Math.round(0.7 * scale));
+    pixelEllipse(ctx, center, foot + depth * 2, plinth, depth * 6, '#13131f');
+    pixelEllipse(ctx, center, foot, plinth, depth * 5, mix(h.color, '#262b44', 0.7));
+    pixelEllipse(ctx, center, foot, Math.round(plinth * .88), depth * 4, '#191a27');
     pixelEllipse(ctx, center, foot, Math.round(10 * scale), Math.max(2, scale), 'rgba(5,4,10,0.55)');
     if (locked) ctx.globalAlpha = 0.38;
     // Drawn as a run draws him (hero-stage.js): native walk, attack and mirrored frames.

@@ -17,7 +17,9 @@ import { MODES, NIGHTMARE, DIFFS } from '../data/difficulty.js';
 import { MAPS } from '../data/maps.js';
 import { heatOf } from '../data/oaths.js';
 import { recordDaily } from '../data/daily.js';
-import { openFor, rankTitle, nextGoal, UPGRADES, upgradeCost, upgradeOpen, PROGRESS, bountyOf, firstWin } from '../shared/profile.js';
+import { armoryLine, recommendedArmoryRank, worstWound } from './armory-offer.js';
+export { armoryLine, recommendedArmoryRank, worstWound, WOUND_RANKS } from './armory-offer.js';
+import { openFor, rankTitle, nextGoal, PROGRESS, bountyOf, firstWin } from '../shared/profile.js';
 import { CRYPT_ARMS } from '../shared/items.js';
 import { tradeOf } from '../shared/trade.js';
 import { recordRun, momentsLine, loadHistory, saveHistory, recordFusions } from '../shared/history.js';
@@ -45,34 +47,6 @@ export const TALLY = { rows: 0.6, row: 0.16, weapon: 0.08, gap: 0.3, goldMin: 1.
 // the gold lands, or at the next press once the ring is out, so the total is read before they come.
 export const PAYOUT = { slam: 0.25, pop: 0.12, ring: 0.5, coins: 12, every: 0.09, reveal: 1.6 };
 const RAIN_X = [0.03, 0.97, 0.09, 0.91, 0.14, 0.86, 0.06, 0.94, 0.3, 0.7, 0.11, 0.89, 0.5, 0.02];
-const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
-
-// The Armory rank the results name and UPGRADES opens on: the first in this order the gold buys, a
-// fall's own ranks first (WOUND_RANKS, the ones its tip names, so the line never names Magnetism
-// under a tip for Armor and Vitality); where the gold buys none, the nearest of the first five, and
-// how far it is. An upgrade missing from the order is named last.
-const ARMORY_ORDER = ['arsenal', 'vitality', 'might', 'armor', 'reroll', 'swiftness', 'reliquary', 'recovery', 'haste', 'reach', 'banish', 'wisdom', 'greed', 'magnet', 'fortune', 'endurance', 'velocity', 'revival', 'echo', 'phoenix'];
-export const WOUND_RANKS = { mobs: ['armor', 'vitality', 'recovery'], boss: ['swiftness', 'vitality'], shots: ['swiftness', 'vitality'] };
-export function recommendedArmoryRank(p, res) {
-  const front = WOUND_RANKS[worstWound(res)] || [];
-  const ids = [...front, ...ARMORY_ORDER.filter((id) => !front.includes(id)), ...UPGRADES.map((u) => u.id).filter((id) => !ARMORY_ORDER.includes(id))];
-  let near = null, seen = 0;
-  for (const id of ids) {
-    const u = UPGRADES.find((x) => x.id === id), rank = u ? p.up[id] || 0 : 0;
-    if (!u || rank >= u.max || !upgradeOpen(p, u)) continue;
-    const cost = upgradeCost(id, rank), pick = { id, cost, name: `${u.name} ${ROMAN[rank] || rank + 1}`, desc: u.desc };
-    if (cost <= p.gold) return pick;
-    if (seen++ < 5 && (!near || cost < near.cost)) near = pick;
-  }
-  return near;
-}
-
-export function armoryLine(p, next = recommendedArmoryRank(p)) {
-  if (!next) return 'The Armory is complete';
-  if (next.cost > p.gold) return `+${fmtNum(next.cost - p.gold)} gold to ${next.name}`;
-  return `${next.name} · ${fmtNum(next.cost)} gold · ${next.desc}`;
-}
-
 // When the next goal is a time to survive (the next recruit's minutes, with any hero: shared/profile.js
 // nextGoal), the results' NEXT line is this run's distance from it, as a bar: '04:31 of 05:00 with
 // the Knight · 29 s from the Ranger'. This run's time, the real distance only; a run that made it has
@@ -227,18 +201,12 @@ function nearLines(list, w) {
 // A boss's share is all his blows, his touch, slams and shots (Player.hurt), and his tip is for both.
 export const WOUND_TIPS = {
   boss: "Tip: keep a boss at arm's length, out of the ground he marks",
-  mobs: 'Tip: Armor, Vitality and Recovery hold the horde off longer', // the ranks the Armory line names after it (WOUND_RANKS)
+  mobs: 'Circle foes for gems. Armor, Vitality and Recovery buy time.',
   shots: 'Tip: bolts and blasts are aimed where you stand: keep moving',
 };
-// The kind that dealt a fall most of its wounds ('boss', 'mobs' or 'shots'); null for a win or a quit.
-export function worstWound(res) {
-  const st = res?.stats;
-  if (!res?.died || !st?.damageTaken || !st.wounds) return null;
-  return [['boss', st.fromBoss], ['mobs', st.fromMobs], ['shots', st.fromShots]].sort((a, b) => b[1] - a[1])[0][0];
-}
 const SHORT_TIPS = {
   boss: 'Step clear of the marked ground',
-  mobs: 'Try Armor, Vitality or Recovery',
+  mobs: 'Circle foes. Loop back for gems.',
   shots: 'Keep moving to dodge shots',
 };
 export function woundLines(res, w = Infinity) {
@@ -293,6 +261,9 @@ export function runHighlight(g, reward, w = Infinity) {
   }
   if (res.died && res.stats?.killedBy === "a Bloater's gas") {
     return line('i_movespeed', 'Bloater gas · {Leave the yellow ring} before it turns green', 'Gas · {Leave the ring} before it turns green');
+  }
+  if (res.died && res.stats?.killedBy === 'Shieldbearer') {
+    return line('i_armor', 'Shieldbearer · {Circle behind} while the shield glints', 'Shield glints · {Circle behind}');
   }
   if (res.died && g.world?.seals?.missed) {
     return line('i_armor', '{Walk over all 3 suns} to heal and take half damage', '{Collect 3 suns} for half damage');
@@ -364,6 +335,30 @@ export function unsavedNotice(r) {
   return `This run's gold isn't saved${why ? `: ${why}` : ''}`;
 }
 
+// The normal finish and the page-close fallback use identical settlement
+// fields, including the original run id, starting equipment and trade ledger.
+export function settlementReport(gs, res) {
+  return {
+    mode: res.mode, map: res.map, diff: res.diff, nightmare: res.nightmare, oaths: res.oaths, hero: res.hero, victory: res.victory, died: res.died, time: res.time, gold: res.gold, picked: res.picked, kills: res.kills, level: res.level, bosses: res.bosses, evolved: res.evolved, evos: res.evos, floor: res.floor,
+    gear: res.gear, realTime: res.realTime, found: res.found, copperWeapons: res.copperWeapons,
+    effort: res.effort,
+    spoils: res.spoils, sealedGear: res.sealedGear, selectSpoils: true, runId: gs.runId, runFrom: gs.runFrom, gearRev: gs.gearRev, gearStart: gs.gearStart,
+    // The night's gear trades and bank draws (game/loot/kit.js report), only where the kit was used.
+    ...(res.trade && { trade: res.trade }),
+  };
+}
+
+// A Daily counts only the first try. History, known fusions and first finds
+// are local to the browser and do not belong in the settlement payload.
+export function recordResults(gs, res) {
+  const daily = recordDaily(gs.app.settings, res);
+  if (daily?.counted) saveSettings(gs.app.settings);
+  saveHistory(recordRun(loadHistory(), res));
+  recordFusions(res.evos);
+  if (gs.offeredNew?.length) seenBox.add('offered', gs.offeredNew);
+  return daily;
+}
+
 export class ResultsOverlay {
   constructor(gs) {
     this.gs = gs;
@@ -376,15 +371,8 @@ export class ResultsOverlay {
     const res = this.g.result || (this.g.finish(false), this.g.result);
     this.res = res;
     this.hunt = huntResult(this.g);
-    // A Daily Night: the first that day is the day's (data/daily.js), kept with the settings.
-    this.daily = recordDaily(gs.app.settings, res);
-    if (this.daily?.counted) saveSettings(gs.app.settings);
-    // A fall's last moments under its wounds (shared/history.js; blowsLine fits them to the panel
-    // as it is drawn), and the run kept for the Records' HISTORY (in this browser's localStorage
-    // alone).
+    this.daily = recordResults(gs, res);
     this.blows = res.died && res.lastBlows?.length ? res.lastBlows : null;
-    saveHistory(recordRun(loadHistory(), res));
-    recordFusions(res.evos); // a fusion made: its recipe told from the next run on
     // Quit Run: no win and no fall (Game.finish's died). Its own neutral title, and the title piece.
     this.quit = !res.victory && !res.died;
     // The records as they stood before this run: a row beating one is stamped NEW BEST. All read
@@ -409,8 +397,6 @@ export class ResultsOverlay {
     this.chipsHeard = 0;
     this.landed = false; // the count is done (or skipped): RETURN TO VILLAGE takes a press
     this.landedAt = null; // when the gold landed (this.t): its pop and ring of coins (PAYOUT)
-    // The level-ups' FIRST FINDs of this run, kept now it is over (by a fall, Quit Run or a win).
-    if (gs.offeredNew?.length) seenBox.add('offered', gs.offeredNew);
     this.submit();
     // The echo-guitar piece continues throughout a win or loss's results. Returning to the village
     // selects the menu music; quitting a living run also returns to that piece.
@@ -462,14 +448,7 @@ export class ResultsOverlay {
     this.plan = null;
     this.stamped = 0;
     this.stampAt = null;
-    this.report ??= {
-      mode: res.mode, map: res.map, diff: res.diff, nightmare: res.nightmare, oaths: res.oaths, hero: res.hero, victory: res.victory, died: res.died, time: res.time, gold: res.gold, picked: res.picked, kills: res.kills, level: res.level, bosses: res.bosses, evolved: res.evolved, evos: res.evos, floor: res.floor,
-      gear: res.gear, realTime: res.realTime, found: res.found, copperWeapons: res.copperWeapons,
-      effort: res.effort,
-      spoils: res.spoils, sealedGear: res.sealedGear, selectSpoils: true, runId: this.gs.runId, runFrom: this.gs.runFrom, gearRev: this.gs.gearRev, gearStart: this.gs.gearStart,
-      // The night's gear trades and bank draws (game/loot/kit.js report), only where the kit was used.
-      ...(res.trade && { trade: res.trade }),
-    };
+    this.report ??= settlementReport(this.gs, res);
     if (claimIndices !== undefined) this.report.claimIndices = claimIndices;
     this.gs.app.store.submitRun(this.report).then((r) => {
       if (r.chooseSpoils) {
@@ -517,7 +496,9 @@ export class ResultsOverlay {
     } else app.choice.hero = hero;
     // The destination step carries Ranked's one-time introduction to endless Elite.
     const again = this.route ? this.route.mode !== 'ranked' || !!app.settings.rankedNote : !this.opened;
-    app.go('village', { again, atGate: true });
+    // Carry the reason for the suggestion into camp, even if a sale or
+    // identification changes what the player can afford on the way.
+    app.go('village', { again, atGate: true, ...(this.pick && { suggest: this.pick.id }) });
   }
 
   showJourney(from) {

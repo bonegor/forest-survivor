@@ -60,7 +60,7 @@ test('the card preview explains the reaction with the held partner, even when it
     assert.match(preview(g, weapon('frost')), /Shatter .*×1\.5.*frozen/);
     g.addWeapon('frost');
     assert.match(preview(g, weapon('flask')), /Scald .*×2.*splash/);
-    assert.equal(preview(g, levelCard('sword', 2)), undefined, 'no new reaction from another rank');
+    assert.match(preview(g, levelCard('sword', 2)), /Rank 8 .*Gauntlets of Might.*chest/, 'planning the starter takes priority over an old reaction');
     g.addWeapon('miasma');
     assert.match(preview(g, relicCard('ember')), /Combust .*×1\.5.*poison/);
   }, { fusions: [] });
@@ -70,8 +70,9 @@ test('the last slot warns only for an open, known recipe and never reveals the s
   screen((g, gs, p) => {
     g.maxRelics = 1;
     const other = relicCard('armor'), pair = relicCard('might');
-    assert.equal(preview(g, other), undefined);
-    assert.equal(preview(g, pair), undefined);
+    assert.match(preview(g, other), /no room for Gauntlets of Might/);
+    assert.match(choiceInfo(g, other).hint.line1, /No room for/, 'the touch card warns before the tap');
+    assert.match(preview(g, pair), /Longsword.*rank 8.*chest/);
     g.open.evos = ['excalibur'];
     assert.match(preview(g, other), /no room for Gauntlets of Might/);
     assert.match(preview(g, pair), /Longsword.*rank 8.*chest/);
@@ -83,7 +84,7 @@ test('the last slot warns only for an open, known recipe and never reveals the s
     toLevel(sword(p), 8);
     assert.equal(preview(g, pair), 'Open a chest to evolve');
     g.open.evos = [];
-    assert.equal(preview(g, pair), undefined, 'no giveaway even with the weapon maxed');
+    assert.equal(preview(g, pair), 'Open a chest to evolve', 'the result is secret, the starter recipe public');
     g.open.evos = ['excalibur'];
     g.banish(pair);
     assert.equal(preview(g, other), undefined);
@@ -314,6 +315,64 @@ test('in its first moments the focus moves (arrows, a number) but no card is tak
   });
 });
 
+test('a critical level-up only suggests a drink that will actually work after a pick', () => {
+  const oldDevice = input.device;
+  try {
+    screen((g, gs, p) => {
+      gainLevel(p);
+      const lv = openScreen(gs), drawn = new Set();
+      const spy = new Proxy(ctx, { get(t, k) {
+        return k === 'drawImage' ? img => drawn.add(img) : t[k];
+      } });
+      p.hp = 7;g.loot.seen = true;g.loot.potions = 1;
+      for (const [device, key] of [['kb', 'C'], ['touch', 'Tap flask']]) {
+        input.device = device;
+        const prompt = textCanvas(`7 HP · ${key} to heal after picking`, '#9ee562');
+        const visible = () => {
+          drawn.clear();lv.draw(spy, 480, 270, 1);
+          return drawn.has(prompt);
+        };
+        assert.ok(visible());
+        g.loot.potions = 0;assert.ok(!visible());g.loot.potions = 1;
+        p.potionMul = 0;assert.ok(!visible());p.potionMul = 1;
+        g.loot.drinkAt = g.clock;assert.ok(!visible());g.loot.drinkAt = -100;
+        p.hp = p.maxHp;assert.ok(!visible());p.hp = 7;
+      }
+    });
+  } finally { input.device = oldDevice; }
+});
+
+test('touch gets a moment to steer after a pick, with immediate movement, healing and normal collision on return', () => {
+  const oldDevice = input.device;
+  try {
+    for (const action of ['steer', 'potion', 'wait', 'keyboard']) screen((g, gs, p) => {
+      input.device = action === 'keyboard' ? 'kb' : 'touch';
+      gainLevel(p);
+      const lv = openScreen(gs);
+      while (lv.busy()) gs.frame(1 / 60);
+      press(gs, ['Enter']);
+      assert.equal(gs.overlay, null);
+      const time = g.time;
+      p.invuln = 0;
+      if (action !== 'keyboard') {
+        for (let i = 0; i < 10; i++) gs.frame(1 / 60);
+        assert.equal(g.time, time, 'no combat while the finger returns');
+        if (action === 'steer') input.bot.x = 1;
+        if (action === 'potion') {
+          p.hp = 9;g.loot.potions = 1;g.loot.seen = true;
+          input.virtual.add('potion');
+        }
+        if (action === 'wait') for (let i = 0; i < 4; i++) gs.frame(1 / 60);
+      }
+      gs.frame(1 / 60);
+      assert.ok(g.time > time, action);
+      assert.equal(p.invuln, 0, 'no protection granted');
+      if (action === 'steer') assert.ok(p.vx > 0);
+      if (action === 'potion') { assert.equal(g.loot.potions, 0);assert.ok(p.hp > 9); }
+    });
+  } finally { input.device = oldDevice; }
+});
+
 test('Space (the ultimate) never picks a card, in its first moments or after; Enter does once it is up', () => {
   screen((g, gs, p) => {
     gainLevel(p);
@@ -422,21 +481,26 @@ test('a milestone level (10, 25, 50, 100) has its stamp on the screen, once', ()
   });
 });
 
-// The owner's (27 October 2026): a weapon's relic is not told until a run before has made its
-// evolution; then whether it is owned, may still come, or is blocked this run.
+// The starter advertises how to evolve. Other pairings retain the original
+// discovery rule and neither names an evolution before it is discovered.
 const known = (evos) => ({ open: { ...openFor(before(), 'knight'), evos } });
 
-test('an evolution not yet made keeps its relic unknown: no name, and no gold back on its new relic', () => {
+test('only the starter can disclose its relic before an evolution has been made', () => {
   screen((g, gs, p) => {
     assert.equal(g.evoKnown('sword'), false);
-    assert.deepEqual(g.evoState('sword'), { state: 'unknown' });
+    assert.deepEqual(g.evoState('sword'), { state: 'open', relic: 'might' });
+    g.addWeapon('axe');
+    g.open.relics.push('area');
+    assert.deepEqual(g.evoState('axe'), { state: 'unknown' });
     toLevel(sword(p), 8);
-    g.levelChoices = () => [relicCard('might'), levelCard('axe', 2)];
+    toLevel(p.weapons.find(w => w.id === 'axe'), 8);
+    assert.equal(preview(g, relicCard('area')), undefined);
+    g.levelChoices = () => [relicCard('might'), relicCard('area')];
     g.state = 'levelup';
     g.pendingLevels = 1;
     const lv = new LevelUpOverlay(gs);
-    assert.deepEqual(lv.completes, [null, null], 'a gold back would name the relic');
-    assert.deepEqual(lv.backs, ['relic', 'plain']);
+    assert.deepEqual(lv.completes, [UNTOLD, null], 'a gold back on area would give away the shared recipe');
+    assert.deepEqual(lv.backs, ['gold', 'relic']);
     lv.draw(ctx, 480, 270, 0.6); // its hint drawn as a relic yet unknown (no throw)
     // A Phoenix Heart held evolves any: owned, known or not.
     g.addPassive('phoenix', 1);
@@ -451,10 +515,7 @@ test('an evolution not yet made keeps its relic unknown: no name, and no gold ba
   }, known(['excalibur']));
 });
 
-// 28 October 2026: a weapon brought to the top with its relic held completes its evolution all the
-// same, so its back is gold, but while the evolution is unknown its line names neither it nor the
-// relic (COMPLETES ???); a Phoenix Heart's card likewise.
-test('a card that completes an evolution not yet made says COMPLETES ???, never its name', () => {
+test('a first evolution shows the next action without giving away its name', () => {
   screen((g, gs, p) => {
     toLevel(sword(p), 8);
     g.addPassive('might', 1);
@@ -464,7 +525,7 @@ test('a card that completes an evolution not yet made says COMPLETES ???, never 
     const lv = new LevelUpOverlay(gs);
     assert.deepEqual(lv.completes, [UNTOLD, UNTOLD]);
     assert.deepEqual(lv.backs, ['gold', 'gold']);
-    lv.draw(ctx, 480, 270, 0.6); // drawn face up with its COMPLETES ??? (no throw)
+    lv.draw(ctx, 480, 270, 0.6); // drawn face up with the chest prompt
   }, known([]));
   screen((g, gs, p) => {
     toLevel(sword(p), 8);
@@ -535,7 +596,8 @@ test('after two level-up screens without his signature the next offers it, and a
 test('an upgrade card says its change in numbers, as this hero has it', () => {
   screen((g, gs, p) => {
     assert.equal(cardChange(g, levelCard('sword', 3)), 'Damage 42 → {44} (+5%)');
-    assert.equal(cardChange(g, relicCard('regen')), 'Health a second 0.3 → {0.8}', "the Knight's regeneration half again (0.75)");
+    assert.equal(cardChange(g, relicCard('might')), 'Damage 100% → {110%}', 'same baseline as hero selection');
+    assert.equal(cardChange(g, relicCard('regen')), 'HP/sec 0.3 → {0.75}', "the Knight's regeneration half again (0.75)");
     assert.equal(cardChange(g, relicCard('phoenix')), null, 'nothing to measure');
     assert.equal(cardChange(g, { type: 'weapon', id: 'axe', level: 1, isNew: true }), null, 'a NEW weapon');
     assert.equal(cardChange(g, g.filler('bless')), null, 'a filler');

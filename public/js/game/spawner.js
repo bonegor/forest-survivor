@@ -569,7 +569,8 @@ export class Spawner {
     if (e) {
       e.xp *= 8;
       if (!quiet) {
-        g.banner(name, '', mod.color, 2.2);
+        const drop = g.evoReady?.length ? 'Take its chest to evolve' : g.fuseReady ? 'Take its chest to fuse' : 'Drops a chest';
+        g.banner(name, 'Champion · ' + drop, mod.color, 2.2);
         sfx('champion'); // its own horn call (audio.js), not a charger's dash
       }
     }

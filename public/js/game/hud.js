@@ -1079,7 +1079,7 @@ export class Hud {
   }
 
   // Over a locked fury orb whose ultimate this run opens (Game.ultAt): its name and the time left to
-  // that ('WHIRLWIND 01:42'), then '· NEXT RUN' once reached; '' when nothing is to open. Made again
+  // it, followed by NEXT RUN once reached. No countdown for a vow of silence alone. Made again
   // only when its second changes; on a narrow screen the time or NEXT RUN alone.
   lockLabel(W) {
     const g = this.g;
@@ -1089,8 +1089,10 @@ export class Hud {
       this.lockLeft = left;
       this.lockW = W;
       const short = left > 0 ? fmtTime(left) : 'NEXT RUN';
-      const text = `${this.ultLabel()} ${left > 0 ? short : '· NEXT RUN'}`;
-      this.lockText = textWidth(text) > W - view.safe.left - view.safe.right - 2 * ORB_S - 16 ? short : text;
+      const status = left > 0 ? `${short} TO UNLOCK` : short;
+      const text = `${this.ultLabel()} · ${status}`;
+      const room = W - view.safe.left - view.safe.right - 2 * ORB_S - 16;
+      this.lockText = textWidth(text) <= room ? text : textWidth(status) <= room ? status : short;
     }
     return this.lockText;
   }
@@ -1498,7 +1500,10 @@ export class Hud {
     // is free beside him or between his body and the bar; where none is (a champion right under him
     // at the usual world scale), it stays over its own bar, and his bar, drawn after, stays whole
     // on it.
-    if (!p.dead) take(Math.round((p.x - cam.x) * z) - 10, Math.round((p.y - cam.y + 3) * z) - 1, 20, 6);
+    // Keep the crypt's own strike prompt, including its manual wind-up.
+    const charge = p.dead || g.caveStrike || g.state !== 'play' ? null : g.mainWeapon()?.attackCharge;
+    const barHeight = charge == null ? 4 : 6;
+    if (!p.dead) take(Math.round((p.x - cam.x) * z) - 10, Math.round((p.y - cam.y + 3) * z) - 1, 20, barHeight + 2);
     // A Dungeon Run floor's seal over its frozen guardian, which the names keep off too.
     this.drawSeal(ctx, W, H);
     // The names, nearest first, each kept whole on the screen, never cut at its edge: over its own
@@ -1565,12 +1570,20 @@ export class Hud {
         drawText(ctx, label, x, at, GEAR_TEXT);
       }
     }
+    if (g.guideChest) this.drawChestLesson(ctx, W, H);
     // Player health bar (classic survivors style).
     if (!p.dead) {
       const x = Math.round((p.x - cam.x) * z), y = Math.round((p.y - cam.y + 3) * z);
       const f = clamp(p.hp / p.maxHp, 0, 1);
+      // The short line beneath health times the automatic signature attack.
       ctx.fillStyle = '#181425';
-      ctx.fillRect(x - 9, y, 18, 4);
+      ctx.fillRect(x - 9, y, 18, barHeight);
+      if (charge != null) {
+        ctx.fillStyle = '#4d4140';
+        ctx.fillRect(x - 8, y + 4, 16, 1);
+        ctx.fillStyle = '#ffd286';
+        ctx.fillRect(x - 8, y + 4, Math.round(16 * charge), 1);
+      }
       ctx.fillStyle = '#3e2731';
       ctx.fillRect(x - 8, y + 1, 16, 2);
       // What the last blows took, lying on behind his health a moment (trackHp).
@@ -1606,6 +1619,40 @@ export class Hud {
     take(x - bw / 2 - 1, y + 1, bw + 2, 4);
     take(Math.round(lx - half), y - 10, Math.round(2 * half), GLYPH_H + 2);
     drawText(ctx, this.sealLabel, lx, y - 9, SEAL_TEXT);
+  }
+
+  // The first chest is a free upgrade. Attach a short prompt to that
+  // particular lid so the opening objective and movement hints keep their room.
+  drawChestLesson(ctx, W, H) {
+    const g = this.g, box = g.guideChest, p = g.player;
+    if (!box || box.dead || g.time >= 18 || g.inCrypt || g.screenUp || g.state !== 'play' ||
+        g.card || g.time < .55 || !seenBy(g, box)) return;
+    const z = g.cam.S / view.S;
+    const x = Math.round((box.x - g.cam.x) * z), y = Math.round((box.y - g.cam.y) * z);
+    const hx = Math.round((p.x - g.cam.x) * z), hy = Math.round((p.y - g.cam.y) * z);
+    const text = 'Walk over for an upgrade', width = textWidth(text) + 10;
+    if (x < 8 || x > W - 8 || y < this.topLines() + 22 || y > H - 40 || width > W - 12) return;
+    // Extend the tag away from the hero. Leave room to see the last step
+    // and drop the lesson if the path leads underneath another HUD element.
+    const left = clamp(x - (x < hx ? width - 10 : 10), 4, W - width - 4);
+    const top = y - Math.round(14 * z) - 19;
+    const span = this.bannerSpan;
+    if (top < this.topLines() + 2 || (span && top < span.bottom + 2 && top + 18 > span.top) ||
+        (left < hx + 18 * z && left + width > hx - 18 * z && top < hy + 6 && top + 16 > hy - 43 * z) ||
+        !untaken(left, top, width, 18)) return;
+    ctx.fillStyle = '#181425';
+    ctx.fillRect(left, top, width, 13);
+    ctx.fillStyle = '#feae34';
+    ctx.fillRect(left, top + 1, 1, 11);
+    ctx.fillRect(left + width - 1, top + 1, 1, 11);
+    const tip = top + 14 + Math.round(Math.sin(g.time * 5));
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = '#181425';
+      ctx.fillRect(x - 4 + i, tip + i, 9 - i * 2, 2);
+      ctx.fillStyle = '#fee761';
+      ctx.fillRect(x - 3 + i, tip + i, 7 - i * 2, 1);
+    }
+    drawText(ctx, text, left + 5, top + 3, { color: '#fff6c2' });
   }
 
   drawCryptStrike(ctx, W, H, belt = this.loadout(W, H)) {

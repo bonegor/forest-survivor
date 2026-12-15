@@ -3,6 +3,7 @@
 // tints and pre-rotated copies.
 
 import { ART, resolveFrames } from '../art/defs.js';
+import { V2_HERO_ART } from '../art/heroes-v2/index.js';
 import { PAL, packedPalette, OUTLINE } from '../art/palette.js';
 import * as px from './pixels.js';
 import { makeCanvas, TAU } from './util.js';
@@ -268,6 +269,20 @@ export function spriteBuffers(def) {
 }
 
 function buildFrames(def) {
+  // Native procedural sheets can have hundreds of attack × stride combinations.
+  // Visiting a camp with every recruit should only draw the idle poses in view.
+  if (def.drawFrame && !def.palette && !def.rim && def.outline === false) {
+    const frames = new Array(def.frameCount);
+    const glow = def.emissive && new Set([...def.emissive].map(key => pal[key]));
+    for (let i = 0; i < frames.length; ++i) {
+      Object.defineProperty(frames, i, { configurable: true, enumerable: true, get() {
+        const value = new Frame(def.drawFrame(i), glow);
+        Object.defineProperty(frames, i, { value, enumerable: true, configurable: true, writable: true });
+        return value;
+      } });
+    }
+    return { frames, anchorY: def.anchorY };
+  }
   const { frames, emissive, anchorY } = spriteBuffers(def);
   return { frames: frames.map(buf => new Frame(buf, emissive)), anchorY };
 }
@@ -331,8 +346,8 @@ function deferSprite(name, build) {
   } });
 }
 
-export function buildSprites() {
-  for (const [name, def] of Object.entries(ART)) {
+export function buildSprites(overrides = V2_HERO_ART) {
+  for (const [name, def] of Object.entries({ ...ART, ...overrides })) {
     // Keep the limited particle palette in exactly the same order across heroes and maps.
     registerBurstColours(def);
     deferSprite(name, () => buildSprite(name, def));

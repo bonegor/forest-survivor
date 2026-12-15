@@ -153,7 +153,8 @@ const VILLAGE_SIZES = {
   v_canopy: [44, 47, 1], v_flowers: [27, 10, 1],
   v_amberTree: [48, 54, 1], v_hedge: [28, 16, 1], v_lamp: [11, 29, 1],
   v_bench: [22, 12, 1], v_cart: [42, 26, 1], v_cask: [17, 16, 1],
-  v_hearth: [30, 27, 8],
+  v_hearth: [52, 48, 12], v_redTent: [76, 58, 1], v_tealTent: [76, 58, 1], v_sandTent: [76, 58, 1],
+  v_standard: [24, 47, 8], v_watchFire: [24, 60, 8], v_anvil: [30, 26, 1], v_roll: [26, 14, 1],
 };
 
 test("the village's sprites are drawn from its table, build clean and come at their sizes", () => {

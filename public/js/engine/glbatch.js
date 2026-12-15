@@ -39,17 +39,26 @@ layout(location = 2) in vec4 src;
 layout(location = 3) in vec4 col;
 layout(location = 4) in vec4 meta;
 uniform vec2 screen;
+uniform highp int phase;
+uniform highp int maskPass;
 out vec2 uv;
 flat out vec4 vsrc;
 flat out vec4 vcol;
 flat out ivec3 vmeta;
 void main() {
+  // All four corners belong to the same phase. Clip the entire sprite
+  // before rasterization, including the shadows skipped in the mask.
+  vmeta = ivec3(meta.xyz + 0.5);
+  bool cut = maskPass == 1 ? vmeta.z == 1 : (vmeta.y & 1) == 1;
+  if ((maskPass == 1 && vmeta.z == 2) || (phase == 1) != cut) {
+    gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
+    return;
+  }
   vec2 p = dst.xy + corner * dst.zw;
   gl_Position = vec4(p.x / screen.x * 2.0 - 1.0, 1.0 - p.y / screen.y * 2.0, meta.w * 2.0 - 1.0, 1.0);
   uv = src.xy + corner * src.zw;
   vsrc = src;
   vcol = col;
-  vmeta = ivec3(meta.xyz + 0.5);
 }`;
 
 const FS = `#version 300 es
@@ -70,10 +79,6 @@ vec4 texel(ivec2 t) {
   return texelFetch(p3, t, 0);
 }
 void main() {
-  // In the weapons' mask, a quad's role says what it is: shown, a cut, or left out.
-  if (maskPass == 1 && vmeta.z == 2) discard;
-  bool cut = maskPass == 1 ? vmeta.z == 1 : (vmeta.y & 1) == 1;
-  if ((phase == 1) != cut) discard;
   ivec2 lo = ivec2(floor(vsrc.xy)), hi = ivec2(floor(vsrc.xy + vsrc.zw)) - 1;
   hi = max(hi, lo);
   vec4 c;
@@ -86,7 +91,7 @@ void main() {
     vec4 c01 = texel(clamp(b + ivec2(0, 1), lo, hi)), c11 = texel(clamp(b + ivec2(1, 1), lo, hi));
     c = mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
   }
-  if (cut) {
+  if (phase == 1) {
     // Blended ZERO, ONE_MINUS_SRC_ALPHA: what lies under it times (1 - a).
     if (c.a < ((vmeta.y & 4) == 4 ? 0.002 : 0.5)) discard;
     outColor = vec4(0.0, 0.0, 0.0, maskPass == 1 ? c.a : c.a * vcol.a);
@@ -510,6 +515,11 @@ export class GLBatch {
     gl.bufferSubData(gl.ARRAY_BUFFER, first * FLOATS * 4, D, first * FLOATS, k * FLOATS);
     gl.bindVertexArray(this.vao);
     this.point(first);
+    this.submit(k, cuts, rest);
+  }
+
+  submit(k, cuts, rest) {
+    const gl = this.gl;
     if (cuts) {
       gl.enable(gl.DEPTH_TEST);
       gl.depthMask(true); // before the clear: a masked depth buffer isn't cleared at all
@@ -550,7 +560,9 @@ export class GLBatch {
     gl.clear(gl.COLOR_BUFFER_BIT);
     if (this.n) {
       gl.uniform1i(this.uMask, 1);
-      this.draw(0, this.n, true, true);
+      // Exactly one run from index zero. Its quads, depths and texture
+      // bindings are still live, and drawing it again needs no CPU upload.
+      this.submit(this.n, true, true);
       gl.uniform1i(this.uMask, 0);
     }
     return true;

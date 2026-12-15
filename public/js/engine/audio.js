@@ -1324,16 +1324,16 @@ export function duckCombat(secs, db = COMBAT_DUCK.db) {
 // the eaves. Schedule only the current beat, so leaving the village never
 // leaves a loop playing, and returning from a background tab never catches up.
 let villageBeat = -1;
-export function villageBed(t, x, y, panel = false) {
+export function villageBed(t, dx, dy, panel = false) {
   if (!A.ctx || A.hushed || A.vol.sfx <= 0 || A.weaponAudition !== null) return;
   const beat = Math.floor(t * 7);
   if (beat === villageBeat) return;
   villageBeat = beat;
   const now = A.ctx.currentTime + 0.005, level = panel ? 0.25 : 1;
   try {
-    const warmth = Math.max(0, 1 - Math.hypot(284 - x, 218 - y) / 136);
+    const warmth = Math.max(0, 1 - Math.hypot(dx, dy) / 136);
     if (warmth > 0) {
-      const vol = level * warmth, pan = Math.max(-0.65, Math.min(0.65, (284 - x) / 90));
+      const vol = level * warmth, pan = Math.max(-0.65, Math.min(0.65, dx / 90));
       if (beat % 2 === 0) noise(now, { filter: 'lowpass', f0: 810, f1: 340, dur: 0.62, attack: 0.12, vol: vol * 0.055, pan, curve: 'lin' });
       if (timbre() < 0.42) {
         const k = timbre();

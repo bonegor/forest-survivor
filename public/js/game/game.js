@@ -238,7 +238,7 @@ export class Game {
     this.cryptDoor = null; // the crypt door whose steps the hero stands on (update)
     this.nearDoor = null; // inspect from the approach before committing to the stairs
     this.roadDoor = null; // the fork where the footpath leaves the caravan or sled road
-    this.evoReady = []; // the weapons the next chest opened will evolve (update: evolvable)
+    this.evoReady = []; // weapons ready in chest order, one per chest (update: evolvable)
     this.fuseReady = null; // or, with none, the two it will fuse (update: fusable)
     this.milestones = new Set(); // the milestone levels (MILESTONES) whose stinger has played
     // The first run's hints (hints.js), where the game screen asks for them (o.hints), with the
@@ -618,7 +618,7 @@ export class Game {
     // runs it down, so even a 30 fps frame holds once.
     const held = this.handStop > 0;
     this.fadeReal(rdt);
-    // The weapons the next chest will evolve (EVOLVE READY on their slots and on the chests lying about),
+    // Weapons ready to evolve, first in line first (EVOLVE READY on their slots and on the chests lying about),
     // or with none, the two it will fuse (marked and glowing alike), as rollChest takes them.
     this.evoReady = this.evolvable();
     this.fuseReady = this.evoReady.length ? null : this.fusable();

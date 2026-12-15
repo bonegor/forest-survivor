@@ -4,7 +4,7 @@ import { WEAPONS, MAX_WEAPON_LEVEL, WEAPON_SPRITES, statsAt } from '../data/weap
 import { PASSIVES, OVERCHARGE, overDamage } from '../data/passives.js';
 import { FUSION } from '../data/fusions.js';
 import { preloadWeaponChoice, weaponSfx } from '../engine/audio.js';
-import { rand, TAU, pick, angleDiff } from '../engine/util.js';
+import { rand, TAU, pick, angleDiff, clamp } from '../engine/util.js';
 import { spawnProjectile, shadowBlade } from './projectiles.js';
 import { Slash, Pool, Orbit, Aura, Bolt, Meteor, Ring, Thorns, explode, Pillar, Burrow, Chop, FRENZY, PURGE, boltTargets, stunFoe, silverBolt, LeechChain, LEECH, plantMushroom, bakedCuts, bakedZap } from './effects.js';
 import { Minion } from './minions.js';
@@ -75,7 +75,7 @@ export class Weapon {
     this.def = WEAPONS[id];
     this.level = 1;
     this.src = src; // per-weapon hit-cooldown channel on enemies
-    this.cd = 0.35;
+    this.cd = this.recovery = 0.35;
     this.queue = 0;
     this.queueT = 0;
     this.handAt = null; // when a blow struck by hand lands or fires, on the game's clock (strike)
@@ -161,7 +161,7 @@ export class Weapon {
       this.fx.dead = true;
       this.fx = null;
     }
-    this.cd = 0.2;
+    this.cd = this.recovery = 0.2;
     this.queue = 0; // the new form may not fire volleys
     this.handAt = null;
     this.handTarget = null; // else its blows by itself would go on seeking a foe struck at long ago
@@ -210,6 +210,9 @@ export class Weapon {
     else if (this.cd <= 0) {
       const r = K.fire(this);
       this.cd = typeof r === 'number' ? r : r === false ? 0.2 : this.s.cd;
+      // Short retries wait for a target or a free minion slot. Don't draw
+      // them as repeated attacks when the weapon hasn't fired.
+      this.recovery = typeof r === 'number' || r === false ? 0 : this.cd;
     }
     if (this.queue > 0 && K.shoot) {
       this.queueT -= dt;
@@ -219,6 +222,13 @@ export class Weapon {
         this.queueT += this.gap;
       }
     }
+  }
+
+  // The actual cooldown underway, including haste and mid-cycle reductions.
+  // A continuous effect has no next swing to time.
+  get attackCharge() {
+    if (!KINDS[this.def.kind].fire) return null;
+    return this.recovery > 0 ? clamp(1 - this.cd / this.recovery, 0, 1) : 1;
   }
 
   // How much faster than its cooldown it is ready again: a Shrine of Haste's, the Berserker's
@@ -251,7 +261,7 @@ export class Weapon {
   // bow, a fireball or daggers fire at the foe struck at, if any (aim); anything else fires as it
   // would by itself.
   strike(ang, delay, target = null) {
-    this.cd = this.s.cd;
+    this.cd = this.recovery = this.s.cd;
     this.handAt = this.g.clock + delay;
     this.handTarget = target;
     this.handTargetId = target?.id ?? null;
@@ -340,13 +350,10 @@ export function mightiest(g, x, y, R, n, first = null, seen = false) {
   return all.slice(0, n);
 }
 
-// The Twin Axes' leap: at a foe within `reach` px (from his feet to its edge) ahead of him: on the
-// way he walks, within `ahead` radians of it (straight on to a little behind square), or standing,
-// on the side he faces, so he never turns for it and never jumps back against the way the player
-// steers. He lands just short of it, `dur` s on, never through a wall, a crypt's wall, lava or a
-// tree's trunk (World.open, tested every `step` px of the way), and only if the hop is longer
-// than `near` px: else he chops where he stands. In the air nothing touches him (Player.untouchable).
-export const LEAP = { reach: 64, ahead: 1.75, dur: 0.16, step: 3, near: 10, close: 10 };
+// At least half the leap carries Ylva along the player's steering. At rest she uses the half
+// of the field she faces. Leave space for a moving foe to advance during the flight, still
+// inside the chop. Shorter hops become standing chops and confer no landing protection.
+export const LEAP = { reach: 64, ahead: Math.PI / 3, gap: 7, dur: 0.16, step: 3, near: 10, close: 10 };
 // The chop's reach at area 1 (with no leap, he chops for a foe within it and LEAP.close more),
 // and what each kill of Bloodstorm's heals (of his health).
 const CHOP_R = 30;
@@ -370,7 +377,7 @@ function leapTarget(g, p, w) {
 // is no farther than LEAP.near (no hop worth taking).
 export function leapSpot(g, p, t) {
   const dx = t.x - p.x, dy = t.y - p.y, d = Math.hypot(dx, dy);
-  const want = Math.min(LEAP.reach, d - t.r - p.r - 1);
+  const want = Math.min(LEAP.reach, d - t.r - p.r - LEAP.gap);
   if (want <= LEAP.near) return null;
   const ux = dx / d, uy = dy / d, open = g.world.open;
   let got = 0;
@@ -653,7 +660,7 @@ export const KINDS = {
       const e = near.reduce((a, b) => (b.hp > a.hp ? b : a));
       w.struck.add(e);
       g.effects.push(new Bolt(g, [{ x: e.x + rand(-6, 6), y: e.y - 150 }, { x: e.x, y: e.y - 4 }], 'sky'));
-      g.hitEnemy(e, w.s.dmg, { w, type: 'shock', kb: w.s.kb, kx: rand(-1, 1), ky: rand(-1, 1) });
+      g.hitEnemy(e, w.s.dmg, { w, type: 'shock', overhead: true, kb: w.s.kb, kx: rand(-1, 1), ky: rand(-1, 1) });
       stunFoe(e, w.s.stun);
       explode(g, e.x, e.y, SHOCK_R * w.s.area, w.s.dmg * 0.5, w, 'shock', { kb: w.s.kb });
       for (const f of g.grid.foes(e.x, e.y, SHOCK_R * w.s.area)) {

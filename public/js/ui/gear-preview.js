@@ -21,11 +21,22 @@ const STATS = [
   ['area', 'Area multiplier', percent], ['duration', 'Duration multiplier', percent],
   ['projSpeed', 'Projectile speed multiplier', percent], ['magnet', 'Pickup range', number],
   ['luck', 'Luck multiplier', percent], ['growth', 'Experience multiplier', percent],
-  ['greed', 'Gold multiplier', percent], ['amount', 'Extra projectiles', number], ['critMult', 'Critical damage multiplier', percent],
+  ['greed', 'Gold multiplier', percent], ['amount', 'Extra hits or shots', number], ['critMult', 'Critical damage multiplier', percent],
 ];
 
-// Match the run's level-one player, with no cards, temporary buffs, or terrain effects.
+// One projection for the full explanation and the market's compact changes.
 export function gearPreview(profile, hero, item, worn = false) {
+  return describeGear(profile, hero, item, worn);
+}
+
+export function gearChanges(profile, hero, item) {
+  const changes = [];
+  describeGear(profile, hero, item, false, changes);
+  return changes;
+}
+
+// Match the run's level-one player, with no cards, temporary buffs, or terrain effects.
+function describeGear(profile, hero, item, worn, changes) {
   const refusal = wearRefusal(profile.gear[hero], item, hero), duplicate = refusal === WEAR_WHY.power;
   if (refusal === WEAR_WHY.fit) return ['This weapon is incompatible with this hero. Its effects are inactive.'];
   if (duplicate && !worn) return ['This legendary power is already worn. This hero cannot equip a second copy.'];
@@ -37,9 +48,13 @@ export function gearPreview(profile, hero, item, worn = false) {
   const after = new HeroStage(hero, { ...other, [item.slot]: item }, meta).player;
   const starting = startWeapons(HEROES[hero]);
   const lines = [worn ? 'Worn item’s contribution at level 1.' : 'If equipped at level 1, before cards and temporary effects.'];
+  const change = (text, better) => {
+    lines.push(text);
+    changes?.push({ text, better });
+  };
   if (item.slot === 'weapon') {
     const previous = worn ? null : gear.weapon?.arm;
-    if (previous && previous !== item.arm) lines.push(`Lose ${CRYPT_ARMS[previous].name} · ${CRYPT_ARMS[previous].short}.`);
+    if (previous && previous !== item.arm) change(`Lose ${CRYPT_ARMS[previous].name} · ${CRYPT_ARMS[previous].short}.`, false);
     if (item.arm) {
       const arm = CRYPT_ARMS[item.arm];
       lines.push(`${arm.name} · ${arm.text}`);
@@ -50,7 +65,7 @@ export function gearPreview(profile, hero, item, worn = false) {
   }
   for (const [key, label, format] of STATS) {
     const from = format(before[key]), to = format(after[key]);
-    if (from !== to) lines.push(`${label} ${from} → ${to}`);
+    if (from !== to) change(`${label} ${from} → ${to}`, key === 'cooldown' ? after[key] < before[key] : after[key] > before[key]);
   }
 
   const weapons = new Set([...starting, ...before.gearRanks.weapons, ...after.gearRanks.weapons]);
@@ -58,12 +73,12 @@ export function gearPreview(profile, hero, item, worn = false) {
     const learned = starting.includes(id);
     const rank = player => learned ? 1 + Number(player.gearRanks.allWeapons || player.gearRanks.weapons.has(id)) : Number(player.gearRanks.weapons.has(id));
     const from = rank(before), to = rank(after);
-    if (from !== to) lines.push(`${WEAPONS[id].name}${learned ? '' : ' (gear only)'} rank ${from || '–'} → ${to || '–'}`);
+    if (from !== to) change(`${WEAPONS[id].name}${learned ? '' : ' (gear only)'} rank ${from || '–'} → ${to || '–'}`, to > from);
   }
   const relics = new Set([...before.gearRanks.passives, ...after.gearRanks.passives]);
   for (const id of relics) {
     const from = before.effectivePassiveRank(id), to = after.effectivePassiveRank(id);
-    if (from !== to) lines.push(`${PASSIVES[id].name} (gear only) rank ${from || '–'} → ${to || '–'}`);
+    if (from !== to) change(`${PASSIVES[id].name} (gear only) rank ${from || '–'} → ${to || '–'}`, to > from);
   }
   if (lines.length === 1) lines.push('No change to the starting stats or ranks shown here.');
   if (!known) {

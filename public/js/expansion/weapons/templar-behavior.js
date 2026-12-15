@@ -1,3 +1,4 @@
+import { wardCharges } from './limits.js';
 import { weaponSfx } from '../../engine/audio.js';
 import { clamp } from '../../engine/util.js';
 import { reachesFeet } from '../../game/hitbox.js';
@@ -5,7 +6,7 @@ import { recordHeroAttack } from '../../game/hero-animation.js';
 import { nearbyWeaponProp } from '../../game/weapon-targets.js';
 import { facing, facingFoe, inOpen, openLine, strong } from './common.js';
 
-const REACH = 33, HALF_WIDTH = 17, THICKNESS = 2, MAX_CHARGES = 10;
+const REACH = 33, HALF_WIDTH = 17, THICKNESS = 2;
 const SEAL_REACH = 6;
 
 // Dungeon sight checks intermediate points, so check the endpoint separately.
@@ -40,7 +41,7 @@ class VotiveWard {
     this.dur = Math.min(s.dur, 1.9);
     this.damage = s.dmg;
     this.slow = s.slow;
-    this.charges = Math.min(MAX_CHARGES, 4 + s.amount);
+    this.charges = wardCharges(s);
     this.leftSeal = Math.hypot(g.player.x - x, g.player.y - y) > SEAL_REACH;
     this.reclaimed = false;
     this.evolved = w.def.evolved;

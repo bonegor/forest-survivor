@@ -24,8 +24,9 @@ test('every hero is drawn: frames of one size, animations that list them, feet i
   }
 });
 
-test('the approved sheets carry all indexed clips, exact dimensions and release timing', () => {
-  buildSprites();
+test('V1 approved sheets carry all indexed clips, exact dimensions and release timing', t => {
+  buildSprites({});
+  t.after(() => buildSprites());
   for (const [id, data] of Object.entries(approved)) {
     const owner = id === 'knight' ? 'sentinel' : id;
     const spr = FIELD_HERO_PICKS[owner] ? buildSprite(owner, HERO_ART[owner]) : SPR[owner];

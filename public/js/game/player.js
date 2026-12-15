@@ -21,6 +21,8 @@ export const BASE_SPEED = 70;
 // Let go, a hero steps on while his pace eases out and stands once it is under this (world px/s).
 export const COAST_GAIT = 12;
 export const BASE_MAGNET = 42;
+// Time to steer clear after the Twin Axes land, inside the 0.2 s visible chop.
+const LANDING_GRACE = 0.14;
 // The floor every cooldown multiplier has (derived), however many relics, Armory ranks and
 // Blessings of Haste press it down: past it a Blessing of Haste gives nothing (Game.blessingCapped).
 export const COOLDOWN_FLOOR = 0.35;
@@ -199,6 +201,7 @@ export class Player {
     this.sealReadyAt = 0;
     this.pilgrimDistance = 0;
     this.leap = null; // a leap of the Twin Axes under way (leapTo)
+    this.landedAt = -Infinity;
     this.heroAttack = null; // successful signature release for combat diagnostics; never selects a pose
     this.inGrove = false; // a tree near him, for Grove Warden (GROVE)
     this.groveT = 0;
@@ -589,7 +592,10 @@ export class Player {
         this.leap = null;
         g.world.collide(this);
         landed = true;
-        if (!this.dead) L.onLand();
+        if (!this.dead) {
+          this.landedAt = g.clock;
+          L.onLand();
+        }
       }
     } else {
       const x0 = this.x, y0 = this.y;
@@ -743,6 +749,8 @@ export class Player {
     // grace still holds it off: a dodge's, a revival's, a launch's, another warned blow's.
     const graced = kind === 'warned' && this.invuln <= (this.graceT || 0);
     if (this.dead || (graced ? this.shielded : this.untouchable) || this.devGod || g.state === 'faint') return 0;
+    const hordeContact = src && !kind && !src.elite && !src.lord && !src.boss;
+    if (hordeContact && g.clock - this.landedAt < LANDING_GRACE) return 0;
     // Shadow Cloak: a dodged blow costs nothing, and a breath of grace stops the next roll at once.
     if (this.dodge > 0 && Math.random() < this.dodge) {
       this.invuln = 0.3;
@@ -769,7 +777,6 @@ export class Player {
     this.hp -= dmg;
     this.lastBlow = by || (src ? foeName(src) : null);
     // Normal gives a little more time to steer clear after contact with an ordinary foe.
-    const hordeContact = src && !kind && !src.elite && !src.lord && !src.boss;
     this.invuln = (hordeContact && g.diff.contactGrace) || 0.22;
     this.graceT = kind === 'warned' ? 0 : this.invuln;
     this.flash = 0.12;

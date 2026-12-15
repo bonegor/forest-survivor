@@ -633,7 +633,7 @@ export const WEAPONS = {
     name: 'Twin Axes',
     icon: 'i_twinaxes',
     kind: 'leap',
-    desc: 'Ylva leaps at a foe ahead and swings both axes around her landing spot.',
+    desc: 'Steer to leap at foes ahead. Ylva chops all around her and briefly blocks common foes on landing.',
     base: { dmg: 15, cd: 1.1, amount: 1, area: 1, kb: 1.2 },
     levels: [
       { dmg: 9, text: 'Damage {+9}.' },

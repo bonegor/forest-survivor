@@ -7,6 +7,11 @@ fights is generated from each hero's current frame. The Bone King and Demon
 Lord costumes retain the animation bases credited below. The other six large
 encounters use the game's own rigs.
 
+The V2 hero costumes and animation frames, camp pavilions, standards, bedrolls
+and central hearth were drawn in code for Forest Survivor. The hero sheets
+use the original attack timings. The earlier hero drawings remain available
+for comparison.
+
 Sprites cut from the Creative Commons library kept beside the game
 (`forest-survivor-assets/cc-graphics`) and baked here by `tools/bake-art.mjs`, each group from its
 list in `tools/art/`. The game recolours some of them to its palette and night. CC0 asks for no

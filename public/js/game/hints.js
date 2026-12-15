@@ -21,7 +21,7 @@ import { REACT_WORD } from '../data/reactions.js';
 
 export const HINT_IDS = [
   'move', 'gem', 'weapons', 'fury', 'crypt', 'levelup', 'shatter', 'scald', 'combust',
-  'farCrypt', 'quicksand', 'ice', 'gust', 'dust', 'bloater', 'shieldbearer', 'shaman', 'gemeater',
+  'farCrypt', 'quicksand', 'ice', 'gust', 'dust', 'bloater', 'shieldbearer', 'shaman', 'gemeater', 'evolution',
 ];
 // A crypt this far off (world px) when its arrow first shows is told as far; the Darkwood's, the
 // Bloomvale's and the Abyss's stand about 90 px from the start, the two day maps' about 4,900.
@@ -32,12 +32,13 @@ const GUST_NEAR = 120;
 const SCAN = 0.5;
 // What each says, the hazards' and the foes' (one line under its name, as the reactions' are).
 const TOLD = {
+  evolution: ['Evolution ready', 'Champions drop chests. Walk over one to evolve.'],
   quicksand: ['Quicksand', 'Walk onto solid ground to regain speed'],
   ice: ['Slick ice', 'You slide until you hit a wall or leave the ice'],
   gust: ['A gust gathers', 'Leave the ring before the frost hits'],
   dust: ['A duststorm', 'Follow the markers through the sand'],
   bloater: ['A Bloater', 'Leave the ring before the gas turns green'],
-  shieldbearer: ['A Shieldbearer', 'Strike from behind to bypass its shield'],
+  shieldbearer: ['A Shieldbearer', 'Circle behind it while the shield glints'],
   shaman: ['A Shaman', 'Take it down first. It heals and speeds up the horde.'],
   gemeater: ['A Gem Eater', 'Slay it to recover the gems it swallowed'],
 };
@@ -48,10 +49,10 @@ const DUR = 4.5;
 function words(id, g, firstChoice) {
   const dev = input.device, p = g.player;
   if (id === 'move') {
-    return [dev === 'pad' ? 'Left stick to move' : dev === 'touch' ? 'Drag anywhere to move' : 'WASD or arrows to move', 'Your weapon attacks automatically'];
+    return [dev === 'pad' ? 'Left stick to move' : dev === 'touch' ? 'Drag anywhere to move' : 'WASD or arrows to move', 'Your weapon attacks automatically as the gold line fills'];
   }
-  if (id === 'gem') return ['A soul gem', 'Collect gems to level up and choose a card'];
-  if (id === 'weapons') return [firstChoice || 'Upgrade chosen', 'Gather soul gems for your next choice'];
+  if (id === 'gem') return ['A soul gem', 'Circle foes and collect gems to level up'];
+  if (id === 'weapons') return [firstChoice || 'Upgrade chosen', 'Cards last this run · Gather gems for your next choice'];
   if (id === 'fury') {
     const key = dev === 'pad' ? padKey('X') : dev === 'touch' ? 'Tap the orb' : 'SPACE';
     return [`Fury full: ${key}`, `${p.hero.ultName} · ${p.hero.ultDesc}`];
@@ -135,7 +136,12 @@ export class Hints {
     const g = this.g;
     // A banner played out in full is said; one gone before (pushed off, or a twin's) is not.
     for (const [id, b] of this.out) {
-      if (b.t >= b.dur) {
+      // A chest can be taken immediately. Do not send the player after another
+      // chest once the evolution has already landed.
+      if (id === 'evolution' && !g.evoReady.length && g.banners.includes(b)) {
+        g.banners.splice(g.banners.indexOf(b), 1);
+        this.out.delete(id);
+      } else if (b.t >= b.dur) {
         this.count(id);
         this.out.delete(id);
       } else if (!g.banners.includes(b)) this.out.delete(id);
@@ -157,6 +163,7 @@ export class Hints {
     this.hazardsMet();
     this.foesAtWork();
     for (let i = 0; i < this.seen.length; i++) this.say(this.seen[i]);
+    if (g.evoReady?.length && !g.chestQueue.length && !g.pendingLevels) this.say('evolution');
     // Last, so the others keep first call on the banners' room.
     if (this.aim && g.clock > 4) this.say('aim');
   }

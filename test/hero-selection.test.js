@@ -159,6 +159,25 @@ test('the showcase draws the selected hero one menu pixel per art pixel on phone
   }
 });
 
+test('portrait stages enlarge the complete animation in whole pixels, clear of the tap hint and cooldown', () => {
+  for (const id of HERO_ORDER) {
+    const preview = new HeroShowcase(id, defaultProfile(), {});
+    preview.update(.1);
+    for (const [w, h] of [[240, 490], [320, 500], [320, 640], [390, 844], [430, 932]]) {
+      const { stage } = heroSelectionLayout(w, h);
+      preview.draw(ctx, stage, false);
+      // These bounds include both directions of every idle, walking and attacking frame.
+      const { scale, foot, center, radius, top, bottom } = preview.geometry;
+      const label = `${id} on ${w}×${h}`;
+      assert.ok(Number.isInteger(scale) && scale >= (w < 320 ? 1 : w < 390 ? 2 : 3), label);
+      assert.ok(foot + top * scale >= stage.y + 13, label);
+      assert.ok(foot + bottom * scale <= stage.y + stage.h - 14, label);
+      assert.ok(center - radius * scale >= stage.x, label);
+      assert.ok(center + radius * scale <= stage.x + stage.w, label);
+    }
+  }
+});
+
 test('every hero cycles through rest, both walking directions and its actual attack poses, without clipping', () => {
   for (const id of HERO_ORDER) {
     const profile=defaultProfile(),before=JSON.stringify(profile);
@@ -289,7 +308,7 @@ test("every hero's card tells how his weapon aims, as his data/heroes.js targeti
       drawn.clear();
       screen.draw(rec, 640, 1000, 0.1);
       input.endFrame();
-      for (const line of wrapText(`Field targeting · ${HEROES[id].targeting}`, screen.layout.info.w - 24)) {
+      for (const line of wrapText(`Auto · ${HEROES[id].targeting}`, screen.layout.info.w - 24)) {
         assert.ok(drawn.has(textCanvas(line, '#ead4aa')), `${id}: "${line}"`);
       }
     }

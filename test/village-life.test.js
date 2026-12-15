@@ -9,23 +9,23 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const camera = { x: 0.5, y: 1.5, S: 2, W: 480, H: 270 };
 
 test('the tabby turns and greets a nearby visitor, then walks its full stride both ways', () => {
-  const left = catPose(0, 195, 188), right = catPose(0, 238, 188);
+  const left = catPose(0, 185, 185), right = catPose(0, 227, 185);
   assert.ok(left.greeting && left.flip);
   assert.ok(right.greeting && !right.flip);
-  assert.equal(catPose(0, 178, 184).greeting, false);
+  assert.equal(catPose(0, 248, 166).greeting, false);
   const outbound = new Set(), home = new Set();
   for (let i = 0; i < 720; i++) {
-    const pose = catPose(i / 60, 178, 184);
+    const pose = catPose(i / 60, 248, 166);
     if (pose.pose >= 4) (pose.flip ? home : outbound).add(pose.pose);
   }
   assert.equal(outbound.size, 8);
   assert.deepEqual(outbound, home);
-  assert.deepEqual(catPose(0, 178, 184), catPose(12, 178, 184));
+  assert.deepEqual(catPose(0, 248, 166), catPose(12, 248, 166));
 });
 
 test('animal paths stay on open ground with every camp visitor, clear of the stops and each other', () => {
   const v = new Village({ heroes: HERO_ORDER, hero: 'knight' });
-  const sample = t => [catPose(t, 178, 184), birdPose(t, 0), birdPose(t, 1), birdPose(t, 2)];
+  const sample = t => [catPose(t, 248, 166), birdPose(t, 0), birdPose(t, 1), birdPose(t, 2)];
   let prev = sample(0);
   const hen = new Set();
   for (let i = 1; i <= 16 * 60; i++) {

@@ -18,6 +18,7 @@ import { panel, button, dim, drawText, textWidth, fitText } from './ui.js';
 import { OptionsScreen } from './screens.js';
 import { MusicMenu } from './music-menu.js';
 import { MenuDialog } from './menu-dialog.js';
+import { buildPlan } from './build-guide.js';
 import { BagPanel } from './bag.js';
 import { ResultsOverlay } from './results.js';
 import { DIM_IN } from './overlay-fx.js';
@@ -129,7 +130,7 @@ export class PauseOverlay {
     // The build in two columns, a rule between: weapons and their levels, relics and their ranks.
     // After each weapon not yet evolved, its partner relic (Game.evoState): its icon full if owned,
     // dimmed if it may still come, dimmed under a red × if blocked this run; a ? while its evolution
-    // isn't known yet; and "LV n/8". After an evolved one that can fuse, its partner
+    // isn't known yet; and "n/8". After an evolved one that can fuse, its partner
     // (Game.fuseState), or a ? while that fusion is unknown.
     const mid = x + Math.round(pw / 2), top = y + 26;
     const column = (cx, right, title, rows) => {
@@ -159,7 +160,7 @@ export class PauseOverlay {
       }
       return ry;
     };
-    const wy = column(x + 10, mid - 8, 'WEAPONS', p.weapons.map((w) => [w.def.icon, w.def.name, w.evolved ? 'MAX' : `LV ${w.level}/${MAX_WEAPON_LEVEL}`, w.evolved ? '#f77622' : '#c0cbdc', w.evolved ? g.fuseState(w.id) : g.evoState(w.id)]));
+    const wy = column(x + 10, mid - 8, 'WEAPONS', p.weapons.map((w) => [w.def.icon, w.def.name, w.evolved ? 'MAX' : `${w.level}/${MAX_WEAPON_LEVEL}`, w.evolved ? '#f77622' : '#c0cbdc', w.evolved ? g.fuseState(w.id) : g.evoState(w.id)]));
     // Its heading clear of DETAILS: on the narrowest screens the count alone.
     const slots = `${p.passives.size}/${g.maxRelics}`, relicsTitle = mid + 8 + textWidth(`RELICS ${slots}`) <= x + pw - 65 ? `RELICS ${slots}` : slots;
     const ry = column(mid + 8, x + pw - 10, relicsTitle, shownRows);
@@ -172,6 +173,11 @@ export class PauseOverlay {
         { text: `Health ${Math.ceil(p.hp)}/${p.maxHp} · Armor ${Number(p.armor.toFixed(1))} · Revives ${p.revives}` },
         { text: `Might ${Math.round(p.might * 100)}% · Crit chance ${Math.round(p.crit * 100)}% · Pickup range ${Math.round(p.magnet)}` },
       ];
+      lines.push(...buildPlan(g));
+      if (g.ultAt > 0) {
+        const left = Math.max(0, g.ultAt - Math.floor(g.time));
+        lines.push({ text: left ? `${p.hero.ultName} · Survive ${fmtTime(left)} more to use it next run` : `${p.hero.ultName} · Unlocked for your next run`, color: '#feae34' });
+      }
       const arm = CRYPT_ARMS[g.activeCryptArm()];
       if (arm) {
         const source = g.fieldArm && g.gear.weapon?.arm !== arm.id ? 'For this run' : 'Equipped';
@@ -179,7 +185,7 @@ export class PauseOverlay {
       }
       if (g.unlocks) {
         const left = Math.max(0, heroUnlockTime(g.unlocks) - Math.floor(g.time));
-        lines.push({ text: `Next recruit · ${fmtTime(left)} more this run for the ${HEROES[g.unlocks].title}`, color: '#feae34' });
+        lines.push({ text: left ? `Next recruit · ${fmtTime(left)} more this run for the ${HEROES[g.unlocks].title}` : `The ${HEROES[g.unlocks].title} joins after this run`, color: '#feae34' });
       }
       lines.push(...g.oath.ids.map(id => ({ text: `${OATH_OF[id].name} · ${OATH_OF[id].desc}`, color: '#f6757a' })));
       lines.push(...powers.map(([, name, tag, color]) => ({ text:`${name} · ${tag}`, color })));
@@ -198,7 +204,7 @@ export class PauseOverlay {
     // The filler every level-up takes once the player ticked ALWAYS on it, and the way back to
     // being asked (Game.autoPick).
     if (auto) {
-      const label = `Level-ups: always ${auto}`, aw = 64, lw = textWidth(label);
+      const label = g.autoPick === 'heal' ? 'Heal or Valor at full HP' : `Level-ups: always ${auto}`, aw = 64, lw = textWidth(label);
       const lx = Math.round(W / 2 - (lw + 6 + aw) / 2), ay = row(0) - 18;
       drawText(ctx, label, lx, ay + 3, { color: '#fee761' });
       if (button(ctx, ui, 'ask', lx + lw + 6, ay, aw, 12, 'ASK AGAIN', { color: '#2ce8f5', pointer: false })) {
@@ -226,7 +232,7 @@ export class PauseOverlay {
     }
     if (grants.length && button(ctx, ui, 'rank_gear', gearX, row(2), 62, 13, 'GEAR RANKS', { color: '#cdb3ee' })) {
       const lines = grants.map(grant => `+1 rank · ${rankGrantName(grant)}`);
-      lines.push('Gear ranks respect rank caps. A specific grant works without a learned slot. Evolutions use learned ranks and relics.');
+      lines.push('Gear ranks respect rank caps. A specific grant works without a learned slot. Evolve at learned rank 8. A matching relic granted by gear counts.');
       this.rankGear = new MenuDialog('Worn rank grants', lines);
       ui.focus('detail_close');
       ui.lock(0.2);

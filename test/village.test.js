@@ -21,7 +21,7 @@ import { SPR } from '../public/js/engine/sprites.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { rollItem } from '../public/js/shared/items.js';
 import { musicState, playMusic } from '../public/js/engine/audio.js';
-import { defaultProfile, manageInventory } from '../public/js/shared/profile.js';
+import { UPGRADES, defaultProfile, manageInventory } from '../public/js/shared/profile.js';
 import { HERO_ORDER } from '../public/js/data/heroes.js';
 import { VILLAGE, VT } from '../public/js/game/village.js';
 import { VillageScreen } from '../public/js/ui/village.js';
@@ -161,7 +161,7 @@ test('the hero starts in the market square or returns along the east road, clear
   for (const atGate of [false, true]) {
     const { s } = openVillage({}, { atGate });
     try {
-      const p = s.figure.player, at = atGate ? { x: 339, y: 160, face: -1 } : { x: 178, y: 184, face: 1 };
+      const p = s.figure.player, at = atGate ? { x: VILLAGE.w - 76, y: 160, face: -1 } : { x: 248, y: 172, face: 1 };
       assert.deepEqual([p.x, p.y, p.face], [at.x + MX, at.y + MY, at.face]);
       step(s, 30);
       assert.equal(s.near, null, 'nothing opens by itself');
@@ -204,11 +204,11 @@ test('ordinary movement and collisions keep feet clear of walls and shops until 
   const { app, s } = openVillage();
   const v = s.village;
   try {
-    const shut = [[208, 60, 'the tavern'], [136, 115, "Nanni's counter"], [268, 118, "Kessa's table"],
-      [204, 158, 'the well'], [72, 214, 'the lodge'], [334, 68, 'the cottage'], [116, 225, 'the chest'],
-      [200, 4, 'the north palisade'], [4, 225, 'the west palisade'], [300, 268, 'the south palisade'],
-      [412, 100, 'the east palisade'], [-40, 160, 'the wood'], [460, 160, 'beyond the gate'],
-      [204, -40, 'north wood'], [204, 308, 'south wood']];
+    const shut = [[272, 244, 'the firepit'], [128, 90, "Nanni's counter"], [416, 90, "Kessa's table"],
+      [64, 210, 'the well'], [220, 92, 'the forge'], [56, 71, 'the pavilion'], [320, 95, 'the chest'],
+      [200, 4, 'the north palisade'], [4, 225, 'the west palisade'], [300, VILLAGE.h - 4, 'the south palisade'],
+      [VILLAGE.w - 4, 100, 'the east palisade'], [-40, 160, 'the wood'], [VILLAGE.w + 44, 160, 'beyond the gate'],
+      [204, -40, 'north wood'], [204, VILLAGE.h + 36, 'south wood']];
     for (const [x, y, what] of shut) assert.equal(v.open(x + MX, y + MY), false, `${what} is shut`);
     for (const z of v.zones) assert.ok(v.open(z.x, z.y), `${z.id}'s zone is open ground`);
     for (const atGate of [false, true]) {
@@ -257,7 +257,7 @@ function zonesReached(v, x, y) {
 }
 
 test('every zone is reachable on foot from both spawns', () => {
-  const { s } = openVillage({ heroes: HERO_ORDER }); // the folk round the fire stand in the way too
+  const { s } = openVillage({ heroes: HERO_ORDER }); // companions must never close a route
   try {
     const v = s.village;
     for (const atGate of [false, true]) {
@@ -268,6 +268,59 @@ test('every zone is reachable on foot from both spawns', () => {
     s.leave();
     restore();
   }
+});
+
+test('the full company leaves every shortcut clear, including starts against walls and at low frame rates', () => {
+  const { s } = openVillage({ heroes: HERO_ORDER });
+  const v = s.village, p = s.figure.player;
+  try {
+    const positions = [v.spawn(true), v.spawn(false), ...v.zones];
+    for (let y = 13; y < VILLAGE.h - 12; y += 35) {
+      for (let x = 13; x < VILLAGE.w - 12; x += 37) {
+        if (v.open(x + MX, y + MY, p.r)) positions.push({ x: x + MX, y: y + MY });
+      }
+    }
+    const folk = v.npcs.filter(n => n.id === 'folk');
+    assert.equal(folk.length, HERO_ORDER.length - 1);
+    for (const [i, n] of folk.entries()) {
+      assert.ok(v.open(n.x, n.y, p.r), n.hero + ' does not block the way');
+      for (const b of folk.slice(0, i)) {
+        assert.ok(Math.hypot(n.x - b.x, n.y - b.y) >= 30, n.hero + ' clear of ' + b.hero);
+      }
+    }
+    for (const hz of [20, 30, 60, 144]) {
+      for (const start of positions) for (const z of v.zones) {
+        Object.assign(p, { x: start.x, y: start.y, vx: 25, vy: -44 });
+        s.arrived = null;
+        s.walk(z.x, z.y, z.id);
+        for (let f = 0; f < 5 * hz && s.walkTo; f++) {
+          s.steer(1 / hz, false);
+          assert.ok(v.open(p.x, p.y, p.r - 0.0001), 'the whole step stays in the clearing');
+        }
+        assert.equal(s.arrived, z, `${start.x - MX},${start.y - MY} to ${z.id} at ${hz} Hz`);
+        assert.equal(v.zoneAt(p.x, p.y), z);
+        assert.equal(Math.hypot(p.vx, p.vy), 0);
+      }
+    }
+  } finally { s.leave(); restore(); }
+});
+
+test('a point inside the firepit stops at its edge, and a manual step takes over any guided walk', () => {
+  const { s } = openVillage();
+  try {
+    const p = s.figure.player, { x, y } = VILLAGE.hearth;
+    s.walk(x + MX, y + MY);
+    for (let f = 0; f < 240 && s.walkTo; f++) s.steer(DT, false);
+    assert.equal(s.walkTo, null);
+    assert.ok(s.village.open(p.x, p.y, p.r));
+    assert.ok(Math.hypot(p.x - x - MX, p.y - y - MY) < 33);
+    s.visit('gate');
+    input.bot = { x: -1, y: 0 };
+    s.steer(DT, false);
+    assert.equal(s.walkTo, null);
+    assert.equal(s.arrived, null);
+    assert.equal(p.face, -1);
+  } finally { s.leave(); restore(); }
 });
 
 test('Enter in a zone opens its panel; Space, E and Q do nothing', () => {
@@ -342,8 +395,8 @@ test('anywhere across the arch the hero is at the gate and can walk out', () => 
 });
 
 test('the hero leaves by walking off any side, even due east or south straight from home', () => {
-  for (const [x, y, dx, dy] of [[178, 184, 1, 0], [178, 184, 0, 1], [178, 184, -1, 0], [149, 50, 0, -1],
-    [343, 94, 1, 0], [367, 247, 1, 0], [80, 152, -1, 0], [320, 236, 0, 1], [348, 182, 0.71, 0.71]]) {
+  for (const [x, y, dx, dy] of [[248, 172, 1, 0], [248, 172, 0, 1], [248, 172, -1, 0], [149, 50, 0, -1],
+    [450, 120, 1, 0], [443, 247, 1, 0], [80, 152, -1, 0], [320, 236, 0, 1], [477, 125, 0.71, 0.71]]) {
     const { app, s } = openVillage({}, { again: true });
     try {
       Object.assign(s.figure.player, { x: MX + x, y: MY + y });
@@ -362,12 +415,12 @@ test('the hero leaves by walking off any side, even due east or south straight f
 test('idling, moving parallel to a wall, and turning back from the exit cue keep the hero in town', () => {
   const { app, s } = openVillage();
   try {
-    Object.assign(s.figure.player, { x: MX + 402, y: MY + 90 });
+    Object.assign(s.figure.player, { x: MX + VILLAGE.w - 14, y: MY + 99 });
     step(s, 12);
     input.bot = { x: 0.1, y: 1 };
     step(s, 15);
     assert.equal(s.lane, null);
-    Object.assign(s.figure.player, { x: MX + 362, y: MY + 162, vx: 0, vy: 0 });
+    Object.assign(s.figure.player, { x: MX + VILLAGE.w - 54, y: MY + 162, vx: 0, vy: 0 });
     input.bot = { x: 1, y: 0 };
     step(s, 3);
     assert.ok(s.lane && !s.departure);
@@ -706,10 +759,64 @@ test('a second click on a sign or a pad confirmation also skips the walk to that
   }
 });
 
+test('the fire teaches the next recruit and identifies companions without disrupting movement', () => {
+  for (const [heroes, match] of [
+    [['knight'], /Survive 05:00 in one run to recruit the Ranger/],
+    [HERO_ORDER.slice(0, 10), /Survive 04:00 in one run to recruit the Marksman/],
+    [HERO_ORDER.slice(0, -1), /Win with all six cursed copper discs/],
+    [HERO_ORDER, /All 23 heroes recruited/],
+  ]) {
+    const { s } = openVillage({ heroes });
+    try {
+      const p = s.figure.player;
+      p.x = VILLAGE.mx + VILLAGE.hearth.x;
+      p.y = VILLAGE.my + VILLAGE.hearth.y - 30;
+      step(s);
+      assert.match(s.campLines()[0], match);
+      const n = s.village.npcs.find(n => n.hero === 'archer');
+      if (n) {
+        const [x, y, w, h] = n._rect;
+        assert.match(s.campLines({ x: x + w / 2, y: y + h / 2 })[0], /Lyra · Ranger/);
+        p.x = n.x + 8;
+        p.y = n.y;
+        step(s);
+        assert.match(s.campLines()[0], /Lyra · Ranger/);
+        assert.equal(s.panel, null);
+      }
+    } finally { s.leave(); restore(); }
+  }
+});
+
+test('the returning tip leaves the market signs and Back clear on short touch screens', () => {
+  for (const [W, H] of [[320, 240], [480, 270], [390, 844]]) {
+    const app = villageApp({ heroes: HERO_ORDER, gold: 155 }), s = new VillageScreen();
+    app.store.profile.runs = 3;
+    try {
+      Object.assign(view, { W, H, pxW: W, pxH: H });
+      input.device = 'touch';
+      s.enter(app, { atGate: true });
+      step(s, 45);
+      assert.ok(s.tipRect, 'return tip at ' + W);
+      const [x, y, w, h] = s.tipRect;
+      assert.ok(x >= 0 && x + w <= W && y >= 0 && y + h <= H);
+      assert.equal(s.regions(x + w / 2, y + h / 2), 'visit_armory');
+      const controls = [...s.touchButtons().map(b => b.rect), ...s.village.zones.map(z => z.signRect).filter(Boolean)];
+      for (const [a, b, u, v] of controls) {
+        assert.ok(x + w <= a || a + u <= x || y + h <= b || b + v <= y, 'tip leaves control clear at ' + W);
+      }
+    } finally { s.leave(); restore(); }
+  }
+});
+
 test('a returning trader quotes an available ware or the actual fee for a sealed find, and following the tip selects it', () => {
   const app = villageApp({ gold: 80 }), s = new VillageScreen(), p = app.store.profile;
   p.runs = 1;
   try {
+    s.enter(app, { atGate: true });
+    assert.equal(s.returnTip.id, 'armory');
+    assert.match(s.returnTip.text, /Might.*75 gold.*all heroes/);
+    s.leave();
+    p.up = Object.fromEntries(UPGRADES.map(u => [u.id, u.max]));
     s.enter(app, { atGate: true });
     const tip = s.returnTip, ware = s.model.shelf()[Number(tip.key.slice(1))];
     assert.equal(tip.id, 'nanni');
@@ -827,7 +934,10 @@ test("the touch buttons stand inside the screen's insets, and TALK reads SET OUT
         assert.equal(input.touchRegions(b.rect[0] + 1, b.rect[1] + 1), b.action);
         assert.ok(b.rect[0] >= safe.left && b.rect[1] + b.rect[3] <= H - safe.bottom);
       }
-      assert.equal(input.touchRegions(Math.round(W / 2), Math.round(H / 2)), null, 'the field steers');
+      const roadX = Math.round((MX + 151 - s.cam.x) * s.cam.S / view.S);
+      const roadY = Math.round((MY + 155 - s.cam.y) * s.cam.S / view.S);
+      assert.ok(roadX > safe.left && roadX < W - safe.right && roadY > 0 && roadY < H - safe.bottom);
+      assert.equal(input.touchRegions(roadX, roadY), null, 'the open road steers');
       standIn(s, 'gate');
       assert.deepEqual(s.touchButtons(W, H, safe).at(-1), { action: 'select', rect: talk, label: 'SET OUT' });
     } finally {
@@ -978,7 +1088,7 @@ test('every panel fits every screen, cells apart and on whole pixels, with keys 
   // The smallest screen every panel must fit (228 x 172) and the sizes the run's shop is checked at.
   for (const [W, H] of [[228, 172], [240, 210], [320, 240], [480, 270], [640, 360], [293, 633]]) {
     for (const device of ['kb', 'touch']) {
-      for (const [who, tab] of [['nanni', 0], ['nanni', 1], ['kessa', 0], ['stash', 0]]) {
+      for (const [who, tab] of [['nanni', 0], ['nanni', 1], ['nanni', 2], ['kessa', 0], ['stash', 0]]) {
         Object.assign(view, { W, H, pxW: W, pxH: H });
         const { app, s } = openVillage({ gold: 5000 });
         try {
@@ -986,14 +1096,24 @@ test('every panel fits every screen, cells apart and on whole pixels, with keys 
           step(s);
           s.open(who);
           step(s, 2);
-          if (tab) s.panel.setTab(app.ui, tab);
+          if (tab) {
+            s.panel.tell('Thanks for the sale.');
+            s.panel.setTab(app.ui, tab);
+            assert.equal(s.panel.said, null);
+          }
           step(s, 20);
           const at = `${who} tab ${tab} at ${W} x ${H} (${device})`;
           const rows = s.model.cells(who, s.panel.tabName);
-          const [px, py, pw, ph] = villageLayout(W, H, device === 'touch', view.safe, rows.map((r) => r.length)).panel;
+          const [px, py, pw, ph] = villageLayout(W, H, device === 'touch', view.safe, rows.map((r) => r.length), s.panel.def.tabs.length).panel;
           assert.ok(px >= 0 && py >= 0 && px + pw <= W && py + ph <= H, `${at}: the panel on the screen`);
           const items = app.ui.items;
           assert.ok(items.some((it) => it.id === 'vp_leave'), `${at}: LEAVE`);
+          if (who === 'nanni') assert.ok(items.some(it => it.id === 'vp_tab2'), `${at}: UPGRADES`);
+          if (tab === 2) {
+            assert.equal(s.panel.tabName, 'upgrades');
+            assert.ok(s.panel.sel.startsWith('u_'));
+            if (Math.max(W, H) >= 400) assert.ok(items.some(it => it.id === 'vp_armory'), `${at}: FULL ARMORY`);
+          }
           for (const it of items) {
             assert.ok([it.x, it.y, it.w, it.h].every(Number.isInteger), `${at}: ${it.id} on whole pixels`);
             assert.ok(it.x >= px && it.y >= py && it.x + it.w <= px + pw && it.y + it.h <= py + ph, `${at}: ${it.id} inside the panel`);

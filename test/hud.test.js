@@ -656,6 +656,39 @@ test("edge markers keep off a boss's bar and his name over it, as it stands and 
 // HR-5: the hero's own bar, drawn after the names, cut a letter out of a champion's name. At the
 // world's usual scale under the HUD's (a 1080p screen's: the pause screen's test above leaves view.S
 // at 1), where his bar reaches past his body.
+test('the gold line under health measures the actual automatic attack cycle and yields to crypt controls', () => game((g, p) => {
+  const w = g.addWeapon('sword');
+  const width = () => {
+    const { ctx, calls } = recorder();
+    g.hud.drawNames(ctx, 480, 270);
+    const i = calls.findIndex(c => c[0] === '=fillStyle' && c[1] === '#ffd286');
+    return i < 0 ? null : calls[i + 1][3];
+  };
+  assert.equal(width(), 0);
+  w.update(w.cd / 2);
+  assert.equal(width(), 8);
+  w.update(w.cd);
+  assert.equal(width(), 0, 'a real swing resets the meter');
+  w.update(w.s.cd * 0.75);
+  assert.equal(width(), 12);
+  g.inCrypt = {};
+  assert.equal(width(), null);
+  g.inCrypt = null;
+  p.dead = true;
+  assert.equal(width(), null);
+}));
+
+test('a weapon waiting for a target stays charged through its short retries', () => game((g) => {
+  const w = g.addWeapon('smite');
+  g.enemies.length = 0;
+  g.grid.rebuild(g.enemies, g.player.x, g.player.y);
+  for (let i = 0; i < 3; i++) {
+    w.update(w.cd);
+    assert.ok(w.cd > 0);
+    assert.equal(w.attackCharge, 1);
+  }
+}, { hero: 'paladin' }));
+
 test("a champion's name keeps off the hero's bar where a line beside him is free, and dead he keeps no bar", () => {
   const S = view.S;
   view.S = 4;

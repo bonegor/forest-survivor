@@ -1,3 +1,4 @@
+import { shadeCuts } from './limits.js';
 import { weaponSfx } from '../../engine/audio.js';
 import { angleDiff } from '../../engine/util.js';
 import { recordHeroAttack } from '../../game/hero-animation.js';
@@ -89,7 +90,7 @@ class VeilCut {
 
 function cut(w, { x, y, ang }, hit, echo, threadEnd) {
   const { g, s } = w, radius = Math.round(Math.min(65, REACH * s.area));
-  const max = Math.min(echo ? 5 : 7, s.amount + (echo ? 1 : 2));
+  const max = shadeCuts(s, echo);
   const choices = [];
   for (const e of g.grid.foes(x, y, radius)) {
     if (e.dead || e.spawnT > 0.3 || hit.has(e.id)) continue;

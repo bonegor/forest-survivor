@@ -23,6 +23,8 @@ import { buttonFace, flank } from './skin.js';
 import { MenuDialog } from './menu-dialog.js';
 import { codexSummary, codexDescription, codexReaction, evolutionRecipe, shortNeed, EFFORT_NOTE, evolutionEntries, evolutionName, evolutionSummary, evolutionDetail, relicEvolutions, controlLines, fusionRecipe } from './menu-copy.js';
 import { metaBonuses, exclusionState, lastInPlay, longestRun } from '../shared/profile.js';
+import { UPGRADE_GROUPS, armoryLayout, armoryStep } from './armory-layout.js';
+import { elitePreparation, rankPreview, RANK_USE } from './armory-offer.js';
 import { BUY_FX, buyPitch, shownGold, rowWash, rowStamp, iconScale, currentLine, rankPips, drawBuyFx } from './armory-fx.js';
 import { journey, journeyRows } from '../shared/journey.js';
 import { CombatMusicPicker } from './music-picker.js';
@@ -73,11 +75,12 @@ export function goldTag(ctx, app, x, y, align = 'right', gold = app.store.profil
 }
 
 // A screen's title: Jacquard 12 between Kenney's dividers. Mixed case.
-export function header(ctx, W, title, y = 4) {
+export function header(ctx, W, title, y = 4, side = 0) {
   const c = textCanvas(title, ['#fff6c2', '#fee761', '#feae34', '#f77622'], '#181425', '#0d0b14', 'heading');
   const hw = c.width / 2;
   ctx.drawImage(c, Math.round(W / 2 - hw), y + 3);
-  flank(ctx, W / 2 - hw - 4, W / 2 + hw + 4, y + 12, Math.min(48, W / 2 - hw - 10));
+  const len = Math.min(48, Math.floor(W / 2 - hw - 10 - side));
+  if (len > 0) flank(ctx, W / 2 - hw - 4, W / 2 + hw + 4, y + 12, len);
 }
 
 // The keys a menu answers to, along its foot beside BACK: the arrows move, and in a row of choices
@@ -568,7 +571,7 @@ export class ModeScreen {
     if (mode === 'ranked' && !app.settings.rankedNote) {
       app.settings.rankedNote = true;
       saveSettings(app.settings);
-      this.dialog = new MenuDialog('Always Elite', ['Ranked is always played on Elite: the night at full strength, and no dawn ever comes.', wonElite(prof) ? 'Your best time with each hero is kept as a personal record.' : 'You have not won a night on Elite yet: Survival on Elite is the place to learn it first.']);
+      this.dialog = new MenuDialog('Always Elite', ['Ranked is always played on Elite. The horde closes in immediately and there is no dawn.', 'Your Armory ranks and equipment carry over. Second Wind gives you a revive.', wonElite(prof) ? 'Your best time with each hero is kept as a personal record.' : 'Try Elite in Survival first. Your Ranked time is a personal record.']);
       ui.focus('detail_close');
       ui.lock(0.2);
     }
@@ -634,6 +637,21 @@ export class ModeScreen {
     if (input.pressed('back')) app.go('village', { atGate: true });
   }
 
+  drawPreparation(ctx, W, width, y, ranked) {
+    const hero = this.app.choice.hero, p = this.app.store.profile;
+    if (this.prep?.hero !== hero || this.prep.p !== p) {
+      this.prep = { hero, p, ...elitePreparation(p, hero) };
+    }
+    const { armor, revives, name, cost } = this.prep;
+    const start = `Start with ${armor} armor · ${revives} revive${revives === 1 ? '' : 's'}`;
+    const price = !name ? '' : cost > p.gold ? `Need ${fmtNum(cost - p.gold)} more gold` : `${fmtNum(cost)} gold`;
+    const line = name ? `Armory · ${name} · ${price}` : start;
+    const lines = ranked ? ['The horde closes in immediately', start, ...(name ? [line] : [])] : [line];
+    const shown = lines.map(t => fitText(t, width - 8));
+    wordsPlate(ctx, W, y, shown);
+    shown.forEach((text, i) => drawText(ctx, text, W / 2, y + 2 + i * 9, { align: 'center', color: name && i === shown.length - 1 ? '#fee761' : '#c0cbdc' }));
+  }
+
   drawDifficulty(ctx, W, H, dt, map) {
     const app = this.app, ui = app.ui, prof = app.store.profile, mode = app.choice.mode;
     if (H >= 230) drawRich(ctx, '1  DESTINATION    ·    {2  CHALLENGE}', W / 2, 25, { align: 'center', color: '#8b9bb4', hi: '#fee761' });
@@ -671,6 +689,7 @@ export class ModeScreen {
       drawText(ctx, 'ELITE · ENDLESS', W / 2, ty + 5, { align: 'center', color: '#fee761' });
       const best = prof.ranked[app.choice.hero] || 0;
       drawText(ctx, best ? `Personal best ${fmtTime(best)} · ${rankTitle(best)}` : 'Survive as long as you can', W / 2, ty + 22, { align: 'center', color: '#8b9bb4' });
+      this.drawPreparation(ctx, W, width, ty + 41, true);
     } else {
       const bw = Math.min(90, Math.floor((width - 12) / 3)), gap = 6, bx = Math.round((W - bw * 3 - gap * 2) / 2);
       diffs.forEach((d, i) => {
@@ -701,7 +720,7 @@ export class ModeScreen {
         const line = fitText(NIGHTMARE.desc, width - 8);
         wordsPlate(ctx, W, ty + 70, [line]);
         drawText(ctx, line, W / 2, ty + 72, { align: 'center', color: '#f6757a' });
-      }
+      } else if (elite) this.drawPreparation(ctx, W, width, ty + 70, false);
     }
     const stack = W < 334 && H >= 300;
     const controlsY = Math.min(H - 38, ty + 90), musicW = Math.min(210, W - (stack ? 36 : 140));
@@ -763,14 +782,7 @@ export class ModeScreen {
 // where every game shares one): said, as the hero screen's transfer says it, not a silent loss.
 export const unkept = (app) => (app.store.kept === false ? 'This browser could not save the change.' : null);
 
-// The Armory's list: its groups, each upgrade of UPGRADES in one of them (test/menu-review.test.js).
-export const UPGRADE_GROUPS = [
-  ['power', 'POWER', ['might', 'haste', 'reach', 'endurance', 'velocity', 'echo']],
-  ['survival', 'SURVIVAL', ['armor', 'vitality', 'recovery', 'swiftness', 'revival', 'phoenix']],
-  ['preparation', 'PREPARATION', ['arsenal', 'reliquary', 'magnet', 'fortune', 'wisdom', 'greed', 'reroll', 'banish']],
-];
-// The list's rows: each group's heading (a row of its own, never in focus) over its upgrades.
-const UPGRADE_ROWS = UPGRADE_GROUPS.flatMap(([, label, ids]) => [{ head: label }, ...ids]);
+export { UPGRADE_GROUPS };
 const ALL_RANKS = UPGRADES.reduce((n, u) => n + u.max, 0);
 // A row's price, so the gold's reach shows down the whole list: its next rank's, and whether the
 // gold in hand buys it.
@@ -818,6 +830,7 @@ export class ArmoryScreen {
   // Back where it was opened from: the title, onto UPGRADES; the village, before the lodge's door;
   // or, after a run's results, the village gate.
   exit() {
+    if (this.busy) return;
     if (this.fromVillage) this.app.go('village', { again: this.again, at: 'armory' });
     else if (this.afterRun) this.app.go('village', { again: this.again, atGate: true });
     else this.app.go('title', { focus: 'armory' });
@@ -832,7 +845,7 @@ export class ArmoryScreen {
     // One activation buys one rank. The current row and scroll position stay put while saving.
     // A rank bought has its beat (armory-fx.js): the gold count's thunk under the coin's chime, a
     // step higher each rank, and the milestone's fanfare for the last; nothing waits on it.
-    Promise.resolve().then(() => DEBUG ? app.store.setUpgrades({ [u.id]: rank >= u.max ? 0 : rank + 1 }) : app.store.buy(u.id))
+    Promise.resolve().then(() => DEBUG ? app.store.setUpgrades({ [u.id]: rank >= u.max ? 0 : rank + 1 }) : app.store.buy(u.id, rank))
       .then(ok => {
         if (!ok) { this.message = 'Purchase failed. Please try again.';return; }
         const now = app.store.profile.up?.[u.id] || 0;
@@ -851,7 +864,9 @@ export class ArmoryScreen {
     if (this.bought && (this.bought.t += dt) > BUY_FX.life) this.bought = null;
     const soft = app.settings?.softFlash === true;
     app.scene.draw(ctx, W, H, dt, { campfire: false });dim(ctx, W, H, 0.65);
-    header(ctx, W, 'The Armory');goldTag(ctx, app, W - 6, 9, 'right', shownGold(this.bought, p.gold));
+    const purse = shownGold(this.bought, p.gold);
+    header(ctx, W, 'The Armory', 4, textWidth(fmtNum(purse)) + 15);
+    goldTag(ctx, app, W - 6, 9, 'right', purse);
     if (this.dialog) {
       const action = this.dialog.draw(ctx, ui, W, H, dt);
       if (action === 'refund' && !this.busy) { this.busy = true;this.bought = null;Promise.resolve(app.store.refund()).then(() => { this.message = unkept(app); }).catch(() => { this.message = 'Refund failed. Please try again.'; }).finally(() => { this.busy = false; }); }
@@ -861,21 +876,19 @@ export class ArmoryScreen {
     ui.begin(dt);
     const grantAt = PROGRESS.exclusionAt[0];
     const owned = UPGRADES.reduce((n, u) => n + Math.min(p.up[u.id] || 0, u.max), 0);
-    const subtitle = p.effort < grantAt ? `A gift of ${PROGRESS.armoryGrant} gold for your first kills · ${Math.floor(p.effort)}/${grantAt}` : `Permanent upgrades · all heroes · ${owned}/${ALL_RANKS} ranks`;
+    const subtitle = p.effort < grantAt ? `All heroes · ${PROGRESS.armoryGrant} gold at ${grantAt} kills · ${Math.floor(p.effort)}/${grantAt}` : `Permanent · all heroes · ${owned}/${ALL_RANKS} ranks`;
     drawText(ctx, subtitle, W / 2, 26, { align: 'center', color: p.effort < grantAt ? '#fee761' : '#8b9bb4' });
-    const ids = UPGRADE_GROUPS.flatMap(g => g[2]), rows = UPGRADE_ROWS;
-    // The list's rows 20 high, so the small frame's inner lines (ui.js panel) clear every 16-pixel
-    // icon (at 19 high they would cross the icons); its window a whole number of rows, and every
-    // place it scrolls to a row's edge, so no row shows cut through its middle.
-    const step = 22, width = Math.min(W - 24, 540), x = Math.round((W - width) / 2), top = 43, height = Math.floor((H - top - 34) / step) * step;
-    const listW = Math.min(190, Math.floor(width * 0.46)), gap = 10, detailX = x + listW + gap, detailW = width - listW - gap;
-    const detailH = Math.min(height, detailW < 150 ? 200 : 170);
+    const layout = armoryLayout(W, H);
+    const { portrait, ids, rows, x, top, listW, height, step, detailX, detailY, detailW, detailH } = layout;
+    if (this.width !== W || this.height !== H) {
+      this.width = W;this.height = H;this.drag = null;this.seen = null;this.scroll = 0;
+    }
     // The groups' headings are rows of the list too, never in focus: the arrows walk the upgrades.
     const most = Math.max(0, rows.length * step - height), m = input.mouse;
     const focused = ids.findIndex(id => ui.focusId === 'u_' + id);
     if (focused >= 0 && ui.focusId !== this.seen) {
       // The row in view, and the heading over a group's first with it where the window has room.
-      const r = rows.indexOf(ids[focused]);
+      const r = rows.findIndex(row => row.items?.includes(ids[focused]));
       this.scroll = clamp(this.scroll, r * step + step - height, (rows[r - 1].head ? r - 1 : r) * step);
       this.selected = ids[focused];
     }
@@ -889,40 +902,53 @@ export class ArmoryScreen {
     }
     this.scroll = clamp(this.scroll, 0, most);
     ctx.save();ctx.beginPath();ctx.rect(x - 3, top, listW + 6, height);ctx.clip();
-    // Each row: its price at the right, gold where the gold in hand buys it, a padlock while shut;
-    // right of the price its rank count, but on a list too narrow for both (a phone held upright) the
-    // price alone, the count only where no price stands (the panel says the rank). Names never cut
-    // for it: the longest is 60 wide, the name's room at least 62.
-    const wide = listW >= 157, edge = x + listW - 5, coin = SPR.h_coin.frames[0].c;
-    rows.forEach((id, r) => {
+    const coin = SPR.h_coin.frames[0].c;
+    const cellW = portrait ? Math.floor((listW - 4) / 2) : listW;
+    const cellH = step - (portrait ? 3 : 2);
+    rows.forEach((row, r) => {
       const cy = top + r * step - this.scroll;
-      if (id.head) {
-        const hw = textWidth(id.head);
-        drawText(ctx, id.head, x + 4, cy + 9, { color: '#8b9bb4' });
-        ctx.fillStyle = '#3a4466';ctx.fillRect(x + 8 + hw, cy + 13, listW - 12 - hw, 1);
+      if (row.head) {
+        const hw = textWidth(row.head), hy = cy + (portrait ? Math.floor(step / 2) - 2 : 9);
+        drawText(ctx, row.head, x + 4, hy, { color: '#8b9bb4' });
+        ctx.fillStyle = '#3a4466';ctx.fillRect(x + 8 + hw, hy + 4, listW - 12 - hw, 1);
         return;
       }
-      const u = UPGRADES.find(u => u.id === id), rank = p.up[id] || 0, open = upgradeOpen(p, u), maxed = rank >= u.max, f = ui.focused('u_' + id);
-      // On a touch screen a tap shows a row and BUY buys it: there is no hover to look first.
-      if (ui.item('u_' + id, x, cy, listW, step - 2, { noMouse: dragged || m.y < top || m.y >= top + height, disabled: this.busy || (!DEBUG && (maxed || !open || p.gold < upgradeCost(id, rank))) })) { if (input.device === 'touch') this.selected = id;else this.buy(u); }
-      if (ui.focused('u_' + id)) this.selected = id;
-      panel(ctx, x, cy, listW, step - 2, { rivets: false, fill: f ? '#241b2c' : '#15131f', trim: f ? ['#fee761', '#be4a2f'] : ['#3a4466', '#262b44'] });
-      rowWash(ctx, this.bought, id, x, cy, listW, step - 2, soft);
-      ctx.drawImage(SPR[UP_ICONS[id]].frames[0].c, x + 3, cy + 2);
-      const price = armoryRowPrice(p, id), count = wide || (!price && open), n = `${rank}/${u.max}`;
-      const right = wide ? edge - 31 : edge;
-      let left = count && !wide ? edge - textWidth(n) : right;
-      if (price) {
-        const s = String(price.cost);
-        left = right - textWidth(s) - 10;
-        ctx.globalAlpha = price.can ? 1 : 0.45;ctx.drawImage(coin, left, cy + 5);ctx.globalAlpha = 1;
-        drawText(ctx, s, right, cy + 6, { align: 'right', color: price.can ? ['#fff3a8', '#fee761', '#feae34'] : '#5a6988' });
-      } else if (!open) {
-        left = right - 9;
-        padlock(ctx, left, cy + 5);
-      }
-      drawText(ctx, fitText(u.name, left - 4 - (x + 22)), x + 22, cy + 6, { color: !open ? '#5a6988' : f ? '#fee761' : '#ead4aa' });
-      if (count && !rowStamp(ctx, this.bought, id, n, edge, cy)) drawText(ctx, n, edge, cy + 6, { align: 'right', color: maxed ? '#9ee562' : '#8b9bb4' });
+      row.items.forEach((id, col) => {
+        const cx = x + col * (cellW + 4), edge = cx + cellW - 5;
+        const u = UPGRADES.find(u => u.id === id), rank = p.up[id] || 0;
+        const open = upgradeOpen(p, u), maxed = rank >= u.max;
+        // A pointer inspects even locked or unaffordable ranks. Only BUY spends gold.
+        const inspect = input.device === 'touch' || input.device === 'mouse';
+        const disabled = this.busy || (!inspect && !DEBUG && (maxed || !open || p.gold < upgradeCost(id, rank)));
+        const noMouse = dragged || m.y < top || m.y >= top + height;
+        const hit = ui.item('u_' + id, cx, cy, cellW, cellH, { noMouse, disabled });
+        const f = ui.focused('u_' + id);
+        if (f) this.selected = id;
+        if (hit && !inspect) this.buy(u);
+        const selected = this.selected === id;
+        panel(ctx, cx, cy, cellW, cellH, { rivets: false, fill: selected ? '#241b2c' : '#15131f', trim: selected ? ['#fee761', '#be4a2f'] : ['#3a4466', '#262b44'] });
+        rowWash(ctx, this.bought, id, cx, cy, cellW, cellH, soft);
+        const icon = cellH >= 37 && cellW >= 124 ? 32 : 16;
+        ctx.drawImage(SPR[UP_ICONS[id]].frames[0].c, cx + 3, cy + Math.floor((cellH - icon) / 2), icon, icon);
+        const price = armoryRowPrice(p, id), wide = cellW >= 157;
+        const count = portrait || wide || (!price && open), n = `${rank}/${u.max}`;
+        // Two lines on the phone keep price and rank visible together.
+        const nameX = cx + icon + 6, nameY = cy + (portrait ? Math.floor((cellH - 19) / 2) : 6);
+        const statsY = nameY + (portrait ? 11 : 0);
+        const right = portrait ? nameX + 10 + (price ? textWidth(String(price.cost)) : 0) : wide ? edge - 31 : edge;
+        let left = count && !wide ? edge - textWidth(n) : right;
+        if (price) {
+          const s = String(price.cost);
+          left = right - textWidth(s) - 10;
+          ctx.globalAlpha = price.can ? 1 : 0.6;ctx.drawImage(coin, left, statsY - 1);ctx.globalAlpha = 1;
+          drawText(ctx, s, right, statsY, { align: 'right', color: price.can ? ['#fff3a8', '#fee761', '#feae34'] : '#8b9bb4' });
+        } else if (!open) {
+          left = right - 9;
+          padlock(ctx, left, statsY - 1);
+        }
+        drawText(ctx, fitText(u.name, (portrait ? edge : left - 4) - nameX), nameX, nameY, { color: !open ? '#8b9bb4' : selected ? '#fee761' : '#ead4aa' });
+        if (count && !rowStamp(ctx, this.bought, id, n, edge, statsY - 6)) drawText(ctx, n, edge, statsY, { align: 'right', color: maxed ? '#9ee562' : '#8b9bb4' });
+      });
     });
     ctx.restore();
     if (most) {
@@ -932,58 +958,94 @@ export class ArmoryScreen {
     }
     const selected = UPGRADES.find(u => u.id === this.selected), rank = p.up[selected.id] || 0, open = upgradeOpen(p, selected), maxed = rank >= selected.max;
     const cost = upgradeCost(selected.id, rank);
-    panel(ctx, detailX, top, detailW, detailH, { rivets: false, fill: '#15131f' });
+    const buyH = portrait ? clamp(Math.round(H / 22), 25, 38) : 16;
+    const buyY = detailY + detailH - buyH - 8;
+    panel(ctx, detailX, detailY, detailW, detailH, { rivets: false, fill: '#15131f' });
     // As the Codex's panel tells of its entry: the upgrade's icon three times over at its left
     // where there is room, its name in the gold gothic of the Codex's plate, so the two sibling
     // panels share one look, then what it gives.
     const big = detailW >= 200, tx = detailX + (big ? 65 : 9), tw = detailW - (big ? 74 : 18);
     // The icon pops about its middle as a rank is bought (iconScale).
     const pop = iconScale(this.bought, selected.id);
-    if (big) itemMount(ctx, detailX + 33, top + 34, 26, 54, open ? '#feae34' : '#8b9bb4');
-    if (big) { ctx.save();ctx.translate(detailX + 33 - 8 * pop, top + 34 - 8 * pop);ctx.scale(pop, pop);ctx.drawImage(SPR[UP_ICONS[selected.id]].frames[0].c, 0, 0);ctx.restore(); }
-    let dy = top + 10;
+    if (big) itemMount(ctx, detailX + 33, detailY + 34, 26, 54, open ? '#feae34' : '#8b9bb4');
+    if (big) { ctx.save();ctx.translate(detailX + 33 - 8 * pop, detailY + 34 - 8 * pop);ctx.scale(pop, pop);ctx.drawImage(SPR[UP_ICONS[selected.id]].frames[0].c, 0, 0);ctx.restore(); }
+    let dy = detailY + 10;
     drawText(ctx, selected.name, tx, dy - 2, { color: ['#fff6c2', '#fee761', '#feae34', '#d77643'], font: 'gothic' });
     dy += 17;
     for (const [text, color] of [[selected.desc, '#c0cbdc'], [`Rank ${rank}/${selected.max}`, '#ead4aa'], currentLine(this.bought, selected.id, upgradeEffect(p, selected.id)), [!open ? shortNeed(needText(PROGRESS.locks.find(l => l.id === selected.lock))) : maxed ? 'Fully upgraded' : `Next: ${upgradeEffect({ ...p, up: { ...p.up, [selected.id]: rank + 1 } }, selected.id)}`, maxed ? '#9ee562' : '#feae34']]) {
-      for (const line of wrapText(text, tw)) { if (dy < top + detailH - 37) drawText(ctx, line, tx, dy, { color });dy += 9; }
-      dy += 7;
+      for (const line of wrapText(text, tw)) { if (dy < buyY - 13) drawText(ctx, line, tx, dy, { color });dy += 9; }
+      dy += portrait ? 4 : 7;
+    }
+    // Individual starting values can differ from a rank's nominal increase.
+    // Rebuild only on selection or a store response, never per animation frame.
+    const hero = app.choice?.hero;
+    if (hero && open && !maxed) {
+      if (this.preview?.profile !== p || this.preview.id !== selected.id || this.preview.hero !== hero || this.preview.rank !== rank) {
+        this.preview = { profile: p, id: selected.id, hero, rank, line: rankPreview(p, hero, selected.id) };
+      }
+      if (this.preview.line) {
+        const label = HEROES[hero].short + ' · ' + this.preview.line;
+        const lines = wrapText(label, tw);
+        if (dy + lines.length * 10 < buyY - 5) {
+          for (const line of lines) {
+            drawText(ctx, line, tx, dy, { color: '#9ee562' });
+            dy += 10;
+          }
+          dy += 3;
+        }
+      }
     }
     // Its ranks as pips, the one just bought lit, where the panel has room under the lines.
-    if (dy + 5 < top + detailH - 37) rankPips(ctx, tx, dy - 2, rank, selected.max, this.bought, selected.id, soft);
+    if (dy + 5 < buyY - 13) rankPips(ctx, tx, dy - 2, rank, selected.max, this.bought, selected.id, soft);
+    if (open && RANK_USE[selected.id] && !maxed) {
+      const advice = wrapText(RANK_USE[selected.id], detailW - 20);
+      const y = buyY - advice.length * 9 - 5;
+      if (y >= dy + 7) advice.forEach((line, i) => drawText(ctx, line, detailX + detailW / 2, y + i * 9, { align: 'center', color: '#c0cbdc' }));
+    }
     const canBuy = !this.busy && (DEBUG || (!maxed && open && p.gold >= cost));
-    const buyLabel = this.busy ? 'SAVING...' : DEBUG ? (maxed ? 'CLEAR RANKS' : 'ADD RANK - FREE') : maxed ? 'FULLY UPGRADED' : !open ? 'LOCKED' : `BUY - ${cost} G`;
-    if (button(ctx, ui, 'buy_upgrade', detailX + 8, top + detailH - 24, detailW - 16, 16, buyLabel, { color: '#fee761', disabled: !canBuy })) this.buy(selected);
-    if (top + detailH + 20 < H - 34) {
-      const hint = input.device === 'touch' ? 'Tap an upgrade, then BUY' : input.device === 'pad' ? `${padKey('A')} buys one rank` : 'ENTER or click buys one rank';
-      wrapText(hint, detailW - 16).forEach((line, i) => drawText(ctx, line, detailX + detailW / 2, top + detailH + 9 + i * 9, { align: 'center', color: '#8b9bb4' }));
+    const buyLabel = this.busy ? 'SAVING...' : DEBUG ? (maxed ? 'CLEAR RANKS' : 'ADD RANK - FREE') : maxed ? 'FULLY UPGRADED' : !open ? 'LOCKED' : cost > p.gold ? `NEED ${cost - p.gold} G MORE` : `BUY - ${cost} G`;
+    if (button(ctx, ui, 'buy_upgrade', detailX + 8, buyY, detailW - 16, buyH, fitText(buyLabel, detailW - 23), { color: '#fee761', disabled: !canBuy })) this.buy(selected);
+    if (!portrait && detailY + detailH + 20 < H - 34) {
+      const hint = input.device === 'touch' || input.device === 'mouse' ? 'Choose a rank, then BUY' : input.device === 'pad' ? `${padKey('A')} buys one rank` : 'ENTER buys one rank';
+      wrapText(hint, detailW - 16).forEach((line, i) => drawText(ctx, line, detailX + detailW / 2, detailY + detailH + 9 + i * 9, { align: 'center', color: '#8b9bb4' }));
     }
     if (this.bought) {
       const tagCoin = W - 6 - textWidth(fmtNum(shownGold(this.bought, p.gold))) - 9;
-      drawBuyFx(ctx, this.bought, { tagX: W - 6, tagY: 9, fromX: tagCoin, fromY: 12, toX: big ? detailX + 33 : detailX + detailW / 2, toY: big ? top + 34 : top + 14, stampX: detailX + detailW / 2, stampY: Math.round((Math.min(dy + 6, top + detailH - 37) + top + detailH - 24) / 2) });
+      drawBuyFx(ctx, this.bought, { tagX: W - 6, tagY: 9, fromX: tagCoin, fromY: 12, toX: big ? detailX + 33 : detailX + detailW / 2, toY: big ? detailY + 34 : detailY + 14, stampX: detailX + detailW / 2, stampY: Math.round((Math.min(dy + 6, buyY - 13) + buyY) / 2) });
     }
 
     this.seen = ui.focusId;
     const toVillage = this.afterRun || this.fromVillage;
-    if (button(ctx, ui, 'back', 14, H - 20, toVillage ? 102 : 50, 13, toVillage ? 'RETURN TO VILLAGE' : 'BACK', { fallback: true })) return this.exit();
+    const backW = portrait ? Math.floor((listW - 6) * .54) : toVillage ? 102 : 50;
+    const footerH = portrait ? 29 : 13, footerY = H - footerH - 7;
+    if (button(ctx, ui, 'back', portrait ? x : 14, footerY, backW, footerH, toVillage ? 'RETURN TO VILLAGE' : 'BACK', { fallback: true, disabled: this.busy })) return this.exit();
     // The keys, between BACK and REFUND ALL where both leave them room (the debug build's MAX ALL stands there).
-    if (!DEBUG && W >= 400) keysHint(ctx, W, H, 'ARROWS move · ENTER buy · ESC back');
-    if (this.message) drawText(ctx, this.message, W / 2, H - 34, { align: 'center', color: '#f6757a' });
-    if (button(ctx, ui, DEBUG ? 'clearall' : 'refund', W - 98, H - 20, 90, 13, DEBUG ? 'CLEAR ALL' : 'REFUND ALL', { disabled: this.busy || !Object.values(p.up).some(Boolean) })) {
+    if (!DEBUG && !portrait && W >= 400) keysHint(ctx, W, H, 'ARROWS move · ENTER buy · ESC back');
+    if (this.message) drawText(ctx, this.message, W / 2, footerY - 10, { align: 'center', color: '#f6757a' });
+    if (button(ctx, ui, DEBUG ? 'clearall' : 'refund', portrait ? x + backW + 6 : W - 98, footerY, portrait ? listW - backW - 6 : 90, footerH, DEBUG ? 'CLEAR ALL' : 'REFUND ALL', { disabled: this.busy || !Object.values(p.up).some(Boolean) })) {
       if (DEBUG) app.store.setUpgrades(Object.fromEntries(UPGRADES.map(u => [u.id, 0])));
       else { this.dialog = new MenuDialog('Refund upgrades?', ['Return all purchased ranks to gold.', 'This removes their bonuses from future runs. You can buy them again.'], [{ id: 'refund', label: 'REFUND ALL UPGRADES' }]);ui.focus('detail_close');ui.lock(0.2); }
     }
-    if (DEBUG && button(ctx, ui, 'maxall', Math.round(W / 2 - 40), H - 20, 80, 13, 'MAX ALL')) app.store.setUpgrades(Object.fromEntries(UPGRADES.map(u => [u.id, u.max])));
+    if (DEBUG && button(ctx, ui, 'maxall', portrait ? x : Math.round(W / 2 - 40), portrait ? 5 : H - 20, portrait ? 47 : 80, 13, 'MAX ALL')) app.store.setUpgrades(Object.fromEntries(UPGRADES.map(u => [u.id, u.max])));
     if (ui.lockT <= 0) {
       const at = ids.findIndex(id => ui.focusId === 'u_' + id);
       if (at >= 0) {
         ui.take('up', 'down', 'left', 'right');
         const page = Number(input.pressed('pageDown')) - Number(input.pressed('pageUp'));
-        const dir = page * Math.floor(height / step) || ui.listStep(at, ids.length);
-        if (dir) { ui.focus(at === ids.length - 1 && dir > 0 ? 'back' : 'u_' + ids[clamp(at + dir, 0, ids.length - 1)]);ui.focusSource = 'keys'; }
-        if (input.pressed('right') && canBuy) ui.focus('buy_upgrade');
+        const columns = portrait ? 2 : 1;
+        const vertical = page * Math.floor(height / step) || ui.listStep(Math.floor(at / columns), Math.ceil(ids.length / columns));
+        const horizontal = Number(input.pressed('right')) - Number(input.pressed('left'));
+        if (horizontal || vertical) {
+          const next = armoryStep(layout, at, horizontal, vertical);
+          if (!next) ui.focus(portrait && canBuy ? 'buy_upgrade' : 'back');
+          else if (!portrait && horizontal > 0 && canBuy) ui.focus('buy_upgrade');
+          else ui.focus('u_' + next);
+          ui.focusSource = 'keys';
+        }
       } else if (ui.focusId === 'buy_upgrade') {
         ui.take('up', 'down', 'left', 'right');
-        if (input.pressed('left')) ui.focus('u_' + this.selected);
+        if (input.pressed(portrait ? 'up' : 'left')) ui.focus('u_' + this.selected);
+        if (portrait && input.pressed('down')) ui.focus('back');
       } else if (input.pressed('up')) {
         ui.take('up');ui.focus('u_' + this.selected);
       }

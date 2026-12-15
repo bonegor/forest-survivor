@@ -267,6 +267,64 @@ test('the Twin Axes never leap back against the way he walks, nor behind him sta
     assert.equal(p.leap, null, 'standing, none behind him');
   }));
 
+test('a moving Berserker keeps steering past closer foes on her flank', () =>
+  gameCase('berserker', (g, p, w) => {
+    input.bot = { x: 1, y: 0 };
+    step(g, 10);
+    foe(g, -4, 33);
+    foe(g, 7, -39);
+    const target = foe(g, 56, 0);
+    fire(g, w);
+    assert.ok(p.leap);
+    assert.ok(p.leap.x1 > p.x + 25);
+    assert.equal(p.leap.y1, p.y);
+    assert.ok(Math.abs(target.x - p.leap.x1 - target.r - p.r - LEAP.gap) < 1e-6);
+  }));
+
+test('only a real landing briefly prevents horde contact and grants no blanket immunity', () =>
+  gameCase('berserker', (g, p, w) => {
+    p.face = 1;
+    const e = foe(g, 50, 0);
+    fire(g, w);
+    step(g, Math.ceil(LEAP.dur * 60));
+    p.devGod = false;
+    assert.equal(p.leap, null);
+    assert.equal(p.untouchable, false);
+    assert.equal(p.hurt(10, e), 0);
+    step(g, 6);
+    assert.equal(p.hurt(10, e), 0);
+    step(g, 4);
+    assert.ok(p.hurt(10, e) > 0);
+  }));
+
+test('a landing leaves shots, elites, lords, bosses and telegraphed hits dangerous', () => {
+  for (const kind of ['projectile', 'warned', 'boss', 'elite', 'lord']) {
+    gameCase('berserker', (g, p, w) => {
+      p.face = 1;
+      const e = foe(g, 50, 0);
+      fire(g, w);
+      step(g, Math.ceil(LEAP.dur * 60));
+      p.devGod = false;
+      assert.equal(p.hurt(10, e), 0);
+      if (kind === 'projectile' || kind === 'warned') assert.ok(p.hurt(10, null, 'test', null, kind) > 0, kind);
+      else {
+        e[kind] = true;
+        assert.ok(p.hurt(10, e) > 0, kind);
+      }
+    });
+  }
+});
+
+test('a standing chop does not prevent contact', () =>
+  gameCase('berserker', (g, p, w) => {
+    p.face = 1;
+    const e = foe(g, 16, 0);
+    fire(g, w);
+    assert.equal(p.leap, null);
+    p.devGod = false;
+    assert.ok(p.hurt(10, e) > 0);
+  }));
+
 test('a leap never crosses what the hero cannot walk through: it lands short of it, or not at all', () =>
   gameCase('berserker', (g, p) => {
     const t = { x: p.x + 60, y: p.y, r: 6 };

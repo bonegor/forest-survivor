@@ -387,7 +387,7 @@ export function createServer({ secret = loadSecret(ROOT), publicDir = PUBLIC, de
         return sendJson(res, 200, { profile: r.profile, item: r.item }, [profileCookie(req, r.profile)]);
       }
       case 'buy': {
-        const r = P.buyUpgrade(profile, body.id);
+        const r = P.buyUpgrade(profile, body.id, body.expectedRank);
         if (!r.ok) return sendJson(res, 400, { error: r.error, profile: r.profile });
         return sendJson(res, 200, { profile: r.profile }, [profileCookie(req, r.profile)]);
       }

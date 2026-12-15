@@ -11,17 +11,12 @@ import { panel, drawText, textWidth, fitText, newDot } from './ui.js';
 
 const DOLL_BOX = 18, DOLL_GAP = 2;
 export const DOLL_W = SLOTS.length * (DOLL_BOX + DOLL_GAP) - DOLL_GAP;
-// What the row takes off the bottom of the header (HeroScreen.identity lifts the name by it).
-export const DOLL_FOOT = 20;
-// A Legendary's glint: RUN pixels walking the box's 68-pixel rim at SPEED pixels a second.
-const RUN = 3, RIM = 4 * (DOLL_BOX - 1), SPEED = 24;
-
-// The row shows where the header has room for it beside the hero (wide and landscape screens); a
-// small or upright one keeps the GEAR button only.
-export const gearDollFits = L => !L.stacked && L.header.h >= 66 && L.header.w >= DOLL_W + 16;
-
-// Where the row's first box sits: under the hero's name and title, in line with them.
-const gearDollOrigin = header => ({ x: header.x + 8, y: header.y + header.h - DOLL_BOX - 4 });
+// Use the full header on tall touch screens. An icon stays at its native
+// size, with a larger area around it for the tap.
+const dollSize = L => L.portrait ? Math.min(28, Math.floor((L.header.w - 16 + DOLL_GAP) / SLOTS.length) - DOLL_GAP) : DOLL_BOX;
+export const gearDollFoot = L => dollSize(L) + 2;
+const RUN = 3, SPEED = 24;
+export const gearDollFits = L => L.header.h >= 66 && L.header.w >= DOLL_W + 16;
 
 // The stash's items the hero could put on in a slot now, by their index in the stash.
 export const storedFits = (profile, slot, hero) =>
@@ -50,8 +45,8 @@ function frame(ctx, x, y, s, color) {
 }
 
 // The point p pixels clockwise round a box's rim from its top-left corner.
-function rimAt(x, y, p) {
-  const e = DOLL_BOX - 1, side = Math.floor(p / e), k = p % e;
+function rimAt(x, y, p, size) {
+  const e = size - 1, side = Math.floor(p / e), k = p % e;
   return side === 0 ? [x + k, y] : side === 1 ? [x + e, y + k] : side === 2 ? [x + e - k, y + e] : [x, y + e - k];
 }
 
@@ -59,39 +54,40 @@ function rimAt(x, y, p) {
 // empty promise and takes no focus.
 export function drawGearDoll(ctx, ui, screen, L, hero, locked) {
   const profile = screen.app.store.profile, gear = (!locked && profile.gear[hero]) || {};
-  const { x: x0, y } = gearDollOrigin(L.header);
+  const size = dollSize(L), rim = 4 * (size - 1);
+  const x0 = L.header.x + 8, y = L.header.y + L.header.h - size - 4;
   let tip = null, tipX = 0;
   if (locked) ctx.globalAlpha = 0.5;
   for (let i = 0; i < SLOTS.length; i++) {
-    const slot = SLOTS[i], it = gear[slot], x = x0 + i * (DOLL_BOX + DOLL_GAP), id = 'gear_' + slot;
-    if (!locked && ui.item(id, x, y, DOLL_BOX, DOLL_BOX)) open(screen, ui, hero, slot, it);
+    const slot = SLOTS[i], it = gear[slot], x = x0 + i * (size + DOLL_GAP), id = 'gear_' + slot;
+    if (!locked && ui.item(id, x, y, size, size)) open(screen, ui, hero, slot, it);
     // In focus: lit inside as well as rimmed, so it never reads as a Legendary's gold frame.
     const on = !locked && ui.focused(id);
     ctx.fillStyle = on ? '#3a3448' : '#171421';
-    ctx.fillRect(x, y, DOLL_BOX, DOLL_BOX);
-    frame(ctx, x, y, DOLL_BOX, it ? RARITIES[it.rarity].color : '#3a3448');
+    ctx.fillRect(x, y, size, size);
+    frame(ctx, x, y, size, it ? RARITIES[it.rarity].color : '#3a3448');
     const img = SPR[it ? itemIcon(it) : slotIcon(slot, hero)]?.frames[0].c;
     if (img) {
       const a = ctx.globalAlpha;
       if (!it) ctx.globalAlpha = a * 0.25;
-      ctx.drawImage(img, x + Math.floor((DOLL_BOX - img.width) / 2), y + Math.floor((DOLL_BOX - img.height) / 2));
+      ctx.drawImage(img, x + Math.floor((size - img.width) / 2), y + Math.floor((size - img.height) / 2));
       ctx.globalAlpha = a;
     }
-    if (it && !itemIdentified(it)) drawText(ctx, '?', x + DOLL_BOX - 7, y + 2, { color: '#63b8ff' });
+    if (it && !itemIdentified(it)) drawText(ctx, '?', x + size - 7, y + 2, { color: '#63b8ff' });
     // An empty slot the inventory holds something for: a gold pip in its corner.
-    else if (!it && !locked && storedFits(profile, slot, hero).length) newDot(ctx, x + DOLL_BOX - 6, y + 1, '#fee761');
+    else if (!it && !locked && storedFits(profile, slot, hero).length) newDot(ctx, x + size - 6, y + 1, '#fee761');
     if (it?.rarity === LEGENDARY) {
       ctx.fillStyle = '#ffffff';
-      const head = Math.floor(screen.t * SPEED) % RIM;
+      const head = Math.floor(screen.t * SPEED) % rim;
       for (let k = 0; k < RUN; k++) {
-        const [gx, gy] = rimAt(x, y, (head + k) % RIM);
+        const [gx, gy] = rimAt(x, y, (head + k) % rim, size);
         ctx.fillRect(gx, gy, 1, 1);
       }
     }
     if (on) {
-      frame(ctx, x - 1, y - 1, DOLL_BOX + 2, Math.sin(ui.t * 6) > 0 ? '#fee761' : '#fff6c2');
+      frame(ctx, x - 1, y - 1, size + 2, Math.sin(ui.t * 6) > 0 ? '#fee761' : '#fff6c2');
       // Its tooltip while the keys or the pad hold it there, or the mouse is over it.
-      const m = input.mouse, over = m.x >= x && m.x < x + DOLL_BOX && m.y >= y && m.y < y + DOLL_BOX;
+      const m = input.mouse, over = m.x >= x && m.x < x + size && m.y >= y && m.y < y + size;
       if (ui.focusSource !== 'pointer' || over) {
         tip = { slot, it };
         tipX = x;

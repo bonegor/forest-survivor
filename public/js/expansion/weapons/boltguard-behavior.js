@@ -1,3 +1,4 @@
+import { boltImpacts } from './limits.js';
 import { weaponSfx } from '../../engine/audio.js';
 import { recordHeroAttack } from '../../game/hero-animation.js';
 import { reachesBody, reachesFeet } from '../../game/hitbox.js';
@@ -7,7 +8,6 @@ import { backFoe, inOpen, nearestOrBox, openLine, strong } from './common.js';
 
 const REACH = 198;
 const HEIGHT = 12;
-const MAX_IMPACTS = 8;
 const WALL_STEP = 3;
 const CHARGED_GLOW = ['#fee761', 14];
 
@@ -28,7 +28,7 @@ class RatchetBolt extends Projectile {
     this.charge = 0;
     this.crank = s.crank;
     this.crankCap = s.crankCap;
-    this.left = Math.min(MAX_IMPACTS, s.pierce + s.amount);
+    this.left = boltImpacts(s);
     this.dx = Math.cos(ang);
     this.dy = Math.sin(ang);
   }

@@ -11,6 +11,7 @@
 //   gem it holds shown over its head), and gives back what it ate as one gem where it falls (no
 //   more: the horde drops only soul gems, the odd coin and fury orbs).
 // The map kinds stand for none of them: every map's night has these four as they are.
+import { faceAlong } from './facing.js';
 import { sfx } from '../engine/audio.js';
 import { buildSprite } from '../engine/sprites.js';
 import { Ring } from './effects.js';
@@ -127,13 +128,30 @@ export class Gas {
 
 // --------------------------------------------------------------- shieldbearer --
 
-// What of a blow a foe takes (Game.hitEnemy): a Shieldbearer's shield takes def.shield of one that
-// pushes it away from the hero (struck from his side); 1 for any other foe or blow.
+// The first block commits the bearer to that side long enough to circle
+// around it. More hits never refresh the timer. Enemy.data resets on reuse.
+export const GUARD_TIME = 0.9;
+
+export function braceShield(e, p) {
+  const d = e.data;
+  if (d.guardUntil > e.life) return;
+  const x = e.x - p.x, y = e.y - p.y, distance = Math.hypot(x, y);
+  if (!distance) return;
+  d.guardX = x / distance;
+  d.guardY = y / distance;
+  d.guardUntil = e.life + GUARD_TIME;
+  e.face = faceAlong(e.face, -x, -y);
+}
+
+// The push gives the direction of an incoming blow, except for a bolt
+// from above whose random kick only determines where the foe lands.
 export function shieldTakes(e, o, p) {
   const k = e.def.shield;
-  if (!k || !(o.kx || o.ky)) return 1;
-  const hx = e.x - p.x, hy = e.y - p.y, l = Math.hypot(hx, hy) || 1, kl = Math.hypot(o.kx, o.ky) || 1;
-  return (o.kx * hx + o.ky * hy) / (l * kl) > 0.5 ? 1 - k : 1;
+  if (!k || o.overhead || !(o.kx || o.ky)) return 1;
+  const d = e.data, x = o.kx || 0, y = o.ky || 0, len = Math.hypot(x, y);
+  if (d.guardUntil > e.life) return x * d.guardX + y * d.guardY > 0.5 * len ? 1 - k : 1;
+  const hx = e.x - p.x, hy = e.y - p.y;
+  return x * hx + y * hy > 0.5 * len * Math.hypot(hx, hy) ? 1 - k : 1;
 }
 
 // ------------------------------------------------------------------ shaman --

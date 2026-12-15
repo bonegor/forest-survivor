@@ -775,16 +775,16 @@ export const store = {
     });
   },
 
-  async buy(id) {
+  async buy(id, expectedRank) {
     return withProfileLock(async () => {
       if (this.mode === 'server') {
         // No answer (a dropped connection, a 5xx) is a failure too, never a purchase.
-        const data = await profileApi('buy', { id }).catch(failedAnswer);
+        const data = await profileApi('buy', { id, expectedRank }).catch(failedAnswer);
         if (data.profile) this.profile = P.sanitizeProfile(data.profile);
         return !data.error;
       }
       this.reload();
-      const r = P.buyUpgrade(this.profile, id);
+      const r = P.buyUpgrade(this.profile, id, expectedRank);
       return r.ok && this.commitLocal(r.profile);
     });
   },

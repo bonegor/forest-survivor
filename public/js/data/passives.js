@@ -9,6 +9,9 @@ export const TORC = { full: 0.4 };
 // Thornmail: struck, its spikes hit every foe within `r` px of him (Game.thornBurst) for its
 // damage a rank times the night's blows (Game.dmgScale), then rest `rest` s.
 export const THORNMAIL = { r: 26, rest: 0.4 };
+// Some weapons add a target or a slash. Auras and single area attacks can
+// ignore amount altogether. Keep purchases, equipment and relics in sync.
+export const ECHO_EFFECT = '+1 shot, strike or target on supported weapons';
 
 export const PASSIVES = {
   might: { name: 'Gauntlets of Might', icon: 'i_might', max: 5, desc: 'Damage {+10%}.', stat: { might: 0.1 } },
@@ -30,7 +33,7 @@ export const PASSIVES = {
   ramhorn: { name: "Ram's Horn", icon: 'i_ramhorn', max: 5, desc: 'Knockback {+15%}.', stat: { knock: 0.15 } },
   fang: { name: 'Vampire Fang', icon: 'i_fang', max: 5, desc: 'Heal {0.4%} of the damage you deal.', stat: { fang: 0.004 } },
   rime: { name: 'Rimeheart', icon: 'i_rime', max: 5, desc: 'Foes close by freeze {1s} (+0.2s a rank) when you are struck; bosses, lords and champions only slow. Rests {7s} between (-0.6s a rank).', stat: { rime: 1 } },
-  amount: { name: 'Echo Rune', icon: 'i_amount', max: 2, desc: 'Weapons fire {+1} extra projectile.', stat: { amount: 1 }, weight: 0.45 },
+  amount: { name: 'Echo Rune', icon: 'i_amount', max: 2, desc: ECHO_EFFECT.replace('+1', '{+1}') + '.', stat: { amount: 1 }, weight: 0.45 },
   growth: { name: "Scholar's Crown", icon: 'i_growth', max: 5, desc: 'Experience {+7%}.', stat: { growth: 0.07 } },
   // A revive that evolves any weapon. Offered only once one of the hero's own signature weapons has
   // evolved (afterSignature); while held, any weapon at its top level evolves at a chest, its relic

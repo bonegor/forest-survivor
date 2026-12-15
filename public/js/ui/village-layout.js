@@ -1,4 +1,4 @@
-// Where the village's panels stand (ui/village-shop.js): Nanni's (BUY, SELL), Kessa's (GAMBLE) and
+// Where the village's panels stand (ui/village-shop.js): Nanni's (BUY, SELL, UPGRADES), Kessa's (GAMBLE) and
 // the stash chest's (STASH). Arithmetic alone, as ui/loot-layout.js is: no canvas, nothing read but
 // the numbers handed in, so a test can walk every size the village comes in. A rect is [x, y, w, h],
 // whole pixels. The three layouts are told as the run's shop tells them, from the screen left inside
@@ -45,15 +45,14 @@ function place(lx, ly, lw, rows, c, beside) {
 
 // The panel for a tab whose cells come in `rows` (Nanni's BUY [9], SELL [8, 6, 6]; Kessa's [9]; the
 // chest's [8, 6, 6]). Top to bottom: the header (the speaker's face where there is room, the name,
-// the words, the purse and the stash's count), the tabs (two places; a panel with one tab uses the
-// first), the body of cells with the pane beside or under it, and the action bar.
-// Returns { mode, panel, face (null without one), head, tabs: [2], grid, caps, body, pane, reveal
+// the words, the purse and the stash's count), the tabs, the body of cells with the pane beside or under it, and the action bar.
+// Returns { mode, panel, face (null without one), head, tabs, grid, caps, body, pane, reveal
 // (where a gamble's reveal plays), wearer (null on short screens and stock tabs),
 // primary, secondary (both null in the small layout), leave, cs }.
 // The body has the same height for every tab of a size, so the panel keeps its shape as the tabs
 // change; the cells take the largest side that fits it without wrapping, wrapping only where none
 // does.
-export function villageLayout(W, H, touch, safe, rows) {
+export function villageLayout(W, H, touch, safe, rows, tabCount = 2) {
   const f = panelFrame(W, H, safe), { sh, mode, wide, tall, small, pw, px, pad, edge, gap, foot, lw } = f;
   // A finger wants taller buttons than a pointer, and larger cells where they fit.
   const thumbH = clamp(Math.floor((sh - 400) / 12) + 22, 22, 40);
@@ -84,8 +83,8 @@ export function villageLayout(W, H, touch, safe, rows) {
   // SECONDARY is wider than the shop's, whose label is a word: here it carries the price as well
   // ('INVENTORY · 480').
   const parts = panelParts(f, py, headH, tabH, bodyH, paneH, btnH, 110), { ty, by } = parts;
-  const tw = wide ? 56 : tall ? Math.floor((pw - 2 * edge - gap) / 2) : 48;
-  const tabs = [[px + edge, ty, tw, tabH], [px + edge + tw + gap, ty, tw, tabH]];
+  const tw = tall ? Math.floor((pw - 2 * edge - gap * (tabCount - 1)) / tabCount) : wide ? 62 : 54;
+  const tabs = Array.from({ length: tabCount }, (_, i) => [px + edge + i * (tw + gap), ty, tw, tabH]);
   const body = [px + edge, by, lw, bodyH]; // the cells' room, lw wide
   // The largest side whose cells fit the body unwrapped; else the largest that fits it wrapped;
   // else the smallest.

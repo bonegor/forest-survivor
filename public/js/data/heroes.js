@@ -181,7 +181,7 @@ export const HEROES = {
     pose: 'berserker_pose',
     weapon: 'twinaxes',
     unique: ['twinaxes'],
-    targeting: 'Leaps at a foe ahead; chops nearby foes on landing',
+    targeting: 'Leaps ahead and chops. Briefly blocks mob contact',
     color: '#e43b44',
     // Bloodrage: the lower her health, the harder and faster she strikes, up to rage.might more
     // damage and rage.haste faster weapons at none left (Player.rage).

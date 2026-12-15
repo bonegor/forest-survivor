@@ -17,15 +17,15 @@
 // on Nanni's SELL tab (else it is the chest's), and `prize: true` for the piece a gamble just won.
 
 import { KINDS, villageShelf, gamblePrice, gambleMinute, GX_MAX } from '../shared/trade.js';
-import { SLOTS, SLOT_NAMES, RARITIES, itemName, itemIcon, slotIcon, itemPrice, itemIdentified, canEquipItem, wearRefusal, weaponClass, legendaryChance, identifyLabel, sellLabel } from '../shared/items.js';
-import { MAX_STASH, gearRevision, identificationCost } from '../shared/profile.js';
+import { SLOTS, SLOT_NAMES, RARITIES, itemName, itemIcon, slotIcon, itemPrice, itemIdentified, wearRefusal, weaponClass, legendaryChance, identifyLabel, sellLabel } from '../shared/items.js';
+import { MAX_STASH, gearRevision, identificationCost, UPGRADES, upgradeCost, upgradeOpen } from '../shared/profile.js';
 import { HEROES } from '../data/heroes.js';
-import { say as nanni } from '../data/nanni.js';
 import { say as kessa } from '../data/kessa.js';
 import { pane, action, piecePane, wornLine, raritySlot, kindName } from '../game/loot/loot.js';
 import { STASH_ROW } from './loot-layout.js';
-import { gearPreview } from './gear-preview.js';
-import { unkept } from './screens.js';
+import { gearChanges } from './gear-preview.js';
+import { marketRanks, rankPreview, recommendedArmoryRank, RANK_USE } from './armory-offer.js';
+import { unkept, UP_ICONS } from './screens.js';
 
 const DIM = '#8b9bb4', WRAPPED = '#5a6988';
 const FULL = 'Your inventory is full.';
@@ -39,7 +39,11 @@ const refKey = (ref) => JSON.stringify(ref || {});
 
 export class VillageTrade {
   // hero: the hero walking the village, whose slots the panels show and fill.
-  constructor(app, hero) {
+  constructor(app, hero, suggested = null) {
+    this.suggested = suggested;
+    this.ranks = null;
+    this.rankProfile = null;
+    this.rankStats = new Map();
     this.app = app;
     this.hero = hero;
     this.job = null; // the store call running, if any
@@ -70,6 +74,16 @@ export class VillageTrade {
     return this.wares;
   }
 
+  recommendation() {
+    const p = this.profile;
+    const u = UPGRADES.find(u => u.id === this.suggested);
+    if (u && upgradeOpen(p, u) && (p.up[u.id] || 0) < u.max) {
+      const cost = upgradeCost(u.id, p.up[u.id] || 0);
+      if (cost <= p.gold) return { ...u, cost };
+    }
+    return recommendedArmoryRank(p);
+  }
+
   // What Kessa can actually point a returning traveller toward from her gate-side table.
   returnTip() {
     const p = this.profile, gear = p.gear[this.hero] || {};
@@ -77,20 +91,35 @@ export class VillageTrade {
     if (sealed) {
       const cost = identificationCost(p), slot = SLOT_NAMES[sealed.slot].toLowerCase(), i = p.stash.indexOf(sealed);
       const text = p.gold >= cost ? `Identify your ${slot} in Inventory. It'll cost ${cost} gold.` : `Save ${cost - p.gold} more gold to identify your ${slot} in Inventory.`;
-      return { id: 'stash', key: i >= 0 ? 's' + i : 'w' + sealed.slot, text };
+      return { id: 'stash', key: i >= 0 ? 's' + i : 'w' + sealed.slot, text,
+        short: p.gold >= cost ? `Identify ${slot} · ${cost} gold` : `Identify ${slot} · Need ${cost - p.gold} more gold` };
+    }
+    const rank = this.recommendation();
+    if (rank && rank.cost <= p.gold) {
+      return { id: 'armory', key: rank.id, short: `Upgrades · ${rank.name} · ${rank.cost} gold`, text: `${rank.name} · ${rank.cost} gold. ${rank.desc} for all heroes.` };
     }
     const wares = this.shelf().filter(w => !w.sold && w.price <= p.gold && !this.wearWhy(w.item) && (!gear[w.item.slot] || p.stash.length < MAX_STASH));
     const ware = wares.find(w => w.item.slot === 'weapon' && !gear.weapon) || wares.find(w => !gear[w.item.slot]) || wares[0];
-    if (ware) return { id: 'nanni', key: 'v' + this.shelf().indexOf(ware), text: `See Nanni. He'll take ${ware.price} gold for the ${itemName(ware.item)}.` };
+    if (ware) return { id: 'nanni', key: 'v' + this.shelf().indexOf(ware), short: `Trade · ${itemName(ware.item)} · ${ware.price} gold`, text: `See Nanni. He'll take ${ware.price} gold for the ${itemName(ware.item)}.` };
     return null;
   }
 
   // A tab's cells, row by row, as ui/village-layout.js lays them: Nanni's BUY (his nine wares) and
-  // SELL (the hero's eight slots, then the stash in two rows of six), Kessa's GAMBLE (nine wrapped
+  // SELL (the hero's eight slots, then the stash in two rows of six), UPGRADES (nine ranks),
+  // Kessa's GAMBLE (nine wrapped
   // kinds), the chest's STASH (the slots and the stash again). who: 'nanni' | 'kessa' | 'stash';
-  // tab: 'buy' | 'sell' | 'gamble' | 'stash'.
+  // tab: 'buy' | 'sell' | 'upgrades' | 'gamble' | 'stash'.
   cells(who, tab) {
     const p = this.profile, gold = p.gold;
+    if (tab === 'upgrades') {
+      this.ranks ??= marketRanks(p, this.recommendation()?.id);
+      return [this.ranks.map(u => {
+        const id = u.id, rank = p.up[id] || 0, ref = { upgrade: id, rank };
+        const sold = rank >= u.max, price = sold ? null : upgradeCost(id, rank);
+        return { ...blank('u_' + id, 'service'), ref, icon: UP_ICONS[id], title: u.name, line: rank + '/' + u.max,
+          empty: false, sold, price, poor: !sold && gold < price, pane: this.sheet(ref).pane };
+      })];
+    }
     if (tab === 'buy') {
       return [this.shelf().map((w, k) => ({ ...this.pieceCell('v' + k, 'shelf', { shelf: k }, w.item), price: w.price, sold: w.sold, poor: gold < w.price }))];
     }
@@ -131,14 +160,13 @@ export class VillageTrade {
   // profile while the shelf is drawn; a completed buy, sale or identification replaces the profile.
   compare(it) {
     const p = this.profile;
-    if (!p.gear[this.hero]?.[it.slot] || !canEquipItem(it, this.hero)) return [];
     if (p !== this.previewProfile) {
       this.previewProfile = p;
       this.previews = new WeakMap();
     }
     if (!this.previews.has(it)) {
-      const differences = gearPreview(p, this.hero, it).filter(line => line.includes(' → ') || line.startsWith('Lose '));
-      this.previews.set(it, differences.map(text => ({ text, color: text.startsWith('Lose ') ? '#f6757a' : '#f6d69d' })));
+      const differences = gearChanges(p, this.hero, it);
+      this.previews.set(it, differences.map(({ text, better }) => ({ text, color: better ? '#9ee562' : '#f6757a' })));
     }
     return this.previews.get(it);
   }
@@ -157,15 +185,37 @@ export class VillageTrade {
 
   sheetOf(r, shop, sure) {
     const p = this.profile, gear = p.gear[this.hero] || {}, full = p.stash.length >= MAX_STASH;
+    if (r.upgrade) {
+      const u = this.ranks?.find(u => u.id === r.upgrade);
+      if (!u || !upgradeOpen(p, u)) return { title: 'Upgrades', pane: pane({ title: 'Unavailable.' }), actions: [] };
+      const rank = p.up[u.id] || 0, full = rank >= u.max;
+      const price = upgradeCost(u.id, rank);
+      const why = full ? 'Fully upgraded.' : rank !== r.rank ? 'Rank changed. Check the new price.'
+        : price > p.gold ? `Need ${price - p.gold} more gold.` : null;
+      if (this.rankProfile !== p) { this.rankStats.clear(); this.rankProfile = p; }
+      if (!full && !this.rankStats.has(u.id)) this.rankStats.set(u.id, rankPreview(p, this.hero, u.id));
+      const change = this.rankStats.get(u.id);
+      const lines = [{ text: u.desc, color: '#ead4aa' }];
+      if (change) lines.push({ text: HEROES[this.hero].short + ' · ' + change, color: '#9ee562' });
+      lines.push({ text: 'Permanent · all heroes', color: '#fee761' });
+      if (RANK_USE[u.id] && !full) lines.push({ text: RANK_USE[u.id], color: '#c0cbdc' });
+      return {
+        title: 'Upgrades',
+        pane: pane({ title: u.name + ' · ' + rank + '/' + u.max, sub: full ? '' : `Next rank · ${price} gold`, lines, why }),
+        actions: full ? [] : [action('upgrade', `BUY RANK · ${price}`, { disabled: !!why, why })],
+      };
+    }
     if (Number.isInteger(r.shelf)) {
       const w = this.shelf()[r.shelf];
       if (!w) return { title: 'For sale', pane: pane({ title: 'Nothing there.' }), actions: [] };
       const it = w.item, worn = gear[it.slot];
-      const common = w.sold ? 'Sold.' : p.gold < w.price ? nanni('poor') : null;
-      const wearNo = common || this.wearWhy(it) || (worn && full ? FULL : null), stashNo = common || (full ? FULL : null);
+      const common = w.sold ? 'Sold.' : p.gold < w.price ? `Need ${w.price - p.gold} more gold.` : null;
+      const fit = this.wearWhy(it);
+      const wearNo = common || fit || (worn && full ? FULL : null), stashNo = common || (full ? FULL : null);
+      const why = !w.sold && fit && common ? fit + '. ' + common : wearNo || (full ? 'Inventory full. Equip directly.' : null);
       return {
         title: 'For sale',
-        pane: piecePane(it, { sub: `${raritySlot(it)} · ${w.price} gold`, why: common || wearNo || stashNo, worn: wornLine(worn) }),
+        pane: piecePane(it, { sub: `${raritySlot(it)} · ${w.price} gold`, why, worn: wornLine(worn) }),
         actions: [
           action('wear', `BUY · EQUIP · ${w.price}`, { disabled: !!wearNo, why: wearNo, confirm: !!worn }),
           action('stash', `INVENTORY · ${w.price}`, { disabled: !!stashNo, why: stashNo }),
@@ -176,7 +226,7 @@ export class VillageTrade {
       const k = r.kind, kind = KINDS[k];
       if (!kind) return { title: 'Wrapped', pane: pane({ title: 'Nothing there.' }), actions: [] };
       const price = gamblePrice(k), chance = (legendaryChance(gambleMinute(p)) * 100).toFixed(1);
-      const no = p.gx >= GX_MAX ? kessa('spent') : full ? kessa('full') : p.gold < price ? kessa('poor') : null;
+      const no = p.gx >= GX_MAX ? kessa('spent') : full ? kessa('full') : p.gold < price ? `Need ${price - p.gold} more gold.` : null;
       const lines = [{ text: `${price} gold, paid before the cloth comes off.`, color: DIM }];
       if (kind.hero && weaponClass(kind.hero) !== weaponClass(this.hero)) {
         lines.push({ text: `Not a weapon for the ${HEROES[this.hero]?.title || 'hero'}: it stays in your inventory.`, color: DIM });
@@ -263,6 +313,9 @@ export class VillageTrade {
   // throw's count), so a save changed meanwhile in another tab is refused, not traded blind.
   call(r, id) {
     const store = this.app.store, p = this.profile, hero = this.hero, rev = gearRevision(p, hero);
+    if (r.upgrade && id === 'upgrade') {
+      return async () => ({ ok: await store.buy(r.upgrade, r.rank) });
+    }
     if (Number.isInteger(r.shelf)) {
       const w = this.shelf()[r.shelf];
       if (id !== 'wear' && id !== 'stash') return null;

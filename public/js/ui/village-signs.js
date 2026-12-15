@@ -167,7 +167,7 @@ export function speech(ctx, x, y, w, h, tip, lines) {
   ctx.fillRect(x + 4, y + 2, w - 8, 1);
   ctx.fillStyle = '#d7ae77';
   ctx.fillRect(x + 4, y + h - 3, w - 8, 1);
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; tip != null && i < 5; i++) {
     ctx.fillStyle = INK;
     ctx.fillRect(tip - 4 + i, y + h - 1 + i, 9 - i * 2, 1);
     ctx.fillStyle = '#f4dfb0';

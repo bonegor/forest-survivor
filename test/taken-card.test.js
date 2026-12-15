@@ -81,10 +81,15 @@ test('a card taken flies to its own cell: a weapon to WEAPONS, a relic or a Bles
     assert.equal(gs.took.cell.row, 'r', 'a Blessing has its cell among the powers');
     assert.deepEqual(gs.took.cell, takenCell(g, { type: 'bless' }));
     frame(gs, 40);
+    o = deal(gs, g, [{ type: 'heal', value: 0.35 }]);
+    o.choose(0);
+    assert.deepEqual(gs.took?.cell, takenCell(g, { type: 'bless' }), 'Valor at full health flies to POWERS');
+    frame(gs, 40);
+    g.player.hp -= 10;
     for (const c of [{ type: 'gold', value: 30 }, { type: 'heal', value: 0.35 }]) {
       o = deal(gs, g, [c]);
       o.choose(0);
-      assert.equal(gs.took, null, `${c.type}: no flight`);
+      assert.ok(!gs.took, `${c.type}: no flight`);
       frame(gs, 2);
     }
   }));

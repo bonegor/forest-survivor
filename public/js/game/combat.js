@@ -4,7 +4,7 @@
 
 import { trophyChoices } from '../data/boons.js';
 import { FUSION } from '../data/fusions.js';
-import { Gas, shieldTakes } from './pressure.js';
+import { Gas, shieldTakes, braceShield } from './pressure.js';
 import { HEX_BURST } from '../data/weapons.js';
 import { isCopper } from '../data/copper.js';
 import { TORC } from '../data/passives.js';
@@ -169,7 +169,10 @@ export const Combat = {
       if (e.def.shield) {
         const kept = shieldTakes(e, o, p);
         d *= kept;
-        if (kept < 1 && this.hints) this.hints.met('shieldbearer', e.x, e.y);
+        if (kept < 1) {
+          braceShield(e, p);
+          this.hints?.met('shieldbearer', e.x, e.y);
+        }
       }
       // Shatter (reactions.js): Frozen Heart's shards and every heavy blow
       // strike a frozen foe half again as hard, and a heavy one marks it to burst if it dies so.

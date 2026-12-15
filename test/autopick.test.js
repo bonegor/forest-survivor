@@ -10,6 +10,7 @@ import '../tools/headless.mjs';
 import { Game, isFiller } from '../public/js/game/game.js';
 import { FILLER_IDS, PASSIVES, BLESSING } from '../public/js/data/passives.js';
 import { GameScreen, LevelUpOverlay, ChestOverlay, PauseOverlay, LEVELUP_DELAY } from '../public/js/ui/gamescreen.js';
+import { choiceInfo } from '../public/js/ui/card-info.js';
 import { CEREMONY } from '../public/js/game/chests.js';
 const PAST = LEVELUP_DELAY + 0.05; // a level-up screen past its first moments, when a card can be taken
 import { UI } from '../public/js/ui/ui.js';
@@ -148,12 +149,13 @@ test('ALWAYS on a filler sets the auto-pick, and the levels after it come with n
       // Then, playing on: a burst of levels, and one more later. No screen, no pause.
       const before = { bless: p.blessings, haste: p.hastes, reach: p.reaches, gold: g.gold, stats: g.stats.gold, level: p.level };
       p.hp = 1;
+      if (type === 'heal') p.regen = 0; // keep the orb at 1 before the first auto-pick
       const states = new Set(), said = sayings(g);
       // One line over the hero for the burst of three, one for the level after (shown with
       // damage numbers off too).
       const want = {
         bless: [`Blessing ×${before.bless + 3}`, `Blessing ×${before.bless + 4}`],
-        heal: ['+100% health', '+35% health'],
+        heal: [`+${p.maxHp - 1} HP`, '+1 Valor'],
         gold: [/^\+\d+ gold$/, /^\+\d+ gold$/],
         haste: [`Haste ×${before.haste + 3}`, `Haste ×${before.haste + 4}`],
         reach: [`Reach ×${before.reach + 3}`, `Reach ×${before.reach + 4}`],
@@ -288,6 +290,66 @@ test('the auto-pick lasts the run, and a new run asks again', () => {
   });
 });
 
+test('six fillers stay legible in portrait and describe the benefit even on single line cards', () => {
+  screen((g, gs, p) => {
+    maxOut(g);
+    levelUp(p, 1);
+    openScreen(gs);
+    const lv = gs.overlay, old = input.device;
+    try {
+      input.device = 'touch';
+      for (const [w, h] of [[390, 844], [260, 563], [240, 450], [320, 240], [240, 210], [844, 390]]) {
+        lv.draw(ctx, w, h, PAST);
+        assert.equal(lv.choices.length, 6);
+        for (const [i, card] of lv.choices.entries()) {
+          const box = lv.rects[i], tick = gs.app.ui.items.find(it => it.id === 'a' + i);
+          assert.ok(box.y + box.h <= h && box.x >= 0 && box.x + box.w <= w);
+          assert.ok(tick.x + tick.w <= w && tick.y + tick.h <= h);
+          assert.ok(tick.x >= box.x + box.w || tick.y >= box.y + box.h);
+          if (h >= 450) assert.ok(tick.h >= 28 && box.w > w / 2);
+          if (box.h < 31) assert.match(choiceInfo(g, card).brief, /[0-9]|Valor/);
+        }
+      }
+    } finally { input.device = old; }
+  });
+});
+
+test('Roast Chicken shows the health orb gain, then gives Valor at full HP and keeps healing armed', () => {
+  for (const hero of ['knight', 'paladin']) screen((g, gs, p) => {
+    maxOut(g);
+    p.hp = 5.2;
+    const c = g.filler('heal'), before = Math.ceil(p.hp);
+    const preview = choiceInfo(g, c);
+    const first = g.applyChoice(c);
+    assert.ok(first.healed > 0);
+    assert.equal(first.healed, Math.ceil(p.hp) - before);
+    assert.ok(preview.desc.includes(first.healed + ' HP'));
+    p.hp = p.maxHp - 7;
+    assert.ok(choiceInfo(g, c).desc.includes('7 HP'));
+    const count = p.blessings;
+    g.autoPick = 'heal';
+    g.pendingLevels = 3;
+    const said = sayings(g);
+    g.resolveAutoLevels();
+    assert.equal(g.autoPick, 'heal');
+    assert.equal(p.blessings, count + 2);
+    assert.equal(p.hp, p.maxHp);
+    assert.deepEqual(said, ['+7 HP · +2 Valor']);
+    assert.ok(choiceInfo(g, c).desc.includes('Valor'));
+    p.hp = p.maxHp - 2;
+    g.pendingLevels = 1;
+    g.resolveAutoLevels();
+    assert.equal(p.hp, p.maxHp);
+    assert.equal(p.blessings, count + 2);
+    for (const w of p.weapons) if (w.def.evo) w.evolve();
+    p.hp -= 4;
+    const items = g.rollChest('boss').items;
+    assert.equal(items[0].healed, 4);
+    assert.ok(items.slice(1).every(item => item.type === 'bless'));
+    assert.equal(p.blessings, count + 1 + items.length);
+  }, { hero });
+});
+
 test('a chest draws from the level-up pool: never gold alone while upgrades remain, new weapons while a slot is free', () => {
   screen((g, gs, p) => {
     let newWeapons = 0, newRelics = 0;
@@ -320,8 +382,9 @@ test('a chest on a maxed build gives the auto-pick, else Blessings, and its scre
       const chest = new ChestOverlay(gs, 'boss');
       const items = chest.roll.items;
       assert.ok(items.length >= 3, 'a boss chest holds three or five');
-      assert.deepEqual([...new Set(items.map((it) => it.type))], [auto || 'bless']);
-      if (!auto || auto === 'bless') assert.equal(p.blessings, bless + items.length);
+      const earned = !auto || auto === 'heal' ? 'bless' : auto;
+      assert.deepEqual([...new Set(items.map((it) => it.type))], [earned]);
+      if (earned === 'bless') assert.equal(p.blessings, bless + items.length);
       if (auto === 'haste') assert.equal(p.hastes, hastes + items.length, 'a Blessing of Haste each');
       for (let i = 0; i < 30; i++) chest.draw(ctx, 480, 270, 0.15);
       assert.equal(chest.revealed, items.length, 'every item shown');

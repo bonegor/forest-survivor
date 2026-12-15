@@ -9,7 +9,6 @@ import { FLASH_SOFT } from '../game/tuning.js';
 import { tierOf, chestFrame, chestOpenFrame, chestTease, revealOrder, chestSlots, chestTop, slotLevels, chestTimeline, CHEST_TIME, CEREMONY, evolvedFrom, evolveLines, iconColor } from '../game/chests.js';
 import { heldBuild, revealOn, SLOT_LIT } from '../game/hud.js';
 import { drawLoadout } from '../game/loadout.js';
-import { heroStats } from '../game/weapons.js';
 import { glint } from '../game/fxsprites.js';
 import { WEAPONS } from '../data/weapons.js';
 import { PASSIVES, FILLERS } from '../data/passives.js';
@@ -17,7 +16,7 @@ import { PROGRESS } from '../shared/profile.js';
 import { button, dim, drawText, wrapText, textWidth, fitText, textCanvas, logo } from './ui.js';
 import { drawRewardReel, reelProgress } from './reward-reels.js';
 import { stepPitch } from './card-fx.js';
-import { WEAPON_LINE, RELIC_LINE, choiceInfo } from './card-info.js';
+import { weaponChange, RELIC_LINE, choiceInfo } from './card-info.js';
 import { DIM_IN, tiltedStamp } from './overlay-fx.js';
 
 export class ChestOverlay {
@@ -262,7 +261,7 @@ export class ChestOverlay {
     else {
       // At twice their size where they fit (chestLayout), their own where they don't (phones). Each
       // place (chestSlots) shows its last thing shown; things alike share one, whose count climbs. A
-      // weapon's or relic's place tells its climb (slotLevels): its pips in the reel's foot, "LV 4 → 6"
+      // weapon's or relic's place tells its climb (slotLevels): its pips in the reel's foot, "RANK 4 → 6"
       // or MAX! at its top (EVOLVE READY, once all is shown, for a weapon now ready to evolve), and
       // what changed in numbers (chestChange) under it. Each reel lands with a kick (drawRewardReel:
       // landedFor), an evolution's as its ceremony ends.
@@ -295,7 +294,7 @@ export class ChestOverlay {
           subColor = '#9ee562';
         }
         if (L) {
-          const forms = ready ? ['EVOLVE READY', 'MAX!'] : L.top ? ['MAX!'] : L.isNew && n === 1 ? ['NEW!'] : L.isNew ? [`NEW! LV ${L.to}`, `LV ${L.to}`] : [`LV ${L.from} → ${L.to}`, `LV ${L.to}`];
+          const forms = ready ? ['EVOLVE READY', 'MAX!'] : L.top ? ['MAX!'] : L.isNew && n === 1 ? ['NEW!'] : L.isNew ? [`NEW! RANK ${L.to}`, `RANK ${L.to}`, `R${L.to}`] : [`RANK ${L.from} → ${L.to}`, `RANK ${L.to}`, `R${L.to}`];
           sub = forms.find((f) => textWidth(f) * k <= slot - 4) || forms[forms.length - 1];
           subColor = ready ? '#f77622' : L.top || L.isNew ? '#fee761' : '#c0cbdc';
         }
@@ -648,11 +647,11 @@ function chestItemInfo(g, it) {
   if (it.type === 'weapon' || it.type === 'passive') {
     const d = (it.type === 'weapon' ? WEAPONS : PASSIVES)[it.id];
     const color = it.type === 'weapon' ? (it.isNew ? '#0099db' : '#c0cbdc') : it.isNew ? '#63c74d' : '#9ee562';
-    return { icon: d.icon, name: d.name, sub: it.isNew ? 'NEW!' : `LV ${it.level}`, color };
+    return { icon: d.icon, name: d.name, sub: it.isNew ? 'NEW!' : `RANK ${it.level}`, color };
   }
   // A filler, once the whole build is maxed: the run's auto-pick, else a Blessing.
   const { icon, name, color } = choiceInfo(g, it);
-  return { icon, name, color, sub: FILLERS[it.type]?.count ? `x${it.level}` : it.type === 'gold' ? `+${it.value}` : `+${Math.round(it.value * 100)}%` };
+  return { icon, name, color, sub: FILLERS[it.type]?.count ? `x${it.level}` : it.type === 'gold' ? `+${it.value}` : `+${it.healed} HP` };
 }
 
 // What a chest's draws of one weapon or relic changed, from before its first to its last shown, as
@@ -665,12 +664,8 @@ function chestChange(g, first, last) {
   if (first.type === 'weapon') {
     const from = first.isNew ? 1 : first.level - 1, to = last.level;
     if (to <= from) return null;
-    const def = WEAPONS[first.id], w = p.weapons.find((x) => x.id === first.id);
-    const a = heroStats(def, w?.effectiveRank(from) ?? from, p), b = heroStats(def, w?.effectiveRank(to) ?? to, p);
-    const row = WEAPON_LINE.find(([key, , as]) => a[key] !== undefined && b[key] !== undefined && Math.abs(as(a[key], p) - as(b[key], p)) > 1e-9);
-    if (!row) return null;
-    const [key, label, as, fmt] = row, va = as(a[key], p), vb = as(b[key], p);
-    return { text: `${label} ${fmt(va)} → ${fmt(vb)}`, pct: key === 'dmg' && va > 0 ? ` (+${Math.round((vb / va - 1) * 100)}%)` : '' };
+    const w = p.weapons.find(x => x.id === first.id);
+    return weaponChange(p, first.id, w?.effectiveRank(from) ?? from, w?.effectiveRank(to) ?? to);
   }
   if (first.type === 'passive') {
     const row = RELIC_LINE[Object.keys(PASSIVES[first.id].stat)[0]];

@@ -91,7 +91,9 @@ test("the village words a piece as the run's piecePane does, and names its gambl
   p.gear.knight = { helm: worn };
   p.stash = [ring, helm];
   const trade = new VillageTrade({ store: { profile: p } }, 'knight');
-  assert.deepEqual(trade.sheet({ stash: 0 }).pane, piecePane(ring), "the chest's piece, with nothing worn in its slot");
+  const first = piecePane(ring), changes = trade.compare(ring);
+  assert.ok(changes.some(l => l.text.includes(' → ')), 'even an empty slot shows the effect on the hero');
+  assert.deepEqual(trade.sheet({ stash: 0 }).pane, { ...first, lines: [...changes, ...first.lines] });
   const sold = piecePane(helm, { sub: `Nanni pays ${itemPrice(helm)} gold.`, worn: wornLine(worn) });
   assert.deepEqual(trade.sheet({ stash: 1, sell: true }).pane, sold, "Nanni's SELL, the worn helm to compare");
   trade.shelf().forEach((w, k) => {

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import {Game} from '../public/js/game/game.js';
-import {SPR} from '../public/js/engine/sprites.js';
+import { ART } from '../public/js/art/defs.js';
+import {SPR,buildSprite} from '../public/js/engine/sprites.js';
 import {HEROES} from '../public/js/data/heroes.js';
 import {input} from '../public/js/engine/input.js';
 import {defaultProfile,metaBonuses} from '../public/js/shared/profile.js';
@@ -13,6 +14,7 @@ import {unpack} from '../tools/animation-round/build.mjs';
 import {WALK_ART_MOVE} from '../public/js/data/difficulty.js';
 
 const RANGER=SPR[HEROES.archer.sprite];
+const originalRanger = buildSprite('archer', ART.archer);
 const context={globalAlpha:1,drawImage(){}};
 const shown=g=>{g.drawPlayer(context,g.cam);return {index:RANGER.frames.indexOf(g.player._rect[4]),flip:g.player._rect[5]};};
 function run(fn){
@@ -27,8 +29,8 @@ function run(fn){
 
 test('ranger sheets share a foot anchor with no clipped pixels or broken mirrors',()=>{
   const spr=RANGER;
-  assert.equal(spr.frames.length,data.frames.length,'all authored idle, walk and attack combinations reach the engine');
-  for(const [i,fr] of spr.frames.entries()){
+  assert.equal(originalRanger.frames.length,data.frames.length,'all authored idle, walk and attack combinations reach the engine');
+  for(const [i,fr] of [...spr.frames, ...originalRanger.frames].entries()){
     const f=fr.buf;
     assert.deepEqual([f.w/(spr.hires||1),f.h/(spr.hires||1)],[80,64]);
     assert.equal(spr.anchorY/(spr.hires||1),56,'source detail keeps the logical foot anchor');
@@ -38,12 +40,12 @@ test('ranger sheets share a foot anchor with no clipped pixels or broken mirrors
   }
 });
 
-test('Ranger wears Trailblazer’s face and ear through the original idle and walk cycles',()=>{
+test('V1 Ranger wears Trailblazer’s face and ear through the original idle and walk cycles',()=>{
   const trail = snapAlpha(unpack(donor, donor.frames[0])); // as the game snaps its sheets' alpha
   // The donor coordinates cover the forehead, pointed ear, both irises and jaw.
   const samples = [[39,31],[40,32],[34,33],[35,33],[38,33],[41,33],[38,34],[41,34],[39,35],[40,36]];
-  for (const index of [...RANGER.idle, ...RANGER.walk]) {
-    const frame = RANGER.frames[index].buf;
+  for (const index of [...originalRanger.idle, ...originalRanger.walk]) {
+    const frame = originalRanger.frames[index].buf;
     const dy = bounds(frame).y0 - 27;
     for (const [x,y] of samples)
       assert.equal(frame.d[(y+dy)*frame.w+x+1],trail.d[y*trail.w+x],`donor pixel (${x},${y}) in frame ${index}`);
@@ -51,8 +53,8 @@ test('Ranger wears Trailblazer’s face and ear through the original idle and wa
   }
 });
 
-test('Trail keeps two blue irises through resting, travelling, drawing and moving bow shots',()=>{
-  const trail = SPR[HEROES.trailblazer.sprite];
+test('V1 Trail keeps two blue irises through resting, travelling, drawing and moving bow shots',()=>{
+  const trail = buildSprite('trailblazer', ART.trailblazer);
   for (const index of [...trail.idle, ...trail.walk, ...trail.attack, ...trail.attackWalk.flat()]) {
     const { w, d } = trail.frames[index].buf;
     const eyes = [];

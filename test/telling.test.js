@@ -77,6 +77,33 @@ function fresh(g) {
   g.hints.mark('move');
 }
 
+test('an evolution explains the champion drop, clears on pickup and waits behind pending rewards', () =>
+  game((g) => {
+    g.spawner.spawnElite(2);
+    assert.equal(g.banners.at(-1).sub, 'Champion · Drops a chest');
+    g.banners.length = 0;
+    g.addWeapon('sword', 8);
+    g.addPassive('might');
+    g.evoReady = g.evolvable();
+    g.pendingLevels = 1;
+    g.hints.update();
+    assert.ok(!told(g).includes('Evolution ready'));
+    g.pendingLevels = 0;
+    g.chestQueue.push('elite');
+    g.hints.update();
+    assert.ok(!told(g).includes('Evolution ready'));
+    g.chestQueue.length = 0;
+    g.hints.update();
+    assert.deepEqual(told(g), ['Evolution ready']);
+    g.spawner.spawnElite(2);
+    assert.match(g.banners.at(-1).sub, /chest to evolve/);
+    g.rollChest();
+    g.evoReady = g.evolvable();
+    g.hints.update();
+    assert.ok(!told(g).includes('Evolution ready'));
+    assert.equal(g.hints.out.has('evolution'), false);
+  }));
+
 test('a crypt far off is told once its arrow shows, with the walk; one near is not', () => {
   game((g, p) => {
     g.time = 20;

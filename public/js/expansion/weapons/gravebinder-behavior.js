@@ -1,3 +1,4 @@
+import { siphons } from './limits.js';
 import { weaponSfx } from '../../engine/audio.js';
 import { clamp, lerp } from '../../engine/util.js';
 import { Ring } from '../../game/effects.js';
@@ -5,7 +6,7 @@ import { recordHeroAttack } from '../../game/hero-animation.js';
 import { nearbyWeaponProp } from '../../game/weapon-targets.js';
 import { backFoe, inOpen, openLine, strong } from './common.js';
 
-const REACH = 152, SIPHON_RADIUS = 29, MAX_SIPHONS = 6, MAX_TITHE = 0.5, FLIGHT = 0.18;
+const REACH = 152, SIPHON_RADIUS = 29, MAX_TITHE = 0.5, FLIGHT = 0.18;
 // A lesser foe this close is the crow's before any strong one farther off: the pack at her side
 // first, else she falls to rats while her crows chase a champion.
 const CLOSE = 36;
@@ -77,7 +78,7 @@ function levy(w, target) {
   }
   candidates.sort((a, b) => a.gap - b.gap || a.foe.id - b.foe.id);
   // A foe the siphon kills does not use up the budget: only one left standing does.
-  let fed = 0, left = Math.min(MAX_SIPHONS, s.amount);
+  let fed = 0, left = siphons(s);
   for (const { foe } of candidates) {
     if (!left) break;
     if (!g.hitEnemy(foe, s.dmg * s.siphon, { w, type: 'dark' })) continue;

@@ -1,3 +1,4 @@
+import { cleaveHits } from './limits.js';
 import { weaponSfx } from '../../engine/audio.js';
 import { faceAlong } from '../../game/facing.js';
 import { reachesBody, reachesFeet } from '../../game/hitbox.js';
@@ -7,7 +8,7 @@ import { backFoe, drawCut, facing, facingFoe, inSight, strong } from './common.j
 const MOMENTUM_DISTANCE = 34, MOMENTUM_TTL = 0.9, ALIGNED = 0.76;
 // MAX_WIDTH: the widest a lane gets, half its breadth: room for Roadbreaker's lane, so the
 // slimelets of the Bog Slimes it cuts do not pile up at his sides.
-const REACH = 40, MAX_REACH = 76, MAX_WIDTH = 26, HEIGHT = 8, CUT_TIME = 0.2, MAX_HITS = 8;
+const REACH = 40, MAX_REACH = 76, MAX_WIDTH = 26, HEIGHT = 8, CUT_TIME = 0.2;
 const STEEL = ['#4c4a65', '#8a8194', '#c3c8df', '#f1f5ff'];
 const GOLD = ['#70402f', '#b96f3a', '#f6ba68', '#fff1c8'];
 
@@ -121,7 +122,7 @@ export default {
     const { g, s } = w, { ang, dx, dy, charged } = swingPlan(w);
     if (charged) w.march.progress = 0;
     const reach = laneReach(s, charged), width = laneWidth(s, charged);
-    const budget = Math.min(MAX_HITS, s.amount + (charged ? 2 : 0));
+    const budget = cleaveHits(s, charged);
     g.player.swing(ang);
     recordHeroAttack(w, ang);
     weaponSfx(w, 'slash', { pitch: charged ? 0.71 : 0.87, pan: dx * 0.23 });

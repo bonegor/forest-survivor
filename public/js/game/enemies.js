@@ -658,7 +658,8 @@ export class Enemy {
       if (this.dead) return;
     }
     // It faces the way it goes (facing.js); held, frozen or winding up, it isn't going anywhere.
-    if (sp > 0) this.face = faceAlong(this.face, dx, dy);
+    // A braced Shieldbearer keeps the shield on the side that took the hit.
+    if (sp > 0 && !(def.shield && this.data.guardUntil > this.life)) this.face = faceAlong(this.face, dx, dy);
     this.anim += dt * def.anim * (sp > 1 ? 1 : 0.25);
 
     // Contact damage.
@@ -1217,6 +1218,18 @@ export class Enemy {
     if (fr.em && this._flashA < 1) {
       ctx.globalAlpha = this.alpha;
       ctx.drawImage(flip ? fr.emf : fr.em, Math.round(X), Math.round(Y), Math.round(w), Math.round(h));
+      ctx.globalAlpha = 1;
+    }
+    // A glint on the shield signals the brief chance to get behind it.
+    if (this.def.shield && this.data.guardUntil > this.life) {
+      const s = cam.S, x = Math.round(X + (flip ? 0.28 : 0.72) * w - 0.5 * s);
+      const y = Math.round(Y + h * 0.49 - 0.5 * s);
+      ctx.globalAlpha = this.alpha * Math.min(1, (this.data.guardUntil - this.life) * 5);
+      ctx.fillStyle = '#73eff7';
+      ctx.fillRect(x - 2 * s, y, 5 * s, s);
+      ctx.fillRect(x, y - 2 * s, s, 5 * s);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x, y, s, s);
       ctx.globalAlpha = 1;
     }
     // A caster with no drawing frame of its own (the Cultist, the witches) gathers its bolt as it winds

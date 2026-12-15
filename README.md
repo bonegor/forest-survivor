@@ -70,7 +70,7 @@ Never publish an older tree to undo a bad release. Saves are at version 5 (`VERS
 | In the village: talk, or set out at the gate | Enter | A | TALK (SET OUT at the gate) |
 | Walk out of the village on any side | Walk toward the edge or click beyond it | Push the stick outward | Walk toward the edge |
 | Pet the tabby | Click it, or press Enter nearby | A nearby | Tap it |
-| In the village: go to a stop (Trade, Gamble, Inventory, Upgrades, Set out); pressed again on the way, at once | 1–5, or click its button | LB / RB to pick, A to go | tap its button |
+| Visit Trade, Gamble, Inventory, Upgrades or Set out. Choose again to skip the walk | 1–5, click a sign, building or button | LB / RB to pick, A to go | tap a sign, building or button |
 | In the village: back to the hero menu | Esc / Backspace | B | BACK |
 | Pick a level-up card | 1–6, arrows + Enter, click | d-pad + A | tap |
 | Reroll level-up | R | Y | button |
@@ -90,9 +90,15 @@ Never publish an older tree to undo a bad release. Saves are at version 5 (`VERS
 
 **Aiming on a keyboard** uses the last direction you walked. To keep the Ranger's next volley diagonal, release both directions within 80 milliseconds of one another. Keep holding one direction to turn.
 
-**Weapons fire by themselves**, except in the crypts. Monsters drop soul gems; every level offers cards: new weapons (the hero's own signature and the shared ones), weapon levels and relics. Cards provide lasting upgrades for the run. The level-up screen pops up mid-fight, so its cards stay greyed for their first 0.75 s and a press then takes nothing (`LEVELUP_DELAY` in `public/js/ui/levelup.js`); Space, the ultimate's key, never takes a card. Rerolls and banishes come from the Armory's Insight and Exile ranks; a banished weapon or relic is never offered again that run. Once few upgrades are left, fillers fill the cards (`FILLERS` in `public/js/data/passives.js`): Blessings of Valor, Haste and Reach, an Overcharge for the strongest weapon at its top, Roast Chicken and a Purse of Gold. **ALWAYS** under a filler takes it at every later level-up without a screen, for the rest of the run (the pause menu's **ASK AGAIN** undoes it). Chests level the weapons and relics already held, and evolve a level-8 weapon whose relic is held.
+**Weapons fire by themselves**, except in the crypts. Monsters drop soul gems; every level offers cards: new weapons (the hero's own signature and the shared ones), weapon ranks and relics. Cards provide lasting upgrades for the run. The level-up screen pops up mid-fight, so its cards stay greyed for their first 0.75 s and a press then takes nothing (`LEVELUP_DELAY` in `public/js/ui/levelup.js`); Space, the ultimate's key, never takes a card. Rerolls and banishes come from the Armory's Insight and Exile ranks; a banished weapon or relic is never offered again that run. Once few upgrades are left, fillers fill the cards (`FILLERS` in `public/js/data/passives.js`): Blessings of Valor, Haste and Reach, an Overcharge for the strongest weapon at its top, Roast Chicken and a Purse of Gold. **ALWAYS** under a filler takes it at every later level-up without a screen, for the rest of the run (the pause menu's **ASK AGAIN** undoes it). Roast Chicken heals when hurt and grants Valor at full health. Its automatic choice keeps checking your health at each draw. Champions drop chests. A chest evolves the first ready rank-8 weapon in loadout order, or fuses a ready pair when no evolution is due. Other draws improve held weapons and relics while they have ranks left.
 
-**Planning a build** is easier if you check the weapon and relic counts under LEVEL UP before taking a new item. Highlight a card to preview a reaction or see if spending the last relic slot would block a known evolution. Recipes you have yet to discover stay hidden.
+**Planning a build.** During a fight, the gold line under your health bar fills as your main attack recovers. A full line means the weapon is ready. Some weapons still need a target in range. Walk over the starter chest to upgrade something you already have.
+
+At **LEVEL UP**, check your free weapon and relic slots. The cards describe changes for this run and warn when the last relic slot would shut out a known partner. **Pause → Details** lists the ranks you have learned, which partners you need and when to open a chest. Your hero's starting recipe is visible from the first run. Other pairings and evolution names are discoveries.
+
+When a Shieldbearer blocks a hit, look for a blue glint. Its guard holds that direction for 0.9 seconds. Circle behind it or use Lightning Strike from above.
+
+Below 35% health, a level-up also reminds you when a potion is ready. On touch, closing a reward gives you up to 0.24 seconds to put your thumb back on the stick. Moving, drinking, attacking or using the ultimate resumes play immediately.
 
 **Journey** is available after banking a run in the full game. See what you earned across seven categories and pick a new objective. SET AT GATE prepares the next adventure, which you can still change at the gate. The selection lasts for this visit and leaves Daily and oath modifiers behind.
 
@@ -100,7 +106,9 @@ Never publish an older tree to undo a bad release. Saves are at version 5 (`VERS
 
 **Monsters** pass through props and trees and ease apart from one another, so a crowd spreads round the hero (`public/js/game/crowd.js`). Damage never knocks the hero back: monsters pressing on him only ease him off them, never as fast as he walks, and a boss or lord never moves him. A standing hero never turns.
 
-**Quit Run** in the pause menu ends the run there and then. A run is never saved to come back to: progress (gold, wins, records, unlocks, gear) is saved only when a run ends, by death, by Quit Run, or by victory. Close the game mid-run and that run is gone, its trades with it.
+**Quit Run** in the pause menu ends the run there and then. A run is never saved to come back to: progress (gold, wins, records, unlocks, gear) is saved only when a run ends, by death, by Quit Run, or by victory. Closing the game during a live run discards it and its trades.
+
+If you reload or close during the death animation or after winning, the game tries to keep the result and the loot already collected for the next launch. This needs the browser's page-close event and writable storage. Switching tabs pauses play. Use **FINISH** after collecting loot to make sure you bank the full reward.
 
 ### Crypts
 
@@ -191,7 +199,12 @@ Weapons and relics open by milestones (`locks` in `public/js/shared/progress.js`
 
 Walk toward the edge of town and follow the gold arrows. The fence opens in front of you, or your hero takes the last turn onto the east road. You can turn back before crossing. Once you cross, the last steps happen automatically. **Set out** also takes the east road, and choosing it again skips the walk.
 
-Between runs the hero walks a walled market square (`public/js/game/village.js`, `public/js/ui/village.js`): **Nanni**'s stall sells nine identified pieces of gear, one of each kind and never Legendary, and buys anything for its value; **Kessa Knucklebones** gambles wrapped bundles whose kind is told but not their rarity, never Common; the **stash chest** opens the shared stash; the **lodge** is the Armory's door (the permanent upgrades, which the title's UPGRADES and the results' also open), and its RETURN TO VILLAGE comes back to that door; the **gate** sets out to the trial screen. Every village trade is saved at once.
+The camp has a clear market road and a fire with a place for every recruited companion. Choose a sign, a shop or a shortcut to walk there. You can steer to take over, or choose the same stop again to arrive immediately.
+
+- **Trade** opens Nanni's shop. Buy identified gear, compare it with your hero's worn pieces, sell gear or switch to **Upgrades**. Nanni offers up to nine permanent ranks. **Full Armory** opens the whole list on the selected rank.
+- **Upgrades** goes straight to the forge. Nanni and the forge share prices, unlocks, rank limits and refunds. The preview shows what the next rank does for the equipped hero. The purchase applies to **all heroes** and is saved immediately.
+- **Inventory** opens the shared stash, including finds that still need identification. **Gamble** opens Kessa Knucklebones' table. You pick the kind of item. Its rarity is a surprise, at least Enchanted.
+- **Set out** goes to the trial screen. From Results, returning to camp can point you to a recommended purchase or a sealed item to identify. Follow the suggestion to inspect it before spending.
 
 Gear (helm, armor, gloves, boots, shield, weapon, amulet, ring) is Common, Enchanted or Legendary (`public/js/shared/items.js`). Crypt lords drop it unidentified: its base bonus works at once, its magic only once identified (10 gold, then 10 more each time across the save). There is one gold purse and one shared store of gear, the **stash** or inventory: 12 cells (`MAX_STASH`), open to every hero at any time, in the village, on the hero screen (**GEAR**) and mid-run (**I**, or BAG in the pause menu). Each hero keeps his own eight worn slots. Gear worn mid-run takes effect at once.
 
@@ -199,7 +212,7 @@ During a Survival night **Nanni's roadside stall** sets up at 3:35, 5:50, 8:10 a
 
 ### Weapons, relics and evolutions
 
-Each hero's signature weapons (table above) are his alone; every other weapon is **shared by all** (`SHARED_WEAPONS` in `public/js/data/heroes.js`, the weapons in `public/js/data/weapons.js`), and so are the relics (`public/js/data/passives.js`). A weapon at level 8 with its relic evolves when a chest is opened; a weapon's relic stays unknown on the cards until a run has made its evolution. The **Phoenix Heart** (bought once in the Armory, for sale once the Knight has evolved his Longsword) gives a revive and, while held, lets any weapon at level 8 evolve; it is offered only once the hero's own signature has evolved, and spent on a fall.
+Each hero's signature weapons (table above) are his alone; every other weapon is **shared by all** (`SHARED_WEAPONS` in `public/js/data/heroes.js`, the weapons in `public/js/data/weapons.js`), and so are the relics (`public/js/data/passives.js`). Learn all eight weapon ranks, hold its matching relic and open a chest to evolve. A bonus weapon rank from gear improves the attack but cannot substitute for learning the final rank. Gear that supplies the right relic counts while you wear it. The **Phoenix Heart** (bought once in the Armory, for sale once the Knight has evolved his Longsword) gives a revive and, while held, lets any weapon at level 8 evolve; it is offered only once the hero's own signature has evolved, and spent on a fall.
 
 | Shared weapon | Opened by | + Relic | Evolves into |
 | --- | --- | --- | --- |
@@ -242,7 +255,7 @@ Monsters slain count as on Veteran. Any open shared weapon can be **left at home
 
 ### The Armory, the Codex and the records
 
-Gold from runs buys permanent ranks (`UPGRADES` in `public/js/shared/profile.js`): Arsenal and Reliquary (weapon and relic slots; a new save has three of each), Might, Armor, Vitality, Recovery, Haste, Reach, Swiftness, Magnetism, Fortune, Wisdom, Greed, Insight (rerolls), Exile (banishes), Endurance (effect duration), Velocity (projectile speed), Echo (+1 projectile for every weapon), Second Wind (up to two revives) and the Phoenix Heart. Each rank costs more than the last; all ranks can be refunded at any time.
+Gold from runs buys permanent ranks (`UPGRADES` in `public/js/shared/profile.js`): Arsenal and Reliquary (weapon and relic slots; a new save has three of each), Might, Armor, Vitality, Recovery, Haste, Reach, Swiftness, Magnetism, Fortune, Wisdom, Greed, Insight (rerolls), Exile (banishes), Endurance (effect duration), Velocity (projectile speed), Echo (an extra shot, strike or target on supported weapons), Second Wind (up to two revives) and the Phoenix Heart. Each rank costs more than the last; all ranks can be refunded at any time.
 
 A point of **armor**, wherever it comes from, takes a tenth off what is left of a blow, or a whole point of damage where that is more: one point takes 10%, five 41%, ten 65%. Armor never stops more than 95% of a blow, and a blow always does at least 1 (`armored` in `public/js/game/player.js`).
 
@@ -274,7 +287,7 @@ A save that exists but can't be read (damaged, tampered with, or written under a
 | POST | `/api/spoils` | `{ id }`, or a decision on one find | mark a run's spoils revealed, or identify, wear, stash or sell a find |
 | POST | `/api/inventory` | `{ hero, source, slot or index, action, expected, ... }` | equip, stash, sell or identify a piece of gear |
 | POST | `/api/village` | `{ action: 'buy', ... }` or `{ action: 'gamble', ... }` | buy from Nanni's village shelf or gamble with Kessa; answers the profile and the item |
-| POST | `/api/buy` | `{ id }` | buy an Armory rank |
+| POST | `/api/buy` | `{ id, expectedRank? }` | buy a permanent rank at the forge or market. A stale rank is rejected before charging gold |
 | POST | `/api/home` | `{ id, on }` | leave a shared weapon at home, or take it along again |
 | POST | `/api/refund` | — | refund all Armory ranks |
 | POST | `/api/reset` | — | wipe progress |
@@ -351,6 +364,14 @@ reviews/                   design and code review notes
 ### Tool pages
 
 **Options → WEAPON SOUNDS** opens the weapon sound dashboard (`public/sound-lab/`): hear each weapon's level 1, max-level and evolved attacks, or a fusion's, audition the recordings, and **Apply** one for that weapon in this browser and the open game. The **Field Studio** (`public/field-studio/`) shows each hero's looks side by side at the same scale, walking, striking and falling, with a combat trial (**Playtest**) and a shortlist kept in this browser (**My picks**).
+
+### Comparing hero sprites
+
+V2 is the default for all 23 heroes. Append `?heroes=v1` to the game URL to use the original sprites for one tab. Remove the flag to return to V2. Neither choice changes the save.
+
+Run `node tools/hero-versions/serve.mjs` and open [the side-by-side preview](http://127.0.0.1:3019/). It uses the game's renderer and a temporary unlocked roster. Step through idles, walks, field combat, crypt strikes, hero selection and falls. With Chrome and the development dependencies installed, `node tools/hero-versions/check.mjs` exercises both sets and writes captures to `output/hero-versions/`.
+
+See [the gameplay review](reviews/2026-12-15-gameplay.md) for before-and-after views and the playtest findings.
 
 ### Sprite Lab
 

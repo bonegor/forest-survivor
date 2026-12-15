@@ -160,7 +160,7 @@ test('a locked fury orb counts down to the ultimate its run opens', () => {
     assert.ok(g.player.ultLocked && g.ultAt === PROGRESS.ultTime, 'his ultimate opens at its time');
     const name = g.player.hero.ultName.toUpperCase();
     g.time = 1;
-    assert.equal(g.hud.lockLabel(480), `${name} ${fmtTime(PROGRESS.ultTime - 1)}`);
+    assert.equal(g.hud.lockLabel(480), `${name} · ${fmtTime(PROGRESS.ultTime - 1)} TO UNLOCK`);
     g.time = PROGRESS.ultTime + 1;
     assert.equal(g.hud.lockLabel(480), `${name} · NEXT RUN`);
     const drawn = (game) => {
@@ -227,10 +227,7 @@ test('the Codex scrolls: the wheel a row, the keys bring the focused tile into v
   input.mouse.x = input.mouse.y = -1;
 });
 
-// J4-03 of the 29 November 2026 review: the EVOLUTIONS tab, one tile for each evolution the save
-// keeps, '???' until a run has made it and its relic never named before (the owner's, 27 October
-// 2026); its recipe once made, and the relic's panel tells what it is known to evolve.
-test("the Codex's EVOLUTIONS: every evolution, unnamed and its relic untold until a run has made it", () => {
+test("the Codex hides all undiscovered names and teaches only a recruited hero's starting relic", () => {
   const fresh = defaultProfile(), evos = codexTab(fresh, 'evo');
   const text = (l) => (typeof l === 'string' ? l : l.text);
   const relics = Object.values(PASSIVES).map((r) => r.name).filter(Boolean);
@@ -240,7 +237,10 @@ test("the Codex's EVOLUTIONS: every evolution, unnamed and its relic untold unti
     const words = [evolutionName(e), evolutionSummary(e), ...codexDetail(e, fresh).map(text)].join(' ');
     assert.equal(e.open, false);
     assert.equal(evolutionName(e), '???');
-    for (const r of relics) assert.ok(!words.includes(r), `${e.id}: ${r} named before it is made`);
+    const starter = fresh.heroes.some(id => HEROES[id].weapon === e.from);
+    assert.equal(e.starter, starter);
+    if (starter) assert.ok(words.includes(PASSIVES[WEAPONS[e.from].evo.with].name));
+    else for (const r of relics) assert.ok(!words.includes(r), `${e.id}: ${r} named before it is made`);
     if (e.hideFrom) assert.ok(!words.includes(WEAPONS[e.from].name), `${e.id}: a hidden weapon's name told`);
   }
   assert.ok(evos.some((e) => e.hideFrom), "a second-circle weapon's evolutions keep it unnamed");

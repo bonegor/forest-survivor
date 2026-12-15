@@ -102,6 +102,60 @@ function click(gs, id) {
   frame(gs);
 }
 
+test('page close protects only a won field or a fall, leaves the run untouched and banks at most once', () => {
+  for (const phase of ['dying', 'dawn', 'cleared', 'paused']) {
+    const app = makeApp({ hero: 'knight', mode: 's15', map: 'desert', diff: 'easy' });
+    const parked = [];
+    app.store.stow = report => parked.push(report);
+    app.startRun();
+    const gs = app.screen, g = gs.game;
+    gs.parkFinishedRun();
+    assert.equal(parked.length, 0, 'a live run has no result');
+    g.time = g.duration;
+    g.findGold(137);
+    g.kills = 100;
+    if (phase === 'dying') g.player.hurt(1e9);
+    else {
+      g.finalBossDefeated = true;
+      assert.ok(g.victory('survival'));
+      g.state = phase;
+    }
+    assert.equal(g.state, phase);
+    g.chestQueue.push('boss');
+    const before = g.runReport();
+    gs.parkFinishedRun();
+    gs.parkFinishedRun();
+    assert.equal(parked.length, 1);
+    assert.equal(app.sent.length, 0);
+    assert.equal(g.state, phase);
+    assert.deepEqual(g.runReport(), before);
+    assert.equal(g.result, null);
+    assert.deepEqual(g.chestQueue, ['boss']);
+    const [report] = parked;
+    assert.equal(report.died, phase === 'dying');
+    assert.equal(report.victory, phase !== 'dying');
+    assert.equal(report.runId, gs.runId);
+    assert.equal(report.gold, 137);
+    const paid = applyRun(app.store.profile, report);
+    assert.ok(paid.ok, paid.error);
+    assert.equal(paid.profile.runs, 1);
+    assert.equal(paid.profile.wins.s15.some(n => n > 0), phase !== 'dying');
+    const retry = applyRun(paid.profile, report);
+    assert.ok(retry.repeated);
+    assert.equal(retry.profile.gold, paid.profile.gold);
+    assert.equal(retry.profile.runs, 1);
+    gs.leave();
+  }
+});
+
+test('closing after results does not replace a settled report or a choice of spoils', async () => {
+  const app = makeApp({ hero: 'knight', mode: 's15', diff: 'easy' });
+  app.store.stow = () => assert.fail('already submitted');
+  const gs = await playToResults(app, { win: true });
+  gs.parkFinishedRun();
+  assert.equal(app.sent.length, 1);
+});
+
 test('a death keeps echo-guitar results music until leaving the results', async () => {
   const gs = await playToResults(makeApp({ hero: 'knight', mode: 's15', diff: 'medium' }));
   assert.equal(musicState().piece, 'results');
@@ -226,7 +280,7 @@ test("the results screen leads only back to the village: in through its gate, th
   for (let f = 0; f < 20; f++) frame(gs);
   click(gs, 'camp');
   assert.equal(app.went, 'village', 'back home: the village');
-  assert.deepEqual(app.params, { again: true, atGate: true }, 'in through the gate, the same hero again');
+  assert.deepEqual(app.params, { again: true, atGate: true, suggest: gs.overlay.pick.id }, 'in through the gate, the same hero again');
   assert.equal(app.choice.hero, 'knight', "with the run's hero focused");
   assert.equal(app.sent.length, 1, 'the run reported once');
 });
@@ -297,6 +351,8 @@ test('a fall coaches only a charge held before the hit, a drink off cooldown or 
 test('a fall to gas or a missed set of suns gives a movement tip even on a narrow phone', () => {
   const g = { result: { died: true, stats: { killedBy: "a Bloater's gas" } }, player: { hero: HEROES.knight }, world: { seals: { missed: true } } };
   assert.match(runHighlight(g, null, 212).text, /ring/);
+  g.result.stats.killedBy = 'Shieldbearer';
+  assert.match(runHighlight(g, null, 189).text, /Circle behind/);
   g.result.stats.killedBy = 'Carrion Scarab';
   assert.match(runHighlight(g, null, 212).text, /3 suns/);
   g.world.seals.missed = false;
@@ -459,7 +515,7 @@ test('choosing a Journey before the cards still reveals every unlock, then sets 
   }
   frame(gs);
   assert.equal(app.went, 'village');
-  assert.deepEqual(app.params, { again: true, atGate: true });
+  assert.deepEqual(app.params, { again: true, atGate: true, suggest: gs.overlay.pick.id });
   assert.deepEqual(app.choice, { hero: 'archer', mode: 's15', map: 'desert', diff: 'easy', nightmare: false, daily: null, oaths: [] });
   assert.equal(app.sent.length, 1);
 });
@@ -482,7 +538,7 @@ test('a Journey to Ranked still passes through its one-time introduction', async
     frame(gs);
     assert.equal(app.choice.mode, 'ranked');
     assert.equal(app.went, 'village');
-    assert.deepEqual(app.params, { again: seen, atGate: true });
+    assert.deepEqual(app.params, { again: seen, atGate: true, suggest: gs.overlay.pick.id });
   }
 });
 
@@ -755,7 +811,7 @@ test('after a run that opened a land or a trial, RETURN TO VILLAGE has the trial
     }
     click(gs, 'camp');
     assert.equal(app.went, 'village', unlocks[0]);
-    assert.deepEqual(app.params, { again, atGate: true }, unlocks[0]);
+    assert.deepEqual(app.params, { again, atGate: true, suggest: gs.overlay.pick.id }, unlocks[0]);
     gs.leave();
   }
 });

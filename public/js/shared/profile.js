@@ -34,7 +34,7 @@
 
 import { RARITIES, LEGENDARY, MAX_LORDS, SLOTS, POOLS, sanitizeGear, sanitizeItem, packGear, sameItem, itemPrice, statRange, itemIdentified, wearRefusal } from './items.js';
 import { FLOORS } from '../data/waves.js';
-import { PASSIVES } from '../data/passives.js';
+import { PASSIVES, ECHO_EFFECT } from '../data/passives.js';
 import { MAX_HEAT, OATH_GOLDS, heatOf, oathGold, validOaths } from '../data/oaths.js';
 import { MAPS } from '../data/maps.js';
 import { PROGRESS, needText } from './progress.js';
@@ -124,10 +124,10 @@ export const UPGRADES = [
   { id: 'banish', name: 'Exile', desc: '+1 level-up banish', max: 5, cost: 250 },
   { id: 'endurance', name: 'Endurance', desc: '+6% effect duration', max: 5, cost: 160 },
   { id: 'velocity', name: 'Velocity', desc: '+6% projectile speed', max: 3, cost: 120 },
-  { id: 'echo', name: 'Echo', desc: '+1 projectile for every weapon', max: 1, cost: 2500 },
+  { id: 'echo', name: 'Echo', desc: ECHO_EFFECT, max: 1, cost: 2500 },
   { id: 'revival', name: 'Second Wind', desc: '+1 revive per run', max: 2, cost: 1800 },
   // A milestone's relic for sale (`lock`: shared/progress.js, a lock with `buy`): shut until it is reached.
-  { id: 'phoenix', name: 'Phoenix Heart', desc: 'the Phoenix Heart among the relics, for every hero', max: 1, cost: 1500, lock: 'phoenix' },
+  { id: 'phoenix', name: 'Phoenix Heart', desc: 'Adds Phoenix Heart to the relic pool', max: 1, cost: 1500, lock: 'phoenix' },
 ];
 
 // What the gold a run found is worth, by difficulty (runReward); the trial screen says so.
@@ -452,8 +452,8 @@ function discoverEvo(p, id) {
 // The evolution a hero's evolved mark (FEAT.evolved) makes known: his signature's. The
 // Necromancer's two can't be told apart, so neither is.
 const SIGNATURE_EVO = { knight: 'excalibur', archer: 'stormstring', mage: 'meteor', rogue: 'shadowstrike', paladin: 'judgement', druid: 'worldroot', berserker: 'bloodstorm', witchhunter: 'purifier' };
-// The evolutions a run before has made, in PROGRESS.evolutions' order: until a weapon's has been
-// made, a card, the pause screen and the Codex never name its relic (Game.evoKnown).
+// The evolutions made in past runs, in PROGRESS.evolutions' order. Merely
+// learning a hero's starting recipe does not count as discovery.
 export const knownEvos = (p) => EVOS.filter((id, i) => hasEvo(p, i));
 // Whether a lock's weapon or relic may be found: its milestone reached, and, one for sale, bought.
 const lockUsable = (p, i) => lockOpen(p, i) && (!LOCKS[i].buy || (p.up?.[LOCKS[i].id] || 0) > 0);
@@ -770,11 +770,12 @@ export function setHome(profile, id, on) {
   return { ok: true, profile: p };
 }
 
-export function buyUpgrade(profile, id) {
+export function buyUpgrade(profile, id, expectedRank) {
   const p = sanitizeProfile(profile);
   const u = UPGRADES.find((x) => x.id === id);
   if (!u) return { ok: false, profile: p, error: 'Unknown upgrade' };
   const rank = p.up[id] || 0;
+  if (expectedRank !== undefined && expectedRank !== rank) return { ok: false, profile: p, error: 'Rank changed. Check the new price.' };
   if (rank >= u.max) return { ok: false, profile: p, error: 'Already at max rank' };
   if (!upgradeOpen(p, u)) return { ok: false, profile: p, error: 'Not yet for sale' };
   const cost = upgradeCost(id, rank);

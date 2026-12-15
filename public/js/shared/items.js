@@ -6,7 +6,7 @@
 // Every function here is pure and treats its input as untrusted.
 
 import { WEAPONS } from '../data/weapons.js';
-import { PASSIVES } from '../data/passives.js';
+import { PASSIVES, ECHO_EFFECT } from '../data/passives.js';
 
 // What each of a crypt's lords leaves besides its coins and gold, rolled lord by lord, every
 // lord alike and whatever the hero's luck (Game.lordDefeated): half the time both a piece of gear
@@ -102,7 +102,7 @@ export const baseStatRange = (slot, rarity) => BASE_STAT[slot] ? statRange(BASE_
 
 // A legendary's power, on top of its four stats. `stat` is in the hero's own units.
 export const POWERS = {
-  echo: { text: '+1 projectile for every weapon', stat: { amount: 1 } },
+  echo: { text: ECHO_EFFECT, stat: { amount: 1 } },
   wrath: { text: 'Critical hits deal +40% damage', stat: { critMult: 0.4 } },
   undying: { text: 'Rise once more when you fall', stat: { revival: 1 } },
   titan: { text: '+20% health and +2 armor', stat: { maxHp: 0.2, armor: 2 } },

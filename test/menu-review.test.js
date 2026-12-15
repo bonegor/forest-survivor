@@ -148,6 +148,73 @@ test('Armory arrows follow the upgrade list and never jump diagonally at its edg
   press('ArrowUp');assert.equal(a.ui.focusId,'u_banish');
 });
 
+test('portrait Armory pairs the upgrades and keeps the selected rank visible through navigation and rotation', () => {
+  const a = app({ ...defaultProfile(), gold: 5000 }), s = new ArmoryScreen();
+  s.enter(a);
+  const paint = () => draw(s, a, 240, 460);
+  const item = id => a.ui.items.find(it => it.id === id);
+  const step = (key, expected) => {
+    input.justDown.add(key);paint();paint();
+    assert.equal(a.ui.focusId, expected);
+    const it = item(expected);
+    assert.ok(it.y >= 38 && it.y + it.h <= 460, expected);
+    if (expected.startsWith('u_')) assert.ok(it.y + it.h < item('buy_upgrade').y - 100);
+  };
+  paint();
+  step('ArrowRight', 'u_haste');
+  step('ArrowDown', 'u_endurance');
+  step('ArrowDown', 'u_echo');
+  step('ArrowDown', 'u_vitality');
+  step('ArrowLeft', 'u_armor');
+  step('ArrowDown', 'u_recovery');
+  step('ArrowDown', 'u_revival');
+  step('ArrowDown', 'u_arsenal');
+  step('ArrowDown', 'u_magnet');
+  step('ArrowDown', 'u_wisdom');
+  step('ArrowDown', 'u_reroll');
+  step('ArrowDown', 'buy_upgrade');
+  step('ArrowDown', 'back');
+  step('ArrowUp', 'u_reroll');
+  assert.ok(s.scroll > 0);
+  for (const [w, h] of [[480, 270], [260, 563], [293, 633], [390, 844]]) {
+    draw(s, a, w, h);
+    const it = item('u_reroll');
+    assert.ok(it.y >= 38 && it.y + it.h <= h - 33);
+    if (w >= h) continue;
+    assert.ok(['back', 'refund', 'buy_upgrade'].every(id => item(id).h >= 24));
+    assert.ok(it.y + it.h < item('buy_upgrade').y - 100);
+    if (h >= 630) assert.ok(a.ui.items.filter(it => it.id.startsWith('u_')).every(it => it.h >= 24 && it.y >= 38 && it.y + it.h < item('buy_upgrade').y));
+  }
+});
+
+test('tapping an Armory rank inspects it, scrolling cannot buy and one Buy tap spends once', async () => {
+  const oldDevice = input.device, oldMouse = { ...input.mouse };
+  const a = app({ ...defaultProfile(), gold: 100 }), calls = [];
+  a.store.buy = async (id, rank) => { calls.push([id, rank]);return true; };
+  const s = new ArmoryScreen(), m = input.mouse;
+  const drawPhone = () => draw(s, a, 260, 563);
+  const tap = id => {
+    const it = a.ui.items.find(it => it.id === id);
+    Object.assign(m, { x: it.x + it.w / 2, y: it.y + it.h / 2, clicked: true, moved: true });
+    drawPhone();
+  };
+  try {
+    input.device = 'touch';
+    s.enter(a);drawPhone();
+    tap('u_echo');assert.equal(s.selected, 'echo');
+    assert.ok(a.ui.items.find(it => it.id === 'buy_upgrade').disabled);
+    tap('u_vitality');assert.equal(s.selected, 'vitality');
+    tap('u_vitality');
+    Object.assign(m, { down: true, y: 58 });drawPhone();
+    m.y = a.ui.items.find(it => it.id === 'buy_upgrade').y + 3;
+    drawPhone();m.down = false;m.clicked = true;drawPhone();
+    await Promise.resolve();
+    assert.deepEqual(calls, []);
+    tap('buy_upgrade');await Promise.resolve();
+    assert.deepEqual(calls, [['vitality', 0]]);
+  } finally { input.device = oldDevice;Object.assign(m, oldMouse); }
+});
+
 // MX-9, ME-3 and FH-6 of the 22 November 2026 review: the list showed no price and its three groups
 // no heading. Each row's price is the BUY button's (the first rank at its discount), none maxed,
 // shut or free; the headings are rows of the list, never in focus.

@@ -486,7 +486,7 @@ test('luck plays no part in what a crypt lord leaves: its drop, its gear, its go
     p.luck = luck;
     g.evolvable = () => [];
     g.drawUpgrades = () => [];
-    g.applyChoice = () => {};
+    g.applyChoice = card => card; // keep the draw for the count, leave the build untouched
     Math.random = mulberry32(31);
     let d = 0;
     for (let i = 0; i < n; i++) d += g.rollChest(kind).items.length;

@@ -1,3 +1,4 @@
+import { thornSpokes } from './limits.js';
 import { weaponSfx } from '../../engine/audio.js';
 import { TAU } from '../../engine/util.js';
 import { recordHeroAttack } from '../../game/hero-animation.js';
@@ -5,7 +6,7 @@ import { reachesFeet } from '../../game/hitbox.js';
 import { backFoe, inOpen, nearestOrBox, openLine, strong } from './common.js';
 
 const REACH = 118, RADIUS = 24, INWARD_SPEED = 105;
-const MAX_SPOKES = 8, MAX_HITS = 12, MAX_CASTS = 6, FADE = 0.13;
+const MAX_HITS = 12, MAX_CASTS = 6, FADE = 0.13;
 // Every TWIN.every-th cast (the first included) thorns close as well round the nearest foe on her
 // other side within TWIN.reach px, so the opening ring of rats and bats is thinned from both sides.
 const TWIN = { every: 2, reach: 60 };
@@ -39,7 +40,7 @@ class Convergence {
     this.left = Math.min(MAX_HITS, 3 + s.amount + s.pierce);
     this.hit = new Set();
     this.spokes = [];
-    const count = Math.min(MAX_SPOKES, 3 + s.amount);
+    const count = thornSpokes(s);
     for (let i = 0; i < count; i++) {
       const a = angle + i * TAU / count;
       const dx = Math.cos(a), dy = Math.sin(a);

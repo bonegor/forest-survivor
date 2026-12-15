@@ -61,20 +61,20 @@ test('the combat bus comes after the others and feeds the effects bus, so the ef
 });
 
 test('village ambience stays on the effects bus, fades with distance and ends without cleanup', () => {
-  const fire = during(() => audio.villageBed(0, 284, 218));
+  const fire = during(() => audio.villageBed(0, 0, 0));
   assert.ok(fire.some(n => n.kind === 'noise') && reaches(fire, sfxBus));
   assert.ok(fire.filter(n => n.kind === 'noise').every(n => n.end < now + 0.7));
-  assert.equal(during(() => audio.villageBed(0.1, 284, 218)).length, 0, 'same beat');
-  assert.equal(during(() => audio.villageBed(2, 60, 60)).length, 0, 'outside the fire');
-  const calls = during(() => audio.villageBed(13 / 7, 60, 60));
-  const quieter = during(() => audio.villageBed(66 / 7, 60, 60, true));
+  assert.equal(during(() => audio.villageBed(0.1, 0, 0)).length, 0, 'same beat');
+  assert.equal(during(() => audio.villageBed(2, 180, 90)).length, 0, 'outside the fire');
+  const calls = during(() => audio.villageBed(13 / 7, 180, 90));
+  const quieter = during(() => audio.villageBed(66 / 7, 180, 90, true));
   assert.equal(oscs(calls).length, 2);
   assert.ok(reaches(calls, sfxBus));
   const level = nodes => nodes.find(n => n.kind === 'gain').gain.events.find(e => e[0] === 'ramp')[1];
   assert.equal(level(quieter), level(calls) / 4);
   audio.setVolumes(1, 0);
   try {
-    assert.equal(during(() => audio.villageBed(4, 284, 218)).length, 0);
+    assert.equal(during(() => audio.villageBed(4, 0, 0)).length, 0);
   } finally { audio.setVolumes(0.55, 0.75); }
 });
 

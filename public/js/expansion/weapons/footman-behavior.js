@@ -1,3 +1,4 @@
+import { shockHits } from './limits.js';
 import { weaponSfx } from '../../engine/audio.js';
 import { stunFoe } from '../../game/effects.js';
 import { reachesBody, reachesFeet } from '../../game/hitbox.js';
@@ -8,7 +9,7 @@ const CUT_REACH = 34, CUT_HEIGHT = 7, CUT_TIME = 0.16;
 // The shock's reach and how many more foes than the weapon's amount it can wound (survivors only:
 // one it kills is free), enough to carry through a rank of rats a step deep, so the Footman is not
 // swamped by the opening swarm.
-const SHOCK_REACH = 36, SHOCK_MORE = 4, SHOCK_TIME = 0.23, SHOCK_DELAY = 0.11;
+const SHOCK_REACH = 36, SHOCK_TIME = 0.23, SHOCK_DELAY = 0.11;
 // The shock's sector: SHOCK_ARC at shock 1, each 0.1 of the weapon's shock (its levels) adding
 // 0.175 rad and a tenth to its reach, at most MAX_SHOCK_ARC.
 // CUT_ARC: the steel's arc, as drawn and as it strikes; SWEEP_SHARE: what the foes beside the lead
@@ -66,7 +67,7 @@ class RankShock {
     this.ang = ang;
     this.radius = SHOCK_REACH * w.s.area * w.s.shock;
     this.arc = Math.min(MAX_SHOCK_ARC, SHOCK_ARC + (w.s.shock - 1) * 1.75);
-    this.limit = w.s.amount + SHOCK_MORE;
+    this.limit = shockHits(w.s);
     this.damage = w.s.dmg * (w.def.evolved ? 0.66 : 0.58);
     this.knockback = w.s.kb * 0.55;
     this.t = 0;

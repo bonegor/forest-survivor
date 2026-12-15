@@ -5,7 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
-import { Gas, GAS, GLUTTON, shieldTakes, shamanAI, gemEaterAI } from '../public/js/game/pressure.js';
+import { KINDS as WEAPON_KINDS } from '../public/js/game/weapons.js';
+import { Gas, GAS, GLUTTON, GUARD_TIME, shieldTakes, shamanAI, gemEaterAI } from '../public/js/game/pressure.js';
 import { Enemy, HOVER } from '../public/js/game/enemies.js';
 import { Pickup } from '../public/js/game/pickups.js';
 import { defaultGem, gemRank } from '../public/js/art/soul-gems.js';
@@ -59,6 +60,54 @@ test("a Shieldbearer's shield takes a blow from the hero's side of it, not one f
   assert.equal(shieldTakes(e, { kx: -1, ky: 0 }, p), 1, 'from behind it: whole');
   assert.equal(shieldTakes(e, { kx: 0, ky: 0 }, p), 1, 'no push: whole');
   assert.equal(shieldTakes(foe(g, 'zombie', 60), { kx: 1, ky: 0 }, p), 1, 'only it has a shield');
+}));
+
+test('a block holds its original side, allows flanking, then turns again without any timer extension', () => gameCase((g, p) => {
+  for (const hz of [20, 60, 144]) {
+    const e = foe(g, 'shieldbearer', 60);
+    e.spd = 12;
+    const front = { kx: 1, ky: 0, noCrit: true }, back = { kx: -1, ky: 0, noCrit: true };
+    const blocked = g.hitEnemy(e, 40, front);
+    assert.equal(e.face, -1);
+    const until = e.data.guardUntil;
+    assert.equal(until, e.life + GUARD_TIME);
+    for (let i = 0; i < hz / 3; i++) e.update(1 / hz);
+    g.hitEnemy(e, 40, front);
+    assert.equal(e.data.guardUntil, until, 'repeated hits cannot keep it braced forever');
+    const x = p.x;
+    p.x = e.x + 55;
+    e.update(1 / hz);
+    assert.equal(e.face, -1);
+    assert.equal(shieldTakes(e, back, p), 1);
+    assert.ok(g.hitEnemy(e, 40, back) > 2 * blocked, 'flanking earns the full hit');
+    while (e.life <= until) e.update(1 / hz);
+    assert.equal(e.face, 1);
+    assert.ok(shieldTakes(e, back, p) < 1);
+    g.hitEnemy(e, 40, back);
+    assert.ok(e.data.guardUntil > until);
+    p.x = x;
+    e.init(g, 'shieldbearer', p.x + 70, p.y, { instant: true });
+    assert.equal(e.data.guardUntil, undefined, 'no borrowed guard from a recycled enemy');
+  }
+}));
+
+test('a Lightning Strike from above bypasses a shield no matter which way it throws the foe', () => gameCase((g, p) => {
+  const e = foe(g, 'shieldbearer', 35), w = g.addWeapon('lightning');
+  g.enemiesOnScreen = () => [e];
+  g.grid.rebuild(g.enemies, p.x, p.y);
+  const hits = [];
+  g.hitEnemy = (enemy, amount, options) => {
+    if (enemy === e && options.w === w && amount === w.s.dmg) hits.push(options);
+    return 0;
+  };
+  for (let i = 0; i < 32; i++) {
+    w.struck = new Set();
+    WEAPON_KINDS.lightning.shoot(w);
+  }
+  assert.equal(hits.length, 32);
+  assert.ok(hits.some(o => o.kx > 0) && hits.some(o => o.kx < 0));
+  assert.ok(hits.every(o => o.overhead && shieldTakes(e, o, p) === 1));
+  assert.ok(hits.some(o => shieldTakes(e, { ...o, overhead: false }, p) < 1));
 }));
 
 test("a Bloater bursts into gas where it dies, and the gas bites the hero standing in it", () => gameCase((g, p) => {

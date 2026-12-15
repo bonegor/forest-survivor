@@ -1,10 +1,11 @@
+import { guardCuts } from './limits.js';
 import { weaponSfx } from '../../engine/audio.js';
 import { recordHeroAttack } from '../../game/hero-animation.js';
 import { reachesFeet, reachesBody } from '../../game/hitbox.js';
 import { PC, P } from '../../game/particles.js';
 import { backFoe, drawCut, facing, facingFoe, inSight, strong } from './common.js';
 
-const REACH = 33, HEIGHT = 8, CUT_TIME = 0.17, ARC = 0.94, MAX_CUTS = 6, MAX_WIDTH = 18;
+const REACH = 33, HEIGHT = 8, CUT_TIME = 0.17, ARC = 0.94, MAX_WIDTH = 18;
 const GUARD_RECOVERY = 0.72, GUARD_DURATION_CAP = 0.34, CHARGE_TIME = 1.9;
 const STEEL = ['#333951', '#506c8a', '#95b4cb', '#d9ecff'];
 const GOLD = ['#5e4350', '#b28042', '#ffc665', '#fff4ca'];
@@ -149,7 +150,7 @@ export default {
 // a box in the lane is struck too and uses up none of it.
 function lane(w, angle, damage) {
   const { g, s } = w, dx = Math.cos(angle), dy = Math.sin(angle);
-  let left = Math.min(MAX_CUTS, s.amount + 1);
+  let left = guardCuts(s);
   for (const { e } of targets(w, angle)) {
     if (!e.prop && !left) continue;
     const kb = strong(e) ? 0 : s.kb;

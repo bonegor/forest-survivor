@@ -56,7 +56,9 @@ export default {
       (reachesFeet(e, p.x, p.y, tipX, tipY, width) ||
        reachesBody(e, p.x, p.y - HEIGHT, tipX, tipY - HEIGHT, width)) &&
       g.world.lineOfSight(p.x, p.y, e.x, e.y));
-    if (!w.hand && !targets.length) return false; // Hold the guard until a foe or breakable enters the lane.
+    // Maera can change lanes by turning. While she holds a ready cut, check
+    // every step so the first frame she faces a target can connect.
+    if (!w.hand && !targets.length) return 0;
     targets.sort((a, b) => dist2(a.x, a.y, p.x, p.y) - dist2(b.x, b.y, p.x, p.y));
     recordHeroAttack(w, angle);
     p.swing(angle);

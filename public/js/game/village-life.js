@@ -65,7 +65,7 @@ const CHICK = [
 export function catPose(t, hx, hy) {
   const pass = t % 12, right = pass < 6, phase = pass % 6;
   const distance = Math.max(0, phase - 3) * 8, progress = right ? distance : 24 - distance;
-  const x = 217 + progress, y = 195 + progress / 8;
+  const x = 205 + progress, y = 176 + progress / 8;
   const greeting = !distance && Math.hypot(hx - x, hy - y) < 27;
   const blink = (greeting ? phase % 1.5 : phase) > (greeting ? 1.22 : 2.77);
   const pose = distance ? 4 + Math.floor(distance) % 8 : Math.floor(phase * (greeting ? 4 : 2)) % 2 + (blink ? 2 : 0);
@@ -81,8 +81,8 @@ export function birdPose(t, bird) {
   const at = (travel + LAP - TRAIL[bird]) % LAP;
   const back = at >= LAP / 2, leg = at % (LAP / 2), dir = back ? -1 : 1;
   const a = Math.max(0, leg - 17) / 8;
-  const x = 338.5 + dir * (Math.min(leg, 17) - 8.5 + 8 * Math.sin(a));
-  const y = 197 - dir * 8 * Math.cos(a);
+  const x = 372.5 + dir * (Math.min(leg, 17) - 8.5 + 8 * Math.sin(a));
+  const y = 148 - dir * 8 * Math.cos(a);
   const peck = beat < 2.8 ? 0 : (beat - 2.8) % 0.6;
   const pose = bird ? Math.floor(travel * 1.5 + bird) % 2 :
     peck > 0.08 && peck < 0.38 ? (peck > 0.15 && peck < 0.3 ? 5 : 4) : Math.floor(travel * 0.72) % 4;
@@ -96,8 +96,8 @@ function pet(ctx, x, y, S, pose, frames, size) {
   ctx.drawImage(img, px - Math.round(img.width / 2) * S, py - (img.height - 1) * S, img.width * S, img.height * S);
 }
 
-// Chimney mouths in town pixels. The inn and the smith have hotter fires.
-const STACKS = [[227, 29, 1], [97, 28, 0.65], [319, 32, 0.7], [87, 169, 0.9]];
+// The forge stack, in camp pixels.
+const STACKS = [[234, 50, 1]];
 const PUFFS = [
   frame('.GG.', 'GZZg', '.gg.'),
   frame('..GGG..', '.GZZZG.', 'GZZZZgg', '.ggggg.'),
@@ -146,7 +146,7 @@ export function drawVillageLife(ctx, c, t, hero, village, settings = {}, tabby =
 // hearth's baked coals, with no additive blend or full-screen flash.
 export function drawVillageSparks(ctx, c, t, village, settings = {}) {
   if (settings.softFlash || settings.weather === false) return;
-  const S = c.S, x = Math.round((village.mx + 284 - c.x) * S), y = Math.round((village.my + 211 - c.y) * S);
+  const S = c.S, x = Math.round((village.mx + village.hearth.x - c.x) * S), y = Math.round((village.my + village.hearth.y - 20 - c.y) * S);
   for (let i = 0; i < 7; i++) {
     const age = (t * (0.62 + i * 0.05) + i * 0.41) % 1;
     const dx = (i - 3) * 0.8 + age * (3 + 3 * Math.sin(age * 7 + i));

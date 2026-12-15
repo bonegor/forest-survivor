@@ -279,16 +279,20 @@ export const Deck = {
     return !this.open || this.open.relics.includes(id);
   },
 
-  // Whether the player knows what a weapon evolves with: not until
-  // a run before has made its evolution (the profile's open.evos, shared/profile.js knownEvos).
+  // Whether the player has discovered the evolved weapon. The starter's
+  // recipe is public even before that first successful evolution.
   // With no profile's open (the tests, the bots) every evolution is known.
   evoKnown(id) {
     const evo = WEAPONS[id]?.evo;
     return !!evo && (!this.open?.evos || (evo.random || [evo.into]).some(into => this.open.evos.includes(into)));
   },
 
+  partnerVisible(id) {
+    return id === this.player.hero.weapon || this.evoKnown(id);
+  },
+
   // What a weapon's evolution waits on, as the cards and the pause screen tell it, or null for
-  // one with none: { state: 'unknown' } while evoKnown says no, else { relic, state }: 'owned'
+  // one with none: { state: 'unknown' } for hidden pairs, else { relic, state }: 'owned'
   // (held; a Phoenix Heart held, which evolves any, is owned for all), 'open' (it may still
   // come), or blocked this run: 'locked' (the profile hasn't opened it), 'banished', or 'full'
   // (no relic slot free). Null too under the Hollow Crown, where nothing evolves.
@@ -297,7 +301,7 @@ export const Deck = {
     if (!evo || p.noEvolve) return null;
     const any = [...p.passives.keys()].find((r) => PASSIVES[r].evolvesAny);
     if (any && !evo.onlyPartner && !p.hasRelic(evo.with)) return { relic: any, state: 'owned' };
-    if (!this.evoKnown(id)) return { state: 'unknown' };
+    if (!this.partnerVisible(id)) return { state: 'unknown' };
     const r = evo.with;
     const state = p.hasRelic(r) ? 'owned' : !this.relicOpen(r) ? 'locked' : this.banished.has('passive:' + r) ? 'banished' : p.passives.size >= this.maxRelics ? 'full' : 'open';
     return { relic: r, state };
@@ -528,22 +532,27 @@ export const Deck = {
 
   // Gives what a card (or a chest's draw) holds. quiet: no sound or number of its own, for
   // whatever shows it instead (the chest screen, a burst of auto-picked levels).
+  // Return the reward actually granted. A full-health Chicken earns Valor
+  // for this pick without turning off automatic healing for the next wound.
   applyChoice(c, quiet = false) {
     const p = this.player;
+    if (c.type === 'heal' && Math.ceil(p.hp) >= p.maxHp) c = { type: 'bless' };
     if (c.type === 'weapon') {
       const w = p.weapons.find((x) => x.id === c.id);
       if (w) w.levelUp();
       else if (!this.ownsWeapon(c.id) && !p.gearRanks.weapons.has(c.id) && p.weapons.length < this.maxWeapons && this.weaponOpen(c.id)) this.addWeapon(c.id);
     } else if (c.type === 'passive') {
       const rank = p.passives.get(c.id) || 0, def = PASSIVES[c.id];
-      if (!def || p.effectivePassiveRank(c.id, rank) >= def.max || (!rank && (p.gearRanks.passives.has(c.id) || !this.relicOpen(c.id) || p.passives.size >= this.maxRelics))) return;
+      if (!def || p.effectivePassiveRank(c.id, rank) >= def.max || (!rank && (p.gearRanks.passives.has(c.id) || !this.relicOpen(c.id) || p.passives.size >= this.maxRelics))) return c;
       p.passives.set(c.id, rank + 1);
       p.recompute();
     } else if (c.type === 'gold') {
       this.findGold(c.value);
       if (!quiet) sfx('coin');
     } else if (c.type === 'heal') {
+      const before = Math.ceil(p.hp);
       p.heal(p.maxHp * c.value, quiet);
+      return { ...c, healed: Math.ceil(p.hp) - before }; // the change on the health orb
     } else if (c.type === 'over') {
       // Its weapon, or the one at its top that has dealt the most if that one is gone.
       const w = p.weapons.find((x) => x.id === c.id && x.maxed && !x.fromGear) || this.overTarget();
@@ -563,6 +572,7 @@ export const Deck = {
       p[FILLERS[c.type].count]++; // a Blessing, of Valor, Haste or Reach
       p.recompute();
     }
+    return c;
   },
 
   // Level-ups that need no screen: once nothing but the fillers is left and the player ticked
@@ -570,26 +580,27 @@ export const Deck = {
   // that would open the level-up screen asks here first (the game screen, the screen itself for
   // the next waiting level, the bots, the developer panel). The levels' own sound and beam
   // played as they came (queueLevelUp); one line over the hero says what the lot gave
-  // ("Blessing ×17", "Haste ×4", "+35% health", "+41 gold"). True when no level-up is left waiting.
+  // ("Blessing ×17", "Haste ×4", "+35 HP", "+41 gold"). True when no level-up is left waiting.
   resolveAutoLevels() {
     const n = this.pendingLevels;
     if (n <= 0) return true;
     if (!this.autoReady()) return false;
     const p = this.player;
-    let gold = 0, heal = 0;
+    let gold = 0, heal = 0, valor = 0;
     for (let i = 0; i < n; i++) {
       // ALWAYS on a Blessing that gives nothing more is ALWAYS on Valor from then on, as the
       // pause menu then names it (blessingCapped).
       if (this.blessingCapped(this.autoPick)) this.autoPick = 'bless';
-      const c = this.filler(this.autoPick);
-      this.applyChoice(c, true);
+      const c = this.applyChoice(this.filler(this.autoPick), true);
       if (c.type === 'gold') gold += c.value;
-      else if (c.type === 'heal') heal += c.value * p.healMul; // as Player.heal gives it (the Paladin's Devotion)
+      else if (c.type === 'heal') heal += c.healed;
+      else if (c.type === 'bless') valor++;
     }
     this.pendingLevels = 0;
     const [text, style, sound] =
       this.autoPick === 'gold' ? [`+${gold} gold`, 'gold', 'coin']
-      : this.autoPick === 'heal' ? [`+${Math.min(100, Math.round(heal * 100))}% health`, 'heal', 'heal']
+      : this.autoPick === 'heal' && valor ? [`${heal ? '+' + heal + ' HP · ' : ''}+${valor} Valor`, 'holy', 'pick']
+      : this.autoPick === 'heal' ? [`+${heal} HP`, 'heal', 'heal']
       : [`${FILLERS[this.autoPick].tally} ×${p[FILLERS[this.autoPick].count]}`, 'holy', 'pick'];
     this.numbers.text(p.x, p.y - 22, text, style);
     sfx(sound);

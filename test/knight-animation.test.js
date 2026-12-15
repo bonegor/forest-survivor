@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import {Game} from '../public/js/game/game.js';
-import {SPR} from '../public/js/engine/sprites.js';
+import { ART } from '../public/js/art/defs.js';
+import {SPR,buildSprite} from '../public/js/engine/sprites.js';
 import {input} from '../public/js/engine/input.js';
 import {defaultProfile,metaBonuses} from '../public/js/shared/profile.js';
 import {WALK_ART_MOVE} from '../public/js/data/difficulty.js';
@@ -11,7 +12,10 @@ const context={globalAlpha:1,drawImage(){}};
 function game(){return new Game({hero:'knight',mode:'s15',meta:metaBonuses(defaultProfile()),settings:{},move:WALK_ART_MOVE});}
 function shown(g){g.drawPlayer(context,g.cam);return SPR.knight.frames.indexOf(g.player._rect[4]);}
 
-test('the real player clock visits the complete Plumed Knight walk at its imported cadence',()=>{
+test('the real player clock visits the complete V1 Plumed Knight walk at its imported cadence',t=>{
+  const current = SPR.knight;
+  SPR.knight = buildSprite('knight', ART.knight);
+  t.after(() => { SPR.knight = current; });
   const g=game(),p=g.player,old=input.bot;
   try{
     input.bot={x:1,y:0};
@@ -52,5 +56,5 @@ test('idle breath comes from the authored poses and keeps the foot anchor stable
     p.idleAnim=anim;shown(g);ys.push(g.player._rect[1]);
   }
   assert.equal(new Set(ys).size,1,'do not add the renderer bob on top of the authored idle');
-  assert.equal(SPR.knight.anchorY,plumed.footLine,'use the Plumed Knight foot line');
+  assert.equal(buildSprite('knight', ART.knight).anchorY,plumed.footLine,'use the Plumed Knight foot line');
 });

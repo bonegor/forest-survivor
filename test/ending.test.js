@@ -15,7 +15,8 @@ import { ArmoryScreen } from '../public/js/ui/screens.js';
 import { UI } from '../public/js/ui/ui.js';
 import { input } from '../public/js/engine/input.js';
 import { view } from '../public/js/engine/view.js';
-import { SPR } from '../public/js/engine/sprites.js';
+import { ART } from '../public/js/art/defs.js';
+import { buildSprite, SPR } from '../public/js/engine/sprites.js';
 import { bounds } from '../public/js/engine/pixels.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { defaultProfile, metaBonuses, UPGRADES } from '../public/js/shared/profile.js';
@@ -155,12 +156,12 @@ test('Ea-Nasir rises from his own body and walks clear of either screen edge bef
     } finally {Object.assign(view,saved);}
   }, 'eanasir'));
 
-test('the Sentinel and Berserker retain their approved native fall frames and cues', () => {
+test('V1 Sentinel and Berserker retain their approved native fall frames and cues', () => {
   for (const [hero, release, digest] of [
     ['sentinel', 1.10, 'b814e576971eae9d2effe586dc6161288e739bd3a14ba5b31c53246ce0803746'],
     ['berserker', 1.85, '42f7bf8147fc3ac1974b3e93cfa0cacf57cc154f9e641705d5bf0667c662614b'],
   ]) {
-    const fall = SPR[hero].fall, hash = createHash('sha256');
+    const fall = buildSprite(hero, ART[hero]).fall, hash = createHash('sha256');
     for (const { buf } of fall.frames) hash.update(new Uint8Array(buf.d.buffer));
     assert.equal(hash.digest('hex'), digest, hero);
     assert.equal(fall.wisp.release, release);

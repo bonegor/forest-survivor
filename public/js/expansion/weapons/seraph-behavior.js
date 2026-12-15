@@ -1,10 +1,11 @@
+import { wingHits } from './limits.js';
 import { weaponSfx } from '../../engine/audio.js';
 import { recordHeroAttack } from '../../game/hero-animation.js';
 import { reachesFeet } from '../../game/hitbox.js';
 import { facing, facingFoe, inOpen, openLine, strong } from './common.js';
 
 const REACH = 32, WING_START = 9, WING_TRAVEL = 46, WING_SPREAD = 23;
-const STEPS = 12, MAX_HITS = 10, FADE = 0.1;
+const STEPS = 12, FADE = 0.1;
 
 class SunwingCut {
   constructor(w, ang) {
@@ -24,7 +25,7 @@ class SunwingCut {
     this.duration = Math.max(0.16, Math.min(0.38, 0.30 / s.speed));
     this.t = 0;
     this.step = 0;
-    this.left = Math.min(MAX_HITS, 4 + s.amount);
+    this.left = wingHits(s);
     this.hit = new Set();
     this.tip = this.centerTip();
     this.wings = [-1, 1].map(side => this.wingPath(side));

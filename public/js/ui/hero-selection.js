@@ -14,9 +14,11 @@ import { heroCrop, mix, trialScene, SCENE } from './scenes.js';
 import { goalText, featStars } from './ladder.js';
 import { flank } from './skin.js';
 import { MenuDialog } from './menu-dialog.js';
-import { drawGearDoll, gearDollFits, DOLL_FOOT, storedFits, slotLines } from './gear-doll.js';
+import { drawGearDoll, gearDollFits, gearDollFoot, DOLL_W, storedFits, slotLines } from './gear-doll.js';
 import { IDENTIFICATION_RULE } from './menu-copy.js';
 import { gearPreview, equippedStats, STAT_ICONS } from './gear-preview.js';
+import { starterRecipe } from './build-guide.js';
+import { openingStats } from './weapon-count.js';
 import { HeroShowcase } from './hero-showcase.js';
 import { DEMO } from '../engine/build.js';
 import { DEMO_HEROES, DEMO_DETAILS } from '../shared/demo.js';
@@ -34,15 +36,20 @@ export function heroSelectionLayout(W, H, count = SHOWN_HEROES.length) {
   const right = x + rosterW + 6, rightW = width - rosterW - 6;
   const top = 30, twoFooters = width < 340;
   const bottom = H - (twoFooters ? 50 : 30);
-  const stacked = rightW < 205;
-  const stageW = stacked ? rightW : clamp(Math.round(rightW * .30), 82, 118);
-  const stageH = Math.min(68, Math.round((bottom - top) * .34));
-  const stage = { x: right, y: top + (stacked ? 41 : 0), w: stageW, h: stageH };
-  const infoY = stage.y + stage.h + 5;
+  const stacked = rightW < 205, portrait = H >= 490 && H > W * 1.15;
+  // A phone held upright has room for a full-width stage above the loadout.
+  // Leave the left roster in place, including its independent scroll window.
+  const stageW = portrait || stacked ? rightW : clamp(Math.round(rightW * .30), 82, 118);
+  const stageH = portrait ? clamp(Math.round((bottom - top) * .32), 110, 250)
+    : Math.min(68, Math.round((bottom - top) * .34));
+  const stage = { x: right, y: top + (stacked && !portrait ? 41 : 0), w: stageW, h: stageH };
+  if (portrait) stage.zoom = H >= 760 ? 4 : 3;
+  const header = portrait ? { x: right, y: top + stageH + 3, w: rightW, h: rightW >= DOLL_W + 16 ? 77 : 41 }
+    : { x: stacked ? right : right + stageW + 3, y: top, w: stacked ? rightW : rightW - stageW - 3, h: stacked ? 38 : stageH };
+  const infoY = Math.max(stage.y + stage.h, header.y + header.h) + 5;
   return {
-    x, width, stacked, stage,
+    x, width, stacked, portrait, stage, header,
     roster: { x, y: top, w: rosterW, h: Math.min(bottom - top, ROSTER_HEADER + count * ROW_STEP + 3) },
-    header: { x: stacked ? right : right + stageW + 3, y: top, w: stacked ? rightW : rightW - stageW - 3, h: stacked ? 38 : stageH },
     info: { x: right, y: infoY, w: rightW, h: bottom - infoY },
     play: { x: twoFooters ? x : x + width - 148, y: H - (twoFooters ? 45 : 23), w: twoFooters ? width : 148, h: 17 },
   };
@@ -137,8 +144,14 @@ export class HeroScreen {
       const hy = foot + top * scale >= stage.y + 13 ? stage.y + 3 : stage.y + stage.h - 9;
       drawText(ctx, textWidth(hint) <= stage.w - 6 ? hint : hint.replace(' TO ', ' · '), stage.x + stage.w / 2, hy, { align: 'center', color: focused ? '#fee761' : '#c0cbdc' });
     }
+    if (L.portrait && !locked) {
+      const cd = Number(openingStats(h.weapon, this.preview.game.player).cd.toFixed(2));
+      const name = WEAPONS[h.weapon].name, line = `${name} · ${cd}s cooldown`;
+      const tempo = textWidth(line) <= stage.w - 8 ? line : `Cooldown ${cd}s`;
+      drawText(ctx, tempo, stage.x + stage.w / 2, stage.y + stage.h - 12, { align: 'center', color: '#c0cbdc' });
+    }
     const doll = gearDollFits(L);
-    this.identity(ctx, h, L.header, locked, doll ? DOLL_FOOT : 0);
+    this.identity(ctx, h, L.header, locked, doll ? gearDollFoot(L) : 0);
     this.details(ctx, ui, L.info, h, locked, dt);
     if (doll) drawGearDoll(ctx, ui, this, L, id, locked);
 
@@ -311,9 +324,11 @@ export class HeroScreen {
     const earned = locked ? [] : featStars(this.app.store.profile, h.id).filter(s => s[2]);
     const title = h.title.toUpperCase();
     const wrapStars = earned.length && textWidth(title) + earned.length * 7 + 20 > w;
-    const top = y + Math.floor((height - foot - (wrapStars ? 36 : 29)) / 2);
+    const showGear = foot && height - foot >= 44 && !locked && !wrapStars;
+    const top = y + Math.floor((height - foot - (showGear ? 38 : wrapStars ? 36 : 29)) / 2);
     drawText(ctx, fitText(h.name, w - 16, 'heading'), x + 8, top, { font: 'heading', color: ['#fff6c2', '#fee761', '#feae34'] });
     drawText(ctx, fitText(title, w - 16), x + 8, top + 17, { color: locked ? '#c28569' : '#c0cbdc' });
+    if (showGear) drawText(ctx, fitText('Equipped gear stays between runs', w - 16), x + 8, top + 27, { color: '#8fb8ff' });
     const starsX = wrapStars ? x + 8 : x + w - 6 - earned.length * 7;
     earned.forEach(([, color], i) => drawText(ctx, '★', starsX + i * 7, top + (wrapStars ? 27 : 17), { color }));
   }
@@ -326,9 +341,12 @@ export class HeroScreen {
     const loadout = new Map();
     for (const id of startWeapons(h)) { const name = WEAPONS[id].name; loadout.set(name, (loadout.get(name) || 0) + 1); }
     const weapons = wrapText([...loadout].map(([name, count]) => count > 1 ? `${name} x${count}` : name).join(' + '), inner - 20);
-    const targeting = wrapText(`Field targeting · ${h.targeting}`, inner);
-    const weaponDesc = wrapText(h.startDesc || WEAPONS[h.weapon].desc, inner);
-    const ownedUltimate = openFor(profile, h.id).ult;
+    const targeting = wrapText(`Auto · ${h.targeting}`, inner);
+    // The Knight's aiming line already describes the entire attack.
+    // Keep room for the perk and unlock goal on short displays.
+    const weaponDesc = h.id === 'knight' ? [] : wrapText(h.startDesc || WEAPONS[h.weapon].desc, inner);
+    const open = openFor(profile, h.id), ownedUltimate = open.ult;
+    const recipe = locked ? [] : starterRecipe(h, open, p).flatMap(line => wrapText(line, inner));
     const next = nextHeroUnlock(profile);
     // Each hero's longest run on the clock, any mode (profile bt): the next hero's note tells the
     // save's longest run with any hero (any hero's run recruits him), a hero of the save his own
@@ -342,14 +360,18 @@ export class HeroScreen {
     const notes = wrapText(note, inner);
     const runs = !locked && longest(h.id) ? wrapText(`Longest run with this hero: ${fmtTime(longest(h.id))}`, inner) : [];
     const statsY = locked ? notes.length * 9 + 20 : 0;
-    const cols = inner < 165 ? 2 : 4;
-    const rates = wrapText(`Attack ${Math.round(100 / p.cooldown)}% · Crit ${Math.round(p.crit * 100)}% · Regen ${Number(p.regen.toFixed(2))}`, inner);
+    const roomy = this.layout.portrait && height >= 360;
+    const cols = inner < 165 || (roomy && inner < 250) ? 2 : 4;
+    const rates = wrapText(`Attack rate ${Math.round(100 / p.cooldown)}% · Crit ${Math.round(p.crit * 100)}% · Regen ${Number(p.regen.toFixed(2))}`, inner);
     const ratesY = statsY + 14 + (4 / cols) * 28;
-    const weaponY = ratesY + rates.length * 9 + 7;
-    const descriptionY = weaponY + Math.max(16, weapons.length * 9) + 4;
-    const perkY = descriptionY + (targeting.length + weaponDesc.length) * 9 + 6;
-    const ultimateY = perkY + perk.length * 9 + 10;
-    const goalY = ultimateY + 13 + ult.length * 9 + 7;
+    const gap = roomy ? 12 : 0;
+    const weaponY = ratesY + rates.length * 9 + 7 + gap;
+    const descriptionY = weaponY + Math.max(16, weapons.length * 9) + 4 + gap / 2;
+    const recipeY = descriptionY + targeting.length * 9 + gap;
+    const summaryY = recipeY + recipe.length * 9 + gap / 2;
+    const perkY = summaryY + weaponDesc.length * 9 + 6 + gap;
+    const ultimateY = perkY + perk.length * 9 + 10 + gap;
+    const goalY = ultimateY + 13 + ult.length * 9 + 7 + gap;
     const total = goalY + (locked ? 0 : notes.length + runs.length) * 9 + 8;
     const most = Math.max(0, total - (height - 12));
     const mouse = input.mouse;
@@ -386,7 +408,8 @@ export class HeroScreen {
     if (shown(top + wy, icon.height)) ctx.drawImage(icon, tx, top + wy);
     weapons.forEach((line, i) => text(line, tx + 20, top + wy + 3 + i * 9, { color: '#fee761' }));
     targeting.forEach((line, i) => text(line, tx, top + descriptionY + i * 9, { color: '#ead4aa' }));
-    weaponDesc.forEach((line, i) => text(line, tx, top + descriptionY + (targeting.length + i) * 9, { color: '#c0cbdc' }));
+    recipe.forEach((line, i) => text(line, tx, top + recipeY + i * 9, { color: '#9ee562' }));
+    weaponDesc.forEach((line, i) => text(line, tx, top + summaryY + i * 9, { color: '#c0cbdc' }));
     perk.forEach((line, i) => text(line, tx, top + perkY + i * 9, { color: '#c0cbdc' }));
     text(fitText(h.ultName.toUpperCase() + (ownedUltimate ? '' : ' · LOCKED'), inner), tx, top + ultimateY, { color: ownedUltimate ? '#f6757a' : '#b39aac' });
     ult.forEach((line, i) => text(line, tx, top + ultimateY + 11 + i * 9, { color: '#c0cbdc' }));

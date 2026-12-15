@@ -1,5 +1,5 @@
 // The village's panels (ui/village.js opens them): Nanni's shop (BUY his shelf, SELL what the hero
-// wears and what the stash holds), Kessa Knucklebones' table (GAMBLE a wrapped kind) and the stash
+// wears and what the stash holds, UPGRADES for permanent ranks), Kessa Knucklebones' table (GAMBLE a wrapped kind) and the stash
 // chest (STASH: wear a piece, put one away, identify). Each is a frame like the run's shop
 // (ui/shop.js): a header with the speaker's face, name and words, the purse and the stash's count;
 // the tabs; a body of cells with the pane of the chosen one beside or under it; the action bar.
@@ -38,7 +38,7 @@ import { say as kessa } from '../data/kessa.js';
 // Each panel: the name its header gives, the face drawn beside it, and its tabs ([label, the tab
 // VillageTrade.cells knows]).
 const WHO = {
-  nanni: { name: 'NANNI', face: 'i_nanni', tabs: [['BUY', 'buy'], ['SELL', 'sell']] },
+  nanni: { name: 'NANNI', face: 'i_nanni', tabs: [['BUY', 'buy'], ['SELL', 'sell'], ['UPGRADES', 'upgrades']] },
   kessa: { name: 'KESSA', face: 'i_kessa', tabs: [['GAMBLE', 'gamble']] },
   stash: { name: 'INVENTORY', face: 'i_pack', tabs: [['ITEMS', 'stash']] },
 };
@@ -119,7 +119,7 @@ export class VillagePanel {
     return g;
   }
 
-  // True once it has closed (LEAVE, back, or I at the chest), as the village expects.
+  // True to close (LEAVE, back or I at the chest), 'armory' to continue to the full catalogue.
   draw(ctx, W, H, dt) {
     const ui = this.app.ui, m = this.model;
     this.t += dt;
@@ -135,11 +135,12 @@ export class VillagePanel {
       else if (r) this.sheetDone(ui, r);
       return false;
     }
-    const rows = m.cells(this.who, this.tabName);
-    const lay = villageLayout(W, H, input.device === 'touch', view.safe, rows.map((r) => r.length));
+    const startTab = this.tab;
+    let rows = m.cells(this.who, this.tabName);
+    const layout = () => villageLayout(W, H, input.device === 'touch', view.safe, rows.map((r) => r.length), this.def.tabs.length);
+    let lay = layout();
     const [px, py, pw, ph] = lay.panel;
     panel(ctx, px, py, pw, ph);
-    this.head(ctx, lay);
 
     // Held while a reveal plays, as the shop holds it: every cell takes the focus and drops a
     // press; a press only skips the reveal. Busy, the stand-in UI holds everything.
@@ -147,7 +148,7 @@ export class VillagePanel {
     const pressed = input.pressed('select') || input.mouse.clicked;
     kit.begin(dt);
     const keys = !held && !busy && kit.lockT <= 0;
-    let leave = false, open = null, act = null;
+    let leave = false, armory = false, open = null, act = null;
     const tabs = this.def.tabs;
     const onTab = tabs.some((_, i) => kit.focused('vp_tab' + i));
     if (onTab) kit.take('left', 'right');
@@ -161,8 +162,21 @@ export class VillagePanel {
       if (button(ctx, kit, 'vp_tab' + i, x, y, w, h, tabs[i][0], { group: 'vp_tabs', home: on, on, held }) && !on) this.setTab(kit, i);
     });
 
-    // The cells, under the ids the kit knows them by, each chosen by a first press.
+    // The panel and tab strip stay put. Switch the cells, prices and actions
+    // together, including on the very frame a shoulder button changes tabs.
+    if (this.tab !== startTab) {
+      rows = m.cells(this.who, this.tabName);
+      lay = layout();
+    }
+    this.head(ctx, lay);
     const shown = new Map(), flat = rows.flat();
+    if (this.chooseRank && this.tabName === 'upgrades' && flat[0]?.ref?.upgrade) {
+      this.sel = flat[0].key;
+      this.chooseRank = false;
+    }
+    // Mark the displayed example without turning its first tap into an action.
+    const preview = !this.sel && lay.list && (flat.find(cell => !cell.poor && !cell.sold && !cell.pane?.why)
+      || flat.find(cell => !cell.sold && !cell.poor) || flat.find(cell => !cell.sold) || flat[0]);
     if (lay.list) paneWell(ctx, lay.body);
     flat.forEach((cell, i) => {
       const rect = lay.grid[i];
@@ -174,7 +188,7 @@ export class VillagePanel {
         ctx.fillRect(rect[0] + 1, rect[1], rect[2] - 2, rect[3]);
       }
       const draw = lay.list ? drawRow : itemCell;
-      const r = draw(ctx, kit, id, rect, cell, { selected: cell.key === this.sel, held, purse: m.profile.gold });
+      const r = draw(ctx, kit, id, rect, cell, { selected: cell.key === this.sel, preview: cell === preview, held, purse: m.profile.gold });
       if (held || busy) return;
       if (r === 'select') this.sel = cell.key;
       else if (r === 'act' && cell.ref && !cell.empty) open = id;
@@ -183,7 +197,7 @@ export class VillagePanel {
     if (lay.wearer) this.drawWearer(ctx, lay.wearer);
     if (this.sel && !shown.has('vp_' + this.sel)) this.sel = null;
     const cur = this.sel ? shown.get('vp_' + this.sel) : null;
-    const inspect = cur || (lay.list && (flat.find(cell => !cell.poor && !cell.sold) || flat[0]));
+    const inspect = cur || preview;
     if (this.armed && this.sel !== this.armSel) this.armed = null;
 
     // The pane, then the action bar of what it showed whole.
@@ -204,6 +218,14 @@ export class VillagePanel {
         if (button(ctx, kit, id, x, y, w, h, fitText(label, w - 12), o)) act = { cell: cur, a: whole ? a : null, id };
       }
       if (this.armed && !kit.focused(this.armed)) this.armed = null;
+    } else if (lay.primary && preview && !held) {
+      const [x, y, w, h] = lay.primary;
+      const label = input.device === 'touch' ? 'Tap a row for actions' : input.device === 'mouse' ? 'Click a row for actions' : 'Choose a row for actions';
+      drawText(ctx, label, x + 3, y + ((h - 7) >> 1), { color: CAPTION });
+    }
+    if (this.tabName === 'upgrades' && lay.secondary && !this.reveal) {
+      // The short shelf never hides the full catalogue or its refund action.
+      if (button(ctx, kit, 'vp_armory', ...lay.secondary, 'FULL ARMORY', { held, pointer: false })) armory = true;
     }
     const [lx, ly, lw, lh] = lay.leave;
     if (button(ctx, kit, 'vp_leave', lx, ly, lw, lh, 'LEAVE', { held: held || this.t < LEAVE_HOLD, color: CAPTION, pointer: false })) leave = true;
@@ -248,6 +270,7 @@ export class VillagePanel {
       sfx('back');
       return true;
     }
+    if (armory) return 'armory';
     if (revealed) this.unwrapped(ui);
     else if (open) {
       this.armed = null;
@@ -263,7 +286,8 @@ export class VillagePanel {
   head(ctx, lay) {
     const p = this.model.profile;
     panelHead(ctx, lay, {
-      face: this.def.face, name: this.def.name, words: this.said || this.greeting, purse: p.gold, stash: p.stash.length, key: this,
+      face: this.def.face, name: this.def.name, words: this.said ||
+        (this.tabName === 'upgrades' ? 'Permanent for all heroes. Refund ranks at the Armory.' : this.greeting), purse: p.gold, stash: p.stash.length, key: this,
       capacity: this.who === 'stash',
     });
   }
@@ -327,9 +351,12 @@ export class VillagePanel {
     });
   }
 
-  // Another tab: its button takes the focus and nothing is chosen there.
+  // Leave the previous deal's dialogue behind, so the new tab explains
+  // itself immediately. A warning about an unsaved change stays visible.
   setTab(kit, i) {
+    if (this.app.store.kept !== false) this.said = null;
     this.tab = i;
+    this.chooseRank = this.tabName === 'upgrades';
     this.sel = null;
     this.armed = null;
     kit.focusId = 'vp_tab' + i;
@@ -391,7 +418,15 @@ export class VillagePanel {
       return;
     }
     // A sale empties its cell; a purchase leaves its ware on the shelf, marked SOLD.
-    if (d.did === 'wear' || d.did === 'stash') {
+    if (d.did === 'upgrade') {
+      const u = this.model.ranks.find(u => u.id === d.ref.upgrade);
+      sfx('forge');
+      this.tell(this.app.store.kept === false ? 'This change could not be saved.' :
+        `${u.name} rank ${d.ref.rank + 1} · ${u.desc} for all heroes.`);
+      // A repeated press must never buy a second, more expensive rank.
+      ui.focus(this.from);
+      ui.lock(0.35);
+    } else if (d.did === 'wear' || d.did === 'stash') {
       sfx('buy');
       this.tell(nanni('buy', this.deals++));
     } else if (d.did === 'sell') {

@@ -165,7 +165,9 @@ test('a smoothed picture is sampled smooth; a blend the batch has not is left ou
 });
 
 test('the weapons\' mask: each quad keeps its part; the pass replays as cuts and the shown, only from a pass of one run', () => {
-  const { b, log } = batch();
+  const { b, log, fns } = batch();
+  let transfers = 0;
+  fns.bufferSubData = () => transfers++;
   const img = pic(8, 8);
   b.mask = MASK_SHOW;
   b.drawImage(img, 0, 0, 16, 16);
@@ -177,7 +179,9 @@ test('the weapons\' mask: each quad keeps its part; the pass replays as cuts and
   assert.deepEqual(quads(b).map((q) => q.mode), [0, 0, 0], 'drawn as drawn in the picture itself');
   void b.canvas;
   log.length = 0;
+  assert.equal(transfers, 1);
   assert.equal(b.replayMask(), true);
+  assert.equal(transfers, 1, 'replaying the same figures reuses the vertex buffer');
   const draws = log.filter((e) => e.call === 'draw');
   assert.deepEqual(draws.map((d) => [d.mask, d.phase, d.n]), [[1, 1, 3], [1, 2, 3]]);
   // A pass of two runs can't be replayed: its first run's depths are gone.

@@ -1,6 +1,6 @@
 // What a pick would do for this build. Only public information belongs here:
 // use the card's disclosed completion and Game.evoState, never an unseen recipe.
-import { PASSIVES } from '../data/passives.js';
+import { displacedPartner, relicNeed } from './build-guide.js';
 import { MAX_WEAPON_LEVEL } from '../data/weapons.js';
 import { REACT, REACT_WORD, reactionOf } from '../data/reactions.js';
 import { RIME } from '../game/player.js';
@@ -16,15 +16,8 @@ const payoff = {
 export function cardPreview(g, c, info, completes) {
   const p = g.player;
   if (completes) return { text: 'Open a chest to evolve', color: '#fee761' };
-  if (c.type === 'passive' && info.last && !PASSIVES[c.id].evolvesAny) {
-    for (const w of p.weapons) {
-      if (!w.maxed && g.banished.has('weapon:' + w.id)) continue;
-      const state = g.evoState(w.id);
-      if (state?.state === 'open' && state.relic !== c.id) {
-        return { text: `This leaves no room for ${PASSIVES[state.relic].name}`, color: '#feae34' };
-      }
-    }
-  }
+  const lost = displacedPartner(g, c);
+  if (lost) return { text: `This leaves no room for ${lost.relic.name}`, color: '#feae34' };
   if (c.isNew && (c.type === 'weapon' || c.type === 'passive')) {
     for (const id of [...p.weapons.map(w => w.id), ...p.passives.keys()]) {
       const kind = reactionOf(c.id, id);
@@ -33,9 +26,14 @@ export function cardPreview(g, c, info, completes) {
   }
   if (info.hint?.owned && (c.type === 'weapon' || c.isNew)) {
     const weapon = c.type === 'weapon' ? info.name : p.weapons.find(w =>
-      !w.evolved && w.def.evo?.with === c.id && g.evoKnown(w.id) && !g.banished.has('weapon:' + w.id))?.def.name;
+      !w.evolved && w.def.evo?.with === c.id && g.partnerVisible(w.id) && !g.banished.has('weapon:' + w.id))?.def.name;
     if (!weapon) return null;
     return { text: `Raise ${weapon} to rank ${MAX_WEAPON_LEVEL}, then open a chest`, color: '#fee761' };
+  }
+  if (c.type === 'weapon' && c.id === p.hero.weapon) {
+    const s = g.evoState(c.id);
+    if (s?.state === 'open') return { text: `Rank ${MAX_WEAPON_LEVEL} + ${info.hint.name} + chest to evolve`, color: '#fee761' };
+    if (s?.state === 'locked') return { text: `Unlock ${info.hint.name} · ${relicNeed(s.relic)}`, color: '#feae34' };
   }
   return null;
 }

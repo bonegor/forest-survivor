@@ -7,7 +7,8 @@
 // straight up or down counts as straight, so a creature steering round something doesn't
 // flicker from side to side.
 //
-// One exception: a monster's (or minion's) blow, shot or charge begun standing still turns it
+// A Shieldbearer holds its guard after blocking a blow (pressure.js).
+// A monster's (or minion's) blow, shot or charge begun standing still turns it
 // toward its target first. On the move it keeps facing the way it goes, even striking behind
 // itself. The hero turns only by walking: standing still he stays as he last faced, whatever
 // his weapons hit, behind or beside him. Only a blow the player strikes by hand (in the crypts,

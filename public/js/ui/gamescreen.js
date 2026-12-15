@@ -23,7 +23,7 @@ import { ShopOverlay } from './shop.js';
 import { LevelUpOverlay } from './levelup.js';
 import { ChestOverlay } from './chest.js';
 import { PauseOverlay } from './pause.js';
-import { ResultsOverlay } from './results.js';
+import { ResultsOverlay, settlementReport, recordResults } from './results.js';
 
 // The overlays' names, importable from here as from their own modules.
 export { LevelUpOverlay, FLIP, cardsReadyAt, LEVELUP_DELAY, BANISH_GO, BANISH_HOLD, chainStamp, offerKey, firstFind } from './levelup.js';
@@ -34,6 +34,10 @@ export { TALLY, PAYOUT, WOUND_RANKS, WOUND_TIPS, recommendedArmoryRank, armoryLi
 
 // A run opens out of black over START_VEIL s (GameScreen.frame; drawn only).
 const START_VEIL = 0.45;
+// A card or a chest takes the steering thumb off the virtual stick. Give
+// it a moment to return, ending immediately on any action. No invulnerability
+// or free movement, and no way to trigger it by pausing and unpausing.
+const TOUCH_RETURN = 0.24;
 // A strongbox by the camp on a save's first runs: the first champion's chest comes at 2:20
 // (spawner.js CHAMPION) and a new hero often falls before it, so without it a new save would not
 // see the chest screen.
@@ -95,7 +99,9 @@ export class GameScreen {
       // t: 0, lying still: the pickup draws no random number (Pickup), so seeded runs keep their dice.
       // Settled already (CHEST_SETTLE is for a chest that has just dropped): the hero setting off
       // past it at once opens it, rather than walking through it before it would open.
-      g.addPickup('chest', at.x, at.y, 0, { kind: 'elite', pop: false, t: 0 }).age = CHEST_SETTLE;
+      const box = g.addPickup('chest', at.x, at.y, 0, { kind: 'elite', pop: false, t: 0 });
+      box.age = CHEST_SETTLE;
+      if (this.runFrom === 0) g.guideChest = box;
       // Told from the second run on: the first run's opening hints keep the banners' room (hints.js).
       if (this.runFrom > 0) g.banner("The caravan's strongbox", `${this.runFrom + 1} of ${STRONGBOX.runs} · walk over it`, '#feae34', 2);
     }
@@ -106,6 +112,8 @@ export class GameScreen {
     this.seen = seenBox.read();
     this.offeredNew = [];
     this.overlay = null;
+    this.touchReturn = 0;
+    this.parked = false;
     this.finishShown = false;
     this.finishRect = null;
     this.away = false; // the game was left; the run pauses once it is back in play (frame)
@@ -124,6 +132,19 @@ export class GameScreen {
       return null;
     };
     this.touchFor(null);
+  }
+
+  // A reload between the fatal hit or the win and the results screen must
+  // not throw away the run. Park only what has already been collected.
+  // Leave the field, its queues and dice untouched. No network request or
+  // asynchronous lock can be relied on during pagehide.
+  parkFinishedRun() {
+    const g = this.game;
+    if (this.parked || g.result || !(g.levelComplete || g.state === 'dying')) return;
+    const res = g.runReport(g.levelComplete, g.state === 'dying');
+    this.app.store.stow(settlementReport(this, res));
+    this.parked = true;
+    recordResults(this, { ...res, stats: g.stats });
   }
 
   leave() {
@@ -163,6 +184,18 @@ export class GameScreen {
     input.touchRegions = overlay ? null : this.regions || null;
   }
 
+  returningToStick(dt) {
+    if (!(this.touchReturn > 0)) return false;
+    const axis = input.axis();
+    if (input.device !== 'touch' || this.game.state !== 'play' || axis.x || axis.y ||
+        input.pressed('potion') || input.pressed('ult') || input.down('strike') || input.pressed('strike')) {
+      this.touchReturn = 0;
+      return false;
+    }
+    this.touchReturn = Math.max(0, this.touchReturn - dt);
+    return this.touchReturn > 0;
+  }
+
   frame(dt) {
     const app = this.app, g = this.game;
     this.touchFor(this.overlay); // however the overlay came or went
@@ -180,7 +213,10 @@ export class GameScreen {
       // A fall can be cut short once it has played a second: Enter, a pad's A or a click go to the
       // results. Never Space, the ultimate's key. Unpressed it plays in full.
       if (g.state === 'dying' && g.deathT >= 1 && (input.pressed('select') || input.mouse.clicked)) g.finish(false);
-      if (!app.devHold) g.update(dt); // the developer panel can freeze the action
+      if (!app.devHold) {
+        if (this.returningToStick(dt)) g.fadeReal(dt);
+        else g.update(dt);
+      }
       // Nothing opens during a big beat. Afterwards, level-ups come before chests.
       // A find waits in the inventory; nothing opens by itself.
       const ready = g.state === g.playState && !g.momentRunning;
@@ -231,6 +267,9 @@ export class GameScreen {
     if (this.overlay) {
       const r = this.overlay.draw(ctx, W, H, dt);
       if (r === 'close') {
+        const reward = this.overlay instanceof LevelUpOverlay || this.overlay instanceof ChestOverlay ||
+          this.overlay instanceof TrophyOverlay || this.overlay instanceof ShopOverlay;
+        this.touchReturn = reward && input.device === 'touch' && g.state === 'play' ? TOUCH_RETURN : 0;
         this.overlay = null;
         app.ui.noSpace = false;
         this.touchFor(null);

@@ -1,3 +1,4 @@
+import { lineTrips } from './limits.js';
 import { weaponSfx } from '../../engine/audio.js';
 import { recordHeroAttack } from '../../game/hero-animation.js';
 import { pointSegGap } from '../../game/hitbox.js';
@@ -7,7 +8,7 @@ import { backFoe, inOpen, nearestOrBox, openLine } from './common.js';
 
 const REACH = 210, SPEED = 294;
 const LINE_REACH = 118, LINE_SCAN = 0.065; // the wire's width is the weapon's (4 px at level 1)
-const MAX_LINES = 5, MAX_TRIPS = 9, LINE_FADE = 0.18; // five: two arrows a shot
+const MAX_LINES = 5, LINE_FADE = 0.18; // five: two arrows a shot
 
 class Tripline {
   constructor(arrow, pin) {
@@ -26,7 +27,7 @@ class Tripline {
     this.damage = arrow.dmg * (w.evolved ? 0.7 : 0.63);
     this.slow = s.slow;
     this.evolved = w.evolved;
-    this.left = Math.min(MAX_TRIPS, s.amount + 2);
+    this.left = lineTrips(s);
     this.hits = new Set([pin.id]);
     this.dur = Math.min(s.dur, 3);
     this.t = 0;

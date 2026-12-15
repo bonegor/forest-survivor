@@ -26,11 +26,11 @@ function frame(screen, W, H, key) {
   try { screen.draw(ctx, W, H, 0.3); } finally { input.endFrame(); }
 }
 
-test('wide screens show the hero\'s eight slots as a row in the header, small and upright ones keep GEAR only', () => {
+test('wide and tall headers show eight gear slots, narrow ones keep GEAR only', () => {
   const mouse = { ...input.mouse };
   input.mouse.x = input.mouse.y = -1;
   try {
-    for (const [W, H] of [[640, 360], [480, 270], [568, 320], [844, 390]]) {
+    for (const [W, H] of [[640, 360], [480, 270], [568, 320], [844, 390], [293, 633], [390, 844]]) {
       const { screen, ui } = camp();
       frame(screen, W, H);
       const row = boxes(ui), header = screen.layout.header;
@@ -40,7 +40,7 @@ test('wide screens show the hero\'s eight slots as a row in the header, small an
         for (const other of ui.items) if (other !== b) assert.equal(overlap(b, other), false, `${W}x${H}: ${b.id} clear of ${other.id}`);
       }
     }
-    for (const [W, H] of [[320, 240], [400, 300], [293, 633]]) {
+    for (const [W, H] of [[320, 240], [400, 300], [260, 563]]) {
       const { screen, ui } = camp();
       frame(screen, W, H);
       assert.equal(gearDollFits(heroSelectionLayout(W, H)), false);

@@ -6,6 +6,7 @@ import { sfx } from '../engine/audio.js';
 import { SPR } from '../engine/sprites.js';
 import { clamp, ease } from '../engine/util.js';
 import { fitRich } from '../engine/font.js';
+import { urgentPotion } from '../game/loot/potion-hud.js';
 import { MILESTONES } from '../game/tuning.js';
 import { isFiller } from '../game/deck.js';
 import { WEAPONS } from '../data/weapons.js';
@@ -36,11 +37,11 @@ function drawPips(ctx, cx, y, level, max, t) {
 
 // Show the slots a pick can actually fill. Gear and temporary powers take no
 // space. Keep the centre line clear of both the chain and the LUCKY stamps.
-function drawSlots(ctx, W, y, g, level, color) {
+function drawSlots(ctx, W, y, g, level, color, forRun) {
   const weapons = g.player.weapons.length, relics = g.player.passives.size;
   const left = `WEAPONS ${weapons}/${g.maxWeapons}`, right = `RELICS ${relics}/${g.maxRelics}`;
   const side = Math.max(textWidth(left), textWidth(right));
-  const prompt = level + ' · choose one';
+  const prompt = level + (forRun ? ' · THIS RUN' : ' · choose one');
   const caption = W >= 2 * (side + 9) + textWidth(prompt) ? prompt : level;
   const counts = W >= 2 * (side + 9) + textWidth(caption);
   const pips = W >= 2 * (side + 20 + 6 * Math.max(g.maxWeapons, g.maxRelics)) + textWidth(caption);
@@ -61,6 +62,21 @@ function drawSlots(ctx, W, y, g, level, color) {
   };
   row(left, cx - gap, -1, weapons, g.maxWeapons, '#8fb8ff');
   row(right, cx + gap, 1, relics, g.maxRelics, '#9ee562');
+}
+
+// The cards dim the flask and its low-health prompt. Tell the player
+// *before* they pick so they can be ready when the action starts again.
+function healReminder(ctx, g, W, titleY) {
+  if (g.levelComplete || !urgentPotion(g)) return;
+  const key = input.device === 'touch' ? 'Tap flask' : input.device === 'pad' ? padKey('RS') : 'C';
+  const hp = Math.ceil(g.player.hp), room = W - 132; // clear of a chain and LUCKY
+  const label = [`${hp} HP · ${key} to heal after picking`, `${hp} HP · ${key} after pick`, `${key} after pick`]
+    .find(text => textWidth(text) <= room);
+  if (!label) return;
+  const cx = Math.round(W / 2), y = titleY - 13, w = textWidth(label) + 10;
+  ctx.fillStyle = '#181425';
+  ctx.fillRect(Math.floor(cx - w / 2), y - 2, w, 11);
+  drawText(ctx, label, cx, y, { align: 'center', color: '#9ee562' });
 }
 
 // The key that does what a button of the level-up's foot does, on a small cap at its left.
@@ -220,8 +236,9 @@ export class LevelUpOverlay {
     // (an Overcharge's icon is its weapon's) and before roll() deals the next.
     const rect = this.rects?.[i], info = rect ? choiceInfo(g, c) : null, gold = this.backs[i] === 'gold';
     if (always && this.fillersOnly) g.autoPick = c.type;
-    g.applyChoice(c);
-    this.gs.took = info ? takenFlyer(g, c, rect, info, gold) : null; // it flies to its cell (ui/taken.js)
+    const reward = g.applyChoice(c);
+    const shown = info && reward.type !== c.type ? choiceInfo(g, reward) : info;
+    this.gs.took = shown ? takenFlyer(g, reward, rect, shown, gold) : null; // it flies to its cell (ui/taken.js)
     if (this.teach) {
       const def = c.type === 'weapon' ? WEAPONS[c.id] : c.type === 'passive' ? PASSIVES[c.id] : null;
       if (def) g.hints.firstChoice = c.isNew ? `${def.name} learned` : `${def.name} reached rank ${c.level}`;
@@ -297,9 +314,16 @@ export class LevelUpOverlay {
     if (mile) g.milestoneDue(lvl);
     dim(ctx, W, H, 0.6 * Math.min(1, this.age / DIM_IN));
     const L = mile ? logo(`LEVEL ${lvl}!`) : logo('LEVEL UP!', ['#ffffff', '#c0f8ff', '#2ce8f5', '#0099db', '#124e89']);
+    const n = this.choices.length;
+    // Keep the entire choice group together and within thumb reach on a tall
+    // phone. Use real coordinates for buttons, long presses and hit testing.
+    const vertical = W < 300 || (n > 4 && W < 420) || (W < 420 && H >= 420);
+    const group = vertical ? n * (n === 4 ? 72 : 76) + 118 : 286;
+    const inset = Math.max(0, Math.floor((H - group) / 2));
+    const titleY = 18 + inset;
     // A shade behind the title, so the HUD's clock under it doesn't show through its letters.
     ctx.save();
-    ctx.translate(W / 2, 18 + L.height / 2);
+    ctx.translate(W / 2, titleY + L.height / 2);
     ctx.scale(1, 0.32);
     const shade = ctx.createRadialGradient(0, 0, 0, 0, 0, L.width * 0.62);
     shade.addColorStop(0, 'rgba(8,6,16,0.85)');
@@ -309,21 +333,21 @@ export class LevelUpOverlay {
     ctx.fillRect(-L.width, -L.width, L.width * 2, L.width * 2);
     ctx.restore();
     // Rotating light rays behind the title.
-    drawRays(ctx, W / 2, 28, W, this.t, mile ? '#feae34' : '#2ce8f5', mile ? 0.18 : 0.12);
+    drawRays(ctx, W / 2, titleY + 10, W, this.t, mile ? '#feae34' : '#2ce8f5', mile ? 0.18 : 0.12);
     const pop = this.t < 0.25 ? 1.6 - 0.6 * ease.outBack(this.t / 0.25) : 1;
     const s = Math.min(1, (W - 40) / L.width) * pop;
-    ctx.drawImage(L, Math.round(W / 2 - (L.width * s) / 2), Math.round(18 - (L.height * (s - 1)) / 2), Math.round(L.width * s), Math.round(L.height * s));
+    ctx.drawImage(L, Math.round(W / 2 - (L.width * s) / 2), Math.round(titleY - (L.height * (s - 1)) / 2), Math.round(L.width * s), Math.round(L.height * s));
     const healed = g.world.seals?.heals.get(lvl);
     const level = mile ? 'MILESTONE' : `LEVEL ${lvl}`;
-    drawSlots(ctx, W, 18 + L.height + 2, g, healed ? `LV ${lvl} · +${healed} HP` : level,
-      healed ? '#9ee562' : mile ? '#feae34' : '#c0cbdc');
+    drawSlots(ctx, W, titleY + L.height + 2, g, healed ? `LV ${lvl} · +${healed} HP` : level,
+      healed ? '#9ee562' : mile ? '#feae34' : '#c0cbdc', !this.fillersOnly);
     // Four cards: LUCKY!, stamped beside the title (where the screen is narrow, over its right end,
     // clear of the line under it).
     if (this.choices.length === 4 && !this.fillersOnly) {
       const c = tiltedStamp('LUCKY!', ['#ffffff', '#9ee562', '#63c74d'], true);
       const k = this.t < 0.25 ? 2.2 - 1.2 * ease.outBack(this.t / 0.25) : 1, cw = c.width * 2 * k, ch = c.height * 2 * k;
       const right = W / 2 + (L.width * s) / 2 + 6, fits = right + c.width * 2 <= W - 2;
-      const cx = fits ? right + cw / 2 : W - 4 - cw / 2, cy = fits ? 18 + L.height / 2 : Math.max(14, c.height + 1);
+      const cx = fits ? right + cw / 2 : W - 4 - cw / 2, cy = fits ? titleY + L.height / 2 : inset + Math.max(14, c.height + 1);
       ctx.drawImage(c, Math.round(cx - cw / 2), Math.round(cy - ch / 2), Math.round(cw), Math.round(ch));
     }
     // A chain of levels (chainStamp): "×3", then "2 of 3", stamped left of the title as LUCKY! is
@@ -333,21 +357,21 @@ export class LevelUpOverlay {
       const c = tiltedStamp(stamp, mile ? ['#ffffff', '#fee761', '#feae34'] : ['#ffffff', '#c0f8ff', '#2ce8f5'], false);
       const k = this.t < 0.25 ? 2.2 - 1.2 * ease.outBack(this.t / 0.25) : 1, cw = c.width * 2 * k, ch = c.height * 2 * k;
       const left = W / 2 - (L.width * s) / 2 - 6, fits = left - c.width * 2 >= 2;
-      const cx = fits ? left - cw / 2 : 4 + cw / 2, cy = fits ? 18 + L.height / 2 : Math.max(14, c.height + 1);
+      const cx = fits ? left - cw / 2 : 4 + cw / 2, cy = fits ? titleY + L.height / 2 : inset + Math.max(14, c.height + 1);
       ctx.drawImage(c, Math.round(cx - cw / 2), Math.round(cy - ch / 2), Math.round(cw), Math.round(ch));
     }
 
+    if (this.t >= .25) healReminder(ctx, g, W, titleY);
+
     ui.begin(dt);
-    const n = this.choices.length;
-    // Stack the cards on an upright phone where four side by side would cut off the text.
-    const vertical = W < 300 || (n > 4 && W < 360) || (W < 420 && H >= 420 && n <= 4);
     const always = this.fillersOnly; // each card has its ALWAYS toggle: under it, or beside it when stacked
     const touch = input.device === 'touch';
     let result = null, act = null; // act: a card to banish, once all are drawn
-    const top = 18 + L.height + 16; // clear of the line above, the focus ring and all
+    const top = titleY + L.height + 16; // clear of the line above, the focus ring and all
     // Under the cards their foot: a line of help, and the row of BANISH and REROLL (a maxed
     // build's screen: the line on ALWAYS alone).
     const foot = always ? 14 : 36;
+    const toggleGap = always && !vertical ? (touch && H >= 300 ? 28 : 15) : 0;
     let w, h;
     if (vertical) {
       w = W - 16 - (always ? 56 : 0);
@@ -355,12 +379,12 @@ export class LevelUpOverlay {
       h = Math.min(n === 4 ? 68 : 72, Math.floor((H - top - foot) / n) - 4);
     } else {
       w = Math.min(118, Math.floor((W - 20 - (n - 1) * 6) / n));
-      h = Math.min(156, H - top - foot - (always ? 15 : 0));
+      h = Math.min(156, H - top - foot - toggleGap);
     }
     const compact = !always && (h < 150 || w < 90);
     const at = (i) => (vertical ? [8, top + i * (h + 4)] : [Math.round(W / 2 - (n * w + (n - 1) * 6) / 2) + i * (w + 6), top]);
     // The foot stands right under the cards (a tall phone's), else at the bottom of the screen.
-    const bottom = vertical ? top + n * (h + 4) - 4 : top + h + (always ? 15 : 0);
+    const bottom = vertical ? top + n * (h + 4) - 4 : top + h + toggleGap;
     const p = g.player;
     const hasB = p.banishes > 0 || this.banishing || (p.meta?.banish || 0) > 0, hasR = p.rerolls > 0 || (p.meta?.reroll || 0) > 0;
     // Keep the buttons still as focus changes. Reserve a second line over them
@@ -400,14 +424,15 @@ export class LevelUpOverlay {
       if (result) break;
       if (always) {
         const on = this.always === i;
-        const tx = vertical ? x + w + 6 : x + 8, ty = vertical ? y + Math.floor(h / 2) - 6 : y + h + 3;
-        const tw = vertical ? 48 : w - 16;
-        if (button(ctx, ui, 'a' + i, tx, ty, tw, 12, '  ALWAYS', { color: on ? '#fee761' : '#8b9bb4', pointer: false })) {
+        const th = vertical ? (touch ? Math.min(h, 30) : 12) : toggleGap - 3;
+        const tx = vertical ? x + w + 6 : x + 5, ty = vertical ? y + Math.floor((h - th) / 2) : y + h + 3;
+        const tw = vertical ? 48 : w - 10;
+        if (button(ctx, ui, 'a' + i, tx, ty, tw, th, '  ALWAYS', { color: on ? '#fee761' : '#8b9bb4', pointer: false, held })) {
           this.always = on ? -1 : i;
           sfx(on ? 'back' : 'pick');
         }
         // The tick box, left of the word.
-        const bx = Math.round(tx + tw / 2 - textWidth('  ALWAYS') / 2), by = ty + 3;
+        const bx = Math.round(tx + tw / 2 - textWidth('  ALWAYS') / 2), by = ty + Math.floor((th - 6) / 2);
         ctx.fillStyle = on ? '#fee761' : '#5a6988';
         ctx.fillRect(bx, by, 6, 6);
         ctx.fillStyle = on ? '#feae34' : '#181425';
@@ -437,7 +462,7 @@ export class LevelUpOverlay {
       const fk = clamp((this.t - this.flips[i]) / FLIP.dur, 0, 1), face = fk >= 0.5;
       // Its note as it turns face up, a step up the run a card (stepPitch), as big as its back
       // (backSize: NEW rings, gold chimes); the lucky fourth card dealt a run of notes over it. A
-      // maxed build's fillers turn in silence: the same five every level.
+      // maxed build's fillers turn in silence: the same choices every level.
       if (face && this.heard && !this.heard[i]) {
         this.heard[i] = true;
         if (!this.fillersOnly) {
@@ -501,8 +526,11 @@ export class LevelUpOverlay {
         if (tall) itemMount(ctx, x + 22, y + lift + 21, 17, 38, accent);
         ctx.drawImage(ic, x + 22 - (iw >> 1), y + lift + iy, iw, ih);
         drawPips(ctx, x + 22, y + lift + (tall ? 41 : iy + ih + 2), c.level, info.max, this.t);
-        drawText(ctx, info.name, x + 44, y + lift + 6, { color: nameColor });
         const tag = textWidth(info.name) + textWidth(full) + 58 <= w ? full : short;
+        // A six-card hand can be only one line tall on a small landscape
+        // display. Show the benefit there even when no body text fits.
+        const title = h < 31 && info.brief ? info.brief : info.name;
+        drawText(ctx, fitText(title, w - 56 - (tag ? textWidth(tag) : 0)), x + 44, y + lift + 6, { color: nameColor });
         if (tag) drawText(ctx, tag, x + w - 6, y + lift + 6, { align: 'right', color: tagColor });
         // The lines that fit over the frame's foot, or over the gold line or the evolution's at it.
         const low = gold ? 33 : info.hint && h >= 64 ? 35 : 22;
@@ -517,12 +545,12 @@ export class LevelUpOverlay {
         if (info.synergy && told.length + more.length < room) drawText(ctx, fitText(info.synergy.text, w - 52), x + 44, y + lift + 17 + (told.length + more.length) * 9, { color: info.synergy.color });
         if (gold) drawText(ctx, completesLine(this.completes[i]), x + w - 6, y + lift + h - 14, { align: 'right', color: blink ? '#fee761' : '#feae34' });
         else if (info.hint && h >= 64) {
-          // Its evolution (evoHint): the relic and its state, or a relic yet unknown and a ?.
-          const hx = x + w - 6 - 16, hy = y + lift + h - 20, eh = info.hint;
+          // Known relics get an icon. Unseen recipes teach the general rule.
+          const eh = info.hint, hx = x + w - 6 - (eh.icon ? 16 : 0), hy = y + lift + h - 20;
           const word = eh.short && textWidth(`${eh.name} · ${eh.word}`) > w - 50 ? 'locked' : eh.word;
-          drawText(ctx, fitText(eh.unknown ? eh.name : `${eh.name} · ${word}`, w - 50), hx - 3, hy + 4, { align: 'right', color: eh.color });
+          const note = eh.warning ? `${eh.line1} ${eh.name}` : eh.unknown ? eh.name : `${eh.name} · ${word}`;
+          drawText(ctx, fitText(note, w - 50), hx - 3, hy + 4, { align: 'right', color: eh.color });
           if (eh.icon) ctx.drawImage(SPR[eh.icon].frames[0].c, hx, hy);
-          else drawText(ctx, '?', hx + 6, hy + 4, { color: '#8b9bb4' });
         }
       } else {
         // Use the native icon on short cards so the text still fits above
@@ -568,7 +596,7 @@ export class LevelUpOverlay {
           // Its evolution (evoHint), on two lines: the relic (or "Evolves with a relic") and its state.
           const hy = y + lift + h - 25, eh = info.hint;
           const line2 = eh.short && textWidth(eh.line2) > w - 12 ? eh.short : eh.line2;
-          drawText(ctx, fitText(eh.unknown ? eh.line1 : eh.name, w - 12), x + w / 2, hy - 2, { align: 'center', color: '#c0cbdc' });
+          drawText(ctx, fitText(eh.line1 || eh.name, w - 12), x + w / 2, hy - 2, { align: 'center', color: '#c0cbdc' });
           drawText(ctx, fitText(line2, w - 12), x + w / 2, hy + 8, { align: 'center', color: eh.color });
         }
       }

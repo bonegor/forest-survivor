@@ -108,6 +108,45 @@ async function sellInVillage(page, slot) {
   assert.ok(await page.evaluate(() => window.__fs.app.store.profile.gold) > gold);
 }
 
+// Revisit the funded save with a touch browser. Inspecting even an affordable
+// rank twice should never buy it. Only a separate Buy tap spends the gold.
+async function touchArmory(storageState, gold) {
+  const { context, page } = await openPage({
+    storageState, viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true,
+  });
+  await page.touchscreen.tap(150, 100);
+  await pressButton(page, 'play', true);
+  await pressButton(page, 'hero_continue', true);
+  await page.waitForFunction(() => window.__fs.app.screenName === 'village' && window.__fs.app.ui.lockT <= 0);
+  const point = await page.evaluate(() => {
+    const { app, view } = window.__fs;
+    const [x, y, w, h] = app.screen.routeButtons().find(r => r.id === 'nanni').rect;
+    const box = view.canvas.getBoundingClientRect();
+    return [box.left + (x + w / 2) * view.S * box.width / view.pxW, box.top + (y + h / 2) * view.S * box.height / view.pxH];
+  });
+  await page.touchscreen.tap(...point);
+  await page.waitForFunction(() => window.__fs.app.screen.panel?.who === 'nanni' && window.__fs.app.screen.panel.t >= .65);
+  await pressButton(page, 'vp_tab2', true);
+  await page.waitForFunction(() => window.__fs.app.screen.panel.tabName === 'upgrades');
+  await page.screenshot({ path: join(out, 'portrait-market.png') });
+  await pressButton(page, 'vp_armory', true);
+  await page.waitForFunction(() => window.__fs.app.screenName === 'armory');
+  await pressButton(page, 'u_vitality', true);
+  await page.waitForFunction(() => window.__fs.app.screen.selected === 'vitality');
+  await pressButton(page, 'u_might', true);
+  await page.waitForFunction(() => window.__fs.app.screen.selected === 'might');
+  await pressButton(page, 'u_might', true);
+  await page.screenshot({ path: join(out, 'portrait-armory.png') });
+  assert.equal(await page.evaluate(() => window.__fs.app.store.profile.gold), gold);
+  await pressButton(page, 'buy_upgrade', true);
+  await page.waitForFunction(() => window.__fs.app.store.profile.up.might === 1 && !window.__fs.app.screen.busy);
+  assert.equal(await page.evaluate(() => window.__fs.app.store.profile.gold), gold - 75);
+  await pressButton(page, 'back', true);
+  await page.waitForFunction(() => window.__fs.app.screenName === 'village');
+  assert.equal(await page.evaluate(() => window.__fs.app.screen.figure.player.might), 1.05);
+  await context.close();
+}
+
 try {
   await new Promise((ok, fail) => server.once('error', fail).listen(0, '127.0.0.1', ok));
   const { context, page } = await openPage({ viewport: { width: 1280, height: 720 } });
@@ -127,10 +166,27 @@ try {
   assert.ok(await page.evaluate(slot => !!window.__fs.app.store.profile.gear.knight[slot], boughtSlot));
   await sellInVillage(page, boughtSlot);
   const bankAfterSale = await page.evaluate(() => window.__fs.app.store.profile.gold);
+  // Spend actual proceeds, then check the next run's stats and the saved balance.
+  await pressButton(page, 'vp_tab2');
+  await page.waitForFunction(() => window.__fs.app.screen.panel.tabName === 'upgrades');
+  const price = await page.evaluate(() => window.__fs.app.screen.model.cells('nanni', 'upgrades')[0].find(c => c.ref.upgrade === 'might').price);
+  assert.equal(price, 75);
+  await pressButton(page, 'vp_u_might');
+  await page.waitForFunction(() => window.__fs.app.screen.panel.sel === 'u_might');
+  await page.screenshot({ path: join(out, 'village-upgrades.png') });
+  if (await page.evaluate(() => !!window.__fs.app.screen.panel.sheet)) await pressButton(page, 'detail_upgrade');
+  else await pressButton(page, 'vp_primary');
+  await page.waitForFunction(() => window.__fs.app.store.profile.up.might === 1 && !window.__fs.app.screen.busy);
+  await page.waitForFunction(() => window.__fs.app.screen.figure.player.might === 1.05);
+  assert.equal(await page.evaluate(() => window.__fs.app.store.profile.gold), bankAfterSale - price);
+  await pressButton(page, 'vp_armory');
+  await page.waitForFunction(() => window.__fs.app.screenName === 'armory' && window.__fs.app.screen.selected === 'might');
+  assert.equal(await page.evaluate(() => window.__fs.app.store.profile.up.might), 1);
   await page.reload();
   await page.waitForFunction(() => window.__fs?.app.screenName === 'title');
   assert.equal(await page.evaluate(() => window.__fs.app.store.profile.runs), 1);
-  assert.equal(await page.evaluate(() => window.__fs.app.store.profile.gold), bankAfterSale);
+  assert.equal(await page.evaluate(() => window.__fs.app.store.profile.gold), bankAfterSale - price);
+  assert.equal(await page.evaluate(() => window.__fs.app.store.profile.up.might), 1);
   assert.ok(!await page.evaluate(slot => window.__fs.app.store.profile.gear.knight?.[slot], boughtSlot));
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.__fs.app.ui.items.some(it => it.id === 'play'));
@@ -140,10 +196,21 @@ try {
   await pressButton(page, 'play');
   await pressButton(page, 'hero_continue');
   await page.waitForFunction(() => window.__fs.app.screenName === 'village' && window.__fs.app.ui.lockT <= 0);
+  await page.keyboard.press('4');
+  await page.waitForFunction(() => window.__fs.app.screenName === 'armory');
+  await pressButton(page, 'refund');
+  await pressButton(page, 'detail_refund');
+  await page.waitForFunction(() => !window.__fs.app.store.profile.up.might && !window.__fs.app.screen.busy);
+  assert.equal(await page.evaluate(() => window.__fs.app.store.profile.gold), bankAfterSale);
+  await pressButton(page, 'back');
+  await page.waitForFunction(() => window.__fs.app.screenName === 'village' && !window.__fs.app.screen.hold);
+  assert.equal(await page.evaluate(() => window.__fs.app.screen.figure.player.might), 1);
   await page.keyboard.press('5');
   await page.waitForFunction(() => window.__fs.app.screenName === 'mode');
   assert.equal(await page.evaluate(() => window.__fs.app.choice.hero), 'knight');
+  const saved = await context.storageState();
   await context.close();
+  await touchArmory(saved, bankAfterSale);
 
   for (const [name, width, height] of [['portrait', 390, 844], ['landscape', 844, 390]]) {
     const { context, page } = await openPage({ viewport: { width, height }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
@@ -156,7 +223,7 @@ try {
     await context.close();
   }
   assert.deepEqual(errors, [], 'Browser errors during play');
-  console.log('Passed desktop entry, movement, field purchase, quit, banking, village sale, reload, departure through the east gate, and both touch layouts. Captures in ' + out);
+  console.log('Passed desktop entry, movement, field purchase, quit, banking, village sale, market upgrade, reload, Armory refund, departure through the east gate, a touch purchase and both touch layouts. Captures in ' + out);
 } finally {
   await browser.close();
   server.closeAllConnections();

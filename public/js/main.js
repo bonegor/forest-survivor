@@ -3,6 +3,7 @@
 import { initView, view, presentUI } from './engine/view.js';
 import { initInput, input } from './engine/input.js';
 import { buildSprites } from './engine/sprites.js';
+import { gameHeroArt } from './art/heroes-v2/index.js';
 import { warmGpu } from './engine/warm.js';
 import { warmBatch } from './engine/glbatch.js';
 import { store, loadSettings, saveSettings, DEBUG, onThisMachine } from './engine/storage.js';
@@ -237,7 +238,7 @@ async function boot() {
   initInput(canvas);
   warmGpu(view); // first: the GPU builds its shaders while the torches are lit, not in the run (engine/warm.js)
   warmBatch(view.pxW, view.pxH); // and the horde's batch, where the GPU draws it (engine/glbatch.js)
-  buildSprites();
+  buildSprites(gameHeroArt(location.search));
   try {
     await store.init();
   } catch (e) {
@@ -258,6 +259,11 @@ async function boot() {
     app.audioUnlocked = true;
   };
   for (const ev of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(ev, unlock, { passive: true });
+  // A tab switch only pauses. A page in the back/forward cache can still
+  // resume, so keep its run on the field until the player finishes.
+  window.addEventListener('pagehide', e => {
+    if (!e.persisted) app.screen?.parkFinishedRun?.();
+  });
   // The first screen opened before the loading line goes: a screen that fails to open says so there
   // (boot-guard.js leaves a line it did not write alone), not a dark page with no loop.
   try {

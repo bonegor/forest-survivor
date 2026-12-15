@@ -208,12 +208,10 @@ test('a Puffcap Spores puff poisons what it strikes, and fire on it then combust
   assert.equal(a.dots.poison.t, 0, 'Combust: the poison burnt up at once');
 }));
 
-// WB-8 (22 November 2026): a weapon card of one that can fuse says so on the free line, after a
-// reaction's: "Fuses: ???" until the fusion is known, then its partner, bright while held.
-test("a fusable weapon's card says it fuses: unknown, then its partner, bright once held; a reaction goes first", () => gameCase((g) => {
+test('known fusion partners show on cards and brighten when held, behind a reaction', () => gameCase((g) => {
   const frost = { type: 'weapon', id: 'frost', level: 1, isNew: true };
   g.fusions = [];
-  assert.deepEqual(cardFusionLine(g, frost), { text: 'Fuses: ???', color: '#8b9bb4' });
+  assert.equal(cardFusionLine(g, frost), null, 'no second mystery prompt on an early card');
   g.fusions = ['steamvent'];
   assert.deepEqual(cardFusionLine(g, frost), { text: 'Fuses: Firebomb Flask', color: '#8b9bb4' }, 'the base weapon he must find');
   g.addWeapon('flask');

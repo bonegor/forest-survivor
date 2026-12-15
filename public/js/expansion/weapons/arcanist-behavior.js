@@ -1,3 +1,4 @@
+import { sweepHits } from './limits.js';
 import { weaponSfx } from '../../engine/audio.js';
 import { clamp } from '../../engine/util.js';
 import { SPR } from '../../engine/sprites.js';
@@ -7,7 +8,7 @@ import { backFoe, inOpen, nearestOrBox, openLine } from './common.js';
 
 // EDGE: px either side of the crystal's path that it cuts (at area 1), broad enough that a bat or
 // a rat a step off the path does not get through the opening ring on Elite with the full Armory.
-const REACH = 132, FALLBACK_DISTANCE = 48, EDGE = 6, TAIL = 0.11, MAX_HITS = 10, MIN_TRAVEL = 34;
+const REACH = 132, FALLBACK_DISTANCE = 48, EDGE = 6, TAIL = 0.11, MIN_TRAVEL = 34;
 
 class MeridianSweep {
   constructor(w, angle, radius, direction) {
@@ -24,7 +25,7 @@ class MeridianSweep {
     this.radius = radius;
     this.edge = EDGE * s.area;
     this.steps = Math.max(1, Math.ceil(Math.abs(this.arc * radius) / 5));
-    this.charges = Math.min(MAX_HITS, 3 + s.amount);
+    this.charges = sweepHits(s);
     this.damage = s.dmg;
     this.dur = clamp(0.26 / s.speed, 0.1, 0.42);
     this.evolved = w.evolved;

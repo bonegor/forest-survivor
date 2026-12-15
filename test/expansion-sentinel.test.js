@@ -28,6 +28,27 @@ test('the Watchblade carries a cut through fallen foes and the earned bash reach
   assert.ok(shield.hp < shield.maxHp);
 });
 
+test('a ready Watchblade held over an empty lane fires on the first step facing the foe', () => {
+  const g = new Game({ hero: 'sentinel', mode: 's15', meta: metaBonuses(defaultProfile()), crypts: false });
+  const p = g.player, blade = g.mainWeapon();
+  g.world.lineOfSight = () => true;
+  const foe = g.spawnEnemy('zombie', p.x - 19, p.y, { instant: true, always: true, hpMul: 1000 });
+  g.grid.rebuild(g.enemies, p.x, p.y);
+  p.face = 1;
+  blade.update(blade.cd);
+  assert.equal(foe.hp, foe.maxHp);
+  assert.equal(blade.attackCharge, 1);
+  p.face = -1;
+  blade.update(1 / 144);
+  const hp = foe.hp;
+  assert.ok(hp < foe.maxHp);
+  assert.equal(blade.watchbladeCuts, 1);
+  assert.equal(blade.attackCharge, 0);
+  blade.update(blade.s.cd / 2);
+  assert.equal(foe.hp, hp);
+  assert.equal(blade.attackCharge, .5);
+});
+
 test('the Sentinel earns shield bashes from connected Watchblade cuts and keeps manual crypt timing', () => {
   const g = new Game({ hero: 'sentinel', mode: 's15', meta: metaBonuses(defaultProfile()), crypts: false });
   const p = g.player, blade = g.mainWeapon();

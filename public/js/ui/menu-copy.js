@@ -87,21 +87,25 @@ export function codexReaction(e) {
   return !e.hidden && e.open && (e.type === 'weapon' || e.type === 'relic') ? reactionLine(e.id) : '';
 }
 
-// A weapon's evolution as the Codex tells it, for this profile (prof): its relic is not named until
-// a run has made that evolution (knownEvos).
+// The starting recipe of each recruit is taught in hero selection. Keep the
+// result secret until it is actually found, just as on the level-up cards.
+const starterKnown = (id, prof) => prof.heroes?.some(hero => HEROES[hero]?.weapon === id);
 export function evolutionRecipe(e, prof) {
   if (e.hidden || e.type !== 'weapon') return null;
   const evo = WEAPONS[e.id].evo;
   if (!evo) return null;
   const rank = `Learned rank ${MAX_WEAPON_LEVEL}`;
-  if (!(evo.random || [evo.into]).some(id => knownEvos(prof).includes(id))) return `${rank} + unknown relic + chest. Leave a relic slot free to experiment.`;
+  if (!(evo.random || [evo.into]).some(id => knownEvos(prof).includes(id))) {
+    if (starterKnown(e.id, prof)) return `${rank} + ${PASSIVES[evo.with].name} + chest → ???`;
+    return `${rank} + unknown relic + chest. Leave a relic slot free to experiment.`;
+  }
   return `${rank} + ${PASSIVES[evo.with].name} + chest → ${evo.random ? 'random copper evolution' : WEAPONS[evo.into].name}`;
 }
 
 // ------------------------------------------------------------- evolutions --
 // The Codex's EVOLUTIONS tab: a tile for each evolution the save keeps (PROGRESS.evolutions), open
 // once a run has made it (knownEvos). Until then it is '???', and only the weapon it grows from
-// (BASE_OF) is told, never its relic.
+// (BASE_OF) is shown, plus its relic if it is an unlocked starter.
 
 // A weapon's place in WEAPONS.
 const WEAPON_AT = new Map(Object.keys(WEAPONS).map((id, i) => [id, i]));
@@ -116,7 +120,7 @@ export function evolutionEntries(prof, hidden = new Set()) {
   return PROGRESS.evolutions.filter((id) => BASE_OF[id] && (!ownerOf(BASE_OF[id]) || demoHeroAllowed(ownerOf(BASE_OF[id]))))
     .map((id) => {
       const from = BASE_OF[id], open = known.has(id);
-      return { type: 'evo', id, from, open, owner: ownerOf(from), copper: COPPER_IDS.includes(from), hideFrom: hidden.has(from), progress: open ? 1 : 0 };
+      return { type: 'evo', id, from, open, starter: starterKnown(from, prof) && !hidden.has(from), owner: ownerOf(from), copper: COPPER_IDS.includes(from), hideFrom: hidden.has(from), progress: open ? 1 : 0 };
     })
     .sort((a, b) => WEAPON_AT.get(a.from) - WEAPON_AT.get(b.from));
 }
@@ -133,13 +137,16 @@ function evolvesFrom(e) {
 
 // A tile's two lines: made, its recipe in short; not yet, what it grows from.
 export function evolutionSummary(e) {
-  if (!e.open) return `Evolves from ${evolvesFrom(e)}`;
+  if (!e.open && !e.starter) return `Evolves from ${evolvesFrom(e)}`;
   return `${e.copper ? 'Copper disc' : WEAPONS[e.from].name} + ${PASSIVES[WEAPONS[e.from].evo.with].name}`;
 }
 
-// The panel's lines: made, what it does and its whole recipe; not yet, only what it grows from.
+// All undiscovered results stay secret, even for known starter recipes.
 export function evolutionDetail(e) {
   if (!e.open) {
+    if (e.starter) return [`It grows from ${evolvesFrom(e)}.`, {
+      text: `Learned rank ${MAX_WEAPON_LEVEL} + ${PASSIVES[WEAPONS[e.from].evo.with].name} + chest → ???`, color: '#fee761',
+    }];
     return [e.copper ? 'One of the six forms a cursed copper disc can be forged into. Not yet made.' : `Not yet made. It grows from ${evolvesFrom(e)}.`,
       { text: `Learned rank ${MAX_WEAPON_LEVEL} + unknown relic + chest. Its recipe is told once a run has made it.`, color: '#feae34' }];
   }

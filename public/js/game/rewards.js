@@ -49,10 +49,10 @@ export const Rewards = {
       // The plain pool by weight: a Phoenix Heart due for certain is due on a level-up's cards
       // (levelChoices), not in a chest; nothing banished.
       const pool = this.upgradePool(), held = pool.filter((c) => !c.isNew);
-      const u = this.drawUpgrades(1, held.length ? held : pool)[0] || this.filler(this.autoPick || 'bless');
+      const pick = this.drawUpgrades(1, held.length ? held : pool)[0] || this.filler(this.autoPick || 'bless');
+      // Apply as we go so later draws see the new levels and restored HP.
+      const u = this.applyChoice(pick, true);
       items.push(u);
-      // Apply as we go so later draws see the new levels.
-      this.applyChoice(u, true);
       if (u.type === 'weapon') u.level = p.weapons.find((w) => w.id === u.id).level;
       else if (u.type === 'passive') u.level = p.passives.get(u.id);
       else if (FILLERS[u.type]?.count) u.level = p[FILLERS[u.type].count];

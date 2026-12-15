@@ -278,6 +278,7 @@ test("a strongbox by the camp on a save's first three nights, told from the seco
       Math.random = mulberry32(6);
       const gs = enter(runs), g = gs.game, p = g.player, [box] = boxes(g);
       assert.equal(boxes(g).length, 1, `run ${runs + 1}: one strongbox`);
+      assert.equal(g.guideChest, runs === 0 ? box : undefined, 'only the first run labels the chest itself');
       assert.equal(box.opts.kind, 'elite', "a champion's chest");
       assert.ok(Math.abs(Math.hypot(box.x - p.x, box.y - p.y) - Math.hypot(STRONGBOX.dx, STRONGBOX.dy)) < 1e-6, 'by the camp');
       assert.ok(!g.world.free || g.world.free(box.x, box.y), 'on open ground');
