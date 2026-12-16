@@ -282,7 +282,8 @@ test('Ranked\'s trial card shows no box, and a Nightmare ticked before plays Ran
 test('the first time Ranked is chosen a word says it is always Elite, once', () => {
   const { s, app } = trialScreen(unlockEverything(defaultProfile()), { mode: 'ranked' });
   assert.equal(s.dialog?.title, 'Always Elite');
-  assert.match(s.dialog.lines[0], /^Ranked is always played on Elite/);
+  assert.match(s.dialog.lines[0], /^Unlimited Survival is always played on Elite/);
+  assert.match(s.dialog.lines[1], /Equip gear.*Second Wind.*Echo/);
   assert.equal(loadSettings().rankedNote, true, 'remembered with the settings');
   // Closed with Enter, the focus is back on the trial, not on BEGIN (27 October 2026: browsing onto
   // it and closing the note, the next Enter began the run).

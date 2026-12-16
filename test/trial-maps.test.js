@@ -58,7 +58,7 @@ const winning = (maps, p = defaultProfile()) => maps.reduce((q, map) => applyRun
 
 // The trial screen as the game shows it, past its lock; the menu's backdrop keeps what it was asked
 // to draw (scene.drawn). settings: what the settings already hold.
-function trialScreen(profile = defaultProfile(), choice = {}, settings = {}) {
+function trialScreen(profile = defaultProfile(), choice = {}, settings = {}, params = {}) {
   jar.clear();
   const app = {
     ui: new UI(), store: { profile }, settings: { ...loadSettings(), ...settings },
@@ -68,16 +68,17 @@ function trialScreen(profile = defaultProfile(), choice = {}, settings = {}) {
       },
     },
     choice: { hero: 'knight', mode: 's15', diff: 'medium', nightmare: false, ...choice },
-    go(name) {
+    go(name, args) {
       this.went = name;
+      this.params = args;
     },
     startRun() {
       this.started = { ...this.choice };
     },
   };
   const s = new ModeScreen();
-  s.enter(app);
-  for (let i = 0; i < 20; i++) frame(s);
+  s.enter(app, params);
+  if (!app.went) for (let i = 0; i < 20; i++) frame(s);
   return { s, app };
 }
 
@@ -362,4 +363,94 @@ test("the challenge's map line tells a first win's bounty, or the night won on t
     frame(won.s, W, H);
     assert.equal(won.s.mapLine, 'The Sunscorch · won on Normal', `${W}x${H}`);
   }
+});
+
+test('east chooses only a Survival map, then the challenge, then Back returns by way of the maps', () => {
+  const { s, app } = trialScreen(winning(['desert']), { mode: 'dungeon', map: 'frozen' }, {}, { gate: 'east' });
+  assert.equal(app.choice.mode, 's15');
+  assert.equal(s.step, 'destination');
+  assert.equal(app.ui.focusId, 'map_frozen');
+  assert.ok(!app.ui.items.some(i => i.id.startsWith('m_')));
+  press(s, 'Enter');
+  assert.equal(s.step, 'difficulty');
+  assert.equal(app.ui.focusId, 'begin');
+  for (let i = 0; i < 20; i++) frame(s);
+  press(s, 'Escape');
+  assert.equal(s.step, 'destination');
+  assert.equal(app.ui.focusId, 'map_frozen');
+  for (let i = 0; i < 20; i++) frame(s);
+  press(s, 'Escape');
+  assert.equal(app.went, 'village');
+  assert.deepEqual(app.params, { atGate: true });
+  assert.equal(app.started, undefined);
+});
+
+test('each unlocked gate keeps its own mode and the first west visit needs separate acknowledgement', () => {
+  for (const [gate, mode] of [['north', 'dungeon'], ['west', 'ranked']]) {
+    const { s, app } = trialScreen(unlockEverything(defaultProfile()), {}, { rankedNote: false }, { gate });
+    assert.equal(s.step, 'difficulty');
+    assert.equal(app.choice.mode, mode);
+    if (gate === 'west') {
+      assert.equal(s.dialog?.title, 'Always Elite');
+      assert.equal(s.dialog.closeLabel, 'CONTINUE');
+      assert.equal(app.ui.focusId, 'detail_close');
+      press(s, 'Enter');
+      for (let i = 0; i < 20; i++) frame(s);
+      assert.equal(app.started, undefined);
+      assert.ok(!item(app, 'd_easy') && !item(app, 'nightmare'));
+    }
+    assert.ok(!app.ui.items.some(i => i.id.startsWith('m_') || i.id.startsWith('map_')));
+    assert.equal(app.ui.focusId, 'begin');
+    press(s, 'Escape');
+    assert.equal(app.went, 'village');
+    assert.deepEqual(app.params, { atGate: true });
+    const retry = trialScreen(app.store.profile, { mode: 's15' }, app.settings, { gate, again: true });
+    assert.equal(retry.s.dialog, undefined);
+    press(retry.s, 'Enter');
+    assert.equal(retry.app.started.mode, mode);
+  }
+  for (const gate of ['north', 'west']) {
+    const { app } = trialScreen(defaultProfile(), {}, {}, { gate });
+    assert.equal(app.went, 'village', 'a stale gate after changing saves cannot start a different trial');
+    assert.equal(app.started, undefined);
+  }
+});
+
+test('an active gate never creates an offscreen control or overlapping hit targets', () => {
+  const p = unlockEverything(defaultProfile());
+  for (const gate of ['east', 'north', 'west']) {
+    const { s, app } = trialScreen(p, {}, { rankedNote: true }, { gate });
+    for (const [W, H] of [[228, 172], [240, 210], [260, 563], [320, 420], [427, 240], [456, 256], [480, 270], [854, 480]]) {
+      for (const step of gate === 'east' ? ['destination', 'difficulty'] : ['difficulty']) {
+        s.step = step;
+        frame(s, W, H);
+        const items = app.ui.items;
+        for (const [i, a] of items.entries()) {
+          const note = W + ' x ' + H + ' ' + gate + ' ' + step + ' ' + a.id;
+          assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.w <= W && a.y + a.h <= H, note);
+          for (const b of items.slice(i + 1)) {
+            assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y,
+              note + ' clear of ' + b.id);
+          }
+        }
+      }
+    }
+  }
+});
+
+test('switching Oath of Iron refreshes the upgrade suggestion before starting and never affects Unlimited Survival', () => {
+  const p = unlockEverything(defaultProfile());
+  p.up.armor = 4;
+  const { s, app } = trialScreen(p, { diff: 'hard', oaths: [] }, {}, { gate: 'east', again: true });
+  const armor = s.prep.armor;
+  assert.ok(armor >= 4);
+  app.choice.oaths.push('iron');
+  frame(s);
+  assert.equal(s.prep.armor, 0);
+  assert.ok(!s.prep.order.includes('armor'));
+  app.choice.oaths.length = 0;
+  frame(s);
+  assert.equal(s.prep.armor, armor);
+  const west = trialScreen(p, { oaths: ['iron'] }, { rankedNote: true }, { gate: 'west' });
+  assert.equal(west.s.prep.armor, armor);
 });

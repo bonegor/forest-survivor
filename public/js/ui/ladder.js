@@ -24,7 +24,7 @@ const land = (id) => MAPS[id].name.replace(/^The /, 'the ');
 // night that opens the Dungeon are any hero's; a Dungeon clear is the named hero's. A survive goal
 // the save's longest run has met already is the next run's, as one recruit joins a run.
 export function goalText(goal) {
-  if (!goal) return 'Every trial is open. Climb the Ranked ladder!';
+  if (!goal) return 'Every gate is open. Set a new best in Unlimited Survival!';
   switch (goal.type) {
     case 'demo':
       return goal.complete ? 'Demo mastered! Try new builds and hunt rare crypt gear.' : 'Survive the Sunscorch with each of the three demo heroes';
@@ -36,10 +36,10 @@ export function goalText(goal) {
       return 'Win a night with any hero to open the Dungeon';
     case 'dungeon':
       return goal.unlocks === 'ranked'
-        ? `Beat the Dungeon with ${title(goal.hero)} to unlock Ranked`
+        ? `Beat the Dungeon with ${title(goal.hero)} to open the west gate to Unlimited Survival`
         : `Beat the Dungeon with ${title(goal.hero)} to bring ${title(goal.unlocks)} into it`;
     case 'elite':
-      return 'Win a night on Elite in Survival: Ranked is always played on Elite';
+      return 'Win a night on Elite to prepare for Unlimited Survival';
     default:
       return '';
   }
@@ -67,8 +67,8 @@ export function unlockText(key) {
   if (kind === 'dungeon') return `${cap(title(id))} may now enter the Dungeon!`;
   // A Survival map opened by the night won on the one before it (shared/profile.js openings).
   if (kind === 'map') return Object.hasOwn(MAPS, id) ? `${MAPS[id].name} is open!` : '';
-  if (key === 'mode:dungeon') return 'The Dungeon is open, starting with the Knight!';
-  if (key === 'mode:ranked') return 'Ranked unlocked: the endless night awaits!';
+  if (key === 'mode:dungeon') return 'North gate open · Dungeon Run starts with the Knight!';
+  if (key === 'mode:ranked') return 'West gate open · Unlimited Survival (Ranked)!';
   return '';
 }
 

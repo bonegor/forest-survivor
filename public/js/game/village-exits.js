@@ -6,15 +6,24 @@ export const GATE_HALF = 24;
 const INSET = 16;
 const NOTICE = 68;
 
-export function gatesFor(w, h, roadX, roadY) {
-  function gate(id, x, y, dx, dy) {
-    return { id, x: x - dx * INSET, y: y - dy * INSET, dx, dy, gate: true,
-      sign: id[0].toUpperCase() + id.slice(1) + ' gate', label: 'Leave town', verb: 'SET OUT' };
-  }
-  return [
-    gate('east', w, roadY, 1, 0), gate('west', 0, roadY, -1, 0),
-    gate('north', roadX, 0, 0, -1), gate('south', roadX, h, 0, 1),
-  ];
+// Only the active roads get an opening, roadbed, lights, sign or input
+// target. Mode ids are stable across the desktop build and older saves.
+export const GATE_ROUTES = [
+  { id: 'east', mode: 's15', sign: 'Survival', label: 'Survival', direction: 'East', ink: '#ffda89' },
+  { id: 'north', mode: 'dungeon', sign: 'Dungeon', label: 'Dungeon Run', direction: 'North', ink: '#98e4eb' },
+  { id: 'west', mode: 'ranked', sign: 'Unlimited', label: 'Unlimited Survival', direction: 'West', ink: '#f99fa8' },
+];
+
+export function gatesFor(w, h, roadX, roadY, modes = ['s15']) {
+  const edges = {
+    east: [w, roadY, 1, 0],
+    north: [roadX, 0, 0, -1],
+    west: [0, roadY, -1, 0],
+  };
+  return GATE_ROUTES.filter(g => g.mode === 's15' || modes.includes(g.mode)).map(g => {
+    const [x, y, dx, dy] = edges[g.id];
+    return { ...g, x: x - dx * INSET, y: y - dy * INSET, dx, dy, gate: true, verb: 'SET OUT' };
+  });
 }
 
 const distance = (g, x, y) => INSET + (g.x - x) * g.dx + (g.y - y) * g.dy;
@@ -59,7 +68,7 @@ export function drawExitLane(ctx, c, lane, t) {
     const pulse = (t * 1.45 + 1 - i / 3) % 1;
     ctx.globalAlpha = Math.min(1, open * 3) * (0.55 + 0.45 * Math.sin(Math.PI * pulse));
     for (let shade = 1; shade >= 0; shade--) {
-      ctx.fillStyle = shade ? '#482632' : i === 1 ? '#fff1aa' : '#ffc261';
+      ctx.fillStyle = shade ? '#482632' : i === 1 ? '#fff1aa' : lane.gate.ink;
       for (let j = -4; j <= 4; j++) {
         const d = 1 + i * 7 - Math.abs(j) - shade;
         const X = ox + (d * dx + j * dy - 1) * S, Y = oy + (d * dy + j * dx - 1) * S;

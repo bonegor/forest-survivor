@@ -36,12 +36,16 @@ export function heroSelectionLayout(W, H, count = SHOWN_HEROES.length) {
   const right = x + rosterW + 6, rightW = width - rosterW - 6;
   const top = 30, twoFooters = width < 340;
   const bottom = H - (twoFooters ? 50 : 30);
-  const stacked = rightW < 205, portrait = H >= 490 && H > W * 1.15;
+  const portrait = H >= 490 && H > W * 1.15;
   // A phone held upright has room for a full-width stage above the loadout.
   // Leave the left roster in place, including its independent scroll window.
-  const stageW = portrait || stacked ? rightW : clamp(Math.round(rightW * .30), 82, 118);
   const stageH = portrait ? clamp(Math.round((bottom - top) * .32), 110, 250)
-    : Math.min(68, Math.round((bottom - top) * .34));
+    : clamp(Math.round((bottom - top) * .34), 38, 68);
+  // Keep the first stat row and both scroll arrows usable on short displays.
+  // A stacked header takes 41 px above the stage, plus 5 px before the stats.
+  const stacked = rightW < 205 && (portrait || bottom - top - stageH - 46 >= 49);
+  const stageW = portrait || stacked ? rightW : rightW < 205
+    ? Math.max(46, Math.round(rightW * .34)) : clamp(Math.round(rightW * .30), 82, 118);
   const stage = { x: right, y: top + (stacked && !portrait ? 41 : 0), w: stageW, h: stageH };
   if (portrait) stage.zoom = H >= 760 ? 4 : 3;
   const header = portrait ? { x: right, y: top + stageH + 3, w: rightW, h: rightW >= DOLL_W + 16 ? 77 : 41 }
@@ -142,7 +146,9 @@ export class HeroScreen {
       const hint = input.device === 'pad' ? `${padKey('A')} ATTACK` : touch ? 'TAP TO ATTACK' : input.device === 'mouse' ? 'CLICK TO ATTACK' : 'ENTER TO ATTACK';
       const { foot, top, scale } = this.preview.geometry;
       const hy = foot + top * scale >= stage.y + 13 ? stage.y + 3 : stage.y + stage.h - 9;
-      drawText(ctx, textWidth(hint) <= stage.w - 6 ? hint : hint.replace(' TO ', ' · '), stage.x + stage.w / 2, hy, { align: 'center', color: focused ? '#fee761' : '#c0cbdc' });
+      const short = hint.replace(' TO ', ' · ');
+      const label = textWidth(hint) <= stage.w - 6 ? hint : textWidth(short) <= stage.w - 6 ? short : 'ATTACK';
+      drawText(ctx, label, stage.x + stage.w / 2, hy, { align: 'center', color: focused ? '#fee761' : '#c0cbdc' });
     }
     if (L.portrait && !locked) {
       const cd = Number(openingStats(h.weapon, this.preview.game.player).cd.toFixed(2));
@@ -160,7 +166,7 @@ export class HeroScreen {
     if (button(ctx, ui, 'journey', L.x + 104, H - 21, 64, 15, 'JOURNEY', { help: 'See your progress and the goals that unlock more heroes.' })) this.journey();
     if (button(ctx, ui, 'hero_continue', L.play.x, L.play.y, L.play.w, L.play.h, locked ? 'HERO LOCKED' : 'ENTER VILLAGE', {
       disabled: locked, color: '#fee761', pointer: L.play.x >= 18,
-      help: locked ? 'Check {Journey} for recruitment goals.' : 'Trade and upgrade in town. Leave by {any gate} to choose your run.',
+      help: locked ? 'Check {Journey} for recruitment goals.' : 'Trade and upgrade in town. Each {gate} leads to a different mode.',
     })) {
       app.choice.hero = id;
       app.go('village', { again: this.again === id });
@@ -329,7 +335,8 @@ export class HeroScreen {
     const wrapStars = earned.length && textWidth(title) + earned.length * 7 + 20 > w;
     const showGear = foot && height - foot >= 44 && !locked && !wrapStars;
     const top = y + Math.floor((height - foot - (showGear ? 38 : wrapStars ? 36 : 29)) / 2);
-    drawText(ctx, fitText(h.name, w - 16, 'heading'), x + 8, top, { font: 'heading', color: ['#fff6c2', '#fee761', '#feae34'] });
+    const font = textWidth(h.name, 'heading') <= w - 16 ? 'heading' : 'gothic';
+    drawText(ctx, fitText(h.name, w - 16, font), x + 8, top + (font === 'heading' ? 0 : 2), { font, color: ['#fff6c2', '#fee761', '#feae34'] });
     drawText(ctx, fitText(title, w - 16), x + 8, top + 17, { color: locked ? '#c28569' : '#c0cbdc' });
     if (showGear) drawText(ctx, fitText('Equipped gear stays between runs', w - 16), x + 8, top + 27, { color: '#8fb8ff' });
     const starsX = wrapStars ? x + 8 : x + w - 6 - earned.length * 7;
@@ -643,7 +650,7 @@ export class HeroScreen {
       // leave, EQUIPPED STATS match the gear doll.
       this.preview = null;
       if (result.ok) sfx('pick');
-      if (result.ok && store.kept === false) lines.push('This browser could not save the change.');
+      if (result.ok && store.kept === false) lines.push('Could not save this change.');
       this.gearDialog(result.ok ? 'Transfer complete' : 'Transfer unavailable', lines, [], () => this.equipment(from));
     });
   }
@@ -659,9 +666,9 @@ export class HeroScreen {
       `${p.heroes.length} of ${HERO_ORDER.length} heroes recruited. Survive the time listed on each recruit's card.`,
       // The Survival maps in the order they open (data/maps.js).
       `Win a night in Survival to open the next land: ${MAP_LADDER.map((m) => m.name.replace(/^The /, 'the ')).join(', ').replace(/, (?=[^,]*$)/, ', then ')}.`,
-      'Win a night with any hero to open the Dungeon for the Knight.',
-      'Clear the Dungeon with Knight, Ranger, Sorcerer, Shadow, then Necromancer to open Ranked. The other heroes may enter once the Dungeon opens.',
-      'Ranked: endless runs, personal bests and rank titles.',
+      'The east gate leads to Survival. Win a night with any hero to open the north gate to the Dungeon.',
+      'Clear the Dungeon with Knight, Ranger, Sorcerer, Shadow, then Necromancer to open the west gate. Other heroes may enter once the Dungeon opens.',
+      'The west gate leads to Unlimited Survival. Ranked records your best time and title for each hero.',
       'Weapons and relics unlock through milestones in the Codex. Permanent upgrades are bought in the Armory.',
     ]);
     this.app.ui.focus('detail_close');this.app.ui.lock(0.2);

@@ -23,7 +23,7 @@ const { HeroScreen, ModeScreen, ArmoryScreen, CodexScreen, TitleScreen } = await
 const { VillageScreen } = await import('../public/js/ui/village.js');
 const { view } = await import('../public/js/engine/view.js');
 const { loadSettings } = await import('../public/js/engine/storage.js');
-const { defaultProfile, openEverything, HERO_ORDER } = await import('../public/js/shared/profile.js');
+const { defaultProfile, openEverything, HERO_ORDER, FEAT } = await import('../public/js/shared/profile.js');
 
 const ctx = document.createElement('canvas').getContext('2d');
 Object.assign(view, { ctx, uctx: ctx, W: 480, H: 270, S: 1, pxW: 480, pxH: 270 });
@@ -96,7 +96,8 @@ test("returning to the village and setting out keeps the hero and difficulty", (
   frame(app);
   assert.equal(app.screen.hero, 'mage');
   assert.equal(app.screen.atGate, true);
-  assert.equal(app.screen.setOut(), true);
+  for (let i = 0; i < 6; i++) frame(app);
+  enter(app);
   assert.equal(app.screenName, 'mode');
   frame(app);
   assert.equal(app.screen.step, 'difficulty');
@@ -107,9 +108,9 @@ test("returning to the village and setting out keeps the hero and difficulty", (
   assert.deepEqual([app.started?.hero, app.started?.diff], ['mage', 'hard']);
 });
 
-test('a trial chosen before stays chosen when the trial screen opens on its first step', () => {
+test('a previous Dungeon choice returns through its gate directly to the challenge', () => {
   const p = everyone();
-  p.feats.necromancer = 3;
+  p.feats.knight = FEAT.survivalHard;
   const app = makeApp(p, { hero: 'knight', mode: 'dungeon', diff: 'medium' });
   app.screen = new FakeResults((a) => a.go('hero'));
   app.screen.enter(app);
@@ -122,11 +123,12 @@ test('a trial chosen before stays chosen when the trial screen opens on its firs
   enter(app);
   assert.equal(app.screenName, 'village');
   frame(app);
-  assert.equal(app.screen.setOut(), true);
+  assert.equal(app.screen.setOut(app.screen.village.gates.find(g => g.mode === app.choice.mode)), true);
   assert.equal(app.screenName, 'mode');
   frame(app);
-  assert.equal(app.screen.step, 'destination');
-  assert.equal(app.ui.focusId, 'm_dungeon', 'the Dungeon Run in focus');
+  assert.equal(app.screen.gate.id, 'north');
+  assert.equal(app.screen.step, 'difficulty');
+  assert.equal(app.ui.focusId, 'begin', 'ready to start the chosen Dungeon Run');
   assert.equal(app.choice.mode, 'dungeon', 'still chosen, not Survival');
 });
 

@@ -46,9 +46,9 @@ test('both casts of the dice land entirely on Kessa’s felt, clear of the coins
   }
 });
 
-test('all four gates frame clear roads and every lamp glows on a lit pixel', () => {
-  const { gates } = new Village();
-  assert.equal(gates.length, 4);
+test('all three mode gates frame clear roads and every lamp glows on a lit pixel', () => {
+  const { gates } = new Village({ modes: ['s15', 'dungeon', 'ranked'] });
+  assert.equal(gates.length, 3);
   for (const gate of gates) {
     const props = [gate.prop, ...gate.front];
     assert.equal(props.flatMap(p => p.glows || []).length, 2, gate.id);

@@ -203,7 +203,7 @@ export function controlLines(device = input.device) {
     return ['Move: put a finger down anywhere and drag', 'Ultimate: tap the fury orb, bottom right',
       'Crypt strike: hold a second finger down; it keeps striking while held', 'Pause: the pause button, bottom centre', 'Potion: tap the flask · Inventory: BAG in Pause or Inventory in the village',
       `Map: the map button beside it ${MAP_WHERE}`, 'Menus: tap to choose', 'Hold a menu button for a tip. Lift to dismiss it.', 'Tap Trade beside Pause to revisit a nearby stall.',
-      'Village: drag to walk, tap a stop to visit or follow a road through a gate',
+      'Village: drag to walk, tap a stop to visit or pick a gate to choose a mode',
       'Level-up: tap a card to take it; REROLL and BANISH under the cards',
       note('A keyboard\'s or a gamepad\'s controls show here once one is used.')];
   }
@@ -214,7 +214,7 @@ export function controlLines(device = input.device) {
       `Menus: D-pad or stick to browse · ${buttons('confirm')} to choose · ${buttons('back')} to go back\n${buttons('tabL')} / ${buttons('tabR')} change tabs or scroll dialogs`,
       'Stay on a choice for a tip. Turn menu tips off in Options.',
       `Press ${buttons('select')} near Nanni to revisit his stall.`,
-      `Village: stick to walk · ${buttons('tabL')} / ${buttons('tabR')} pick a stop · ${buttons('select')} goes there or talks · leave by any gate · ${buttons('back')} to the heroes`,
+      `Village: stick to walk · ${buttons('tabL')} / ${buttons('tabR')} pick a stop · ${buttons('select')} goes there or talks · pick a gate to choose a mode · ${buttons('back')} to the heroes`,
       `Level-up: ${buttons('select')} takes the card in focus · ${buttons('reroll')} reroll · ${buttons('banishArm')} arms BANISH`,
       note('A keyboard\'s or touch controls show here once one is used.')];
   }
@@ -225,7 +225,7 @@ export function controlLines(device = input.device) {
     `Menus: arrows to browse · ${keys('confirm')} to choose · ${keys('back')} to go back · ${keys('tabPrev')} / ${keys('tabNext')} tabs (shop tabs: ${keys('pageUp')} / ${keys('pageDown')}) · ${keys('pageUp')} / ${keys('pageDown')} a page`,
     'Hover or use the arrows to see a tip. Turn menu tips off in Options.',
     `Press ${keys('select')} or click Trade near Nanni to revisit his stall.`,
-    `Village: ${moveKeys()} to walk · ${keys('select')} to talk · 1–4 visit a stop · 5 walks to the closest gate · ${keys('bag')} inventory · ${keys('back')} to the heroes`,
+    `Village: ${moveKeys()} to walk · ${keys('select')} to talk · 1–4 visit a stop · 5 walks to Survival or lists open gates · ${keys('bag')} inventory · ${keys('back')} to the heroes`,
     `Level-up: 1–${n} take a card · ${keys('always')} + number takes it at every level-up (ALWAYS) · ${keys('reroll')} reroll · ${keys('banish')} banish`,
     note('A gamepad\'s or touch controls show here once one is used.')];
 

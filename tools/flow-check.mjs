@@ -223,7 +223,7 @@ try {
     await context.close();
   }
   assert.deepEqual(errors, [], 'Browser errors during play');
-  console.log('Passed desktop entry, movement, field purchase, quit, banking, village sale, market upgrade, reload, Armory refund, departure through the nearest gate, a touch purchase and both touch layouts. Captures in ' + out);
+  console.log('Passed desktop entry, movement, field purchase, quit, banking, village sale, market upgrade, reload, Armory refund, departure through the Survival gate, a touch purchase and both touch layouts. Captures in ' + out);
 } finally {
   await browser.close();
   server.closeAllConnections();

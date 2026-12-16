@@ -1,5 +1,6 @@
-// The four crossings share copper copings, a sunburst and iron-bound
-// stonework. Build the two views at their actual scale in the camp.
+// Shared copper trim and stonework, with one heraldic device per route.
+// The east watch keeps the sun. The north arch guards the stairs and
+// the west watch bears the red moon of the endless night.
 import { board, lantern, peacock, shingles } from './workshop.js';
 
 function pier(b, x, top, base) {
@@ -32,14 +33,47 @@ function sun(b, x, y) {
     '.......bDttDb.......');
 }
 
-function arch(south) {
+function stair(b) {
+  b.stamp(30, 0,
+    '.......tTTCtD.......',
+    '.....tCTMMMMCDb.....',
+    '....tCM211112MDb....',
+    '...tC32KkkkK123Db...',
+    '..tC32KKkkkKK123Db..',
+    '.tC321KnGGGGnK123Db.',
+    'tC321KnNnnnnNnK123Db',
+    'tC32KnGGGGGGGGnK23Db',
+    'bD21KnNNNNNNNNnK12Db',
+    '.bDKggggggggggggKDb.',
+    'CTTTTTTCCCCCCCCCtDDb',
+    '.bBbbbbtCTTCbBbBbbm.',
+    '.......bDttDb.......');
+}
+
+function moon(b) {
+  b.stamp(5, 0,
+    '.......tCTTDt.......',
+    '......tDqqqqDb......',
+    '.....tDqiiirrDb.....',
+    '....tDqifirrrRDb....',
+    '...tDqqirrrrRRqDb...',
+    '..tDqpqrrrrRRRqpDb..',
+    '.tDqpqqRrrRRRRqqpDb.',
+    'tDqPqqqqRRRRRqqqpqDb',
+    'bqqppqppqqqqqqpqpqqb',
+    'CtDDbqqqpqqqqqpbbDDb',
+    'CTTTTTTCCCCCCCCCtDDb',
+    '.bBbbbbtCTTCbBbBbbm.',
+    '.......bDttDb.......');
+}
+
+function arch() {
   const b = board(80, 48);
   for (const x of [6, 65]) {
     pier(b, x, 13, 47);
-    // Split pennants in the colours of the northern and southern watches.
-    const cloth = ['tCCCCCD', 'RririRR', 'RrrirRR', 'RrrCrRR', 'RrCTCrR', 'RrrCrRR',
-      'RrrirRR', 'RrrirRR', 'RrrirRR', 'RrrirRR', 'RrrCrRR', 'RrC.CrR', 'RC...CR', 'C.....C'];
-    b.stamp(x + 1, 17, ...cloth.map(row => south ? row.replaceAll('R', '1').replaceAll('r', '2').replaceAll('i', 'M') : row));
+    b.stamp(x + 1, 17,
+      'tCCCCCD', '1333321', '1232321', '122C221', '12CTC21', '122C221',
+      '1232321', '1232321', '1232321', '1232321', '122C221', '12C.C21', '1C...C1', 'C.....C');
   }
   // Splayed stone ribs rise to the central keystone. The posts meet the
   // ends of the fence, leaving all 48 pixels of the mouth clear at foot level.
@@ -59,14 +93,14 @@ function arch(south) {
   b.rect(3, 13, 74, 2, 'b');
   b.stamp(0, 9, 't.........', 'CtD.......', 'bCtDDDDDDb', '.bbttCCCCC');
   b.stamp(70, 9, '.........t', '.......DtC', 'bDDDDDDtCb', 'CCCCCttbb.');
-  sun(b, 30, 0);
+  stair(b);
   for (const x of [18, 61]) lantern(b, x, 22, 4);
   b.stamp(1, 42, '...L...', '.eeEe..', 'eLeEeve', 'eEeELeE', '.veEEEe', '..v.Ev.');
   b.stamp(70, 44, '...ee.e..', '.LeEeeEe.', 'eEeEEeLev', '.vEEeveE.');
   return b;
 }
 
-function tower() {
+function tower(west) {
   const b = board(30, 44);
   pier(b, 6, 19, 43);
   pier(b, 15, 19, 43);
@@ -80,19 +114,25 @@ function tower() {
   }
   b.rect(4, 20, 22, 2, 'b');
   b.rect(3, 20, 24, 1, 'C');
-  shingles(b, 5, 13, 11, peacock);
-  sun(b, 5, 0);
+  shingles(b, 5, 13, 11, west ? 'KqRri' : peacock);
+  if (west) {
+    moon(b);
+    for (const x of [6, 19]) {
+      b.stamp(x, 21, 'tCCCD', 'RrrrR', 'RrirR', 'RrrrR', 'RrCrR', 'RCTCR',
+        'RrCrR', 'RrrrR', 'RrRrR', 'RC.CD', 'C...D');
+    }
+  } else sun(b, 5, 0);
   b.rect(1, 13, 28, 1, 'C');
   b.stamp(10, 23, 'tTTTCCCCDb', '.bBBBBbbm.', '..mmmmmm..');
   lantern(b, 15, 33, 5);
   return b.prop('fY');
 }
 
-function nearPost() {
+function nearPost(west) {
   const b = board(26, 30);
   pier(b, 5, 10, 29);
   pier(b, 12, 10, 29);
-  shingles(b, 2, 10, 10, peacock);
+  shingles(b, 2, 10, 10, west ? 'KqRri' : peacock);
   b.stamp(10, 0, '..tD..', '.tCCb.', 'tCTTCb', '.bCCb.', '..bb..');
   b.rect(1, 10, 24, 1, 'T');
   b.rect(3, 11, 20, 2, 'b');
@@ -128,7 +168,8 @@ function leaf(hingeLeft) {
 }
 
 export const v_gateLeaf = { frames: [leaf(true), leaf(false)] };
-export const v_gate = arch(false).prop('fY');
-v_gate.frames.push(arch(true).frame());
-export const v_gateTower = tower();
-export const v_gatePier = nearPost();
+export const v_gate = arch().prop('fY');
+export const v_gateTower = tower(false);
+v_gateTower.frames.push(tower(true).frames[0]);
+export const v_gatePier = nearPost(false);
+v_gatePier.frames.push(nearPost(true).frames[0]);

@@ -5,7 +5,7 @@ import { bevel, enamel } from './enamel.js';
 import { packedPalette } from '../art/palette.js';
 import { fromRows } from '../engine/pixels.js';
 import { bufToCanvas } from '../engine/sprites.js';
-import { drawText, textWidth } from './ui.js';
+import { drawText, padlock, textWidth } from './ui.js';
 
 const ART = {
   nanni: [
@@ -156,23 +156,22 @@ export function shopSign(z, route, c, view, middle, foot, row) {
   return { ...route, rect, projected };
 }
 
-// Keep the southern sign above its arch and the other three below.
+// Keep each mode label just below its gatehouse.
 // A direction arrow appears when a board reaches the edge of the view.
 export function gateSign(g, c, view, foot) {
   const { safe, W } = view;
   const cx = project(g.x - c.x, c, view);
   const x0 = safe.left + 5, x1 = W - safe.right - 5;
   if (g.dy && (cx < x0 || cx > x1)) return null;
-  const offset = g.dx ? 48 : g.dy > 0 ? -30 : 9;
-  const y = project(g.y + offset - c.y, c, view) - (g.dy > 0 ? 13 : 0);
-  // At the widest zoom keep the board between the two seats by the
-  // southern road. Keep its width even when it pins to the screen.
-  const short = g.dy > 0 && c.S / view.S < 0.65;
-  const sign = short ? g.sign.split(' ')[0] : g.sign;
-  const w = textWidth(sign) + 14;
+  // On narrow views point down the cross street. Putting an offscreen
+  // gate label under its pillar would cover the heroes at the fire.
+  const sideOffset = c.W < 410 ? -10 : 48;
+  const y = project(g.y + (g.dx ? sideOffset : 9) - c.y, c, view);
+  const sign = g.sign, locked = g.verb === 'INFO';
+  const w = textWidth(sign) + (locked ? 24 : 14);
   const projected = cx - Math.floor(w / 2);
   const x = clamp(projected, x0, x1 - w), top = clamp(y, 24, foot);
-  return { sign, ink: '#f2d89e', rect: [x, top, w, 13], projected, dy: short || top !== y ? g.dy : 0 };
+  return { sign, locked, ink: g.ink, rect: [x, top, w, 13], projected, dy: top !== y ? g.dy : 0 };
 }
 
 // Let the hero walk in front of a board without flinging it up over
@@ -192,7 +191,7 @@ const boards = new Map();
 export function nameplate(view, r, lit, alpha) {
   const [x, y, w, h] = r.rect;
   const dx = Math.sign(r.projected - x), dy = r.dy || 0;
-  const key = [r.sign, dx, dy, lit].join('/');
+  const key = [r.sign, r.locked, dx, dy, lit].join('/');
   let img = boards.get(key);
   if (!img) {
     img = makeCanvas(w + 6, h + 6);
@@ -221,7 +220,8 @@ function paintBoard(ctx, r, w, h, dx, lit) {
   } else if (dx) {
     for (let j = 0; j < 3; j++) ctx.fillRect(dx < 0 ? x - j - 1 : x + w + j, y + 4 + j, 1, 5 - 2 * j);
   }
-  drawText(ctx, r.sign, x + w / 2, y + 3, { ...type, color: lit ? GOLD : r.ink });
+  if (r.locked) padlock(ctx, x + 6, y + 2, 1, '#8b9bb4', '#eee3d5');
+  drawText(ctx, r.sign, x + w / 2 + (r.locked ? 5 : 0), y + 3, { ...type, color: lit ? GOLD : r.ink });
 }
 
 export function caption(ctx, cx, y, w) {

@@ -388,7 +388,7 @@ export const checkboxWidth = (label) => textWidth(label) + 30;
 export function checkbox(ctx, ui, id, x, y, label, on, o = {}) {
   // o.h: taller than 13 (the oath list on a touch screen), the box and its label centred in it.
   const h = o.h ?? 13, off = (h - 13) >> 1;
-  const hit = button(ctx, ui, id, x, y, o.w ?? checkboxWidth(label), h, '', { pointer: true, disabled: o.disabled });
+  const hit = button(ctx, ui, id, x, y, o.w ?? checkboxWidth(label), h, '', { pointer: true, disabled: o.disabled, help: o.help });
   const f = ui.focused(id), color = o.disabled ? '#8b9bb4' : o.color || '#fee761';
   const bx = Math.round(x) + 9, by = Math.round(y) + 2 + off;
   ctx.fillStyle = on ? color : o.disabled ? '#5a6988' : '#ce925d';

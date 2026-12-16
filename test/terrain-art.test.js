@@ -148,8 +148,8 @@ test('every name the Survival maps lay out is drawn, as laid and as their look d
 // stall is 50 rows high, not 36: Nanni stands inside it, under its awning (art/village/stall.js).
 const VILLAGE_SIZES = {
   v_nanni: [20, 30, 4], v_kessa: [20, 26, 4], i_kessa: [14, 14, 1], v_stall: [48, 50, 1], v_table: [24, 16, 1], v_tavern: [72, 60, 1],
-  v_lodge: [56, 48, 1], v_cottage: [56, 48, 1], v_cottage_east: [56, 48, 1], v_well: [32, 34, 1], v_gate: [80, 48, 2],
-  v_gateLeaf: [26, 19, 2], v_gateTower: [30, 44, 1], v_gatePier: [26, 30, 1],
+  v_lodge: [56, 48, 1], v_cottage: [56, 48, 1], v_cottage_east: [56, 48, 1], v_well: [32, 34, 1], v_gate: [80, 48, 1],
+  v_gateLeaf: [26, 19, 2], v_gateTower: [30, 44, 2], v_gatePier: [26, 30, 2],
   v_fence: [16, 14, 2], v_chest: [24, 18, 1],
   v_canopy: [44, 47, 1], v_flowers: [27, 10, 1],
   v_amberTree: [48, 54, 1], v_hedge: [28, 16, 1], v_lamp: [11, 29, 1],

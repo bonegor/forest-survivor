@@ -21,9 +21,10 @@ export class OathPicker {
   }
 
   // The button, OATHS and the heat sworn; true when it opens the list.
-  draw(ctx, ui, x, y, w, oaths) {
+  draw(ctx, ui, x, y, w, oaths, h = 13) {
     const heat = heatOf(oaths);
-    if (!button(ctx, ui, 'oaths', x, y, w, 13, heat ? `OATHS · ${heat}` : 'OATHS', { color: heat ? ON : '#ead4aa' })) return false;
+    if (!button(ctx, ui, 'oaths', x, y, w, h, heat ? `OATHS · ${heat}` : 'OATHS', { color: heat ? ON : '#ead4aa',
+      help: 'Optional challenges for Survival. Swear oaths for {more gold} or clear them to play normally.' })) return false;
     this.open = true;
     ui.focus(optionId(OATHS[0].id));
     ui.lock(0.12);

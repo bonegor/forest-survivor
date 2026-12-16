@@ -7,6 +7,7 @@ import { saveSettings, DEBUG, seenBox, NEWER, NEWER_SHORT, newerFix } from '../e
 import { presentBackdrop, view } from '../engine/view.js';
 import { fullscreenState } from '../engine/fullscreen.js';
 import { campTop } from './background.js';
+import { GATE_ROUTES } from '../game/village-exits.js';
 import { titleBadge } from './title-art.js';
 import { itemMount } from './item-mount.js';
 import { fmtTime, fmtNum, clamp } from '../engine/util.js';
@@ -495,6 +496,16 @@ function mapTile(ctx, M, x, y, w, h, prof, open, on, focus) {
   }
 }
 
+// Keep the trial controls together on a tall device, with space for
+// fingers and the music picker. Short laptop views keep the tight rows.
+const trialInset = (W, H) => H > W ? clamp(Math.round((H - 335) * .34), 0, 130) : 0;
+const trialBack = (ctx, ui, W, H) => {
+  const tall = H > W && H >= 355;
+  const h = tall ? 22 : 13;
+  return button(ctx, ui, 'back', 14, H - h - 7 - (tall ? view.safe.bottom : 0),
+    tall ? 68 : 50, h, 'BACK', { fallback: true });
+};
+
 export class ModeScreen {
   enter(app, params = {}) {
     this.app = app;
@@ -503,6 +514,13 @@ export class ModeScreen {
     this.oathPicker = new OathPicker(); // Survival's oaths (data/oaths.js), beside the Nightmare box
     playMusic('title'); // as on the hero screen (HeroScreen.enter)
     app.ui.lock(0.2);
+    // A gate is a mode choice. If an imported save or a hero change
+    // invalidated it, stay in camp rather than start another mode.
+    this.gate = GATE_ROUTES.find(g => g.id === params.gate);
+    if (this.gate) {
+      if (!canPlay(app.store.profile, this.gate.mode, app.choice.hero)) return app.go('village');
+      app.choice.mode = this.gate.mode;
+    }
     // A trial this hero can't enter (yet) falls back to Survival.
     const kept = canPlay(app.store.profile, app.choice.mode, app.choice.hero);
     if (!kept) app.choice.mode = 's15';
@@ -510,8 +528,29 @@ export class ModeScreen {
     // place. None chosen stays none, the row showing its default; nothing is saved for coming here.
     if (app.choice.map !== undefined && !mapOpen(app.store.profile, app.choice.map)) app.choice.map = shownMap(app.store.profile);
     // Back from a run with the trial as it was (HeroScreen's again): the focus starts on BEGIN.
-    this.step = params.again && kept ? 'difficulty' : 'destination';
-    app.ui.focusId = this.step === 'difficulty' ? 'begin' : 'm_' + app.choice.mode;
+    const direct = this.gate && this.gate.mode !== 's15';
+    this.step = direct || (params.again && kept) ? 'difficulty' : 'destination';
+    app.ui.focusId = this.step === 'difficulty' ? 'begin' : this.destinationFocus();
+    if (direct && app.choice.mode === 'ranked') this.explainRanked();
+  }
+
+  destinationFocus() {
+    const { store, choice } = this.app;
+    return this.gate ? 'map_' + shownMap(store.profile, choice.map) : 'm_' + choice.mode;
+  }
+
+  explainRanked() {
+    const { settings, ui, store } = this.app;
+    if (settings.rankedNote) return;
+    settings.rankedNote = true;
+    saveSettings(settings);
+    this.dialog = new MenuDialog('Always Elite', [
+      'Unlimited Survival is always played on Elite. The horde closes in right away. There is no dawn.',
+      'Equip gear before you enter. At the Armory, Second Wind grants a revive and Echo strengthens your opening attacks.',
+      wonElite(store.profile) ? 'Your best time with each hero is kept as a personal record.' : 'Try Elite in Survival first. Your Ranked time is a personal record.',
+    ], [], { closeLabel: 'CONTINUE' });
+    ui.focus('detail_close');
+    ui.lock(.2);
   }
 
   draw(ctx, W, H, dt) {
@@ -523,20 +562,29 @@ export class ModeScreen {
     let map = shownMap(prof, app.choice.map);
     app.scene.draw(ctx, W, H, dt, { campfire: false, ...(app.choice.mode === 's15' && { biome: map }) });
     dim(ctx, W, H, 0.45);
-    header(ctx, W, this.step === 'difficulty' ? 'Choose your Challenge' : 'Choose your Destination');
-    if (this.step === 'difficulty') { this.drawDifficulty(ctx, W, H, dt, map); return; }
-    if (H >= 230) drawRich(ctx, '{1  DESTINATION}    ·    2  CHALLENGE', W / 2, 25, { align: 'center', color: '#8b9bb4', hi: '#fee761' });
-    // The note closed (below), the focus goes back onto the trials, not on to BEGIN: moving along
-    // them picks one, so one browsing onto Ranked and closing its note with Enter would otherwise
-    // begin an Elite run with the next press.
-    if (this.dialog) { if (this.dialog.draw(ctx, ui, W, H, dt)) { this.dialog = null;ui.focus('m_' + app.choice.mode);ui.lock(0.2); }return; }
+    const challenge = this.step === 'difficulty';
+    const inset = trialInset(W, H);
+    header(ctx, W, challenge ? 'Choose your Challenge' : this.gate ? 'Choose your Map' : 'Choose your Destination',
+      4 + Math.floor(inset / 2));
+    if (this.dialog) {
+      if (this.dialog.draw(ctx, ui, W, H, dt)) {
+        this.dialog = null;
+        ui.focus(challenge ? 'begin' : this.destinationFocus());
+        ui.lock(.2);
+      }
+      return;
+    }
+    if (challenge) { this.drawDifficulty(ctx, W, H, dt, map); return; }
+    if (H >= 230) drawRich(ctx, this.gate ? '{1  MAP}    ·    2  CHALLENGE' : '{1  DESTINATION}    ·    2  CHALLENGE',
+      W / 2, 25 + Math.floor(inset / 2), { align: 'center', color: '#8b9bb4', hi: '#fee761' });
     ui.begin(dt);
     const hero = app.choice.hero;
-    const modes = Object.keys(MODES);
-    const cw = Math.min(110, Math.floor((W - 24) / modes.length) - 6), ch = 84;
+    const modes = this.gate ? [] : Object.keys(MODES);
+    const cw = Math.min(110, Math.floor((W - 24) / Object.keys(MODES).length) - 6);
     const total = modes.length * cw + (modes.length - 1) * 6;
     let x = Math.round(W / 2 - total / 2);
-    const y = H < 230 ? 27 : 41 + clamp(Math.floor((H - 290) / 6), 0, 35);
+    const y = H < 230 ? 27 : 41 + inset + clamp(Math.floor((H - 290) / 6), 0, 35);
+    const ch = this.gate ? clamp(H - y - 125, 28, 54) : 84;
     let focusMode = null;
     let goOn = false; // Enter on an open trial or map goes on to the second step, as NEXT does
     // The trials, a row of choices: moving along it picks the trial in focus, if this hero may
@@ -592,15 +640,7 @@ export class ModeScreen {
       x += cw + 6;
     }
     const mode = app.choice.mode;
-    // The first time Ranked is the trial chosen, a word that it is always Elite, said once and
-    // remembered with the settings (rankedNote).
-    if (mode === 'ranked' && !app.settings.rankedNote) {
-      app.settings.rankedNote = true;
-      saveSettings(app.settings);
-      this.dialog = new MenuDialog('Always Elite', ['Ranked is always played on Elite. The horde closes in immediately and there is no dawn.', 'Your Armory ranks and equipment carry over. Second Wind gives you a revive.', wonElite(prof) ? 'Your best time with each hero is kept as a personal record.' : 'Try Elite in Survival first. Your Ranked time is a personal record.']);
-      ui.focus('detail_close');
-      ui.lock(0.2);
-    }
+    if (mode === 'ranked') this.explainRanked();
     // The Survival maps (data/maps.js) in the order they open, a row of tabs under the trials while
     // Survival is the trial chosen. As along the trials and the difficulties, moving along it picks
     // the map in focus where it is open, and the pointer's hover never does; up or down into it
@@ -608,14 +648,15 @@ export class ModeScreen {
     // is remembered with the settings, never for only coming to the screen. A shut one wears a
     // padlock and, in focus, says what opens it (below). All under the row moves down by its height.
     let focusMap = null;
-    const tileH = clamp(H - 205, 30, SCENE.h + 16), row = mode === 's15' ? tileH + 8 : 0;
+    const tileH = clamp(this.gate ? H - y - ch - 89 : H - 205, 30, SCENE.h + 16), row = mode === 's15' ? tileH + 8 : 0;
     if (row) {
       const n = MAP_LADDER.length, gap = W < 270 ? 2 : 4, margin = W < 270 ? 6 : 12;
       const bw = Math.min(65, Math.floor((W - 2 * margin - gap * (n - 1)) / n));
       const mx0 = Math.round(W / 2 - (n * bw + gap * (n - 1)) / 2), my = y + ch + 4;
       MAP_LADDER.forEach((M, i) => {
         const id = 'map_' + M.id, open = mapOpen(prof, M.id), on = map === M.id, mx = mx0 + i * (bw + gap);
-        const activated = ui.item(id, mx, my, bw, tileH, { disabled: !open, group: 'map', home: on });
+        const activated = ui.item(id, mx, my, bw, tileH, { disabled: !open, group: 'map', home: on,
+          help: open ? M.name + ' · ' + M.desc : M.name + ' · ' + lockReason(prof, 's15', hero, M.id) });
         if (activated) { if (input.pressed('confirm')) goOn = true;else ui.focus('next'); }
         const f = ui.focused(id);
         mapTile(ctx, M, mx, my, bw, tileH, prof, open, on, f);
@@ -626,6 +667,7 @@ export class ModeScreen {
         }
       });
     }
+    if (this.gate) this.survivalBriefing(ctx, W, y, ch, map);
     const tw = Math.min(W - 20, 360);
     // The focused trial's description, or what it takes to unlock it; under Survival the map's own
     // (data/maps.js desc), the one in focus on the row or else the one shown, or what opens a shut
@@ -654,7 +696,7 @@ export class ModeScreen {
       ui.lock(0.2);
     }
     // Back to the village, standing just inside its gate, where the way to this screen is.
-    if (button(ctx, ui, 'back', 14, H - 20, 50, 13, 'BACK', { fallback: true })) app.go('village', { atGate: true });
+    if (trialBack(ctx, ui, W, H)) app.go('village', { atGate: true });
     keysHint(ctx, W, H);
     // Keep horizontal movement within the mode or map row.
     const items = ui.items;
@@ -663,10 +705,32 @@ export class ModeScreen {
     if (input.pressed('back')) app.go('village', { atGate: true });
   }
 
+  // The east gate already chose Survival. Use the space above the maps
+  // to explain what a win earns here, even before a new player's first win.
+  survivalBriefing(ctx, W, y, h, map) {
+    const { store, choice } = this.app, p = store.profile, land = MAPS[map];
+    const w = Math.min(340, W - 20), x = Math.round((W - w) / 2);
+    const next = MAP_LADDER[MAP_LADDER.indexOf(land) + 1];
+    const reward = !DEMO && !modeUnlocked(p, 'dungeon') ? 'Win to open the north gate to Dungeon Run'
+      : next && !DEMO && !mapOpen(p, next.id) ? 'Win here to open ' + next.name
+      : 'Survive 15 minutes and defeat the final boss';
+    const art = h >= 50 && w >= 295;
+    const center = W / 2 + (art ? 34 : 0), room = w - (art ? 86 : 16);
+    panel(ctx, x, y, w, h - 2, { rivets: false, fill: '#171423' });
+    if (art) ctx.drawImage(trialScene('s15', true, map), x + 5, y + Math.floor((h - SCENE.h - 2) / 2));
+    const top = y + Math.floor((h - (h >= 41 ? 32 : 20)) / 2);
+    drawText(ctx, 'Survival · ' + land.name, center, top, { align: 'center', color: '#fff3a8' });
+    if (h >= 41) drawText(ctx, fitText(HEROES[choice.hero].title + ' · 15 minutes', room), center, top + 11,
+      { align: 'center', color: '#c0cbdc' });
+    drawText(ctx, fitText(reward, room), center, top + (h >= 41 ? 23 : 10), { align: 'center', color: '#fee761' });
+  }
+
   drawPreparation(ctx, W, width, y, ranked) {
     const hero = this.app.choice.hero, p = this.app.store.profile;
-    if (this.prep?.hero !== hero || this.prep.p !== p) {
-      this.prep = { hero, p, ...elitePreparation(p, hero) };
+    const oaths = this.app.choice.mode === 's15' ? this.app.choice.oaths || [] : [];
+    const iron = oaths.includes('iron');
+    if (this.prep?.hero !== hero || this.prep.p !== p || this.prep.iron !== iron) {
+      this.prep = { hero, p, iron, ...elitePreparation(p, hero, oaths) };
     }
     const { armor, revives, name, cost } = this.prep;
     const start = `Start with ${armor} armor · ${revives} revive${revives === 1 ? '' : 's'}`;
@@ -680,7 +744,9 @@ export class ModeScreen {
 
   drawDifficulty(ctx, W, H, dt, map) {
     const app = this.app, ui = app.ui, prof = app.store.profile, mode = app.choice.mode;
-    if (H >= 230) drawRich(ctx, '1  DESTINATION    ·    {2  CHALLENGE}', W / 2, 25, { align: 'center', color: '#8b9bb4', hi: '#fee761' });
+    const path = !this.gate ? '1  DESTINATION    ·    {2  CHALLENGE}' : mode === 's15' ? '1  MAP    ·    {2  CHALLENGE}' : this.gate.label;
+    const inset = trialInset(W, H), tall = H > W && H >= 355, compact = H < 205;
+    if (H >= 230) drawRich(ctx, path, W / 2, 25 + Math.floor(inset / 2), { align: 'center', color: '#8b9bb4', hi: '#fee761' });
     ui.begin(dt);
     const musicWasOpen = this.musicPicker.open, musicLock = ui.lockT, musicFocus = ui.focusId, musicSource = ui.focusSource;
     if (musicWasOpen) ui.lockT = Infinity;
@@ -689,9 +755,10 @@ export class ModeScreen {
     if (oathWasOpen) ui.lockT = Infinity;
     const width = Math.min(360, W - 28), x = Math.round((W - width) / 2);
     const extra = H < 230 ? -14 : clamp(Math.floor((H - 290) / 6), 0, 35);
-    panel(ctx, x, 44 + extra, width, 36, { rivets: false, fill: '#15131f' });
+    const summaryY = compact ? 25 : 44 + extra + inset;
+    panel(ctx, x, summaryY, width, compact ? 25 : 36, { rivets: false, fill: '#15131f' });
     const hero = HEROES[app.choice.hero], label = `${MODES[mode].name} · ${hero.title}`;
-    drawText(ctx, label, W / 2, 51 + extra, { align: 'center', color: '#ead4aa' });
+    drawText(ctx, label, W / 2, summaryY + (compact ? 3 : 7), { align: 'center', color: '#ead4aa' });
     // Under Survival the map, and whether a night has been won on it on the difficulty chosen,
     // or what its first win there pays (FIRST_WIN), shortened, then left out, where it doesn't fit.
     let mapLine = mode === 's15' ? MAPS[map].name : MODES[mode].sub;
@@ -701,16 +768,22 @@ export class ModeScreen {
       mapLine = forms.find((f) => textWidth(f.replace(/[{}]/g, '')) <= width - 8) || mapLine;
     }
     this.mapLine = mapLine; // what the line tells (test/trial-maps.test.js reads it)
-    drawRich(ctx, mapLine, W / 2, 65 + extra, { align: 'center', color: mode === 's15' ? MAPS[map].color : '#8b9bb4', hi: '#fee761' });
+    if (mode === 'dungeon') mapLine = '3 floors · Defeat each guardian';
+    if (mode === 'ranked') mapLine = 'No dawn · Set a personal best';
+    drawRich(ctx, mapLine, W / 2, summaryY + (compact ? 14 : 21), { align: 'center', color: mode === 's15' ? MAPS[map].color : '#8b9bb4', hi: '#fee761' });
     const sceneRoom = width - Math.max(textWidth(mapLine.replace(/[{}]/g, '')), textWidth(label));
-    if (sceneRoom >= 104) {
-      ctx.drawImage(trialScene(mode, true, map), 12, 8, 40, 28, x + 5, 48 + extra, 40, 28);
+    if (!compact && sceneRoom >= 104) {
+      ctx.drawImage(trialScene(mode, true, map), 12, 8, 40, 28, x + 5, summaryY + 4, 40, 28);
       const spr = SPR[hero.sprite], crop = heroCrop(spr), density = spr.hires || 1;
       const cw = Math.min(42 * density, crop.w), ch = Math.min(28 * density, crop.h);
       ctx.drawImage(crop.list[0].c, crop.x + ((crop.w - cw) >> 1), crop.y, cw, ch,
-        x + width - 26 - Math.round(cw / density / 2), 76 + extra - Math.round(ch / density), Math.round(cw / density), Math.round(ch / density));
+        x + width - 26 - Math.round(cw / density / 2), summaryY + 32 - Math.round(ch / density), Math.round(cw / density), Math.round(ch / density));
     }
-    const diffs = [NORMAL, VETERAN, ELITE], ty = 96 + extra + Math.max(0, extra);
+    const diffs = [NORMAL, VETERAN, ELITE];
+    const ty = compact ? clamp(H - 110, 61, 80) : 96 + extra + Math.max(0, extra) + inset;
+    const diffH = tall ? 25 : 17, modifierH = tall ? 22 : 13;
+    const modifierY = ty + diffH + (compact ? 3 : 7);
+    const descriptionY = modifierY + modifierH + (compact ? 2 : 4);
     if (mode === 'ranked') {
       drawText(ctx, 'ELITE · ENDLESS', W / 2, ty + 5, { align: 'center', color: '#fee761' });
       const best = prof.ranked[app.choice.hero] || 0;
@@ -720,8 +793,8 @@ export class ModeScreen {
       const bw = Math.min(90, Math.floor((width - 12) / 3)), gap = 6, bx = Math.round((W - bw * 3 - gap * 2) / 2);
       diffs.forEach((d, i) => {
         const id = 'd_' + d.id, on = app.choice.diff === d.id;
-        const activated = button(ctx, ui, id, bx + i * (bw + gap), ty, bw, 17, d.name.toUpperCase(), { on, color: on ? '#fee761' : '#b5c3da', group: 'diff', home: on, offset: bw < 76 ? 5 : 0 });
-        challengeShield(ctx, bx + i * (bw + gap) + 5, ty + 3, i);
+        const activated = button(ctx, ui, id, bx + i * (bw + gap), ty, bw, diffH, d.name.toUpperCase(), { on, help: d.desc, color: on ? '#fee761' : '#b5c3da', group: 'diff', home: on, offset: bw < 76 ? 5 : 0 });
+        challengeShield(ctx, bx + i * (bw + gap) + 5, ty + Math.floor((diffH - 11) / 2), i);
         // Until the save has won a night, where a new player starts.
         if (d === NORMAL && totalWins(prof) === 0) drawText(ctx, 'START HERE', bx + i * (bw + gap) + bw / 2, ty - 10, { align: 'center', color: '#9ee562' });
         if ((activated || (ui.focused(id) && ui.focusSource !== 'pointer')) && !on) {
@@ -734,22 +807,26 @@ export class ModeScreen {
       const boxW = checkboxWidth(label), oathW = 76;
       const centred = Math.round((W - boxW) / 2);
       const boxX = mode === 's15' ? Math.min(centred, W - 6 - oathW - 8 - boxW) : centred;
-      if (checkbox(ctx, ui, 'nightmare', boxX, ty + 24, label, nightmare, { color: '#f6757a', disabled: !elite })) {
+      if (checkbox(ctx, ui, 'nightmare', boxX, modifierY, label, nightmare, { color: '#f6757a',
+        disabled: !elite, h: modifierH, help: 'Choose Elite to enable Nightmare. ' + NIGHTMARE.desc })) {
         app.choice.nightmare = app.settings.nightmare = !nightmare;saveSettings(app.settings);
       }
-      if (mode === 's15') this.oathPicker.draw(ctx, ui, boxX + boxW + 8, ty + 24, oathW, app.choice.oaths || []);
+      if (mode === 's15') this.oathPicker.draw(ctx, ui, boxX + boxW + 8, modifierY, oathW, app.choice.oaths || [], modifierH);
       const d = diffs.find(d => d.id === app.choice.diff) || NORMAL;
-      const lines = wrapText(d.desc, width - 8).slice(0, 3);
-      wordsPlate(ctx, W, ty + 41, lines);
-      lines.forEach((line, i) => drawText(ctx, line, W / 2, ty + 43 + i * 9, { align: 'center', color: '#c0cbdc' }));
+      const lines = wrapText(d.desc, width - 8);
+      const n = compact && elite ? 2 : 3;
+      if (lines.length > n) lines.splice(n - 1, Infinity, fitText(lines.slice(n - 1).join(' '), width - 8));
+      wordsPlate(ctx, W, descriptionY, lines);
+      lines.forEach((line, i) => drawText(ctx, line, W / 2, descriptionY + 2 + i * 9, { align: 'center', color: '#c0cbdc' }));
+      const prepY = descriptionY + (compact ? 20 : 29);
       if (nightmare) {
         const line = fitText(NIGHTMARE.desc, width - 8);
-        wordsPlate(ctx, W, ty + 70, [line]);
-        drawText(ctx, line, W / 2, ty + 72, { align: 'center', color: '#f6757a' });
-      } else if (elite) this.drawPreparation(ctx, W, width, ty + 70, false);
+        wordsPlate(ctx, W, prepY, [line]);
+        drawText(ctx, line, W / 2, prepY + 2, { align: 'center', color: '#f6757a' });
+      } else if (elite) this.drawPreparation(ctx, W, width, prepY, false);
     }
     const stack = W < 334 && H >= 300;
-    const controlsY = Math.min(H - 38, ty + 90), musicW = Math.min(210, W - (stack ? 36 : 140));
+    const controlsY = Math.min(H - 38, ty + (tall ? 118 : 90)), musicW = Math.min(210, W - (stack ? 36 : 140));
     const musicX = Math.round((W - musicW - (stack ? 0 : 108)) / 2), beginX = stack ? musicX : musicX + musicW + 8;
     const musicRole = mode === 'dungeon' ? 'crypt' : 'battle';
     const cue = mode === 'dungeon' ? 'dungeon-crypt' : mapFor(mode, map).music;
@@ -758,8 +835,13 @@ export class ModeScreen {
       if (mode === 's15' && (app.choice.map ?? 'forest') !== map) app.choice.map = map;
       app.startRun();
     }
-    const back = () => { this.step = 'destination';ui.focus('m_' + mode);ui.lock(0.2); };
-    if (button(ctx, ui, 'back', 14, H - 20, 50, 13, 'BACK', { fallback: true })) back();
+    const back = () => {
+      if (this.gate && mode !== 's15') return app.go('village', { atGate: true });
+      this.step = 'destination';
+      ui.focus(this.destinationFocus());
+      ui.lock(.2);
+    };
+    if (trialBack(ctx, ui, W, H)) back();
     keysHint(ctx, W, H);
     if (oathWasOpen) {
       ui.lockT = musicLock;ui.focusId = musicFocus;ui.focusSource = musicSource;
@@ -808,7 +890,7 @@ export class ModeScreen {
 
 // A change made, but not one this browser kept (store.kept: a full localStorage, as on itch.io,
 // where every game shares one): said, as the hero screen's transfer says it, not a silent loss.
-export const unkept = (app) => (app.store.kept === false ? 'This browser could not save the change.' : null);
+export const unkept = (app) => (app.store.kept === false ? 'Could not save this change.' : null);
 
 export { UPGRADE_GROUPS };
 const ALL_RANKS = UPGRADES.reduce((n, u) => n + u.max, 0);
@@ -1603,7 +1685,7 @@ export class RecordsScreen {
       if (ranked && ui.item(fid, cx + 3, y - 2, colW - 6, step)) {
         const best = p.ranked[hero] || 0;
         this.recordFocus = fid;
-        this.dialog = new MenuDialog(HEROES[hero].title, [best ? `Personal best: ${fmtTime(best)} · ${rankTitle(best)}` : 'No Ranked run recorded for this hero yet.', modeUnlocked(p, 'ranked') ? 'Endless runs on Elite. Your records are personal, not a shared leaderboard.' : 'Beat the Dungeon with the Necromancer to unlock Ranked.']);ui.focus('detail_close');ui.lock(0.2);
+        this.dialog = new MenuDialog(HEROES[hero].title, [best ? `Personal best: ${fmtTime(best)} · ${rankTitle(best)}` : 'No Ranked run recorded for this hero yet.', modeUnlocked(p, 'ranked') ? 'Unlimited Survival uses Elite rules. Ranked records your best time with each hero.' : 'Beat the Dungeon with the Necromancer to open the west gate for Unlimited Survival (Ranked).']);ui.focus('detail_close');ui.lock(0.2);
       }
       const paired = secondLabel !== undefined, width = paired ? Math.floor(colW / 2) : colW;
       drawText(ctx, fitText(label, width - textWidth(value) - 18), cx + 7, y, { color: ranked && ui.focused(fid) ? '#fee761' : '#c0cbdc' });

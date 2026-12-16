@@ -48,7 +48,7 @@ test('swiping the stats panel scrolls to the hero details and lifting over the s
 });
 
 test('the scrollable roster stays on the left and the preview, stats and footer fit the screen', () => {
-  for (const [W, H] of [[640,360], [480,270], [844,390], [320,240], [293,633], [390,844]]) {
+  for (const [W, H] of [[640,360], [480,270], [844,390], [320,240], [293,633], [390,844], [240,210], [228,172]]) {
     const layout = heroSelectionLayout(W, H);
     const { roster, stage, info, play } = layout;
     for (const box of [roster, stage, info, play]) {
@@ -58,8 +58,23 @@ test('the scrollable roster stays on the left and the preview, stats and footer 
     assert.ok(roster.x + roster.w <= stage.x);
     assert.ok(roster.x + roster.w <= info.x);
     assert.ok(stage.y + stage.h <= info.y);
+    assert.ok(info.h >= 49, `${W} × ${H} leaves room for a whole stat row`);
     assert.ok(info.y + info.h <= play.y);
   }
+});
+
+test('a short hero screen shows the first stats and keeps both scroll controls usable', () => {
+  const { screen, ui } = openRoster(HERO_ORDER);
+  const images = [];
+  const rec = new Proxy(ctx, { get: (t, key) => key === 'drawImage' ? image => images.push(image) : t[key] });
+  screen.draw(rec, 228, 172, 0.3);
+  assert.ok(images.includes(textCanvas('HEALTH', '#afbdd2')));
+  const up = ui.items.find(it => it.id === 'hero_info_up'), down = ui.items.find(it => it.id === 'hero_info_down');
+  assert.ok(up.y + up.h < down.y);
+  ui.focus('hero_info_down');
+  input.justDown.add('Enter');
+  try { screen.draw(rec, 228, 172, 0.3); } finally { input.endFrame(); }
+  assert.ok(screen.infoScroll > 0);
 });
 
 test('a fresh roster shows Knight above the next recruit and a sparse save keeps its earned heroes', () => {
