@@ -45,6 +45,7 @@ Use Node 24, Chrome, the pinned dependencies from `npm ci`, and the [Windows bui
 npm test
 npm run itch
 npm run itch -- --demo
+node tools/boot-flow-check.mjs --dir=dist/itch
 node tools/flow-check.mjs --dir=dist/itch
 node tools/village-flow-check.mjs --dir=dist/itch
 node tools/village-flow-check.mjs --demo --dir=dist/itch-demo

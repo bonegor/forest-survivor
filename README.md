@@ -30,6 +30,7 @@ The [Second Wind review](reviews/2026-12-17-second-wind.md) covers the new score
 
 ## Packages and testing
 
+- `node tools/boot-flow-check.mjs` interrupts a dependency, simulates a stale browser cache and checks that retries stop. Use `--dir=dist/itch` to check the packaged game.
 - `node tools/guide-flow-check.mjs` verifies the trailer, text description, hero links and evolution recipes across five screen sizes. The website has a field guide and album player. Packaged editions keep the in-game Journey and Music screens available offline.
 - [Build the Windows x64 game and demo](desktop/README.md) with `npm run windows` and `npm run windows -- --demo`. Verify each final ZIP with the corresponding archive check. These unsigned builds run offline and store progress separately from the browser.
 - `npm run itch` and `npm run itch -- --demo` produce the two HTML ZIPs. [Store listing and release notes](release/README.md) describe the differences and publisher checks.
