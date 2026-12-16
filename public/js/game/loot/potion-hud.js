@@ -155,7 +155,9 @@ export function drawTradeButton(ctx, box) {
 // foot OVER world px over the stall's, clear of the travelling counter,
 // kept whole on the screen. Only while the stall is on the screen and on ground the hero has seen.
 const OVER = 31;
-const STALL_NAME = 'Nanni', STALL_TEXT = { align: 'center', color: '#feae34' };
+// The hero can cover the entire merchant, including on touch where Trade
+// lives on the HUD. A bare name here would appear to be the hero's own.
+const STALL_NAME = "Nanni's stall", STALL_TEXT = { align: 'center', color: '#feae34' };
 export function drawStallLabel(ctx, hud, W, H) {
   const g = hud.g;
   if (!g.loot) return;

@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
-import { drawPotions, potionBox, drawPotionButton, potionRegion, drawStallLabel } from '../public/js/game/loot/potion-hud.js';
+import { drawPotions, potionBox, drawPotionButton, potionRegion, drawStallLabel, tradeButton } from '../public/js/game/loot/potion-hud.js';
 import { LOOT } from '../public/js/data/loot.js';
 import { GameScreen } from '../public/js/ui/gamescreen.js';
 import { UI } from '../public/js/ui/ui.js';
@@ -229,8 +229,32 @@ test("Nanni's name: none without his stall in view, never a piece of gear's, his
     g.pickups.push({ kind: 'stall', x: p.x, y: p.y - 30, dead: false, hold: 0 });
     const stall = recorder();
     drawStallLabel(stall.ctx, g.hud, 480, 270);
-    assert.ok(stall.calls.some((c) => c[0] === 'drawImage' && c[1] === textCanvas('Nanni', '#feae34')), 'Nanni over his stall');
+    assert.ok(stall.calls.some((c) => c[0] === 'drawImage' && c[1] === textCanvas("Nanni's stall", '#feae34')), 'Nanni over his stall');
     assert.equal(stall.calls.length, 1, 'his name alone');
+  }));
+
+test('standing on the merchant never puts his bare name over the hero', () =>
+  game((g, p) => {
+    const pk = { kind: 'stall', x: p.x, y: p.y, tradeAt: g.clock };
+    g.pickups = [pk];
+    g.stall = { pk, until: g.time + 30 };
+    g.banners.length = 0;
+    for (const device of ['touch', 'kb', 'mouse', 'pad']) {
+      input.device = device;
+      const { ctx, calls } = recorder();
+      drawStallLabel(ctx, g.hud, 480, 270);
+      const button = tradeButton(g, 480, 270);
+      assert.match(button.text, /trade/i, device);
+      // The touch action sits away from the stall. Everywhere else the
+      // action itself names the trader, with no second label underneath.
+      if (device === 'touch') {
+        assert.equal(calls.length, 1);
+        assert.equal(calls[0][1], textCanvas("Nanni's stall", '#feae34'));
+      } else {
+        assert.match(button.text, /Nanni/);
+        assert.equal(calls.length, 0, device);
+      }
+    }
   }));
 
 test('Nanni’s name yields to notices at the stall and returns as soon as the space clears', () =>
@@ -243,7 +267,7 @@ test('Nanni’s name yields to notices at the stall and returns as soon as the s
       pk.y = g.cam.y + y / z + 31 + 9 / z;
       const { ctx, calls } = recorder();
       drawStallLabel(ctx, g.hud, W, H);
-      return calls.some(c => c[0] === 'drawImage' && c[1] === textCanvas('Nanni', '#feae34'));
+      return calls.some(c => c[0] === 'drawImage' && c[1] === textCanvas("Nanni's stall", '#feae34'));
     };
     g.banner('A merchant', 'Gold buys what he carries', '#feae34', 5);
     const notice = g.hud.layoutBanners(W, H)[0].y;

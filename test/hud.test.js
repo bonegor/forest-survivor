@@ -915,7 +915,7 @@ test("a whole HUD frame names a landed piece of gear once, and Nanni's stall onc
   g.hud.draw(ctx, 480, 270, 0.3);
   const gear = textCanvas(itemName(it), RARITIES[0].color);
   assert.equal(calls.filter((c) => c[0] === 'drawImage' && c[1] === gear).length, 1, 'its name once');
-  assert.equal(calls.filter((c) => c[0] === 'drawImage' && c[1] === textCanvas('Nanni', '#feae34')).length, 1, "Nanni's once");
+  assert.equal(calls.filter((c) => c[0] === 'drawImage' && c[1] === textCanvas("Nanni's stall", '#feae34')).length, 1, "Nanni's once");
 }));
 
 // DF-2, BG-3, BS-8: a boss's trophy left lying gets a marker of its own once its chest is gone; loot
