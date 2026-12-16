@@ -401,7 +401,8 @@ test('crowded combat eases down and recovers without lowering the warnings, gems
   }
   const targets = crowd.gain.events.slice(pos).filter(event => event[0] === 'target');
   assert.ok(targets.some(ev => ev[1] < .6), 'the fight has built up');
-  assert.ok(targets.every(ev => ev[1] >= .355 && ev[1] <= 1));
+  assert.ok(targets.every(ev => ev[1] >= .16 && ev[1] <= 1));
+  assert.ok(targets.some(ev => ev[1] < .3), 'very dense waves leave space for the tune');
   assert.equal(targets.at(-1)[1], 1, 'recovery does not need another hit or a timer');
   assert.ok(targets.at(-1)[2] > now);
   const marker = crowd.gain.events.length;

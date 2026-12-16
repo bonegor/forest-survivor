@@ -19,7 +19,7 @@ import { supportsTradeReport } from '../shared/trade.js';
 import { clearFusions } from '../shared/history.js';
 import { DEBUG_FLAG } from './debugflag.js';
 import { RELEASE, DEMO, STATIC } from './build.js';
-import { CLASSIC_MUSIC, DEFAULT_MUSIC, normalizeMusicTracks } from './combat-music.js';
+import { CLASSIC_MUSIC, WATCHFIRE_MUSIC, DEFAULT_MUSIC, normalizeMusicTracks } from './combat-music.js';
 import { MAX_CLAIMS, partitionRunSpoils, sealedFinds, validRunId } from '../shared/spoils.js';
 
 // The same test as shared/history.js makes for its keys.
@@ -999,13 +999,15 @@ export function loadSettings() {
     const saved = plainObject(s) ? s : {};
     const settings = wellFormed({ ...DEFAULT_SETTINGS, ...saved, musicTracks: musicTracksOf(saved) });
     delete settings.combatMusic;
-    // Old builds filled every slot. Move only the former default in its own
-    // slot. The same song in another slot was a deliberate choice. Mark all
-    // new writes, including a player switching back to the whole classic set.
+    // A filled slot used to be the default even if the player never opened
+    // Music. Keep explicit pins, including someone who switched back to
+    // Classic on Watchfire. The marker makes a later choice permanent.
     let upgrade = !Object.hasOwn(saved, 'musicTracks');
-    if (!Object.hasOwn(saved, 'musicDefaults') && plainObject(saved.musicTracks)) {
-      for (const [role, old] of Object.entries(CLASSIC_MUSIC)) {
-        if (saved.musicTracks[role] !== old) continue;
+    const unmarked = !Object.hasOwn(saved, 'musicDefaults');
+    if ((unmarked || saved.musicDefaults === 'watchfire') && plainObject(saved.musicTracks)) {
+      for (const [role, old] of Object.entries(WATCHFIRE_MUSIC)) {
+        const id = saved.musicTracks[role];
+        if (id !== old && !(unmarked && id === CLASSIC_MUSIC[role])) continue;
         settings.musicTracks[role] = DEFAULT_MUSIC[role];
         upgrade = true;
       }
@@ -1021,5 +1023,5 @@ export function loadSettings() {
 }
 
 export function saveSettings(s) {
-  saveBox.write(SETTINGS, encodeURIComponent(JSON.stringify({ ...s, musicDefaults: 'watchfire' })));
+  saveBox.write(SETTINGS, encodeURIComponent(JSON.stringify({ ...s, musicDefaults: 'second-wind' })));
 }

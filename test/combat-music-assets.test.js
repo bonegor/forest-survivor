@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LONG_COMBAT_TRACKS as COMBAT_MUSIC, MUSIC_TRACKS, DEFAULT_MUSIC, musicRoleForCue, recordingFor, WATCHFIRE } from '../public/js/engine/combat-music.js';
+import { LONG_COMBAT_TRACKS as COMBAT_MUSIC, MUSIC_TRACKS, DEFAULT_MUSIC, musicRoleForCue, recordingFor, WATCHFIRE, SECOND_WIND } from '../public/js/engine/combat-music.js';
 import { musicFile } from '../public/js/engine/music-output.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -124,14 +124,14 @@ test('every music choice has a verified ten-second excerpt centred on its full r
 });
 
 test('fallback cues match the four role defaults while results keeps its own music', () => {
-  for (const cue of ['title', 'forest', 'desert', 'frozen', 'meadow', 'hell', 'boss', 'crypt', 'dungeon-crypt', 'dungeon-catacombs', 'dungeon-inferno']) {
+  for (const cue of ['title', 'village', 'forest', 'desert', 'frozen', 'meadow', 'hell', 'boss', 'boss-2', 'boss-3', 'crypt', 'dungeon-crypt', 'dungeon-catacombs', 'dungeon-inferno']) {
     const defaultTrack = recordingFor(DEFAULT_MUSIC[musicRoleForCue(cue)], cue);
     assert.equal(playback[cue].file, defaultTrack.file, cue);
     assert.equal(playback[cue].gapless, true, cue);
     assert.equal(playback[cue].gain, playback[defaultTrack.piece].gain, cue);
   }
-  assert.deepEqual(playback.results, playback['music-one-more-ember']);
-  assert.deepEqual(playback.victory, playback['music-banners-at-dawn']);
+  assert.deepEqual(playback.results, playback['music-the-long-road']);
+  assert.deepEqual(playback.victory, playback['music-raise-the-colours']);
   assert.notEqual(playback.results.file, playback.victory.file);
 });
 
@@ -163,11 +163,33 @@ test('curated recordings and all seven preview clips ship with matching provenan
   }
 });
 
-test('the twelve Watchfire themes, editable scores and matched ten-second clips are intact', async () => {
-  const renders = json(join(music, 'watchfire/manifest.json'));
-  assert.equal(WATCHFIRE.length, 12);
-  assert.deepEqual(Object.keys(renders).sort(), WATCHFIRE.map(track => track.id).sort());
-  for (const track of WATCHFIRE) {
+test('all fifteen Second Wind destinations have distinct themes and no previous recording was reused', () => {
+  const hashes = new Set(Object.values(json(join(music, 'watchfire/manifest.json'))).map(t => t.audio.sha256));
+  const masters = json(join(music, 'second-wind/manifest.json'));
+  assert.equal(new Set(SECOND_WIND.map(t => t.cue)).size, 15);
+  for (const track of SECOND_WIND) {
+    const { audio } = masters[track.id];
+    assert.ok(!hashes.has(audio.sha256), track.id);
+    hashes.add(audio.sha256);
+    assert.deepEqual(playback[track.cue], playback[track.piece]);
+    if (track.role !== 'menu') assert.ok(track.bpm >= 140 && track.seconds >= 120, track.id);
+  }
+  for (const [i, id] of ['red-flag', 'iron-wings', 'skybreaker'].entries()) {
+    assert.equal(recordingFor(DEFAULT_MUSIC.boss, 'boss', i + 1).id, id);
+  }
+});
+
+for (const [name, songs, expected] of [['watchfire', WATCHFIRE, 12], ['second-wind', SECOND_WIND, 15]]) {
+  test(name + ' themes, editable scores and matched ten-second clips are intact', async () => {
+    await verifyScore(name, songs, expected);
+  });
+}
+
+async function verifyScore(name, songs, expected) {
+  const renders = json(join(music, name, 'manifest.json'));
+  assert.equal(songs.length, expected);
+  assert.deepEqual(Object.keys(renders).sort(), songs.map(track => track.id).sort());
+  for (const track of songs) {
     const { audio, preview, rate, bpm, bars, preview_start } = renders[track.id];
     assert.equal(rate, 44100);
     assert.equal(bpm, track.bpm);
@@ -179,7 +201,8 @@ test('the twelve Watchfire themes, editable scores and matched ten-second clips 
     assert.equal(playback[track.piece].gapless, true);
     assert.ok(audio.bytes < 5 * 1024 * 1024 && preview.bytes < 330000);
     assert.ok(audio.wrap_step < .08 && audio.mono_db > -4);
-    const level = { hearthward: -20, 'one-more-ember': -20, 'banners-at-dawn': -18 }[track.id] ?? -16;
+    const level = { hearthward: -20, 'one-more-ember': -20, 'banners-at-dawn': -18,
+      'over-the-hill': -18.7, 'last-orders': -19.2, 'the-long-road': -19.2, 'raise-the-colours': -17.5 }[track.id] ?? -16;
     assert.ok(Math.abs(audio.lufs - level) < .6);
     for (const [file, info] of [[track.file, audio], [track.preview, preview]]) {
       assert.ok(file.endsWith('/' + info.file));
@@ -187,11 +210,11 @@ test('the twelve Watchfire themes, editable scores and matched ten-second clips 
       assert.equal(statSync(join(music, file)).size, info.bytes);
       assert.equal(await sha256(join(music, file)), info.sha256);
     }
-    const source = join(root, 'tools/music/watchfire');
+    const source = join(root, 'tools/music', name);
     assert.ok(existsSync(join(source, track.id + '.py')), track.id);
     assert.equal(readFileSync(join(source, 'midi', track.id + '.mid')).subarray(0, 4).toString(), 'MThd');
   }
-});
+}
 
 test('MP3 alternatives match the released originals, including every ten-second preview', async () => {
   const records = json(join(music, 'portable/manifest.json'));

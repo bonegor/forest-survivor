@@ -1,0 +1,98 @@
+"""Crypt — a little fugato for two manuals of harpsichord and a racing string ensemble."""
+from score import Score
+
+S = Score('Lock and Key', 150, 'D minor', 57, 8, room=1.77)
+S.add('Key','harpsi',db=-3.6,pan=-.12,hall=.3,echo=.12,group='Melody')
+S.add('Lock','pizz',db=-5,pan=.21,hall=.35,group='Melody')
+S.add('Gate','strings',db=-3.8,pan=-.16,hall=.41,group='Melody')
+S.add('Glass','ice',db=-9,pan=.17,hall=.41,echo=.16,group='Melody')
+S.add('Torch','reed',db=-4.5,pan=.14,echo=.13,group='Melody')
+S.add('Answer','viola',db=-5.4,pan=.24,hall=.34)
+S.add('Footsteps','plunk',db=-4.7,pan=-.13,hall=.26)
+S.add('Tick','stick',db=-12.3,pan=.22,hall=.41)
+S.add('floor',db=-6.1,pan=-.18)
+S.add('march',db=-8.2,pan=.13)
+S.add('pluck',db=-1.3,duck=2.7)
+S.add('vault',db=-8.4,pan=-.25,hall=.22,echo=.18)
+S.add('snap',db=-5.6)
+S.add('hat',db=-16.4)
+
+THEME = """
+D5 A4:1 Bb4:1 A4 F5 E5:1 D5:1 C#5:1 D5:1 A4 D5 | C#5 A4:1 B4:1 C#5 E5 A5:3 G5:1 E5 C#5 |
+D5:3 E5:1 F5 A5:1 G5:1 F5 C5:1 D5:1 Eb5 C5 | Bb4:4 D5 G5 F5 E5:1 D5:1 C5 Bb4 |
+A4 D5:1 E5:1 F5 A4 D5:2 F5:1 G5:1 A5 F5 | Bb5:3 A5:1 G5 F5 E5 Bb4:1 C5:1 D5 E5 |
+F5 D5:1 E5:1 F5 G5 A5:3 G5:1 F5 E5 | C#5:4 A4:3 G4:1 F4 E4 D4:4
+"""
+STEPS = """
+F5:4 D5 A4 F4:4 A4 D5 | E5:4 C#5 G4 E4:3 G4:1 A4 C#5 |
+D5 A4 D5 F5 A5:4 -:2 F5 | G5:4 D5 C5 Bb4:4 D5 G5 |
+A5 F5 D5 A4 F4 A4 D5 F5 | G5:3 F5:1 E5 D5 G4:3 Bb4:1 E5 G5 |
+F5:6 E5:2 D5:4 E5:2 F5 | E5:3 D5:1 C#5 Bb4 A4:4 -:4
+"""
+WALLS = """
+Bb4:6 D5:2 F5:4 E5 D5 | A4:6 C5:2 E5:3 D5:1 C5:4 |
+G4:4 Bb4:4 D5:6 F5:2 | E5:10 C#5 A4 E5 |
+F5:3 E5:1 D5 C5 D5:8 | C5:4 Bb4 A4 G4:4 Bb4 D5 |
+E5:4 G5:3 F5:1 E5 D5 C#5 B4 | C#5:8 A4:4 -:4
+"""
+A = 'Dm A Dm Gm Dm Bbmaj7 Dm/A A'
+B = 'Bb F Gm A Dm Gm Em7b5 A7'
+
+
+def room(label, changes, kind, tune, *parts):
+    a = S.cursor
+    for b,i,c in S.block(label,changes):
+        full = kind in ('trap','run')
+        quiet = kind=='shadow'
+        if i==0:
+            S.hits('boom',b,[0],95 if quiet else 112)
+            if full:
+                S.hits('wash',b,[0],96)
+                S.hits('down',b,[0],97,78,length=17)
+        if i%2==0:
+            S.hits('Tick',b,[0,8],105)
+        else:
+            S.hits('Tick',b,[4,12],95,65)
+        if not quiet:
+            S.drums(b,'x..+..x..+x.....' if i%2 else 'X..x..x.x..x..+.',
+                    '....X..g....X.g.' if full else '........X.....g.', 'x+Xox+Xo',110,tone=29)
+            S.hits('march',b,'....x......gx.gg' if full else '...+....x.......',97)
+            S.hits('floor',b,[3,10] if i%2 else [6,14],93,46)
+            if i%4==3:
+                S.fill(b,12,roll='sg23' if i==7 else 'sk.g')
+            if i==7:
+                S.hits('sweep',b,[4],99,72,length=12.7)
+            S.low('pluck',b,c,[(0,3),(3,2,7),(6,2,12),(8,3),(11,1,7),(12,2,12),(14,2,7)],111)
+            S.pulse('Footsteps',b,c,'0.02.032' if i%2 else '0.2.0.32',103,36)
+            S.pulse('middle',b,c,'.20.2.1.' if not full else '.2302302',95,48)
+            if full:
+                S.hits('shaker',b,'ox+Xox+X',90)
+                S.pulse('vault',b,c,'3.2..0.23..42.12',89,51)
+                S.note('Answer',b,0,8,c.voice(53)[1],97)
+                S.note('Answer',b,8,8,c.voice(53)[0],104)
+                S.pulse('low',b,c,'02020320',99,39)
+        else:
+            S.strum('piano',b,0,10,c.voice(55),90)
+            S.pulse('Footsteps',b,c,'0.20.321',94,37)
+            S.note('cello',b,0,16,c.bass(39),96)
+            S.low('felt',b,c,[(0,8),(10,4,7)],85)
+    for part,level,shift in parts:
+        S.line(part,a,tune,level,octave=shift,gate=1.25 if part in ('Key','Glass') else .95)
+    return a
+
+
+a=room('The brass key',A,'turn',THEME,('Key',110,0),('Lock',100,0))
+a=room('The second door',A,'trap',THEME,('Gate',108,0),('Key',102,-1))
+S.line('Glass',a,STEPS,101)
+a=room('Missing stair',A,'turn',STEPS,('Torch',104,0),('Lock',96,0))
+a=room('Behind the walls',B,'run',WALLS,('Gate',108,0),('Glass',100,0))
+a=room('Labyrinth',A,'trap',STEPS,('Key',110,0),('Gate',99,-1))
+S.line('Lock',a,THEME,93)
+a=room('Keyhole',B,'shadow',WALLS,('Glass',106,0),('Torch',94,0))
+a=room('Blind turn',A,'turn',THEME,('Key',107,0),('Torch',102,0))
+a=room('Closing in',A,'run',STEPS,('Gate',112,0),('Lock',96,0))
+S.line('Key',a,THEME,97,octave=-1)
+a=room('Other side',B,'run',WALLS,('Torch',105,0),('Key',106,0))
+a=room('Last lock',A,'trap',THEME,('Gate',109,0),('Glass',103,0),('Key',97,-1))
+a=room('The door swings',A,'turn',STEPS,('Key',109,0),('Lock',99,0))
+S.mix={'Melody':1.45,'Room':.25}

@@ -160,7 +160,7 @@ test('a saved menu audition cannot override normal player music', async (t) => {
   const { api } = await player(t, { manifest: fullManifest, roleDefaults: true,
     menuOverride: { file: 'found/arpegio.ogg', gain: .8 } });
   api.playMusic('title');
-  assert.equal(api.musicState().piece, 'music-hearthward');
+  assert.equal(api.musicState().piece, 'music-over-the-hill');
 });
 
 test('four soundtrack roles have distinct defaults, and a role keeps only a track it offers', () => {
@@ -173,9 +173,9 @@ test('four soundtrack roles have distinct defaults, and a role keeps only a trac
 
 test('the original score follows the map, boss and dungeon tier without restarting a repeated cue', async (t) => {
   const { api, tick } = await player(t, { manifest: fullManifest, roleDefaults: true });
-  const expected = { title: 'music-hearthward', desert: 'combat-dune-dancer', frozen: 'combat-rime-runner',
-    meadow: 'combat-foxglove', hell: 'combat-the-last-pyre', forest: 'combat-briarbound',
-    boss: 'combat-crown-of-cinders', crypt: 'combat-hollow-bells' };
+  const expected = { title: 'music-over-the-hill', village: 'music-last-orders', desert: 'combat-copper-sun', frozen: 'combat-whitewater',
+    meadow: 'combat-honey-thief', hell: 'combat-black-glass', forest: 'combat-run-with-the-stag',
+    boss: 'combat-red-flag', crypt: 'combat-lock-and-key' };
   let previous;
   for (const [cue, piece] of Object.entries(expected)) {
     if (cue === 'boss') { api.cutToMusic(cue, .4); tick(400); }
@@ -193,16 +193,41 @@ test('the original score follows the map, boss and dungeon tier without restarti
   assert.equal(previous.plays, plays);
   assert.equal(previous.currentTime, 42);
   api.playMusic('dungeon-catacombs'); tick(1000);
-  assert.equal(api.musicState().piece, 'combat-understone');
+  assert.equal(api.musicState().piece, 'combat-bone-parade');
   api.playMusic('dungeon-inferno'); tick(1000);
-  assert.equal(api.musicState().piece, 'combat-ashen-ascent');
+  assert.equal(api.musicState().piece, 'combat-fire-below');
   api.playMusic('forest'); tick(1000);
   assert.equal(api.musicState().piece, expected.forest);
   assert.equal(previous.paused, true);
 });
 
+test('each boss loads only its recording and retains the stage through previews and song changes', async t => {
+  const { api, tick, media } = await player(t, { manifest: fullManifest, roleDefaults: true });
+  for (const [stage, id] of [[3, 'skybreaker'], [1, 'red-flag'], [2, 'iron-wings']]) {
+    api.playMusic('forest'); tick(1000);
+    api.primeMusic('boss', stage);
+    const player = api.musicState().tracks.get('combat-' + id);
+    assert.ok(player && player.el.paused);
+    assert.equal(api.currentMusicTrack().id, 'run-with-the-stag');
+    api.cutToMusic('boss', .4, stage); tick(399);
+    assert.ok(player.el.paused);
+    tick(1);
+    assert.equal(api.currentMusicTrack().id, id);
+    assert.equal(player.el.currentTime, 0);
+    player.el.currentTime = 18;
+    api.previewMusicTrack(DEFAULT_MUSIC.boss);
+    assert.ok(media.at(-1).src.endsWith('/' + id + '-10s.ogg'));
+    api.stopMusicPreview(); tick(1000);
+    assert.equal(player.el.currentTime, 18);
+    api.setMusicTrack('boss', 'steel-tread'); tick(1000);
+    api.setMusicTrack('boss', DEFAULT_MUSIC.boss); tick(1000);
+    assert.equal(api.currentMusicTrack().id, id);
+  }
+});
+
 test('each Watchfire boss has its own downbeat, even when only the last one spawns', async t => {
   const { api, tick } = await player(t, { manifest: fullManifest, roleDefaults: true });
+  api.setMusicTrack('boss', 'crown-of-cinders');
   const piece = 'combat-crown-of-cinders';
   for (const [stage, bars] of [[3, 64], [1, 0], [2, 40]]) {
     api.playMusic('forest');
@@ -244,7 +269,7 @@ test('editing a different role does not interrupt playback; a confirmed menu pre
   api.previewMusicTrack('menu-guitar');
   api.setMusicTrack('menu', 'menu-guitar');
   await Promise.resolve();
-  assert.equal(api.musicState().piece, 'music-hearthward');
+  assert.equal(api.musicState().piece, 'music-over-the-hill');
   assert.equal(media[2].paused, true);
   api.stopMusicPreview(); tick(1000);
   assert.equal(api.musicState().piece, 'music-menu-guitar');
@@ -256,8 +281,8 @@ test('editing a different role does not interrupt playback; a confirmed menu pre
 });
 
 test('combat music settings accept the expanded published choices and default to map themes', () => {
-  assert.equal(BATTLE.length, 23);
-  assert.equal(DEFAULT_MUSIC.battle, 'map-themes');
+  assert.equal(BATTLE.length, 35);
+  assert.equal(DEFAULT_MUSIC.battle, 'by-map');
   for (const track of BATTLE) assert.equal(normalizeMusicTrack(track.id, 'battle'), track.id);
   for (const stale of [undefined, null, '', 'old-song', '__proto__', { id: 'spark-rush' }, 'menu-harp']) {
     assert.equal(normalizeMusicTrack(stale, 'battle'), DEFAULT_MUSIC.battle);
@@ -314,7 +339,7 @@ test('choosing music in a menu leaves the menu playing, and changing an active c
   assert.equal(lantern.el.paused, true);
   assert.equal(spark.el.paused, false);
   assert.equal(api.setMusicTrack('battle', 'stale-choice'), DEFAULT_MUSIC.battle);
-  assert.equal(api.musicState().piece, 'combat-briarbound');
+  assert.equal(api.musicState().piece, 'combat-run-with-the-stag');
   api.playMusic('results');
   assert.equal(api.musicState().piece, 'results');
 });
@@ -328,16 +353,16 @@ test('a victory falls back to the original results cue with a cached pre-Watchfi
 });
 
 test('the boss can arrive on a slow link without silencing the map or rewinding it on return', async t => {
-  const { api, tick, context } = await player(t, { manifest: fullManifest, roleDefaults: true, deferTrack: 'crown-of-cinders' });
+  const { api, tick, context } = await player(t, { manifest: fullManifest, roleDefaults: true, deferTrack: 'red-flag' });
   api.playMusic('forest');
   tick(1000);
   const tracks = api.musicState().tracks;
-  const map = tracks.get('combat-briarbound');
+  const map = tracks.get('combat-run-with-the-stag');
   map.el.currentTime = 41;
   const seeks = map.el.seeks.length, start = context.currentTime;
   api.cutToMusic('boss', .4);
   tick(4500);
-  const boss = tracks.get('combat-crown-of-cinders');
+  const boss = tracks.get('combat-red-flag');
   assert.equal(map.el.paused, false);
   assert.deepEqual(map.gain.gain.events.at(-1), ['ramp', map.level, start + .4 + .35]);
   boss.el.begin();
@@ -906,20 +931,20 @@ test('the boss piece is primed while the boss stirs, without a sound or a second
   api.playMusic('forest');
   tick(1000);
   api.primeMusic('boss');
-  const boss = api.musicState().tracks.get('combat-crown-of-cinders');
+  const boss = api.musicState().tracks.get('combat-red-flag');
   assert.ok(boss, 'its player is made');
   assert.equal(boss.playing, false);
   const el = boss.el;
   assert.equal(el.preload, 'auto');
   assert.equal(el.loads, 1);
   assert.equal(el.plays, 0, 'not heard');
-  assert.equal(api.musicState().piece, 'combat-briarbound', 'the night\'s piece plays on');
-  assert.equal(api.musicState().tracks.get('combat-briarbound').playing, true);
+  assert.equal(api.musicState().piece, 'combat-run-with-the-stag', 'the night\'s piece plays on');
+  assert.equal(api.musicState().tracks.get('combat-run-with-the-stag').playing, true);
   api.primeMusic('boss');
   assert.equal(el.loads, 1, 'primed once');
   api.cutToMusic('boss', .4);
   tick(400);
-  assert.equal(api.musicState().piece, 'combat-crown-of-cinders');
+  assert.equal(api.musicState().piece, 'combat-red-flag');
   assert.equal(boss.playing, true);
   assert.equal(el.loads, 1, 'the cut does not load it again');
 });
@@ -997,9 +1022,9 @@ test('one saved recording stays in time across all maps and all crypt choices', 
 test('players without Vorbis request one MP3 for the same recording and its preview', async t => {
   const { api, media } = await player(t, { manifest: fullManifest, roleDefaults: true, mp3: true });
   api.playMusic('desert');
-  const current = api.musicState().tracks.get('combat-dune-dancer');
-  assert.equal(current.el.src, 'audio/music/portable/watchfire/dune-dancer.mp3');
-  assert.equal(api.musicState().musicTracks.battle, 'map-themes');
+  const current = api.musicState().tracks.get('combat-copper-sun');
+  assert.equal(current.el.src, 'audio/music/portable/second-wind/copper-sun.mp3');
+  assert.equal(api.musicState().musicTracks.battle, 'by-map');
   api.previewMusicTrack('menu-harp');
   assert.equal(media.at(-1).src, 'audio/music/portable/curated/previews/menu-harp-10s.mp3');
   api.stopMusicPreview();
@@ -1046,7 +1071,8 @@ test('direct playback respects saved silence, visibility, previews, fades and cu
   tick(400);
   const boss = media[2];
   assert.ok(boss.volume > 0 && !boss.paused && map.paused);
-  assert.equal(boss.currentTime, 40 * 240 / 180);
+  assert.equal(boss.currentTime, 0);
+  assert.match(boss.src, /second-wind\/iron-wings\.mp3$/);
   api.playMusic('forest', { resume: true });
   tick(450);
   assert.ok(map.volume > 0 && map.volume < normal && boss.volume > 0);

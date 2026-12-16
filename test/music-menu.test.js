@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { MusicMenu, trackLength } from '../public/js/ui/music-menu.js';
-import { OptionsScreen } from '../public/js/ui/screens.js';
+import { OptionsScreen, TitleScreen } from '../public/js/ui/screens.js';
 import { PauseOverlay } from '../public/js/ui/gamescreen.js';
 import { Game } from '../public/js/game/game.js';
-import { MUSIC_ROLES, CLASSIC_MUSIC, DEFAULT_MUSIC, musicTracksForRole, recordingFor } from '../public/js/engine/combat-music.js';
+import { MUSIC_ROLES, CLASSIC_MUSIC, WATCHFIRE_MUSIC, DEFAULT_MUSIC, musicTracksForRole, recordingFor } from '../public/js/engine/combat-music.js';
 import { loadSettings } from '../public/js/engine/storage.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
 import { UI } from '../public/js/ui/ui.js';
@@ -23,7 +23,8 @@ function reset(W = 480, H = 270) {
   kept.clear(); input.endFrame(); input.held.clear();
   Object.assign(input.mouse, { x: -1, y: -1, down: false, moved: false, clicked: false });
   Object.assign(input.pad, { buttons: [], prev: [], nav: null });
-  Object.assign(view, { ctx, uctx: ctx, W, H, S: 1, pxW: W, pxH: H });
+  const ui = Object.assign(document.createElement('canvas'), { width: W, height: H });
+  Object.assign(view, { ctx, uctx: ctx, ui, W, H, S: 1, pxW: W, pxH: H });
 }
 function app() {
   return { ui: new UI(), settings: loadSettings(), scene: { draw() {} }, visits: [],
@@ -147,7 +148,7 @@ test('resizing an open music menu keeps the focused track on the visible page', 
   a.ui.focusId = 'soundtrack_breakbeat-circuit'; a.ui.focus(a.ui.focusId);
   const tall = harness(menu.draw.bind(menu), 293, 633), short = harness(menu.draw.bind(menu), 320, 180);
   tall.frame();
-  assert.equal(menu.page, 0);
+  assert.equal(menu.page, Math.floor((BATTLE.length - 1) / menu.capacity));
   short.frame();
   assert.equal(a.ui.focusId, 'soundtrack_breakbeat-circuit');
   assert.ok(a.ui.items.some((entry) => entry.id === a.ui.focusId));
@@ -271,7 +272,7 @@ test('the two music pickers show the same rounded lengths as the score book and 
   const a = app(), menu = new MusicMenu(a, audio()), h = harness(menu.draw.bind(menu));
   menu.setRole('boss');
   h.frame();
-  assert.match(item(a, 'soundtrack_crown-of-cinders').help, /guitar solo/);
+  assert.match(showTrack(a, h, 'crown-of-cinders', musicTracksForRole('boss')).help, /guitar solo/);
   menu.setRole('battle');
   h.frame();
   assert.ok(!showTrack(a, h, 'crown-of-cinders').help, 'a fixed field choice always starts at the intro');
@@ -310,13 +311,13 @@ test('switching to the new score preserves a way back to all four saved choices'
   h.frame();
   h.click(item(a, 'music_score')); h.frame();
   assert.deepEqual(loadSettings().musicTracks, DEFAULT_MUSIC);
-  assert.equal(a.ui.focusId, 'soundtrack_map-themes');
+  assert.equal(a.ui.focusId, 'soundtrack_' + DEFAULT_MUSIC.battle);
   h.click(item(a, 'music_score')); h.frame();
   assert.deepEqual(loadSettings().musicTracks, saved);
   assert.equal(a.ui.focusId, 'soundtrack_boss-battle-2');
 });
 
-test('a player can keep Classic across a restart and change back to Watchfire', () => {
+test('a player can keep Classic across a restart and change back to Second Wind', () => {
   reset();
   for (const [from, to] of [[DEFAULT_MUSIC, CLASSIC_MUSIC], [CLASSIC_MUSIC, DEFAULT_MUSIC]]) {
     const a = app(), sound = audio();
@@ -330,5 +331,55 @@ test('a player can keep Classic across a restart and change back to Watchfire', 
     h.click(item(a, 'music_done'));
     assert.equal(h.result(), 'close');
     assert.deepEqual(loadSettings().musicTracks, to);
+  }
+});
+
+test('the earlier Watchfire preset can still be selected and undone', () => {
+  reset();
+  const a = app(), sound = audio(), menu = new MusicMenu(a, sound), h = harness(menu.draw.bind(menu));
+  h.frame();
+  h.click(item(a, 'music_watchfire')); h.frame();
+  assert.deepEqual(loadSettings().musicTracks, WATCHFIRE_MUSIC);
+  h.click(item(a, 'music_score')); h.frame();
+  assert.deepEqual(loadSettings().musicTracks, DEFAULT_MUSIC);
+});
+
+test('the title shows a separate music control without taking Play focus or overlapping the menu', () => {
+  for (const [W, H] of [[640, 360], [480, 270], [427, 240], [320, 180], [256, 554], [293, 633], [180, 320]]) {
+    reset(W, H);
+    const a = app(), title = new TitleScreen();
+    a.audioUnlocked = true;
+    title.enter(a);
+    const h = harness(title.draw.bind(title), W, H);
+    h.frame(.5);
+    assert.equal(a.ui.focusId, 'play');
+    const card = item(a, 'title_music');
+    assert.ok(card.x >= 0 && card.y >= 0 && card.x + card.w <= W && card.y + card.h <= H);
+    for (const other of a.ui.items) {
+      if (other !== card) assert.ok(!overlaps(card, other), W + ' x ' + H + ' ' + other.id);
+    }
+    h.click(card); h.frame(.5);
+    assert.equal(title.musicMenu.role, 'menu');
+    assert.equal(a.ui.focusId, 'soundtrack_by-place');
+    h.press('Escape'); h.frame(.5);
+    assert.equal(a.ui.focusId, 'title_music');
+    assert.deepEqual(a.visits, []);
+  }
+});
+
+test('Full album opens the previewed song without changing settings', () => {
+  reset();
+  const a = app(), menu = new MusicMenu(a, audio()), h = harness(menu.draw.bind(menu));
+  h.frame();
+  const opened = [], prior = globalThis.window;
+  try {
+    globalThis.window = { open: (...args) => opened.push(args) };
+    menu.preview('iron-wings');
+    h.click(item(a, 'music_album'));
+    assert.deepEqual(opened, [['soundtrack/#iron-wings', '_blank', 'noopener,noreferrer']]);
+    assert.deepEqual(loadSettings().musicTracks, DEFAULT_MUSIC);
+  } finally {
+    if (prior === undefined) delete globalThis.window;
+    else globalThis.window = prior;
   }
 });

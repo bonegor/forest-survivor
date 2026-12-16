@@ -2,6 +2,7 @@
 // and QUIT RUN. GameScreen opens it (ui/gamescreen.js); QUIT RUN ends the run on the results
 // (ui/results.js).
 import { input } from '../engine/input.js';
+import { currentMusicTrack } from '../engine/audio.js';
 import { SPR } from '../engine/sprites.js';
 import { fmtTime, fmtNum } from '../engine/util.js';
 import { POWER_UPS } from '../game/tuning.js';
@@ -230,7 +231,13 @@ export class PauseOverlay {
       g.state = g.playState;
       return 'close';
     }
-    if (button(ctx, ui, 'music', bx, row(1), bw, tall ? 17 : 13, 'MUSIC', { help: MUSIC_HELP })) this.musicMenu = new MusicMenu(app);
+    const track = currentMusicTrack();
+    const music = track ? fitText('MUSIC · ' + track.name, bw - 9) : 'MUSIC';
+    if (button(ctx, ui, 'music', bx, row(1), bw, tall ? 17 : 13, music, { help: MUSIC_HELP })) {
+      this.musicMenu = new MusicMenu(app);
+      if (g.boss) this.musicMenu.setRole('boss');
+      else if (g.mode === 'dungeon' || g.inCrypt) this.musicMenu.setRole('crypt');
+    }
     const grants = [...new Set(Object.values(g.gear || {}).filter(it => itemIdentified(it) && canEquipItem(it, g.player.id)).map(it => it.grant).filter(Boolean))];
     const gearX = x + pw - 71, optsX = grants.length ? Math.min(bx, gearX - bw - 5) : bx;
     if (button(ctx, ui, 'opts', optsX, row(2), bw, tall ? 17 : 13, 'OPTIONS')) {

@@ -1,7 +1,7 @@
 // Choose the playable copy before assigning src. No download probe and no
 // change to the recording id saved in Options.
 export function musicFile(file, probe) {
-  if (/^(watchfire|curated)\/.+\.ogg$/.test(file) && probe?.canPlayType?.('audio/ogg; codecs="vorbis"') === '' &&
+  if (/^(second-wind|watchfire|curated)\/.+\.ogg$/.test(file) && probe?.canPlayType?.('audio/ogg; codecs="vorbis"') === '' &&
       probe.canPlayType('audio/mpeg')) return 'portable/' + file.slice(0, -4) + '.mp3';
   return file;
 }

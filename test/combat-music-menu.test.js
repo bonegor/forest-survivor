@@ -25,7 +25,7 @@ const { view } = await import('../public/js/engine/view.js');
 const { input } = await import('../public/js/engine/input.js');
 const { loadSettings, saveSettings } = await import('../public/js/engine/storage.js');
 const { defaultProfile } = await import('../public/js/shared/profile.js');
-const { LONG_COMBAT_TRACKS, DEFAULT_MUSIC, CLASSIC_MUSIC, musicTracksForRole } = await import('../public/js/engine/combat-music.js');
+const { LONG_COMBAT_TRACKS, DEFAULT_MUSIC, CLASSIC_MUSIC, WATCHFIRE_MUSIC, musicTracksForRole } = await import('../public/js/engine/combat-music.js');
 const { musicState } = await import('../public/js/engine/audio.js');
 const BATTLE = musicTracksForRole('battle'), DEFAULT_BATTLE = DEFAULT_MUSIC.battle;
 const persisted = () => JSON.parse(decodeURIComponent(kept.get('fs_settings')));
@@ -231,7 +231,7 @@ test('a save with only combatMusic keeps its chosen battle track, upgraded once,
   }
 });
 
-test('a returning player gets Watchfire once, and can still choose the classic recordings permanently', () => {
+test('a returning player gets Second Wind once, and can still choose the classic recordings permanently', () => {
   kept.clear(); cookies.clear();
   const old = { menu: 'menu-harp', battle: 'boss-battle-2', crypt: 'battle-theme-a', boss: 'epic-boss-battle' };
   assert.deepEqual(CLASSIC_MUSIC, old);
@@ -285,4 +285,24 @@ test('fresh settings use the new defaults without an unnecessary migration write
   const before = writes.length;
   assert.deepEqual(loadSettings().musicTracks, DEFAULT_MUSIC);
   assert.equal(writes.length, before);
+});
+
+test('Watchfire profiles move to Second Wind once, leaving pins, volume and progress untouched', () => {
+  for (const pinned of [{}, { battle: 'honey-thief' }, { menu: 'menu-harp', boss: 'steel-tread' }, CLASSIC_MUSIC]) {
+    kept.clear(); cookies.clear();
+    const settings = { music: 0, sfx: .28, prologueDone: true, musicDefaults: 'watchfire',
+      musicTracks: { ...WATCHFIRE_MUSIC, ...pinned } };
+    kept.set('fs_settings', encodeURIComponent(JSON.stringify(settings)));
+    const before = writes.length;
+    const loaded = loadSettings();
+    assert.deepEqual(loaded.musicTracks, { ...DEFAULT_MUSIC, ...pinned });
+    assert.equal(loaded.music, 0);
+    assert.equal(loaded.sfx, .28);
+    assert.equal(loaded.prologueDone, true);
+    assert.deepEqual(loadSettings(), loaded);
+    assert.deepEqual(writes.slice(before), pinned === CLASSIC_MUSIC ? [] : ['fs_settings']);
+    saveSettings({ ...loaded, musicTracks: WATCHFIRE_MUSIC });
+    assert.equal(persisted().musicDefaults, 'second-wind');
+    assert.deepEqual(loadSettings().musicTracks, WATCHFIRE_MUSIC);
+  }
 });

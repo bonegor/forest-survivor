@@ -1,12 +1,16 @@
 # Music credits
 
+## Second Wind
+
+The [current score](second-wind/CREDITS.md) includes fifteen original instrumentals. [Play the album](https://gamevibe.si/soundtrack/) to hear all of them. The title screen plays Over the Hill, the village plays Last Orders and the first map opens with Copper Sun. Each Survival map, Dungeon Run floor and boss stage has its own theme. The Long Road plays after a fall and Raise the Colours after victory.
+
+Choose **Music** on the title screen, **Options → Choose Music** or **Pause → Music** to change the score. **By place**, **By map**, **By boss** and **By floor** follow the game. The pre-run list edits the role used by the selected mode. Browsing plays a ten-second preview. On first load, slots with the previous automatic selections move to Second Wind. Other selections stay in place.
+
 ## Watchfire
 
-The [new score](watchfire/CREDITS.md) includes twelve pieces composed for Forest Survivor. Hearthward plays in camp. Each Survival map and each dungeon floor has a theme. Bosses get Crown of Cinders. Banners at Dawn plays after victory and One More Ember after a fall.
+The [previous score](watchfire/CREDITS.md) includes twelve pieces composed for Forest Survivor. The **Watchfire** button restores Hearthward, five map themes, Crown of Cinders and three dungeon themes. **Classic** restores the four older defaults. **Second Wind** switches all four tabs to the new score. **Undo Score** restores the previous choices while the panel is open.
 
-Use **Options → Choose Music** or **Pause → Music** to choose a menu, battle, boss or crypt recording. **By map** and **By floor** follow the location. The pre-run list edits the role used by the selected mode. Browsing plays a ten-second preview. On first load, slots with the previous automatic selections move to Watchfire. Other selections stay in place. **Use Classic** restores the four older defaults, **Use New Score** switches all four to Watchfire and **Undo Score** restores the previous choices while the panel is open.
-
-Browsers that support MP3 but cannot decode Ogg Vorbis request one corresponding file under `portable/`. The twelve Watchfire songs use the same lossless game mixes and short excerpts. The seven CC0 selections use conversions of the credited recordings. The [compatibility manifest](portable/manifest.json) lists the original and MP3 checksums and measured levels. The longer combat choices are already MP3.
+Browsers that support MP3 but cannot decode Ogg Vorbis request one corresponding file under `portable/`. The Second Wind and Watchfire versions use the same lossless game mixes and short excerpts as their Ogg counterparts. The seven CC0 selections use conversions of the credited recordings. The [compatibility manifest](portable/manifest.json) lists original and MP3 checksums and measured levels. The longer combat choices are already MP3.
 
 ## Earlier selections
 

@@ -82,7 +82,7 @@ test('the release holds the game and its music, not the developer\'s tools, the 
       assert.ok(files.includes('audio/music/portable/' + path.slice(0, -4) + '.mp3'), path + ' MP3 alternative');
     }
   }
-  for (const path of ['portable/manifest.json', 'watchfire/manifest.json', 'watchfire/CREDITS.md']) {
+  for (const path of ['portable/manifest.json', 'watchfire/manifest.json', 'watchfire/CREDITS.md', 'second-wind/manifest.json', 'second-wind/CREDITS.md']) {
     assert.ok(files.includes('audio/music/' + path), path);
   }
   for (const f of ['index.html', 'favicon.svg', 'js/main.js', 'js/engine/build.js', 'audio/music/CREDITS.md', 'audio/sfx/CREDITS.md', 'audio/sfx/rain.ogg', 'assets/ui/CREDITS.md', 'assets/art/vfx.js', 'assets/art/VFX-CREDITS.md']) assert.ok(files.includes(f), f);

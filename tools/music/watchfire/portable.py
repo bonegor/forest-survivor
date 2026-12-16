@@ -83,6 +83,13 @@ def build(install):
     folder = Path(tempfile.mkdtemp(prefix='portable-', dir=OUT))
     print(folder, flush=True)
     entries = {ogg.relative_to(MUSIC).as_posix(): encode(ogg, src, meta, folder) for ogg, src, meta in sources()}
+    # Second Wind renders its Ogg and MP3 together. Rebuilding the earlier
+    # library must not erase the later score's verification records.
+    previous = MUSIC / 'portable/manifest.json'
+    if previous.is_file():
+        for key, entry in json.loads(previous.read_text(encoding='utf-8')).items():
+            if key.startswith('second-wind/'):
+                entries[key] = entry
     (folder / 'manifest.json').write_text(json.dumps(entries, indent=2, sort_keys=True) + '\n',
                                           encoding='utf-8', newline='\n')
     if install:

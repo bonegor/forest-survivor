@@ -9,7 +9,7 @@ import { scoreEncounter, scoreLandscape, scoreStair, stairBeat } from './encount
 import { RELEASE } from './build.js';
 import { elementMixer, musicFile } from './music-output.js';
 import { mulberry32 } from './util.js';
-import { bossEntryTime, recordingFor, DEFAULT_MUSIC, normalizeMusicTrack, normalizeMusicTracks, musicRoleForCue } from './combat-music.js';
+import { bossEntryTime, recordingFor, MUSIC_TRACKS, DEFAULT_MUSIC, normalizeMusicTrack, normalizeMusicTracks, musicRoleForCue } from './combat-music.js';
 import { weaponSoundChoice, resolveWeaponSound, scheduleWeaponSound } from './weapon-sounds.js';
 import { loadWeaponRecording, playWeaponRecording } from './weapon-recordings.js';
 import { playWeaponVoice } from './weapon-voices.js';
@@ -71,6 +71,7 @@ const A = {
   voices: new Map(),
   songName: null,
   requestedMusic: null, // the game's cue, retained while its selected recording is loading
+  requestedStage: 1, // retained during preview, track changes and a late manifest
   musicTracks: { ...DEFAULT_MUSIC }, // role -> the track id chosen for it (engine/combat-music.js)
   menuOverride: false,
   weaponAudition: null,
@@ -135,7 +136,20 @@ function musicProbe() {
   return probe ??= globalThis.document?.createElement?.('audio');
 }
 
+// Returning from the album should leave only the game audible. Broadcast
+// between these two pages without reading or changing the other tab's save.
+function takeMusicFocus() {
+  if (RELEASE || !A.vol.music || globalThis.document?.hidden || !globalThis.window?.BroadcastChannel) return;
+  try {
+    const channel = new window.BroadcastChannel('fs-soundtrack');
+    channel.postMessage('game');
+    channel.close();
+  } catch { /* Storage partitioning may prevent cross-tab communication. */ }
+}
+
 function listenForVisibility() {
+  takeMusicFocus();
+  if (!RELEASE) globalThis.window?.addEventListener?.('focus', takeMusicFocus);
   globalThis.document?.addEventListener?.('visibilitychange', () => (globalThis.document.hidden ? hush() : wake()));
 }
 
@@ -1267,7 +1281,8 @@ export function stairSound(before, after, duration, direction) {
 // Several simultaneous impacts add energy even after each effect's own
 // voice limit. Track recent launches/deaths/hits, using the audio clock so
 // the result stays independent of frame rate. Leave isolated sounds alone.
-// Aim for the energy of three overlapping effects, with a 9 dB floor.
+// Beyond three overlapping hits, ease down toward a 16 dB cut. In a
+// full wave, the longer tails of repeated effects otherwise mask the song.
 // This sits after duckCombat: warnings and drops go straight to sfxBus.
 function levelCrowd(t) {
   A.activity = A.activity * Math.exp((A.lastImpact - t) / .32) + 1;
@@ -1276,7 +1291,7 @@ function levelCrowd(t) {
   A.lastTrim = t;
   const gain = A.crowd.gain;
   anchorGain(gain, t);
-  gain.setTargetAtTime(Math.max(.355, Math.sqrt(3 / A.activity)), t, .025);
+  gain.setTargetAtTime(Math.max(.16, 3 / A.activity), t, .025);
   gain.setTargetAtTime(1, t + .24, .18);
 }
 
@@ -1505,15 +1520,16 @@ export const limited = (name) => !!LIMITS[name];
 
 // ---------------------------------------------------------------- music --
 
-function resolveMusic(name) {
+function resolveMusic(name, stage = A.requestedStage) {
   if (name === 'title' && A.menuOverride) return name;
   if (name === 'victory' && A.files && !A.files.victory) return 'results';
   const role = musicRoleForCue(name);
   if (!role) return name;
-  const selected = recordingFor(A.musicTracks[role], name).piece;
+  const selected = recordingFor(A.musicTracks[role], name, stage).piece;
   // A missing or older manifest retains the original cue rather than silencing combat.
   if (A.files?.[selected]) return selected;
   if (role === 'battle' && !A.files?.[name]) return 'forest';
+  if (name === 'village' && !A.files?.village) return 'title';
   return name;
 }
 
@@ -1534,7 +1550,7 @@ export function setMusicTrack(role, id) {
   A.musicTracks[role] = selected;
   if (musicRoleForCue(A.requestedMusic) === role) {
     const piece = resolveMusic(A.requestedMusic);
-    if (!A.preview) playMusic(A.requestedMusic);
+    if (!A.preview) playMusic(A.requestedMusic, { stage: A.requestedStage });
     else if (musicReady() && A.files?.[piece]) {
       // Once confirmed, use the remaining preview time to buffer the real song.
       // Merely hovering over candidates still downloads only their short excerpts.
@@ -1602,7 +1618,7 @@ function cancelPreviewForMusic() {
 // These are small, pre-cut excerpts from the selected recording. No
 // fifteen-minute file is fetched or sought just to browse a different song.
 export function previewMusicTrack(id, cue = A.requestedMusic) {
-  const choice = recordingFor(id, cue);
+  const choice = recordingFor(id, cue, A.requestedStage);
   if (!choice) return null;
   const selected = id;
   if (A.preview?.id === selected && A.preview.recording === choice.id) return musicPreview();
@@ -1764,7 +1780,10 @@ function hush() {
 // not one.
 function wake() {
   if (!musicReady() || globalThis.document?.hidden) return;
-  if (A.hushed) A.direct?.setHidden(false);
+  if (A.hushed) {
+    A.direct?.setHidden(false);
+    takeMusicFocus();
+  }
   // Suspended, or Safari's interrupted; and a suspend asked for by hush() may not have landed yet
   // (the state still 'running'), so after a hush it resumes regardless.
   if (A.ctx && (A.hushed || A.ctx.state !== 'running') && A.ctx.state !== 'closed') A.ctx.resume().catch(() => {});
@@ -1878,6 +1897,7 @@ export function playMusic(name, o = {}) {
   cancelPreviewForMusic();
   clearTimeout(A.cutTimer);
   A.requestedMusic = name;
+  A.requestedStage = o.stage ?? 1;
   const piece = resolveMusic(name);
   if (piecePlaying(piece)) return;
   A.songName = piece;
@@ -1888,9 +1908,9 @@ export function playMusic(name, o = {}) {
 // file starts loading now, so the cut's slam lands on time on a hosted page. Nothing is heard and
 // nothing that plays is touched; a player already loading, loaded or still fading out is left be
 // (load() would start it over). A piece that is no fight's is loaded as it is made (track).
-export function primeMusic(name) {
+export function primeMusic(name, stage = 1) {
   if (!musicReady() || !A.files) return;
-  const piece = resolveMusic(name);
+  const piece = resolveMusic(name, stage);
   if (!A.files[piece] || piecePlaying(piece)) return;
   const t = track(piece), el = t.el;
   if (t.playing || el.preload === 'auto' || !el.paused || el.readyState >= 2) return;
@@ -1903,6 +1923,7 @@ export function cutToMusic(name, gap = 0.4, stage = 1) {
   cancelPreviewForMusic();
   clearTimeout(A.cutTimer);
   A.requestedMusic = name;
+  A.requestedStage = stage;
   const piece = resolveMusic(name);
   // When roles share a selected recording, keep its phrase moving.
   if (piecePlaying(piece)) return;
@@ -1937,7 +1958,19 @@ export function stopMusic() {
   cancelPreviewForMusic();
   A.songName = null;
   A.requestedMusic = null;
+  A.requestedStage = 1;
   if (musicReady()) fadeFiles(null, 0.6);
+}
+
+// Display the recording that actually started, including title/result aliases.
+// While a new file buffers the previous song may still be audible.
+export function currentMusicTrack() {
+  const name = piecePlaying(A.songName) && !A.tracks.get(A.songName).pendingStart ? A.songName
+    : [...A.tracks].find(([, t]) => t.playing && !t.pendingStart)?.[0];
+  if (!name) return null;
+  const entry = A.files?.[name];
+  const file = typeof entry === 'string' ? entry : entry?.file;
+  return MUSIC_TRACKS.find(track => track.file === file) || null;
 }
 
 // What the music is doing, for the tests: the piece, and each file's player.

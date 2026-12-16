@@ -200,6 +200,11 @@ try {
   assert.ok(r.longestGap < 1, 'music was silent for ' + r.longestGap + ' s');
   assert.equal(r.summary.outcome, 'win');
   assert.equal(r.summary.bosses, 3);
+  const changes = r.events.filter(([type]) => type === 'song').map(e => e[3]);
+  const bosses = ['combat-red-flag', 'combat-iron-wings', 'combat-skybreaker'];
+  assert.deepEqual(changes.filter(id => bosses.includes(id)), bosses);
+  assert.ok(changes.includes('combat-run-with-the-stag'));
+  console.log('Songs in order', changes, 'longest gap (s)', r.longestGap);
   assert.ok(r.events.some(([type, , , id]) => type === 'song' && id === 'victory'));
   console.log('Victory verified after reload', r.reloaded, 'active frame ms (p50, p95, p99, max)', r.ms);
 } finally {

@@ -63,7 +63,8 @@ test('pointer and touch-style taps choose exactly one track, never the opening c
   assert.equal(p.picker.open, true);
   assert.deepEqual(p.choices, []);
   p.frame();
-  // On the list's first page (7 rows at 480x270, the list kept off the screen's title).
+  // The chosen recording can be the last item on its page.
+  if (!p.ui.items.some(it => it.id === 'music_lantern-guard')) { p.press('PageDown'); p.frame(); }
   const target = p.ui.items.find((it) => it.id === 'music_lantern-guard');
   Object.assign(input.mouse, { x: target.x + 3, y: target.y + 3, moved: true });
   p.frame();

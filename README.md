@@ -7,16 +7,18 @@ The game is plain ES modules with no runtime dependencies: pixel-art sprites aut
 - the menus' frames, buttons and title fonts (Foozle's Lucifer RPG UI and Kenney's Fantasy UI Borders, both CC0; the Pixtura12 and Jacquard blackletters by eishiya and Sarah Cadigan-Fried, SIL OFL), baked into `public/assets/ui/` by `tools/bake-ui.mjs` and `tools/bake-fonts.mjs`: `public/assets/ui/CREDITS.md`;
 - the weapon effect sprites in `public/assets/art/vfx.js`, baked by `tools/vfx/` from Sprite Fusion's pixel-art VFX (MIT, Copyright (c) 2026 Hugo Duprez): `public/assets/art/VFX-CREDITS.md`;
 - the CC0 bosses, shrines, landmarks and crypts baked by `tools/bake-art.mjs`: `public/assets/art/CREDITS.md`; the Plumed Knight: `public/assets/knight-plumed/LICENSE.txt`;
-- the [Watchfire score](public/audio/music/watchfire/CREDITS.md), twelve new original pieces with [editable MIDI and arrangement notes](tools/music/watchfire/README.md). [Music credits](public/audio/music/CREDITS.md) cover the earlier choices and [curated CC0 recordings](public/audio/music/curated/CREDITS.md). The playback list is `public/audio/music/tracks.json`.
+- the [Second Wind soundtrack](public/audio/music/second-wind/CREDITS.md), fifteen original pieces with [editable MIDI and arrangement notes](tools/music/second-wind/README.md). [Music credits](public/audio/music/CREDITS.md) cover the earlier choices and [curated CC0 recordings](public/audio/music/curated/CREDITS.md). The playback list is `public/audio/music/tracks.json`.
 - the recorded weather and weapon sounds: `public/audio/sfx/CREDITS.md`.
 
 ## Music
 
-Open **Options → Choose Music** or **Pause → Music**. **By map** changes the battle song with the landscape. **By floor** follows each Dungeon Run floor. Each of the three bosses enters on a different phrase of **Crown of Cinders**. The field song picks up where it left off after the fight. The two endings have separate music. All twelve pieces have ten-second previews. Choose a single recording to keep that role the same across locations.
+[**Play Second Wind**](https://gamevibe.si/soundtrack/) or open **Music** on the title screen, **Options → Choose Music** or **Pause → Music**. Choose **Full Album** on the website to hear whole songs without changing your game settings. The game uses ten-second previews while you browse.
 
-The Music panel shows **Watchfire**, **Classic** or **Custom**. Fresh saves use Watchfire. Earlier versions automatically saved four tracks, even when you never opened the picker. On the first load, each slot still set to its old default moves to Watchfire. Other selections and your volume settings stay as they were.
+**By place** plays Over the Hill in the menus and Last Orders in the village. **By map** changes the battle song with the landscape. **By floor** follows each Dungeon Run floor. **By boss** plays Red Flag, Iron Wings and Skybreaker. The field song picks up where it left off after each fight. The two endings have separate music. Choose a single recording to keep that role the same across locations.
 
-**Use Classic** brings back the original four tracks. **Use New Score** sets all four to Watchfire. **Undo Score** restores the previous choices until you edit a slot or close the panel. An older save cannot distinguish a deliberate choice of the old default from an automatic one. If you prefer that track, select it again and the game will remember it.
+New saves use **Second Wind**. Earlier versions automatically saved four tracks, even when you never opened the picker. On the first load, each slot still set to its old default moves to Second Wind. Other selections and your volume settings stay as they were.
+
+Use **Second Wind** to switch every tab at once. **Classic** and **Watchfire** recall earlier settings. **Undo Score** restores the previous choices until you edit a slot or close the panel. An older save cannot distinguish a deliberate choice of the old default from an automatic one. If you prefer that track, select it again and the game will remember it.
 
 `node tools/music-flow-check.mjs` checks the previews, loop boundaries, map changes, boss return, dungeon floors, endings and saved choices in disposable local browser profiles. Use `--channel=msedge` for Edge, `--engine=firefox` or `--engine=webkit` with the corresponding Playwright browser, and `--dir=dist/itch` for a packaged full build.
 

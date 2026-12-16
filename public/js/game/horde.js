@@ -29,6 +29,15 @@ export const targetable = (e) => !e.dead && !e.prop && e.spawnT <= 0.3;
 // to his weapons' aim, taken only when no foe on open ground is in reach.
 const IN_ROCK = 1e12;
 
+// Use the schedule, not the kill count. A side crypt or skipped fight
+// must not change the final entrance. Ranked cycles after the third fight.
+function bossStage(game, id) {
+  if (game.mode === 'dungeon') return game.floor;
+  if (game.mode === 'ranked') return (game.spawner?.bossIdx ?? 0) % 3 + 1;
+  const slot = game.map?.bosses?.findIndex(b => b.id === id);
+  return slot >= 0 ? slot + 1 : 1;
+}
+
 export const Horde = {
   // Past HORDE_CAP.most foes a new one comes only in the place of one far off-screen
   // (recycleFar), else not at all; a boss comes all the same (o.always). What is sent at the hero
@@ -65,7 +74,7 @@ export const Horde = {
     this.bossPower = this.mode === 'dungeon' && this.floor === 1 ? 0.75 : 1;
     // Asleep (a Dungeon Run's guardian), his piece loads while the floor is explored (primeMusic).
     if (!o.sleeping) this.bossIntro(e);
-    else primeMusic('boss');
+    else primeMusic('boss', bossStage(this, id));
     return e;
   },
 
@@ -88,7 +97,7 @@ export const Horde = {
       pose.get(false);
       pose.get(true);
     }, { timeout: 850 });
-    primeMusic('boss');
+    primeMusic('boss', bossStage(this, id));
   },
 
   // A boss comes (arrival.js). A night's boss or a Dungeon Run's guardian: the horde near it
@@ -126,12 +135,9 @@ export const Horde = {
       }
       if (full) this.whiteFlash = Math.max(this.whiteFlash, ARRIVAL.flash);
       sfx('boss', { kind: e.type });
-      if (full) {
-        // Count only this map's scheduled fights. Optional crypt lords
-        // and skipped bosses must not change the final entrance.
-        const stage = this.mode === 'dungeon' ? this.floor : this.map.bosses.findIndex(b => b.id === e.type) + 1;
-        cutToMusic('boss', ARRIVAL.gap, stage);
-      } else playMusic('boss');
+      const stage = bossStage(this, e.type);
+      if (full) cutToMusic('boss', ARRIVAL.gap, stage);
+      else playMusic('boss', { stage });
     }
     this.shake(0.5);
     this.effects.push(new Ring(this, e.x, e.y, 6, e.lord ? 140 : ARRIVAL.recoilR + 20, 0.9, color, false, 3));

@@ -104,7 +104,7 @@ export function releaseFiles(pub = PUBLIC) {
     ? [previewManifest, ...JSON.parse(readFileSync(join(pub, previewManifest), 'utf8')).tracks.map((e) => MUSIC + 'combat/previews/' + e.file)]
     : [];
   // The short collections each ship their own previews, credits and provenance.
-  const collections = ['curated', 'watchfire', 'portable'].flatMap(dir =>
+  const collections = ['curated', 'watchfire', 'second-wind', 'portable'].flatMap(dir =>
     existsSync(join(pub, MUSIC, dir)) ? walk(pub, MUSIC + dir) : []);
   const music = [...Object.values(tracks).map((e) => MUSIC + (typeof e === 'string' ? e : e.file)), ...previewFiles, ...collections];
   for (const f of music) if (!existsSync(join(pub, f))) throw new Error(`Music manifest lists ${f}, which isn't there`);

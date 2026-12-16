@@ -148,8 +148,7 @@ export class VillageScreen {
     app.ui.noSpace = true;
     app.ui.lock(0.2);
     this.touchFor(false);
-    // The player's menu piece, carried on from the hero menu without a restart (playMusic leaves a
-    // piece already playing be).
+    // A pinned menu song carries through the gate without restarting.
     playMusic(VILLAGE.music);
   }
 

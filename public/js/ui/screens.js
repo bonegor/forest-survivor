@@ -32,7 +32,7 @@ import { OathPicker } from './oath-picker.js';
 import { validOaths, heatOf } from '../data/oaths.js';
 import { dailyKey, dailyNight, dailyDate, dailyLine, dailyOaths, dailyOpen } from '../data/daily.js';
 import { historyRow, loadHistory, saveHistory } from '../shared/history.js';
-import { MusicMenu, MUSIC_HELP } from './music-menu.js';
+import { MusicMenu, MUSIC_HELP, titleMusicButton, titleMusicLayout } from './music-menu.js';
 import { DEMO, PRODUCT_URL } from '../engine/build.js';
 import { DEMO_DETAILS } from '../shared/demo.js';
 
@@ -179,6 +179,13 @@ export class TitleScreen {
       return;
     }
 
+    if (this.musicMenu) {
+      if (this.musicMenu.draw(ctx, W, H, dt) === 'close') {
+        this.musicMenu = null;
+        ui.focus('title_music');
+      }
+      return;
+    }
     if (app.store.offline) {
       this.drawOffline(ctx, W, H, dt, ly + lh + 16);
       return;
@@ -244,6 +251,7 @@ export class TitleScreen {
     const pitch = clamp(Math.floor((room - reserve) / items.length), 15, H > W ? 30 : 23);
     const bw = H > W ? 152 : 134, gap = pitch >= 21 ? 4 : pitch >= 18 ? 3 : 2, bh = pitch - gap;
     let y = Math.round(Math.max(top, Math.min(H * 0.5 - items.length * pitch / 2 + 6, camp - reserve - items.length * pitch)));
+    const musicCard = titleMusicLayout(W, top, y, bw, lw, y + (items.length - 1) * pitch, bh);
     // A pool of shadow under the buttons, so the trees behind don't fight them.
     const mh = items.length * (bh + gap), cy = y + mh / 2;
     const well = ctx.createRadialGradient(W / 2, cy, 8, W / 2, cy, bw);
@@ -258,7 +266,8 @@ export class TitleScreen {
         ? 'Finish sorting the gear from your last run to unlock {Play}.'
         : 'Retry saving the last run before starting a new one.'
         : id === 'play' && this.firstRun ? 'Start your first run as the {Knight}. Move to dodge and collect gems to level up.' : TITLE_TIPS[id];
-      if (button(ctx, ui, id, bx, y, bw, bh, label, { on: id === first[0], help })) this.pick(id);
+      const width = id === 'options' && musicCard.inline ? bw - musicCard.width - 4 : bw;
+      if (button(ctx, ui, id, bx, y, width, bh, label, { on: id === first[0], help })) this.pick(id);
       ctx.drawImage(titleBadge(id), bx + 8, markY - 2);
       if (id === 'codex' && this.marks.codex) newDot(ctx, bx + bw - 17, markY);
       if (id === 'armory' && this.marks.armory) ctx.drawImage(SPR.h_coin.frames[0].c, bx + bw - 18, markY);
@@ -297,6 +306,10 @@ export class TitleScreen {
     if (under) {
       const lines = y + 23 < floor ? wrapText(next, goalWidth).slice(0, 2) : [fitText(next, goalWidth)];
       lines.forEach((line, i) => drawText(ctx, line, W / 2, y + (meter ? 2 : 5) + i * 10, { align: 'center', color: '#fee761' }));
+    }
+    if (titleMusicButton(ctx, app, musicCard)) {
+      this.musicMenu = new MusicMenu(app);
+      this.musicMenu.setRole('menu');
     }
     ui.end();
     // Footer.
@@ -2034,7 +2047,8 @@ export class OptionsScreen {
     if (button(ctx, ui, 'credits', ...layout.credits, 'CREDITS')) {
       this.dialogFrom = 'credits';
       this.dialog = new MenuDialog('Credits', [
-        'Music: Watchfire and other original pieces for the game. CC0 tracks by nene, Juhani Junkala, cynicmusic, MintoDog, Umplix and Cal McEachern.',
+        'Second Wind and Watchfire were written for Forest Survivor. Second Wind uses CC0 recordings from Versilian Studios and contributors.',
+        'Additional CC0 music by nene, Juhani Junkala, cynicmusic, MintoDog, Umplix and Cal McEachern.',
         'Sound effects: 0 A.D. by Wildfire Games, Flare, UFO: Alien Invasion, MegaGlest, Ardentryst, HyperRogue, Lugaru HD by Wolfire Games, Teeworlds by Magnus Auvinen and contributors (CC BY-SA); OpenClonk by K-Pone (CC BY); artisticdude, Ogrebane, Jan Schupke, Stendhal, Endless Sky, M.A.R.S. (CC0 / public domain)',
         'Art: drawn for the game, with CC0 packs by Foozle, Luis Zuno (ansimuz), 0x72, Pixel-Boy and AAA, ETTiNGRiNDER and the Dungeon Crawl Stone Soup artists; the Knight by Mattz Art; weapon effects from Sprite Fusion\'s pixel-art VFX by Hugo Duprez (MIT).',
         'UI: Foozle Lucifer RPG UI and Kenney Fantasy UI Borders (CC0).',

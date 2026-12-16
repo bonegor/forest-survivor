@@ -31,7 +31,7 @@ export const VILLAGE = {
   w: 544, h: 368,                            // the walkable town inside the palisade (68 x 46 cells)
   mx: 232, my: 240,                          // a dark margin of trees all round, never walkable
   ambient: [141, 154, 204],                  // blue hour, with warmer pools beneath the lights
-  music: 'title',                            // the player's menu track, so it plays on seamlessly
+  music: 'village',                          // a separate camp tune when the menu follows the location
   folk: Object.keys(HEROES).length - 1,       // other recruited heroes idling round the campfire
 };
 // The tree margin around the enclosed town also fills larger camera views.

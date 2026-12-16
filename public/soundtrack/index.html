@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#100e19">
+  <meta name="description" content="Listen to Second Wind, the complete original soundtrack of Forest Survivor. Play all fifteen songs, from the campfire to the final boss.">
+  <title>Second Wind · Forest Survivor soundtrack</title>
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <link rel="stylesheet" href="album.css">
+</head>
+<body>
+  <header>
+    <a href="../" class="brand"><img src="../favicon.svg" height="32" width="32" alt="">Forest Survivor</a>
+    <a href="../" class="game">Play game <span aria-hidden="true">→</span></a>
+  </header>
+  <main>
+    <section class="player" aria-label="Album player">
+      <h1 class="sr">Second Wind · Original soundtrack</h1>
+      <div class="art"><img id="cover" width="224" height="192" src="forest.png" alt="Five heroes by the fire on the Second Wind album cover"></div>
+      <div class="deck">
+        <div class="now" aria-live="polite">
+          <div class="place" id="place"></div>
+          <h2 id="song">Second Wind</h2>
+          <div id="style"></div>
+        </div>
+        <audio preload="none"></audio>
+        <div class="timeline">
+          <span id="elapsed">0:00</span>
+          <input type="range" min="0" max="1" value="0" step="0.05" id="seek" aria-label="Song position" disabled>
+          <span id="length"></span>
+        </div>
+        <div class="controls">
+          <button id="repeat" type="button" aria-label="Repeat song" aria-pressed="false" title="Repeat song">
+            <svg viewBox="0 0 24 24"><path d="M4 13V6h14m-3-3 3 3-3 3m5 2v7H6m3 3-3-3 3-3" stroke="currentColor" fill="none" stroke-width="2.3" stroke-linecap="square"/></svg>
+          </button>
+          <button id="prev" type="button" aria-label="Previous song" title="Previous song">
+            <svg viewBox="0 0 24 24"><path d="M4 4h3v16H4zm16 0v16L8 12z"/></svg>
+          </button>
+          <button id="play" type="button" aria-label="Play" title="Play">
+            <svg viewBox="0 0 24 24" class="start"><path d="M6 3v18l15-9z"/></svg>
+            <svg viewBox="0 0 24 24" class="stop"><path d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg>
+          </button>
+          <button id="next" type="button" aria-label="Next song" title="Next song">
+            <svg viewBox="0 0 24 24"><path d="M17 4h3v16h-3zM4 4v16l12-8z"/></svg>
+          </button>
+          <a id="mp3" aria-label="Download song as MP3" download title="Download song as MP3">
+            <svg viewBox="0 0 24 24"><path d="M11 3h2v9h4l-5 5-5-5h4zM4 16h2v3h12v-3h2v5H4z"/></svg>
+          </a>
+        </div>
+        <label id="volume-control" hidden>Volume
+          <input type="range" min="0" max="100" step="1" value="70" id="volume">
+        </label>
+        <div id="message" role="status"></div>
+      </div>
+      <noscript>Enable JavaScript to play the album, or <a href="../audio/music/portable/second-wind/copper-sun.mp3">listen to Copper Sun</a>.</noscript>
+    </section>
+    <section class="songs" aria-label="Songs">
+      <div class="heading"><h2>Tracklist</h2><span id="total"></span></div>
+      <ol id="list"></ol>
+      <p class="note">In the game, choose <strong>Music</strong> on the title screen to set the score. Listening here leaves your game settings alone.</p>
+      <details>
+        <summary class="credits">Music credits</summary>
+        <p>Original instrumental music for Forest Survivor. The ensemble combines synthesis, Studio Instruments, Shreddage 3 Stratus Free, Kontakt and Guitar Rig with CC0 recordings from <a href="https://versilian-studios.com/vsco-community/">VSCO Community</a> and <a href="https://versilian-studios.com/vcsl/">VCSL</a>.</p>
+        <a href="https://github.com/bonegor/forest-survivor/tree/main/tools/music/second-wind">Scores and production notes</a>
+      </details>
+    </section>
+  </main>
+  <script type="module" src="album.js"></script>
+</body>
+</html>
