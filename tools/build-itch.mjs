@@ -37,7 +37,8 @@ const SHEETS = 'assets/heroes-approved/';
 const ENTRIES = ['js/main.js', 'sound-lab/audition.js'];
 const MUSIC = 'audio/music/';
 // itch.io's limits for a game played in the browser.
-const ITCH_FILES = 1000, ITCH_BYTES = 500 * 1024 * 1024, ITCH_FILE_BYTES = 200 * 1024 * 1024;
+// Check decimal MB as well as binary limits, including music, credits and release metadata.
+const ITCH_FILES = 1000, ITCH_BYTES = 500_000_000, ITCH_FILE_BYTES = 200_000_000;
 
 const below = (root, path) => {
   const rel = relative(root, path);
@@ -117,6 +118,7 @@ export function releaseFiles(pub = PUBLIC) {
     ...walk(pub, 'sound-lab'),
     MUSIC + 'tracks.json',
     MUSIC + 'CREDITS.md',
+    ...['combat/README.md', 'combat/manifest.json'].map(f => MUSIC + f).filter(f => existsSync(join(pub, f))),
     ...(existsSync(join(pub, MUSIC, 'licences')) ? walk(pub, MUSIC + 'licences') : []),
     ...music,
     ...walk(pub, 'audio/sfx'),
@@ -198,7 +200,7 @@ export function buildItch({ demo = false, productUrl, out, zip, noindex = false,
   entries.push({ name: 'release-manifest.json', data: manifestData });
   bytes += manifestData.length;
   if (entries.length > ITCH_FILES) throw new Error(`${entries.length} files: itch.io takes at most ${ITCH_FILES}`);
-  if (bytes > ITCH_BYTES) throw new Error(`${(bytes / 2 ** 20).toFixed(0)} MB: itch.io takes at most 500 MB`);
+  if (bytes > ITCH_BYTES) throw new Error(`${(bytes / 1e6).toFixed(1)} MB: itch.io takes at most 500 MB`);
   // All source reads/transformations and size checks succeed before replacing the previous build.
   rmSync(out, { recursive: true, force: true });
   for (const { name, data } of entries) {
@@ -294,7 +296,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     noindex: args.includes('--noindex'),
     musicFrom: opt('music-from', args.includes('--music-from') ? '' : undefined),
   });
-  const mb = (n) => (n / 2 ** 20).toFixed(1) + ' MB';
+  const mb = (n) => (n / 1e6).toFixed(1) + ' MB';
   console.log(`${r.manifest.name}: ${r.files} files, ${mb(r.bytes)}, ${r.modules} modules checked → ${relative(process.cwd(), r.out) || '.'}${r.musicFrom ? `, music from ${r.musicFrom}` : ''}`);
   if (r.zip) console.log(`Zip: ${relative(process.cwd(), r.zip)} (${mb(r.zipBytes)}), to upload to itch.io as an HTML game`);
 }

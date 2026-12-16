@@ -15,15 +15,16 @@ const json = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const playback = json(join(music, 'tracks.json'));
 const approved = json(join(music, 'combat/manifest.json'));
 const suites = json(join(root, 'tools/music/handmade-fight/suite-report.json'));
+const reprise = json(join(root, 'tools/music/handmade-fight/steel-string.json'));
 const grooves = json(join(root, 'tools/music/handmade-fight/repeating-grooves/render-report.json'));
 const previews = json(join(music, 'combat/previews/manifest.json'));
 const selections = [
   ['clockwork-charge', 'clockwork-long', 'combat/clockwork-charge-15m.mp3'],
   ['lantern-guard', 'lantern-guard-v2', 'combat/lantern-guard-v2-15m.mp3'],
   ['spark-rush', 'spark-rush-long', 'combat/spark-rush-15m.mp3'],
-  ['dusty-trail-stampede', 'dusty-trail', 'combat/dusty-trail-stampede-15m.mp3'],
+  ['dusty-trail-stampede', 'dusty-trail', 'combat/dusty-trail-stampede-steel-15m.mp3'],
   ['steel-tread', 'steel-tread', 'combat/steel-tread-v2-15m.mp3'],
-  ['bootheel-loop', 'bootheel-loop', 'combat/bootheel-loop-v2-15m.mp3'],
+  ['bootheel-loop', 'bootheel-loop', 'combat/bootheel-loop-steel-15m.mp3'],
   ['neon-motor', 'neon-motor', 'combat/neon-motor-v2-15m.mp3'],
   ['breakbeat-circuit', 'breakbeat-circuit', 'combat/breakbeat-circuit-v2-15m.mp3'],
 ];
@@ -41,7 +42,7 @@ async function sha256(path) {
   return hash.digest('hex');
 }
 
-test('the eight original music choices retain their published full-length playback files', () => {
+test('all eight long music choices keep their published duration and playback ids', () => {
   assert.deepEqual(COMBAT_MUSIC.map((track) => track.id), selections.map(([id]) => id));
   assert.equal(new Set(approved.tracks.map((track) => track.id)).size, selections.length);
   assert.equal(approved.tracks.length, selections.length);
@@ -63,14 +64,23 @@ test('the eight original music choices retain their published full-length playba
   }
 });
 
-test('shipped MP3 bytes and metadata match the exact approved listening versions', async () => {
+test('shipped MP3 bytes and metadata match the original scores and final renders', async () => {
   const credits = readFileSync(join(music, 'CREDITS.md'), 'utf8');
   for (const [id, kind, file] of selections) {
     const recording = approved.tracks.find((track) => track.id === id);
     const original = suites.tracks.find((track) => track.kind === kind) || grooves.tracks.find((track) => track.slug === kind);
     assert.ok(original, kind);
-    assert.equal(recording.approved_version, original.listening_file);
-    assert.equal(recording.sha256, original.mp3_sha256 || original.sha256);
+    const steel = reprise.find(r => r.id === id);
+    if (steel) {
+      assert.equal(recording.mix, 'Steel String');
+      assert.deepEqual(Object.values(steel.stems).map(t => t.voice).filter(v => v.startsWith('MuseScore')), ['MuseScore General program 25']);
+      assert.equal(Object.keys(steel.stems).length, 6);
+      assert.ok(Object.values(steel.stems).every(t => t.voice !== 'acoustic'));
+      assert.notEqual(recording.sha256, original.mp3_sha256 || original.sha256);
+      assert.equal(previews.tracks.find(track => track.id === id).sha256, steel.preview.sha256);
+    }
+    assert.equal(recording.approved_version, steel?.full.file ?? original.listening_file);
+    assert.equal(recording.sha256, steel?.full.sha256 ?? original.mp3_sha256 ?? original.sha256);
     assert.equal(recording.seconds, 900);
     assert.equal(recording.samples, 39690000);
     assert.equal(recording.sample_rate, 44100);
@@ -78,8 +88,8 @@ test('shipped MP3 bytes and metadata match the exact approved listening versions
     assert.equal(recording.seconds, original.seconds);
     assert.equal(recording.samples, original.samples);
     assert.equal(recording.bpm, original.bpm);
-    assert.equal(recording.encoded_lufs, original.encoded.lufs);
-    assert.equal(recording.encoded_true_peak_db, original.encoded.true_peak_db);
+    assert.equal(recording.encoded_lufs, steel?.full.encoded_lufs ?? original.encoded.lufs);
+    assert.equal(recording.encoded_true_peak_db, steel?.full.encoded_true_peak_db ?? original.encoded.true_peak_db);
     assert.ok(Number.isFinite(recording.encoded_lufs));
     assert.ok(recording.encoded_true_peak_db < -0.5);
     assert.equal(statSync(join(music, file)).size, recording.bytes, id);

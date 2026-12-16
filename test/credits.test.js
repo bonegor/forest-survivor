@@ -64,7 +64,7 @@ test("MuseScore_General's licence ships with the music that plays its samples", 
     'Adaptation for MuseScore_General.sf2 by S. Christian Collins Copyright (c) 2018-19', 'Permission is hereby granted, free of charge',
     'The above copyright notice and this permission notice shall be\nincluded in all copies or substantial portions of the Software.']) assert.ok(licence.includes(words), words);
   const credits = readFileSync(new URL('../public/audio/music/CREDITS.md', import.meta.url), 'utf8');
-  for (const file of ['combat/dusty-trail-stampede-15m.mp3', 'combat/bootheel-loop-v2-15m.mp3']) {
+  for (const file of ['combat/dusty-trail-stampede-steel-15m.mp3', 'combat/bootheel-loop-steel-15m.mp3']) {
     const entry = credits.slice(credits.indexOf(`- **${file}`)).split(/\n(?=- |\n)/)[0];
     assert.match(entry, /MuseScore_General/, file);
     assert.ok(entry.includes('(licences/MuseScore_General-MIT.txt)'), `${file}: its credit names the licence file`);

@@ -16,21 +16,7 @@ Browsers that support MP3 but cannot decode Ogg Vorbis request one corresponding
 
 The seven imports remain available. Style of Harp, Boss Battle #2, Epic Boss Battle and Battle Theme A were the menu, battle, boss and crypt defaults from 13 November 2026. A Small Fire Will Do, Boss Battle #6 Metal and Fairy Battles complete the collection. [Curated credits](curated/CREDITS.md) list their authors, CC0 dedication, sources and edits. The [long combat tracks](combat/README.md) have their own production notes.
 
-**Distribution note for older music.** The two country choices Dusty Trail Stampede and Bootheel Loop v2, plus the archived Embers and Iron, used Ample Guitar M Lite. [Ample Sound support](https://www.kvraudio.com/forum/viewtopic.php?p=9286746) confirms that the free instruments may be used for commercial music production. [Section 6 of the EULA](https://www.amplesound.net/en/EULA-Ample.pdf#page=6) covers recorded arrangements and separately restricts sounds in distributed software. For those three older renders, confirm that the applicable terms cover shipping the finished mixes inside a game. None of the Watchfire recordings uses that instrument.
-
-## Embers and Iron — 28 October 2026
-
-| File | Title | Tempo | Game use |
-| --- | --- | --- | --- |
-| `embers-and-iron.ogg` | Embers and Iron | 112 BPM | Former results music, retained in source |
-
-An original instrumental dark-fantasy piece composed for Forest Survivor: plucked guitar,
-folk whistle and marching percussion. Composition source, editable MIDI, note data, build
-instructions and measured audio checks are in `tools/music/combat/`. Instruments: Shreddage 3
-Stratus FREE in Kontakt 8, Guitar Rig 7, Cakewalk SI-Bass Guitar and SI-Drum Kit, Ample Guitar
-M Lite, and the Music Studio synthesized tin whistle. Only rendered music is distributed, never
-sample libraries or captured plugin presets. Rendered with DawDreamer, mixed and mastered in
-code, and encoded as stereo Ogg Vorbis; the release tail wraps into an exact bar-length loop.
+The [Steel String versions](combat/README.md) of Dusty Trail Stampede and Bootheel Loop have new acoustic guitar parts from the MIT-licensed MuseScore_General instrument. The original renders and the former results music, Embers and Iron, are excluded from the site and game packages.
 
 `tracks.json` says which file plays for which piece of the game, and is the authoritative list of music included in a release. To swap a track, replace its file or point the entry at another one; an entry can also be `{ "file": "...", "gain": 2 }` to play it louder or softer. The files are the only music: a piece with no file is silent.
 
@@ -149,8 +135,8 @@ The compositions by Pachelbel and Ravel, and the anonymous Romance, are in the p
 ## Fifteen-minute combat selections (29 October 2026)
 
 The music selectors offer eight original, programmed compositions for
-Forest Survivor, each exactly 15:00. The MP3s below are unchanged copies of their
-published listening versions. Their source scores, selected version names,
+Forest Survivor, each exactly 15:00. The country mixes have new acoustic guitar recordings.
+The other six MP3s are the original listening versions. Their source scores, selected version names,
 levels and hashes are listed in `combat/manifest.json`; editable compositions
 and MIDI are in `tools/music/handmade-fight/` in the repository.
 
@@ -168,8 +154,8 @@ and MIDI are in `tools/music/handmade-fight/` in the repository.
 - **combat/spark-rush-15m.mp3 — Spark Rush:** original programmed synth bass,
   pulsing chords, plucked lead, electronic kick and clap, with Cakewalk
   SI-Drum Kit.
-- **combat/dusty-trail-stampede-15m.mp3 — Dusty Trail Stampede:** original
-  country themes and arrangement, with Ample Guitar M Lite acoustic guitar,
+- **combat/dusty-trail-stampede-steel-15m.mp3 — Dusty Trail Stampede:** original
+  country themes and arrangement, with MuseScore_General steel-string guitar,
   Shreddage 3 Stratus FREE through a Guitar Rig 7 Player clean amp,
   Cakewalk SI-Bass Guitar and SI-Drum Kit, and MuseScore_General banjo and
   piano. MuseScore_General sample notices: FluidR3 by Frank Wen (c) 2000-02;
@@ -182,8 +168,8 @@ and MIDI are in `tools/music/handmade-fight/` in the repository.
   riffs and variations, with two distinct Shreddage 3 Stratus FREE guitar
   parts through Guitar Rig 7 Player heavy amps, Cakewalk SI-Bass Guitar and
   SI-Drum Kit.
-- **combat/bootheel-loop-v2-15m.mp3 — Bootheel Loop v2:** original country
-  patterns and arrangement, with Ample Guitar M Lite acoustic guitar,
+- **combat/bootheel-loop-steel-15m.mp3 — Bootheel Loop (Steel String):** original country
+  patterns and arrangement, with MuseScore_General steel-string guitar,
   Shreddage 3 Stratus FREE through a Guitar Rig 7 Player clean amp, Cakewalk
   SI-Bass Guitar and SI-Drum Kit, and MuseScore_General banjo (bank 0,
   program 105). The MuseScore_General MIT notices listed for Dusty Trail
@@ -197,7 +183,7 @@ and MIDI are in `tools/music/handmade-fight/` in the repository.
   borrowed drum-break recording.
 
 **combat/previews/*-10s.mp3:** ten-second excerpts centred on 7:30 of the
-eight recordings above, with 50 ms opening and 200 ms closing fades. Their
+eight recordings above, with short opening and closing fades. Their
 compositions, instruments and sample notices are the same as the full
 recordings. The exact source version, source hash, excerpt bounds and
 measured output details are in `combat/previews/manifest.json`.

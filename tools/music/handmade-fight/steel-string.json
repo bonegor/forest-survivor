@@ -1,0 +1,108 @@
+[
+  {
+    "id": "dusty-trail-stampede",
+    "title": "Dusty Trail Stampede",
+    "seconds": 900,
+    "samples": 39690000,
+    "bpm": 144,
+    "stems": {
+      "Acoustic Rhythm": {
+        "voice": "MuseScore General program 25",
+        "gain_db": 11.899,
+        "sha256": "480661c90cbd99746162f1d3b429efba9a240beb26b7056cd8f84b5786a08f7b"
+      },
+      "Twang Guitar": {
+        "voice": "clean_gtr",
+        "gain_db": -1.16,
+        "sha256": "34279d947adac9a6905ea712e8ec72a60f74cc32ee96027eb0a5ffecce3a643f"
+      },
+      "Banjo": {
+        "voice": "country_banjo",
+        "gain_db": 4.399,
+        "sha256": "9f5ab87899597140936649007fa9c6cdbc2d3bc18faa949d80fa5773f24efadf"
+      },
+      "Piano": {
+        "voice": "country_piano",
+        "gain_db": 7.608,
+        "sha256": "9709a471f833cf3e7f58eaa75b853019597f69bf2b5f00cf1c8f05a6a48d3bf2"
+      },
+      "Bass": {
+        "voice": "bass",
+        "gain_db": 1.174,
+        "sha256": "3175967118ccc2fe19fe7906133e461405fda2e712c2bfaefdab9a69ba38ce87"
+      },
+      "Drums": {
+        "voice": "drums",
+        "gain_db": 4.065,
+        "sha256": "3f5ccf3e185e740998604acb36aa48eeb5763f970507e85bdab3fede396e0752"
+      }
+    },
+    "full": {
+      "file": "dusty-trail-stampede-steel-15m.mp3",
+      "bytes": 21601919,
+      "sha256": "e3d5f89734d7a0d8edd40bee2acb153fa5df3ed50c30633ab01970104601549a",
+      "encoded_lufs": -14.3,
+      "encoded_true_peak_db": -2.5
+    },
+    "preview": {
+      "file": "dusty-trail-stampede-10s.mp3",
+      "bytes": 321945,
+      "sha256": "850c9851825110311f2c781a138c58f2c2e107dde7506df996a5c50e3d2e7e27",
+      "encoded_lufs": -13.7,
+      "encoded_true_peak_db": -2.8
+    }
+  },
+  {
+    "id": "bootheel-loop",
+    "title": "Bootheel Loop",
+    "seconds": 900,
+    "samples": 39690000,
+    "bpm": 144,
+    "stems": {
+      "Drum Bed": {
+        "voice": "drums",
+        "gain_db": 0.0,
+        "sha256": "57d0ab2c6f77dbec874651eafe74e2c4e93fea28a0387d5a2c966b946f9c1b5e"
+      },
+      "Low Kick": {
+        "voice": "drums",
+        "gain_db": 0.0,
+        "sha256": "7f6eeede17bbdfe955eb762cd2b367451abfa6eb4bdc462bf640f6cd2e7d9da0"
+      },
+      "Alternating Bass": {
+        "voice": "bass",
+        "gain_db": 0.0,
+        "sha256": "7fe3d0147226cedb4f3d842102a84b7748d390848934e497f46b844e1f83e777"
+      },
+      "Acoustic Chuck": {
+        "voice": "MuseScore General program 25",
+        "gain_db": 12.774,
+        "sha256": "b62fb506540a851ed94baf8d74085a346ee28c0e71637077c5ad702baedca5c1"
+      },
+      "Twang Chop": {
+        "voice": "clean_gtr",
+        "gain_db": 0.0,
+        "sha256": "134bb87c1697abc91c8334c8be7b478420616b7be069a94b564ee74ac3dabb8c"
+      },
+      "Banjo Roll": {
+        "voice": "country_banjo",
+        "gain_db": 0.0,
+        "sha256": "bb7b3f27ecfed099ec3a3567b9bf71d5f5f66e4e96919e5483a8b8622c03713a"
+      }
+    },
+    "full": {
+      "file": "bootheel-loop-steel-15m.mp3",
+      "bytes": 21601912,
+      "sha256": "62cba406883d3d3d16f5dfd42a71513b664176b3ee5f6d77d8a622f07bfd281e",
+      "encoded_lufs": -14.4,
+      "encoded_true_peak_db": -2.8
+    },
+    "preview": {
+      "file": "bootheel-loop-10s.mp3",
+      "bytes": 321938,
+      "sha256": "9eee6224b3f80672efa473dbb4154bc777353fd5908e690a02242fd72a7688da",
+      "encoded_lufs": -14.0,
+      "encoded_true_peak_db": -2.8
+    }
+  }
+]

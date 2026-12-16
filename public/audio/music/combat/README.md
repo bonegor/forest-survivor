@@ -1,9 +1,8 @@
 # Fifteen-minute combat music
 
 The game retains these eight original pieces alongside the curated recordings in
-its BATTLE, BOSS and CRYPT selectors. See the [current defaults](../watchfire/CREDITS.md)
-and [earlier selections](../CREDITS.md). These files are exact copies of their published listening
-versions; they have not been re-encoded. `manifest.json` records the selected
+its BATTLE, BOSS and CRYPT selectors. See the [current defaults](../second-wind/CREDITS.md)
+and [earlier selections](../CREDITS.md). The two Steel String recordings are fresh 192 kbps MP3 exports from lossless masters. Their acoustic guitars play the original scores through MuseScore_General (program 25). The five other parts of each arrangement come from the separate instrument stems. The [remix script](../../../../tools/music/handmade-fight/country_reprise.py) and [checksums](../../../../tools/music/handmade-fight/steel-string.json) document these two versions. `manifest.json` records the selected
 version names, measured levels, source scores and SHA-256 hashes.
 
 | File | Selected listening version | Tempo | Length |
@@ -11,9 +10,9 @@ version names, measured levels, source scores and SHA-256 hashes.
 | `clockwork-charge-15m.mp3` | Clockwork Charge - 15 minute version v1.mp3 | 160 BPM | 15:00 |
 | `lantern-guard-v2-15m.mp3` | Lantern Guard - fifteen minute journey v2.mp3 | 160 BPM | 15:00 |
 | `spark-rush-15m.mp3` | Spark Rush - fifteen minute version v1.mp3 | 156 BPM | 15:00 |
-| `dusty-trail-stampede-15m.mp3` | Dusty Trail Stampede - fifteen minute version v1.mp3 (country) | 144 BPM | 15:00 |
+| `dusty-trail-stampede-steel-15m.mp3` | Dusty Trail Stampede (Steel String) | 144 BPM | 15:00 |
 | `steel-tread-v2-15m.mp3` | Steel Tread - 15 minute metal groove v2.mp3 | 160 BPM | 15:00 |
-| `bootheel-loop-v2-15m.mp3` | Bootheel Loop - 15 minute country groove v2.mp3 | 144 BPM | 15:00 |
+| `bootheel-loop-steel-15m.mp3` | Bootheel Loop (Steel String) | 144 BPM | 15:00 |
 | `neon-motor-v2-15m.mp3` | Neon Motor - 15 minute electronic groove v2.mp3 | 128 BPM | 15:00 |
 | `breakbeat-circuit-v2-15m.mp3` | Breakbeat Circuit - 15 minute broken-beat groove v2.mp3 | 168 BPM | 15:00 |
 
@@ -43,8 +42,8 @@ Forest Survivor. The compositions and MIDI scores are in
   Sample licence: https://creativecommons.org/publicdomain/zero/1.0/.
 - **Spark Rush:** original programmed synth bass, chords, plucked lead,
   electronic kick and clap, with Cakewalk SI-Drum Kit.
-- **Dusty Trail Stampede:** a driving country arrangement with Ample Guitar M
-  Lite acoustic guitar, Shreddage 3 Stratus FREE electric guitar through a
+- **Dusty Trail Stampede:** a driving country arrangement with MuseScore_General
+  steel-string guitar, Shreddage 3 Stratus FREE electric guitar through a
   Guitar Rig 7 Player clean amp, Cakewalk SI-Bass Guitar and SI-Drum Kit, and
   MuseScore_General banjo and piano. MuseScore_General notices: FluidR3 by
   Frank Wen (c) 2000-02; FluidR3Mono by Michael Cowgill (c) 2014-17;
@@ -53,7 +52,7 @@ Forest Survivor. The compositions and MIDI scores are in
 - **Steel Tread v2:** original two/four-bar metal riff variations, with two
   distinct Shreddage 3 Stratus FREE guitar parts through Guitar Rig 7 Player
   heavy amps, Cakewalk SI-Bass Guitar and SI-Drum Kit.
-- **Bootheel Loop v2:** original country patterns, with Ample Guitar M Lite
+- **Bootheel Loop (Steel String):** original country patterns, with MuseScore_General
   acoustic strums, Shreddage clean electric guitar, Cakewalk bass/drums and
   MuseScore_General banjo (bank 0, program 105). The MuseScore_General MIT
   notices above apply to this recording too.

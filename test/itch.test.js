@@ -85,7 +85,7 @@ test('the release holds the game and its music, not the developer\'s tools, the 
   for (const path of ['portable/manifest.json', 'watchfire/manifest.json', 'watchfire/CREDITS.md', 'second-wind/manifest.json', 'second-wind/CREDITS.md']) {
     assert.ok(files.includes('audio/music/' + path), path);
   }
-  for (const f of ['index.html', 'favicon.svg', 'js/main.js', 'js/engine/build.js', 'audio/music/CREDITS.md', 'audio/sfx/CREDITS.md', 'audio/sfx/rain.ogg', 'assets/ui/CREDITS.md', 'assets/art/vfx.js', 'assets/art/VFX-CREDITS.md']) assert.ok(files.includes(f), f);
+  for (const f of ['index.html', 'favicon.svg', 'js/main.js', 'js/engine/build.js', 'audio/music/CREDITS.md', 'audio/music/combat/README.md', 'audio/music/combat/manifest.json', 'audio/sfx/CREDITS.md', 'audio/sfx/rain.ogg', 'assets/ui/CREDITS.md', 'assets/art/vfx.js', 'assets/art/VFX-CREDITS.md']) assert.ok(files.includes(f), f);
   for (const f of files) {
     assert.ok(/^(index\.html|favicon\.svg|js\/|assets\/|sound-lab\/|audio\/(music|sfx)\/)/.test(f), `${f}: only the game's own folders`);
     assert.ok(!/^js\/(dev|bots)\//.test(f) && !/^audio\/music\/menu\//.test(f), `${f}: left out`);

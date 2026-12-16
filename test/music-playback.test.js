@@ -399,7 +399,7 @@ test('the country selection streams its own file and survives combat cue changes
   const el = track.el;
   el.duration = 900;
   el.currentTime = 287;
-  assert.equal(el.src, 'audio/music/combat/dusty-trail-stampede-15m.mp3');
+  assert.equal(el.src, 'audio/music/combat/dusty-trail-stampede-steel-15m.mp3');
   assert.equal(el.loop, true);
   api.cutToMusic('boss', .4);
   api.playMusic('dungeon-crypt');
@@ -773,7 +773,7 @@ test('confirmed combat choices buffer silently during the preview, then start th
   tick(10000);
   assert.equal(api.musicState().piece, 'combat-bootheel-loop');
   assert.equal(media.length, 3);
-  assert.equal(media[2].src, 'audio/music/combat/bootheel-loop-v2-15m.mp3');
+  assert.equal(media[2].src, 'audio/music/combat/bootheel-loop-steel-15m.mp3');
   assert.equal(media[2].currentTime, 0);
   tick(300);
   assert.equal(old.paused, true);
