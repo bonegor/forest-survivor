@@ -27,6 +27,16 @@ The old camera could round the hero and camera offset in opposite directions and
 
 I tried bringing Ea-nasir to camp after each possible copper victory. His head could touch the Sorcerer's boots. Shifting the first two pairs of seats apart by four art pixels took **210 overlaps to zero** in 4,048 combinations of unlock timing, party size and controlled hero. A more spread-out arrangement crowded the supply cart and covered part of the south sign.
 
+### What changed underfoot
+
+The eight-pointed floor emblems looked like switches. They appeared at all five Survival starts, at the village fire, and in the clear centres of some dungeon and side-crypt rooms. The fire had a separate compass rose. Bloomvale also used a radial pattern in the straw.
+
+![Darkwood, the village fire and the Sunscorch tomb before and after removing the floor markings](media/2026-12-16-ground.png)
+
+When the hero steps aside in Darkwood, you can see pieces of the old causeway between a strapped bedroll and fallen branches. Sand covers the glazed stones beside a rug and water jar in Sunscorch. Wolf tracks cross the pass near a pair of skis in Frostfell. In Bloomvale a sheaf of wheat and a flower basket lie in the stubble. The Abyss has cracked basalt, a torn standard and a chain. Split logs, a pot and a cup sit by the village fire.
+
+Underground, an open book and candle stubs give way to broken coffin boards, bones and finally an iron chain. Side rooms keep different bits of debris. The tomb and ice cave borrow from the land above. The tiled Undercroft never had this stamp. All the new details lie flat underfoot and keep the way clear. The [placement tests](../test/ground-props.test.js) check both facings of every idle pose, the stair artwork, and the corners where four sections of the map meet.
+
 ## Loot and menus
 
 ![Back to Title explains what is saved and where to resume](media/2026-12-16-loot.png)
@@ -77,11 +87,13 @@ I replayed the Sentinel's six cases after her change. She kept three wins with t
 
 ## How the score follows the run
 
-![The battle picker with By map selected and Undo Score available](media/2026-12-16-score.png)
+![Watchfire active in the battle picker with By map selected and Use Classic available](media/2026-12-16-score.png)
 
 [Watchfire](../public/audio/music/watchfire/CREDITS.md) is a 27:25 score with 12 original instrumentals. The melody that starts at the fire comes back in Darkwood and at the end of the run. The opener in Sunscorch has an oud and an electric guitar trading phrases at 156 BPM. Frostfell goes to strings. Bloomvale gets a syncopated bass line. The Abyss has heavier guitars. A strong character in one test took only 14 seconds to finish the last boss. Hearing the same opening riff three times missed most of the tune. Each boss now gets its own entrance. The first takes the opening fifths, the second the strings at bar 41 and the last the guitar solo at bar 65. All three hit a 180 BPM downbeat. The dungeon guardians follow the same plan. [Score book and editable MIDI](../tools/music/watchfire/README.md)
 
-A map resumes its phrase after a boss or a trip to a crypt. When the boss track is slow to arrive, the map track comes back after the dramatic pause. A stalled preview also gives the background music back. The pre-run Dungeon picker changes the music played on its floors. Pausing mid-boss to preview **By map** or **By floor** plays the song for the location underneath the fight. An earlier build played the Sunscorch or first-floor excerpt there. Options → Choose Music and Pause → Music expose all four settings. Old choices are preserved. **Use new score** switches all four, and **Undo score** brings the old set back until the player leaves or changes one setting.
+A map resumes its phrase after a boss or a trip to a crypt. When the boss track is slow to arrive, the map track comes back after the dramatic pause. A stalled preview also gives the background music back. The pre-run Dungeon picker changes the music played on its floors. Pausing mid-boss to preview **By map** or **By floor** plays the song for the location underneath the fight. An earlier build played the Sunscorch or first-floor excerpt there. Options → Choose Music and Pause → Music expose all four settings. The panel identifies **Watchfire**, **Classic** and **Custom** settings. **Use New Score** and **Use Classic** switch all four tracks. **Undo Score** brings the old set back until the player leaves or changes a setting.
+
+A returning player on gamevibe.si could still hear the earlier harp and battle themes. Earlier releases had written every default to storage even if the player never opened the picker. I reproduced this in an isolated browser with those settings. A new profile on the same live build played Hearthward and Dune Dancer. The game now updates each slot that still matches its former default once. Other choices carry over. The old format lacks a record of which defaults were explicitly chosen, so someone who preferred one of those songs can reselect it or use Classic. New choices persist through a reload.
 
 - The 12 stereo game loops decode to their intended bar lengths at 44.1 kHz. Each has a separate ten-second preview. The masters target −16 LUFS in battle, −20 at the fire and after defeat, and −18 at victory.
 - I measured the audio buses during fights. In a deliberately noisy jump to a late battle with a burst of unlocks, effects exceeded the music by 12.2 dB before the changes and 7.5 dB afterwards. In the repeat with the unlocks already earned, the difference was 3 dB. The mixer eases down piles of overlapping impacts. Warnings, the hurt cue, gem pings and level-up sounds keep their own levels.
@@ -92,7 +104,7 @@ A map resumes its phrase after a boss or a trip to a crypt. When the boss track 
 
 The Windows WebKit test browser refused Vorbis and lacked the Web Audio mixer. It could play MP3s. The game now checks format support before asking for a recording. The MP3s for Watchfire come from the lossless game mixes and have the same decoded length as the original loops. The seven earlier CC0 songs and their previews have compatibility copies too. The full download grows by about 58 MiB. A web player requests just one format.
 
-I also saw this player reset a loop to zero and pause, with no end event. Direct playback now recognises a rewind from the last second of a song. Stopping a song, switching tabs or pausing elsewhere keeps it quiet. The recovery test crossed all twelve loop boundaries. I measured boss entries when the media player confirmed playback, including when a second boss reused a player still fading out. This player has music only. Sound effects still require Web Audio. These were desktop browser tests with simulated touch, including a Windows WebKit build. Real phones need their own listening test.
+I also saw this player reset a loop to zero and pause, with no end event. Sometimes it reported zero one frame before the pause, losing the information that the song had reached its end. Direct playback now remembers the last beat until the next loop advances. Stopping a song, switching tabs or pausing elsewhere keeps it quiet. All 12 tracks crossed the loop boundary four times each in the repeated WebKit check. I measured boss entries when the media player confirmed playback, including when a second boss reused a player still fading out. This player has music only. Sound effects still require Web Audio. These were desktop browser tests with simulated touch, including a Windows WebKit build. Real phones need their own listening test.
 
 ### A chest and the next guardian
 
@@ -140,6 +152,8 @@ I ran a Knight with full Armory and no worn gear on Normal Darkwood. A scripted 
 
 Ten of the twelve long frames on that pass coincided with starting Chrome's CPU profiler. I repeated the night without profiling or taking combat screenshots. That run finished with 29,218 kills and paid out 3,988 gold. The local profile reloaded at 4,143 gold. Each of four travelling stalls opened once. Only the opening frame took longer than 90 ms. Across 45,251 active frames, the median interval was 20.0 ms and the 95th percentile was 33.9 ms. The longest quiet stretch was 0.34 seconds.
 
+I repeated the full run in a disposable Chrome profile with the old automatic music choices. The three boss entrances landed 0.11, 53.44 and 85.47 seconds into Crown of Cinders. Briarbound resumed at 2:11, 0:59 and 1:30, and the victory cue played at dawn. The longest quiet stretch was 0.38 seconds. The Knight finished with 29,041 kills. The results showed 4,196 gold earned, and the balance went from 155 to 4,351 after reload. Other browser and test jobs shared the computer during this pass, so I excluded it from the frame timing comparison.
+
 ### What the short tests missed
 
 Despite the good start, frame intervals rose from about 10 ms near the beginning to over 30 ms near the end. I froze a fight, kept the same 61 monsters in view and added 3,000 small pictures to the browser. Keeping those pictures as live canvases increased the median draw from **3.5 to 12.8 ms**. Keeping the same art as finished bitmaps brought it back to **3.5 ms**. The slow part was copying each lighting and monster layer into the scene.
@@ -180,6 +194,6 @@ node tools/perf-browser.mjs --scene=effects --fixedHz=60 --hero=knight --map=for
 node tools/gl-compare.mjs --nightmare --diff=hard --at=720 --fill=21 --art --hero=knight --weapons=aegis,axe,glaive,caltrops --seed=16
 ```
 
-The full suite passed 2,427 tests. Browser checks also covered the first run, purchases, banking, a village sale, permanent upgrades, a reload and an Armory refund. The full and demo packages each contain 573 files with 368 checked JavaScript modules. I matched the installed files to the source by SHA-256, including all 92 music and preview recordings for the 27 available songs. The shared build has 470 files and uses the neighbouring music folder.
+The full suite passed 2,435 tests. Browser checks also covered the first run, purchases, banking, a village sale, permanent upgrades, a reload and an Armory refund. The full and demo packages each contain 575 files with 370 checked JavaScript modules. I matched the installed files to the source by SHA-256, including all 92 music and preview recordings for the 27 available songs. The shared build has 472 files and uses the neighbouring music folder.
 
 The [camp tests](../test/village.test.js) exercise navigation, camera motion and occupied seats. The [menu tests](../test/menu-help.test.js) cover the input delays, safe taps and tooltip placement. The [music tests](../test/combat-music-assets.test.js) verify the game files against the recording manifests.

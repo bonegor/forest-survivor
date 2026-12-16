@@ -15,6 +15,7 @@
 import { SPR, idleFrame } from '../engine/sprites.js';
 import { makeCanvas, clamp, hash2, fbm, valueNoise } from '../engine/util.js';
 import { hexPack } from '../engine/pixels.js';
+import { layHearth } from '../art/inlays.js';
 import { BAYER } from './topology/pixel.js';
 import { GRASS } from './darkwood.js';
 import { byCreek, paintCreek, drawRipples } from './village-creek.js';
@@ -253,20 +254,6 @@ function paintGround() {
         if (ember) em[at] = px[at];
         kind[at] = ASH_K;
         continue;
-      }
-      if (hd >= 48 && hd < 79) {
-        // Eight compass points set into the earth around the fire. The thin
-        // collar and alternating stone faces echo the stars on the standards.
-        const theta = Math.atan2((ty - HEARTH.y) * 1.65, tx - HEARTH.x) * 4 / Math.PI;
-        const u = Math.round(theta), side = (theta - u) * hd;
-        const tip = (u & 1) ? 66 : 78;
-        const dist = hd + Math.abs(side) * ((tip - 48) / 10);
-        if (dist < tip || hd < 51) {
-          px[at] = hd < 49 || dist >= tip - 2 ? EARTH[0] :
-            dist < tip - 4 ? SLATE[side > 0 ? 2 : 4] : EARTH[5];
-          kind[at] = FLAGS;
-          continue;
-        }
       }
       if (hd >= 31 && hd < 47) {
         px[at] = fireRing(tx - HEARTH.x, ty - HEARTH.y, hd);
@@ -643,7 +630,9 @@ export class Village {
     if (this.canvas) return;
     if (!BAKED) {
       const { px, em, surface } = paintGround();
-      BAKED = { canvas: toCanvas(px), em: toCanvas(em), surface };
+      const canvas = toCanvas(px);
+      layHearth(canvas.getContext('2d'), MX + HEARTH.x, MY + HEARTH.y);
+      BAKED = { canvas, em: toCanvas(em), surface };
     }
     this.canvas = BAKED.canvas;
     this.em = BAKED.em;

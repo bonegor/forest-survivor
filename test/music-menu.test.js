@@ -5,7 +5,7 @@ import { MusicMenu, trackLength } from '../public/js/ui/music-menu.js';
 import { OptionsScreen } from '../public/js/ui/screens.js';
 import { PauseOverlay } from '../public/js/ui/gamescreen.js';
 import { Game } from '../public/js/game/game.js';
-import { MUSIC_ROLES, DEFAULT_MUSIC, musicTracksForRole, recordingFor } from '../public/js/engine/combat-music.js';
+import { MUSIC_ROLES, CLASSIC_MUSIC, DEFAULT_MUSIC, musicTracksForRole, recordingFor } from '../public/js/engine/combat-music.js';
 import { loadSettings } from '../public/js/engine/storage.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
 import { UI } from '../public/js/ui/ui.js';
@@ -314,4 +314,21 @@ test('switching to the new score preserves a way back to all four saved choices'
   h.click(item(a, 'music_score')); h.frame();
   assert.deepEqual(loadSettings().musicTracks, saved);
   assert.equal(a.ui.focusId, 'soundtrack_boss-battle-2');
+});
+
+test('a player can keep Classic across a restart and change back to Watchfire', () => {
+  reset();
+  for (const [from, to] of [[DEFAULT_MUSIC, CLASSIC_MUSIC], [CLASSIC_MUSIC, DEFAULT_MUSIC]]) {
+    const a = app(), sound = audio();
+    assert.deepEqual(a.settings.musicTracks, from);
+    const menu = new MusicMenu(a, sound), h = harness(menu.draw.bind(menu));
+    h.frame();
+    h.click(item(a, 'music_score')); h.frame();
+    assert.deepEqual(a.settings.musicTracks, to);
+    assert.deepEqual(sound.events.filter(([op]) => op === 'choose'),
+      MUSIC_ROLES.map(({ id }) => ['choose', id, to[id]]));
+    h.click(item(a, 'music_done'));
+    assert.equal(h.result(), 'close');
+    assert.deepEqual(loadSettings().musicTracks, to);
+  }
 });

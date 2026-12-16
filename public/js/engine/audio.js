@@ -1717,12 +1717,15 @@ function track(name) {
     // WebKit's Windows media player can rewind a loop and pause without
     // firing ended. Only recover a rewind from the final beat. Ignore a
     // user pause elsewhere, a hidden tab or a track on its way out.
+    const atStart = () => el.currentTime <= .05;
     let lastBeat = false;
     el.addEventListener('timeupdate', () => {
-      if (!el.paused) lastBeat = el.currentTime >= el.duration - 1;
+      // WebKit can report zero a frame before pause. Remember the final
+      // beat until playback actually advances into the new loop.
+      if (!el.paused && !atStart()) lastBeat = el.currentTime >= el.duration - 1;
     });
     el.addEventListener('pause', () => {
-      if (!lastBeat || !el.paused || el.currentTime > .05 || !el.loop) return;
+      if (!lastBeat || !el.paused || !atStart() || !el.loop) return;
       lastBeat = false;
       if (t.playing && !t.pendingStart && !A.hushed && !globalThis.document?.hidden && !el.error) {
         el.play().catch(() => {});

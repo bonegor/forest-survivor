@@ -13,7 +13,7 @@
 // shortest walk there (A*).
 
 import { SPR, Frame, bufToCanvas } from '../engine/sprites.js';
-import { laySeal } from '../art/inlays.js';
+import { layRoom } from '../art/inlays.js';
 import { brazier, stairArt } from '../art/crypt-stairs.js';
 import { textWidth } from '../engine/font.js';
 import { panel } from '../ui/ui.js';
@@ -751,7 +751,9 @@ export class Dungeon {
         let clear = true;
         for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++)
           if (this.tile(r.cx + x, r.cy + y) !== FLOOR) clear = false;
-        if (clear) laySeal(ctx, this.look, r.cx * T + T / 2, r.cy * T + T / 2, r === this.startRoom ? 0.92 : 0.56);
+        // Props stay on clear floor either side of the landing. The room
+        // hash varies the debris without advancing the floor's random stream.
+        if (clear) layRoom(ctx, this.look, r.cx * T + T / 2, r.cy * T + T / 2, r === this.startRoom, hash(r.cy, r.cx));
       }
       if (rng() < 0.6) ctx.drawImage(SPR.cobweb.frames[0].c, r.x * T, r.y * T);
       if (rng() < 0.5) {

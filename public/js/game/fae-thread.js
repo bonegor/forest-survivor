@@ -227,7 +227,7 @@ const XS = new Float64Array(160);
 // A sown circle pressed into packed pixels: `out` holds w x h pixels whose top left is world (x0, y0);
 // every pixel whose middle is inside the polygon (even-odd) and on the bloom (tc's `bloom` lattice > 0:
 // crops only, so lanes, headlands and plazas cross a circle unpressed; everywhere without a lattice)
-// takes the straw's swirl about (cx, cy) (paint-quilt.js strawTone, the start disc's own, dithered by
+// takes the texture of the pressed straw (paint-quilt.js strawTone, the start disc's own, dithered by
 // world pixel), and a 2 px rim of P.strawRim inside its edge. Deterministic: the same polygon gives the
 // same pixels. Its count of pixels written.
 export function rasterCircle(poly, n, cx, cy, x0, y0, w, h, tc, P, out) {
@@ -269,7 +269,7 @@ export function rasterCircle(poly, n, cx, cy, x0, y0, w, h, tc, P, out) {
         if (nearEdge(poly, n, px, y, 2)) out[row + i] = rim;
         else {
           const dx = px - cx, dy = y - cy;
-          out[row + i] = strawTone(P, dx, dy, Math.sqrt(dx * dx + dy * dy), BAYER[((wy & 3) << 2) | (wx & 3)]);
+          out[row + i] = strawTone(P, dx, dy, BAYER[((wy & 3) << 2) | (wx & 3)]);
         }
         wrote++;
       }

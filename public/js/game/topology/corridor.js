@@ -234,6 +234,7 @@ export class Corridor {
       const room = s > 0 ? this.hi(0) - v : v - this.lo(0), back = s > 0 ? v - this.lo(0) : this.hi(0) - v;
       const at = (du, dv) => [this.X(du, this.road(du) + s * dv), this.Y(du, this.road(du) + s * dv)];
       const P = startCamp(this.X(0, v), this.Y(0, v), { fire: at(0, Math.min(84, room - 34)), lamp: at(-48, -Math.min(44, back - 22)), stone: at(52, -Math.min(46, back - 22)) });
+      P.trackAxis = this.axis;
       return dressCamp(this, P, s);
     });
   }

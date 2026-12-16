@@ -4,7 +4,7 @@
 
 The [new score](watchfire/CREDITS.md) includes twelve pieces composed for Forest Survivor. Hearthward plays in camp. Each Survival map and each dungeon floor has a theme. Bosses get Crown of Cinders. Banners at Dawn plays after victory and One More Ember after a fall.
 
-Use **Options → Choose Music** or **Pause → Music** to choose a menu, battle, boss or crypt recording. **By map** and **By floor** follow the location. The pre-run list edits the role used by the selected mode. Browsing plays a ten-second preview. Players who previously selected music keep those choices and can switch all four with **Use new score**.
+Use **Options → Choose Music** or **Pause → Music** to choose a menu, battle, boss or crypt recording. **By map** and **By floor** follow the location. The pre-run list edits the role used by the selected mode. Browsing plays a ten-second preview. On first load, slots with the previous automatic selections move to Watchfire. Other selections stay in place. **Use Classic** restores the four older defaults, **Use New Score** switches all four to Watchfire and **Undo Score** restores the previous choices while the panel is open.
 
 Browsers that support MP3 but cannot decode Ogg Vorbis request one corresponding file under `portable/`. The twelve Watchfire songs use the same lossless game mixes and short excerpts. The seven CC0 selections use conversions of the credited recordings. The [compatibility manifest](portable/manifest.json) lists the original and MP3 checksums and measured levels. The longer combat choices are already MP3.
 

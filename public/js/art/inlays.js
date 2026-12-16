@@ -1,93 +1,51 @@
-// Carved, weathered marks laid flush with the ground. Drawn once at the world's
-// own pixel scale, below footprints, decals, actors, coloured light and fog.
+// Low scenery, painted once into the ground in world pixels. A chunk
+// clips each object at its own edge so no seam shows between chunks.
 import { makeCanvas, hash2 } from '../engine/util.js';
+import { bufToCanvas } from '../engine/sprites.js';
+import { CAMP_PROPS, ROOM_PROPS, HEARTH_PROPS } from './ground-props.js';
+import { CAMP_DETAILS, ROOM_DETAILS } from './trail-details.js';
 
-// Each drawing is the right half, from the spine out. A darker bevel below
-// the tesserae and missing chips let the road or floor show through.
-const wing = [
-  '...........#', '..........##', '..#.....####', '.+.#..####..', '+++.##..###',
-  '++#.####..##', '###..#.###..', '...#..##.##', '###.#..##..', '#.#..#...#',
-  '#..#..#', '#...#', '+',
-];
-const pine = [
-  '#', '##', '+##', '#..#', '#.#', '+.##', '#.###', '###..#',
-  '#..#', '#.###', '#.#.##', '###..##', '#..##..#', '#....#', '#', '#', '##..#', '#.##',
-];
-const frost = [
-  '#', '#..#', '#.#....#', '##....#', '#..#.##..#', '#...#.###',
-  '#..##', '.##....#', '+.#####', '.##....#', '#..##',
-  '#...#.###', '#..#.##..#', '##....#', '#.#....#', '#..#', '#',
-];
-const bud = [
-  '#', '#....#', '.#..##', '.#.##.', '.##.#..##', '+..##.##', '++.#..#',
-  '++.#.#', '+.#.#', '.###', '##..#####', '#.##...#', '#...###', '#',
-];
-const devil = [
-  '.......#', '......##', '.....##', '#...###', '###..##', '########', '#####..##',
-  '##..###', '##.++.#', '###..#', '#.###', '###.#', '#.#', '#.#', '#',
-];
-const sword = [
-  '+', '+#', '#', '#', '#......#', '##....##', '+######', '###....#',
-  '.#', '.#', '.#', '.#', '.#..#', '.#', '.#', '.#', '#', '+',
-];
-const marks = {
-  desert: [wing, '#ad7242', '#f3d9a1', '#794936', '#608e80'],
-  frozen: [frost, '#6692b5', '#e3fcff', '#466589', '#f7ffff'],
-  forest: [pine, '#89664b', '#cda568', '#411f28', '#8ba664'],
-  meadow: [bud, '#b68758', '#ffe4a0', '#8a5133', '#b95576'],
-  hell: [devil, '#9d4c37', '#e99a55', '#221929', '#ffb444'],
-  crypt: [sword, '#716684', '#cda77a', '#120f26', '#7ce4e2'],
-  tomb: [wing, '#bf8948', '#efd084', '#2b1928', '#74c4ad'],
-  icecave: [frost, '#6692b5', '#e3fcff', '#202a43', '#cdfcff'],
-  catacombs: [sword, '#94625a', '#d2ad83', '#221529', '#eca37b'],
-  inferno: [devil, '#99413e', '#e29055', '#170f1d', '#ffb455'],
-};
+// The trail goes under the supplies. Keep this order even if the group
+// straddles the boundary of two chunks.
+const camps = Object.fromEntries(Object.entries(CAMP_PROPS).map(([id, props]) => [id, [...CAMP_DETAILS[id], ...props]]));
 
-const seals = new Map();
-function makeSeal(id) {
-  const [pattern, base, light, shadow, jewel] = marks[id];
-  const canvas = makeCanvas(73, 73), g = canvas.getContext('2d');
-  function block(x, y, w, h, color) {
-    g.fillStyle = color;
-    g.fillRect(x + 36, y + 36, w, h);
+const images = new WeakMap();
+function place(ctx, [dx, dy, art], x, y) {
+  let image = images.get(art);
+  if (!image) {
+    image = bufToCanvas(art);
+    images.set(art, image);
   }
-  for (let y = -36; y <= 36; y++) for (let x = -36; x <= 36; x++) {
-    const d = Math.sqrt(x * x + y * y), h = hash2(x, y, 56);
-    if (h < 0.035 || hash2(x >> 2, y >> 2, 14) < 0.04) continue;
-    const a = Math.atan2(y, x) * 16 / Math.PI;
-    const joint = Math.abs(a - Math.round(a)) < 0.08;
-    let color;
-    if (d >= 26 && d < 31) {
-      color = joint || d < 27 || d >= 30 ? shadow : d < 28 || h < 0.1 ? light : base;
-    } else if (d >= 23 && d < 24) color = base;
-    else if (d > 31 && d < 36 && Math.abs(a - Math.round(a / 4) * 4) * 7 + d < 36) color = d < 33 ? base : light;
-    else if (d > 32 && d < 33 && joint) color = base;
-    if (color) block(x, y, 1, 1, color);
-  }
-  for (let pass = 0; pass < 2; pass++) for (let j = 0; j < pattern.length; j++) {
-    const y = j * 2 - pattern.length;
-    for (let i = 0; i < pattern[j].length; i++) {
-      const t = pattern[j][i];
-      if (t === '.') continue;
-      for (const sign of i ? [-1, 1] : [1]) {
-        const x = i * 2 * sign - 1;
-        if (!pass) block(x, y + 1, 2, 2, shadow);
-        else {
-          block(x, y, 2, 2, t === '+' ? jewel : base);
-          if (hash2(x, y, 97) < 0.65) block(x, y, 1, 1, light);
-        }
-      }
-    }
-  }
-  return canvas;
+  ctx.drawImage(image, x + dx, y + dy);
 }
 
-export function laySeal(ctx, id, x, y, opacity) {
-  if (!marks[id]) return;
-  if (!seals.has(id)) seals.set(id, makeSeal(id));
+export function layCamp(ctx, id, x, y, size) {
+  for (const prop of camps[id] || []) {
+    const [dx, dy, art] = prop;
+    if (x + dx < size && y + dy < size && x + dx + art.w > 0 && y + dy + art.h > 0)
+      place(ctx, prop, x, y);
+  }
+}
+
+export function layHearth(ctx, x, y) {
+  for (const prop of HEARTH_PROPS) place(ctx, prop, x, y);
+}
+
+export function layRoom(ctx, id, x, y, start, variant) {
+  const group = ROOM_PROPS[id];
+  if (!group) return;
   const alpha = ctx.globalAlpha;
-  ctx.globalAlpha = opacity;
-  ctx.drawImage(seals.get(id), x - 36, y - 36);
+  // A landing gets the full scene. The other clear rooms alternate
+  // between the worn floor with its main object and just a loose find.
+  const index = Math.floor(variant * group.length);
+  if (start || index === 0) {
+    ctx.globalAlpha = start ? 0.75 : 0.56;
+    place(ctx, ROOM_DETAILS[id], x, y);
+  }
+  ctx.globalAlpha = start ? 0.88 : 0.66;
+  if (start) {
+    for (const prop of group) place(ctx, prop, x, y);
+  } else place(ctx, group[index], x, y);
   ctx.globalAlpha = alpha;
 }
 

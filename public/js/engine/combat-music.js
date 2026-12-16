@@ -83,6 +83,11 @@ const FLOORS = Object.freeze({ id: 'floor-themes', name: 'By floor', genre: '3 t
 export const DEFAULT_MUSIC = Object.freeze({
   menu: 'hearthward', battle: MAPS.id, boss: 'crown-of-cinders', crypt: FLOORS.id,
 });
+// These went into every save before Watchfire, even when nobody opened
+// the picker. Keep the four together so the same set can be chosen again.
+export const CLASSIC_MUSIC = Object.freeze({
+  menu: 'menu-harp', battle: 'boss-battle-2', boss: 'epic-boss-battle', crypt: 'battle-theme-a',
+});
 
 export function musicTracksForRole(role) {
   const tracks = MUSIC_TRACKS.filter(track => (track.roles || ['battle', 'boss', 'crypt']).includes(role));

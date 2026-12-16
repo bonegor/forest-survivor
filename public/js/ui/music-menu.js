@@ -1,6 +1,6 @@
 import { input, padKey } from '../engine/input.js';
 import { fmtClock } from '../engine/util.js';
-import { DEFAULT_MUSIC, MUSIC_ROLES, normalizeMusicTracks, normalizeMusicTrack, musicTracksForRole, recordingFor } from '../engine/combat-music.js';
+import { CLASSIC_MUSIC, DEFAULT_MUSIC, MUSIC_ROLES, normalizeMusicTracks, normalizeMusicTrack, musicTracksForRole, recordingFor } from '../engine/combat-music.js';
 import { previewMusicTrack, stopMusicPreview, musicPreview, setMusicTrack } from '../engine/audio.js';
 import { saveSettings } from '../engine/storage.js';
 import { button, dim, drawText, fitText, panel, textWidth } from './ui.js';
@@ -72,11 +72,11 @@ export class MusicMenu {
     this.audio.preview(id, cue);
   }
 
-  switchScore() {
+  switchScore(target) {
     // Switching the whole score can be undone until a single role is edited or the panel closes.
     const { app } = this, previous = this.beforeScore;
     this.beforeScore = previous ? null : normalizeMusicTracks(app.settings.musicTracks);
-    const next = previous || DEFAULT_MUSIC;
+    const next = previous || target;
     this.audio.stop();
     this.previewed = null;
     app.settings.musicTracks = Object.fromEntries(MUSIC_ROLES.map(({ id }) => [id, this.audio.choose(id, next[id])]));
@@ -130,7 +130,10 @@ export class MusicMenu {
     const visible = tracks.slice(this.page * capacity, (this.page + 1) * capacity);
     const h = 92 + tabExtra + capacity * row;
     const x = Math.round((W - w) / 2), y = Math.round((H - h) / 2);
-    panel(ctx, x, y, w, h, { title: 'MUSIC' });
+    const matches = score => MUSIC_ROLES.every(({ id }) => (app.settings.musicTracks?.[id] ?? DEFAULT_MUSIC[id]) === score[id]);
+    const watchfire = matches(DEFAULT_MUSIC);
+    const score = watchfire ? 'WATCHFIRE' : matches(CLASSIC_MUSIC) ? 'CLASSIC' : 'CUSTOM';
+    panel(ctx, x, y, w, h, { title: 'MUSIC · ' + score });
     const tabWidth = (w - 16) / columns;
     for (const [i, role] of MUSIC_ROLES.entries()) {
       if (button(ctx, ui, roleId(role.id), x + 8 + (i % columns) * tabWidth, y + 10 + Math.floor(i / columns) * 16, tabWidth - 2, 14,
@@ -175,14 +178,13 @@ export class MusicMenu {
     const status = preview ? `${preview.playing ? 'PREVIEW' : 'LOADING'} · ${title || 'MUSIC'}` : controls;
     drawText(ctx, fitText(status, w - 14), W / 2, footer + 18,
       { align: 'center', color: preview?.playing ? '#feae34' : '#8b9bb4' });
-    const fullScore = MUSIC_ROLES.every(({ id }) => normalizeMusicTrack(app.settings.musicTracks?.[id], id) === DEFAULT_MUSIC[id]);
-    const showScore = this.beforeScore || !fullScore;
-    if (showScore && button(ctx, ui, 'music_score', W / 2 - 79, footer + 30, 91, 14,
-      this.beforeScore ? 'UNDO SCORE' : 'USE NEW SCORE', {
+    if (button(ctx, ui, 'music_score', W / 2 - 79, footer + 30, 91, 14,
+      this.beforeScore ? 'UNDO SCORE' : watchfire ? 'USE CLASSIC' : 'USE NEW SCORE', {
         help: this.beforeScore ? 'Restore the {four music choices} you had before switching.'
+          : watchfire ? 'Play the {classic} menu, battle, boss and crypt tracks. Undo here.'
           : 'Play {Watchfire} in all four tabs, with a different theme for each map and floor. Undo here.',
-      })) this.switchScore();
-    if (button(ctx, ui, 'music_done', W / 2 + (showScore ? 19 : -45), footer + 30, showScore ? 60 : 90, 14, 'DONE', { fallback: true })) return this.close();
+      })) this.switchScore(watchfire ? CLASSIC_MUSIC : DEFAULT_MUSIC);
+    if (button(ctx, ui, 'music_done', W / 2 + 19, footer + 30, 60, 14, 'DONE', { fallback: true })) return this.close();
     ui.end();
     const focused = tracks.find((track) => ui.focusId === optionId(track.id));
     if (focused && focused.id !== this.previewed) this.preview(focused.id);

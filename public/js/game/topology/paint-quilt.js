@@ -5,34 +5,32 @@
 // tulips in beds of four rows, each bed another crop's colour), a 1 px rim where the flowers meet
 // the headland, the headland a teal green strewn with a few petals of the field's flowers; the farm
 // lanes a grassy crown between two pale ruts; the orchards mown in stripes under their petals; the
-// hay in windrows with stubble; the start's camp in a pressed straw disc swirled about its middle.
+// hay in windrows with stubble; the start's camp on flattened straw.
 // Inputs are the chunk's lattice (`edge` and `bloom` bilinear, `plot` from the nearest point: right
 // wherever a crop's pixel lies, since two fields' flowers are always 26 px or more apart), Bayer and
-// hash2. No noise call per pixel. The palette is the look's (MEADOW.terrain), signed (paint.js).
+// hash2. Only the outer fringe of the start samples noise per pixel. The palette is the look's (MEADOW.terrain), signed (paint.js).
 
-import { hash2, TAU } from '../../engine/util.js';
+import { hash2, valueNoise } from '../../engine/util.js';
 import { TN, TCHUNK } from './terrain.js';
 import { laneY, laneX, cutDist } from './quilt.js';
 import { BAYER } from './pixel.js';
 
 const CH = TCHUNK;
-const SWIRL = (3 * 8) / TAU; // the straw's swirl, turns of its three tones per radian (whole, so no seam)
 let MASK = null; // which pixels of the chunk lie in a cut, made once and reused
 
-// The straw's tone at (dx, dy) from a pressed circle's middle, d px from it (bay the Bayer dither
-// there): P.straw's three tones in rings 3 px apart, swirled about the middle (24 turns of tone a
-// round, a whole number of threes, so there is no seam where the angle wraps). The start's disc and
-// every sown circle (fae-thread.js rasterCircle) are laid with it, so the two look alike.
-export function strawTone(P, dx, dy, d, bay) {
-  const t = Math.floor(d / 3 + Math.atan2(dy, dx) * SWIRL + bay);
-  return P.straw[((t % 3) + 3) % 3];
+// Broken runs of cut stems across the trampled grass. The start and a
+// circle sown by the player share this texture, with a clear rim for the
+// boundary of the field. No radial spokes through the middle.
+export function strawTone(P, dx, dy, bay) {
+  const row = Math.floor(dy + dx * .16 + 2 * Math.sin(dx * .06));
+  const stem = hash2(Math.floor((dx + row * 3) / 7), row, 31);
+  const tone = stem + bay * .2;
+  return P.straw[tone < .16 ? 0 : tone < .83 ? 1 : 2];
 }
-// The straw of a pressed circle at (dx, dy) from its middle, r its radius: its swirl, a 1 px rim at
-// its edge.
+
 export function strawPixel(P, dx, dy, r, bay) {
-  const d = Math.sqrt(dx * dx + dy * dy);
-  if (d > r - 1.2) return P.strawRim;
-  return strawTone(P, dx, dy, d, bay);
+  if (dx * dx + dy * dy > (r - 1.2) ** 2) return P.strawRim;
+  return strawTone(P, dx, dy, bay);
 }
 
 // paintQuilt(tc, px, P, topo): tc the chunk's lattice (Quilt.terrain), px its packed pixels, P the
@@ -91,9 +89,17 @@ export function paintQuilt(tc, px, P, topo) {
       const wx = x0 + x, bay = BAYER[((wy & 3) << 2) | (wx & 3)];
       if (start) {
         const dx = wx - start.x, dy = wy - start.y;
-        if (dx * dx + dy * dy < sr2) {
-          px[k] = strawPixel(P, dx, dy, start.r, bay);
-          continue;
+        const dd = dx * dx + dy * dy;
+        if (dd < sr2) {
+          // Petals and uncut wisps break up the edge of the clearing. A
+          // circle the player actually sows retains its continuous border.
+          const verge = dd > (start.r - 18) ** 2;
+          const fringe = verge ? 8 * valueNoise(wx / 16, wy / 12, 73) + bay * 2 : 0;
+          if (!verge || dd < (start.r - fringe) ** 2) {
+            px[k] = verge && hash2(wx, wy, 13) < .026
+              ? P.crops.cornflower.bloom[bay > .25 ? 2 : 1] : strawPixel(P, dx, dy, start.r - fringe, bay);
+            continue;
+          }
         }
       }
       const i = x >> 2, fx = (x & 3) * 0.25, c = j * TN + i;

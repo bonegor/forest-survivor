@@ -19,7 +19,7 @@ import { supportsTradeReport } from '../shared/trade.js';
 import { clearFusions } from '../shared/history.js';
 import { DEBUG_FLAG } from './debugflag.js';
 import { RELEASE, DEMO, STATIC } from './build.js';
-import { normalizeMusicTracks } from './combat-music.js';
+import { CLASSIC_MUSIC, DEFAULT_MUSIC, normalizeMusicTracks } from './combat-music.js';
 import { MAX_CLAIMS, partitionRunSpoils, sealedFinds, validRunId } from '../shared/spoils.js';
 
 // The same test as shared/history.js makes for its keys.
@@ -996,11 +996,22 @@ export function loadSettings() {
   try {
     const raw = saveBox.read(SETTINGS) ?? (SETTINGS !== PLAYER_SETTINGS ? saveBox.read(PLAYER_SETTINGS) : null);
     const s = raw ? JSON.parse(decodeURIComponent(raw)) : {};
-    const saved = s && typeof s === 'object' && !Array.isArray(s) ? s : {};
+    const saved = plainObject(s) ? s : {};
     const settings = wellFormed({ ...DEFAULT_SETTINGS, ...saved, musicTracks: musicTracksOf(saved) });
     delete settings.combatMusic;
-    // A save without musicTracks is written back once with them, so it is read this way only once.
-    if (raw && saved === s && !Object.hasOwn(s, 'musicTracks')) {
+    // Old builds filled every slot. Move only the former default in its own
+    // slot. The same song in another slot was a deliberate choice. Mark all
+    // new writes, including a player switching back to the whole classic set.
+    let upgrade = !Object.hasOwn(saved, 'musicTracks');
+    if (!Object.hasOwn(saved, 'musicDefaults') && plainObject(saved.musicTracks)) {
+      for (const [role, old] of Object.entries(CLASSIC_MUSIC)) {
+        if (saved.musicTracks[role] !== old) continue;
+        settings.musicTracks[role] = DEFAULT_MUSIC[role];
+        upgrade = true;
+      }
+    }
+    delete settings.musicDefaults;
+    if (raw && saved === s && upgrade) {
       try { saveSettings(settings); } catch { /* Keep the loaded settings if storage refuses the upgrade. */ }
     }
     return settings;
@@ -1010,5 +1021,5 @@ export function loadSettings() {
 }
 
 export function saveSettings(s) {
-  saveBox.write(SETTINGS, encodeURIComponent(JSON.stringify(s)));
+  saveBox.write(SETTINGS, encodeURIComponent(JSON.stringify({ ...s, musicDefaults: 'watchfire' })));
 }

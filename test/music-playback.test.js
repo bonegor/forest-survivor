@@ -1064,10 +1064,13 @@ test('a native loop paused at zero after the last beat resumes only while wanted
   api.playMusic('forest');
   tick(1000);
   const el = media[0];
-  const reset = () => {
+  const reset = (earlyRewind = false) => {
     el.currentTime = el.duration - .2;
     el.emit('timeupdate');
     el.currentTime = 0;
+    // Some WebKit loops report zero while still playing, then pause
+    // and finally send seeked. Others pause before that timeupdate.
+    if (earlyRewind) el.emit('timeupdate');
     el.pause();
     el.emit('pause');
     el.emit('seeked');
@@ -1077,6 +1080,9 @@ test('a native loop paused at zero after the last beat resumes only while wanted
   assert.equal(el.plays, 2);
   el.emit('pause');
   assert.equal(el.plays, 2);
+  reset(true);
+  assert.ok(!el.paused);
+  assert.equal(el.plays, 3);
   el.currentTime = 12;
   el.pause();
   el.emit('pause');

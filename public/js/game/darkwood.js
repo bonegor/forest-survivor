@@ -750,6 +750,21 @@ export const GROUND = {
 // screen door, and moire at a fractional scale.
 const DITHER = { darkwood: { zb: 0.9, zn: 0.3, tb: 0.22, tn: 0.12 }, look: { zb: 0.25, zn: 0.55, tb: 0.12, tn: 0.2 } };
 
+// In the passes the camp wears into the track, widening more on the side
+// with the blankets. Vary that edge in world pixels and blend back into the
+// existing ruts. The layout, including clearance for the camp, stays fixed.
+function wornTrack(camp, x, y, d) {
+  const horizontal = camp.trackAxis === 'x';
+  const u = horizontal ? x - camp.x : y - camp.y;
+  const v = horizontal ? y - camp.y : x - camp.x;
+  const fade = clamp((66 - Math.max(Math.abs(u), Math.abs(v))) / 22, 0, 1);
+  const t = 1 - Math.abs(u) / 66;
+  const spread = t * t * (3 - 2 * t);
+  const drift = (valueNoise(x / 32, y / 24, 453) - .5) * 7;
+  const edge = 13 + spread * (v < 0 ? 16 : 8) + drift;
+  return d + (Math.abs(v) - edge - d) * fade;
+}
+
 // Paints a chunk's ground into px, CHUNK x CHUNK packed pixels, in the look's ground (cd.ground,
 // GROUND without one). The slow fields are sampled every 8 px and interpolated; the exact distance to
 // a path is worked out only near the paths. `rows` ([a, b), or null for all): the rows whose ground
@@ -782,6 +797,7 @@ export function paintChunk(cd, px, rows = null) {
   const zoneAt = (x, y, t) => (at(cursedG, x, y) > t ? 'cursed' : at(pineG, x, y) > t ? 'pine' : 'oak');
   const { nearP, PX, PY, PW, PID, paths } = cd, ZONES = G.zones, m = MARGIN / CELL;
   const roadColors = G.road;
+  const camp = trail && cd.places?.find(p => p.trackAxis);
   for (let y = rows ? rows[0] : 0, y1 = rows ? rows[1] : CHUNK; y < y1; y++) {
     const j = y >> 3, ty = (y & 7) / 8;
     for (let x = 0; x < CHUNK; x++) {
@@ -801,6 +817,7 @@ export function paintChunk(cd, px, rows = null) {
           d = Math.min(best, d + 3);
         }
       }
+      if (camp && Math.abs(wx - camp.x) < 66 && Math.abs(wy - camp.y) < 66) d = wornTrack(camp, wx, wy, d);
       const edge = (b * 2.2 + n * 1.6) * edgeGrain;
       let col;
       if (d < edge) {

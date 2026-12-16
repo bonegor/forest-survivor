@@ -14,7 +14,9 @@ The game is plain ES modules with no runtime dependencies: pixel-art sprites aut
 
 Open **Options → Choose Music** or **Pause → Music**. **By map** changes the battle song with the landscape. **By floor** follows each Dungeon Run floor. Each of the three bosses enters on a different phrase of **Crown of Cinders**. The field song picks up where it left off after the fight. The two endings have separate music. All twelve pieces have ten-second previews. Choose a single recording to keep that role the same across locations.
 
-Existing selections carry over. **Use new score** switches all four roles together. **Undo score** brings back the previous choices until you edit one role or close the panel. Fresh saves start with the new music.
+The Music panel shows **Watchfire**, **Classic** or **Custom**. Fresh saves use Watchfire. Earlier versions automatically saved four tracks, even when you never opened the picker. On the first load, each slot still set to its old default moves to Watchfire. Other selections and your volume settings stay as they were.
+
+**Use Classic** brings back the original four tracks. **Use New Score** sets all four to Watchfire. **Undo Score** restores the previous choices until you edit a slot or close the panel. An older save cannot distinguish a deliberate choice of the old default from an automatic one. If you prefer that track, select it again and the game will remember it.
 
 `node tools/music-flow-check.mjs` checks the previews, loop boundaries, map changes, boss return, dungeon floors, endings and saved choices in disposable local browser profiles. Use `--channel=msedge` for Edge, `--engine=firefox` or `--engine=webkit` with the corresponding Playwright browser, and `--dir=dist/itch` for a packaged full build.
 

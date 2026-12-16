@@ -9,7 +9,7 @@
 // own (game/topology). The Darkwood's look is the forest itself.
 
 import { SPR } from '../engine/sprites.js';
-import { laySeal, footShade } from '../art/inlays.js';
+import { layCamp, footShade } from '../art/inlays.js';
 import { cryptPortal } from '../art/crypt-portals.js';
 import { makeCanvas, hash2, fbm, rand, lerp, clamp, pick, mulberry32 } from '../engine/util.js';
 import { PC, P } from './particles.js';
@@ -355,11 +355,8 @@ export class Forest {
       if (tc && tc.any) paintTerrain(tc, px32, pad && pad.px, look, this.topo);
       if (this.court) this.court.paintInto(px32, cx, cy, tc);
       ctx.putImageData(img, 0, 0);
-      // The camp puts the hero four across and eighteen below its plaza centre.
-      // Stamp into every intersected chunk in integer world pixels.
-      const mx = this.start.x - 4 - cx * CH, my = this.start.y - 18 - cy * CH;
-      if (mx >= -36 && mx < CH + 36 && my >= -36 && my < CH + 36)
-        laySeal(ctx, look.id, mx, my, look.id === 'hell' ? 0.9 : 0.66);
+      // The camp puts the hero four across and eighteen below its centre.
+      layCamp(ctx, look.id, this.start.x - 4 - cx * CH, this.start.y - 18 - cy * CH, CH);
       if (pad) {
         pad.g.putImageData(pad.img, 0, 0);
         glow = makeCanvas(CH / LS, CH / LS);

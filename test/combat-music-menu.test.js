@@ -25,7 +25,7 @@ const { view } = await import('../public/js/engine/view.js');
 const { input } = await import('../public/js/engine/input.js');
 const { loadSettings, saveSettings } = await import('../public/js/engine/storage.js');
 const { defaultProfile } = await import('../public/js/shared/profile.js');
-const { LONG_COMBAT_TRACKS, DEFAULT_MUSIC, musicTracksForRole } = await import('../public/js/engine/combat-music.js');
+const { LONG_COMBAT_TRACKS, DEFAULT_MUSIC, CLASSIC_MUSIC, musicTracksForRole } = await import('../public/js/engine/combat-music.js');
 const { musicState } = await import('../public/js/engine/audio.js');
 const BATTLE = musicTracksForRole('battle'), DEFAULT_BATTLE = DEFAULT_MUSIC.battle;
 const persisted = () => JSON.parse(decodeURIComponent(kept.get('fs_settings')));
@@ -228,6 +228,39 @@ test('a save with only combatMusic keeps its chosen battle track, upgraded once,
     assert.equal(Object.hasOwn(persisted(), 'combatMusic'), false);
     assert.deepEqual(loadSettings(), upgraded);
     assert.equal(writes.length, before + 1, 'reloading an upgraded save does not write it again');
+  }
+});
+
+test('a returning player gets Watchfire once, and can still choose the classic recordings permanently', () => {
+  kept.clear(); cookies.clear();
+  const old = { menu: 'menu-harp', battle: 'boss-battle-2', crypt: 'battle-theme-a', boss: 'epic-boss-battle' };
+  assert.deepEqual(CLASSIC_MUSIC, old);
+  const prefs = { music: 0, sfx: .4, shake: false, villageSeen: true, hints: { gear: true }, map: 'forest' };
+  kept.set('fs_settings', encodeURIComponent(JSON.stringify({ musicTracks: old, ...prefs })));
+  kept.set('fs_lprofile', 'existing progress');
+  const before = writes.length, loaded = loadSettings();
+  assert.deepEqual(loaded.musicTracks, DEFAULT_MUSIC);
+  assert.deepEqual(persisted().musicTracks, DEFAULT_MUSIC);
+  for (const [k, v] of Object.entries(prefs)) assert.deepEqual(loaded[k], v);
+  assert.deepEqual(loadSettings(), loaded);
+  assert.deepEqual(writes.slice(before), ['fs_settings']);
+  assert.equal(kept.get('fs_lprofile'), 'existing progress');
+  saveSettings({ ...loaded, musicTracks: old });
+  assert.deepEqual(loadSettings().musicTracks, old);
+  assert.deepEqual(writes.slice(before), ['fs_settings', 'fs_settings']);
+});
+
+test('a mixed legacy score upgrades each inherited role and respects a song moved to another role', () => {
+  kept.clear(); cookies.clear();
+  const custom = { menu: 'menu-guitar', battle: 'epic-boss-battle', boss: 'boss-battle-2', crypt: 'steel-tread' };
+  const roles = Object.keys(custom);
+  for (let mask = 0; mask < 16; mask++) {
+    const mix = base => Object.fromEntries(roles.map((role, i) => [role, mask & (1 << i) ? custom[role] : base[role]]));
+    kept.set('fs_settings', encodeURIComponent(JSON.stringify({ musicTracks: mix(CLASSIC_MUSIC) })));
+    const before = writes.length;
+    assert.deepEqual(loadSettings().musicTracks, mix(DEFAULT_MUSIC));
+    assert.deepEqual(loadSettings().musicTracks, mix(DEFAULT_MUSIC));
+    assert.equal(writes.length - before, mask === 15 ? 0 : 1);
   }
 });
 

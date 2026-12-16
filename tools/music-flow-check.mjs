@@ -6,7 +6,7 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium, firefox, webkit } from 'playwright-core';
 import { createServer } from '../server.js';
-import { WATCHFIRE, DEFAULT_MUSIC } from '../public/js/engine/combat-music.js';
+import { WATCHFIRE, DEFAULT_MUSIC, CLASSIC_MUSIC } from '../public/js/engine/combat-music.js';
 
 const opt = (key, fallback) => process.argv.find(arg => arg.startsWith('--' + key + '='))?.split('=')[1] || fallback;
 const engine = { chromium, firefox, webkit }[opt('engine', 'chromium')];
@@ -20,7 +20,12 @@ const errors = [];
 let browser;
 
 async function profile(width, height, touch) {
+  // Reproduce a returning player on the desktop and a phone. Keep a fresh
+  // profile too. The game must read the old settings before its first song.
+  const returning = !touch || height > width;
+  const old = encodeURIComponent(JSON.stringify({ musicTracks: CLASSIC_MUSIC, music: .37 }));
   const page = await browser.newPage({ viewport: { width, height }, hasTouch: touch, isMobile: touch && engine !== firefox,
+    storageState: returning ? { cookies: [], origins: [{ origin: url, localStorage: [{ name: 'fs_settings', value: old }] }] } : undefined,
     deviceScaleFactor: touch ? 2 : 1 });
   // A busy renderer can delay a round trip to the test process by several
   // seconds. Measure the downbeat when the player confirms playback.
@@ -122,6 +127,9 @@ async function profile(width, height, touch) {
   };
   try {
     await audible('music-hearthward');
+    const saved = () => page.evaluate(async () => (await import('/js/engine/storage.js')).loadSettings().musicTracks);
+    assert.deepEqual(await saved(), DEFAULT_MUSIC);
+    if (returning) assert.equal(await page.evaluate(() => window.__fs.app.settings.music), .37);
     const requests = fetched.length;
     for (const { id } of WATCHFIRE) {
       await page.evaluate(id => window.music.previewMusicTrack(id), id);
@@ -136,23 +144,22 @@ async function profile(width, height, touch) {
     const formats = () => [...new Set(fetched.filter(p => p.includes('/watchfire/')).map(p => p.split('.').at(-1)))];
     assert.deepEqual(formats(), [portable ? 'mp3' : 'ogg']);
     console.log(width, formats()[0], 'all song previews played without fetching full battle recordings');
-    const legacy = { menu: 'menu-harp', battle: 'boss-battle-2', crypt: 'battle-theme-a', boss: 'epic-boss-battle' };
-    await page.evaluate(saved => {
-      const { app } = window.__fs;
-      app.settings.musicTracks = saved;
-      app.applySettings();
-      app.go('options');
-    }, legacy);
+    await page.evaluate(() => window.__fs.app.go('options'));
+    await click('o_tracks');
+    await grab('watchfire');
+    await click('music_score');
+    await click('music_done');
+    await audible('music-menu-harp');
+    assert.deepEqual(await saved(), CLASSIC_MUSIC);
     await click('o_tracks');
     await item('music_score');
     await grab('existing');
     await click('music_score');
     await item('soundtrack_map-themes');
     await grab('score');
-    const saved = () => page.evaluate(async () => (await import('/js/engine/storage.js')).loadSettings().musicTracks);
     assert.deepEqual(await saved(), DEFAULT_MUSIC);
     await click('music_score');
-    assert.deepEqual(await saved(), legacy);
+    assert.deepEqual(await saved(), CLASSIC_MUSIC);
     await click('music_score');
     assert.deepEqual(await saved(), DEFAULT_MUSIC);
     await click('music_done');
