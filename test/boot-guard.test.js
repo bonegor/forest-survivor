@@ -10,7 +10,8 @@ import vm from 'node:vm';
 const SRC = readFileSync(new URL('../public/js/boot-guard.js', import.meta.url), 'utf8');
 const FIRST = 'LIGHTING THE TORCHES…';
 const SLOW = 'STILL LOADING · SLOW CONNECTION · RELOAD IF THIS STAYS';
-const FAILED = 'THE GAME COULD NOT LOAD. RELOAD THE PAGE TO TRY AGAIN.';
+const FAILED = 'THE GAME COULD NOT LOAD.';
+const AGAIN = 'LIGHTING THE TORCHES AGAIN…';
 const MAINS = 'THE GAME COULD NOT START: no title · RELOAD THE PAGE TO TRY AGAIN.';
 // The line with n files counted: the count and its word kept together by a no-break space.
 const counted = (n) => `${FIRST} ${n}\u00a0${n === 1 ? 'FILE' : 'FILES'}`;
@@ -18,8 +19,9 @@ const at = (path) => 'https://game.invalid/' + path;
 
 // The page as index.html has it when the script runs. observer: false for a browser with none;
 // 'legacy' for one that takes only the older entryTypes form.
-function page({ observer = true } = {}) {
-  const line = { textContent: FIRST };
+function page({ observer = true, tab, fetch, protocol = 'https:', path = '/', online = true } = {}) {
+  let reloads = 0;
+  const line = { textContent: FIRST, appendChild(el) { el.parentNode = this; this.button = el; } };
   let shown = true, ms = 0, next = 0;
   const timers = new Map(), watchers = [];
   const listen = (bag) => (type, fn) => (bag[type] ||= []).push(fn);
@@ -40,12 +42,23 @@ function page({ observer = true } = {}) {
       this.connected = false;
     }
   }
+  const main = { src: at('js/main.js'), addEventListener: listen(onMain) };
   const sandbox = {
     document: {
+      createElement: tag => {
+        assert.equal(tag, 'button');
+        const listeners = {};
+        return { addEventListener: listen(listeners), click() { for (const f of listeners.click) f(); } };
+      },
       getElementById: (id) => (id === 'loading' && shown ? line : null),
-      querySelector: (sel) => (sel === 'script[type="module"][src$="js/main.js"]' ? { addEventListener: listen(onMain) } : null),
+      querySelector: (sel) => (sel === 'script[type="module"][src$="js/main.js"]' ? main : null),
     },
-    window: { addEventListener: listen(onWindow) },
+    window: {
+      addEventListener: listen(onWindow),
+      location: { pathname: path, protocol, reload() { reloads++; } },
+      navigator: { onLine: online },
+      sessionStorage: tab, fetch,
+    },
     setTimeout: (fn, delay) => {
       timers.set(++next, { fn, due: ms + delay });
       return next;
@@ -54,7 +67,7 @@ function page({ observer = true } = {}) {
   };
   if (observer) sandbox.PerformanceObserver = PerformanceObserver;
   vm.runInNewContext(SRC, sandbox);
-  const fire = (bag, type) => (bag[type] || []).forEach((fn) => fn({ type }));
+  const fire = (bag, type, fields) => (bag[type] || []).forEach((fn) => fn({ type, ...fields }));
   return {
     line,
     timers,
@@ -79,8 +92,9 @@ function page({ observer = true } = {}) {
       }
       ms = end;
     },
-    main: (type) => fire(onMain, type),
-    window: (type) => fire(onWindow, type),
+    get reloads() { return reloads; },
+    main: (type) => fire(onMain, type, { target: main }),
+    window: (type, fields) => fire(onWindow, type, fields),
     remove: () => (shown = false),
   };
 }
@@ -176,6 +190,113 @@ test('without a resource observer the guard still says slow and failed; an older
   assert.deepEqual([...q.watch.options.entryTypes], ['resource']);
   q.arrive(at('js/main.js'));
   assert.equal(q.text, counted(1));
+});
+
+function tabStore() {
+  const values = new Map();
+  return { getItem: k => values.get(k), setItem: (k, v) => values.set(k, v), removeItem: k => values.delete(k) };
+}
+
+test('a failed import retries once in this tab, then offers a usable retry button', () => {
+  const tab = tabStore();
+  const first = page({ tab });
+  first.main('error');
+  first.window('error');
+  assert.equal(first.text, AGAIN);
+  assert.equal(first.watch.connected, false);
+  first.tick(1000);
+  assert.equal(first.reloads, 0);
+  first.tick(60000);
+  assert.equal(first.reloads, 1);
+
+  const retry = page({ tab });
+  retry.main('error');
+  retry.tick(60000);
+  assert.equal(retry.text, FAILED);
+  assert.equal(retry.reloads, 0);
+  assert.equal(retry.line.button.textContent, 'TRY AGAIN');
+  retry.line.button.click();
+  assert.equal(retry.reloads, 1);
+  const other = page({ tab, path: '/release/' });
+  other.main('error');
+  assert.equal(other.text, AGAIN);
+  page({ tab }).main('load');
+  const later = page({ tab });
+  later.main('error');
+  assert.equal(later.text, AGAIN, 'a successful import clears the earlier failure');
+});
+
+test('a stale module export can report a syntax error followed by load', () => {
+  const tab = tabStore();
+  const fields = { error: new SyntaxError('missing export'), filename: at('js/ui/screens.js') };
+  const p = page({ tab });
+  p.window('error', fields);
+  p.main('load');
+  p.tick(3000);
+  assert.equal(p.reloads, 1);
+  const q = page({ tab });
+  q.window('error', fields);
+  q.main('load');
+  q.tick(3000);
+  assert.equal(q.reloads, 0);
+  assert.equal(q.text, FAILED);
+});
+
+test('a nameless WebKit import error checks only scripts from this game, even when a request fails', async () => {
+  const calls = [];
+  const p = page({ tab: tabStore(), fetch: async (url, opts) => {
+    calls.push([url, opts.cache, opts.mode]);
+    if (url === at('js/main.js')) throw Error('unreachable');
+    return { arrayBuffer: async () => new ArrayBuffer(4) };
+  } });
+  p.arrive(at('js/main.js'), at('js/main.js'), at('assets/art/pack.js'), at('elsewhere/app.js'),
+    'https://other.invalid/js/main.js', at('audio/music/tracks.json'), at('api/save'));
+  p.window('error', { error: new SyntaxError('missing binding'), filename: '' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls.map(c => c[0]).sort(), [at('assets/art/pack.js'), at('js/main.js')]);
+  assert.ok(calls.every(([, cache, mode]) => cache === 'no-cache' && mode === 'same-origin'));
+  assert.equal(p.reloads, 1);
+  p.tick(30000);
+  assert.equal(p.reloads, 1);
+});
+
+test('slow script revalidation is bounded and cannot delay a retry forever', () => {
+  let count = 0;
+  const p = page({ tab: tabStore(), fetch: () => { count++; return new Promise(() => {}); } });
+  p.arrive(...Array.from({ length: 60 }, (_, i) => at('js/' + i + '.js')));
+  p.window('error', { error: new SyntaxError('invalid'), filename: at('js/ui/screens.js') });
+  assert.equal(count, 10);
+  assert.equal(p.reloads, 0);
+  p.tick(8000);
+  assert.equal(p.reloads, 1);
+});
+
+test('offline, standalone and restricted storage clients stay on a manual retry', () => {
+  for (const opts of [{ online: false }, { protocol: 'survivor:' }, { tab: {} },
+    { tab: { getItem() { throw Error('unavailable'); } } }, { tab: { getItem() {}, setItem() {} } }]) {
+    const p = page({ tab: tabStore(), ...opts });
+    p.main('error');
+    p.tick(60000);
+    assert.equal(p.text, FAILED);
+    assert.equal(p.reloads, 0);
+    assert.equal(p.line.button.type, 'button');
+  }
+});
+
+test('a recovered page, a game error or a save warning cannot trigger an automatic reload', () => {
+  for (const state of ['removed', 'warning', 'running', 'rejected']) {
+    const p = page({ tab: tabStore() });
+    if (state === 'running') p.main('load');
+    if (state === 'rejected') p.window('unhandledrejection');
+    else p.main('error');
+    if (state === 'removed') p.remove();
+    if (state === 'warning') p.line.textContent = MAINS;
+    p.tick(60000);
+    assert.equal(p.reloads, 0, state);
+    if (state === 'warning') assert.equal(p.text, MAINS);
+    if (state === 'running') assert.equal(p.text, FAILED, 'manual only if the loading line still exists');
+    if (state === 'rejected') assert.equal(p.text, FAILED);
+  }
 });
 
 test('the guard stays plain ES5 for any browser', () => {
