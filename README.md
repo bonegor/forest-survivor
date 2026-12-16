@@ -1,6 +1,8 @@
 # Forest Survivor
 
-A medieval, Diablo-flavoured survivors-like for the browser. Pick a hero, auto-attack your way through ever-growing hordes, level up into evolved weapons, **survive** on five maps, each opening the next (the Sunscorch's dunes and the snows of the Frostfell by day, then by night the Bloomvale in flower, the Darkwood and the fires of the Abyss), **delve three dungeon floors** to slay the Lord of Cinders, and see how long you last in the **endless Ranked night**.
+A medieval horde survival game for the browser and Windows x64. Pick a hero, auto-attack your way through ever-growing hordes, level up into evolved weapons, **survive** on five maps, each opening the next (the Sunscorch's dunes and the snows of the Frostfell by day, then by night the Bloomvale in flower, the Darkwood and the fires of the Abyss), **delve three dungeon floors** to slay the Lord of Cinders, and see how long you last in **Unlimited Survival (Ranked)**.
+
+[Play Forest Survivor](https://gamevibe.si/) · [Watch the trailer and find your hero’s build](https://gamevibe.si/guide/) · [Listen to Second Wind](https://gamevibe.si/soundtrack/) · [Release kit](release/README.md)
 
 The game is plain ES modules with no runtime dependencies: pixel-art sprites authored as palette strings or baked sheets, procedurally painted ground, trees and dungeon tiles, a dynamic light map, and sound effects synthesized in `public/js/engine/audio.js` or recorded. Every third-party asset keeps its credits and licence beside it:
 
@@ -24,7 +26,14 @@ Use **Second Wind** to switch every tab at once. **Classic** and **Watchfire** r
 
 The player prefers Ogg Vorbis and can use MP3 copies of the same game mixes and previews. Only the supported format is requested. In a browser without Web Audio, direct playback is available when the browser supports volume control. In that case the game has music only.
 
-The [Watchfire playtest](reviews/2026-12-16-watchfire.md) covers the four gates, roster, controls, combat, performance and music. To repeat the full night, run `node tools/night-check.mjs` with Chrome installed. A scripted Knight plays a Normal Darkwood run in a disposable local profile and checks the payout after reload. Allow about eighteen minutes. Timings, music cues and the victory screen go to `tools/out/night`.
+The [Second Wind review](reviews/2026-12-17-second-wind.md) covers the new score, three progressive gates, equipment, player progression and releases. The [Watchfire playtest](reviews/2026-12-16-watchfire.md) records the previous build. To repeat the full night, run `node tools/night-check.mjs` with Chrome installed. A scripted Knight plays a Normal Darkwood run in a disposable local profile and checks the payout after reload. Allow about eighteen minutes. Timings, music cues and the victory screen go to `tools/out/night`.
+
+## Packages and testing
+
+- `node tools/guide-flow-check.mjs` verifies the trailer, text description, hero links and evolution recipes across five screen sizes. The website has a field guide and album player. Packaged editions keep the in-game Journey and Music screens available offline.
+- [Build the Windows x64 game and demo](desktop/README.md) with `npm run windows` and `npm run windows -- --demo`. Verify each final ZIP with the corresponding archive check. These unsigned builds run offline and store progress separately from the browser.
+- `npm run itch` and `npm run itch -- --demo` produce the two HTML ZIPs. [Store listing and release notes](release/README.md) describe the differences and publisher checks.
+- With Chrome and the development dependencies installed, `node tools/village-flow-check.mjs` walks all three gates and checks the return trip on desktop and two phone orientations. Pass `--demo --dir=dist/itch-demo` to check the single gate in the demo.
 
 ## Run it
 
@@ -88,7 +97,7 @@ Never publish an older tree to undo a bad release. Saves are at version 5 (`VERS
 | Leave through a gate | Walk through it or click its sign or road outside the fence | Push the stick through the opening | Walk through it or tap its sign |
 | Show a menu tip when available | Hover or pause after moving focus | Pause after moving focus | Hold the button and lift to dismiss |
 | Pet the tabby | Click it, or press Enter nearby | A nearby | Tap it |
-| Visit Trade, Gamble, Inventory, Upgrades or Set out. Choose again to skip the walk | 1–5, click a sign, building or button | LB / RB to pick, A to go | tap a sign, building or button |
+| Visit Trade, Gamble, Inventory, Upgrades or Gates. Choose again to skip the walk | 1–5, click a sign, building or button | LB / RB to pick, A to go | tap a sign, building or button |
 | In the village: back to the hero menu | Esc / Backspace | B | BACK |
 | Pick a level-up card | 1–6, arrows + Enter, click | d-pad + A | tap |
 | Reroll level-up | R | Y | button |
@@ -100,7 +109,7 @@ Never publish an older tree to undo a bad release. Saves are at version 5 (`VERS
 
 **Options → CONTROLS** lists the controls for the device in hand, read from the bindings in `public/js/engine/input.js` (`controlLines` in `public/js/ui/menu-copy.js`).
 
-**Begin Adventure** starts a new player's first run in 15-minute Survival in the Sunscorch as Sir Aldric, the Knight, on Normal. Later, **Play** takes you to hero selection and the village. Follow a road through any of the four gates to choose a trial. A Survival night on Normal among a save's first three runs opens with a minute of protection (`BLESSING` in `public/js/data/difficulty.js`).
+**Begin Adventure** starts a new player's first run in 15-minute Survival in the Sunscorch as Sir Aldric, the Knight, on Normal. Later, **Play** takes you to hero selection and the village. The east road leads to Survival. New gates appear as you unlock other modes. A Survival night on Normal among a save's first three runs opens with a minute of protection (`BLESSING` in `public/js/data/difficulty.js`).
 
 **Sun Seals** appear on Normal Sunscorch around 1:12, 2:16 and 3:50 into Survival. Walk over all three floating suns in any order within 14 seconds. The third pushes back the nearby horde, heals 30% of maximum health before healing modifiers, and grants 25 seconds of Protection (half damage and regeneration). The timer pauses in crypts. You can skip a set without losing anything. On the same map and difficulty, gaining levels 5, 10, 15, 20 and 25 on the surface restores 20% of maximum health before modifiers. The cards show the amount restored.
 
@@ -173,7 +182,7 @@ Each hero's `targeting` line in `public/js/data/heroes.js` (the recruits' in `pu
 - **Survival: 15 minutes and the final boss.** Night falls and three bosses arrive at 4:30, 9:00 and 13:00 (`SURVIVAL_BOSSES` in `public/js/data/waves.js`, each map naming its own). Both the clock and the final boss must be beaten to win; if the clock runs out first, the fight goes on without fresh hordes. Once both are done the field is safe: gather what is left, open chests, then **FINISH** banks the rewards.
 - **Dungeon Run: 3 floors.** Each floor's guardian sleeps behind a seal that breaks once enough foes are slain and enough time spent on the floor; blows on it thaw the seal faster. Kill it, take the stairs, and defeat Azgaroth, Lord of Cinders, on floor 3. The guardians have 0.65, 2.6 and 6 times their own health (`GUARDIAN_HP` in `public/js/game/tuning.js`). The build carries over between floors.
 - **The Daily Night** (`public/js/data/daily.js`): one Survival night a day, the same for everyone (by its date in UTC): its map, on Veteran, under two oaths, with its own seed. **RECORDS → DAILY** plays it with any hero, on its map whether the save has opened it or not. The first try each day counts and is kept with the settings with the streak of days played; **COPY** gives its result as a line to paste anywhere. No server is needed: the pasted lines are the leaderboard.
-- **Ranked: endless.** No dawn: the night keeps getting deadlier, and the four lords (`RANKED_BOSSES` in `public/js/data/waves.js`) return in rotation every 4½ minutes. The score is how long you last, kept as a personal best per hero with a rank title (`RANKS` in `public/js/shared/profile.js`: Peasant up to Immortal at an hour). Ranked is always Elite, so each hero keeps one comparable best.
+- **Unlimited Survival (Ranked)** has no dawn. The night keeps getting deadlier, and the four lords (`RANKED_BOSSES` in `public/js/data/waves.js`) return in rotation every 4½ minutes. The score is how long you last, kept as a personal best per hero with a rank title (`RANKS` in `public/js/shared/profile.js`: Peasant up to Immortal at an hour). Ranked is always Elite, so each hero keeps one comparable best.
 
 ### The Survival maps
 
@@ -211,22 +220,24 @@ The clock keeps real time; `GAME_SPEED` in `public/js/data/difficulty.js` sets h
 
 1. A new save has the Knight and Survival in the Sunscorch.
 2. Heroes join one a run, in order (table above), when the run that earned them ends, won, fallen or quit.
-3. A night won with any hero opens the **Dungeon Run**, to the Knight first.
+3. Winning a Survival night on any difficulty with any hero opens the north gate to **Dungeon Run**. Start with the Knight.
 4. Beating the Dungeon with one of the first five heroes (Knight, Ranger, Sorcerer, Shadow, Necromancer: `LADDER`) opens it for the next; every later hero may go down as soon as it is open.
-5. Beating the Dungeon with the Necromancer opens **Ranked** for every hero.
+5. Beating the Dungeon with the Necromancer opens the west gate to **Unlimited Survival** for every hero. This is the Ranked mode on existing saves. Equip gear and consider Second Wind and Echo before facing its Elite opening.
 
 Weapons and relics open by milestones (`locks` in `public/js/shared/progress.js`): a time, a level, gold or bosses in one run, kills counted as on Veteran, an evolution, wins. A milestone reached mid-run says so at once and opens when the run ends.
 
 ### The village, gear and the stash
 
-Roads lead to a gate on each side of camp. Follow the gold arrows through a gate to leave. The fence is solid between gates. You can turn back until you reach the threshold, then your hero takes the last few steps automatically. **Set out** finds the shortest walk to a gate. Choose it again to skip the walk.
+The east gate marked **Survival** is the only exit on a new save. Winning a Survival night adds the north gate, a road and a bridge to the Dungeon. The west gate opens for Unlimited Survival when the Necromancer clears the Dungeon. The southern fence stays solid. Unlocks also apply to returning players. The demo keeps the east gate only.
+
+Walk through a gate, tap its sign or press **5**. With one gate the shortcut sets off immediately. With two or three it lists the available destinations. Choose again to skip the walk. The Dungeon sign shows a padlock when the current hero still needs a previous hero's clear. Select it to see the requirement or change heroes.
 
 The camp has a clear market road and a fire with a place for every recruited companion. Choose a sign, a shop or a shortcut to walk there. You can steer to take over, or choose the same stop again to arrive immediately.
 
 - **Trade** opens Nanni's shop. Buy identified gear, compare it with your hero's worn pieces, sell gear or switch to **Upgrades**. Nanni offers up to nine permanent ranks. **Full Armory** opens the whole list on the selected rank.
 - **Upgrades** goes straight to the forge. Nanni and the forge share prices, unlocks, rank limits and refunds. The preview shows what the next rank does for the equipped hero. The purchase applies to **all heroes** and is saved immediately.
 - **Inventory** opens the shared stash, including finds that still need identification. **Gamble** opens Kessa Knucklebones' table. You pick the kind of item. Its rarity is a surprise, at least Enchanted.
-- **Set out** goes to the trial screen. From Results, returning to camp can point you to a recommended purchase or a sealed item to identify. Follow the suggestion to inspect it before spending.
+- **Set out** confirms your route. Survival offers a map and challenge. Dungeon Run and Unlimited Survival take you directly to the challenge. After returning, press Enter or A while standing at your landing to repeat that gate. Moving cancels the shortcut. Follow the merchant suggestion to inspect a recommended rank or a sealed item before spending.
 
 Gear (helm, armor, gloves, boots, shield, weapon, amulet, ring) is Common, Enchanted or Legendary (`public/js/shared/items.js`). Crypt lords drop it unidentified: its base bonus works at once, its magic only once identified (10 gold, then 10 more each time across the save). There is one gold purse and one shared store of gear, the **stash** or inventory: 12 cells (`MAX_STASH`), open to every hero at any time, in the village, on the hero screen (**GEAR**) and mid-run (**I**, or BAG in the pause menu). Each hero keeps his own eight worn slots. Gear worn mid-run takes effect at once.
 
@@ -374,7 +385,7 @@ public/audio/              music (tracks.json lists what plays) and recorded sou
 public/field-studio/       the Field Studio: each hero's looks compared in the field
 public/sound-lab/          the weapon sound dashboard (Options → WEAPON SOUNDS)
 public/skins/              the approved hero roster
-desktop/                   the desktop edition's save store
+desktop/                   Windows offline host, saves, notices and two-launch archive check
 test/                      node:test suites
 tools/                     builds and bakes, previews, headless play-testing, profiling, art and music workbenches
 gms/3001/                  the Sprite Lab: compare sprites and pick what the game uses
