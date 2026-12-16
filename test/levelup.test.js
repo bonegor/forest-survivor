@@ -9,7 +9,7 @@ import '../tools/headless.mjs';
 import { Game, MILESTONES, CARD_WEIGHT, SIGNATURE_PITY } from '../public/js/game/game.js';
 import { GameScreen, LevelUpOverlay, PauseOverlay, cardsReadyAt, LEVELUP_DELAY, cardChange, cardSynergy, UNTOLD, chainStamp } from '../public/js/ui/gamescreen.js';
 import { UI } from '../public/js/ui/ui.js';
-import { choiceInfo, toldCompletes } from '../public/js/ui/card-info.js';
+import { choiceInfo, toldCompletes, weaponChange } from '../public/js/ui/card-info.js';
 import { cardDescription, cardPreview } from '../public/js/ui/card-preview.js';
 import { textCanvas } from '../public/js/engine/font.js';
 import { view } from '../public/js/engine/view.js';
@@ -17,6 +17,8 @@ import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { sanitizeProfile, metaBonuses, openFor } from '../public/js/shared/profile.js';
 import { PASSIVES } from '../public/js/data/passives.js';
+import { WEAPONS } from '../public/js/data/weapons.js';
+import { SIGNATURES } from '../public/js/expansion/signatures.js';
 
 // A save from before progression (21 October 2026): six weapon and relic slots, two rerolls and
 // banishes, as these tests were written for.
@@ -94,6 +96,70 @@ test('the last slot warns only for an open, known recipe and never reveals the s
     assert.equal(preview(g, pair), undefined);
     assert.equal(p.passives.size, 0, 'looking at the cards takes none of them');
   }, { open: { ...openFor(before(), 'knight'), evos: [] } });
+});
+
+test('Ineffective armor and evolution effects are explained before choosing the card', () => {
+  screen((g, gs, p) => {
+    p.boons.add('wolfsoath');
+    p.recompute();
+    assert.equal(choiceInfo(g, relicCard('armor')).change, 'Armor 0.5 → {1}');
+  });
+  screen((g, gs, p) => {
+    const armor = choiceInfo(g, relicCard('armor'));
+    assert.match(armor.desc, /Oath of Iron/);
+    assert.match(armor.desc, /evol/i);
+    assert.equal(armor.max, 1);
+    assert.equal(armor.change, null);
+    p.noEvolve = true;
+    p.gearRanks.allWeapons = true;
+    toLevel(sword(p), 7);
+    const sword8 = choiceInfo(g, levelCard('sword', 8));
+    assert.match(sword8.desc, /gear/);
+    assert.doesNotMatch(sword8.desc, /lets it evolve/);
+    assert.match(sword8.change, /Hollow Crown/);
+  }, { oaths: ['iron'] });
+});
+
+test('all weapon upgrades show a real change, including the less common effects', () => {
+  screen((g, gs, p) => {
+    for (const [id, def] of Object.entries(WEAPONS)) {
+      if (!def.levels) continue;
+      for (let rank = 2; rank <= def.levels.length + 1; rank++) {
+        const change = weaponChange(p, id, rank - 1, rank);
+        assert.ok(change?.text, id + ' rank ' + rank);
+        assert.doesNotMatch(change.text, /NaN|undefined|Infinity/);
+      }
+    }
+    assert.equal(cardChange(g, levelCard('chain', 2)), 'Chain jumps 3 → {4}');
+    assert.equal(cardChange(g, levelCard('frost', 6)), 'Freeze every 10th → {12%}');
+    assert.equal(cardChange(g, levelCard('leech', 6)), 'Heal per tick 0.3% → {0.35%}');
+    assert.equal(cardChange(g, levelCard('gale', 4)), 'Arc 92 deg → {109 deg}');
+    assert.equal(cardChange(g, levelCard('scythe', 4)), 'Reap below 15% → {17%}');
+    p.luck = 2;
+    assert.equal(cardChange(g, levelCard('spores', 2)), 'Spore chance 20% → {26%}');
+  });
+});
+
+test('duration previews use actual hero bonuses, short intervals and the caps of recruit abilities', () => {
+  screen((g, gs, p) => {
+    const info = (hero, rank) => choiceInfo(g, levelCard(SIGNATURES[hero].id, rank));
+    p.duration = 1.3;
+    assert.equal(info('praetorian', 3).change, 'Guard 0.26s → {0.33s}');
+    p.duration = 1.5;
+    assert.equal(info('praetorian', 3).change, 'Guard 0.3s → {0.34s}');
+    assert.equal(cardChange(g, levelCard('roots', 5)), 'Root time 1.5s → {1.95s}');
+    p.duration = 2.5;
+    for (const [hero, rank, time] of [['praetorian', 3, 0.34], ['trailblazer', 3, 3], ['wraith', 6, 3], ['templar', 6, 1.9]]) {
+      const { change, desc } = info(hero, rank);
+      assert.ok(desc.includes(time + 's') && desc.includes('cap'), hero + ' ' + desc);
+      assert.doesNotMatch(change, /(\d+\.?\d*s) → \{\1\}/);
+    }
+  });
+  screen((g) => {
+    const raise = choiceInfo(g, levelCard('raise', 4));
+    assert.equal(raise.change, 'Summons 11.7s → {14.3s}');
+    assert.match(raise.desc, /14\.3s/);
+  }, { hero: 'necromancer' });
 });
 
 test('Rimeheart shows the actual freeze and rest at its next rank, including gear', () => {

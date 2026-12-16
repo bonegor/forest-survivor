@@ -215,17 +215,17 @@ test("the first run with a hero says how his weapon aims, once; a hero played be
   const random = Math.random, bot = input.bot;
   Math.random = mulberry32(6);
   input.bot = { x: 0, y: 0 };
-  const run = (profile) => {
+  const run = (profile, hero = 'knight', seconds = 12) => {
     const settings = { numbers: false, hints: { move: 1 } };
     let saved = 0;
-    const app = { ui: new UI(), settings, devHold: false, choice: { hero: 'knight', mode: 's15', diff: 'medium' }, store: { profile, submitRun: async () => ({ collected: 0, bonus: 0, total: 0, multiplier: 1 }) }, go() {} };
+    const app = { ui: new UI(), settings, devHold: false, choice: { hero, mode: 's15', diff: 'medium' }, store: { profile, submitRun: async () => ({ collected: 0, bonus: 0, total: 0, multiplier: 1 }) }, go() {} };
     const gs = new GameScreen();
     gs.enter(app);
     const g = gs.game;
     g.player.devGod = true;
     g.hints.save = () => saved++;
     const seen = [];
-    for (let i = 0; i < 60 * 12; i++) {
+    for (let i = 0; i < 60 * seconds; i++) {
       gs.frame(1 / 60);
       input.endFrame();
       if (gs.overlay?.choose) gs.overlay.choose(0); // a level-up on the way: its first card
@@ -247,6 +247,11 @@ test("the first run with a hero says how his weapon aims, once; a hero played be
     assert.equal(first.saved, 0, 'nothing written for it');
     const later = run({ ...defaultProfile(), bt: { knight: 60 } });
     assert.ok(!later.seen.some((b) => b.title === 'Longsword'), 'a hero with a run kept is not told again');
+    // Let the strongbox banner give up its slot after two seconds.
+    const ranger = run({ ...defaultProfile(), heroes: ['knight', 'archer'], runs: 1 }, 'archer', 2.5);
+    const bow = ranger.seen.find(b => b.title === 'Hunting Bow');
+    assert.ok(bow, 'a new Ranger learns to aim before the opening rush');
+    assert.match(bow.sub, /stop to hold your aim/i);
   } finally {
     Math.random = random;
     input.bot = bot;

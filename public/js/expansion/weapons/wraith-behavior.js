@@ -1,4 +1,4 @@
-import { shadeCuts } from './limits.js';
+import { shadeCuts, shadeSeconds } from './limits.js';
 import { weaponSfx } from '../../engine/audio.js';
 import { angleDiff } from '../../engine/util.js';
 import { recordHeroAttack } from '../../game/hero-animation.js';
@@ -26,7 +26,7 @@ class ShadeAnchor {
     this.x = x;
     this.y = y;
     this.ang = ang;
-    this.dur = Math.min(w.s.dur, 3);
+    this.dur = shadeSeconds(w.s);
     this.t = 0;
   }
 

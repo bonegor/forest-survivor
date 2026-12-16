@@ -1,4 +1,4 @@
-import { lineTrips } from './limits.js';
+import { lineTrips, triplineSeconds } from './limits.js';
 import { weaponSfx } from '../../engine/audio.js';
 import { recordHeroAttack } from '../../game/hero-animation.js';
 import { pointSegGap } from '../../game/hitbox.js';
@@ -29,7 +29,7 @@ class Tripline {
     this.evolved = w.evolved;
     this.left = lineTrips(s);
     this.hits = new Set([pin.id]);
-    this.dur = Math.min(s.dur, 3);
+    this.dur = triplineSeconds(s);
     this.t = 0;
     this.next = LINE_SCAN;
   }

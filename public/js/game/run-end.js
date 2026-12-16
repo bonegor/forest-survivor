@@ -17,6 +17,12 @@ import { DEATH, ORIGINAL_DEATH } from './tuning.js';
 import { onScreen } from './scene-draw.js';
 
 export const RunEnd = {
+  // The save and HUD count whole seconds. A tie is still a tie for the
+  // fraction of a second before the next tick, even on a personal best.
+  get recordTime() {
+    return Math.floor(this.mode === 's15' ? Math.min(this.time, this.duration) : this.time);
+  },
+
   // Ranked: announce each new rank, and the moment the personal best falls. A lock reached waits
   // LOCK_GAP after either (checkLocks).
   rankedMilestones() {
@@ -27,7 +33,7 @@ export const RunEnd = {
       sfx('levelup');
       this.lockGapT = Math.max(this.lockGapT, LOCK_GAP);
     }
-    if (!this.bestBeaten && this.rankedBest > 0 && this.time > this.rankedBest) {
+    if (!this.bestBeaten && this.rankedBest > 0 && this.recordTime > this.rankedBest) {
       this.bestBeaten = true;
       this.banner('New personal best!', 'Every second now is a record', '#63c74d', 3);
       sfx('record');
@@ -94,7 +100,7 @@ export const RunEnd = {
     if (this.time < RECORD_GRACE) return;
     // The night's time no further than its end: the saved best stops at 15:00, so a clock just past
     // it rings no false record at every dawn after the first win.
-    const now = { kills: this.kills, level: this.player.level, time: this.mode === 's15' ? Math.min(this.time, this.duration) : 0 };
+    const now = { kills: this.kills, level: this.player.level, time: this.mode === 's15' ? this.recordTime : 0 };
     for (const k of Object.keys(RECORDS)) {
       const rec = this.records[k] || 0;
       if (rec <= 0 || now[k] <= rec || this.recordsBroken.has(k)) continue;
@@ -107,9 +113,8 @@ export const RunEnd = {
 
   // Whether this run has reached a lock's deed (shared/profile.js runLocks), measured as the run will
   // report it (finish; sanitizeRun): the clock, his level, the gold picked up, the bosses and lords
-  // slain, the kills counted as Veteran's on top of the profile's, an evolution held, or held as a
-  // fusion's part (never before l.after on the clock). A plain loop for an evolution, so nothing is
-  // made each frame.
+  // slain, the kills counted as Veteran's on top of the profile's, an evolution made even if
+  // fused or later replaced by copper (never before l.after on the clock).
   lockReached(l) {
     const p = this.player, t = Math.floor(this.time);
     if (t < l.after) return false;
@@ -128,6 +133,7 @@ export const RunEnd = {
         // Held as the report will be (sanitizeRun), its map's more monsters too (the Abyss's).
         return l.from + countedKills(this.kills, t, this.diffId, this.nightmare, this.map.id, this.killEffort, this.mode) >= l.at;
       case 'evolution':
+        if (this.copperLostEvos.has(l.of)) return true;
         for (const w of p.weapons) {
           if (w.evolved && w.id === l.of) return true;
           if (w.parts) for (const q of w.parts) if (q.id === l.of) return true;
@@ -302,9 +308,9 @@ export const RunEnd = {
       return report;
     }
     const p = this.player, trade = this.kit.report();
-    // Every evolution he held, a fusion's two with it (its parts: fuse); sanitizeRun drops the
-    // fusion's own id, which no relic waits on.
-    const evos = [];
+    // Keep discoveries when copper replaced a weapon. A fusion is learned
+    // locally, and sanitizeRun validates its two parts as normal evolutions.
+    const evos = [...this.copperLostEvos];
     for (const w of p.weapons) {
       if (w.evolved) evos.push(w.id);
       if (w.parts) for (const q of w.parts) evos.push(q.id);
@@ -320,7 +326,7 @@ export const RunEnd = {
       daily: this.daily, // a Daily Night's day (data/daily.js), for the Records' DAILY
       lastBlows: lastMoments(p.recent, this.clock), // the blows of its last moments, by who struck them (shared/history.js)
       hero: p.id,
-      time: Math.floor(this.mode === 's15' ? Math.min(this.time, this.duration) : this.time),
+      time: this.recordTime,
       gold: this.gold,
       picked: this.loot.goldFound(), // gold found, for the milestones; the gold above is what is banked
       kills: this.kills,

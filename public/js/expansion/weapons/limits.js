@@ -12,3 +12,9 @@ export const wardCharges = s => Math.min(10, 4 + s.amount);
 export const thornSpokes = s => Math.min(8, 3 + s.amount);
 export const lineTrips = s => Math.min(9, s.amount + 2);
 export const shadeCuts = (s, echo = false) => Math.min(echo ? 5 : 7, s.amount + (echo ? 1 : 2));
+
+// Duration bonuses apply before these limits, in combat and in rank previews.
+export const guardSeconds = s => Math.min(0.34, s.dur);
+export const wardSeconds = s => Math.min(s.dur, 1.9);
+export const triplineSeconds = s => Math.min(s.dur, 3);
+export const shadeSeconds = s => Math.min(s.dur, 3);

@@ -103,6 +103,7 @@ export class Game {
     // The Oath of Few Hands: a slot fewer, though never fewer than he starts with (Player).
     if (this.oath.hands) this.maxWeapons = Math.max(startWeapons(HEROES[o.hero] || HEROES.knight).length, this.maxWeapons - 1);
     this.copperLostWeapons = new Set();
+    this.copperLostEvos = new Set(); // discoveries survive the curse, including both parts of a fusion
     this.maxRelics = Math.min(MAX_RELICS, o.maxRelics ?? o.meta?.relicSlots ?? MAX_RELICS);
     // What the profile has opened (shared/profile.js openFor): { weapons, relics, ult }, the shared
     // weapons and the relics a run may find and whether the hero's ultimate is open. None given,
@@ -384,7 +385,7 @@ export class Game {
     if (this.mode === 'ranked') {
       sp.bossIdx = Math.floor(t / RANKED_BOSS_EVERY);
       this.rankIdx = RANKS.findLastIndex(([min]) => t >= min * 60);
-      this.bestBeaten = this.rankedBest > 0 && t > this.rankedBest;
+      this.bestBeaten = this.rankedBest > 0 && this.recordTime > this.rankedBest;
     } else if (this.mode === 's15') {
       // Survival's are its map's (data/maps.js bosses), as the Spawner brings them.
       const bosses = this.map.bosses;

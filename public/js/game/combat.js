@@ -2,7 +2,6 @@
 // death and what it leaves, a box broken, a boss's and a crypt lord's fall, and the blows the hero's
 // relics strike back (thorns, a holy nova, rime).
 
-import { trophyChoices } from '../data/boons.js';
 import { FUSION } from '../data/fusions.js';
 import { Gas, shieldTakes, braceShield } from './pressure.js';
 import { HEX_BURST } from '../data/weapons.js';
@@ -530,7 +529,6 @@ export const Combat = {
   },
 
   bossDefeated(e) {
-    const p = this.player;
     if (this.mode === 's15' && e.type === this.map.bosses.at(-1)?.id) this.finalBossDefeated = true;
     this.stats.bosses++;
     const log = this.stats.bossLog.find((b) => b.id === e.type && b.kill === undefined);
@@ -576,7 +574,7 @@ export const Combat = {
     // a night already won (Survival's final boss in its overtime, the Dungeon Run's last guardian)
     // leaves no boon for a night that is over: its worth lies there as gold instead, a second pile
     // where the trophy would stand (TROPHY_GOLD; the same dice as the trophy's).
-    if (trophyChoices(p.boons).length) {
+    if (this.boonChoices().length) {
       const tp = this.world.floorNear(at.x + 16, at.y + 4);
       const over = (this.mode === 's15' && this.finalBossDefeated && this.time >= this.duration) || (this.mode === 'dungeon' && this.floor === 3);
       if (over) this.addPickup('goldpile', tp.x, tp.y, TROPHY_GOLD, { hold: BOSS_LOOT.trophy });

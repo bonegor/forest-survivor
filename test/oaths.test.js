@@ -10,6 +10,7 @@ import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import * as P from '../public/js/shared/profile.js';
 import { OATHS, OATH_IDS, MAX_HEAT, validOaths, heatOf, oathGold, oathFlags } from '../public/js/data/oaths.js';
+import { BOON_IDS } from '../public/js/data/boons.js';
 
 function game(o = {}) {
   const oldRandom = Math.random, oldBot = input.bot;
@@ -39,6 +40,44 @@ test('known oaths only, once each, in their order, and only in Survival; heat an
   const f = oathFlags(['silence'], 's15');
   assert.ok(f.silence && !f.iron && f.heat === 2);
   for (const id of OATH_IDS) assert.equal(typeof oathFlags([], 's15')[id], 'boolean');
+});
+
+test('under Iron, Plate Armor is a deliberate recipe choice only, never a wasted rank or a paid polish', () => {
+  const g = game({ oaths: ['iron'], maxWeapons: 2 }), p = g.player;
+  const plate = (pool = g.upgradePool()) => pool.find(c => c.type === 'passive' && c.id === 'armor');
+  assert.ok(plate(), 'a matching weapon can still appear');
+  assert.equal(plate(g.upgradePool({ chest: true })), undefined);
+  const blades = g.addWeapon('blades', 7);
+  g.banished.add('weapon:blades');
+  assert.equal(plate(), undefined, 'no more ranks for the only possible partner');
+  g.banished.clear();
+  blades.levelUp();
+  p.noEvolve = true;
+  assert.equal(plate(), undefined, 'Hollow Crown makes Plate useless');
+  p.noEvolve = false;
+  g.applyChoice(plate(), true);
+  assert.equal(p.armor, 0);
+  assert.equal(plate(), undefined);
+  assert.ok(g.evolvable().includes(blades), 'the relic still evolves its partner');
+  g.applyChoice({ type: 'passive', id: 'armor' }, true);
+  assert.equal(p.passives.get('armor'), 1);
+  assert.equal(g.stallCards().some(c => c.id === 'polish'), false);
+  g.gold = 500;
+  assert.equal(g.takeCard({ kind: 'buy', id: 'polish', target: 'armor', price: 90 }), null);
+  assert.equal(g.gold, 500);
+  const other = game({ oaths: ['iron'], maxWeapons: 1 });
+  assert.equal(plate(other.upgradePool()), undefined, 'no matching weapon and no slot left');
+});
+
+test('trophies and altars only offer Miser’s Ring when fury works', () => {
+  for (const options of [{}, { oaths: ['silence'] }, { open: { weapons: [], relics: [], ult: false } }]) {
+    const g = game(options);
+    g.player.boons = new Set(BOON_IDS.filter(id => id !== 'misersring'));
+    g.takeTrophy();
+    const expected = g.player.ultLocked ? undefined : 'misersring';
+    assert.equal(g.trophyQueue[0]?.cards[0].id, expected);
+    assert.equal(g.altarCards().find(c => c.kind === 'boon')?.id, expected);
+  }
 });
 
 test('Iron takes his armor, Glass half his health, Few Hands a slot, Silence his ultimate, the Horde a quarter more', () => {

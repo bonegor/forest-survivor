@@ -37,7 +37,7 @@ const TOLD = {
   ice: ['Slick ice', 'You slide until you hit a wall or leave the ice'],
   gust: ['A gust gathers', 'Leave the ring before the frost hits'],
   dust: ['A duststorm', 'Follow the markers through the sand'],
-  bloater: ['A Bloater', 'Leave the ring before the gas turns green'],
+  bloater: ['A Bloater', 'Leave the yellow ring. Collect gems once the gas clears.'],
   shieldbearer: ['A Shieldbearer', 'Circle behind it while the shield glints'],
   shaman: ['A Shaman', 'Take it down first. It heals and speeds up the horde.'],
   gemeater: ['A Gem Eater', 'Slay it to recover the gems it swallowed'],
@@ -148,6 +148,9 @@ export class Hints {
     }
     // Not while a warning, the ultimate's cut-in or a boss's card has the screen: they wait.
     if (g.state !== 'play' || g.inCrypt || g.hintsHeld) return;
+    // Retreating with the bow sends every arrow away from the pack. Show how
+    // to turn and hold aim before the first wave closes on a new Ranger.
+    if (this.aim && g.player.id === 'archer' && g.clock > 1) this.say('aim');
     if (g.clock > 2) this.say('move');
     if (this.gemTaken) this.say('gem');
     if (this.levelClosed) this.say('weapons');
@@ -164,8 +167,8 @@ export class Hints {
     this.foesAtWork();
     for (let i = 0; i < this.seen.length; i++) this.say(this.seen[i]);
     if (g.evoReady?.length && !g.chestQueue.length && !g.pendingLevels) this.say('evolution');
-    // Last, so the others keep first call on the banners' room.
-    if (this.aim && g.clock > 4) this.say('aim');
+    // Other weapons wait until movement and the first pickups have a turn.
+    if (this.aim && g.player.id !== 'archer' && g.clock > 4) this.say('aim');
   }
 
   // The map's hazards as they first bite: wading deep in quicksand (Player.wade), the first slide on

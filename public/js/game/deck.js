@@ -68,6 +68,7 @@ export const Deck = {
       const foes = [...this.enemies, ...(this.forestState?.enemies || [])];
       for (const w of gone) {
         this.copperLostWeapons.add(w.baseId);
+        if (w.evolved) this.copperLostEvos.add(w.id);
         if (w.fx) w.fx.dead = true;
         this.effects = this.effects.filter(fx => fx.w !== w);
         this.minions = this.minions.filter(m => m.w !== w);
@@ -230,6 +231,12 @@ export const Deck = {
     }
   },
 
+  // Under the Oath of Iron, Plate Armor can complete a recipe but extra
+  // ranks give nothing. Paid services and free upgrades use the same cap.
+  relicLimit(id) {
+    return this.oath.iron && id === 'armor' ? 1 : PASSIVES[id].max;
+  },
+
   // Everything a level-up card or a chest can still give, each with its weight (CARD_WEIGHT): a
   // weapon he holds grows (3); a new weapon while a slot is free (1: the hero's own signature and
   // those shared by all, never another class's, weaponsFor); the hero's own signatures, held or
@@ -239,7 +246,7 @@ export const Deck = {
   // once the whole build is maxed, and it stays so: an evolution adds nothing to choose. (Only a
   // Phoenix Heart spent frees a slot again.) Nothing banished comes back (the level-up's BANISH),
   // at a level-up or in a chest.
-  upgradePool() {
+  upgradePool({ chest = false } = {}) {
     const p = this.player;
     const pool = [];
     const out = (type, id) => this.banished.has(type + ':' + id);
@@ -253,12 +260,19 @@ export const Deck = {
     // A held relic's rank counts the one worn gear adds (Player.effectivePassiveRank): one gear has
     // already lifted to its top has no rank left to give.
     for (const [id, rank] of p.passives) {
-      if (p.effectivePassiveRank(id, rank) < PASSIVES[id].max && !out('passive', id)) pool.push({ type: 'passive', id, level: rank + 1, weight: (PASSIVES[id].weight || 1) * CARD_WEIGHT.relic });
+      if (p.effectivePassiveRank(id, rank) < this.relicLimit(id) && !out('passive', id)) pool.push({ type: 'passive', id, level: rank + 1, weight: (PASSIVES[id].weight || 1) * CARD_WEIGHT.relic });
     }
     if (p.passives.size < this.maxRelics) {
       const partner = (id) => p.weapons.some((w) => !w.evolved && w.def.evo?.with === id);
       for (const id of PASSIVE_IDS) {
         if (!p.passives.has(id) && !p.gearRanks.passives.has(id) && this.relicOpen(id) && this.relicOffered(id) && !out('passive', id)) {
+          if (this.oath.iron && id === 'armor') {
+            // Only the player can commit a slot to a recipe. A matching
+            // weapon can be in hand already or still available to draw.
+            if (chest || p.noEvolve) continue;
+            const held = p.weapons.some(w => w.def.evo?.with === id && (w.maxed || !out('weapon', w.id)));
+            if (!held && !pool.some(c => c.type === 'weapon' && c.isNew && WEAPONS[c.id].evo?.with === id)) continue;
+          }
           pool.push({ type: 'passive', id, level: 1, isNew: true, weight: (PASSIVES[id].weight || 1) * CARD_WEIGHT.freshRelic * (partner(id) ? CARD_WEIGHT.partner : 1) });
         }
       }
@@ -329,6 +343,7 @@ export const Deck = {
   // Phoenix Heart in the Armory, shared/progress.js).
   signatureEvolved() {
     const p = this.player;
+    for (const id of this.copperLostEvos) if (p.hero.unique.includes(BASE_OF[id])) return true;
     return p.weapons.some((w) => w.evolved && p.hero.unique.some((u) => grewFrom(w, u)));
   },
 
@@ -543,7 +558,7 @@ export const Deck = {
       else if (!this.ownsWeapon(c.id) && !p.gearRanks.weapons.has(c.id) && p.weapons.length < this.maxWeapons && this.weaponOpen(c.id)) this.addWeapon(c.id);
     } else if (c.type === 'passive') {
       const rank = p.passives.get(c.id) || 0, def = PASSIVES[c.id];
-      if (!def || p.effectivePassiveRank(c.id, rank) >= def.max || (!rank && (p.gearRanks.passives.has(c.id) || !this.relicOpen(c.id) || p.passives.size >= this.maxRelics))) return c;
+      if (!def || p.effectivePassiveRank(c.id, rank) >= this.relicLimit(c.id) || (!rank && (p.gearRanks.passives.has(c.id) || !this.relicOpen(c.id) || p.passives.size >= this.maxRelics))) return c;
       p.passives.set(c.id, rank + 1);
       p.recompute();
     } else if (c.type === 'gold') {

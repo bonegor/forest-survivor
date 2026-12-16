@@ -6,6 +6,8 @@ import { heroStats } from '../game/weapons.js';
 import { WEAPONS, MAX_WEAPON_LEVEL, RANDOM_EVOLUTION } from '../data/weapons.js';
 import { PASSIVES, FILLERS, BLESSING, OVERCHARGE, overDamage } from '../data/passives.js';
 import { cardReaction } from '../data/reactions.js';
+import { SIGNATURES } from '../expansion/signatures.js';
+import { guardSeconds, wardSeconds, triplineSeconds, shadeSeconds } from '../expansion/weapons/limits.js';
 import { weaponCount } from './weapon-count.js';
 import { displacedPartner, relicNeed } from './build-guide.js';
 
@@ -41,6 +43,15 @@ export const completesLine = (into) => into === UNTOLD ? 'EVOLVE AT A CHEST'
 // Use the same 100% baseline for multipliers as hero selection and the Armory.
 // Chance and bonus stats have a zero baseline.
 const pct = v => `${Number((v * 100).toFixed(1))}%`, flat = v => `${Math.round(v)}`;
+const seconds = v => Number(v.toFixed(2)) + 's';
+const decimal = v => String(Number(v.toFixed(1)));
+const timed = {
+  [SIGNATURES.praetorian.id]: ['Guard', guardSeconds],
+  [SIGNATURES.templar.id]: ['Ward', wardSeconds],
+  [SIGNATURES.trailblazer.id]: ['Tripline', triplineSeconds],
+  [SIGNATURES.wraith.id]: ['Shade', shadeSeconds],
+  raise: ['Summons', (s, p) => s.dur * p.summonDur],
+};
 // A weapon level's main stat, the first of these the level changes: [key, label, as this hero has
 // it, shown as]. Damage takes his might (Game.hitEnemy); the rest are his already (heroStats).
 export const WEAPON_LINE = [
@@ -49,15 +60,33 @@ export const WEAPON_LINE = [
   ['cd', 'Cooldown', (v) => v, (v) => `${v.toFixed(2)}s`],
   ['area', 'Area', (v) => v, (v) => `${Math.round(v * 100)}%`],
   ['pierce', 'Pierce', (v) => v, flat],
-  ['dur', 'Lasts', (v) => v, (v) => `${v.toFixed(1)}s`],
+  ['dur', 'Lasts', (v) => v, seconds],
   ['speed', 'Speed', (v) => v, (v) => `${Math.round(v * 100)}%`],
+  // Ranks that change only a secondary effect. A spore roll takes luck,
+  // a leech heals a fraction of max life, and a gust covers both sides of aim.
+  ['len', 'Spikes per line', v => v, flat],
+  ['chains', 'Chain jumps', v => v, flat],
+  ['freeze', 'Freeze', v => v, v => v ? pct(v) : 'every 10th'],
+  ['heal', 'Heal per tick', (v, p) => v * p.healMul, v => Number((v * 100).toFixed(2)) + '%'],
+  ['chance', 'Spore chance', (v, p) => Math.min(1, v * p.luck), pct],
+  ['share', 'Curse damage', v => v, pct],
+  ['arc', 'Arc', (v, p, id) => v * (id === 'gale' ? 360 : 180) / Math.PI, v => flat(v) + ' deg'],
+  ['bleed', 'Bleed/sec', (v, p) => v * p.might, decimal],
+  ['pull', 'Pull strength', v => v, flat],
+  ['fear', 'Fear', v => v, seconds],
+  ['exec', 'Reap below', v => v, pct],
+  ['dot', 'Poison/sec', (v, p) => v * p.might, decimal],
+  ['tick', 'Hit interval', v => v, seconds],
+  ['hold', 'Root time', (v, p) => v * p.duration, seconds],
+  ['crank', 'Per pierce', v => v, pct],
+  ['stride', 'Momentum', v => v, pct],
 ];
 // A relic's stat (the first of its PASSIVES stat) as the hero's own total: [label, from
 // Player.derived, shown as]. His own multipliers are in it: the Knight's and the Paladin's
 // regeneration, the Ranger's might, the Witch Hunter's Inquisition, the Paladin's healing.
 export const RELIC_LINE = {
   might: ['Damage', (s) => s.might, pct],
-  armor: ['Armor', (s) => s.armor, flat],
+  armor: ['Armor', (s) => s.armor, decimal],
   maxHp: ['Max health', (s) => s.maxHp, flat],
   regen: ['HP/sec', (s) => s.regen, (v) => String(Number(v.toFixed(2)))],
   cooldown: ['Cooldowns', (s) => s.cooldown, pct],
@@ -108,9 +137,13 @@ export function weaponChange(p, id, from, to, rich = false) {
       const unit = word[0].toUpperCase() + word.slice(1) + 's';
       return { text: `${unit} ${start.amount} → ${mark(end.amount)}`, pct: '' };
     }
-    const a = as(start[k], p), b = as(end[k], p);
+    const time = k === 'dur' && timed[id];
+    const a = time ? time[1](start, p) : as(start[k], p, id);
+    const b = time ? time[1](end, p) : as(end[k], p, id);
+    const unit = time ? time[0] : label;
+    if (a === b) { capped = { text: unit + ' at cap', pct: '' }; continue; }
     const pct = k === 'dmg' && a > 0 ? ` (+${Math.round((b / a - 1) * 100)}%)` : '';
-    return { text: `${label} ${fmt(a)} → ${mark(fmt(b))}`, pct };
+    return { text: `${unit} ${fmt(a)} → ${mark(fmt(b))}`, pct };
   }
   return capped;
 }
@@ -124,11 +157,13 @@ export function cardChange(g, c) {
     if (c.isNew) return null;
     const { from, to } = cardRanks(g, c);
     // Learned rank 8 under a grant changes no number: what it brings is the evolution.
+    if (to === from && p.noEvolve) return 'Hollow Crown blocks evolution';
     if (to === from) return c.level >= MAX_WEAPON_LEVEL ? `Learned rank ${MAX_WEAPON_LEVEL}: evolves with its relic` : null;
     const delta = weaponChange(p, c.id, from, to, true);
     return delta ? delta.text + delta.pct : null;
   }
   if (c.type === 'passive') {
+    if (c.id === 'armor' && g.oath.iron) return null;
     const row = RELIC_LINE[Object.keys(PASSIVES[c.id].stat)[0]];
     if (!row) return null;
     const [label, of, fmt] = row;
@@ -181,7 +216,6 @@ const VOLLEY = {
 };
 function firstEffect(p, def, id) {
   const s = heroStats(def, p.gearRanks?.allWeapons ? 2 : 1, p);
-  const seconds = t => Number(t.toFixed(2)) + 's';
   const count = noun => `${s.amount} ${noun}${s.amount === 1 ? '' : 's'}`;
   if (id === 'aura' || id === 'lantern') return `Burns every ${seconds(s.tick)}`;
   if (id === 'blades') return `${count('blade')} · ${seconds(s.dur)} orbit`;
@@ -191,6 +225,22 @@ function firstEffect(p, def, id) {
   if (id === 'hollow') return `Pull lasts ${seconds(s.dur)}`;
   if (id === 'gale') return `Cooldown ${seconds(s.cd)}`;
   return VOLLEY[id] ? `${count(VOLLEY[id])} · ${seconds(s.cd)} cooldown` : null;
+}
+
+// An effect at its limit may still gain damage or width. Keep those
+// benefits visible without promising more time than combat allows.
+function weaponDescription(p, c, from, to) {
+  const def = WEAPONS[c.id];
+  if (c.isNew) return def.desc;
+  if (to === from) return p.noEvolve ? `Keep rank ${c.level} even if you change gear.`
+    : `Your gear already fights it at rank ${c.level}. Learning this rank lets it evolve.`;
+  const step = def.levels[to - 2];
+  if (!step?.dur || !timed[c.id]) return step?.text || def.desc;
+  const [label, duration] = timed[c.id];
+  const a = duration(heroStats(def, from, p), p), b = duration(heroStats(def, to, p), p);
+  const extra = step.dmg ? `Damage {+${step.dmg}}. ` : step.width ? 'A {wider} lane. ' : '';
+  const speed = step.speed ? ` Speed {+${pct(step.speed)}}.` : '';
+  return `${extra}${label} · {${seconds(b)}}${a === b ? ' (at cap)' : ''}.${speed}`;
 }
 
 // Whether a card would take the build's last free slot: 'weapon' or 'relic' for a new weapon or relic
@@ -214,13 +264,14 @@ export function choiceInfo(g, c) {
   if (c.type === 'weapon') {
     const def = WEAPONS[c.id];
     const { from, to } = cardRanks(g, c);
-    const desc = c.isNew ? def.desc : to === from ? `Your gear already fights it at rank ${c.level}. Learning this rank lets it evolve.` : def.levels[to - 2]?.text || def.desc;
+    const desc = weaponDescription(p, c, from, to);
     const hint = def.evo ? evoHint(g, c.id) : null;
     const change = c.isNew ? firstEffect(p, def, c.id) : cardChange(g, c);
     return { name: def.name, icon: def.icon, desc, isNew: !!c.isNew, tag: last ? 'LAST WEAPON SLOT' : c.isNew ? 'NEW WEAPON' : `RANK ${c.level}`, short: last ? 'LAST SLOT' : null, last: !!last, color: c.isNew ? '#0099db' : '#c0cbdc', hint, change, synergy: cardReactionLine(g, c) || cardFusionLine(g, c), max: MAX_WEAPON_LEVEL };
   }
   if (c.type === 'passive') {
     const def = PASSIVES[c.id];
+    const desc = c.id === 'armor' && g.oath.iron ? 'No armor under {Oath of Iron}. Only for evolving a matching weapon.' : def.desc;
     let hint = null;
     for (const w of p.weapons) {
       if (p.noEvolve || w.evolved || w.def.evo?.with !== c.id || !g.partnerVisible(w.id)) continue;
@@ -230,7 +281,7 @@ export function choiceInfo(g, c) {
     }
     const lost = displacedPartner(g, c);
     if (lost && !hint) hint = { name: lost.relic.name, icon: lost.relic.icon, warning: true, line1: 'No room for', line2: lost.relic.name, color: '#f6757a' };
-    return { name: def.name, icon: def.icon, desc: def.desc, isNew: !!c.isNew, tag: last ? 'LAST RELIC SLOT' : c.isNew ? 'NEW RELIC' : `RANK ${c.level}`, short: last ? 'LAST SLOT' : null, last: !!last, color: c.isNew ? '#63c74d' : '#9ee562', hint, change: cardChange(g, c), synergy: cardSynergy(g, c) || cardReactionLine(g, c), max: def.max };
+    return { name: def.name, icon: def.icon, desc, isNew: !!c.isNew, tag: last ? 'LAST RELIC SLOT' : c.isNew ? 'NEW RELIC' : `RANK ${c.level}`, short: last ? 'LAST SLOT' : null, last: !!last, color: c.isNew ? '#63c74d' : '#9ee562', hint, change: cardChange(g, c), synergy: cardSynergy(g, c) || cardReactionLine(g, c), max: g.relicLimit(c.id) };
   }
   const { name, icon } = FILLERS[c.type], B = BLESSING;
   // An Overcharge: its weapon's icon and what it will have in all, rank by rank.

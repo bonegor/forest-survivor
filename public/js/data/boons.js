@@ -1,3 +1,5 @@
+import { ECHO_EFFECT } from './passives.js';
+
 // Boons: relics that bend a rule rather than add a number, each with its price. Never on a
 // level-up or in a chest: a boss's trophy offers three the hero hasn't (Game.takeTrophy,
 // trophyChoices, ui/trophy.js) and he may take one or none. A boon takes no relic slot and has no
@@ -6,7 +8,7 @@
 // Game.evolvable, the shrines, Game.killEnemy).
 export const BOONS = {
   glassheart: { name: 'Glass Heart', icon: 'i_glassheart', desc: 'Damage {+40%}, max health {-30%}.' },
-  hollowcrown: { name: 'Hollow Crown', icon: 'i_hollowcrown', desc: 'Weapons fire {+1} projectile, but none can evolve. Not Consecration, Miasma, Gale Horn, Grave Hollow or Banshee Bell.' },
+  hollowcrown: { name: 'Hollow Crown', icon: 'i_hollowcrown', desc: ECHO_EFFECT.replace('+1', '{+1}') + '. Blocks evolutions and fusions this run.' },
   wolfsoath: { name: "Wolf's Oath", icon: 'i_wolfsoath', desc: 'Move speed {+25%}, but armor counts {half}.' },
   bloodpact: { name: 'Blood Pact', icon: 'i_bloodpact', desc: 'Every kill heals {0.2%}, but potions and elixirs heal {nothing}.' },
   moonedge: { name: 'Moonlit Edge', icon: 'i_moonedge', desc: 'Crits strike {x3}, but come {half} as often.' },

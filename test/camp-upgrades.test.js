@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { HERO_ORDER } from '../public/js/data/heroes.js';
 import { VillageTrade } from '../public/js/ui/village-trade.js';
-import { elitePreparation, rankPreview, recommendedArmoryRank } from '../public/js/ui/armory-offer.js';
+import { armoryLine, elitePreparation, rankPreview, recommendedArmoryRank } from '../public/js/ui/armory-offer.js';
+import { woundLines } from '../public/js/ui/results.js';
 import { buyUpgrade, refundUpgrades, defaultProfile, UPGRADES, upgradeCost } from '../public/js/shared/profile.js';
 
 function merchant(suggested, funds = 500) {
@@ -56,6 +57,41 @@ test('preparing for a crowded opening uses actual revives and follows through to
   const capped = { ...p, up: Object.fromEntries(UPGRADES.map(u => [u.id, u.max])) };
   assert.equal(elitePreparation(capped, 'knight').name, undefined);
   assert.equal(recommendedArmoryRank(capped, fall), null);
+});
+
+test('a protected hero prepares for Elite with Echo while cheaper ranks still matter on a budget', () => {
+  const fall = { hero: 'mage', mode: 'ranked', died: true, time: 23 };
+  const p = { ...defaultProfile(), gold: 1250, up: { armor: 4, revival: 1 } };
+  assert.equal(elitePreparation(p, fall.hero).name, 'Echo I');
+  assert.equal(recommendedArmoryRank(p, fall).id, 'echo');
+  const tight = { ...p, gold: 90 };
+  assert.equal(elitePreparation(tight, fall.hero).name, 'Vitality I');
+  assert.equal(recommendedArmoryRank(tight, fall).id, 'vitality');
+  const bought = buyUpgrade(p, 'echo');
+  assert.ok(bought.ok);
+  assert.ok(!elitePreparation(bought.profile, fall.hero).order.includes('echo'));
+});
+
+test('Iron keeps Armor out of preparation, injury tips and post-run spending advice', () => {
+  const fall = { hero: 'knight', mode: 's15', diff: 'hard', died: true, time: 9, oaths: ['iron'],
+    stats: { damageTaken: 100, wounds: { Rat: 100 }, fromMobs: 100, fromShots: 0, fromBoss: 0 } };
+  const p = { ...defaultProfile(), gold: 500, up: { revival: 1 } };
+  const prep = elitePreparation(p, fall.hero, fall.oaths);
+  assert.equal(prep.armor, 0);
+  assert.ok(!prep.order.includes('armor'));
+  assert.equal(prep.name, 'Vitality I');
+  for (const time of [9, 180]) {
+    const pick = recommendedArmoryRank(p, { ...fall, time });
+    assert.equal(pick.id, 'vitality');
+    assert.ok(buyUpgrade(p, pick.id).ok);
+  }
+  assert.match(woundLines(fall)[1][0], /Vitality/);
+  assert.doesNotMatch(woundLines(fall)[1][0], /Armor/);
+  assert.equal(recommendedArmoryRank(p, { ...fall, oaths: [] }).id, 'armor');
+  const nearly = { ...p, up: Object.fromEntries(UPGRADES.filter(u => u.id !== 'armor' && !u.lock).map(u => [u.id, u.max])) };
+  const pick = recommendedArmoryRank(nearly, fall);
+  assert.equal(pick, null, 'only a blocked rank and locked relic remain');
+  assert.match(armoryLine(nearly, pick), /Iron/);
 });
 
 test('the market flags lost stats and treats a shorter cooldown as an improvement', () => {

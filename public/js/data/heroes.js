@@ -55,7 +55,7 @@ export const HEROES = {
     pose: 'archer_pose',
     weapon: 'bow',
     unique: ['bow'],
-    targeting: 'Fires along your last movement direction',
+    targeting: 'Turn toward foes to shoot. Stop to hold your aim.',
     color: '#63c74d',
     // Eagle Eye: she strikes 20% faster and 20% harder. Faster is how often her weapons strike
     // (every cooldown divided by 1.2), not her pace, which the thief is measured against; harder is

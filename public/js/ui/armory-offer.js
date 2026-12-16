@@ -17,13 +17,19 @@ export const WOUND_RANKS = { mobs: ['armor', 'vitality', 'recovery'], boss: ['sw
 
 // Elite and Ranked bring the whole opening pack in together. Project the
 // actual hero so a revive already supplied by equipment counts, too.
-export function elitePreparation(p, hero) {
+export function elitePreparation(p, hero, oaths = []) {
   const player = new HeroStage(hero, p.gear?.[hero] || {}, metaBonuses(p)).player;
-  const { armor, revives } = player;
+  const iron = oaths.includes('iron'), armor = iron ? 0 : player.armor, revives = player.revives;
   const defense = ['armor', 'vitality', 'revival', 'echo', 'might'];
+  // With the first few hits covered, clearing a path through the opening
+  // pack helps more than another point of armor. Iron disables armor.
+  if (iron || armor >= 4) defense.unshift('echo');
   if (!revives) defense.unshift('revival');
-  const order = [...new Set(defense)].filter(id => (p.up[id] || 0) < UPGRADES.find(u => u.id === id).max);
-  const id = order[0];
+  const order = [...new Set(defense)].filter(id => {
+    const u = UPGRADES.find(u => u.id === id);
+    return !(iron && id === 'armor') && (p.up[id] || 0) < u.max && upgradeOpen(p, u);
+  });
+  const id = order.find(id => upgradeCost(id, p.up[id] || 0) <= p.gold) || order[0];
   if (!id) return { order, armor, revives };
   const rank = p.up[id] || 0, cost = upgradeCost(id, rank);
   const name = UPGRADES.find(u => u.id === id).name + ' ' + ROMAN[rank];
@@ -32,10 +38,12 @@ export function elitePreparation(p, hero) {
 
 export function recommendedArmoryRank(p, res) {
   const early = res?.died && res.time < 60 && (res.mode === 'ranked' || res.diff === 'hard') && HEROES[res.hero];
-  const front = early ? elitePreparation(p, res.hero).order : WOUND_RANKS[worstWound(res)] || [];
+  const oaths = res?.oaths || [];
+  const front = early ? elitePreparation(p, res.hero, oaths).order : WOUND_RANKS[worstWound(res)] || [];
   const ids = [...front, ...ARMORY_ORDER.filter((id) => !front.includes(id)), ...UPGRADES.map((u) => u.id).filter((id) => !ARMORY_ORDER.includes(id))];
   let near = null, seen = 0;
   for (const id of ids) {
+    if (id === 'armor' && oaths.includes('iron')) continue;
     const u = UPGRADES.find((x) => x.id === id), rank = u ? p.up[id] || 0 : 0;
     if (!u || rank >= u.max || !upgradeOpen(p, u)) continue;
     const cost = upgradeCost(id, rank), pick = { id, cost, name: `${u.name} ${ROMAN[rank] || rank + 1}`, desc: u.desc };
@@ -46,6 +54,8 @@ export function recommendedArmoryRank(p, res) {
 }
 
 export function armoryLine(p, next = recommendedArmoryRank(p)) {
+  // The only remaining purchase may be disabled by this run's oath.
+  if (!next && recommendedArmoryRank(p)?.id === 'armor') return 'Only Armor is for sale. The Oath of Iron blocks it.';
   if (!next) return 'The Armory is complete';
   if (next.cost > p.gold) return `+${fmtNum(next.cost - p.gold)} gold to ${next.name}`;
   return `${next.name} · ${fmtNum(next.cost)} gold · ${next.desc}`;

@@ -399,6 +399,31 @@ test('the advice uses the device in hand and fits the narrowest phone with every
   }
 });
 
+test('short results keep weapons and the tally clear of the gold receipt after a resize', async () => {
+  const gs = await playToResults(makeApp({ hero: 'knight', mode: 's15', diff: 'easy', map: 'desert' }), {
+    prepare(g) { g.addWeapon('flask'); g.addWeapon('wisps'); },
+  });
+  const o = gs.overlay, calls = [];
+  o.skip();
+  o.t += 0.3;
+  const rec = new Proxy(ctx, { get: (t, k) => k === 'drawImage' ? (c, x, y) => calls.push({ c, x, y }) : t[k] });
+  const weapons = o.res.weapons.map(w => SPR[WEAPONS[w.id].icon].frames[0].c);
+  for (const [W, H] of [[480, 270], [240, 210], [580, 180], [228, 172], [320, 240], [480, 270]]) {
+    calls.length = 0;
+    o.draw(rec, W, H, 0);
+    const total = calls.find(d => d.c === textCanvas(`+${o.reward.total} GOLD`, ['#fff3a8', '#fee761', '#feae34'], '#181425'));
+    const last = calls.find(d => d.c === textCanvas(o.rows.at(-1)[0], '#8b9bb4'));
+    const icons = calls.filter(d => weapons.includes(d.c));
+    assert.ok(total && last, `${W}×${H} shows the receipt and last tally row`);
+    const formulaY = total.y - 9;
+    assert.ok(last.y + 10 <= formulaY, 'the payout clears the tally');
+    for (const d of icons) assert.ok(d.y + 16 <= formulaY, `${W}×${H} keeps the weapon above the gold`);
+    if (W === 480) assert.equal(icons.length, weapons.length, 'all weapons return when space permits');
+    if (H === 210) assert.ok(icons.length > 0, 'a compact heading makes room for the best weapon');
+  }
+  gs.leave();
+});
+
 test('the first fall fits the reminder between the unlocks and the receipt on a short screen', async () => {
   const gs = await playToResults(makeApp({ hero: 'knight', mode: 's15', diff: 'easy', map: 'desert' }), { prepare(g) {
     g.time = 181;

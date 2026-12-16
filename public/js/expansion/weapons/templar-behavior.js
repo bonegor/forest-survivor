@@ -1,4 +1,4 @@
-import { wardCharges } from './limits.js';
+import { wardCharges, wardSeconds } from './limits.js';
 import { weaponSfx } from '../../engine/audio.js';
 import { clamp } from '../../engine/util.js';
 import { reachesFeet } from '../../game/hitbox.js';
@@ -38,7 +38,7 @@ class VotiveWard {
     this.a = wardEnd(this.world, x, y, sideX, sideY, this.width);
     this.b = wardEnd(this.world, x, y, -sideX, -sideY, this.width);
     this.thick = THICKNESS * s.area;
-    this.dur = Math.min(s.dur, 1.9);
+    this.dur = wardSeconds(s);
     this.damage = s.dmg;
     this.slow = s.slow;
     this.charges = wardCharges(s);

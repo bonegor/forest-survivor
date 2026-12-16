@@ -217,9 +217,11 @@ export function woundLines(res, w = Infinity) {
   const line = () => 'Wounds: ' + top.join(' · ');
   while (top.length > 1 && textWidth(line()) > w) top.pop();
   const worst = worstWound(res);
+  const tip = worst === 'mobs' && res.oaths?.includes('iron')
+    ? 'Under the Oath of Iron, try Vitality and Recovery.' : WOUND_TIPS[worst];
   return [
     [line(), '#c0cbdc'],
-    [textWidth(WOUND_TIPS[worst]) <= w ? WOUND_TIPS[worst] : SHORT_TIPS[worst], '#8b9bb4'],
+    [textWidth(tip) <= w ? tip : SHORT_TIPS[worst], '#8b9bb4'],
   ];
 }
 
@@ -291,6 +293,7 @@ export function blowsLine(blows, w) {
 // dealt most, in their order, and a line for how many more (none where only one line is left).
 //   { shown: the weapons to list, more: how many are left out }
 export function weaponLines(list, lines) {
+  if (lines <= 0) return { shown: [], more: 0 };
   if (lines >= list.length) return { shown: list, more: 0 };
   const keep = Math.max(1, lines - 1), top = new Set([...list].sort((a, b) => b.dmg - a.dmg).slice(0, keep));
   const shown = list.filter((w) => top.has(w));
@@ -675,14 +678,20 @@ export class ResultsOverlay {
     if (res.victory) this.rain(ctx, W, H);
     // A Survival win on a map spent in the sun (its look's sun) sees no dawn: a victory, as the Dungeon's.
     const sunlit = res.mode === 's15' && BIOMES[MAPS[res.map]?.look]?.sun;
-    const title = res.victory ? (res.mode === 'dungeon' || sunlit ? 'VICTORY' : 'DAWN BREAKS') : this.quit ? 'RUN ENDED' : 'YOU HAVE FALLEN';
+    const title = res.victory ? (res.mode === 'dungeon' || sunlit ? 'Victory' : 'Dawn Breaks') : this.quit ? 'Run Ended' : 'You Have Fallen';
     const cols = res.victory ? ['#ffffff', '#fee761', '#feae34', '#f77622', '#be4a2f'] : this.quit ? ['#ffffff', '#e8eef6', '#c0cbdc', '#8b9bb4', '#5a6988'] : ['#f6757a', '#e43b44', '#a22633', '#5c0f1c', '#3e2731'];
-    const L = logo(title, cols);
+    const L = logo(title.toUpperCase(), cols);
     const s = Math.min(1, (W - 20) / L.width);
+    // At low heights the full logo costs more than three tally rows. Share a
+    // header with the hero so that even a six-row Dungeon receipt can fit.
+    // Keep 130 px for that receipt and 28 for the footer when possible.
+    const shortHeader = H < 228, panelTop = shortHeader ? clamp(H - 158, 20, 26) : 24 + L.height * s;
+    const edge = Math.max(9, Math.round(W / 2) - 168);
     // A win's title slams in from larger (PAYOUT.slam); a fall's or a quit's fades in.
     const pop = res.victory && this.t < PAYOUT.slam ? 1.6 - 0.6 * ease.outBack(this.t / PAYOUT.slam) : 1, ts = s * pop;
     ctx.globalAlpha = clamp(this.t * (res.victory ? 8 : 2), 0, 1);
-    ctx.drawImage(L, Math.round(W / 2 - (L.width * ts) / 2), Math.round(8 + (L.height * (s - ts)) / 2), Math.round(L.width * ts), Math.round(L.height * ts));
+    if (shortHeader) drawText(ctx, title, edge, Math.floor(panelTop / 2) - 8, { font: 'heading', color: cols });
+    else ctx.drawImage(L, Math.round(W / 2 - (L.width * ts) / 2), Math.round(8 + (L.height * (s - ts)) / 2), Math.round(L.width * ts), Math.round(L.height * ts));
     ctx.globalAlpha = 1;
     // In Survival the map the night was spent on ('Sir Aldric · The Frostfell'; data/maps.js), each
     // map's the same 15-minute night; elsewhere the trial and its length.
@@ -691,7 +700,8 @@ export class ResultsOverlay {
     const heat = heatOf(res.oaths || []);
     let sub = `${HEROES[res.hero].name} · ${where}${res.nightmare ? ` · ${NIGHTMARE.name}` : ''}${heat ? ` · Oaths ${heat}` : ''}`;
     if (res.died && res.stats.killedBy) sub += ` · slain by ${res.stats.killedBy}`;
-    drawText(ctx, fitText(sub, W - 8), W / 2, 12 + L.height * s, { align: 'center', color: res.victory ? '#feae34' : '#8b9bb4' });
+    const subW = shortHeader ? W - 2 * edge - 10 - textWidth(title, 'heading') : W - 8;
+    drawText(ctx, fitText(sub, subW), shortHeader ? W - edge : W / 2, shortHeader ? Math.floor(panelTop / 2) - 4 : panelTop - 12, { align: shortHeader ? 'right' : 'center', color: res.victory ? '#feae34' : '#8b9bb4' });
     if (this.t < TALLY.rows - 0.2) return null;
     // Personal bests and anything this run unlocked, shown above the gold once it has landed; a
     // fall's wounds over them, in what room is left (below). Their room is kept from the moment
@@ -752,21 +762,21 @@ export class ResultsOverlay {
     // cut the last line's descenders.
     const unlocked = saved ? this.reward.unlocked || [] : [];
     const near = saved ? (this.near ??= nearestLocks(this.gs.app.store.profile, 2)) : [];
-    const cap = H - 52 - L.height * s;
+    const cap = H - 28 - panelTop, rowStep = H < 182 ? 9 : 10;
     let shownW = nw; // the weapons' lines (weaponLines): fewer than the weapons where they give way
     // The rows that give way do so for this frame only: taken from the full tally each frame, so a
     // window made taller again shows them again.
     this.rows = this.tallied;
     // At the embed size two rows of unlocks and the advice can fit alongside the
     // biggest wounds by narrowing the gap below the tally from seven pixels to two.
-    const inset = adviceH && side ? 11 : 16;
-    const need = () => inset + Math.max(this.rows.length * 10, side ? shownW * 15 : 0) + (side ? 0 : shownW * 15 + 4) + notes.length * 10 + 59;
+    const inset = shortHeader || adviceH && side ? 11 : 16;
+    const need = () => inset + Math.max(this.rows.length * rowStep, side ? shownW * 15 : 0) + (side || !shownW ? 0 : shownW * 15 + 4) + notes.length * 10 + 59;
     let tight = need();
     // The rows give way before the unlocked do: where not even one row of them fits under the rows
     // (a 240-high screen), Damage dealt is left out, so it is not pushed under the chips. It is
     // never a record, and each weapon's damage is told beside it. (Not where the weapons beside
     // the rows are the longer column: that frees nothing.)
-    if (cap - tight < (unlocked.length ? UNLOCK_ROW : 0) + adviceH && this.rows[this.rows.length - 1][0] === 'Damage dealt' && (!side || this.rows.length * 10 > nw * 15)) {
+    if (cap - tight < (unlocked.length ? UNLOCK_ROW : 0) + adviceH && this.rows[this.rows.length - 1][0] === 'Damage dealt' && (!side || this.rows.length * rowStep > nw * 15)) {
       this.rows = this.rows.slice(0, -1);
       this.ticked = Math.min(this.ticked, this.rows.length);
       tight = need();
@@ -788,7 +798,7 @@ export class ResultsOverlay {
     // row of them fits after all that, they are left out rather than printed over the rows (the
     // Codex marks what opened NEW).
     while (tight + unH > cap) {
-      const rowsH = this.rows.length * 10, wH = shownW * 15;
+      const rowsH = this.rows.length * rowStep, wH = shownW * 15;
       if (SPARE_ROWS.includes(this.rows[this.rows.length - 1][0]) && (!side || rowsH >= wH)) {
         this.rows = this.rows.slice(0, -1);
         this.ticked = Math.min(this.ticked, this.rows.length);
@@ -801,6 +811,21 @@ export class ResultsOverlay {
       tight = need();
     }
     if (tight + unH > cap) unH = 0;
+    // On a very short and narrow screen even one weapon under the tally
+    // can print through the payout. Never draw into the gold or next goal.
+    if (tight > cap && !side && shownW) {
+      shownW = 0;
+      tight = need();
+    }
+    if (tight > cap && notes.length) {
+      // When several notices remain, cycle through the space above the gold.
+      // A full-size last page keeps the receipt still while the notices change.
+      const room = Math.max(0, notes.length - Math.ceil((tight - cap) / 10));
+      const page = room ? Math.floor((this.t - (this.landedAt ?? this.t)) / TALLY.page) % Math.ceil(notes.length / room) : 0;
+      const first = Math.min(page * room, notes.length - room);
+      notes.splice(0, notes.length, ...notes.slice(first, first + room));
+      tight = need();
+    }
     // A fall's wounds, their tip (woundLines) and its last blows (blowsLine) take the room the rest
     // leaves, the last of them giving way first, before the nearest locks do, so on a 480x270
     // screen they never push a fall's unlocked down onto its sixth weapon.
@@ -819,7 +844,7 @@ export class ResultsOverlay {
     const base = 182 + notes.length * 10 + (side ? 0 : shownW * 15 - 10);
     const nNear = clamp(Math.floor((cap - tight - unH) / 10), 0, near.length);
     const ph = Math.min(cap, Math.max(base, tight + unH + nNear * 10));
-    const x = Math.round(W / 2 - pw / 2), y = Math.round(24 + L.height * s);
+    const x = Math.round(W / 2 - pw / 2), y = Math.round(panelTop);
     panel(ctx, x, y, pw, ph, res.victory ? { trim: ['#fee761', '#be4a2f'], rivets: true } : {});
     if (res.victory) this.stage(ctx, x, y, cap);
     // The rows, one by one, each with a tick; a record broken stamped NEW BEST.
@@ -838,11 +863,11 @@ export class ResultsOverlay {
         const c = textCanvas('NEW BEST', ['#ffffff', '#9ee562', '#63c74d'], '#181425');
         ctx.drawImage(c, x + 112, Math.round(ty - 1 - (c.height * (pop - 1)) / 2), c.width * pop, c.height * pop);
       }
-      ty += 10;
+      ty += rowStep;
     });
     // The weapons, after the rows.
     const wFrom = TALLY.rows + this.rows.length * TALLY.row;
-    let wy = side ? y + 8 : y + 14 + this.rows.length * 10;
+    let wy = side ? y + 8 : y + 14 + this.rows.length * rowStep;
     const wx = side ? x + 166 : x + 8;
     // The one that dealt the most, marked MVP, where there are two or more.
     const mvp = res.weapons.length > 1 ? res.weapons.slice(0, 6).reduce((a, w) => (w.dmg > a.dmg ? w : a)) : null;

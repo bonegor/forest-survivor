@@ -1,4 +1,4 @@
-import { guardCuts } from './limits.js';
+import { guardCuts, guardSeconds } from './limits.js';
 import { weaponSfx } from '../../engine/audio.js';
 import { recordHeroAttack } from '../../game/hero-animation.js';
 import { reachesFeet, reachesBody } from '../../game/hitbox.js';
@@ -6,7 +6,7 @@ import { PC, P } from '../../game/particles.js';
 import { backFoe, drawCut, facing, facingFoe, inSight, strong } from './common.js';
 
 const REACH = 33, HEIGHT = 8, CUT_TIME = 0.17, ARC = 0.94, MAX_WIDTH = 18;
-const GUARD_RECOVERY = 0.72, GUARD_DURATION_CAP = 0.34, CHARGE_TIME = 1.9;
+const GUARD_RECOVERY = 0.72, CHARGE_TIME = 1.9;
 const STEEL = ['#333951', '#506c8a', '#95b4cb', '#d9ecff'];
 const GOLD = ['#5e4350', '#b28042', '#ffc665', '#fff4ca'];
 
@@ -126,7 +126,7 @@ export default {
       state.readyAt = g.clock + GUARD_RECOVERY;
       state.guard = guard = {
         dx, dy, left: s.guard, seen: new Set(), reach: Math.min(40, 26 * s.area),
-        until: g.clock + Math.min(GUARD_DURATION_CAP, s.dur),
+        until: g.clock + guardSeconds(s),
       };
       ward(w, state);
     }

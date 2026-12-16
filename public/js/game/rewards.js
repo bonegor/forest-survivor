@@ -48,7 +48,7 @@ export const Rewards = {
     for (let i = 0; i < n; i++) {
       // The plain pool by weight: a Phoenix Heart due for certain is due on a level-up's cards
       // (levelChoices), not in a chest; nothing banished.
-      const pool = this.upgradePool(), held = pool.filter((c) => !c.isNew);
+      const pool = this.upgradePool({ chest: true }), held = pool.filter((c) => !c.isNew);
       const pick = this.drawUpgrades(1, held.length ? held : pool)[0] || this.filler(this.autoPick || 'bless');
       // Apply as we go so later draws see the new levels and restored HP.
       const u = this.applyChoice(pick, true);
@@ -80,11 +80,18 @@ export const Rewards = {
     this.stats.chests++;
   },
 
+  // A sealed ultimate and the Oath of Silence both disable all fury
+  // gains. Leave the ring out of every reward in those runs.
+  boonChoices() {
+    const p = this.player;
+    return trophyChoices(p.ultLocked ? new Set(p.boons).add('misersring') : p.boons);
+  },
+
   // A boss's trophy taken (pickups.js): its boons drawn now, to choose from once the screens before
   // it have had their turn (ui/trophy.js), with the name and colour of the boss it came from (its
   // opts); none if the hero already has every boon.
   takeTrophy(opts = {}) {
-    const ids = trophyChoices(this.player.boons);
+    const ids = this.boonChoices();
     if (ids.length) this.trophyQueue.push({ title: 'TROPHY', from: opts.from || null, color: opts.color || null, cards: ids.map((id) => ({ kind: 'boon', id })) });
   },
 
@@ -139,7 +146,7 @@ export const Rewards = {
     const top = low || this.overTarget();
     if (top) out.push({ kind: 'buy', id: 'whet', price: price('whet', ph), target: top.id, over: !low });
     let relic = null;
-    for (const [id, rank] of p.passives) if (p.effectivePassiveRank(id, rank) < PASSIVES[id].max && (!relic || rank < p.passives.get(relic))) relic = id;
+    for (const [id, rank] of p.passives) if (p.effectivePassiveRank(id, rank) < this.relicLimit(id) && (!relic || rank < p.passives.get(relic))) relic = id;
     if (relic) out.push({ kind: 'buy', id: 'polish', price: price('polish', ph), target: relic });
     // Fortune Cards only while a level-up can be rerolled: with only fillers left it has no REROLL.
     if (!this.fillersOnly()) out.push({ kind: 'buy', id: 'reroll', price: price('reroll', ph) });
@@ -156,7 +163,7 @@ export const Rewards = {
   // top, else an Overcharge for his best; and a bargain, a Cursed Skull (while the curse can grow)
   // with three Blessings of Valor, or else the Blessings for a fifth of his health. Made again as its
   // screen opens (freshCards), the boon it drew is given (null: none), so no die is thrown again.
-  altarCards(boon = trophyChoices(this.player.boons)[0]) {
+  altarCards(boon = this.boonChoices()[0]) {
     const p = this.player, out = [];
     if (boon) out.push({ kind: 'boon', id: boon });
     let low = null;
@@ -228,7 +235,7 @@ export const Rewards = {
       if (c.id === 'whet' && !(c.over ? this.overTarget() : p.weapons.some((w) => w.id === c.target && !w.maxed))) return null;
       if (c.id === 'polish') {
         const r = p.passives.get(c.target) || 0;
-        if (!r || p.effectivePassiveRank(c.target, r) >= PASSIVES[c.target].max) return null;
+        if (!r || p.effectivePassiveRank(c.target, r) >= this.relicLimit(c.target)) return null;
       }
       if (!this.kit.pay(c.price)) return null;
       if (c.id === 'heal') p.heal(p.maxHp * WARES.heal.share);

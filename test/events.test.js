@@ -110,6 +110,24 @@ test('a record passed mid-run is told once each, never in the first minute', () 
     assert.deepEqual(said().sort(), ['NEW RECORD · KILLS', 'NEW RECORD · LEVEL', 'NEW RECORD · TIME'].sort());
   }, { records: { kills: 40, level: 5, time: 90 } }));
 
+test('record banners wait until the saved second changes, including in an endless run', () => {
+  for (const mode of ['s15', 'ranked']) game((g) => {
+    g.spawner.update = () => {};
+    const announced = () => g.banners.filter(b => b.title === (mode === 'ranked' ? 'New personal best!' : 'NEW RECORD · TIME'));
+    g.setTime(90.5);
+    g.update(1 / 60);
+    assert.equal(g.runReport().time, 90);
+    assert.equal(announced().length, 0, mode + ' still ties');
+    assert.equal(g.bestBeaten, false);
+    g.time = 90.99;
+    g.update(1 / 60);
+    g.update(1 / 60);
+    assert.equal(g.runReport().time, 91);
+    assert.equal(announced().length, 1, mode + ' broke its own time once');
+    assert.equal(g.bestBeaten, mode === 'ranked');
+  }, { mode, rankedBest: 90, records: { time: 90 } });
+});
+
 test('no record to beat (a fresh profile): nothing told', () =>
   game((g) => {
     g.spawner.update = () => {};

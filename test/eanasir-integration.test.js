@@ -75,6 +75,33 @@ test('curse removes old attacks, pools and minions and survives leaving or faint
   }
 });
 
+test('copper takes the weapons but preserves earned recipes and milestone credit', () => {
+  const g = game(), profile = P.defaultProfile();
+  const locks = P.runLocks(profile, 'knight').filter(l => l.id === 'phoenix' || l.id === 'chain');
+  g.time = 321;
+  assert.equal(locks.length, 2);
+  assert.ok(locks.every(l => !g.lockReached(l)));
+  g.player.weapons[0].level = 8;
+  g.addPassive('might');
+  g.addWeapon('lightning', 8);
+  g.addPassive('amount');
+  g.rollChest('elite');
+  g.rollChest('elite');
+  assert.ok(locks.every(l => g.lockReached(l)), 'both unlocks can be announced now');
+  enter(g);
+  while (g.infestCopper()) {}
+  assert.equal(g.ownsWeapon('sword') || g.ownsWeapon('lightning'), false);
+  assert.ok(locks.every(l => g.lockReached(l)), 'both unlocks still stand');
+  const report = g.runReport();
+  const result = P.applyRun(profile, report);
+  assert.ok(result.ok);
+  assert.ok(result.reward.unlocked.some(l => l.id === 'phoenix' && l.buy));
+  assert.ok(result.reward.unlocked.some(l => l.id === 'chain'));
+  const saved = P.sanitizeProfile(P.packProfile(result.profile));
+  assert.deepEqual(P.knownEvos(saved), ['excalibur', 'thunderstorm']);
+  assert.equal(P.sanitizeRun({ ...report, time: 119 }).evolved, false, 'normal validation still applies');
+});
+
 test('copper auto-fires in a crypt without the strike key, and does not hit through walls', () => {
   const g = game(), p = g.player, bot = input.bot;
   enter(g);
@@ -157,6 +184,8 @@ test('the curse rates a fusion by its parts, and taking it takes its parts, thei
   assert.ok(!p.weapons.includes(evo) && p.weapons.includes(f), 'the weaker evolution goes before the fusion');
   assert.equal(g.infestCopper(), true);
   assert.ok(!p.weapons.includes(f), 'then the fusion');
+  const { evos } = g.runReport();
+  for (const id of [f.id, a.id, b.id]) assert.ok(evos.includes(id), id + ' is still a discovery');
   for (const q of [a, b]) {
     assert.ok(g.freeSrc.includes(q.src), `${q.id}'s hit channel is free again`);
     assert.equal(g.weaponOpen(q.baseId), false, `${q.id} is never offered again`);
