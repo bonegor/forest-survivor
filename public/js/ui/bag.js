@@ -1,5 +1,5 @@
 // The inventory: what the hero has tonight, as cells. WORN: his eight slots, whose pieces take effect
-// the moment they are put on or taken off. STASH (captioned INVENTORY, STORED in the small layout):
+// the moment they are put on or taken off. STASH (captioned STORED):
 // the twelve places every hero shares, a copy of the saved stash that the run's end report settles
 // (game/loot/kit.js). BELT: the potions. FINDS: the gear picked up tonight and not yet worn,
 // stashed or sold; one still undecided when the night ends becomes a claim on the spoils screen.
@@ -16,20 +16,20 @@
 import { input, padKey } from '../engine/input.js';
 import { view } from '../engine/view.js';
 import { fmtNum } from '../engine/util.js';
-import { panel, button, dim, drawText, textWidth } from './ui.js';
-import { bagLayout } from './loot-layout.js';
-import { itemCell, itemPane, paneWell, paneNote, priceTag, ItemSheet } from './loot-ui.js';
+import { panel, button, dim, drawText } from './ui.js';
+import { bagLayout, findPage } from './loot-layout.js';
+import { findPager, itemCell, itemPane, paneWell, paneNote, priceTag, ItemSheet } from './loot-ui.js';
 
 const CAPTION = '#8b9bb4', FAINT = '#5a6988';
 
 // What the pane says while nothing is chosen: the purse, and how a cell is read and opened with the
 // device in hand. A mouse and a finger need telling, for their first press does not act here.
 const HINT = {
-  touch: 'Tap a thing to read it. Tap it again to open it.',
-  mouse: 'Click a thing to read it. Click it again to open it.',
-  kb: 'The arrows choose a thing. Enter opens it.',
+  touch: 'Tap an item to inspect it. Tap again for actions.',
+  mouse: 'Click an item to inspect it. Click again for actions.',
+  kb: 'Arrows to inspect. Enter for actions.',
 };
-const hint = () => HINT[input.device] || `The stick chooses a thing. ${padKey('A')} opens it.`;
+const hint = () => HINT[input.device] || `Move to inspect. ${padKey('A')} for actions.`;
 const purseLine = (g) => `Purse: ${fmtNum(g.gold)} tonight + ${fmtNum(g.kit.bank)} banked.`;
 
 export class BagPanel {
@@ -38,6 +38,9 @@ export class BagPanel {
   constructor(gs, direct = false) {
     this.g = gs.game;
     this.direct = direct;
+    this.findPage = 0;
+    // Keep cells still when a player puts down the controller to tap.
+    this.touchLayout = input.device === 'touch' || globalThis.navigator?.maxTouchPoints > 0;
     this.sel = null; // the chosen cell's key ('whelm', 's2', 'b1', 'f0') or none: what the pane shows
     this.sheet = null; // the chosen cell's ItemSheet while it is up
     this.from = null; // the cell that sheet was opened from: the focus goes back to it
@@ -74,7 +77,9 @@ export class BagPanel {
     dim(ctx, W, H, 0.6);
     const cells = loot.cells();
     const counts = { worn: cells.worn.length, stash: cells.stash.length, belt: cells.belt.length, finds: cells.finds.length };
-    const lay = bagLayout(W, H, input.device === 'touch', view.safe, counts);
+    const lay = bagLayout(W, H, this.touchLayout, view.safe, counts);
+    const page = findPage(lay, this.findPage);
+    this.findPage = page.page;
     const [px, py, pw, ph] = lay.panel, cs = lay.cs, small = lay.mode === 'small';
     panel(ctx, px, py, pw, ph);
     // The title line: the screen's name and the purse (tonight's gold and the bank), kept off the
@@ -89,12 +94,12 @@ export class BagPanel {
     // (the small layout). The stash's two rows share one.
     const mid = (cs - 7) >> 1;
     const caption = (text, [x, y]) => (small ? drawText(ctx, text, x - 38, y + mid, { color: CAPTION }) : drawText(ctx, text, x, y - 10, { color: CAPTION }));
-    for (const [text, rects] of [['WORN', lay.worn], [small ? 'STORED' : 'INVENTORY', lay.stash], ['BELT', lay.belt]]) if (rects.length) caption(text, rects[0]);
+    for (const [text, rects] of [['WORN', lay.worn], ['STORED', lay.stash], ['BELT', lay.belt]]) if (rects.length) caption(text, rects[0]);
     // The finds share the belt's row. With none yet the wide and tall layouts say so where the
     // first would lie, four cells in; the small one has no room to.
-    const first = lay.finds[0], last = lay.finds[lay.finds.length - 1];
-    if (first) caption('FINDS', first);
-    else if (!small && lay.belt.length) {
+    const first = lay.finds[0];
+    if (first && !page.button) caption('FINDS', first);
+    else if (!first && !small && lay.belt.length) {
       const at = [lay.belt[0][0] + 4 * (cs + 2), lay.belt[0][1]];
       caption('FINDS', at);
       drawText(ctx, 'None yet', at[0], at[1] + mid, { color: FAINT });
@@ -106,25 +111,22 @@ export class BagPanel {
     // be chosen as any other, but has no sheet to open.
     const shown = new Map();
     let opened = null;
-    const put = (list, rects) => rects.forEach((rect, i) => {
+    const put = (list, rects, group) => rects.forEach((rect, i) => {
       const cell = list[i];
       if (!cell) return;
       const id = 'bag_' + cell.key;
       shown.set(id, cell);
-      const r = itemCell(ctx, ui, id, rect, cell, { selected: cell.key === this.sel, held: false });
+      const r = itemCell(ctx, ui, id, rect, cell, { selected: cell.key === this.sel, group });
       if (r === 'select') this.sel = cell.key;
       else if (r === 'act' && cell.ref && !cell.empty) opened = id;
     });
     put(cells.worn, lay.worn);
     put(cells.stash, lay.stash);
     put(cells.belt, lay.belt);
-    put(cells.finds, lay.finds);
-    // The finds that did not fit: +N after the last one shown where the row has room for it (the
-    // pane stands right of the cells in the wide layout), else over that cell's corner.
-    if (last && lay.more > 0) {
-      const text = '+' + lay.more, x = last[0] + cs + 3, edge = lay.mode === 'wide' ? lay.pane[0] - 2 : px + pw - 6;
-      if (x + textWidth(text) <= edge) drawText(ctx, text, x, last[1] + mid, { color: CAPTION });
-      else drawText(ctx, text, last[0] + cs - 1, last[1] + cs - 8, { align: 'right' });
+    put(cells.finds.slice(page.start, page.end), lay.finds, page.button ? 'finds' : null);
+    if (page.button && findPager(ctx, ui, 'bag_next_finds', lay.finds, page, small)) {
+      this.findPage = (page.page + 1) % page.pages;
+      this.sel = null;
     }
     // BACK, or the keys that go back: Escape, Backspace, a pad's B, and I again. The keys are read
     // only once the hold is over, as the kit asks of BACK itself: a press lasts the whole frame,
@@ -138,7 +140,7 @@ export class BagPanel {
     // `was` must be an item of this frame. The choice stays while the focus is on BACK.
     const was = ui.focusId;
     ui.end();
-    if (!opened && ui.focusId !== was && ui.focusSource === 'keys' && (shown.has(was) || was === 'bag_back')) {
+    if (!opened && ui.focusId !== was && ui.focusSource === 'keys' && (shown.has(was) || was === 'bag_back' || was === 'bag_next_finds')) {
       const to = shown.get(ui.focusId);
       if (to) this.sel = to.key;
     }
@@ -147,7 +149,7 @@ export class BagPanel {
     const chosen = shown.get('bag_' + this.sel);
     paneWell(ctx, lay.pane);
     if (chosen?.pane) itemPane(ctx, lay.pane, chosen.pane, chosen);
-    else paneNote(ctx, lay.pane, chosen ? 'Empty.' : `Equip to wear now. Inventory is shared between heroes. ${purseLine(g)} ${hint()}`);
+    else paneNote(ctx, lay.pane, chosen ? 'Empty.' : `${hint()} Equip finds now or store them for any hero. ${purseLine(g)}`);
 
     if (leave) {
       ui.noSpace = false;

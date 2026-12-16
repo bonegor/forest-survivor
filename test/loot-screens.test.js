@@ -22,7 +22,7 @@ import { view } from '../public/js/engine/view.js';
 import { input } from '../public/js/engine/input.js';
 import { textCanvas, wrapText } from '../public/js/engine/font.js';
 import { mulberry32, fmtNum } from '../public/js/engine/util.js';
-import { rollItem, itemName, itemPrice, SLOTS } from '../public/js/shared/items.js';
+import { rollItem, itemName, itemPrice, SLOTS, RARITIES, SLOT_NAMES } from '../public/js/shared/items.js';
 import { stallWare, gamblePrice } from '../public/js/shared/trade.js';
 import { defaultProfile, metaBonuses, MAX_STASH } from '../public/js/shared/profile.js';
 
@@ -777,6 +777,116 @@ test('I in play opens the inventory, still open ten frames on; I or back then cl
     }
   }));
 
+test('a controller can reach and equip a later find with a full inventory and no earlier decisions', () =>
+  run((gs, g, ui) => {
+    input.device = 'pad';
+    for (let i = 0; i < 5; i++) g.queueItem(piece(20 + i, 'gloves'));
+    for (let i = 0; i < MAX_STASH; i++) g.kit.stash.push(piece(70 + i, 'helm'));
+    press(gs, 'bag');
+    unlock(gs, ui);
+    const bag = gs.overlay.bag;
+    for (let n = 0; n < 3; n++) press(gs, 'down');
+    for (let n = 0; n < 5; n++) press(gs, 'right');
+    assert.equal(ui.focusId, 'bag_next_finds');
+    assert.match(itemOf(ui, ui.focusId).help, /5 to review/);
+    press(gs, 'select');
+    frame(gs);
+    assert.equal(bag.sel, null);
+    assert.equal(bag.sheet, null);
+    assert.equal(g.kit.finds().length, 5);
+    assert.deepEqual(ui.items.filter(it => /^bag_f\d/.test(it.id)).map(it => it.id), ['bag_f3', 'bag_f4']);
+    press(gs, 'left');
+    assert.equal(ui.focusId, 'bag_f4');
+    assert.equal(bag.sel, 'f4');
+    const gift = g.collectedGear[4], rarity = RARITIES[gift.rarity].name;
+    assert.equal(g.loot.cells().finds.at(-1).pane.sub, `${rarity} ${SLOT_NAMES[gift.slot]}`, 'rarity is visible without relying on colour');
+    press(gs, 'select');
+    unlock(gs, ui);
+    assert.deepEqual(bag.sheet.ref, { find: 4 });
+    click(gs, ui, 'detail_wearFrom');
+    unlock(gs, ui);
+    assert.equal(g.gear.gloves, g.collectedGear[4]);
+    assert.deepEqual(g.kit.finds().map(it => it.i), [0, 1, 2, 3]);
+    assert.equal(bag.findPage, 0, 'four remaining finds fit without paging');
+    assert.ok(!ui.items.some(it => it.id === 'bag_next_finds'));
+  }));
+
+test('Sell pages through the remaining finds by original ID after one is stored, without selling on focus', () =>
+  run((gs, g, ui) => {
+    for (let i = 0; i < 13; i++) g.queueItem(piece(70 + i, 'ring'));
+    assert.ok(g.loot.act({ find: 1 }, 'stashFind').ok);
+    const shop = openShop(gs, g);
+    pastHold(gs);
+    key(gs, 'PageDown');
+    assert.equal(shop.tab, 1);
+    click(gs, ui, 'shop_f10');
+    key(gs, 'ArrowRight');
+    assert.equal(ui.focusId, 'shop_next_finds');
+    key(gs, 'Enter');
+    frame(gs);
+    assert.equal(shop.sel, null);
+    assert.equal(g.kit.finds().length, 12);
+    key(gs, 'ArrowLeft');
+    assert.equal(shop.sel, 'f12');
+    key(gs, 'Enter');
+    unlock(gs, ui);
+    assert.deepEqual(shop.sheet.ref, { find: 12 });
+    const before = g.kit.bank;
+    click(gs, ui, 'detail_sell');
+    if (shop.sheet) {
+      unlock(gs, ui);
+      click(gs, ui, 'detail_sell');
+    }
+    unlock(gs, ui);
+    assert.equal(g.kit.bank, before + itemPrice(g.collectedGear[12]));
+    assert.equal(g.kit.stash[0], g.collectedGear[1]);
+    assert.deepEqual([...g.kit.decided], [1, 12]);
+    assert.equal(shop.findPage, 0);
+    assert.equal(shop.tab, 1);
+    assert.equal(shop.sheet, null);
+  }));
+
+test('touch and mouse can see every find, cycle back and inspect without the buttons moving on handoff', () => {
+  for (const [device, W, H] of [['touch', 293, 633], ['mouse', 480, 270], ['touch', 240, 210]]) {
+    for (const which of ['bag', 'shop']) run((gs, g, ui) => {
+      input.device = device;
+      const count = 19;
+      for (let i = 0; i < count; i++) g.queueItem(piece(60 + i, 'ring'));
+      if (which === 'shop') {
+        openShop(gs, g);
+        pastHold(gs);
+        click(gs, ui, 'shop_tab1');
+      } else {
+        press(gs, 'bag');
+        unlock(gs, ui);
+      }
+      frame(gs);
+      const overlay = gs.overlay.bag || gs.overlay, pager = which + '_next_finds';
+      const rect = () => ui.items.map(({ id, x, y, w, h }) => [id, x, y, w, h]);
+      const before = rect();
+      input.device = device === 'touch' ? 'pad' : 'touch';
+      frame(gs);
+      assert.deepEqual(rect(), before);
+      input.device = device;
+      const ids = [];
+      do {
+        for (const item of ui.items) if (item.id.startsWith(which + '_f')) ids.push(item.id);
+        click(gs, ui, pager);
+        frame(gs);
+        assert.ok(ids.length <= count);
+      } while (overlay.findPage);
+      assert.deepEqual(ids, Array.from({ length: count }, (_, i) => which + '_f' + i));
+      assert.equal(overlay.sheet, null);
+      assert.equal(overlay.sel, null);
+      assert.equal(g.kit.finds().length, count);
+      click(gs, ui, ids[0]);
+      assert.equal(overlay.sheet, null);
+      click(gs, ui, ids[0]);
+      assert.deepEqual(overlay.sheet.ref, { find: 0 });
+    }, { W, H });
+  }
+});
+
 test('switching from keys or pad to touch keeps pause targets under the finger', () => {
   for (const [first, next] of [['kb', 'touch'], ['touch', 'pad'], ['pad', 'touch']]) run((gs, g, ui) => {
     input.device = first;
@@ -932,7 +1042,7 @@ test("with nothing chosen the pane names the number keys the tab's rows answer t
     assert.ok(says('Arrows to inspect. Enter to trade.'), 'SELL: no number keys');
     input.device = 'mouse';
     o.setTab(ui, 3);
-    assert.ok(says('Click a thing to read it. Click it again to trade.'), 'a mouse clicks');
+    assert.ok(says('Click once to inspect. Click again to trade.'), 'a mouse clicks');
   }));
 
 test('the shop and the inventory, drawn with nothing pressed, roll no die', () =>

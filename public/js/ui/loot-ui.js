@@ -22,6 +22,7 @@ import { MAX_STASH } from '../shared/profile.js';
 import { raritySlot, kindName } from '../game/loot/loot.js';
 import { MenuDialog } from './menu-dialog.js';
 import { itemMount } from './item-mount.js';
+import { button } from './ui.js';
 
 const DIM = '#8b9bb4', GOLD = '#fee761', AMBER = '#feae34', RED = '#e43b44', WHITE = '#ffffff', TEXT = '#c0cbdc';
 const WELL = '#101321', INK = '#0d0b14', CHOSEN = '#30364e', RIM = '#46516e', FAINT = '#8b9bb4';
@@ -62,10 +63,28 @@ const focusRim = (ui) => (Math.sin(ui.t * 6) > 0 ? WHITE : GOLD);
 // keys walked to (the screen makes that row the chosen one). While the screen holds its input
 // (held: the shop's first moments, a reveal) every press is dropped; the screen ignores the
 // 'select' those give. Nothing is told while the kit's own lock runs.
-function press(ui, id, x, y, w, h, held) {
+function press(ui, id, x, y, w, h, held, group) {
   const fired = ui.fired;
-  if (ui.item(id, x, y, w, h, { held })) return 'act';
+  if (ui.item(id, x, y, w, h, { held, group })) return 'act';
   return ui.fired && !fired ? 'select' : null;
+}
+
+// Keep left/right on the finds row even when the last page has just one
+// item, far from the page button. Browsing never opens an item's sheet.
+export function findPager(ctx, ui, id, finds, page, beside, held = false) {
+  const [x, y, size] = finds[0], count = `${page.page + 1}/${page.pages}`;
+  if (beside) {
+    const top = y + ((size - 16) >> 1);
+    drawText(ctx, 'FINDS', x - 38, top, { color: DIM });
+    drawText(ctx, count, x - 38, top + 9, { color: GOLD });
+  } else {
+    drawText(ctx, 'FINDS', x, y - 10, { color: DIM });
+    drawText(ctx, count, x + 34, y - 10, { color: GOLD });
+  }
+  const last = page.page === page.pages - 1;
+  const help = last ? 'Return to your {first page} of finds.'
+    : `Show the {next page} of finds. You have ${page.total} to review.`;
+  return button(ctx, ui, id, ...page.button, last ? '<<' : '>', { group: 'finds', held, help, color: GOLD, pointer: false });
 }
 
 // The step to the tab before or after that the keys ask for this frame, -1 or 1, or 0 for none:
@@ -146,7 +165,7 @@ export function drawRow(ctx, ui, id, rect, row, o = {}) {
 // o: { selected, held }, as a row's. Returns null, 'select' or 'act' (press).
 export function itemCell(ctx, ui, id, rect, cell, o = {}) {
   const [x, y, w, h] = rect;
-  const got = press(ui, id, x, y, w, h, !!o.held || !o.selected);
+  const got = press(ui, id, x, y, w, h, !!o.held || !o.selected, o.group);
   ctx.fillStyle = cell.empty ? RIM : cell.color || RARITIES[cell.q || 0].color;
   ctx.fillRect(x, y, w, h);
   ctx.fillStyle = o.selected ? '#45283c' : WELL;
@@ -173,7 +192,9 @@ export function itemCell(ctx, ui, id, rect, cell, o = {}) {
       ctx.fillStyle = VEIL;
       ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
     }
-    if (cell.price != null) {
+    // The field merchant quotes the selected piece in the pane. On the small
+    // SELL cells a three-digit price would cover most of the icon.
+    if (cell.price != null && !o.priceInPane) {
       const s = String(cell.price), py = y + h - 9;
       if (cell.sold && textWidth('SOLD') + 2 <= w) drawText(ctx, 'SOLD', x + (w >> 1), py, { align: 'center', color: DIM });
       else {

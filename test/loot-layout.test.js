@@ -7,7 +7,7 @@
 // two, FINDS) inside the body the shop's six rows take.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shopLayout, bagLayout } from '../public/js/ui/loot-layout.js';
+import { shopLayout, bagLayout, findPage } from '../public/js/ui/loot-layout.js';
 import { villageLayout } from '../public/js/ui/village-layout.js';
 
 const SIZES = [[640, 360], [580, 216], [480, 270], [427, 240], [320, 240], [293, 633], [240, 210]];
@@ -163,7 +163,7 @@ test("the shop at 480 x 270 and 240 x 210 stands where the hand's arithmetic put
   assert.deepEqual(wide.findsAt, [18, 148]);
   const wideAll = shopLayout(480, 270, false, NONE, null, 11), wideMore = shopLayout(480, 270, false, NONE, null, 12);
   assert.deepEqual([wideAll.finds.length, wideAll.more], [11, 0], 'eleven finds fit');
-  assert.deepEqual([wideMore.finds.length, wideMore.more], [10, 2], 'twelve: ten, and the last place left for +2');
+  assert.deepEqual([wideMore.finds.length, wideMore.more], [10, 2], 'twelve: ten, and the last place left for paging');
   assert.deepEqual(wideAll.finds[10], [218, 148, 18, 18]);
   const small = shopLayout(240, 210, false, NONE);
   assert.deepEqual(small.panel, [2, 2, 236, 208]);
@@ -245,6 +245,37 @@ test('the inventory at the sizes checked by hand', () => {
   assert.equal(bagLayout(480, 270, false, NONE, counts).panel[3], 176);
   assert.equal(bagLayout(580, 216, true, NONE, counts).panel[3], 196);
   assert.deepEqual(bagLayout(240, 210, false, NONE, counts).back, [174, 144, 60, 13]);
+});
+
+test('the inventory and Sell page through every find, with a fixed button clear of other actions', () => {
+  for (const c of CASES) {
+    const { W, H, safe, touch } = c;
+    for (const finds of [0, 1, 5, 12, 21]) {
+      for (const lay of [
+        bagLayout(W, H, touch, safe, { worn: 8, stash: 12, belt: 3, finds }),
+        shopLayout(W, H, touch, safe, null, finds),
+      ]) {
+        const first = findPage(lay), what = name(c) + ' ' + finds;
+        const covered = [];
+        for (let i = 0; i < first.pages; i++) {
+          const page = findPage(lay, i);
+          assert.ok(page.end - page.start <= lay.finds.length);
+          assert.deepEqual(page.button, first.button, what);
+          for (let j = page.start; j < page.end; j++) covered.push(j);
+        }
+        assert.deepEqual(covered, Array.from({ length: finds }, (_, i) => i), what);
+        assert.equal(findPage(lay, 1000).page, first.pages - 1, 'shrinking the list clamps the page');
+        if (!lay.more) {
+          assert.equal(first.button, null);
+          continue;
+        }
+        assertWhole(first.button, what);
+        assertOnScreen(first.button, c, what);
+        const other = lay.back ? [lay.back, ...lay.belt] : [lay.leave, ...lay.tabs];
+        assertApart([...sellCells(lay), ...other.map((r, i) => ['action' + i, r]), ['pane', lay.pane], ['pager', first.button]], what);
+      }
+    }
+  }
 });
 
 // The village's panels (ui/village-layout.js), at the same sizes: Nanni's BUY and Kessa's kinds are

@@ -536,8 +536,8 @@ function gearPane(L, it, { compare = true, ...o } = {}) {
   const worn = L.g.gear[it.slot];
   return piecePane(it, { worn: compare && worn !== it ? wornLine(worn) : null, ...o });
 }
-// A find of tonight's, as a pane: what it is, and what can be done with it.
-const findPane = (L, it) => gearPane(L, it, { sub: 'Equip to wear now, or keep in shared inventory.', why: L.g.kit.canWear(it).why || null });
+// Keep the rarity and slot in text for finds too. The actions are on the item's sheet.
+const findPane = (L, it) => gearPane(L, it, { why: L.g.kit.canWear(it).why || null });
 // A potion on the belt.
 function beltPane(L) {
   const p = L.g.player, why = p.potionMul <= 0 ? say('pact') : null;

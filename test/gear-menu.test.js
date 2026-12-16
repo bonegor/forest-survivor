@@ -5,15 +5,15 @@ import { SpoilsReveal, SpoilsScreen } from '../public/js/ui/reward-reels.js';
 import { UI } from '../public/js/ui/ui.js';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
-import { rollItem, itemPrice } from '../public/js/shared/items.js';
+import { rollItem, itemPrice, LEGENDARY } from '../public/js/shared/items.js';
 import { applyRun, defaultProfile, resolveSpoil, MAX_STASH, manageInventory } from '../public/js/shared/profile.js';
 import { makeRunId, packSpoils, unpackSpoils } from '../public/js/shared/spoils.js';
 
 const common = rollItem(mulberry32(1), { slot: 'boots' });
 const magical = rollItem(mulberry32(49), { slot: 'ring' });
 const ctx = document.createElement('canvas').getContext('2d');
-function review(count = 12, W = 320, H = 240) {
-  const items = Array.from({ length: count }, (_, i) => ({ ...(i % 2 ? common : magical), seed: i + 1 }));
+function review(count = 12, W = 320, H = 240, first = magical) {
+  const items = Array.from({ length: count }, (_, i) => ({ ...(i % 2 ? common : first), seed: i + 1 }));
   const saved = applyRun(defaultProfile(), { mode: 's15', hero: 'knight', time: 300, found: count,
     sealedGear: true, runId: makeRunId(), runFrom: 0, spoils: packSpoils(items.map(item => ({ item, state: 'sealed' }))) });
   assert.equal(saved.ok, true);
@@ -42,20 +42,25 @@ function review(count = 12, W = 320, H = 240) {
   return { items, ui, store, reveal, draw, press };
 }
 
+const sizes = [[580, 216], [480, 270], [320, 240], [293, 633], [240, 210], [580, 180], [228, 172]];
+function separated(ui, W, H) {
+  for (const [i, a] of ui.items.entries()) {
+    assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.w <= W && a.y + a.h <= H,
+      `${W}x${H}: ${a.id} is inside the viewport`);
+    for (const b of ui.items.slice(i + 1)) {
+      const overlap = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+      assert.equal(overlap, false, `${W}x${H}: ${a.id} and ${b.id} remain separate targets`);
+    }
+  }
+}
+
 test('gear decisions remain separated and on screen from short-wide to narrow-portrait layouts', async () => {
-  for (const [W, H] of [[580, 216], [480, 270], [320, 240], [293, 633], [240, 210]]) {
+  for (const [W, H] of sizes) {
     const r = review(12, W, H), visited = new Set(), before = JSON.stringify(r.store.profile);
     for (let page = 0; page < 12; page++) {
       r.draw();
-      for (const control of r.ui.items) {
-        assert.ok(control.x >= 0 && control.y >= 0 && control.x + control.w <= W && control.y + control.h <= H,
-          `${W}x${H}: ${control.id} is inside the viewport`);
-        if (control.id.startsWith('find_')) visited.add(Number(control.id.slice(5)));
-      }
-      for (const [i, a] of r.ui.items.entries()) for (const b of r.ui.items.slice(i + 1)) {
-        const overlap = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-        assert.equal(overlap, false, `${W}x${H}: ${a.id} and ${b.id} remain separate targets`);
-      }
+      separated(r.ui, W, H);
+      for (const control of r.ui.items) if (control.id.startsWith('find_')) visited.add(Number(control.id.slice(5)));
       const next = r.ui.items.find(item => item.id === 'finds_next');
       if (!next || next.disabled) break;
       await r.press('finds_next');
@@ -63,6 +68,51 @@ test('gear decisions remain separated and on screen from short-wide to narrow-po
     assert.deepEqual([...visited].sort((a, b) => a - b), Array.from({ length: 12 }, (_, i) => i));
     assert.equal(JSON.stringify(r.store.profile), before, 'browsing every page does not settle or sell loot');
   }
+});
+
+const ring = seed => ({ ...rollItem(mulberry32(seed), { slot: 'ring', hero: 'knight', minRarity: LEGENDARY }), identified: true });
+test('comparison scroll buttons never cover each other or the decisions, even at minimum height', async () => {
+  for (const [W, H] of sizes) {
+    const r = review(1, W, H, ring(69));
+    r.store.profile.gear.knight = { ring: ring(37) };
+    r.store.profile.stash = Array(MAX_STASH).fill(common);
+    await r.press('find_0');
+    r.draw();
+    separated(r.ui, W, H);
+    for (const side of ['new', 'worn']) {
+      const arrow = dir => r.ui.items.find(it => it.id === `claim_${side}_${dir}`);
+      if (H < 200 && W < 240) assert.ok(arrow('down'), 'the narrow comparison scrolls');
+      if (!arrow('down')) continue;
+      await r.press(arrow('down').id);
+      assert.ok(r.reveal.detailScroll[side] > 0);
+      await r.press(arrow('up').id);
+      assert.equal(r.reveal.detailScroll[side], 0);
+    }
+    await r.press('claim_stash');
+    r.draw();
+    assert.ok(r.ui.items.some(it => it.id === 'detail_page'));
+    separated(r.ui, W, H);
+    assert.equal(r.store.calls.length, 0, 'reading either card and opening storage never sells gear');
+  }
+});
+
+test('selling valuable finds opens on Back and only an explicit confirmation settles the sale', async () => {
+  const r = review(2, 228, 172, ring(69)), gold = r.store.profile.gold;
+  await r.press('find_0');
+  await r.press('claim_sell');
+  r.draw();
+  assert.equal(r.ui.focusId, 'detail_close');
+  assert.match(r.reveal.claimDialog.actions[0].label, new RegExp(String(itemPrice(r.items[0]))));
+  separated(r.ui, 228, 172);
+  await r.press('detail_close');
+  assert.equal(r.reveal.claimDialog, null);
+  assert.equal(r.store.calls.length, 0);
+  await r.press('claim_sell');
+  await r.press('detail_sell');
+  assert.equal(r.store.calls.length, 1);
+  assert.equal(r.store.calls[0].action, 'sell');
+  assert.equal(r.store.calls[0].index, 0);
+  assert.equal(r.store.profile.gold, gold + itemPrice(r.items[0]));
 });
 
 test('review and quick sale on later pages act on the shown find and retain pending magic', async () => {

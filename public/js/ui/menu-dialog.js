@@ -1,10 +1,10 @@
 import { input, padKey } from '../engine/input.js';
 import { SPR } from '../engine/sprites.js';
 import { clamp } from '../engine/util.js';
-import { panel, button, dim, drawRich, drawText, wrapText } from './ui.js';
+import { panel, button, dim, drawRich, drawText, wrapText, fitText } from './ui.js';
 
-// A bag's cells (opts.cells): CELL square, GAP apart, the grid held 14 in from each side as the text is.
-const CELL = 22, GAP = 2;
+// A bag's cells (opts.cells) sit 14 in from each side, as the text does.
+const GAP = 2;
 
 // A 1-pixel frame round a box.
 function frame(ctx, x, y, w, h, color) {
@@ -25,6 +25,7 @@ export class MenuDialog {
     this.title = title;
     this.lines = lines;
     this.actions = actions;
+    this.closeLabel = opts.closeLabel || 'BACK';
     this.scroll = 0;
     this.tight = !!opts.tight; // an item's sheet (ui/loot-ui.js): no empty row after an entry, and nearer the top
     this.cells = opts.cells || null;
@@ -42,6 +43,9 @@ export class MenuDialog {
       return this.compact ? out : out.concat([{ text: '', color: '' }]);
     });
     let content = 0, cols = 0, gridH = 0;
+    // Keep eight equipment slots together on the narrowest screens. A lone
+    // shield on a second row would leave no room to read or scroll its stats.
+    const size = clamp(Math.floor((w - 28 + GAP) / this.cols) - GAP, 18, 22);
     if (cells) {
       // The cell in focus (the one asked for, else last frame's) shows its lines above the notes.
       const want = ui.pending !== undefined ? ui.pending : ui.focusId;
@@ -57,19 +61,23 @@ export class MenuDialog {
         this.tall = Math.max(0, ...cells.map(c => c.lines ? wrap(c.lines).length + 1 : 0)) + wrap(this.lines).length;
       }
       content = this.tall * 10;
-      cols = Math.max(1, Math.min(this.cols, Math.floor((w - 28 + GAP) / (CELL + GAP))));
-      gridH = Math.ceil(cells.length / cols) * (CELL + GAP) + 3;
+      cols = Math.max(1, Math.min(this.cols, Math.floor((w - 28 + GAP) / (size + GAP))));
+      gridH = Math.ceil(cells.length / cols) * (size + GAP) + 3;
     }
     const rows = wrap(this.cell ? [...(this.cell.lines || []), ' ', ...this.lines] : this.lines);
     if (!cells) content = rows.length * 10;
-    const actions = [...this.actions, { id: 'close', label: 'BACK' }];
+    const actions = [...this.actions, { id: 'close', label: this.closeLabel }];
     const actionStep = actions.length >= 4 && H < 250 ? 18 : 21;
-    const foot = actions.length * actionStep + 12;
+    // Keep room for two separate scroll buttons even above a full set of actions.
+    // On the shortest screens use the spare space above the panel before reducing its padding.
+    const actionH = actions.length * actionStep;
+    const tight = this.tight || H - 44 - gridH - 22 - actionH - 12 < 32;
+    const foot = actionH + (H - 20 - gridH - 22 - actionH - 12 < 32 ? 8 : 12);
     // A tall one leaves the top 38 clear: its plate reaches 12 above it, and centred it would cover
     // the screen's own title (header(), rows 7-25) with the title's ends showing either side. Short
     // ones stay centred.
-    const h = Math.min(H - (this.tight ? 20 : 44), Math.max(120, content + gridH + foot + 22));
-    const y = Math.max(this.tight ? 14 : 38, Math.round((H - h) / 2)), grid = y + 14, top = grid + gridH, room = h - foot - 22 - gridH;
+    const h = Math.min(H - (tight ? 20 : 44), Math.max(120, content + gridH + foot + 22));
+    const y = Math.max(tight ? 14 : 38, Math.round((H - h) / 2)), grid = y + 14, top = grid + gridH, room = h - foot - 22 - gridH;
     // Keep a full line in common between pages, with no fractional line at
     // the foot. A sheet just a few pixels too tall still uses all its room.
     const visible = room >= 10 && rows.length * 10 - room >= 10 ? Math.floor(room / 10) * 10 : room;
@@ -119,29 +127,29 @@ export class MenuDialog {
     }
     let result = null;
     if (cells) {
-      const gx = x + Math.round((w - (cols * (CELL + GAP) - GAP)) / 2);
+      const gx = x + Math.round((w - (cols * (size + GAP) - GAP)) / 2);
       cells.forEach((c, i) => {
-        const cx = gx + (i % cols) * (CELL + GAP), cy = grid + Math.floor(i / cols) * (CELL + GAP);
-        if (!c.inert && ui.item('detail_' + c.id, cx, cy, CELL, CELL, { disabled: c.disabled })) result = c.id;
+        const cx = gx + (i % cols) * (size + GAP), cy = grid + Math.floor(i / cols) * (size + GAP);
+        if (!c.inert && ui.item('detail_' + c.id, cx, cy, size, size, { disabled: c.disabled })) result = c.id;
         // In focus: lit inside and a pulsing rim round its own colour, as a button's; a rim alone
         // would read as a Legendary's gold frame.
         const on = !c.inert && ui.focused('detail_' + c.id);
         ctx.fillStyle = on ? '#3a3448' : '#201e2b';
-        ctx.fillRect(cx, cy, CELL, CELL);
-        if (c.inert) return frame(ctx, cx, cy, CELL, CELL, '#262b44');
-        frame(ctx, cx, cy, CELL, CELL, c.color || '#3a4466');
-        if (on) frame(ctx, cx - 1, cy - 1, CELL + 2, CELL + 2, Math.sin(ui.t * 6) > 0 ? '#ffffff' : '#fee761');
+        ctx.fillRect(cx, cy, size, size);
+        if (c.inert) return frame(ctx, cx, cy, size, size, '#262b44');
+        frame(ctx, cx, cy, size, size, c.color || '#3a4466');
+        if (on) frame(ctx, cx - 1, cy - 1, size + 2, size + 2, Math.sin(ui.t * 6) > 0 ? '#ffffff' : '#fee761');
         const img = SPR[c.icon]?.frames[0].c;
         if (img) {
           if (c.dim) ctx.globalAlpha = 0.3;
-          ctx.drawImage(img, cx + Math.floor((CELL - img.width) / 2), cy + Math.floor((CELL - img.height) / 2));
+          ctx.drawImage(img, cx + Math.floor((size - img.width) / 2), cy + Math.floor((size - img.height) / 2));
           ctx.globalAlpha = 1;
         }
-        if (c.mark) drawText(ctx, c.mark, cx + CELL - 7, cy + 2, { color: '#63b8ff' });
+        if (c.mark) drawText(ctx, c.mark, cx + size - 7, cy + 2, { color: '#63b8ff' });
       });
     }
     actions.forEach((a, i) => {
-      if (button(ctx, ui, 'detail_' + a.id, x + 14, y + h - foot + i * actionStep + 3, w - 28, 16, a.label, { disabled: a.disabled, color: a.color || (i === 0 && this.actions.length ? '#fee761' : '#c0cbdc') })) result = a.id;
+      if (button(ctx, ui, 'detail_' + a.id, x + 14, y + h - foot + i * actionStep + 3, w - 28, 16, fitText(a.label, w - 38), { disabled: a.disabled, color: a.color || (i === 0 && this.actions.length ? '#fee761' : '#c0cbdc') })) result = a.id;
     });
     ui.end();
     if (input.pressed('back')) result = 'close';

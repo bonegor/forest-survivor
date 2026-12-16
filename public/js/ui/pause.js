@@ -111,7 +111,7 @@ export class PauseOverlay {
     const gearRelics = [...p.gearRanks.passives].filter((id) => !p.passives.has(id)).length;
     const relicRows = powers.slice(0, p.passives.size + gearRelics), otherRows = powers.slice(relicRows.length);
     const rightRows = otherRows.length ? [...(relicRows.length ? relicRows : [NONE_ROW]), POWERS_ROW, ...otherRows] : relicRows;
-    const belt = g.hud.loadout(W, H), above = belt.y - 6 - 14;
+    const belt = g.hud.loadout(W, H, this.touchLayout), above = belt.y - 6 - 14;
     const tall = this.touchLayout ? 22 : 0; // on a touch screen the four buttons 17 high at a 24 pitch: room for a thumb
     const rowsIn = (room) => Math.floor((room - 122 - tall - (auto ? 18 : 0)) / 15);
     const clear = Math.max(1, p.weapons.length) <= rowsIn(above);

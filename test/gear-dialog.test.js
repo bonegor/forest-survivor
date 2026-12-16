@@ -47,7 +47,7 @@ function saving(screen) {
 
 test('Equipment and Inventory lay their item cells and buttons out on screen, apart, from desktop to the smallest phone', () => {
   input.mouse.x = input.mouse.y = -1;
-  for (const [W, H] of [[640, 360], [480, 270], [320, 240], [240, 210]]) {
+  for (const [W, H] of [[640, 360], [480, 270], [320, 240], [240, 210], [580, 180], [228, 172]]) {
     const { screen, ui } = camp({ worn: twoWorn(), stash: MAX_STASH });
     for (const open of [() => screen.equipment('knight'), () => screen.inventory('knight')]) {
       open();

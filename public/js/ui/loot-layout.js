@@ -75,10 +75,21 @@ export const cellRow = (n, x, y, cs, step) => Array.from({ length: Math.max(0, n
 
 // How many of n finds a row shows from x, its cells c a side and step apart, none reaching past
 // `end`: all of them where they fit, else one place fewer than fit, the last place left free for
-// the count of the rest (+N).
+// a button to page through the rest.
 function findsFit(n, x, end, c, step) {
   const places = Math.max(0, Math.floor((end - x - c) / step) + 1);
   return n <= places ? n : Math.max(0, places - 1);
+}
+
+// Page through the undecided finds, never their original collection indices.
+// The button holds its place even when the last page is only partly filled.
+export function findPage({ finds, more, cs }, requested = 0) {
+  const capacity = finds.length, total = capacity + more;
+  const pages = capacity && more ? Math.ceil(total / capacity) : 1;
+  const page = clamp(requested, 0, pages - 1);
+  const start = page * capacity;
+  const button = pages > 1 ? [finds.at(-1)[0] + cs + 2, finds[0][1], cs, cs] : null;
+  return { page, pages, start, end: Math.min(total, start + capacity), total, button };
 }
 
 // SELL's cells in the body's room (from y `by`, `6 * rowH` high), from the list's x `lx` and

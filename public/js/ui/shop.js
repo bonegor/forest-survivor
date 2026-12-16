@@ -27,9 +27,9 @@ import { LOOT } from '../data/loot.js';
 import { say } from '../data/nanni.js';
 import { RARITIES } from '../shared/items.js';
 import { panel, button, dim, drawText, fitText } from './ui.js';
-import { shopLayout } from './loot-layout.js';
+import { shopLayout, findPage } from './loot-layout.js';
 import {
-  priceTag, drawRow, itemCell, itemPane, paneWell, paneNote, panelHead, tabStep, armedLabel, Reveal, ItemSheet,
+  priceTag, drawRow, findPager, itemCell, itemPane, paneWell, paneNote, panelHead, tabStep, armedLabel, Reveal, ItemSheet,
 } from './loot-ui.js';
 
 const TABS = ['BUY', 'SELL', 'GAMBLE', 'SERVICES'];
@@ -44,14 +44,14 @@ const VEIL = 'rgba(8,6,16,0.45)';
 // hand (the inventory says the like, ui/bag.js). A mouse and a finger need telling, for their
 // first press does not act here.
 const HINT = {
-  touch: 'Tap a thing to read it. Tap it again to trade.',
-  mouse: 'Click a thing to read it. Click it again to trade.',
+  touch: 'Tap once to inspect. Tap again to trade.',
+  mouse: 'Click once to inspect. Click again to trade.',
   kb: 'Arrows to inspect. Enter to trade.',
 };
 // numbered: how many rows the number keys reach (none on SELL's grid), named on a keyboard.
 const hint = (numbered) => numbered > 0 && input.device === 'kb'
   ? `${numbered > 1 ? '1–' + numbered : '1'} or arrows to inspect. Enter or the same number to trade.`
-  : HINT[input.device] || `The stick chooses a thing. ${padKey('A')} trades.`;
+  : HINT[input.device] || `Move to inspect. ${padKey('A')} to trade.`;
 
 // What a row's action reads on the action bar. A piece of gear's primary says it is a purchase and
 // where it goes (BUY · EQUIP, BUY · REPLACE); every other action reads its own short word
@@ -70,6 +70,8 @@ export class ShopOverlay {
     this.lockTime = 0; // none of the kit's lock: the hold (draw) drops presses and still lets the focus move
     this.noSpace = true; // Space is the ultimate: mashed, it must not buy, sell or leave
     this.tab = 0; // 0 BUY, 1 SELL, 2 GAMBLE, 3 SERVICES
+    this.findPage = 0;
+    this.touchLayout = input.device === 'touch' || globalThis.navigator?.maxTouchPoints > 0;
     this.sel = null; // the chosen row's or cell's key, or none: what the pane and the action bar show
     this.sheet = null; // an item's ItemSheet while it is up
     this.reveal = null; // a gamble's Reveal while it plays
@@ -107,7 +109,7 @@ export class ShopOverlay {
     // held (it takes the focus, a press on it is dropped and never kept), nothing is chosen and
     // the keys the shop reads itself are dropped. The arrows still move the focus.
     const held = this.t < LOOT.hold || !!this.reveal;
-    const lay = shopLayout(W, H, input.device === 'touch', view.safe, g.hud.loadout(W, H), g.kit.finds().length);
+    const lay = shopLayout(W, H, this.touchLayout, view.safe, g.hud.loadout(W, H, this.touchLayout), g.kit.finds().length);
     const [px, py, pw, ph] = lay.panel;
     // The press that may skip a reveal (Enter, a pad's A, a click, a tap; never Space), noted
     // before the kit drops it on a held item.
@@ -148,7 +150,9 @@ export class ShopOverlay {
     });
 
     // The body: what the tab holds, and of it the thing chosen, if it is still there.
-    const things = this.things(loot, lay);
+    const page = findPage(lay, this.findPage);
+    this.findPage = page.page;
+    const things = this.things(loot, lay, page);
     // Number shortcuts address the visible lists, one key a row. SELL uses the inventory grid.
     const numbered = this.tab === SELL ? 0 : Math.min(things.length, ROW_KEYS.length);
     // Quick presses share activate() with Enter and the pointer, including the
@@ -171,7 +175,13 @@ export class ShopOverlay {
     const chosen = () => things.find((th) => th.m.key === this.sel) || null;
     let cur = chosen();
     if (!cur) this.sel = null;
-    if (this.tab === SELL) this.captions(ctx, lay);
+    if (this.tab === SELL) {
+      this.captions(ctx, lay);
+      if (page.button && findPager(ctx, ui, 'shop_next_finds', lay.finds, page, lay.captions === 'beside', held)) {
+        this.findPage = (page.page + 1) % page.pages;
+        this.sel = cur = null;
+      }
+    }
     // The pane before the rows: whether it showed the chosen row whole decides what a press on
     // that row does this frame. A reveal plays in its place.
     let whole = !this.reveal && this.showPane(ctx, lay.pane, cur, numbered);
@@ -179,7 +189,7 @@ export class ShopOverlay {
     for (const th of things) {
       const selected = th.m.key === this.sel;
       const r = th.cell
-        ? itemCell(ctx, ui, th.id, th.rect, th.m, { selected, held })
+        ? itemCell(ctx, ui, th.id, th.rect, th.m, { selected, held, group: th.group, priceInPane: true })
         : drawRow(ctx, ui, th.id, th.rect, th.m, { selected, held, armed: selected && this.armed === 'shop_primary', purse });
       // A row in focus keeps Left and Right: by the kit's geometry either would land on a tab.
       // Right reaches INVENTORY (below). SELL's cells keep nothing, the arrows walk their grid; but
@@ -282,35 +292,33 @@ export class ShopOverlay {
   // What the current tab holds, each thing with the ui item it is and its place: Loot's rows down
   // the list (BUY, GAMBLE, SERVICES), or for SELL its cells: his eight slots, the stash's twelve
   // (two rows of six) and the undecided finds that fit, each under the id 'shop_' + its key.
-  things(loot, lay) {
+  things(loot, lay, page) {
     if (this.tab !== SELL) {
       const rows = loot.rows(LISTS[this.tab]).slice(0, lay.rows.length);
       return rows.map((m, i) => ({ id: 'shop_row' + i, rect: lay.rows[i], m, cell: false }));
     }
     const cells = loot.cells(), out = [];
     // end: the last cell of its row (draw: it keeps Right).
-    const put = (list, rects, ends) => rects.forEach((rect, i) => {
+    const put = (list, rects, ends, group) => rects.forEach((rect, i) => {
       const m = list[i];
-      if (m) out.push({ id: 'shop_' + m.key, rect, m, cell: true, end: ends.includes(i) });
+      if (m) out.push({ id: 'shop_' + m.key, rect, m, cell: true, end: ends.includes(i), group });
     });
     put(cells.worn, lay.worn, [lay.worn.length - 1]);
     put(cells.stash, lay.stash, [5, lay.stash.length - 1]);
-    put(cells.finds, lay.finds, [lay.finds.length - 1]);
+    put(cells.finds.slice(page.start, page.end), lay.finds, page.button ? [] : [lay.finds.length - 1], page.button ? 'finds' : null);
     return out;
   }
 
   // SELL's captions: WORN, STASH (over both its rows) and FINDS, above their rows or in the room
   // left of them as the layout has it (lay.captions); with no find yet the FINDS row says so, and
-  // the finds that do not fit are counted (+N) after the last one shown.
+  // a paged row has a counter by its caption (findPager).
   captions(ctx, lay) {
     const mid = (lay.cs - 7) >> 1, above = lay.captions === 'above';
     const caption = (text, [x, y]) => drawText(ctx, text, above ? x : x - 38, above ? y - 10 : y + mid, { color: CAPTION });
     caption('WORN', lay.worn[0]);
     caption(above ? 'INVENTORY' : 'STORED', lay.stash[0]);
-    caption('FINDS', lay.findsAt);
+    if (!lay.more) caption('FINDS', lay.findsAt);
     if (!lay.finds.length) drawText(ctx, 'None yet', lay.findsAt[0], lay.findsAt[1] + mid, { color: FAINT });
-    const last = lay.finds[lay.finds.length - 1];
-    if (last && lay.more > 0) drawText(ctx, '+' + lay.more, last[0] + lay.cs + 3, last[1] + mid, { color: CAPTION });
   }
 
   // The pane: the chosen thing from its own model, in its well. True when every line that must be

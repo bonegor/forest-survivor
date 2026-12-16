@@ -10,7 +10,7 @@ import { MAX_CLAIMS, unpackSpoils } from '../shared/spoils.js';
 import { MenuDialog } from './menu-dialog.js';
 import { IDENTIFICATION_RULE } from './menu-copy.js';
 import { gearPreview } from './gear-preview.js';
-import { button, dim, drawRich, drawText, logo, panel, textWidth, wrapText } from './ui.js';
+import { button, dim, drawRich, drawText, fitText, logo, panel, textWidth, wrapText } from './ui.js';
 import { stepPitch } from './card-fx.js';
 import { itemMount } from './item-mount.js';
 
@@ -19,7 +19,10 @@ const GEAR_SYMBOLS = SLOTS.map(slot => 'g_' + slot);
 const NEUTRAL = '#c28569';
 const TITLE_HELP = 'Your finds are safe. Reopen {Collected Gear} before your next run.';
 const ROOM_HELP = 'Choose a stored item to sell for space. Your new finds stay here until you decide.';
-const sellHelp = item => `Trade this find for {${itemPrice(item)} gold} immediately. You cannot undo the sale.`;
+const needsSaleConfirmation = item => item.rarity >= 2 || !!item.arm;
+const sellHelp = item => needsSaleConfirmation(item)
+  ? `Review the sale for {${itemPrice(item)} gold}. You can still go back before confirming.`
+  : `Trade this find for {${itemPrice(item)} gold} immediately. You cannot undo the sale.`;
 const PAGE = 4;
 const SPIN = 0.78;
 const GAP = 0.22;
@@ -170,26 +173,34 @@ export class SpoilsSelection {
     }
     const perPage = 3, pages = Math.ceil(finds.length / perPage);
     const first = page * perPage, shown = finds.slice(first, first + perPage);
-    const w = Math.min(W - 20, 340), x = Math.round((W - w) / 2), y = Math.max(2, Math.round((H - 158) / 2));
+    const w = Math.min(W - 20, 340), x = Math.round((W - w) / 2), y = Math.max(10, Math.round((H - 158) / 2));
     dim(ctx, W, H, 0.88);
     panel(ctx, x, y, w, 158, { title: 'CHOOSE FINDS TO KEEP', fill: '#15131f' });
-    drawText(ctx, `Keep up to ${MAX_CLAIMS}. Unmarked finds sell for gold.`, W / 2, y + 12, { align: 'center', color: '#c0cbdc' });
+    const full = kept.size >= MAX_CLAIMS;
+    const hint = full ? 'Choose a kept item to free a spot.' : 'Select a find to switch KEEP and SELL.';
+    drawText(ctx, hint, W / 2, y + 12, { align: 'center', color: '#c0cbdc' });
     drawText(ctx, `${kept.size}/${MAX_CLAIMS} marked to keep · Page ${page + 1}/${pages}`, W / 2, y + 23, { align: 'center', color: '#fee761' });
-    if (this.volatile) drawText(ctx, 'Keep this tab open until the run saves.', W / 2, y + 123, { align: 'center', color: '#feae34' });
+    const note = this.volatile ? 'Keep the game open until it saves.' : 'No sale until you confirm.';
+    drawText(ctx, note, W / 2, y + 123, { align: 'center', color: this.volatile ? '#feae34' : '#c0cbdc' });
     ui.begin(dt);
     shown.forEach(({ item }, offset) => {
       const index = first + offset, keep = kept.has(index), row = y + 34 + offset * 29;
       const rarity = RARITIES[item.rarity];
-      if (button(ctx, ui, `select_spoils_${offset}`, x + 9, row, w - 18, 15, `${keep ? 'KEEP' : 'SELL'} · ${itemName(item)}`, { color: rarity.color, disabled: !keep && kept.size >= MAX_CLAIMS })) {
+      const help = keep ? 'Mark this find for sale to free a spot. No gold changes hands until you confirm.'
+        : full ? 'Change one {KEEP} to {SELL} first to free a spot.' : 'Keep this find for review after the sale.';
+      const label = fitText(`${keep ? 'KEEP' : 'SELL'} · ${itemName(item)}`, w - 28);
+      if (button(ctx, ui, `select_spoils_${offset}`, x + 9, row, w - 18, 15, label, { color: rarity.color, disabled: !keep && full, help })) {
         if (keep) kept.delete(index);
         else kept.add(index);
       }
       const base = itemLines(item).filter(line => !line.startsWith('Unidentified')).slice(0, 2);
-      drawText(ctx, `${rarity.name} · ${[...base, `${itemPrice(item)} gold`].join(' · ')}`, W / 2, row + 16, { align: 'center', color: '#c0cbdc' });
+      const price = `${itemPrice(item)} gold`, room = w - 16 - textWidth(`${rarity.name} ·  · ${price}`);
+      const both = base.join(' · '), stats = textWidth(both) <= room ? both : fitText(base[0], room);
+      drawText(ctx, [rarity.name, stats, price].filter(Boolean).join(' · '), W / 2, row + 16, { align: 'center', color: '#c0cbdc' });
     });
     if (button(ctx, ui, 'select_spoils_prev', x + 9, y + 134, 26, 15, '<', { disabled: page === 0 })) this.page--;
     if (button(ctx, ui, 'select_spoils_next', x + w - 35, y + 134, 26, 15, '>', { disabled: page === pages - 1 })) this.page++;
-    if (button(ctx, ui, 'select_spoils_review', W / 2 - 56, y + 134, 112, 15, 'REVIEW SALE', { color: '#fee761' })) {
+    if (button(ctx, ui, 'select_spoils_review', W / 2 - 56, y + 134, 112, 15, 'REVIEW SALE', { color: '#fee761', help: 'Check the gold for every item marked {SELL} across all pages. Go back to change your choices.' })) {
       const gold = finds.reduce((sum, { item }, i) => sum + (kept.has(i) ? 0 : itemPrice(item)), 0);
       const count = finds.length - kept.size;
       this.confirm = new MenuDialog('Confirm overflow sale', [
@@ -374,8 +385,11 @@ export class SpoilsReveal {
     // and unrelated buttons into adjacent columns.
     const w = Math.min(480, W - 20), narrow = w < 360, rowH = narrow ? 68 : 56, gap = 6;
     const needed = Math.max(0, finds.length - (MAX_STASH - store.profile.stash.length));
-    const help = wrapText(needed ? `Need ${needed} more inventory ${needed === 1 ? 'slot' : 'slots'}. Review items or make room.` : 'Keep gear now or review each item.', w - 20);
-    const headH = 32 + help.length * 9, footH = 60;
+    const compact = narrow && H < 192;
+    const help = wrapText(needed ? compact ? `Free ${needed} more inventory ${needed === 1 ? 'slot' : 'slots'}.`
+      : `Need ${needed} more inventory ${needed === 1 ? 'slot' : 'slots'}. Review items or make room.` : 'Keep gear now or review each item.', w - 20);
+    const helpY = compact ? 25 : 29;
+    const headH = helpY + 3 + help.length * 9, footH = 60;
     const perPage = Math.max(1, Math.floor((H - 20 - headH - footH + gap) / (rowH + gap)));
     const pages = Math.ceil(finds.length / perPage), page = this.overviewPage = Math.min(this.overviewPage, pages - 1);
     const shown = finds.slice(page * perPage, (page + 1) * perPage);
@@ -394,7 +408,7 @@ export class SpoilsReveal {
     drawText(ctx, space, invX, y + 15, { align: 'center', color: needed ? '#ffaf77' : '#c0cbdc' });
     drawText(ctx, gold, x + w - 10, y + 15, { align: 'right', color: '#fee761' });
     const message = this.saving ? ['Saving decision…'] : this.claimError ? wrapText(this.claimError, w - 20) : help;
-    message.slice(0, help.length).forEach((line, i) => drawText(ctx, line, W / 2, y + 29 + i * 9, { align: 'center', color: this.claimError ? '#f6757a' : '#8b9bb4' }));
+    message.slice(0, help.length).forEach((line, i) => drawText(ctx, line, W / 2, y + helpY + i * 9, { align: 'center', color: this.claimError ? '#f6757a' : '#8b9bb4' }));
     ui.begin(dt);
     for (const [i, { item, index }] of shown.entries()) {
       const bx = x + 8, by = y + headH + i * (rowH + gap);
@@ -476,23 +490,28 @@ export class SpoilsReveal {
     dim(ctx, W, H, 0.9);
     const title = logo('COLLECTED GEAR');
     const scale = Math.min(1, (W - 16) / title.width), titleH = Math.round(title.height * scale);
-    const cardW = Math.min(150, Math.floor((W - 24) / 2)), cardH = Math.min(134, H - titleH - 124);
+    // Reserve room for two lines of item name and both scroll targets on each card.
+    // Give up the oversized logo and icon first on short landscape screens.
+    const compact = H - titleH - 124 < 76;
+    const cardW = Math.min(150, Math.floor((W - 24) / 2)), cardH = compact ? Math.max(70, H - 115) : Math.min(134, H - titleH - 124);
     const start = Math.max(5, Math.round((H - titleH - cardH - 112) / 2));
-    ctx.drawImage(title, Math.round(center - title.width * scale / 2), start, Math.round(title.width * scale), titleH);
+    const top = compact ? H - cardH - 65 : start + titleH + 45;
+    if (!compact) ctx.drawImage(title, Math.round(center - title.width * scale / 2), start, Math.round(title.width * scale), titleH);
+    else if (top >= 50) drawText(ctx, 'COLLECTED GEAR', center, 3, { align: 'center', color: '#fee761', font: 'gothic' });
     // The find at a whole 2x (its 16-pixel art in the 32 rows between the count and the cards), an
     // enchanted or rarer one breathing a glow of its colour behind it and the count.
     const icon = (SPR[itemIcon(item)] ?? SPR.i_greed).frames[0].c, soft = app.settings?.softFlash === true;
-    const iconScale = Math.max(1, Math.min(2, Math.floor(32 / Math.max(icon.width, icon.height))));
+    const iconScale = compact ? 1 : Math.max(1, Math.min(2, Math.floor(32 / Math.max(icon.width, icon.height))));
     const iconW = icon.width * iconScale, iconH = icon.height * iconScale;
-    const iconCx = center, iconCy = start + titleH + 29;
+    const iconCx = center, iconCy = top - 16;
     if (item.rarity >= 2) {
       ctx.globalAlpha = soft ? 0.45 : 0.45 + 0.15 * Math.sin(ui.t * 2.2);
       ctx.drawImage(glow(rarity.color, 64), iconCx - 30, iconCy - 30, 60, 60);
       ctx.globalAlpha = 1;
     }
-    drawText(ctx, `${claim + 1} OF ${this.claims.length} · ${app.store.profile.gold} GOLD`, center, start + titleH + 5, { align: 'center', color: '#c0cbdc' });
+    drawText(ctx, `${top < 50 ? 'FIND ' : ''}${claim + 1} OF ${this.claims.length} · ${app.store.profile.gold} GOLD`, center, top - (compact ? 33 : 40), { align: 'center', color: '#c0cbdc' });
     ctx.drawImage(icon, iconCx - Math.floor(iconW / 2), iconCy - Math.floor(iconH / 2), iconW, iconH);
-    const top = start + titleH + 45, left = center - cardW - 3, right = center + 3;
+    const left = center - cardW - 3, right = center + 3;
     ui.begin(dt);
     const compareW = Math.min(94, center - 25);
     // A find is reviewed from the finds overview (openClaim), so back returns there, on its row.
@@ -502,7 +521,7 @@ export class SpoilsReveal {
       ui.end();
       return;
     }
-    if (button(ctx, ui, 'claim_compare', center + 18, top - 24, compareW, 15, W < 220 ? 'COMPARE' : 'NEXT RUN STATS', { disabled: this.saving, help: 'Preview your next run with this find equipped. Your current gear stays put.' })) {
+    if (button(ctx, ui, 'claim_compare', center + 18, top - 24, compareW, 15, W < 220 ? 'COMPARE' : 'NEXT RUN STATS', { disabled: this.saving, pointer: false, help: 'Preview your next run with this find equipped. Your current gear stays put.' })) {
       this.showClaimDialog(`Next run · ${HEROES[receipt.hero].title}`, gearPreview(app.store.profile, receipt.hero, item), [], () => this.closeClaimDialog('claim_compare'));
     }
     const marks = claimMarks(item, worn, receipt.hero);
@@ -511,10 +530,10 @@ export class SpoilsReveal {
     // the arrows all along, so they do not re-wrap when the arrows come).
     this.claimCard(ctx, right, top, cardW, cardH, `WORN ${SLOT_NAMES[item.slot].toUpperCase()}`, worn, 'worn', marks.old, !!shape && this.revealHeard < shape.hidden);
     const foot = top + cardH + 14;
-    const equipHint = item.arm ? 'Equip for the technique now · identify to reveal magic' : 'Equip now for base bonuses · identify to reveal magic';
+    const equipHint = W < 314 ? 'Identify to reveal hidden bonuses' : item.arm ? 'Equip for the technique now · identify to reveal magic' : 'Equip now for base bonuses · identify to reveal magic';
     const message = this.claimError || (!compatible ? 'Keep for another hero in your shared inventory' : duplicate ? WEAR_WHY.power : full ? 'Manage inventory to make room for gear' : worn ? 'Replaced gear moves to your inventory' : !itemIdentified(item) ? equipHint : 'Equip now or keep in inventory for later');
     if (message) {
-      const line = wrapText(message, W - 12)[0];
+      const line = fitText(message, W - 12);
       drawText(ctx, line, center, foot - 10, { align: 'center', color: this.claimError || duplicate ? '#f6757a' : '#c0cbdc' });
     }
     const equipHelp = refusal || (worn && full ? 'Free an inventory slot for the item you are wearing.'
@@ -523,8 +542,18 @@ export class SpoilsReveal {
     const identifyHelp = app.store.profile.gold < cost ? `You need {${cost - app.store.profile.gold} more gold} to reveal this magic.`
       : `Reveal the hidden bonuses and keep reviewing. The next identification costs {${IDENTIFICATION_STEP} more gold} for any hero.`;
     if (button(ctx, ui, 'claim_equip', left, foot, cardW, 15, this.saving ? 'SAVING…' : 'EQUIP NOW', { disabled: duplicate || !compatible || full && !!worn || this.saving, color: '#ead4aa', help: equipHelp })) this.resolveClaim('equip', revision);
-    if (button(ctx, ui, 'claim_sell', right, foot, cardW, 15, `SELL +${itemPrice(item)}`, { disabled: this.saving, color: '#feae34', help: sellHelp(item) })) this.resolveClaim('sell', revision);
-    if (button(ctx, ui, 'claim_identify', left, foot + 21, cardW, 15, itemIdentified(item) ? 'IDENTIFIED' : `IDENTIFY ${cost} GOLD`, { disabled: this.saving || itemIdentified(item) || app.store.profile.gold < cost, color: '#63b8ff', help: itemIdentified(item) ? null : identifyHelp })) this.resolveClaim('identify', revision, cost);
+    if (button(ctx, ui, 'claim_sell', right, foot, cardW, 15, `SELL +${itemPrice(item)}`, { disabled: this.saving, color: '#feae34', help: sellHelp(item) })) {
+      if (!needsSaleConfirmation(item)) this.resolveClaim('sell', revision);
+      else this.showClaimDialog('Sell this find?', [
+        { text: `${rarity.name} · ${itemName(item)}`, color: rarity.color },
+        'You cannot undo this sale.',
+      ], [{ id: 'sell', label: `SELL FOR ${itemPrice(item)} GOLD`, color: '#feae34' }], action => {
+        this.closeClaimDialog('claim_sell');
+        if (action === 'sell') this.resolveClaim('sell', revision);
+      });
+    }
+    const identify = `IDENTIFY ${cost} GOLD`, costLabel = textWidth(identify) <= cardW - 8 ? identify : `IDENTIFY ${cost} G`;
+    if (button(ctx, ui, 'claim_identify', left, foot + 21, cardW, 15, itemIdentified(item) ? 'IDENTIFIED' : costLabel, { disabled: this.saving || itemIdentified(item) || app.store.profile.gold < cost, color: '#63b8ff', help: itemIdentified(item) ? null : identifyHelp })) this.resolveClaim('identify', revision, cost);
     if (button(ctx, ui, 'claim_stash', right, foot + 21, cardW, 15, full ? 'MANAGE INVENTORY' : 'KEEP IN INVENTORY', { disabled: this.saving, color: '#fee761', help: full ? ROOM_HELP : 'Save this find for {any hero}. Equip or sell it later in the village.' })) {
       if (full) this.openInventory();
       else this.resolveClaim('stash', revision);
@@ -650,8 +679,8 @@ export class SpoilsReveal {
     if (mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h) scroll += Math.sign(mouse.wheel || 0) * 2;
     if (overflow) {
       const ui = this.app.ui;
-      if (button(ctx, ui, `claim_${key}_up`, x + w - 20, y + dy, 15, 12, '↑', { disabled: scroll <= 0 })) scroll -= 2;
-      if (button(ctx, ui, `claim_${key}_down`, x + w - 20, y + h - 18, 15, 12, '↓', { disabled: scroll >= most })) scroll += 2;
+      if (button(ctx, ui, `claim_${key}_up`, x + w - 20, y + dy, 15, 12, '↑', { pointer: false, disabled: scroll <= 0 })) scroll -= 2;
+      if (button(ctx, ui, `claim_${key}_down`, x + w - 20, y + h - 18, 15, 12, '↓', { pointer: false, disabled: scroll >= most })) scroll += 2;
     }
     if (newly) {
       // A line landing below the card's window brings it into view (on a small screen, a Legendary's

@@ -805,8 +805,9 @@ export class Hud {
     if (g.state === 'dying') this.drawDepartingSoul(ctx);
   }
 
-  loadout(W, H) {
-    return loadoutLayout(W, H, input.device === 'touch', loadoutItems(this.g, this.held), view.safe);
+  // Open menus pin their layout so a device handoff keeps the same targets.
+  loadout(W, H, touch = input.device === 'touch') {
+    return loadoutLayout(W, H, touch, loadoutItems(this.g, this.held), view.safe);
   }
 
   // Whether a screen stands over the run: the level-up's cards ('levelup'), or a chest's, a
