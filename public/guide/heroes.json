@@ -1,0 +1,455 @@
+[
+  {
+    "id": "knight",
+    "title": "Knight",
+    "name": "Sir Aldric",
+    "ultimate": "Whirlwind",
+    "after": null,
+    "minutes": null,
+    "dungeon": null,
+    "recipes": [
+      {
+        "weapon": "Longsword",
+        "rank": 8,
+        "partner": "Gauntlets of Might",
+        "evolution": "Excalibur",
+        "need": null,
+        "buy": false
+      }
+    ]
+  },
+  {
+    "id": "archer",
+    "title": "Ranger",
+    "name": "Lyra",
+    "ultimate": "Arrow Storm",
+    "after": "Knight",
+    "minutes": 5,
+    "dungeon": "Knight",
+    "recipes": [
+      {
+        "weapon": "Hunting Bow",
+        "rank": 8,
+        "partner": "Eagle Feather",
+        "evolution": "Stormstring",
+        "need": "Slay 4,000 monsters, counted as on Veteran",
+        "buy": false
+      }
+    ]
+  },
+  {
+    "id": "mage",
+    "title": "Sorcerer",
+    "name": "Eldrin",
+    "ultimate": "Cataclysm",
+    "after": "Ranger",
+    "minutes": 5,
+    "dungeon": "Ranger",
+    "recipes": [
+      {
+        "weapon": "Fireball",
+        "rank": 8,
+        "partner": "Spellbook",
+        "evolution": "Meteor Storm",
+        "need": "Survive 4:00 in one run",
+        "buy": false
+      }
+    ]
+  },
+  {
+    "id": "rogue",
+    "title": "Shadow",
+    "name": "Kael",
+    "ultimate": "Shadow Dance",
+    "after": "Sorcerer",
+    "minutes": 5,
+    "dungeon": "Sorcerer",
+    "recipes": [
+      {
+        "weapon": "Shadow Blade",
+        "rank": 8,
+        "partner": "Swift Boots",
+        "evolution": "Shadowstrike",
+        "need": null,
+        "buy": false
+      }
+    ]
+  },
+  {
+    "id": "necromancer",
+    "title": "Necromancer",
+    "name": "Morvath",
+    "ultimate": "Army of the Dead",
+    "after": "Shadow",
+    "minutes": 5,
+    "dungeon": "Shadow",
+    "recipes": [
+      {
+        "weapon": "Raise Dead",
+        "rank": 8,
+        "partner": "Scholar's Crown",
+        "evolution": "Legion of the Damned",
+        "need": "Reach level 45",
+        "buy": false
+      },
+      {
+        "weapon": "Miasma",
+        "rank": 8,
+        "partner": "Troll Blood",
+        "evolution": "Pestilence",
+        "need": null,
+        "buy": false
+      }
+    ]
+  },
+  {
+    "id": "paladin",
+    "title": "Paladin",
+    "name": "Dame Seraphine",
+    "ultimate": "Sanctum",
+    "after": "Necromancer",
+    "minutes": 5,
+    "dungeon": null,
+    "recipes": [
+      {
+        "weapon": "Smite",
+        "rank": 8,
+        "partner": "Vitality Amulet",
+        "evolution": "Judgement",
+        "need": null,
+        "buy": false
+      }
+    ]
+  },
+  {
+    "id": "druid",
+    "title": "Druid",
+    "name": "Bramwyn",
+    "ultimate": "Overgrowth",
+    "after": "Paladin",
+    "minutes": 5,
+    "dungeon": null,
+    "recipes": [
+      {
+        "weapon": "Snaring Roots",
+        "rank": 8,
+        "partner": "Hourglass",
+        "evolution": "World Root",
+        "need": "Survive 8:00 in one run",
+        "buy": false
+      }
+    ]
+  },
+  {
+    "id": "berserker",
+    "title": "Berserker",
+    "name": "Ylva Wolf-Tooth",
+    "ultimate": "Red Frenzy",
+    "after": "Druid",
+    "minutes": 5,
+    "dungeon": null,
+    "recipes": [
+      {
+        "weapon": "Twin Axes",
+        "rank": 8,
+        "partner": "Gauntlets of Might",
+        "evolution": "Bloodstorm",
+        "need": null,
+        "buy": false
+      }
+    ]
+  },
+  {
+    "id": "witchhunter",
+    "title": "Witch Hunter",
+    "name": "Mercy Crane",
+    "ultimate": "Purge",
+    "after": "Berserker",
+    "minutes": 5,
+    "dungeon": null,
+    "recipes": [
+      {
+        "weapon": "Silver Crossbow",
+        "rank": 8,
+        "partner": "Eagle Feather",
+        "evolution": "Purifier",
+        "need": "Slay 4,000 monsters, counted as on Veteran",
+        "buy": false
+      }
+    ]
+  },
+  {
+    "id": "footman",
+    "title": "Footman",
+    "name": "Garran",
+    "ultimate": "Whirlwind",
+    "after": "Witch Hunter",
+    "minutes": 5,
+    "dungeon": null,
+    "recipes": [
+      {
+        "weapon": "Linebreaker",
+        "rank": 8,
+        "partner": "Plate Armor",
+        "evolution": "Iron Advance",
+        "need": null,
+        "buy": false
+      }
+    ]
+  },
+  {
+    "id": "marksman",
+    "title": "Marksman",
+    "name": "Isolde",
+    "ultimate": "Arrow Storm",
+    "after": "Footman",
+    "minutes": 4,
+    "dungeon": null,
+    "recipes": [
+      {
+        "weapon": "Splitpin Crossbow",
+        "rank": 8,
+        "partner": "Eagle Feather",
+        "evolution": "Splinterline",
+        "need": "Slay 4,000 monsters, counted as on Veteran",
+        "buy": false
+      }
+    ]
+  },
+  {
+    "id": "templar",
+    "title": "Templar",
+    "name": "Edric",
+    "ultimate": "Sanctum",
+    "after": "Marksman",
+    "minutes": 5,
+    "dungeon": null,
+    "recipes": [
+      {
+        "weapon": "Votive Edge",
+        "rank": 8,
+        "partner": "Giant's Belt",
+        "evolution": "Hallowed Boundary",
+        "need": "Reach level 15",
+        "buy": false
+      }
+    ]
+  },
+  {
+    "id": "trailblazer",
+    "title": "Trailblazer",
+    "name": "Sylva",
+    "ultimate": "Arrow Storm",
+    "after": "Templar",
+    "minutes": 5,
+    "dungeon": null,
+    "recipes": [
+      {
+        "weapon": "Wayline Bow",
+        "rank": 8,
+        "partner": "Hourglass",
+        "evolution": "Runewire",
+        "need": "Survive 8:00 in one run",
+        "buy": false
+      }
+    ]
+  },
+  {
+    "id": "thornkeeper",
+    "title": "Thornkeeper",
+    "name": "Rowan",
+    "ultimate": "Overgrowth",
+    "after": "Trailblazer",
+    "minutes": 6,
+    "dungeon": null,
+    "recipes": [
+      {
+        "weapon": "Briar Compass",
+        "rank": 8,
+        "partner": "Giant's Belt",
+        "evolution": "Heartwood Convergence",
+        "need": "Reach level 15",
+        "buy": false
+      }
+    ]
+  },
+  {
+    "id": "wraith",
+    "title": "Wraith",
+    "name": "Vesper",
+    "ultimate": "Shadow Dance",
+    "after": "Thornkeeper",
+    "minutes": 6,
+    "dungeon": null,
+    "recipes": [
+      {
+        "weapon": "Aftercut Blade",
+        "rank": 8,
+        "partner": "Swift Boots",
+        "evolution": "Echo of the Veil",
+        "need": null,
+        "buy": false
+      }
+    ]
+  },
+  {
+    "id": "gravebinder",
+    "title": "Gravebinder",
+    "name": "Nerezza",
+    "ultimate": "Army of the Dead",
+    "after": "Wraith",
+    "minutes": 7,
+    "dungeon": null,
+    "recipes": [
+      {
+        "weapon": "Carrion Tithe",
+        "rank": 8,
+        "partner": "Spellbook",
+        "evolution": "Ravenous Edict",
+        "need": "Survive 4:00 in one run",
+        "buy": false
+      }
+    ]
+  },
+  {
+    "id": "arcanist",
+    "title": "Arcanist",
+    "name": "Solas",
+    "ultimate": "Cataclysm",
+    "after": "Gravebinder",
+    "minutes": 7,
+    "dungeon": null,
+    "recipes": [
+      {
+        "weapon": "Meridian Pendulum",
+        "rank": 8,
+        "partner": "Eagle Feather",
+        "evolution": "Astral Meridian",
+        "need": "Slay 4,000 monsters, counted as on Veteran",
+        "buy": false
+      }
+    ]
+  },
+  {
+    "id": "praetorian",
+    "title": "Praetorian",
+    "name": "Cassian",
+    "ultimate": "Whirlwind",
+    "after": "Arcanist",
+    "minutes": 8,
+    "dungeon": null,
+    "recipes": [
+      {
+        "weapon": "Shieldward Blade",
+        "rank": 8,
+        "partner": "Vitality Amulet",
+        "evolution": "Aegis Reprisal",
+        "need": null,
+        "buy": false
+      }
+    ]
+  },
+  {
+    "id": "seraph",
+    "title": "Seraph",
+    "name": "Aurelia",
+    "ultimate": "Sanctum",
+    "after": "Praetorian",
+    "minutes": 8,
+    "dungeon": null,
+    "recipes": [
+      {
+        "weapon": "Sunwing Edge",
+        "rank": 8,
+        "partner": "Giant's Belt",
+        "evolution": "Aureole Sundering",
+        "need": "Reach level 15",
+        "buy": false
+      }
+    ]
+  },
+  {
+    "id": "boltguard",
+    "title": "Boltguard",
+    "name": "Bran",
+    "ultimate": "Arrow Storm",
+    "after": "Seraph",
+    "minutes": 9,
+    "dungeon": null,
+    "recipes": [
+      {
+        "weapon": "Ratchet Crossbow",
+        "rank": 8,
+        "partner": "Hunter's Mark",
+        "evolution": "Bastion Crank",
+        "need": "Slay 4 bosses in one run",
+        "buy": false
+      }
+    ]
+  },
+  {
+    "id": "swordbearer",
+    "title": "Swordbearer",
+    "name": "Leopold",
+    "ultimate": "Whirlwind",
+    "after": "Boltguard",
+    "minutes": 10,
+    "dungeon": null,
+    "recipes": [
+      {
+        "weapon": "Marchsteel Greatsword",
+        "rank": 8,
+        "partner": "Swift Boots",
+        "evolution": "Roadbreaker",
+        "need": null,
+        "buy": false
+      }
+    ]
+  },
+  {
+    "id": "sentinel",
+    "title": "Sentinel",
+    "name": "Dame Maera",
+    "ultimate": "Sanctum",
+    "after": "Swordbearer",
+    "minutes": 10,
+    "dungeon": null,
+    "recipes": [
+      {
+        "weapon": "Watchblade",
+        "rank": 8,
+        "partner": "Plate Armor",
+        "evolution": "Last Bastion",
+        "need": null,
+        "buy": false
+      }
+    ]
+  },
+  {
+    "id": "eanasir",
+    "title": "Copper Merchant",
+    "name": "Ea-nāṣir",
+    "ultimate": "Liquidation",
+    "after": null,
+    "minutes": null,
+    "dungeon": null,
+    "recipes": [
+      {
+        "weapon": "Whip",
+        "rank": 8,
+        "partner": "Gauntlets of Might",
+        "evolution": "Lion's Lash",
+        "need": null,
+        "buy": false
+      },
+      {
+        "weapon": "Medium Quality Copper",
+        "rank": 8,
+        "partner": "Phoenix Heart",
+        "evolution": "High Quality Copper (not for sale)",
+        "need": "Evolve the Knight's Longsword",
+        "buy": true
+      }
+    ]
+  }
+]

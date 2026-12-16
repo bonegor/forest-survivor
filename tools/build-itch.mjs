@@ -187,6 +187,11 @@ export function buildItch({ demo = false, productUrl, out, zip, noindex = false,
       if (!line.test(src)) throw new Error(`js/engine/audio.js has no "const MUSIC_DIR = '${MUSIC}';" to point at ${musicDir}`);
       data = Buffer.from(src.replace(line, () => `const MUSIC_DIR = '${musicDir}';`));
     }
+    // The social preview belongs to the public site. A demo, offline copy
+    // or store embed should never advertise a link back to the full game.
+    if (f === 'index.html') {
+      data = Buffer.from(data.toString('utf8').replace(/^ +<meta (?:property="og:|name="twitter:)[^>]+>\r?\n/gm, ''));
+    }
     if (f === 'index.html' && noindex) {
       data = Buffer.from(data.toString('utf8').replace('<meta charset="utf-8">', '<meta charset="utf-8">\n  <meta name="robots" content="noindex">'));
     }

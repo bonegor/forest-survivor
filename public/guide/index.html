@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'">
+  <meta name="theme-color" content="#110f1a">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Watch the Forest Survivor trailer, choose a hero and look up their starting weapon, evolution and unlock conditions. Find all three gates in camp.">
+  <meta property="og:title" content="Forest Survivor · Field Guide">
+  <meta property="og:description" content="Watch the trailer and find your first build. Includes all 23 heroes and the three roads out of camp.">
+  <meta property="og:image" content="https://gamevibe.si/camp.png">
+  <meta property="og:url" content="https://gamevibe.si/guide/">
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <link rel="stylesheet" href="guide.css">
+  <title>Field Guide · Forest Survivor</title>
+</head>
+<body>
+  <header>
+    <a class="brand" href="../"><img src="../favicon.svg" width="32" height="32" alt="">Forest Survivor</a>
+    <nav aria-label="Game">
+      <a href="../soundtrack/">Soundtrack</a>
+      <a class="play" href="../">Play game <span aria-hidden="true">→</span></a>
+    </nav>
+  </header>
+  <main>
+    <div class="opening">
+      <div>
+        <div class="eyebrow">Field guide</div>
+        <h1>Survive your first night.</h1>
+        <p>Start as the Knight. Face the horde to swing your sword, then circle back for the gems. At your first level-up, look for Longsword rank 2. It adds a second slash that covers your back.</p>
+        <nav aria-label="Field guide">
+          <a href="#heroes">Hero builds</a>
+          <a href="#camp">Upgrades</a>
+          <a href="#gates">Gates</a>
+        </nav>
+      </div>
+      <figure>
+        <div class="film">
+          <video playsinline controls preload="none" poster="poster.png" width="960" height="540" aria-label="Forest Survivor gameplay trailer" aria-describedby="description">
+            <source src="forest-survivor.mp4" type="video/mp4">
+          </video>
+          <button type="button" id="watch" hidden><span aria-hidden="true">▶</span> Watch trailer · 0:46</button>
+        </div>
+        <figcaption id="description">Gameplay with a full roster. Contains flashes. Music only, featuring <a href="../soundtrack/#skybreaker">Skybreaker</a>.</figcaption>
+        <details id="transcript">
+          <summary>Read the trailer description</summary>
+          <p>Fast instrumental music plays throughout. A Necromancer leads skeletons through a stone hall. A Sorcerer sets the dunes on fire. A winged hero races past flowering trees, then a Knight shields himself against a horde in the woods.</p>
+          <p>Five portraits cycle past. Back at the fire, a full camp has three roads. The Sorcerer lights up a dungeon with fireballs. A Ranger runs between the ice and the horde. A chest opens to reveal three upgrades.</p>
+          <p>The Seraph casts Sanctum and highlights Lightning Strike. Meteors rain down on the desert. A red stripe warns of a charge. In the forest, the Knight faces Grimgut. The music resolves as five heroes gather by a fire under the words “Forest Survivor” and “gamevibe.si”.</p>
+        </details>
+        <a id="download" href="forest-survivor.mp4" hidden>Open the video file</a>
+      </figure>
+    </div>
+
+    <section id="heroes" aria-labelledby="hero-heading">
+      <div class="eyebrow">01 &nbsp; / &nbsp; Hero builds</div>
+      <div class="heading">
+        <h2 id="hero-heading">Choose your hero</h2>
+        <select id="picker" aria-label="Choose your hero" hidden></select>
+      </div>
+      <div id="roster" role="group" aria-label="Hero portraits"></div>
+      <article id="card" aria-live="polite" aria-atomic="true">
+        <div class="portrait" aria-hidden="true"><div class="sprite" id="figure"></div></div>
+        <div class="tactics">
+          <h3 id="name">Sir Aldric</h3>
+          <div class="eyebrow" id="role">Knight</div>
+          <p id="tip">Turn left or right to aim. Clear one side of the pack before you turn. Let your health recover while you make another pass.</p>
+          <p id="ultimate">Survive 2 minutes as the Knight to unlock Whirlwind. Use it when your Fury fills.</p>
+        </div>
+        <div class="build">
+          <h3>How to evolve</h3>
+          <div id="recipes">
+            <p><strong>Longsword</strong> at rank 8<br>+ <strong>Gauntlets of Might</strong><br>+ a chest</p>
+          </div>
+        </div>
+        <div class="recruit">
+          <p id="join">The Knight joins you at the start.</p>
+          <p id="enter">The Knight can enter the Dungeon as soon as the north gate opens.</p>
+        </div>
+      </article>
+      <p class="note">Pick up soul gems for level-up cards. Keep one relic slot open for the matching relic. When <strong>Evolution Ready</strong> appears, walk over a chest from a champion or boss. Each chest evolves one ready weapon.</p>
+      <p id="problem" role="status" hidden></p>
+    </section>
+
+    <section id="camp" aria-labelledby="camp-heading">
+      <div class="eyebrow">02 &nbsp; / &nbsp; The village</div>
+      <h2 id="camp-heading">What stays with you?</h2>
+      <div class="camp">
+        <figure>
+          <img width="960" height="540" loading="lazy" src="village.png" alt="A full camp with all three gates, the four stops and the heroes gathered around the fire.">
+          <figcaption>Each new companion takes a place at the fire. Your first recruit, the Ranger, joins when you finish a run that lasted at least five minutes.</figcaption>
+        </figure>
+        <div>
+          <p><strong>Level-up cards last one run.</strong> Try different weapons each night. The Codex keeps the recipes you discover.</p>
+          <p><strong>Armory upgrades help every hero.</strong> Visit Upgrades in camp or the upgrade shelf at Trade. Might gives 5% more damage for 75 gold. If you keep getting cornered, try Armor for 125. Both prices are for the first rank.</p>
+          <p><strong>Gear stays on its wearer.</strong> Compare loot before you equip it. Move an item to Inventory to give it to another hero. Clear a Dungeon Run to unlock direct transfers.</p>
+          <p><strong>Need to stop?</strong> Use Pause → Quit Run and finish the reward screens to bank your progress. Closing the game mid-run loses that run. You can export your profile from Options → Save File.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="gates" aria-labelledby="gate-heading">
+      <div class="eyebrow">03 &nbsp; / &nbsp; The roads</div>
+      <h2 id="gate-heading">Three gates out of camp</h2>
+      <p class="lead">Walk to a sign or use the last button in the village shortcut bar. Press <kbd>5</kbd> to head east. Once you earn more gates, it opens a list of roads. Press <kbd>5</kbd> again during the walk to skip ahead.</p>
+      <div class="roads">
+        <article>
+          <img width="128" height="88" src="east.png" alt="">
+          <div class="eyebrow">East · Open from the start</div>
+          <h3>Survival</h3>
+          <p>Last 15 minutes and defeat the final boss. Win in the Sunscorch to open the Frostfell, then keep going through the Bloomvale, the Darkwood and the Abyss.</p>
+        </article>
+        <article>
+          <img width="128" height="88" src="north.png" alt="">
+          <div class="eyebrow">North · Win a Survival run</div>
+          <h3>Dungeon Run</h3>
+          <p>Defeat the guardians on three floors. Clear it with the Knight, Ranger, Sorcerer, Shadow and Necromancer in order. Other recruits can enter as soon as the gate opens.</p>
+        </article>
+        <article>
+          <img width="128" height="88" src="west.png" alt="">
+          <div class="eyebrow">West · Clear as Necromancer</div>
+          <h3>Unlimited Survival</h3>
+          <p>There’s no dawn. Ranked keeps your personal best for each hero on Elite. Try Second Wind in the Armory for a revive and Echo to help you clear the opening pack.</p>
+        </article>
+      </div>
+    </section>
+
+    <section aria-labelledby="controls">
+      <div class="eyebrow">04 &nbsp; / &nbsp; Controls</div>
+      <h2 id="controls">On the field</h2>
+      <p class="lead">Move with <kbd>WASD</kbd>, the arrow keys or the left stick. On a touchscreen, drag to move. Your weapons attack automatically. In a crypt you can also strike by hand.</p>
+      <dl>
+        <div><dt>Ultimate</dt><dd>Space · X on gamepad · tap the Fury orb</dd></div>
+        <div><dt>Drink a potion</dt><dd>C or H · press the right stick</dd></div>
+        <div><dt>Manual strike</dt><dd>Shift or X · either shoulder button</dd></div>
+        <div><dt>Pause</dt><dd>Esc or P · Start · tap the pause button</dd></div>
+      </dl>
+      <p>Open Options → Controls for your current device. You can disable hover tips, soften flashes and turn off camera shake in Options.</p>
+    </section>
+  </main>
+  <footer>
+    <a href="../">Play Forest Survivor <span aria-hidden="true">→</span></a>
+    <a href="../soundtrack/">Listen to Second Wind</a>
+  </footer>
+  <script type="module" src="guide.js"></script>
+</body>
+</html>

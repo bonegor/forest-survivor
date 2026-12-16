@@ -95,6 +95,7 @@ test('the release holds the game and its music, not the developer\'s tools, the 
 
 test('the release leaves out the hero table and sheets only the tool pages import', () => {
   const files = releaseFiles();
+  assert.ok(!files.some(f => f.startsWith('guide/') || f === 'camp.png'), 'website guide and preview are separate from the offline release');
   for (const f of ['js/art/heroes.js', 'assets/heroes-approved/index.js']) assert.ok(!files.includes(f), `${f}: left out`);
   assert.ok(files.includes('assets/heroes-approved/game.js'));
   for (const id of Object.keys(approved)) {
@@ -187,6 +188,7 @@ test('the demo build has its own identity and declared playable scope without ch
     assert.equal(manifest.saves.activeRunResume, false);
     assert.deepEqual(r.manifest, manifest);
     assert.match(readFileSync(join(out, 'index.html'), 'utf8'), /<title>Forest Survivor Demo<\/title>/);
+    assert.doesNotMatch(readFileSync(join(out, 'index.html'), 'utf8'), /gamevibe\.si|property="og:|twitter:card/);
     assert.match(readFileSync(new URL('../public/js/engine/build.js', import.meta.url), 'utf8'), /^export const DEMO = false;$/m);
     assert.ok(!existsSync(join(out, 'js/dev')));
     assert.ok(!existsSync(join(out, 'js/bots')));

@@ -20,7 +20,7 @@ import { gearPreview, equippedStats, STAT_ICONS } from './gear-preview.js';
 import { starterRecipe } from './build-guide.js';
 import { openingStats } from './weapon-count.js';
 import { HeroShowcase } from './hero-showcase.js';
-import { DEMO } from '../engine/build.js';
+import { DEMO, RELEASE } from '../engine/build.js';
 import { DEMO_HEROES, DEMO_DETAILS } from '../shared/demo.js';
 
 const SHOWN_HEROES = DEMO ? DEMO_HEROES : HERO_ORDER;
@@ -670,7 +670,11 @@ export class HeroScreen {
       'Clear the Dungeon with Knight, Ranger, Sorcerer, Shadow, then Necromancer to open the west gate. Other heroes may enter once the Dungeon opens.',
       'The west gate leads to Unlimited Survival. Ranked records your best time and title for each hero.',
       'Weapons and relics unlock through milestones in the Codex. Permanent upgrades are bought in the Armory.',
-    ]);
+    ], RELEASE ? [] : [{ id: 'guide', label: 'FIELD GUIDE · NEW TAB' }]);
+    // The guide is a web companion. Packaged games stay offline.
+    this.dialogAction = action => {
+      if (!RELEASE && action === 'guide') window.open('guide/#' + this.lastHero, '_blank', 'noopener,noreferrer');
+    };
     this.app.ui.focus('detail_close');this.app.ui.lock(0.2);
   }
 }

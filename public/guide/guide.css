@@ -1,0 +1,123 @@
+:root {
+  color-scheme: dark;
+  --gold: #ffc669;
+  --cream: #fff0d0;
+  --ink: #100e19;
+  --line: #39344c;
+  --faint: #aba7bf;
+  --brass: #83583b;
+  --mono: 'Cascadia Mono', Consolas, monospace;
+  font: 16px/1.6 system-ui, sans-serif;
+  color: #d7d4e4;
+  background: var(--ink) radial-gradient(ellipse at 70% 0, #241f36, transparent 47%) no-repeat;
+}
+* { box-sizing: border-box }
+body { margin: auto; width: min(1120px, 91%) }
+a { color: var(--gold); text-decoration: none }
+a:hover { color: #fff5dd; text-decoration: underline; text-underline-offset: .3em }
+:focus-visible { outline: 2px solid #fff3a8; outline-offset: 4px }
+button, select { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation }
+[hidden] { display: none !important }
+figure, h1, h2, h3, p, dl, dd { margin: 0 }
+h1, h2, h3, .brand { color: var(--cream); font: bold 1.5rem/1.1 Georgia, serif }
+h1 { margin: 12px 0 20px; font-size: clamp(39px, 4.65vw, 62px); text-wrap: balance; letter-spacing: -.035em }
+h2 { font-size: clamp(32px, 4vw, 46px); margin: 8px 0 26px; letter-spacing: -.025em }
+h3 { font-size: 26px; margin-bottom: 12px }
+p + p { margin-top: 16px }
+strong { color: var(--cream) }
+.eyebrow, nav, footer, #watch { font: bold 13px/1.45 var(--mono); letter-spacing: .07em; text-transform: uppercase; color: var(--gold) }
+header, footer, .brand, nav, .heading, dl > div { display: flex; align-items: center; justify-content: space-between }
+header { padding: 20px 0; border-bottom: 1px solid var(--line) }
+.brand { font-size: 22px; gap: 12px }
+.brand img, .roads img, .sprite { image-rendering: pixelated }
+nav { justify-content: flex-start; gap: 22px }
+.play, #watch, select { border: 1px solid var(--brass); color: var(--gold); background: #291f29; padding: 10px 16px }
+.play:hover, #watch:hover, select:hover { border-color: var(--gold); background: #452b2b; text-decoration: none }
+.opening, .camp { display: grid; align-items: center; gap: 5%; grid-template-columns: minmax(0, 38fr) minmax(0, 57fr) }
+.opening { padding: 64px 0 52px }
+.opening nav { margin-top: 25px; flex-wrap: wrap; row-gap: 12px }
+.opening p { font-size: 17px }
+.film { position: relative; border: 1px solid var(--brass); background: #090812; box-shadow: 0 15px 40px #07061170 }
+video, .camp img { display: block; width: 100%; aspect-ratio: 16/9; height: auto }
+video:not([controls]) { object-fit: cover }
+#watch { position: absolute; transform: translate(-50%, -50%); top: 50%; left: 50%; white-space: nowrap; background-color: #1c1425f7; border-color: var(--gold) }
+#watch span { padding-right: 5px }
+figcaption, .condition, .note, #ultimate { font-size: 14px; color: var(--faint) }
+figcaption { margin-top: 10px }
+#transcript p { font-size: 15px; margin-top: 10px }
+section, footer { padding: 42px 0 52px; border-top: 1px solid var(--line) }
+.heading { gap: 16px; margin-bottom: 25px }
+.heading h2 { margin: 8px 0 0 }
+select { min-width: 207px; padding: 8px 12px; color: var(--cream); font-size: 16px; border-color: #70574b }
+#roster { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; padding-bottom: 14px }
+#roster button { background: #181623; border: 1px solid var(--line); padding: 6px 0; display: grid; place-items: center }
+#roster button:hover { background: #30243a; border-color: var(--brass) }
+#roster button[aria-pressed=true] { border-color: var(--gold); background: radial-gradient(ellipse at bottom, #764032, #291e29 78%) }
+.sprite { background: url(heroes.png) 0 0 / 600% 400%; display: block; aspect-ratio: 1; width: min(100%, 56px) }
+#card { border: 1px solid #534254; display: grid; grid-template-columns: 24fr 38fr 38fr; background: #181623 }
+.portrait { display: grid; place-items: center; background: radial-gradient(ellipse at center, #363453 0, #1d192b 64%, #181623 88%) }
+#figure { width: min(224px, 100%); filter: drop-shadow(0 10px 0 #09081140) }
+.tactics, .build { padding: 28px }
+.tactics h3 { margin-bottom: 4px; font-size: 32px }
+.tactics .eyebrow { margin-bottom: 16px }
+.build { border-left: 1px solid var(--line) }
+.recipe + .recipe { padding-top: 12px; margin-top: 16px; border-top: 1px solid var(--line) }
+.condition, details { margin-top: 10px }
+summary { cursor: pointer; width: fit-content; color: var(--gold); font-size: 15px; padding: 3px 0 }
+.recruit { grid-column: 1 / -1; border-top: 1px solid var(--line); padding: 18px 26px; font-size: 15px; background: #211b2c }
+.recruit p + p { color: #a5c6e8; margin-top: 3px }
+.note { max-width: 86ch; margin-top: 16px }
+.camp { grid-template-columns: minmax(0, 51fr) minmax(0, 44fr); align-items: start }
+.camp img { border: 1px solid #695147 }
+.lead { max-width: 72ch }
+.roads { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4%; margin-top: 30px }
+.roads img { display: block; margin-bottom: 18px }
+.roads h3 { margin: 9px 0 12px }
+kbd { font-family: var(--mono); color: #fff1d2; background: #2b2638; padding: 1px 5px; border-bottom: 1px solid #66566d }
+dl { max-width: 48rem; margin: 16px 0 20px }
+dl > div { padding: 12px 0; border-bottom: 1px solid var(--line); gap: 18px }
+dt { font-weight: 600; color: var(--cream) }
+dd { text-align: right }
+@media (max-width: 960px) {
+  .opening { grid-template-columns: minmax(0, 43fr) minmax(0, 52fr); padding: 40px 0 }
+  .opening p { font-size: 16px }
+  .opening nav { gap: 14px }
+  .tactics, .build { padding: 20px }
+  #card { grid-template-columns: 22fr 39fr 39fr }
+  .camp { grid-template-columns: 1fr; gap: 24px }
+  .camp figure { max-width: 650px }
+}
+@media (max-width: 745px) {
+  .opening { grid-template-columns: 1fr; gap: 26px }
+  h1 { font-size: clamp(40px, 10.8vw, 54px) }
+  .brand { font-size: 19px; gap: 5px }
+  .brand img { width: 26px; height: 26px }
+  nav, footer { font-size: 12px; gap: 12px }
+  .play { padding: 10px 12px }
+  .heading { align-items: flex-start; flex-direction: column; gap: 12px; margin-bottom: 14px }
+  select { width: 100%; height: 46px }
+  #roster { display: none }
+  #card { grid-template-columns: 1fr 2fr }
+  .portrait { align-self: stretch }
+  .build { grid-column: 1 / -1; border-left: none; border-top: 1px solid var(--line) }
+  .tactics, .build, .recruit { padding: 18px }
+  .tactics { padding-left: 6px }
+  .tactics h3 { font-size: 26px }
+  .roads { grid-template-columns: 1fr; gap: 28px }
+  .roads img { float: left; width: 88px; height: auto; margin: 0 14px 0 0 }
+  .roads p { clear: both; padding-top: 8px }
+  .roads .eyebrow { font-size: 11px }
+  .roads h3 { font-size: 23px }
+  section, footer { padding: 32px 0 }
+  footer { flex-wrap: wrap }
+}
+@media (max-width: 510px) {
+  header nav a:first-child { display: none }
+  .play span { display: none }
+  #card { grid-template-columns: 1fr }
+  .portrait { min-height: 132px }
+  #figure { width: 130px }
+  .tactics { padding: 8px 18px 18px }
+  dl > div { display: block }
+  dd { text-align: left; font-size: 15px }
+}

@@ -332,3 +332,22 @@ test("every hero's card tells how his weapon aims, as his data/heroes.js targeti
     Object.assign(input.mouse, previousMouse);
   }
 });
+
+test('Journey offers the selected hero’s web guide without changing roster, gear or progress', () => {
+  const { screen } = openRoster(HERO_ORDER, 'necromancer');
+  const before = JSON.stringify(screen.app.store.profile), original = globalThis.window;
+  const opened = [];
+  try {
+    globalThis.window = { open: (...args) => opened.push(args) };
+    screen.journey();
+    assert.ok(screen.dialog.actions.some(a => a.id === 'guide'));
+    screen.dialogAction('close');
+    assert.equal(opened.length, 0);
+    screen.dialogAction('guide');
+    assert.deepEqual(opened, [['guide/#necromancer', '_blank', 'noopener,noreferrer']]);
+    assert.equal(JSON.stringify(screen.app.store.profile), before);
+  } finally {
+    if (original === undefined) delete globalThis.window;
+    else globalThis.window = original;
+  }
+});
