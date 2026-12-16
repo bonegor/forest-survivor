@@ -615,8 +615,10 @@ export const Combat = {
       }
     }
     if (next) return;
-    // The music eases back to the night's over a few seconds: its map's (data/maps.js music).
-    if (this.mode !== 'dungeon' || this.floor < 3) playMusic(this.mode === 'dungeon' ? 'dungeon-' + FLOORS[this.floor - 1].theme : this.map.music, { fade: ARRIVAL.easeBack });
+    if (this.mode !== 'dungeon' || this.floor < 3) {
+      const cue = this.mode === 'dungeon' ? 'dungeon-' + FLOORS[this.floor - 1].theme : this.map.music;
+      playMusic(cue, { fade: ARRIVAL.easeBack, resume: true });
+    }
   },
 
   // A crypt's lord has fallen, and leaves its coins, its gold and, rolled lord by lord (LORD_DROPS
@@ -680,7 +682,7 @@ export const Combat = {
       const at = this.world.floorNear(e.x, e.y - 22);
       this.addPickup('altar', at.x, at.y, 0);
     }
-    if (!next) playMusic('crypt');
+    if (!next) playMusic('crypt', { resume: true });
   },
 
   // A boss's or a crypt lord's death blast (bossDefeated, lordDefeated) is the same blast and shower

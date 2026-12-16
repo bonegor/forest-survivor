@@ -6,7 +6,7 @@
 import { SPR } from '../engine/sprites.js';
 import { weaponSfx, sfx } from '../engine/audio.js';
 import { rand, TAU, lerp, clamp, ease, angleDiff, pick, hash2, hexToRgb, makeCanvas } from '../engine/util.js';
-import { ringSprite, drawRing, discSprite, slashFrame, glow, glint, beamSprite, shadowSprite } from './fxsprites.js';
+import { ringSprite, drawRing, discSprite, slashFrame, glow, weaponGlowStrength, glint, beamSprite, shadowSprite } from './fxsprites.js';
 import { PC, P } from './particles.js';
 import { WEAPON_SPRITES, BRAND_TIME } from '../data/weapons.js';
 import { danceBlade, spawnProjectile } from './projectiles.js';
@@ -164,11 +164,13 @@ export class Slash {
       return;
     }
     const [sx, sy] = toScreen(cam, p.x + Math.cos(this.ang) * this.R * 0.6, p.y - 7 + Math.sin(this.ang) * this.R * 0.6);
+    // The holy sweep grows with area and overlaps the waves it sends out.
+    const strength = weaponGlowStrength(this.g, this.R / 39);
     const s = this.R * 2.2 * cam.S;
-    ctx.globalAlpha = 0.5 * (1 - this.t / this.dur);
+    ctx.globalAlpha = 0.5 * strength * (1 - this.t / this.dur);
     ctx.drawImage(glow('#feae34'), sx - s / 2, sy - s / 2, s, s);
     ctx.globalAlpha = 1;
-    this.g.light(p.x, p.y, this.R * 2.5, 'holy', 0.6);
+    this.g.light(p.x, p.y, this.R * 2.5, 'holy', 0.6 * strength);
   }
 }
 

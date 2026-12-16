@@ -282,25 +282,24 @@ function stepBacking(ctx, x, y, w, h) {
   ctx.fillRect(x + 2, y + h - 1, w - 4, 1);
 }
 
-// The rows of a picture that are really there (alpha at least half), { top, bottom, h }: a hero's
-// pose is cut from his idle frames' box, which takes in their faint fringe. Measured once a canvas.
+// Skip the faint fringe of the hero's menu pose. Its original pixels
+// give us the exact alpha without a GPU readback during the first ultimate.
 const SOLID = new WeakMap();
-function solidRows(c) {
-  let r = SOLID.get(c);
+function solidRows(frame) {
+  let r = SOLID.get(frame);
   if (r) return r;
-  const d = c.getContext('2d').getImageData?.(0, 0, c.width, c.height)?.data; // none on a dummy canvas
-  let top = -1, bottom = c.height - 1;
-  for (let y = 0; d && y < c.height; y++) {
-    let on = false;
-    for (let x = 0; x < c.width && !on; x++) on = d[(y * c.width + x) * 4 + 3] >= 128;
-    if (on) {
-      if (top < 0) top = y;
+  const { w, h, d } = frame.buf;
+  let top = h, bottom = -1;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if ((d[y * w + x] >>> 24) < 128) continue;
+      top = Math.min(top, y);
       bottom = y;
+      break;
     }
   }
-  if (top < 0) top = 0;
-  r = { top, bottom, h: bottom - top + 1 };
-  SOLID.set(c, r);
+  r = bottom < 0 ? { bottom: h - 1, h } : { bottom, h: bottom - top + 1 };
+  SOLID.set(frame, r);
   return r;
 }
 
@@ -1267,7 +1266,7 @@ export class Hud {
     // out a pixel wider than the rest), as near the band's own height as that allows, by the rows
     // that are really there (solidRows); the band as tall as it must be to hold him under its top,
     // at most 40% of the screen, and its foot kept above the orbs.
-    const solid = solidRows(pf), bh0 = Math.round(H * 0.26);
+    const solid = solidRows(pose.frames[0]), bh0 = Math.round(H * 0.26);
     const ps = Math.max(1, Math.min(Math.round((bh0 - 6) / solid.h), Math.floor((H * 0.4 - 12) / solid.h)));
     const bh = Math.max(bh0, solid.h * ps + 12), by = Math.min(Math.round(H * 0.62 - bh / 2), H - view.safe.bottom - ORB_S - 6 - bh);
     const k = t < T.slideIn ? ease.outCubic(t / T.slideIn) : t < T.slideOut ? 1 : 1 + ease.inCubic(clamp((t - T.slideOut) / (T.dur - T.slideOut), 0, 1));

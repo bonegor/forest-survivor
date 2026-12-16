@@ -1,54 +1,22 @@
-// The gate to the east. A rising sun over a clear arch, between two blue
-// stone piers. The road and the hero stay visible through the opening.
+// The four crossings share copper copings, a sunburst and iron-bound
+// stonework. Build the two views at their actual scale in the camp.
 import { board, lantern, peacock, shingles } from './workshop.js';
 
-function gate() {
-  const b = board(40, 48);
-  for (const x of [5, 28]) {
-    b.rect(x, 12, 7, 34, 'K');
-    for (let y = 16; y < 43; y += 5) {
-      b.stamp(x, y, 'gggNNnn', 'gNNNNnn', 'NNNNnnK', 'NNNnnnK', 'nnnnnKK');
-    }
-    b.stamp(x - 1, 15, 'TTtCCDDbb', 'bBbbBBbbm', '.mhhhmmm.');
-    b.stamp(x - 1, 38, 'gGGgggNNn', 'gNNNNNnnK', '.nnnnnnK.');
-    b.stamp(x - 2, 41,
-      '.gggNNNNnn.',
-      '.gNNNNNnnK.',
-      'GGggggNNNnn',
-      'gNNNNNNNnnK',
-      'NnnnnnNNnnK',
-      'ngggNnnnnnK',
-      'nnnnnKKKKKK');
-    // Swallow-tail banners above the road.
-    b.stamp(x + 1, 18,
-      'DDtDD',
-      'rriRR',
-      'RrCrR',
-      'rCTCR',
-      'RrCrR',
-      'RrrRR',
-      'RrrRR',
-      'rR.RR',
-      'r...R');
+function pier(b, x, top, base) {
+  b.rect(x, top, 9, base - top, 'K');
+  for (let y = top + 2; y <= base - 10; y += 5) {
+    b.stamp(x, y, 'ggggNNNnn', 'gNNNNNNnn', 'NNNNNnnnK', 'NNNNnnnnK', 'nnnnnnKKK');
+    b.rect(x + (y % 2 ? 3 : 6), y, 1, 4, 'n');
   }
-  // The rib rises to the keystone in line with the sun.
-  for (let i = 0; i < 10; i++) {
-    const bottom = 17 + Math.round(9 - Math.sqrt(81 - (9 - i) ** 2));
-    for (const x of [10 + i, 29 - i]) {
-      b.rect(x, 12, 1, bottom - 12, 'n');
-      b.rect(x, bottom - 3, 1, 4, 'N');
-      b.put(x, bottom - 3, 'g');
-      b.put(x, bottom, 'K');
-      if (!(i % 3)) b.put(x, bottom - 1, 'n');
-    }
-  }
-  b.stamp(18, 14, 'tCCt', 'tTTD', 'bCCb', '.DD.', '.bb.');
-  shingles(b, 5, 12, 9, peacock);
-  b.rect(1, 12, 38, 1, 'C');
-  b.rect(3, 13, 34, 2, 'b');
-  b.stamp(0, 9, 't.........', 'CtD.......', 'bCtDDDDDDb', '.bbttCCCCC');
-  b.stamp(30, 9, '.........t', '.......DtC', 'bDDDDDDtCb', 'CCCCCttbb.');
-  b.stamp(10, 0,
+  b.stamp(x - 1, top, 'TTtCCCDDDbb', 'bBbbBBBBbbm', '.mhhhmmmmm.');
+  b.stamp(x - 1, base - 9, 'gGGggggNNNn', 'gNNNNNNNnnK', '.nnnnnnnnK.');
+  b.stamp(x - 2, base - 6,
+    '.ggggNNNNnnn.', '.gNNNNNNNnnK.', 'GGgggggNNNnnn', 'gNNNNNNNNnnnK',
+    'NnnnnnNNnnnnK', 'ngggNNnnnnnnK', 'nnnnnKKKKKKKK');
+}
+
+function sun(b, x, y) {
+  b.stamp(x, y,
     '.........Ct.........',
     '........CttD........',
     '......CCtbbtDD......',
@@ -62,12 +30,105 @@ function gate() {
     'CTTTTTTCCCCCCCCCtDDb',
     '.bBbbbbtCTTCbBbBbbm.',
     '.......bDttDb.......');
-  for (const x of [3, 37]) {
-    b.stamp(x === 3 ? 2 : 33, 18, 'DDDDD', 'b...b');
-    lantern(b, x, 26, 4);
+}
+
+function arch(south) {
+  const b = board(80, 48);
+  for (const x of [6, 65]) {
+    pier(b, x, 13, 47);
+    // Split pennants in the colours of the northern and southern watches.
+    const cloth = ['tCCCCCD', 'RririRR', 'RrrirRR', 'RrrCrRR', 'RrCTCrR', 'RrrCrRR',
+      'RrrirRR', 'RrrirRR', 'RrrirRR', 'RrrirRR', 'RrrCrRR', 'RrC.CrR', 'RC...CR', 'C.....C'];
+    b.stamp(x + 1, 17, ...cloth.map(row => south ? row.replaceAll('R', '1').replaceAll('r', '2').replaceAll('i', 'M') : row));
   }
+  // Splayed stone ribs rise to the central keystone. The posts meet the
+  // ends of the fence, leaving all 48 pixels of the mouth clear at foot level.
+  for (let i = 0; i < 26; i++) {
+    const bottom = 17 + Math.round(11 * (1 - Math.sqrt(1 - (1 - i / 26) ** 2)));
+    for (const x of [14 + i, 65 - i]) {
+      b.rect(x, 12, 1, bottom - 12, 'n');
+      b.rect(x, bottom - 3, 1, 4, 'N');
+      b.put(x, bottom - 3, 'g');
+      b.put(x, bottom, 'K');
+      if (!(i % 5)) b.rect(x, bottom - 3, 1, 3, 'n');
+    }
+  }
+  b.stamp(37, 14, 'tTCCDt', 'bTTCDb', '.tCCt.', '.bDDb.', '..bb..');
+  shingles(b, 5, 12, 11, peacock);
+  b.rect(1, 12, 78, 1, 'C');
+  b.rect(3, 13, 74, 2, 'b');
+  b.stamp(0, 9, 't.........', 'CtD.......', 'bCtDDDDDDb', '.bbttCCCCC');
+  b.stamp(70, 9, '.........t', '.......DtC', 'bDDDDDDtCb', 'CCCCCttbb.');
+  sun(b, 30, 0);
+  for (const x of [18, 61]) lantern(b, x, 22, 4);
   b.stamp(1, 42, '...L...', '.eeEe..', 'eLeEeve', 'eEeELeE', '.veEEEe', '..v.Ev.');
-  b.stamp(30, 44, '...ee.e..', '.LeEeeEe.', 'eEeEEeLev', '.vEEeveE.');
+  b.stamp(70, 44, '...ee.e..', '.LeEeeEe.', 'eEeEEeLev', '.vEEeveE.');
+  return b;
+}
+
+function tower() {
+  const b = board(30, 44);
+  pier(b, 6, 19, 43);
+  pier(b, 15, 19, 43);
+  // A timber gallery, with slits over the entrance and a projecting
+  // lantern. The shorter near post lets the player see along the road.
+  b.rect(4, 12, 22, 10, 'm');
+  b.rect(6, 14, 18, 6, 'K');
+  for (const x of [5, 11, 17, 23]) {
+    b.rect(x, 14, 2, 8, 'B');
+    b.rect(x, 14, 1, 7, 't');
+  }
+  b.rect(4, 20, 22, 2, 'b');
+  b.rect(3, 20, 24, 1, 'C');
+  shingles(b, 5, 13, 11, peacock);
+  sun(b, 5, 0);
+  b.rect(1, 13, 28, 1, 'C');
+  b.stamp(10, 23, 'tTTTCCCCDb', '.bBBBBbbm.', '..mmmmmm..');
+  lantern(b, 15, 33, 5);
   return b.prop('fY');
 }
-export const v_gate = gate();
+
+function nearPost() {
+  const b = board(26, 30);
+  pier(b, 5, 10, 29);
+  pier(b, 12, 10, 29);
+  shingles(b, 2, 10, 10, peacock);
+  b.stamp(10, 0, '..tD..', '.tCCb.', 'tCTTCb', '.bCCb.', '..bb..');
+  b.rect(1, 10, 24, 1, 'T');
+  b.rect(3, 11, 20, 2, 'b');
+  lantern(b, 13, 18, 3);
+  return b.prop('fY');
+}
+
+// The leaves of a side gate stand open along the road outside the wall.
+// Iron straps, square nails and a diagonal brace pick out the oak planks.
+function leaf(hingeLeft) {
+  const b = board(26, 19);
+  for (let x = 1; x <= 24; x++) {
+    const top = 2 + Math.floor(x / 8);
+    b.rect(x, top, 1, 18 - top, 'mbBtBb'[x % 6]);
+    b.put(x, top, 'C');
+    b.put(x, top + 1, 'b');
+    b.put(x, 16, 'b');
+    b.put(x, 17, 'm');
+    const brace = 14 - Math.round(x * 0.39);
+    b.rect(x, brace, 1, 2, 'b');
+    b.put(x, brace, 'S');
+  }
+  for (const y of [6, 14]) {
+    b.rect(1, y, 24, 2, 'K');
+    b.rect(1, y, 23, 1, 'n');
+    for (const x of [3, 10, 17, 22]) b.put(x, y, 'G');
+  }
+  b.stamp(0, 0, '.tC.', 'tTTD', 'bBBm', 'mhnK');
+  b.rect(0, 4, 4, 15, 'm');
+  b.rect(1, 4, 2, 14, 'B');
+  for (const y of [5, 13]) b.stamp(0, y, 'NNNN', 'gGnK', 'KKnK');
+  return b.frame().map(row => hingeLeft ? row : [...row].reverse().join(''));
+}
+
+export const v_gateLeaf = { frames: [leaf(true), leaf(false)] };
+export const v_gate = arch(false).prop('fY');
+v_gate.frames.push(arch(true).frame());
+export const v_gateTower = tower();
+export const v_gatePier = nearPost();

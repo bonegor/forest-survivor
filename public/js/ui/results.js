@@ -398,9 +398,9 @@ export class ResultsOverlay {
     this.landed = false; // the count is done (or skipped): RETURN TO VILLAGE takes a press
     this.landedAt = null; // when the gold landed (this.t): its pop and ring of coins (PAYOUT)
     this.submit();
-    // The echo-guitar piece continues throughout a win or loss's results. Returning to the village
-    // selects the menu music; quitting a living run also returns to that piece.
-    playMusic(res.victory || this.g.player.dead ? 'results' : 'title');
+    // Keep the dawn march going through the tally. The lament starts after the
+    // fall animation. Retiring a living hero takes us straight back to camp music.
+    playMusic(res.victory ? 'victory' : this.g.player.dead ? 'results' : 'title');
     if (res.victory) sfx('milestone'); // a won night's title slams in with a fanfare (PAYOUT.slam)
     gs.app.ui.focusId = 'camp';
   }
@@ -991,13 +991,13 @@ export class ResultsOverlay {
       if (this.landed && !beforeCards) this.home(res.hero);
       else if (!this.landed) this.skip();
     }
-    if (button(ctx, ui, 'upgrades', nextX, by, bw, 14, 'UPGRADES', { disabled: !this.landed || !this.reward || unsaved || beforeSpoils }) && !beforeCards) {
+    if (button(ctx, ui, 'upgrades', nextX, by, bw, 14, 'UPGRADES', { disabled: !this.landed || !this.reward || unsaved || beforeSpoils, help: 'Spend gold on lasting upgrades for {every hero}.' }) && !beforeCards) {
       app.choice.hero = res.hero;
       app.go('armory', { afterRun: true, again: !this.opened, focus: armoryRank?.id });
     }
     if (showJourney) {
       const label = this.journey && this.landed && bw >= 86 ? `JOURNEY ${this.journey.after.pct}%` : 'JOURNEY';
-      if (button(ctx, ui, 'journey', nextX + bw + 6, by, bw, 14, label, { disabled: !this.landed || !this.journey, color: '#9ee562' })) this.showJourney('journey');
+      if (button(ctx, ui, 'journey', nextX + bw + 6, by, bw, 14, label, { disabled: !this.landed || !this.journey, color: '#9ee562', help: 'See what this run unlocked and choose what to work toward next.' })) this.showJourney('journey');
     }
     ui.end();
     return null;

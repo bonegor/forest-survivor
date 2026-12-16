@@ -130,6 +130,29 @@ export function makeCanvas(w, h) {
   return c;
 }
 
+// Sprites, text and effect tiles are painted once. Keeping a live drawing
+// surface for every cached picture slows each WebGL-to-2D layer copy as
+// the night goes on. Store just the pixels. Mutable layers use makeCanvas.
+let snapshots = typeof globalThis.OffscreenCanvas?.prototype?.transferToImageBitmap === 'function';
+const READ_PIXELS = { willReadFrequently: true };
+export function pixelImage(w, h, rgba) {
+  if (snapshots) {
+    try {
+      const c = new OffscreenCanvas(w, h);
+      c.getContext('2d', READ_PIXELS).putImageData(new ImageData(rgba, w, h), 0, 0);
+      return c.transferToImageBitmap();
+    } catch {
+      // Some engines expose the API without a usable offscreen 2D context.
+      snapshots = false;
+    }
+  }
+  const c = makeCanvas(w, h), g = c.getContext('2d', READ_PIXELS);
+  const img = g.createImageData(w, h);
+  img.data.set(rgba);
+  g.putImageData(img, 0, 0);
+  return c;
+}
+
 export function ctx2d(c) {
   const g = c.getContext('2d');
   g.imageSmoothingEnabled = false;

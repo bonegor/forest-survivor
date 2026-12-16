@@ -9,7 +9,7 @@ import { saveSettings, seenBox } from '../engine/storage.js';
 import { ease } from '../engine/util.js';
 import { Game } from '../game/game.js';
 import { CHEST_SETTLE } from '../game/pickups.js';
-import { potionRegion } from '../game/loot/potion-hud.js';
+import { potionRegion, tradeButton, drawTradeButton } from '../game/loot/potion-hud.js';
 import { blessingFor } from '../data/difficulty.js';
 import { metaBonuses, openFor, nextHeroUnlock, runLocks } from '../shared/profile.js';
 import { makeRunId } from '../shared/spoils.js';
@@ -38,6 +38,7 @@ const START_VEIL = 0.45;
 // it a moment to return, ending immediately on any action. No invulnerability
 // or free movement, and no way to trigger it by pausing and unpausing.
 const TOUCH_RETURN = 0.24;
+const inside = (r, x, y) => r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 // A strongbox by the camp on a save's first runs: the first champion's chest comes at 2:20
 // (spawner.js CHAMPION) and a new hero often falls before it, so without it a new save would not
 // see the chest screen.
@@ -116,13 +117,14 @@ export class GameScreen {
     this.parked = false;
     this.finishShown = false;
     this.finishRect = null;
+    this.tradeRect = null;
     this.away = false; // the game was left; the run pauses once it is back in play (frame)
     this.veilT = 0; // real seconds on this screen, for the opening veil (frame)
     // The touch buttons in play: FINISH on a cleared level, pause, map underground, the flask and
     // the fury orb (touchFor).
     this.regions = (x, y) => {
-      const r = this.finishRect;
-      if (this.game.state === 'cleared' && r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return 'finish-level';
+      if (this.game.state === 'cleared' && inside(this.finishRect, x, y)) return 'finish-level';
+      if (inside(this.tradeRect, x, y)) return 'trade';
       const W = view.W, H = view.H - view.safe.bottom;
       if (y >= H) return null;
       if (x > W / 2 - 18 && x < W / 2 + 18 && y > H - 25) return 'pause';
@@ -209,6 +211,14 @@ export class GameScreen {
         g.showMap = !g.showMap;
         if (g.inCrypt && g.showMap) g.inCrypt.mapHintSeen = true;
       }
+      // Only a displayed prompt can invite a second visit. Enter or
+      // gamepad A is distinct from the ultimate, including on Space.
+      const m = input.mouse;
+      if (this.tradeRect && !this.overlay && (input.pressed('select') || input.pressed('trade') ||
+          (m.clicked && inside(this.tradeRect, m.x, m.y))) && tradeButton(g, view.W, view.H)) {
+        m.clicked = false;
+        g.takeStall();
+      }
       if (input.pressed('fps')) app.settings.fps = !app.settings.fps;
       // A fall can be cut short once it has played a second: Enter, a pad's A or a click go to the
       // results. Never Space, the ultimate's key. Unpressed it plays in full.
@@ -263,6 +273,8 @@ export class GameScreen {
     // The HUD under every overlay but the results, and the Options opened from the pause: a full
     // screen of its own, whose BACK and key line at the foot would fall on the HP orb and the plates.
     if ((g.state !== 'over' || !this.overlay) && !this.overlay?.options) g.hud.draw(ctx, W, H, g.clock, dt); // the clock that keeps going in crypts
+    this.tradeRect = this.overlay ? null : tradeButton(g, W, H);
+    if (this.tradeRect) drawTradeButton(ctx, this.tradeRect);
     if (!this.overlay && g.state === 'cleared') this.drawFinish(ctx, W, H, dt);
     if (this.overlay) {
       const r = this.overlay.draw(ctx, W, H, dt);

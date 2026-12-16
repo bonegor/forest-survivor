@@ -7,7 +7,7 @@ import { sheet, W, H, X, Y } from './ink.js';
 import { boots } from './cloth.js';
 import { grips, paintHero } from './figure.js';
 import { blade, shield, axe } from './guard.js';
-import { bow, crossbow, staff } from './ranged.js';
+import { bow, crossbow, staff, magic } from './ranged.js';
 import { STEPS } from './motion.js';
 
 const empty = () => makeBuf(W, H);
@@ -26,7 +26,7 @@ function collapse(make, t) {
   // swinging the boots up into the air or pivoting on the extended hand.
   // As the shoulders roll onto their side, the nearer shoulder obscures
   // its twin. This keeps the breastplate from standing on edge.
-  const roll = 1 - (a.id === 'knight' ? .34 : .17) * tipping;
+  const roll = 1 - (a.id === 'knight' ? .45 : a.hero.wings ? .28 : .20) * tipping;
   const turned = empty();
   paint(turned, body, pivot, [X, Y - 24], tilt, 1, roll);
   const floor = Math.max(11 - 5 * folding, bounds(turned).y1 - (Y - 24));
@@ -72,20 +72,21 @@ function looseGear(a) {
   }
   switch (hero.kit) {
     case 'blade':
-      part(p => blade(p, rear, -.26, hero, hero.gilded ? 17 : 16), 14, reverse ? 18 : -18);
+      part(p => blade(p, rear, hero.guard, hero, hero.reach), -hero.guard * 180 / Math.PI, reverse ? 18 : -20);
       break;
     case 'axes':
-      part(p => axe(p, rear, -.25, false), -54, -16);
-      part(p => axe(p, front, .3, true), 66, 16, .91);
+      part(p => axe(p, rear, -.51, false), -54, -16);
+      part(p => axe(p, front, .21, true), 66, 16, .91);
       break;
     case 'knives':
-      part(p => blade(p, rear, 2.45, hero, 9), 42, -22);
-      part(p => blade(p, front, -.59, hero, 10), 30, 22, .8);
+      part(p => blade(p, rear, hero.backKnife, hero, 10), 180 - hero.backKnife * 180 / Math.PI, -24);
+      part(p => blade(p, front, hero.leadKnife, hero, 11), -hero.leadKnife * 180 / Math.PI, 24, .8);
       break;
     case 'staff': {
       const back = ['flame', 'sun'].includes(hero.focus);
-      const angle = { thornkeeper: 26, druid: 36, arcanist: -14, necromancer: 24 }[id] ?? (back ? -82 : 82);
-      part(p => staff(p, a, back ? rear : front), angle, back ? -18 : 18);
+      const angle = { thornkeeper: 26, druid: 36, arcanist: -14, necromancer: 24, gravebinder: 46 }[id] ?? (back ? -82 : 82);
+      part(p => staff(p, a, back ? rear : front), angle, back ? -18 : 16);
+      if (hero.focus === 'sun') part(p => magic(p, a, front), -88, -14, .94);
       break;
     }
     case 'bow': part(p => bow(p, a, front, rear), id === 'archer' ? 26 : 57, 22); break;
@@ -128,9 +129,12 @@ export function falling(original, make) {
   const poses = Array.from({ length: 37 }, (_, i) => [release * i / 37]);
   const { id } = make();
   const brace = id === 'berserker' || id === 'eanasir';
+  // The long staff and Isolde's crossbow pass over the centre of the
+  // torso. Let the spirit appear at the clear shoulder in these poses.
+  const offsetX = id === 'mage' ? 5 : id === 'marksman' ? -4 : 1;
   return {
     anchorY: Y, outline: false, cues, remainsAt,
-    wisp: walkOff ? stoneSpirit(wisp, make) : { ...wisp, offsetX: 1, offsetY: -8 },
+    wisp: walkOff ? stoneSpirit(wisp, make) : { ...wisp, offsetX, offsetY: -8 },
     frameAt(seconds) {
       const t = walkOff && seconds >= release ? release + Math.max(0, seconds - release - .2) * .62 : seconds;
       return fallFrameAt(poses, t, release);

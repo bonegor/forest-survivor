@@ -6,7 +6,8 @@ import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LONG_COMBAT_TRACKS as COMBAT_MUSIC, MUSIC_TRACKS, DEFAULT_MUSIC, musicRoleForCue } from '../public/js/engine/combat-music.js';
+import { LONG_COMBAT_TRACKS as COMBAT_MUSIC, MUSIC_TRACKS, DEFAULT_MUSIC, musicRoleForCue, recordingFor, WATCHFIRE } from '../public/js/engine/combat-music.js';
+import { musicFile } from '../public/js/engine/music-output.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const music = join(root, 'public/audio/music');
@@ -123,13 +124,15 @@ test('every music choice has a verified ten-second excerpt centred on its full r
 });
 
 test('fallback cues match the four role defaults while results keeps its own music', () => {
-  for (const cue of ['title', 'forest', 'boss', 'crypt', 'dungeon-crypt', 'dungeon-catacombs', 'dungeon-inferno']) {
-    const defaultTrack = MUSIC_TRACKS.find(track => track.id === DEFAULT_MUSIC[musicRoleForCue(cue)]);
+  for (const cue of ['title', 'forest', 'desert', 'frozen', 'meadow', 'hell', 'boss', 'crypt', 'dungeon-crypt', 'dungeon-catacombs', 'dungeon-inferno']) {
+    const defaultTrack = recordingFor(DEFAULT_MUSIC[musicRoleForCue(cue)], cue);
     assert.equal(playback[cue].file, defaultTrack.file, cue);
     assert.equal(playback[cue].gapless, true, cue);
     assert.equal(playback[cue].gain, playback[defaultTrack.piece].gain, cue);
   }
-  assert.deepEqual(playback.results, { file: 'embers-and-iron.ogg', gapless: true });
+  assert.deepEqual(playback.results, playback['music-one-more-ember']);
+  assert.deepEqual(playback.victory, playback['music-banners-at-dawn']);
+  assert.notEqual(playback.results.file, playback.victory.file);
 });
 
 test('curated recordings and all seven preview clips ship with matching provenance and hashes', async () => {
@@ -157,5 +160,63 @@ test('curated recordings and all seven preview clips ship with matching provenan
     assert.ok(Math.abs(choice.previewStart - (record.previewStart ?? record.preview_start)) < 0.00003);
     assert.equal(statSync(join(music, choice.preview)).size, preview.bytes);
     assert.equal(await sha256(join(music, choice.preview)), preview.sha256);
+  }
+});
+
+test('the twelve Watchfire themes, editable scores and matched ten-second clips are intact', async () => {
+  const renders = json(join(music, 'watchfire/manifest.json'));
+  assert.equal(WATCHFIRE.length, 12);
+  assert.deepEqual(Object.keys(renders).sort(), WATCHFIRE.map(track => track.id).sort());
+  for (const track of WATCHFIRE) {
+    const { audio, preview, rate, bpm, bars, preview_start } = renders[track.id];
+    assert.equal(rate, 44100);
+    assert.equal(bpm, track.bpm);
+    assert.equal(audio.samples, Math.round(240 * bars * rate / bpm));
+    assert.equal(audio.samples, Math.round(track.seconds * rate));
+    assert.equal(preview.samples, 10 * rate);
+    assert.equal(Math.round(track.previewStart * rate), Math.round(preview_start * rate));
+    assert.equal(playback[track.piece].file, track.file);
+    assert.equal(playback[track.piece].gapless, true);
+    assert.ok(audio.bytes < 5 * 1024 * 1024 && preview.bytes < 330000);
+    assert.ok(audio.wrap_step < .08 && audio.mono_db > -4);
+    const level = { hearthward: -20, 'one-more-ember': -20, 'banners-at-dawn': -18 }[track.id] ?? -16;
+    assert.ok(Math.abs(audio.lufs - level) < .6);
+    for (const [file, info] of [[track.file, audio], [track.preview, preview]]) {
+      assert.ok(file.endsWith('/' + info.file));
+      assert.ok(info.true_peak_db < -.9);
+      assert.equal(statSync(join(music, file)).size, info.bytes);
+      assert.equal(await sha256(join(music, file)), info.sha256);
+    }
+    const source = join(root, 'tools/music/watchfire');
+    assert.ok(existsSync(join(source, track.id + '.py')), track.id);
+    assert.equal(readFileSync(join(source, 'midi', track.id + '.mid')).subarray(0, 4).toString(), 'MThd');
+  }
+});
+
+test('MP3 alternatives match the released originals, including every ten-second preview', async () => {
+  const records = json(join(music, 'portable/manifest.json'));
+  const mp3 = { canPlayType: type => type === 'audio/mpeg' ? 'probably' : '' };
+  const vorbis = { canPlayType: () => 'probably' };
+  const paths = MUSIC_TRACKS.flatMap(track => [track.file, track.preview]);
+  assert.deepEqual(Object.keys(records).sort(), paths.filter(path => path.endsWith('.ogg')).sort());
+  for (const track of MUSIC_TRACKS) {
+    for (const file of [track.file, track.preview]) {
+      assert.equal(musicFile(file, vorbis), file);
+      assert.equal(musicFile(file, null), file);
+      const alternate = musicFile(file, mp3);
+      if (file.endsWith('.mp3')) {
+        assert.equal(alternate, file);
+        continue;
+      }
+      const info = records[file];
+      const preview = file === track.preview;
+      assert.equal(info.source_sha256, await sha256(join(music, file)), file);
+      assert.equal(await sha256(join(music, alternate)), info.sha256, alternate);
+      assert.equal(statSync(join(music, alternate)).size, info.bytes);
+      const frames = Math.round(44100 * (preview ? 10 : track.seconds));
+      const allowance = !preview && file.startsWith('curated/') ? 46 : 0;
+      assert.ok(Math.abs(info.samples - frames) <= allowance, alternate);
+      assert.ok(info.true_peak_db <= -.5 && Number.isFinite(info.lufs));
+    }
   }
 });

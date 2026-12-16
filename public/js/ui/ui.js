@@ -38,6 +38,7 @@ export class UI {
     this.t += dt;
     this.lockT = Math.max(0, this.lockT - dt);
     this.items.length = 0;
+    this.helpReady = false;
     this.taken.clear();
     this.fired = false;
     this.hot = null;
@@ -94,6 +95,7 @@ export class UI {
   // or down into the row lands on its home, the one chosen, not on whichever is nearest; left and
   // right keep to the row while it goes on that way, before anything else is looked at (end).
   // opts.fallback: reached by the arrows only when nothing else lies that way (BACK, in its corner).
+  // opts.help: optional text for a deliberate hover, hold or keyboard/pad focus.
   // opts.pointerOnly: a mouse-only button over live play: never one of the items, so the walking
   // keys can't move a focus onto it and Enter or a pad's A can't press it; lit while the mouse is
   // over it (hot), pressed by a click.
@@ -109,6 +111,10 @@ export class UI {
       return true;
     }
     const it = { id, x, y, w, h, disabled: !!opts.disabled, group: opts.group || null, home: !!opts.home, fallback: !!opts.fallback, noMouse: !!opts.noMouse };
+    if (opts.help && !opts.held) {
+      it.help = opts.help;
+      this.helpReady = true;
+    }
     this.items.push(it);
     // opts.noMouse: the mouse leaves it be (a Codex tile scrolled under the tabs or the foot).
     const inside = !opts.noMouse && m.x >= x && m.y >= y && m.x < x + w && m.y < y + h;

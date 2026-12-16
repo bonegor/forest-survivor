@@ -7,12 +7,14 @@ const bend = x => Math.round(-54 + 10 * Math.sin(x / 53) + 4 * Math.sin(x / 21))
 const bank = x => Math.round(14 + 3 * Math.cos(x / 39) + 2 * Math.cos(x / 11));
 const water = ['#102839', '#163b50', '#1d5166', '#27667a', '#3f8991', '#69b9b3'].map(c => hexPack(c));
 const shore = ['#112736', '#254249', '#3a5550', '#41775d', '#65924e'].map(c => hexPack(c));
+const wood = ['#201b2a', '#472c2e', '#744335', '#95563a', '#b7774b', '#d99961', '#f7cd8b'].map(c => hexPack(c));
+const HALF = 21;
 
 export function byCreek(x, y) {
   return y < 0 && Math.abs(y - bend(x)) < bank(x) + 3;
 }
 
-export function paintCreek(px, w, mx, my) {
+export function paintCreek(px, w, mx, my, roadX) {
   for (let x = 0; x < w; x++) {
     const center = my + bend(x - mx), radius = bank(x - mx);
     for (let dy = -radius - 5; dy <= radius + 5; dy++) {
@@ -52,14 +54,47 @@ export function paintCreek(px, w, mx, my) {
       }
     }
   }
+  if (roadX != null) bridge(px, w, mx + roadX, my + bend(roadX));
 }
 
-export function drawRipples(ctx, c, t, mx, my) {
+// Span both banks with transverse oak planks and two low, studded rails.
+// Bake the bridge after the reeds, in the same pixels as the road.
+function bridge(px, w, cx, cy) {
+  const set = (x, y, ink) => { px[(cy + y) * w + cx + x] = wood[ink]; };
+  for (let y = -29; y <= 30; y++) {
+    const plank = Math.floor((y + 29) / 5), edge = (y + 29) % 5;
+    for (let x = -HALF; x <= HALF; x++) {
+      const d = HALF - Math.abs(x);
+      const grain = hash2(x >> 2, y, 65) + hash2(0, plank, 77);
+      const shade = d < 4 || (x < 0 && d < 7);
+      const tone = (grain > 1.4 ? 4 : grain < 0.6 ? 2 : 3) - Number(shade);
+      set(x, y, !d || !edge ? 0 : edge === 1 ? tone + 1 : tone);
+      if (d === 5 && edge === 3) set(x, y, 6);
+    }
+  }
+  for (const x of [1 - HALF, HALF - 1]) {
+    for (let y = -31; y <= 28; y++) {
+      set(x - 1, y, 5);
+      set(x, y, 3);
+      set(x + 1, y, 1);
+    }
+    for (let y = -30; y <= 30; y += 12) {
+      for (let i = -2; i <= 2; i++) {
+        set(x + i, y, 0);
+        for (let j = -5; j < 0; j++) set(x + i, y + j,
+          Math.abs(i) === 2 || j === -5 ? 0 : j === -4 ? 6 : j === -3 ? 4 : i < 0 ? 3 : 1);
+      }
+    }
+  }
+}
+
+export function drawRipples(ctx, c, t, mx, my, roadX) {
   if (c.y > my - 20 || c.y + c.H < my - 90) return;
   const S = c.S;
   for (let i = Math.floor((c.x - mx) / 8) - 1; i < (c.x + c.W - mx) / 8; i++) {
     const phase = hash2(i, 0, 39), age = (phase + t * 0.37) % 1;
     const x = i * 8 + Math.floor(age * 7), y = bend(x) + Math.round(hash2(i, 0, 82) * 12 - 6);
+    if (roadX != null && x >= roadX - HALF - 6 && x <= roadX + HALF + 2) continue;
     const left = Math.round((mx + x - c.x) * S), top = Math.round((my + y - c.y) * S);
     const shine = Math.sin(Math.PI * age);
     ctx.fillStyle = phase > 0.6 ? '#bde7e2' : '#7bcbce';

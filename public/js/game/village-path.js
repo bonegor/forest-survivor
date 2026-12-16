@@ -82,6 +82,26 @@ export function villagePath(v, start, target) {
   return path;
 }
 
+// Choose on request, using the distance around the hearth and buildings.
+// Keep the winning route so the hero leaves by the gate we measured.
+export function nearestGate(v, start) {
+  let best = null, shortest = Infinity;
+  for (const z of v.gates) {
+    const path = villagePath(v, start, z);
+    if (!path.length || v.zoneAt(path.at(-1).x, path.at(-1).y) !== z) continue;
+    let d = 0, prev = start;
+    for (const p of path) {
+      d += Math.hypot(p.x - prev.x, p.y - prev.y);
+      prev = p;
+    }
+    if (d < shortest) {
+      best = { zone: z.id, path };
+      shortest = d;
+    }
+  }
+  return best;
+}
+
 // Spend this frame's distance along the polyline, even when it contains
 // several short segments. Easing a velocity past a waypoint can miss the
 // turn indefinitely at low frame rates and can leave momentum on arrival.

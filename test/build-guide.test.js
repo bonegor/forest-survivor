@@ -6,7 +6,7 @@ import { HERO_ORDER, HEROES, SHARED_WEAPONS } from '../public/js/data/heroes.js'
 import { WEAPONS, MAX_WEAPON_LEVEL } from '../public/js/data/weapons.js';
 import { PASSIVES } from '../public/js/data/passives.js';
 import { defaultProfile, openFor, metaBonuses } from '../public/js/shared/profile.js';
-import { buildPlan, displacedPartner, starterRecipe, relicNeed } from '../public/js/ui/build-guide.js';
+import { buildPlan, buildTip, displacedPartner, starterRecipe, relicNeed } from '../public/js/ui/build-guide.js';
 import { choiceInfo, toldCompletes, UNTOLD, completesLine, weaponChange } from '../public/js/ui/card-info.js';
 import { evolutionEntries, evolutionDetail, evolutionRecipe, evolutionName } from '../public/js/ui/menu-copy.js';
 
@@ -62,6 +62,7 @@ test('each hero sees the real starter recipe, its lock and the chest action with
     g.applyChoice(relic(key));
     assert.match(lines(g), /Ready · Open a chest/);
     assert.equal(g.evolvable()[0], w);
+    assert.ok(buildTip(g).includes(w.def.name) && buildTip(g).includes('{chest}'), id);
     assert.equal(g.rollChest().items[0].id, into, id);
   }
 });
@@ -80,11 +81,32 @@ test('chests evolve one weapon in order, even while a shared recipe is hidden, t
   assert.ok(before.includes(axe.def.name + ' 8/8 · Ready · After Longsword'));
   assert.ok(!before.includes(PASSIVES.area.name));
   assert.equal(before.match(/Fuse after evolutions/g)?.length, 1);
+  assert.ok(buildTip(g).includes('evolve {Longsword}'));
   assert.equal(g.rollChest().items[0].from, 'sword');
   assert.ok(lines(g).includes(axe.def.name + ' 8/8 · Ready · Open a chest'));
+  assert.ok(buildTip(g).includes(axe.def.name) && !buildTip(g).includes(PASSIVES.area.name));
   assert.equal(g.rollChest().items[0].from, 'axe');
   assert.equal(lines(g).match(/Open a chest to fuse/g)?.length, 1);
+  assert.match(buildTip(g), /fuse two/);
   assert.equal(g.rollChest().items[0].id, 'steamvent');
+});
+
+test('pause tip follows the next legal step and keeps other recipes hidden', () => {
+  const g = make();
+  g.addWeapon('axe');
+  g.open.relics.push('area');
+  assert.match(buildTip(g), /Gauntlets of Might/);
+  g.maxRelics = 1;
+  g.addPassive('armor');
+  assert.doesNotMatch(buildTip(g), /Gauntlets/);
+  g.maxRelics = 3;
+  g.addPassive('might');
+  assert.ok(buildTip(g).includes('Raise {Longsword} to rank 8'));
+  g.banished.add('weapon:sword');
+  assert.doesNotMatch(buildTip(g), /Longsword/);
+  assert.ok(!buildTip(g).includes(PASSIVES.area.name));
+  g.player.noEvolve = true;
+  assert.match(buildTip(g), /Hollow Crown/);
 });
 
 test('the last slot only warns for open paths and does not invent a discovery for a shared weapon', () => {

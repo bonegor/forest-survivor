@@ -131,7 +131,7 @@ test('the stall stands beside his way, offers trade to a penniless hero, and wai
   assert.equal(g.trophyQueue.length, 1, 'a penniless hero can sell or inspect the stock');
   assert.equal(g.trophyQueue[0].title, 'MERCHANT');
   assert.ok(!s.dead, 'walked up to, it stays');
-  g.trophyQueue.length = 0; // TAKE NONE
+  g.trophyQueue.length = 0; // drop the queued offer before the first visit
   s.update(1 / 60);
   assert.equal(g.trophyQueue.length, 0, 'it asks again only once he has stepped off it');
   walkUp();
@@ -144,7 +144,11 @@ test('the stall stands beside his way, offers trade to a penniless hero, and wai
   assert.ok(g.loot.serve('heal').ok, 'a healing service is delivered through the shop');
   g.loot.closeShop();
   assert.ok(!s.dead, 'the same stall remains open');
+  g.trophyQueue.length = 0;
   walkUp();
+  assert.equal(g.trophyQueue.length, 0, 'after a visit only Trade reopens the shop');
+  g.takeStall();
+  assert.equal(g.trophyQueue.length, 1);
   assert.equal(g.loot.openShop(), visit, 'the stock persists when revisited');
   assert.equal(g.loot.serve('heal').ok, false, 'a spent service stays spent');
   g.time += STALL.stay + 1;

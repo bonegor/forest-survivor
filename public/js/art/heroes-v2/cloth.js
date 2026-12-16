@@ -16,6 +16,13 @@ export function mantle(pen, a) {
     if (i < height - 4) line(edge, row, edge + 1, row, i < 7 ? '3' : '1');
     if (i > 3 && i < height - 2) line(edge + 5, row, edge + 6, row, '1');
     if (i === height - 3 && hero.gilded) line(edge, row, back, row, '7');
+    if (hero.dress === 'coat' && i >= 7) {
+      // The split tail curves up on the windward side.
+      const end = back - 2 + (i % 3 === 0 ? 1 : 0);
+      if (i < height - 2) line(edge + 1, row, edge + 4, row, '1');
+      if (i < height - 4) line(edge, row, edge + 1, row, '3');
+      if (i === height - 3) line(edge + 2, row, end, row, a.id === 'marksman' ? '6' : 'm');
+    }
   }
   if (a.id === 'trailblazer') {
     // One long side of the kerchief streams behind the arrows.
@@ -26,18 +33,11 @@ export function mantle(pen, a) {
     pen.path(scarf, '8');
   }
   if (hero.quiver) {
-    stamp(x - 11, y - 26, [
-      'z..z',
-      'Gz.Gz.z',
-      '.G.Gb.G',
-      '.b.Gb.b',
-      '..b.b.b',
-      '.78886',
-      '.67776',
-      '..bbB6',
-      '..bbB6',
-      '...bB6',
-      '...bb6',
+    stamp(x - 14, y - 31, [
+      'z...G', 'Gz..zG..G', '.Gg..G..g', '.Bg..D..B',
+      '..b..D..B', '..B..b..b', '...b.b.b', '..DCCTCCD',
+      '..BbDDDDH', '...bBbbbm', '...bBbbbb', '....bBbbb',
+      '....bBtbb', '.....bBbb', '.....bbbb',
     ]);
   }
   if (['paladin', 'marksman', 'seraph', 'berserker', 'witchhunter', 'gravebinder'].includes(a.id)) {
@@ -51,57 +51,79 @@ export function mantle(pen, a) {
   }
 }
 
-function wings({ line, stamp }, { x, y, phase, walking, tipping = 0 }) {
-  const beat = Math.round(Math.sin(phase) * (walking ? 3 : 1.6));
-  const top = y - 28 + beat;
-  stamp(x + 2, top + 2, ['...z', '..zG', '.zGG', 'zGwz', 'zGz', 'ZGz', 'NgG']);
+// Curved primary feathers overlap from the trailing edge up. Keep the
+// root planted on the shoulder and carry the beat out into the tips.
+function wings({ path, stamp }, { x, y, phase, walking, tipping = 0 }) {
+  const beat = Math.sin(phase) * (walking ? 4 : 2);
+  const point = (u, v) => [
+    x + u + Math.round((-u - 3) * .35 * tipping),
+    y + v + Math.round((beat + 6 * tipping) * (-u - 3) / 23),
+  ];
   for (let i = 4; i >= 0; i--) {
-    const start = [x - 7, top + 3 + i * 2];
-    const end = [x - 22 + i * 3 + Math.round(8 * tipping), top + 10 + i * 2 - beat + Math.round(6 * tipping)];
-    line(...start, ...end, 'n', 3);
-    line(...start, ...end, 'g', 2);
-    line(start[0], start[1] - 1, end[0], end[1] - 1, i < 2 ? 'z' : 'G', 2);
-    line(start[0], start[1] - 1, end[0], end[1] - 2, 'z');
-    stamp(end[0] - 2, end[1] - 2, ['..z', '.zzG', 'zGg', 'gg']);
-
+    const end = point(-26 + i * 3, -21 + i * 3);
+    const top = [
+      point(-5, -24 + i),
+      point(-13 + i, -30 + i * 3),
+      point(-20 + i * 2, -23 + i * 3),
+      [end[0] + 2, end[1]],
+      end,
+    ];
+    const under = top.map(([u, v]) => [u + 1, v + 1]);
+    path(under.slice(0, -1), 'n', 4);
+    path(under.slice(0, -1), 'g', 3);
+    path(top.slice(0, -1), i < 3 ? 'G' : 'g', 3);
+    path(top.slice(1, -1), i < 3 ? 'z' : 'G', 2);
+    stamp(end[0] - 2, end[1] - 1, ['...zzz', 'zzzzGG', '.GGGgg', '....g']);
   }
-  stamp(x - 13, top - 1, [
-    '.....zz',
-    '....zwwz',
-    '..zzwwwGz',
-    '.zwwwzzGGz',
-    'zwwzGGGGGz',
-    'wwzGzzGGGg',
-    'wzGzGGggNN',
-    'zGzGggNNN',
-    'GgGgNNNn',
+  stamp(...point(-19, -32), [
+    '.....zzzz',
+    '....zwwwwzz',
+    '...zwwwzzwwz',
+    '..zwwzzGGzzwz',
+    '.zwwzGGzzGGGz',
+    'zwzzGzzGGzzzGg',
+    'zGGzzGGzzGGGGg',
+    'gzzGGzzGGggGg',
+    'ggGzzGGggNNg',
+    '.ggGGggNNng',
+    '..ggggNNn',
   ]);
 }
 
+// Both spirits stay connected to their shroud, even through the fastest
+// turn. The cowl leads the motion and the hem trails it by half a cycle.
 export function mist({ line, dot }, a) {
-  const { phase, x, y, walking, id } = a;
+  const { phase, x, y, walking, id, tipping = 0 } = a;
   const veil = id === 'rogue';
-  const drift = walking ? 10 : 4;
-  // Wrap the body in a single curling, tapered silhouette. No boot pixels.
-  for (let i = 0; i < 14; i++) {
-    const u = i / 13, row = y - 19 + i;
-    const ripple = Math.sin(phase - 4 * u);
-    const mid = x - Math.round((drift + 4) * u ** 1.4 - 2 * u * ripple);
-    const width = Math.round(5 + 2 * Math.sin(Math.PI * u) - 5 * u ** 3);
-    line(mid - width, row, mid + width, row, '0');
-    if (width > 1) line(mid - width + 1, row, mid + width - 1, row, '1');
-    if (width > 2) line(mid - 1, row, mid + width - 2, row, '2');
-    if (width > 4) dot(mid + width - 2, row, veil ? '3' : '7');
+  const span = (veil ? 18 : 20) + (walking ? 6 : 0) - Math.round(tipping * 13);
+  for (let i = 0; i <= span; i++) {
+    const t = i / span, col = x - 3 - i;
+    const wave = Math.sin(phase - 5 * t);
+    const fold = Math.sin(Math.PI * t);
+    const rise = (walking ? -3 : 3) * t + (veil ? 4 : -2) * fold;
+    const edge = y - 22 + Math.round(rise + 2.2 * t * wave);
+    const hem = Math.round((veil ? 10 : 14) * (1 - t ** 1.8) + 2 * fold);
+    const low = Math.min(y - 7, edge + hem - (veil ? 0 : (i % 6) >> 1));
+    line(col, edge, col, low, '0');
+    if (low - edge >= 2) line(col, edge + 1, col, low - 1, '1');
+    const lip = Math.round((low - edge) * .28);
+    line(col, edge, col, edge + lip, '2');
+    if (i < span - 1) dot(col, edge, veil ? '3' : '4');
+    if (!veil && lip > 1) dot(col, edge + 1, '3');
+    if (lip > 0) dot(col, edge + lip, veil ? '1' : '7');
+    if (low - edge > 5) dot(col, low - 2, veil ? '2' : '5');
   }
-  for (let i = 0; i < 18; i++) {
-    const u = i / 17;
-    const left = x - 4 - i + Math.round((a.tipping || 0) * i * .72);
-    const top = y - 21 + Math.round((walking ? 1 : 7) * u + Math.sin(phase - 6 * u) * 1.6);
-    const depth = Math.round((veil ? 8 : 13) * (1 - u) + 1);
-    line(left, top, left, top + depth, '1');
-    line(left, top, left, top + Math.round(depth / 3), '2');
-    if (i < 16) dot(left, top + depth - 1, veil ? '6' : '7');
-    if (!veil && u > .3 && u < .8) dot(left, top + 2, '7');
+  // The tail curls under the sash. Its lit edge describes the turn.
+  const length = Math.min(span, (veil ? 18 : 19) + (walking ? 3 : 0));
+  for (let i = 0; i <= length; i++) {
+    const t = i / length, col = x + 5 - i;
+    const lift = Math.sin(phase - 4 * t);
+    const bottom = y - 12 + Math.round(6 * Math.sin(t * Math.PI * .83) + t * lift);
+    const thickness = Math.round((veil ? 9 : 11) * (1 - t ** 1.4));
+    line(col, bottom - thickness, col, bottom, '1');
+    if (thickness > 2) line(col, bottom - thickness + 1, col, bottom - 2, '2');
+    if (thickness > 1) dot(col, bottom - 1, veil ? '3' : '7');
+    if (!veil && i > 2 && i < 10) dot(col, bottom - 2, '6');
   }
 }
 
@@ -121,12 +143,13 @@ export function boots({ line, stamp }, leg, hero) {
     stamp(kx - 2, ky - 1, stone ? ['2343', '2332', '.11'] :
       near ? ['.GGg', 'gwwGg', 'nNGg', '.nn'] : ['.ggN', 'nGGgn', 'nNNn', '.KK']);
   } else {
-    stamp(kx - 2, ky, near ? ['bBBb', 'mbbm'] : ['mbbm', 'mmmm']);
+    stamp(kx - 2, ky - 1, near ? ['mmbbb', 'bBBtb', 'mbBbm'] : ['mmmbb', 'mbBbb', 'mmbbm']);
+    if (near) stamp(x - 2, y - 1, ['mbBbm', 'mbDmm']);
   }
   // Ankle and toe share an edge even on the first frame of heel lift.
   const pad = stone ? ['2332', '23432', '122221'] :
-    metal ? near ? ['nNgn', 'nGGGg', 'KNgNNn'] : ['KNNn', 'nNggN', 'Knnnnn'] :
-      near ? ['mbBb', 'mbBBb', 'mbbbbm'] : ['mmbm', 'mmbbb', 'KmmmmK'];
+    metal ? near ? ['nNGn', 'NGGggN', 'nnNNNnn'] : ['KNNn', 'nNggN', 'Knnnnn'] :
+      near ? ['mbBb', 'mbBBBm', 'mmmbbbm'] : ['mmbm', 'mmbbb', 'KmmmmK'];
   stamp(x - 1, y - Math.max(0, toe), pad);
   if (toe > 0) stamp(x + 2, y + 2, [shade + shade]);
   if (toe < 0) stamp(x + 2, y, [light + shade]);

@@ -9,7 +9,7 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const camera = { x: 0.5, y: 1.5, S: 2, W: 480, H: 270 };
 
 test('the tabby turns and greets a nearby visitor, then walks its full stride both ways', () => {
-  const left = catPose(0, 185, 185), right = catPose(0, 227, 185);
+  const left = catPose(0, 185, 154), right = catPose(0, 227, 154);
   assert.ok(left.greeting && left.flip);
   assert.ok(right.greeting && !right.flip);
   assert.equal(catPose(0, 248, 166).greeting, false);
@@ -25,6 +25,11 @@ test('the tabby turns and greets a nearby visitor, then walks its full stride bo
 
 test('animal paths stay on open ground with every camp visitor, clear of the stops and each other', () => {
   const v = new Village({ heroes: HERO_ORDER, hero: 'knight' });
+  // The pets draw after the people. Even when a companion lifts a crest
+  // or staff, a pet should never appear to walk over their face.
+  const heads = v.npcs.filter(n => n.hero).map(n => ({
+    x: n.x, y: n.y - n.spr.anchorY + Math.min(...n.spr.idle.map(i => n.spr.frames[i].box[1])),
+  }));
   const sample = t => [catPose(t, 248, 166), birdPose(t, 0), birdPose(t, 1), birdPose(t, 2)];
   let prev = sample(0);
   const hen = new Set();
@@ -33,6 +38,7 @@ test('animal paths stay on open ground with every camp visitor, clear of the sto
     for (const [j, p] of next.entries()) {
       const x = VILLAGE.mx + p.x, y = VILLAGE.my + p.y;
       assert.ok(v.open(x, y, 4));
+      assert.ok(heads.every(n => Math.abs(n.x - x) > 36 || y < n.y), 'clear of the company');
       assert.equal(v.zoneAt(x, y), null);
       assert.ok(distance(p, prev[j]) < 0.15, 'no skips or loop jump');
     }

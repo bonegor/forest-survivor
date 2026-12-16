@@ -18,7 +18,7 @@ import { hexPack } from '../engine/pixels.js';
 import { BAYER } from './topology/pixel.js';
 import { GRASS } from './darkwood.js';
 import { byCreek, paintCreek, drawRipples } from './village-creek.js';
-import { fenceOpening } from './village-exits.js';
+import { atGate, GATE_HALF, gatesFor } from './village-exits.js';
 import { glow, shadowSprite } from './fxsprites.js';
 import { HEROES, heroLook } from '../data/heroes.js';
 
@@ -28,7 +28,7 @@ const HEARTH = { x: 272, y: 244, r: 29, embers: 22 };
 export const VILLAGE = {
   hearth: HEARTH,
   w: 544, h: 368,                            // the walkable town inside the palisade (68 x 46 cells)
-  mx: 160, my: 240,                          // a dark margin of trees all round, never walkable
+  mx: 232, my: 240,                          // a dark margin of trees all round, never walkable
   ambient: [141, 154, 204],                  // blue hour, with warmer pools beneath the lights
   music: 'title',                            // the player's menu track, so it plays on seamlessly
   folk: Object.keys(HEROES).length - 1,       // other recruited heroes idling round the campfire
@@ -37,8 +37,8 @@ export const VILLAGE = {
 const MX = VILLAGE.mx, MY = VILLAGE.my, TW = VILLAGE.w, TH = VILLAGE.h;
 const BAKE_W = TW + 2 * MX, BAKE_H = TH + 2 * MY;
 const GW = BAKE_W / VT, GH = BAKE_H / VT;
-// The gap in the palisade's east side where the gate stands (town px, rows of whole cells).
-const GAP = [136, 184];
+const ROAD_X = TW / 2, ROAD_Y = 160;
+const GATES = gatesFor(TW, TH, ROAD_X, ROAD_Y);
 
 // The road crosses the camp at y=160. Every business opens onto the same
 // broad street. Only substantial structures have footprints. Lanterns,
@@ -67,29 +67,27 @@ const PLAN = [
   { n: 'v_hearth', x: HEARTH.x, y: HEARTH.y + 12, block: [256, 232, 288, 256], anim: 12,
     lights: [['fire', 204, HEARTH.x, HEARTH.y - 9], ['warm', 140, HEARTH.x, HEARTH.y + 11]],
     glows: [[HEARTH.x, HEARTH.y - 12, 94, '#ff7826', 0.48], [HEARTH.x, HEARTH.y - 3, 43, '#ff4812', 0.26]] },
-  { n: 'v_gate', x: TW - 12, y: 178, lights: [['warm', 60, TW - 13, 157]],
-    glows: [[TW - 29, 156, 25, '#ffad38', 0.46], [TW + 5, 156, 25, '#ffad38', 0.46]] },
   // Watch, supply train, cooks and the southern bivouac.
   tent('v_sandTent', 56, 80), tent('v_redTent', 488, 80),
   tent('v_redTent', 64, 287), tent('v_tealTent', 480, 281),
   tent('v_sandTent', 138, 340), tent('v_redTent', 406, 340),
   { n: 'v_cart', x: 474, y: 213, block: [456, 200, 488, 213], fade: true },
-  { n: 'v_cask', x: 450, y: 216 }, { n: 'bloom_hay1', x: 500, y: 216 },
+  { n: 'v_cask', x: 493, y: 218 }, { n: 'bloom_hay1', x: 500, y: 216 },
   { n: 'v_cask', x: 86, y: 100 }, { n: 'crate', x: 97, y: 105 },
   { n: 'v_cask', x: 464, y: 97 }, { n: 'crate', x: 454, y: 105 },
-  { n: 'v_cask', x: 349, y: 98 }, { n: 'crate', x: 294, y: 98 },
+  { n: 'v_cask', x: 349, y: 98 },
   { n: 'v_flowers', x: 58, y: 94 }, { n: 'v_flowers', x: 491, y: 94 },
   { n: 'v_flowers', x: 190, y: 103 }, { n: 'v_flowers', x: 393, y: 105 },
-  ...[[35, 106], [42, 223], [85, 226], [505, 112], [512, 291], [226, 346], [316, 349],
-    [83, 334], [462, 336], [175, 47], [269, 53], [380, 52]].map(([x, y]) => ({ n: 'v_hedge', x, y })),
+  ...[[35, 106], [42, 223], [85, 226], [505, 112], [512, 291], [213, 351], [331, 351],
+    [83, 334], [462, 336], [175, 47], [380, 52]].map(([x, y]) => ({ n: 'v_hedge', x, y })),
   ...[[70, 302], [468, 301], [183, 343], [355, 339], [35, 320], [487, 312]].map(([x, y]) => ({ n: 'v_roll', x, y })),
   ...[[43, 141], [481, 139]].map(([x, y]) => ({ n: 'v_standard', x, y, anim: 7 })),
   ...[93, 448].map(x => ({ n: 'v_watchFire', x, y: 248, anim: 7,
     lights: [['warm', 116, x - 6, 196]], glows: [[x - 6, 196, 44, '#ff962c', 0.47]] })),
-  ...[[22, 75], [88, 50], [177, 52], [272, 42], [379, 56], [450, 41], [511, 67],
+  ...[[22, 75], [88, 50], [177, 52], [379, 56], [450, 41], [511, 67],
     [35, 262], [507, 257], [57, 344], [488, 348]].map(([x, y], i) => ({ n: i % 4 ? 'pine1' : 'v_amberTree', x, y, fade: true })),
-  lamp(78, 126), lamp(168, 102), lamp(277, 102), lamp(368, 102), lamp(460, 126),
-  lamp(35, 187), lamp(504, 187), lamp(103, 289), lamp(445, 283), lamp(172, 321), lamp(374, 321),
+  lamp(78, 126), lamp(168, 102), lamp(368, 102), lamp(460, 126),
+  lamp(103, 289), lamp(445, 283), lamp(172, 321), lamp(374, 321),
 ];
 const CHEST = { x: 320, y: 101, block: [312, 85, 328, 101], light: ['gold', 55, 320, 95], open: 75 };
 const PEOPLE = [
@@ -98,23 +96,29 @@ const PEOPLE = [
 ];
 // Fill in pairs from the fireside outwards. A small party is close enough
 // to feel the heat. With the last recruit present the walkway stays clear.
-const SEATS = [[55, 245], [41, 204], [47, 291], [94, 260], [85, 201], [130, 224],
-  [87, 306], [157, 202], [143, 276], [23, 318], [119, 190]];
+const SEATS = [[52, 247], [40, 202], [44, 291], [99, 245], [87, 201], [145, 237],
+  [95, 292], [177, 194], [142, 285], [65, 335], [131, 190]];
 const ZONES = [
   { id: 'nanni', x: 128, y: 120, r: 24, label: 'NANNI · TRADE', verb: 'TALK' },
   { id: 'kessa', x: 416, y: 120, r: 24, label: 'KESSA · GAMBLE', verb: 'TALK' },
   { id: 'stash', x: 320, y: 120, r: 24, label: 'INVENTORY', verb: 'OPEN' },
   { id: 'armory', x: 220, y: 120, r: 26, label: 'ARMORY · UPGRADES', verb: 'OPEN' },
-  { id: 'gate', x: TW - 16, y: 160, r: 24, label: 'SET OUT', verb: 'SET OUT' },
+  ...GATES,
 ];
-const SPAWN = { gate: { x: TW - 76, y: 160, face: -1 }, home: { x: 248, y: 172, face: 1 } };
+// The full idle silhouettes of the walker and companions stay clear at
+// both arrivals, including the archer's bow and the Arcanist's staff.
+const SPAWN = { gate: { x: TW - 56, y: ROAD_Y, face: -1 }, home: { x: ROAD_X, y: ROAD_Y + 4, face: 1 } };
 const PATHS = [
   ...ZONES.slice(0, 4).map(({ x }) => [x, 95, x, 159, 15]),
   [48, 76, 80, 156, 7], [493, 79, 468, 158, 7],
   [64, 159, 64, 279, 9], [486, 160, 476, 275, 9],
   [62, 207, 151, 238, 8], [477, 213, 400, 233, 8],
   [142, 325, 182, 288, 11], [401, 329, 357, 282, 11],
-  [234, 162, 256, 225, 22], [274, 290, 274, 376, 11],
+  // Split the cartway around the fire, through the ring of paving.
+  ...[-1, 1].flatMap(side => [
+    [ROAD_X, 185, ROAD_X + side * 51, HEARTH.y, 15],
+    [ROAD_X + side * 51, HEARTH.y, ROAD_X, 303, 15],
+  ]),
 ];
 const VERGE = 4;
 const PLAZA = { x: HEARTH.x, y: HEARTH.y, rx: 166, ry: 88 };
@@ -122,7 +126,7 @@ const PLAZA = { x: HEARTH.x, y: HEARTH.y, rx: 166, ry: 88 };
 // The margin's trees, on a grid this many px apart, each nudged off it by up to JITTER px; only
 // low growth within LOW px of the palisade (and deeper below it, where a tree would stand in front
 // of the town), and none within ROAD_CLEAR px of the road out.
-const WOOD = { step: 28, jitter: 18, low: 14, south: 44, roadClear: 18 };
+const WOOD = { step: 28, jitter: 18, low: 14, south: 44, roadClear: 29 };
 const TREES = ['oak1', 'oak2', 'oak3', 'pine1', 'pine2'];
 const SHRUBS = ['bush1', 'bush2', 'rock1', 'rock2', 'rock3'];
 // Half the width of a tree's trunk at its foot (forest.js TRUNK).
@@ -191,6 +195,34 @@ function rugAt(x, y, rug) {
   return rug.colors[edge < 1 ? 0 : edge < 2 || (Math.abs(dx % 10 - 5) + dy === 4) ? 3 : (y & 1) ? 1 : 2];
 }
 
+// Set a bronze arrow into the sill of each gate. The staggered stone
+// courses run across the road, with a pair of curbs leading up to them.
+const BRONZE = P(['#533741', '#a0653e', '#e1a555', '#ffe1a0']);
+function paveGates(px, kind) {
+  for (const g of GATES) {
+    for (let step = -24; step < 24; step++) {
+      for (let col = -17; col <= 17; col++) {
+        const x = g.x + g.dx * step + g.dy * col, y = g.y + g.dy * step + g.dx * col;
+        const at = (y + MY) * BAKE_W + x + MX;
+        const edge = Math.abs(col), across = (step + 24) % 6;
+        const joint = (col + 27 + (Math.floor(step / 6) & 1) * 4) % 9;
+        const chip = hash2(x, y, SEED + 98);
+        // A deep slab under the arch reads as a shut door. Carry the
+        // dirt track through, with just a shallow sill across the opening.
+        if (edge < 15 ? step < 1 || step > 12 : chip < -step / 48) continue;
+        const tone = hash2(x >> 2, y >> 2, SEED + 99) < 0.4 ? 1 : 0;
+        let tile = !across || !joint ? 0 : across === 1 ? 4 : across === 5 || edge > 14 ? 1 : 2;
+        if (chip > 0.93) tile++;
+        const arrow = step + Math.floor(edge * 0.75) - 7;
+        px[at] = edge <= 8 && arrow >= 0 && arrow <= 5
+          ? BRONZE[[0, 1, 2, 2, 3, 0][arrow]]
+          : SLATE[tile + tone];
+        kind[at] = FLAGS;
+      }
+    }
+  }
+}
+
 // The ground, painted once for every village (it is fixed): a green meadow
 // inside the palisade and darker pinewoods outside, the roads and paths with
 // a trodden verge (darkwood.js paintChunk's method, without its fields: a slow patch noise sampled
@@ -242,14 +274,18 @@ function paintGround() {
         continue;
       }
       const q = Math.hypot((tx - PLAZA.x) / PLAZA.rx, (ty - PLAZA.y) / PLAZA.ry);
-      let d = Math.min(Math.abs(ty - 160) - 15, (q - 1) * PLAZA.ry);
+      const horizontal = Math.abs(ty - ROAD_Y), vertical = Math.abs(tx - ROAD_X);
+      const straight = Math.abs(ty - HEARTH.y) >= 55;
+      const road = Math.min(horizontal, straight ? vertical : Infinity);
+      let d = Math.min(road - 15, (q - 1) * PLAZA.ry);
       if (inTown) for (const [ax, ay, bx, by, half] of PATHS) {
         d = Math.min(d, segDist(tx, ty, ax, ay, bx, by) - half);
       }
       const edge = b * 3.5 + n * 2.5;
       if (d < edge) {
         const wear = hash2(wx >> 2, wy >> 1, SEED + 31) * 0.6 + hash2(wx >> 4, wy >> 3, SEED + 11);
-        const rut = Math.abs(Math.abs(ty - 160) - 9 + Math.round(1.5 * Math.sin(tx / 48)));
+        const along = horizontal <= vertical ? tx : ty;
+        const rut = Math.abs(road - 9 + Math.round(1.5 * Math.sin(along / 48)));
         const line = rut < 1.4 && n > -0.3 || Math.abs(q - 0.84) < 0.018 && n > -0.1;
         const tint = wear + b * 0.58 + n * 0.46 + (d < -3 ? 2 : 1) - (line ? 1 : 0);
         px[at] = EARTH[clamp(Math.floor(tint), 0, 5)];
@@ -304,7 +340,8 @@ function paintGround() {
       }
     }
   }
-  paintCreek(px, W, MX, MY);
+  paveGates(px, kind);
+  paintCreek(px, W, MX, MY, ROAD_X);
   // Keep the walkable portion of the material map for matching footfalls to paving.
   const surface = new Uint8Array(TW * TH);
   for (let y = 0; y < TH; y++) {
@@ -334,7 +371,7 @@ function woodsPlan() {
       const y = Math.round(j * WOOD.step + (hash2(i, j, 62) - 0.5) * WOOD.jitter) - MY;
       const out0 = Math.max(-x, x - TW, -y, y - TH);
       if (out0 <= 4 || byCreek(x, y)) continue;
-      if ((x > TW || x < 0) && Math.abs(y - 160) < WOOD.roadClear) continue;
+      if (Math.abs(y - ROAD_Y) < WOOD.roadClear || Math.abs(x - ROAD_X) < WOOD.roadClear) continue;
       const low = out0 < WOOD.low || (y > TH && y - TH < WOOD.south), h = hash2(i, j, 63);
       const list = low || h < 0.12 ? SHRUBS : TREES;
       out.push([list[Math.floor(hash2(i, j, 64) * list.length)], x, y]);
@@ -369,18 +406,8 @@ export class Village {
     this.walker = null;
     this.grid = new Uint8Array(GW * GH).fill(1);
     for (let cy = 0; cy < TH / VT; cy++) for (let cx = 0; cx < TW / VT; cx++) this.grid[(cy + MY / VT) * GW + cx + MX / VT] = 0;
-    // The palisade, with the gate's gap in its east side.
-    for (let cx = 0; cx < TW / VT; cx++) {
-      this.blockCell(cx, 0);
-      this.blockCell(cx, TH / VT - 1);
-    }
-    for (let cy = 0; cy < TH / VT; cy++) {
-      this.blockCell(0, cy);
-      if (cy * VT < GAP[0] || cy * VT >= GAP[1]) this.blockCell(TW / VT - 1, cy);
-    }
     this.props = [];
     this.lights = [];
-    this.gate = null;
     this.lodge = null;
     for (const q of PLAN) this.place(q);
     this.chest = this.addProp({ n: 'v_chest', x: CHEST.x, y: CHEST.y });
@@ -393,6 +420,9 @@ export class Village {
       const [radius, y] = SEATS[seat >> 1];
       this.addProp({ n, x: HEARTH.x + (seat % 2 ? radius : -radius), y });
     }
+    this.zones = ZONES.map((z) => ({ ...z, x: z.x + MX, y: z.y + MY }));
+    this.gates = this.zones.filter(z => z.gate);
+    for (const z of this.gates) this.placeGate(z);
     this.townProps = this.props.slice();
     for (const [n, x, y] of woodsPlan()) this.addProp({ n, x, y, fade: true });
     this.fence();
@@ -409,14 +439,15 @@ export class Village {
       const x = HEARTH.x - face * radius, spr = SPR[heroLook(id).sprite];
       if (spr) this.npcs.push({ id: 'folk', hero: id, spr, x: x + MX, y: y + MY, face, flip: face < 0, phase: 0.4 + k * 0.9, npc: true });
     });
-    this.zones = ZONES.map((z) => ({ ...z, x: z.x + MX, y: z.y + MY }));
-    // What each zone belongs to, whose drawn box (_rect, screen px, once drawn) a click on it hits.
     // The full counter and its proprietor are one click target.
     const areas = { nanni: ['v_stall'], kessa: ['v_table', 'v_canopy'], armory: ['v_anvil'] };
-    for (const z of this.zones) z.front = this.townProps.filter(p => areas[z.id]?.includes(p.spr.name) ||
-      (z.id === 'stash' && p.spr.name === 'v_tealTent' && p.x === MX + CHEST.x));
-    const of = { nanni: this.npcs.find((p) => p.id === 'nanni'), kessa: this.npcs.find((p) => p.id === 'kessa'), stash: this.chest, armory: this.lodge, gate: this.gate };
-    for (const z of this.zones) z.prop = of[z.id] || null;
+    const of = { nanni: this.npcs.find((p) => p.id === 'nanni'), kessa: this.npcs.find((p) => p.id === 'kessa'), stash: this.chest, armory: this.lodge };
+    for (const z of this.zones) {
+      if (z.gate) continue;
+      z.prop = of[z.id] || null;
+      z.front = this.townProps.filter(p => areas[z.id]?.includes(p.spr.name) ||
+        (z.id === 'stash' && p.spr.name === 'v_tealTent' && p.x === MX + CHEST.x));
+    }
   }
 
   // ------------------------------------------------------------------ the plan --
@@ -446,8 +477,8 @@ export class Village {
     for (const [key, r, x, y] of q.lights || []) this.lights.push({ key, r, x: x + MX, y: y + MY, t: hash2(x, y, 11) * 10 });
     if (!q.n) return;
     const p = this.addProp(q);
-    if (q.n === 'v_gate') this.gate = p;
     if (q.n === 'v_lodge') this.lodge = p;
+    return p;
   }
 
   // A prop at town (x, y), in world px; a name whose sprite is not built is left out (only the
@@ -461,20 +492,51 @@ export class Village {
     return p;
   }
 
-  // The palisade's pieces round the town (art/village/fence.js): runs of stakes along the north and
-  // south, a piece every 16 px (frame 0) with a post end (frame 1) at each corner; the west and east
-  // sides as runs laid one behind the next every 8 px (a side seen at a slant), with a post end
-  // either side of the gate's gap.
-  fence() {
-    for (let x = VT; x < TW; x += 16) {
-      const frame = x === VT || x === TW - VT ? 1 : 0;
-      this.addProp({ n: 'v_fence', x, y: VT, frame });
-      this.addProp({ n: 'v_fence', x, y: TH, frame });
+  // A broad arch faces the vertical road. On the cross street a tall
+  // watchtower and a low near post frame the road in depth, keeping the
+  // walking surface visible between them.
+  placeGate(z) {
+    const x = z.x - MX, y = z.y - MY;
+    const glowAt = (x, y) => [x, y, 33, '#ffab3d', 0.53];
+    z.front = [];
+    if (z.dy) {
+      const foot = z.dy < 0 ? 20 : TH + 5;
+      z.prop = this.place({ n: 'v_gate', x, y: foot, frame: z.dy > 0 ? 1 : 0,
+        lights: [['warm', 75, x, foot - 16]],
+        glows: [glowAt(x - 22, foot - 26), glowAt(x + 21, foot - 26)] });
+    } else {
+      const post = z.dx < 0 ? VT : TW - VT, back = y - GATE_HALF, front = y + GATE_HALF + 20;
+      for (const foot of [back - 1, front - 2]) {
+        z.front.push(this.addProp({ n: 'v_gateLeaf', x: post + z.dx * 22, y: foot, frame: z.dx < 0 ? 1 : 0 }));
+      }
+      z.prop = this.place({ n: 'v_gateTower', x: post, y: back,
+        lights: [['warm', 66, post, back]], glows: [glowAt(post, back - 11)] });
+      z.front.push(this.place({ n: 'v_gatePier', x: post, y: front,
+        lights: [['warm', 64, post, front - 16]], glows: [glowAt(post, front - 12)] }));
     }
-    for (let y = 2 * VT; y < TH; y += VT) {
-      this.addProp({ n: 'v_fence', x: VT / 2, y });
-      if (y > GAP[0] && y <= GAP[1]) continue;
-      this.addProp({ n: 'v_fence', x: TW - VT / 2, y, frame: y === GAP[0] || y === GAP[1] + VT ? 1 : 0 });
+  }
+
+  // Build art and collision together. Runs are two cells wide across
+  // the top and bottom. Their final half-cell pair ends inside a pier.
+  fence() {
+    for (let x = 0; x < TW; x += VT) {
+      if (Math.abs(x + VT / 2 - ROAD_X) < GATE_HALF) continue;
+      this.blockCell(x / VT, 0);
+      this.blockCell(x / VT, TH / VT - 1);
+      const center = x + VT;
+      if (x % (2 * VT) || Math.abs(center - ROAD_X) <= GATE_HALF) continue;
+      const frame = center === VT || center === TW - VT ? 1 : 0;
+      this.addProp({ n: 'v_fence', x: center, y: VT, frame });
+      this.addProp({ n: 'v_fence', x: center, y: TH, frame });
+    }
+    for (let y = VT; y < TH - VT; y += VT) {
+      if (Math.abs(y + VT / 2 - ROAD_Y) < GATE_HALF) continue;
+      this.blockCell(0, y / VT);
+      this.blockCell(TW / VT - 1, y / VT);
+      // The gatehouses themselves occupy the ends of the wall.
+      if (y === ROAD_Y - GATE_HALF - VT || (y >= ROAD_Y + GATE_HALF && y < ROAD_Y + GATE_HALF + 24)) continue;
+      this.addProp({ n: 'v_fence', x: VT / 2, y: y + VT });
+      this.addProp({ n: 'v_fence', x: TW - VT / 2, y: y + VT });
     }
   }
 
@@ -507,42 +569,55 @@ export class Village {
     return true;
   }
 
-  // Pushes a body (x, y, r) out of every blocked cell under it, as Dungeon.collide does with its
-  // tiles: out of the cell's nearest point, or along the shallowest way when its middle is inside.
-  // Nothing else ever moves him (damage never shoves the hero; here nothing does).
+  // Resolve the closest face first. Resolving cells in map order used
+  // to nudge the walker sideways at tile seams and into a second wall
+  // at a corner. Recheck the new footprint after each correction.
   collide(e) {
     this.walker = e;
     const r = Math.min(e.r, 6);
-    const x0 = Math.floor((e.x - r) / VT), x1 = Math.floor((e.x + r) / VT);
-    const y0 = Math.floor((e.y - r) / VT), y1 = Math.floor((e.y + r) / VT);
-    for (let ty = y0; ty <= y1; ty++) {
-      for (let tx = x0; tx <= x1; tx++) {
-        if (!this.blocked(tx, ty)) continue;
-        const cx = clamp(e.x, tx * VT, tx * VT + VT), cy = clamp(e.y, ty * VT, ty * VT + VT);
-        const dx = e.x - cx, dy = e.y - cy, d2 = dx * dx + dy * dy;
-        if (d2 >= r * r) continue;
-        if (d2 > 1e-6) {
-          const d = Math.sqrt(d2);
-          e.x += (dx / d) * (r - d);
-          e.y += (dy / d) * (r - d);
-        } else {
-          const l = e.x - tx * VT, rr = tx * VT + VT - e.x, u = e.y - ty * VT, b = ty * VT + VT - e.y;
-          const m = Math.min(l, rr, u, b);
-          if (m === l) e.x = tx * VT - r;
-          else if (m === rr) e.x = tx * VT + VT + r;
-          else if (m === u) e.y = ty * VT - r;
-          else e.y = ty * VT + VT + r;
+    for (let pass = 0; pass < 4; pass++) {
+      const x0 = Math.floor((e.x - r) / VT), x1 = Math.floor((e.x + r) / VT);
+      const y0 = Math.floor((e.y - r) / VT), y1 = Math.floor((e.y + r) / VT);
+      let nearest = r * r - 1e-8, hitX, hitY;
+      for (let ty = y0; ty <= y1; ty++) {
+        for (let tx = x0; tx <= x1; tx++) {
+          if (!this.blocked(tx, ty)) continue;
+          const x = tx * VT, y = ty * VT;
+          const dx = e.x - clamp(e.x, x, x + VT), dy = e.y - clamp(e.y, y, y + VT);
+          const d2 = dx * dx + dy * dy;
+          if (d2 >= nearest) continue;
+          nearest = d2;
+          hitX = x;
+          hitY = y;
         }
+      }
+      if (hitX === undefined) break;
+      const x = clamp(e.x, hitX, hitX + VT), y = clamp(e.y, hitY, hitY + VT);
+      if (nearest > 1e-6) {
+        const scale = r / Math.sqrt(nearest);
+        e.x = x + (e.x - x) * scale;
+        e.y = y + (e.y - y) * scale;
+      } else {
+        const left = e.x - hitX, right = VT - left, top = e.y - hitY, bottom = VT - top;
+        const m = Math.min(left, right, top, bottom);
+        if (m === left) e.x = hitX - r;
+        else if (m === right) e.x = hitX + VT + r;
+        else if (m === top) e.y = hitY - r;
+        else e.y = hitY + VT + r;
       }
     }
   }
 
   // ------------------------------------------------------------------ places --
 
-  // The nearest zone whose circle holds the point (world px), or null.
+  // Gateways have parallel sides. The shop counters use a talk radius.
   zoneAt(x, y) {
     let best = null, bd = Infinity;
     for (const z of this.zones) {
+      if (z.gate) {
+        if (atGate(z, x, y)) return z;
+        continue;
+      }
       const d = Math.hypot(x - z.x, y - z.y);
       if (d <= z.r && d < bd) {
         best = z;
@@ -583,7 +658,7 @@ export class Village {
   drawGround(ctx, cam, t = 0) {
     this.bake();
     blitWorld(ctx, cam, this.canvas);
-    drawRipples(ctx, cam, t, MX, MY);
+    drawRipples(ctx, cam, t, MX, MY, ROAD_X);
   }
 
   // The three garlands tie to the street lamps and the awnings. Paper lanterns
@@ -596,7 +671,7 @@ export class Village {
     };
     const flag = ['#ea6751', '#ddaa54', '#40a9a7', '#bd5d91'];
     const aura = glow('#ff9325');
-    for (const [a, b, start, end, sag] of [[80, 106, 105, 57, 8], [150, 195, 59, 70, 11], [246, 296, 68, 61, 13], [345, 396, 57, 54, 18], [436, 462, 54, 106, 7]]) {
+    for (const [a, b, start, end, sag] of [[80, 106, 105, 57, 8], [150, 195, 59, 70, 11], [243, 301, 66, 59, 9], [345, 396, 57, 54, 18], [436, 462, 54, 106, 7]]) {
       for (let x = a; x <= b; x++) {
         const u = (x - a) / (b - a);
         const y = Math.round(start + u * (end - start) + 4 * u * (1 - u) * sag);
@@ -605,7 +680,7 @@ export class Village {
         const i = x - a;
         if (i % 6 !== 0 || !i || x > b - 4) continue;
         const fold = Math.round(Math.sin(t * 1.65 + x * 0.14));
-        if (i % 24 === 0) {
+        if (a === 243 ? i === 12 || i === 48 : i % 24 === 0) {
           const cx = x + fold;
           pixel(x, y, '#f7be60', 1, 3);
           pixel(cx - 2, y + 3, '#4d2840', 5, 7);
@@ -697,7 +772,7 @@ export class Village {
   // `anim` a second), a roof or tree faded while the hero stands behind it; a person by his idle
   // (the title fire's recipe, background.js drawCamp) at his art's density, turned the way he faces.
   // Where it was drawn is kept in p._rect (screen px), for its unlit pixels and for a click on it.
-  drawProp(ctx, cam, p, time = this.clock, hero = this.walker, exit = null) {
+  drawProp(ctx, cam, p, time = this.clock, hero = this.walker) {
     const S = cam.S;
     if (p.npc) {
       const spr = p.spr, fr = idleFrame(spr, Math.floor((time + p.phase) * 1.6 * spr.idleRate)), img = fr.get(p.flip);
@@ -710,12 +785,6 @@ export class Village {
     const frames = p.spr.frames, fr = p.anim ? frames[Math.floor(time * p.anim + p.t) % frames.length] : frames[p.frame] || frames[0];
     const img = fr.c, w = img.width * S, h = img.height * S;
     const X = Math.round((p.x - cam.x) * S - w / 2), Y = Math.round((p.y - p.lift - cam.y) * S - h + S);
-    const drop = Math.round(fenceOpening(p, exit) * img.height);
-    if (drop) {
-      p._rect = null;
-      if (drop < img.height) ctx.drawImage(img, 0, 0, img.width, img.height - drop, X, Y + drop * S, w, h - drop * S);
-      return;
-    }
     const behind = p.fade && hero && hero.y < p.y - 2 && hero.y > p.y - img.height + 4 && Math.abs(hero.x - p.x) < img.width / 2;
     if (behind) ctx.globalAlpha = 0.45;
     ctx.drawImage(img, X, Y, w, h);

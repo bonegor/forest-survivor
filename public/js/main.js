@@ -14,6 +14,7 @@ import { drawText } from './engine/font.js';
 import { makeCanvas } from './engine/util.js';
 import { loadHistory, lastHero } from './shared/history.js';
 import { UI } from './ui/ui.js';
+import { drawMenuHelp } from './ui/menu-help.js';
 import { toggleFullscreen } from './engine/fullscreen.js';
 import { MenuScene } from './ui/background.js';
 import { TitleScreen, HeroScreen, ModeScreen, ArmoryScreen, CodexScreen, RecordsScreen, OptionsScreen } from './ui/screens.js';
@@ -198,6 +199,7 @@ function loop(now) {
     if (input.pressed('fullscreen') && (input.justDown.has('F11') || plainF)) app.toggleFullscreen();
     if (s.frame) s.frame(dt);
     else s.draw(view.uctx, view.W, view.H, dt);
+    if (s === app.screen) drawMenuHelp(app.ui, view, app.settings.menuHelp !== false);
     presentUI();
     if (app.settings.crt) scanlines(view.ctx);
     if (app.settings.fps) {

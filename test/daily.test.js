@@ -76,6 +76,9 @@ test("a try quit is shared as left, one lost as fell and one won as DAWN; QUIT R
       pause.confirm = true;
       const calls = [];
       pause.draw(new Proxy({}, { get: (t, k) => (...a) => calls.push([k, ...a]), set: () => true }), 480, 270, 0.1);
+      const help = gs.app.ui.items.find(it => it.id === 'quit').help;
+      if (daily && settings.daily?.key !== daily) assert.match(help, /today's attempt/);
+      else assert.match(help, /can't resume/);
       const said = ["Quitting ends today's Daily Night: this try counts.", 'Quitting ends the run. The gold you found is kept.'];
       return said.find((s) => calls.some((c) => c[0] === 'drawImage' && c[1] === textCanvas(s, '#c0cbdc')));
     } finally {

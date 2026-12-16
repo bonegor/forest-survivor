@@ -3,8 +3,8 @@
 import { SPR } from '../engine/sprites.js';
 import { beginTrail, recordTrail, drawReturnTrail } from './return-trail.js';
 import { weaponSfx } from '../engine/audio.js';
-import { rand, TAU, lerp } from '../engine/util.js';
-import { shadowSprite, glow, crescentSprite } from './fxsprites.js';
+import { rand, TAU, lerp, clamp } from '../engine/util.js';
+import { shadowSprite, glow, weaponGlowStrength, crescentSprite } from './fxsprites.js';
 import { PC, P } from './particles.js';
 import { explode } from './effects.js';
 import { fireballFrame, fxFrames, vfxBurst } from './fxart.js';
@@ -430,9 +430,15 @@ export class Projectile {
     const S = cam.S;
     const sx = (this.x - cam.x) * S, sy = (this.y - this.z - cam.y) * S;
     const [color, size] = gl || ['#2ce8f5', 12];
-    const s = size * S * (this.kind === 'wave' ? this.r / 11 : 1);
+    // The crescent keeps its actual hit radius. Its halo fades with the
+    // art and spreads less intensely when a whole volley fills the screen.
+    const wave = this.kind === 'wave';
+    const s = size * S * (wave ? Math.min(2.15, this.r / 11) : 1);
+    const strength = wave ? weaponGlowStrength(this.g, this.r / 12) * clamp(this.life / 0.15, 0, 1) : 1;
+    if (wave) ctx.globalAlpha = strength;
     ctx.drawImage(glow(color), sx - s / 2, sy - s / 2, s, s);
-    if (gl && gl[2]) this.g.light(this.x, this.y, gl[3], gl[2], 0.9);
+    if (wave) ctx.globalAlpha = 1;
+    if (gl && gl[2]) this.g.light(this.x, this.y, gl[3], gl[2], 0.9 * strength);
   }
 }
 

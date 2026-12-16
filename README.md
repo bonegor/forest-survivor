@@ -7,8 +7,20 @@ The game is plain ES modules with no runtime dependencies: pixel-art sprites aut
 - the menus' frames, buttons and title fonts (Foozle's Lucifer RPG UI and Kenney's Fantasy UI Borders, both CC0; the Pixtura12 and Jacquard blackletters by eishiya and Sarah Cadigan-Fried, SIL OFL), baked into `public/assets/ui/` by `tools/bake-ui.mjs` and `tools/bake-fonts.mjs`: `public/assets/ui/CREDITS.md`;
 - the weapon effect sprites in `public/assets/art/vfx.js`, baked by `tools/vfx/` from Sprite Fusion's pixel-art VFX (MIT, Copyright (c) 2026 Hugo Duprez): `public/assets/art/VFX-CREDITS.md`;
 - the CC0 bosses, shrines, landmarks and crypts baked by `tools/bake-art.mjs`: `public/assets/art/CREDITS.md`; the Plumed Knight: `public/assets/knight-plumed/LICENSE.txt`;
-- the music, which has separate menu, battle, boss and crypt selections (defaults **Style of Harp**, **Boss Battle #2**, **Epic Boss Battle** and **Battle Theme A**; `public/js/engine/combat-music.js`): `public/audio/music/CREDITS.md`, with the curated CC0 recordings and their loop edits in `public/audio/music/curated/CREDITS.md`. `public/audio/music/tracks.json` lists the recordings that stream and loop in the browser;
+- the [Watchfire score](public/audio/music/watchfire/CREDITS.md), twelve new original pieces with [editable MIDI and arrangement notes](tools/music/watchfire/README.md). [Music credits](public/audio/music/CREDITS.md) cover the earlier choices and [curated CC0 recordings](public/audio/music/curated/CREDITS.md). The playback list is `public/audio/music/tracks.json`.
 - the recorded weather and weapon sounds: `public/audio/sfx/CREDITS.md`.
+
+## Music
+
+Open **Options → Choose Music** or **Pause → Music**. **By map** changes the battle song with the landscape. **By floor** follows each Dungeon Run floor. Each of the three bosses enters on a different phrase of **Crown of Cinders**. The field song picks up where it left off after the fight. The two endings have separate music. All twelve pieces have ten-second previews. Choose a single recording to keep that role the same across locations.
+
+Existing selections carry over. **Use new score** switches all four roles together. **Undo score** brings back the previous choices until you edit one role or close the panel. Fresh saves start with the new music.
+
+`node tools/music-flow-check.mjs` checks the previews, loop boundaries, map changes, boss return, dungeon floors, endings and saved choices in disposable local browser profiles. Use `--channel=msedge` for Edge, `--engine=firefox` or `--engine=webkit` with the corresponding Playwright browser, and `--dir=dist/itch` for a packaged full build.
+
+The player prefers Ogg Vorbis and can use MP3 copies of the same game mixes and previews. Only the supported format is requested. In a browser without Web Audio, direct playback is available when the browser supports volume control. In that case the game has music only.
+
+The [Watchfire playtest](reviews/2026-12-16-watchfire.md) covers the four gates, roster, controls, combat, performance and music. To repeat the full night, run `node tools/night-check.mjs` with Chrome installed. A scripted Knight plays a Normal Darkwood run in a disposable local profile and checks the payout after reload. Allow about eighteen minutes. Timings, music cues and the victory screen go to `tools/out/night`.
 
 ## Run it
 
@@ -66,9 +78,11 @@ Never publish an older tree to undo a bad release. Saves are at version 5 (`VERS
 | Dungeon or crypt map (only there) | Tab / M | Back | the map button beside pause |
 | Drink a potion from the belt | C / H | right-stick press | the flask button left of ⏸ (there while a potion is held) |
 | Inventory (in the village: the stash) | I, or BAG in the pause menu | BAG in the pause menu | BAG in the pause menu (the STASH button in the village) |
+| Revisit Nanni's roadside stall | Enter or click Trade nearby | A nearby | tap Trade next to Pause |
 | Nanni's shop, and the village's panels: the tab before or after | Page Up / Page Down, or Left / Right on the tab row | LB / RB | tap the tab |
-| In the village: talk, or set out at the gate | Enter | A | TALK (SET OUT at the gate) |
-| Walk out of the village on any side | Walk toward the edge or click beyond it | Push the stick outward | Walk toward the edge |
+| Talk in camp or set out at a gate | Enter | A | TALK or SET OUT |
+| Leave through a gate | Walk through it or click its sign or road outside the fence | Push the stick through the opening | Walk through it or tap its sign |
+| Show a menu tip when available | Hover or pause after moving focus | Pause after moving focus | Hold the button and lift to dismiss |
 | Pet the tabby | Click it, or press Enter nearby | A nearby | Tap it |
 | Visit Trade, Gamble, Inventory, Upgrades or Set out. Choose again to skip the walk | 1–5, click a sign, building or button | LB / RB to pick, A to go | tap a sign, building or button |
 | In the village: back to the hero menu | Esc / Backspace | B | BACK |
@@ -78,9 +92,11 @@ Never publish an older tree to undo a bad release. Saves are at version 5 (`VERS
 | Always take this filler (build maxed) | Shift + 1–6, or tick ALWAYS under the card | d-pad down to ALWAYS + A | tap ALWAYS |
 | Fullscreen (in a fight, F11 only); the frame rate in a run | F11 / F; F3 | | |
 
+**Options → MENU TIPS** turns extra hints on or off. With tips on, you can check what an action does before you buy, sell or leave a menu. A short tap still activates the button.
+
 **Options → CONTROLS** lists the controls for the device in hand, read from the bindings in `public/js/engine/input.js` (`controlLines` in `public/js/ui/menu-copy.js`).
 
-**Begin Adventure** starts a new player's first run in 15-minute Survival in the Sunscorch as Sir Aldric, the Knight, on Normal. Later, **Play** takes you to hero selection and the village. Walk out on any side to choose a trial. A Survival night on Normal among a save's first three runs opens with a minute of protection (`BLESSING` in `public/js/data/difficulty.js`).
+**Begin Adventure** starts a new player's first run in 15-minute Survival in the Sunscorch as Sir Aldric, the Knight, on Normal. Later, **Play** takes you to hero selection and the village. Follow a road through any of the four gates to choose a trial. A Survival night on Normal among a save's first three runs opens with a minute of protection (`BLESSING` in `public/js/data/difficulty.js`).
 
 **Sun Seals** appear on Normal Sunscorch around 1:12, 2:16 and 3:50 into Survival. Walk over all three floating suns in any order within 14 seconds. The third pushes back the nearby horde, heals 30% of maximum health before healing modifiers, and grants 25 seconds of Protection (half damage and regeneration). The timer pauses in crypts. You can skip a set without losing anything. On the same map and difficulty, gaining levels 5, 10, 15, 20 and 25 on the surface restores 20% of maximum health before modifiers. The cards show the amount restored.
 
@@ -107,6 +123,8 @@ Below 35% health, a level-up also reminds you when a potion is ready. On touch, 
 **Monsters** pass through props and trees and ease apart from one another, so a crowd spreads round the hero (`public/js/game/crowd.js`). Damage never knocks the hero back: monsters pressing on him only ease him off them, never as fast as he walks, and a boss or lord never moves him. A standing hero never turns.
 
 **Quit Run** in the pause menu ends the run there and then. A run is never saved to come back to: progress (gold, wins, records, unlocks, gear) is saved only when a run ends, by death, by Quit Run, or by victory. Closing the game during a live run discards it and its trades.
+
+On the **Collected Gear** screen, review a find to inspect it before you keep or sell it. **Keep All & Continue** puts the remaining finds in your shared inventory if you have room. **Back to Title** leaves undecided finds in **Collected Gear** on the title screen. Finish sorting them before you start the next run.
 
 If you reload or close during the death animation or after winning, the game tries to keep the result and the loot already collected for the next launch. This needs the browser's page-close event and writable storage. Switching tabs pauses play. Use **FINISH** after collecting loot to make sure you bank the full reward.
 
@@ -197,7 +215,7 @@ Weapons and relics open by milestones (`locks` in `public/js/shared/progress.js`
 
 ### The village, gear and the stash
 
-Walk toward the edge of town and follow the gold arrows. The fence opens in front of you, or your hero takes the last turn onto the east road. You can turn back before crossing. Once you cross, the last steps happen automatically. **Set out** also takes the east road, and choosing it again skips the walk.
+Roads lead to a gate on each side of camp. Follow the gold arrows through a gate to leave. The fence is solid between gates. You can turn back until you reach the threshold, then your hero takes the last few steps automatically. **Set out** finds the shortest walk to a gate. Choose it again to skip the walk.
 
 The camp has a clear market road and a fire with a place for every recruited companion. Choose a sign, a shop or a shortcut to walk there. You can steer to take over, or choose the same stop again to arrive immediately.
 
@@ -208,7 +226,7 @@ The camp has a clear market road and a fire with a place for every recruited com
 
 Gear (helm, armor, gloves, boots, shield, weapon, amulet, ring) is Common, Enchanted or Legendary (`public/js/shared/items.js`). Crypt lords drop it unidentified: its base bonus works at once, its magic only once identified (10 gold, then 10 more each time across the save). There is one gold purse and one shared store of gear, the **stash** or inventory: 12 cells (`MAX_STASH`), open to every hero at any time, in the village, on the hero screen (**GEAR**) and mid-run (**I**, or BAG in the pause menu). Each hero keeps his own eight worn slots. Gear worn mid-run takes effect at once.
 
-During a Survival night **Nanni's roadside stall** sets up at 3:35, 5:50, 8:10 and 12:10 (in Ranked at 2:30 and every three minutes after; `STALL_CLOCK` in `public/js/shared/trade.js`) and stands for 45 s, with BUY, SELL, GAMBLE and SERVICES. Nothing a run does is saved while it lasts: its report carries the stash as it began and ended, the stall's deals and the bank gold spent, and the save settles them when the run ends. **The potion belt** keeps potions walked over at full health (two places, three with the Belt Pouch; `public/js/game/loot/potion-hud.js`); it lives on the run and ends with it.
+During a Survival night **Nanni's roadside stall** sets up at 3:35, 5:50, 8:10 and 12:10 (in Ranked at 2:30 and every three minutes after; `STALL_CLOCK` in `public/js/shared/trade.js`) and stands for 45 s, with BUY, SELL, GAMBLE and SERVICES. The first walk up to each stall opens it. After leaving you can cross the same spot safely. Choose Trade nearby to reopen the same stock. Nothing a run does is saved while it lasts: its report carries the stash as it began and ended, the stall's deals and the bank gold spent, and the save settles them when the run ends. **The potion belt** keeps potions walked over at full health (two places, three with the Belt Pouch; `public/js/game/loot/potion-hud.js`); it lives on the run and ends with it.
 
 ### Weapons, relics and evolutions
 
@@ -371,7 +389,7 @@ V2 is the default for all 23 heroes. Append `?heroes=v1` to the game URL to use 
 
 Run `node tools/hero-versions/serve.mjs` and open [the side-by-side preview](http://127.0.0.1:3019/). It uses the game's renderer and a temporary unlocked roster. Step through idles, walks, field combat, crypt strikes, hero selection and falls. With Chrome and the development dependencies installed, `node tools/hero-versions/check.mjs` exercises both sets and writes captures to `output/hero-versions/`.
 
-See [the gameplay review](reviews/2026-12-15-gameplay.md) for before-and-after views and the playtest findings.
+The [Watchfire playtest](reviews/2026-12-16-watchfire.md) shows the latest hero changes, camp, menu help and score, with measured results. The [earlier gameplay review](reviews/2026-12-15-gameplay.md) covers progression and the original V1 to V2 comparison.
 
 ### Sprite Lab
 

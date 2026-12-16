@@ -1,7 +1,7 @@
 // Procedurally rendered effect sprites (crisp pixel rings, slash arcs,
 // crescents, glows). All cached by their parameters.
 
-import { makeCanvas, TAU, clamp, hexToRgb } from '../engine/util.js';
+import { makeCanvas, pixelImage, TAU, clamp, hexToRgb } from '../engine/util.js';
 
 const cache = new Map();
 function cached(key, fn) {
@@ -14,10 +14,7 @@ function cached(key, fn) {
 }
 
 function pixelCanvas(w, h, fn) {
-  const c = makeCanvas(w, h);
-  const g = c.getContext('2d');
-  const img = g.createImageData(w, h);
-  const d = img.data;
+  const d = new Uint8ClampedArray(w * h * 4);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const col = fn(x, y);
@@ -29,8 +26,7 @@ function pixelCanvas(w, h, fn) {
       d[i + 3] = col[3] ?? 255;
     }
   }
-  g.putImageData(img, 0, 0);
-  return c;
+  return pixelImage(w, h, d);
 }
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
@@ -208,6 +204,13 @@ export function crescentSprite(r, angleIdx, palette) {
       return cols[cols.length - 1 - k];
     });
   });
+}
+
+// Additive light clips to white when a whole volley grows over the
+// hero. Past each effect's normal size, spread its light over the new
+// radius or combined beam width. The actual sprites keep their colour.
+export function weaponGlowStrength(game, scale) {
+  return (game.settings?.softFlash ? 0.64 : 1) / Math.max(1, scale);
 }
 
 // Soft radial glow (smooth), tinted.

@@ -200,11 +200,11 @@ export const RunEnd = {
     this.dawnFoes = 0;
     for (const e of this.enemies) if (!e.dead && !e.prop && !e.boss) this.dawnFoes++;
     // The win's own fanfare (engine/audio.js dawn). When the last blow is what won the night it
-    // waits out the boss's fall (its moment), so the two are heard in turn; the results piece rises
+    // waits out the boss's fall (its moment), so the two are heard in turn; the victory march rises
     // under it with the sun.
     this.dawnSting = this.momentKind === 'boss' && this.momentT > 0 ? this.momentT : 0;
     if (!this.dawnSting) sfx('dawn');
-    playMusic('results', { fade: 2.5 });
+    playMusic('victory', { fade: 2.5 });
     return true;
   },
 

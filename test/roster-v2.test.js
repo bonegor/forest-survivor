@@ -71,7 +71,16 @@ test('every idle, walk, strike and moving strike has native padding, ground cont
     assert.equal(fall.wisp.sinks, source.fall.wisp.sinks);
     assert.equal(hash(fall.frames[0]), hash(s.frames[s.idle[0]]));
     assert.equal(fall.frameAt(20), fall.frames.length - 1);
-    assert.ok(fall.frames.at(-1).buf.d.some(c => c));
+    const remains = fall.frames.at(-1).buf;
+    assert.ok(remains.d.some(c => c));
+    if (!fall.wisp.walkOff) {
+      // The merchant stands up. Everyone else releases a spirit from
+      // their body, clear of the settled gear in both facings.
+      const { release, offsetX, offsetY } = fall.wisp;
+      const i = (fall.anchorY + offsetY) * remains.w + remains.w / 2 + offsetX;
+      const landed = fall.frames[fall.frameAt(release - .01)].buf;
+      assert.ok(landed.d[i] && !remains.d[i], id + ' soul leaves the body');
+    }
     for (const f of fall.frames) {
       const [x0, y0, x1, y1] = f.box;
       assert.ok(x0 > 0 && y0 > 0 && x1 < f.w && y1 < f.h, id + ' fall padding');

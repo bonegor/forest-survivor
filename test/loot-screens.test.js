@@ -16,6 +16,7 @@ import { UI } from '../public/js/ui/ui.js';
 import { BagPanel } from '../public/js/ui/bag.js';
 import { ItemSheet, itemPane } from '../public/js/ui/loot-ui.js';
 import { shopLayout } from '../public/js/ui/loot-layout.js';
+import { STALL } from '../public/js/game/stall.js';
 import { LOOT } from '../public/js/data/loot.js';
 import { view } from '../public/js/engine/view.js';
 import { input } from '../public/js/engine/input.js';
@@ -309,6 +310,56 @@ test('Space, E and Q never buy, sell, gamble, switch the tab or leave, in the ho
     assert.deepEqual(wornNow(g), worn, 'nothing worn');
     assert.ok(v.gear.every((w) => !w.sold) && v.gambled === 0, 'nothing bought, nothing thrown');
   }));
+
+test('crossing the merchant again keeps combat moving until an explicit return on every device', () => {
+  for (const device of ['kb', 'mouse', 'pad', 'touch']) run((gs, g, ui) => {
+    input.device = device;
+    g.time = STALL.night[0];
+    g.stallTick();
+    const pk = g.stall.pk, p = g.player;
+    pk.x = p.x;
+    pk.y = p.y - 3;
+    frame(gs);
+    assert.equal(overlay(gs), 'ShopOverlay', 'first visit by walking up');
+    const stock = g.loot.visit, first = g.loot.potions;
+    pastHold(gs);
+    press(gs, 'back');
+    assert.ok(stock.said);
+    unlock(gs, ui);
+    press(gs, 'back');
+    assert.equal(overlay(gs), null);
+    assert.equal(stock.said, null, 'the farewell stays behind');
+    assert.equal(gs.tradeRect, null, 'no instant return');
+    pk.x = p.x + 56;
+    frame(gs, 34);
+    assert.equal(gs.tradeRect, null);
+    key(gs, 'Enter');
+    assert.equal(overlay(gs), null, 'out of reach');
+    pk.x = p.x;
+    frame(gs, 8);
+    assert.equal(overlay(gs), null, 'crossing his path no longer blocks a dodge');
+    assert.ok(gs.tradeRect);
+    key(gs, 'Space');
+    assert.equal(overlay(gs), null, 'ultimate is separate from Trade');
+    const box = gs.tradeRect, x = box.x + box.w / 2, y = box.y + box.h / 2;
+    if (device === 'touch') {
+      assert.equal(gs.regions(x, y), 'trade');
+      assert.equal(gs.regions(view.W / 2, y), 'pause');
+      press(gs, 'trade');
+    } else if (device === 'mouse') {
+      Object.assign(input.mouse, { x, y, clicked: true });
+      frame(gs);
+    } else if (device === 'pad') {
+      input.pad.buttons[0] = true;
+      frame(gs);
+    } else key(gs, 'Enter');
+    assert.equal(overlay(gs), 'ShopOverlay', device);
+    assert.equal(g.loot.visit, stock);
+    assert.equal(g.loot.visits, 1);
+    assert.equal(g.loot.potions, first);
+    assert.equal(g.loot.visit.said, null);
+  });
+});
 
 test('after the hold one Enter and one back leave the shop open, poor or rich; a second back after 0.35 s leaves', () => {
   for (const gold of [0, 500]) {
@@ -725,6 +776,23 @@ test('I in play opens the inventory, still open ten frames on; I or back then cl
       assert.equal(overlay(gs), null, 'and it stays closed');
     }
   }));
+
+test('switching from keys or pad to touch keeps pause targets under the finger', () => {
+  for (const [first, next] of [['kb', 'touch'], ['touch', 'pad'], ['pad', 'touch']]) run((gs, g, ui) => {
+    input.device = first;
+    press(gs, 'pause');
+    unlock(gs, ui);
+    const targets = () => ui.items.map(({ id, x, y, w, h }) => [id, x, y, w, h]);
+    const before = targets();
+    assert.match(itemOf(ui, 'pause_powers').help, /Gauntlets of Might/);
+    input.device = next;
+    frame(gs);
+    assert.deepEqual(targets(), before);
+    click(gs, ui, 'pause_powers');
+    assert.ok(gs.overlay.powerDetails);
+    assert.equal(gs.overlay.confirm, false);
+  }, { W: 390, H: 824 });
+});
 
 test('BAG is in the pause menu from the first pause; I opens the inventory there all the same', () =>
   run((gs, g, ui) => {

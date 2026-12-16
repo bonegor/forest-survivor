@@ -60,12 +60,12 @@ const CHICK = [
   frame('..kkk..', '.kYYyk.', 'kYYykFk', 'kYfyok.', '.kyyk..', '.kFk...'),
 ];
 
-// Walk the south rim of the square, then settle and watch a visitor. No
+// Walk the market side of the road, clear of the seated company. No
 // hidden animation state, so turning around never restarts a step.
 export function catPose(t, hx, hy) {
   const pass = t % 12, right = pass < 6, phase = pass % 6;
   const distance = Math.max(0, phase - 3) * 8, progress = right ? distance : 24 - distance;
-  const x = 205 + progress, y = 176 + progress / 8;
+  const x = 205 + progress, y = 148 + progress / 8;
   const greeting = !distance && Math.hypot(hx - x, hy - y) < 27;
   const blink = (greeting ? phase % 1.5 : phase) > (greeting ? 1.22 : 2.77);
   const pose = distance ? 4 + Math.floor(distance) % 8 : Math.floor(phase * (greeting ? 4 : 2)) % 2 + (blink ? 2 : 0);
@@ -81,8 +81,8 @@ export function birdPose(t, bird) {
   const at = (travel + LAP - TRAIL[bird]) % LAP;
   const back = at >= LAP / 2, leg = at % (LAP / 2), dir = back ? -1 : 1;
   const a = Math.max(0, leg - 17) / 8;
-  const x = 372.5 + dir * (Math.min(leg, 17) - 8.5 + 8 * Math.sin(a));
-  const y = 148 - dir * 8 * Math.cos(a);
+  const x = 350 + dir * (Math.min(leg, 17) - 8.5 + 8 * Math.sin(a));
+  const y = 145 - dir * 8 * Math.cos(a);
   const peck = beat < 2.8 ? 0 : (beat - 2.8) % 0.6;
   const pose = bird ? Math.floor(travel * 1.5 + bird) % 2 :
     peck > 0.08 && peck < 0.38 ? (peck > 0.15 && peck < 0.3 ? 5 : 4) : Math.floor(travel * 0.72) % 4;

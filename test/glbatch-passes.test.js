@@ -1,5 +1,5 @@
 // What the game's draw passes ask of the horde's GPU batch (engine/glbatch.js). Where WebGL2
-// draws, Game.draw hands the shadows, the y-sorted figures and props, the particles, the night
+// draws, Game.draw hands the pickups and shadows, the y-sorted figures and props, the particles, the night
 // edge, the unlit layer and the particles' glow to one GLBatch, which answers only the few 2D calls
 // those passes make: a call it lacks throws only where the GPU draws (each frame stopped part-way),
 // and a colour, a blend or a setting it can't honour is dropped only there. Node has no WebGL2, so
@@ -87,6 +87,11 @@ function populate(g, p) {
   }
   g.addPickup('gem', ...at(16, 8), 5, { pop: false });
   g.addPickup('coin', ...at(-16, 8), 1, { pop: false });
+  g.addPickup('gem', ...at(36, 33), 100, { pop: false, t: 0.1 });
+  g.addPickup('item', ...at(53, 12), 0, { pop: false, item: { slot: 'shield', rarity: 4 } });
+  g.addPickup('chest', ...at(-38, 21), 0, { pop: false, kind: 'boss' });
+  g.addPickup('skull', ...at(-47, 28), 1, { pop: false });
+  g.addPickup('stall', ...at(-65, 12), 0, { pop: false });
   g.shrines.push({ x: p.x + 50, y: p.y + 60, type: 'fury', used: false, t: 0, shrine: true });
   g.shrines.push({ x: p.x - 50, y: p.y + 60, type: 'fortune', used: true, t: 0, shrine: true });
   const door = SPR[g.look.crypt.door] || SPR.crypt;

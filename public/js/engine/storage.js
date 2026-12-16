@@ -955,14 +955,14 @@ export const store = {
 // diff: Normal ('easy'), Veteran ('medium') or Elite ('hard'), and nightmare: its box ticked or not,
 // as last chosen on the trial screen.
 // musicTracks (set by loadSettings, not a default here): the track each music role plays, role -> track
-// id (engine/combat-music.js), as chosen in the MUSIC menu or, for battle, on the trial screen.
+// id (engine/combat-music.js), as chosen in the MUSIC menu or, for battle and dungeons, on the trial screen.
 // skins: hero -> look id. No screen sets it, and heroLook (data/heroes.js) draws every hero in his
 // roster look whatever it holds.
 // softFlash: the options' FLASHES: SOFT, white flashes held to FLASH_SOFT and crits in steady gold.
 // boneKingLegs: displays Ossarian's legged sprite in place of his floating one.
 // rankedNote: the trial screen's word that Ranked is always Elite has been said (ModeScreen).
 // map: the first battle's desert or the Survival map last picked on the trial screen.
-const DEFAULT_SETTINGS = { music: 0.55, sfx: 0.75, shake: true, numbers: true, weather: true, crt: false, fps: false, diff: 'easy', nightmare: false, skins: {}, softFlash: false, boneKingLegs: false, rankedNote: false };
+const DEFAULT_SETTINGS = { music: 0.55, sfx: 0.75, shake: true, numbers: true, weather: true, crt: false, fps: false, menuHelp: true, diff: 'easy', nightmare: false, skins: {}, softFlash: false, boneKingLegs: false, rankedNote: false };
 
 // A setting of the wrong kind (a damaged or tampered save) is taken as its default, and the volumes
 // kept within 0 to 1: a volume that isn't a number makes initAudio throw half way (setTargetAtTime

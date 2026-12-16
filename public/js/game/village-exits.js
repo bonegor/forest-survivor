@@ -1,49 +1,54 @@
-// The gap to the east is always open. Elsewhere the palisade lowers in
-// front of the visitor as they walk out. Distances are measured from feet.
+// The gate centres sit one stride inside the wall. Use the same opening
+// for the posts, the collision cells, the approach prompt and the last step.
 import { clamp } from '../engine/util.js';
 
-const SIDES = [
-  { dx: 1, dy: 0 }, { dx: -1, dy: 0 }, { dx: 0, dy: 1 }, { dx: 0, dy: -1 },
-];
+export const GATE_HALF = 24;
+const INSET = 16;
+const NOTICE = 68;
 
-export function exitLane(town, p, intent) {
-  if (!intent) return null;
-  const x = p.x - town.mx, y = p.y - town.my;
-  let lane = null;
-  for (const { dx, dy } of SIDES) {
-    // Ignore analogue drift while walking along a wall. A diagonal works at either end.
-    const ix = intent.dx ?? intent.x, iy = intent.dy ?? intent.y;
-    const outward = ix * dx + iy * dy;
-    if (outward < 0.5 || outward < Math.abs(iy * dx - ix * dy)) continue;
-    const gap = dx > 0 ? town.w - x : dx < 0 ? x : dy > 0 ? town.h - y : y;
-    const preview = dx ? 72 : 54;
-    if (gap > preview || (lane && gap >= lane.gap)) continue;
-    // The trees and lamps occupy the outer 46 px on the two verges.
-    // The southern lane starts beyond the inventory and Armory thresholds.
-    const threshold = dx ? 46 : dy > 0 ? 16 : 20;
-    const open = clamp((preview - gap) / (preview - threshold), 0, 1);
-    const road = dx > 0 && Math.abs(y - 160) <= 36;
-    lane = { dx, dy, gap, open, road, x: p.x + dx * gap, y: road ? town.my + 160 : p.y + dy * gap };
+export function gatesFor(w, h, roadX, roadY) {
+  function gate(id, x, y, dx, dy) {
+    return { id, x: x - dx * INSET, y: y - dy * INSET, dx, dy, gate: true,
+      sign: id[0].toUpperCase() + id.slice(1) + ' gate', label: 'Leave town', verb: 'SET OUT' };
   }
-  return lane;
+  return [
+    gate('east', w, roadY, 1, 0), gate('west', 0, roadY, -1, 0),
+    gate('north', roadX, 0, 0, -1), gate('south', roadX, h, 0, 1),
+  ];
 }
 
-// A click on a fence or the forest beyond it chooses that edge, leaving the
-// hero a safe target for pathfinding on this side of the fence.
-export function clickedExit(town, x, y) {
-  const localX = x - town.mx, localY = y - town.my;
-  const distances = [town.w - localX, localX, town.h - localY, localY];
-  const nearest = Math.min(...distances);
-  if (nearest > 8) return null;
-  const { dx, dy } = SIDES[distances.indexOf(nearest)];
-  return { x: town.mx + clamp(localX, 20, town.w - 20), y: town.my + clamp(localY, 20, town.h - 20), dx, dy };
+const distance = (g, x, y) => INSET + (g.x - x) * g.dx + (g.y - y) * g.dy;
+const aligned = (g, x, y, r) => Math.abs(g.dx ? g.y - y : g.x - x) <= GATE_HALF - r;
+
+// A circular interaction zone can reach sideways through a post. Match the
+// actual width of the passage and leave room for the hero's feet.
+export function atGate(g, x, y, r = 5) {
+  return distance(g, x, y) <= 36 && aligned(g, x, y, r);
 }
 
-export function fenceOpening(p, lane) {
-  if (!lane || lane.road || p.spr.name !== 'v_fence') return 0;
-  const x = p.x - lane.x, y = p.y - lane.y;
-  if (Math.abs(x * lane.dx + y * lane.dy) > 9) return 0;
-  return Math.min(1, lane.open * 1.5) * clamp((30 - Math.abs(y * lane.dx - x * lane.dy)) / 9, 0, 1);
+// A click beyond a gate is a request to follow its road. Clicking anywhere
+// along the solid fence only walks up to that spot, even out in the woods.
+export function roadGate(gates, x, y) {
+  return gates.find(g => distance(g, x, y) <= INSET && aligned(g, x, y, 1));
+}
+
+export function gateLane(g, p) {
+  const { dx, dy } = g, gap = distance(g, p.x, p.y);
+  return { gate: g, dx, dy, gap, x: g.x + dx * INSET, y: g.y + dy * INSET,
+    open: clamp((NOTICE - gap) / (NOTICE - INSET), 0, 1) };
+}
+
+export function exitLane(gates, p, intent) {
+  if (!intent) return null;
+  for (const g of gates) {
+    // Moving parallel to the fence, stick drift, and a guided route past
+    // a gate are all safe. Only walking out through the opening commits.
+    const outward = intent.x * g.dx + intent.y * g.dy;
+    if (outward < 0.25 || outward < Math.abs(intent.y * g.dx - intent.x * g.dy)) continue;
+    if (distance(g, p.x, p.y) > NOTICE || !aligned(g, p.x, p.y, Math.min(p.r, 6))) continue;
+    return gateLane(g, p);
+  }
+  return null;
 }
 
 // Keep the arrows out ahead of the hero, visible against both wood and grass.
@@ -56,7 +61,7 @@ export function drawExitLane(ctx, c, lane, t) {
     for (let shade = 1; shade >= 0; shade--) {
       ctx.fillStyle = shade ? '#482632' : i === 1 ? '#fff1aa' : '#ffc261';
       for (let j = -4; j <= 4; j++) {
-        const d = (lane.road ? 1 : -8) + i * 7 - Math.abs(j) - shade;
+        const d = 1 + i * 7 - Math.abs(j) - shade;
         const X = ox + (d * dx + j * dy - 1) * S, Y = oy + (d * dy + j * dx - 1) * S;
         ctx.fillRect(X, Y + shade * S, 2 * S, 2 * S);
       }

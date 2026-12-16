@@ -1,6 +1,7 @@
 // A packed charge can have dozens of bodies on the same few pixels. Draw the front
 // ranks, keeping the simulation, targeting grid, contact damage and drops untouched.
 // The grid is anchored in world space. A pan, shake or change of zoom can't reshuffle it.
+import { NIGHT_PAD } from '../engine/sprites.js';
 import { HOVER } from './enemies.js';
 
 const CELL = 4;
@@ -64,6 +65,9 @@ export function frontRanks(list, cam) {
   if (cover.length < area) cover = new Uint8Array(area);
   else cover.fill(0, 0, area);
   const mask = cover;
+  const edge = 3 + 2 / cam.S; // feet, shadow and pixel rounding
+  const x0 = cam.x - edge, x1 = cam.x + cam.W + edge;
+  const y0 = cam.y - edge, y1 = cam.y + cam.H + edge;
   let to = list.length;
   for (let i = to - 1; i >= 0; i--) {
     const e = list[i];
@@ -83,6 +87,18 @@ export function frontRanks(list, cam) {
         const ink = bit === 1 ? 3 : 2;
         for (let row = top * cols; row <= bot * cols; row += cols) {
           for (let j = row + l; j <= row + r; j++) mask[j] |= ink;
+        }
+      }
+      // A walker gathered in the outer margin can cover another rank. Keep
+      // its coverage above, but skip all its passes if even the widest
+      // frame, shadow and night rim miss the screen. Enemy.resize bounds
+      // the body including hover and squash. The rim stretches up to 1.4x.
+      if ((x < x0 || x > x1 || e.y < y0 || e.y > y1) && ordinary(e)) {
+        const unit = e.drawScale;
+        const radius = Math.max(e.reach, e.spr.w * unit / 2, e.spr.below * unit * 1.12) + NIGHT_PAD * 1.4 * unit;
+        if (x + radius < x0 || x - radius > x1 || e.y + radius < y0 || e.y - radius > y1) {
+          e._rect = null;
+          continue;
         }
       }
     }

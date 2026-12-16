@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import '../tools/headless.mjs';
 import { HEROES, weaponsFor } from '../public/js/data/heroes.js';
+import { placeHero } from '../public/js/game/hero-stage.js';
 import { SPR } from '../public/js/engine/sprites.js';
 import { Game, strikeClip } from '../public/js/game/game.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
@@ -95,4 +96,65 @@ test('the Sentinel earns shield bashes from connected Watchblade cuts and keeps 
   blade.update(delay, true);
   assert.ok(front.hp < hp);
   assert.equal(front.stunT, blade.s.dur, 'the evolved shield is ready after one connected cut');
+});
+
+test('the charged shield light follows the drawn hand over the figure and clears on a bash', () => {
+  const g = new Game({ hero: 'sentinel', mode: 's15', meta: metaBonuses(defaultProfile()), crypts: false });
+  const p = g.player, blade = g.mainWeapon(), spr = SPR.sentinel;
+  const cam = { x: p.x - 100, y: p.y - 100, S: 2.67 };
+  const ctx = document.createElement('canvas').getContext('2d');
+  const paint = [];
+  ctx.drawImage = () => paint.push('body');
+  ctx.fillRect = (...box) => paint.push(box);
+  // Every moving strike (including a manual one) has a pin in the shield.
+  for (const { buf } of spr.frames) {
+    const [x, y] = buf.bashLight;
+    assert.ok(buf.d[y * buf.w + x], 'the light sits on a visible pixel of the rim');
+  }
+  for (const face of [-1, 1]) for (let step = 0; step < 16; step++) {
+    p.face = face;
+    p.walking = true;
+    p.anim = (step + .1) / (1.4 * spr.motionRate);
+    p.sink = step % 3;
+    placeHero(g, cam);
+    const [x, y, w, h, frame] = p._rect;
+    const [sx, sy] = frame.buf.bashLight;
+    const center = [x + w * (face < 0 ? 1 - (sx + .5) / frame.w : (sx + .5) / frame.w),
+      y + h * (sy + .5) / frame.h];
+    blade.watchbladeCuts = 2;
+    paint.length = 0;
+    g.drawHero(ctx, cam);
+    const [u, v, width, height] = paint.at(-1);
+    assert.ok(paint.includes('body'));
+    assert.ok(Math.abs(u + width / 2 - center[0]) <= 1);
+    assert.ok(Math.abs(v + height / 2 - center[1]) <= 1);
+    blade.watchbladeCuts = 0;
+    paint.length = 0;
+    g.drawHero(ctx, cam);
+    assert.equal(paint.at(-1), 'body');
+  }
+});
+
+test('the first Watchblade swing can hit both edges of its painted arc without hitting behind', () => {
+  for (const face of [-1, 1]) {
+    const g = new Game({ hero: 'sentinel', mode: 's15', meta: metaBonuses(defaultProfile()), crypts: false });
+    const p = g.player, blade = g.mainWeapon();
+    p.face = face;
+    g.world.lineOfSight = () => true;
+    const target = (x, y) => {
+      const e = g.spawnEnemy('zombie', p.x + face * x, p.y - 7 + y, { instant: true, always: true, hpMul: 1000 });
+      // Isolate coverage at the tip from the width of a particular monster.
+      e.body = () => [e.x - 1, e.y - 1, e.x + 1, e.y + 1];
+      e.hr = 1;
+      return e;
+    };
+    const [above, below, rear, beyond] = [target(34, -15), target(34, 15), target(-10, 0), target(28, -24)];
+    g.grid.rebuild(g.enemies, p.x, p.y);
+    blade.cd = 0;
+    blade.update(0);
+    assert.ok(above.hp < above.maxHp && below.hp < below.maxHp);
+    assert.equal(rear.hp, rear.maxHp);
+    assert.equal(beyond.hp, beyond.maxHp);
+    assert.equal(blade.watchbladeCuts, 1);
+  }
 });

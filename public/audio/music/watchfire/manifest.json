@@ -1,0 +1,314 @@
+{
+  "ashen-ascent": {
+    "audio": {
+      "bytes": 2728564,
+      "file": "ashen-ascent.ogg",
+      "lufs": -16.1,
+      "mono_db": -0.44,
+      "samples": 6048000,
+      "sha256": "3e46b0d05b66cfaf249b0ff799302ad62c5714ed3786f92ec0352b931cf28db5",
+      "true_peak_db": -2.08,
+      "wrap_step": 0.011681
+    },
+    "bars": 100,
+    "bpm": 175.0,
+    "id": "ashen-ascent",
+    "preview": {
+      "bytes": 203061,
+      "file": "ashen-ascent-10s.ogg",
+      "lufs": -15.84,
+      "samples": 441000,
+      "sha256": "f089f51c460a09cc01d52944860ca97dd2c98d012fbcb0887cb0a55d67782935",
+      "true_peak_db": -2.87
+    },
+    "preview_start": 32.91428571428571,
+    "rate": 44100,
+    "title": "Ashen Ascent"
+  },
+  "banners-at-dawn": {
+    "audio": {
+      "bytes": 1551828,
+      "file": "banners-at-dawn.ogg",
+      "lufs": -17.96,
+      "mono_db": -0.73,
+      "samples": 3528000,
+      "sha256": "c765523a922035a04aabde69c59b7f44baf35db331a6617742fa769c159467c9",
+      "true_peak_db": -2.66,
+      "wrap_step": 0.002954
+    },
+    "bars": 40,
+    "bpm": 120.0,
+    "id": "banners-at-dawn",
+    "preview": {
+      "bytes": 207095,
+      "file": "banners-at-dawn-10s.ogg",
+      "lufs": -17.08,
+      "samples": 441000,
+      "sha256": "a36e425e8b193cacf5589bc3e1f7c00e54cc5242a631f2a12dda64c6371eba0d",
+      "true_peak_db": -4.19
+    },
+    "preview_start": 16.0,
+    "rate": 44100,
+    "title": "Banners at Dawn"
+  },
+  "briarbound": {
+    "audio": {
+      "bytes": 3402684,
+      "file": "briarbound.ogg",
+      "lufs": -16.05,
+      "mono_db": -0.7,
+      "samples": 7408800,
+      "sha256": "a0dda684cead472465113ef19dee65a068fc71c0d98cefc89de9dd22b1192a52",
+      "true_peak_db": -2.3,
+      "wrap_step": 0.008047
+    },
+    "bars": 112,
+    "bpm": 160.0,
+    "id": "briarbound",
+    "preview": {
+      "bytes": 211281,
+      "file": "briarbound-10s.ogg",
+      "lufs": -15.37,
+      "samples": 441000,
+      "sha256": "eb8ae112e62a0b5a31adc1b60915c2a371866c849a1c9b42a1eeca413bf356c8",
+      "true_peak_db": -2.61
+    },
+    "preview_start": 36.0,
+    "rate": 44100,
+    "title": "Briarbound"
+  },
+  "crown-of-cinders": {
+    "audio": {
+      "bytes": 2571111,
+      "file": "crown-of-cinders.ogg",
+      "lufs": -16.23,
+      "mono_db": -0.58,
+      "samples": 5644800,
+      "sha256": "f33a761e6b83d453f5f4e2703461c5332855dea0d359cbf1255203b0d1b1305a",
+      "true_peak_db": -2.53,
+      "wrap_step": 0.010805
+    },
+    "bars": 96,
+    "bpm": 180.0,
+    "id": "crown-of-cinders",
+    "preview": {
+      "bytes": 198570,
+      "file": "crown-of-cinders-10s.ogg",
+      "lufs": -16.06,
+      "samples": 441000,
+      "sha256": "cb30b21d8ec8a9cf790b471a9c1df2567b757e0a1f537e6b058bb68a93c7806a",
+      "true_peak_db": -3.07
+    },
+    "preview_start": 10.666666666666666,
+    "rate": 44100,
+    "title": "Crown of Cinders"
+  },
+  "dune-dancer": {
+    "audio": {
+      "bytes": 3178635,
+      "file": "dune-dancer.ogg",
+      "lufs": -16.28,
+      "mono_db": -0.28,
+      "samples": 7056000,
+      "sha256": "8d5bd1b272a3867ba895b6e3e0addd9e3883033c3d12326bd2ebfe8855bd2312",
+      "true_peak_db": -2.46,
+      "wrap_step": 0.001699
+    },
+    "bars": 104,
+    "bpm": 156.0,
+    "id": "dune-dancer",
+    "preview": {
+      "bytes": 198523,
+      "file": "dune-dancer-10s.ogg",
+      "lufs": -16.55,
+      "samples": 441000,
+      "sha256": "91bb58cdef637c02e682cc549bf55ea50baa877a3d76cfcab9b6ac829ad00707",
+      "true_peak_db": -3.01
+    },
+    "preview_start": 12.307687074829932,
+    "rate": 44100,
+    "title": "Dune Dancer"
+  },
+  "foxglove": {
+    "audio": {
+      "bytes": 3029401,
+      "file": "foxglove.ogg",
+      "lufs": -16.24,
+      "mono_db": -0.2,
+      "samples": 6912000,
+      "sha256": "d5fc36e62ffbac8dfa2b0ec944ec5eede8b24dd3358f0a5ed855c94c7f67acf1",
+      "true_peak_db": -2.56,
+      "wrap_step": 0.00646
+    },
+    "bars": 96,
+    "bpm": 147.0,
+    "id": "foxglove",
+    "preview": {
+      "bytes": 193533,
+      "file": "foxglove-10s.ogg",
+      "lufs": -16.2,
+      "samples": 441000,
+      "sha256": "1d5fb551e5934cf9c6fce676d776fd8cb4f0e44b3b6674a5d816dd800d92a592",
+      "true_peak_db": -2.78
+    },
+    "preview_start": 13.061224489795919,
+    "rate": 44100,
+    "title": "Foxglove"
+  },
+  "hearthward": {
+    "audio": {
+      "bytes": 2473363,
+      "file": "hearthward.ogg",
+      "lufs": -19.96,
+      "mono_db": -0.47,
+      "samples": 6048000,
+      "sha256": "c967811eb74903ded7f6cbdf9bf2f49b44c5f710f6a82b2a4bb7fa388624c97d",
+      "true_peak_db": -3.72,
+      "wrap_step": 0.002727
+    },
+    "bars": 48,
+    "bpm": 84.0,
+    "id": "hearthward",
+    "preview": {
+      "bytes": 177609,
+      "file": "hearthward-10s.ogg",
+      "lufs": -18.96,
+      "samples": 441000,
+      "sha256": "6a3b8f88fc93d1d0cf37a3fbaf6074093fc0036dbf458bda881874de825d1940",
+      "true_peak_db": -8.18
+    },
+    "preview_start": 22.857142857142858,
+    "rate": 44100,
+    "title": "Hearthward"
+  },
+  "hollow-bells": {
+    "audio": {
+      "bytes": 3094674,
+      "file": "hollow-bells.ogg",
+      "lufs": -16.0,
+      "mono_db": -0.27,
+      "samples": 7056000,
+      "sha256": "55356a665d398a30b583408a9474510e65f78e43c4ced942b7a238b7e28396de",
+      "true_peak_db": -2.57,
+      "wrap_step": 0.011887
+    },
+    "bars": 96,
+    "bpm": 144.0,
+    "id": "hollow-bells",
+    "preview": {
+      "bytes": 191448,
+      "file": "hollow-bells-10s.ogg",
+      "lufs": -16.15,
+      "samples": 441000,
+      "sha256": "238cdd9f2f375f2d04e447c4dea036aed1a62e921a01ea333a9c8b28dc19c8f6",
+      "true_peak_db": -3.1
+    },
+    "preview_start": 0.0,
+    "rate": 44100,
+    "title": "Hollow Bells"
+  },
+  "one-more-ember": {
+    "audio": {
+      "bytes": 1800481,
+      "file": "one-more-ember.ogg",
+      "lufs": -19.98,
+      "mono_db": -0.73,
+      "samples": 4233600,
+      "sha256": "5156a32c9f60f97d955727738db26eddee15bcc36dc0fddc3a5cc63be099a7fa",
+      "true_peak_db": -5.7,
+      "wrap_step": 0.0006
+    },
+    "bars": 32,
+    "bpm": 80.0,
+    "id": "one-more-ember",
+    "preview": {
+      "bytes": 212072,
+      "file": "one-more-ember-10s.ogg",
+      "lufs": -20.73,
+      "samples": 441000,
+      "sha256": "89f10460ccbb25742f63501a0f5dcdce758e30f6c74d2ba865f950ec562ae125",
+      "true_peak_db": -8.32
+    },
+    "preview_start": 24.0,
+    "rate": 44100,
+    "title": "One More Ember"
+  },
+  "rime-runner": {
+    "audio": {
+      "bytes": 2789802,
+      "file": "rime-runner.ogg",
+      "lufs": -16.13,
+      "mono_db": -0.41,
+      "samples": 6209280,
+      "sha256": "2fcef0ee7142c7886b49b2dad4af5f4f62d050d6d3c1ab0c6c7bbf384cbf4ddb",
+      "true_peak_db": -2.13,
+      "wrap_step": 0.004431
+    },
+    "bars": 88,
+    "bpm": 150.0,
+    "id": "rime-runner",
+    "preview": {
+      "bytes": 206087,
+      "file": "rime-runner-10s.ogg",
+      "lufs": -15.68,
+      "samples": 441000,
+      "sha256": "74864cd6b0eb8980929945a3d78b0a4d14fcbcfaec52c6f6a18fbeb7589b9b28",
+      "true_peak_db": -2.26
+    },
+    "preview_start": 25.6,
+    "rate": 44100,
+    "title": "Rime Runner"
+  },
+  "the-last-pyre": {
+    "audio": {
+      "bytes": 2716758,
+      "file": "the-last-pyre.ogg",
+      "lufs": -16.2,
+      "mono_db": -0.81,
+      "samples": 6048000,
+      "sha256": "b9466385b928cb9892b69c48b9ae06b0cd9a8e98d4c5689af21bec38b6179f48",
+      "true_peak_db": -2.05,
+      "wrap_step": 0.004845
+    },
+    "bars": 96,
+    "bpm": 168.0,
+    "id": "the-last-pyre",
+    "preview": {
+      "bytes": 203525,
+      "file": "the-last-pyre-10s.ogg",
+      "lufs": -15.8,
+      "samples": 441000,
+      "sha256": "fef3369f97694cbda31c36969351a2ea86d4323e9f69c41efdb039de37d61509",
+      "true_peak_db": -2.56
+    },
+    "preview_start": 22.857142857142858,
+    "rate": 44100,
+    "title": "The Last Pyre"
+  },
+  "understone": {
+    "audio": {
+      "bytes": 2886461,
+      "file": "understone.ogg",
+      "lufs": -16.06,
+      "mono_db": -0.3,
+      "samples": 6350400,
+      "sha256": "e40c734f90b2782953dc3dddea8255d3eb23d0c1a646522042c221f367741038",
+      "true_peak_db": -2.22,
+      "wrap_step": 0.015134
+    },
+    "bars": 84,
+    "bpm": 140.0,
+    "id": "understone",
+    "preview": {
+      "bytes": 205111,
+      "file": "understone-10s.ogg",
+      "lufs": -15.7,
+      "samples": 441000,
+      "sha256": "d7434968e0d068da719203297cc38c47331a8e8a559582142b15091ff3169e34",
+      "true_peak_db": -2.6
+    },
+    "preview_start": 34.285714285714285,
+    "rate": 44100,
+    "title": "Understone"
+  }
+}

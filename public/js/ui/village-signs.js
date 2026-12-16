@@ -1,5 +1,6 @@
-// The village uses its own brass-bound signboards. Everything is drawn on the
-// UI canvas, including the 13-pixel emblems, so the camera never scales a glyph.
+// The route bar uses the UI canvas. Signs in town keep the same glyph
+// scale but follow the scenery with display-pixel precision.
+import { clamp, makeCanvas } from '../engine/util.js';
 import { bevel, enamel } from './enamel.js';
 import { packedPalette } from '../art/palette.js';
 import { fromRows } from '../engine/pixels.js';
@@ -128,10 +129,84 @@ export function routeButton(ctx, r, number, lit) {
   }
 }
 
-// Shallow painted boards in the square. A sign pinned to an edge points
-// off screen toward its stop. Only the chosen or hovered sign gleams.
-export function nameplate(ctx, r, rect, projected, lit) {
-  const [x, y, w, h] = rect;
+// Measure on the same display grid as the buildings. In particular a
+// 2px world step must not become a 3px UI step on a 1366x768 display.
+function project(value, cam, view) {
+  return Math.round(value * cam.S) / view.S;
+}
+
+function intersects([x, y, w, h], [a, b, u, v]) {
+  return x < a + u + 1 && x + w + 1 > a && y < b + v + 1 && y + h + 1 > b;
+}
+
+// The stalls share a street. Leave an aisle between the two inner boards
+// at low zoom. Stack off-screen directions only when squeezed to one edge.
+export function shopSign(z, route, c, view, middle, foot, row) {
+  const delta = z.x - middle;
+  const minScale = Math.abs(delta) < 70 ? 0.8 : 0.64;
+  const spread = delta * Math.max(0, minScale - c.S / view.S);
+  const w = textWidth(route.sign) + 14;
+  const projected = Math.round((z.x - c.x) * c.S + (spread - w / 2) * view.S) / view.S;
+  const x = clamp(projected, view.safe.left + 5, view.W - view.safe.right - 5 - w);
+  const y = project(z.y - c.y - 15, c, view);
+  const rect = [x, clamp(y, 26, foot), w, 13];
+  while (row.some(other => intersects(rect, other))) rect[1] -= 15;
+  if (rect[1] < 24) return null;
+  row.push(rect);
+  return { ...route, rect, projected };
+}
+
+// Keep the southern sign above its arch and the other three below.
+// A direction arrow appears when a board reaches the edge of the view.
+export function gateSign(g, c, view, foot) {
+  const { safe, W } = view;
+  const cx = project(g.x - c.x, c, view);
+  const x0 = safe.left + 5, x1 = W - safe.right - 5;
+  if (g.dy && (cx < x0 || cx > x1)) return null;
+  const offset = g.dx ? 48 : g.dy > 0 ? -30 : 9;
+  const y = project(g.y + offset - c.y, c, view) - (g.dy > 0 ? 13 : 0);
+  // At the widest zoom keep the board between the two seats by the
+  // southern road. Keep its width even when it pins to the screen.
+  const short = g.dy > 0 && c.S / view.S < 0.65;
+  const sign = short ? g.sign.split(' ')[0] : g.sign;
+  const w = textWidth(sign) + 14;
+  const projected = cx - Math.floor(w / 2);
+  const x = clamp(projected, x0, x1 - w), top = clamp(y, 24, foot);
+  return { sign, ink: '#f2d89e', rect: [x, top, w, 13], projected, dy: short || top !== y ? g.dy : 0 };
+}
+
+// Let the hero walk in front of a board without flinging it up over
+// the roof. Use fixed bounds for the body and marker across every pose.
+export function signOpacity([x, y, w, h], obstacles) {
+  let opacity = 1;
+  for (const [a, b, u, v] of obstacles) {
+    const gap = Math.max(a - x - w, x - a - u, b - y - h, y - b - v);
+    opacity = Math.min(opacity, clamp((gap + 3) / 5, 0, 1));
+  }
+  return opacity;
+}
+
+// Cache the small painted boards including their arrow and highlight.
+// A single blit keeps the brass trim, text and hit target locked together.
+const boards = new Map();
+export function nameplate(view, r, lit, alpha) {
+  const [x, y, w, h] = r.rect;
+  const dx = Math.sign(r.projected - x), dy = r.dy || 0;
+  const key = [r.sign, dx, dy, lit].join('/');
+  let img = boards.get(key);
+  if (!img) {
+    img = makeCanvas(w + 6, h + 6);
+    paintBoard(img.getContext('2d'), r, w, h, dx, lit);
+    boards.set(key, img);
+  }
+  const { ctx, S } = view;
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(img, Math.round((x - 3) * S), Math.round((y - 3) * S), img.width * S, img.height * S);
+  ctx.globalAlpha = 1;
+}
+
+function paintBoard(ctx, r, w, h, dx, lit) {
+  const x = 3, y = 3;
   bevel(ctx, x, y, w, h, INK);
   bevel(ctx, x + 1, y + 1, w - 2, h - 2, lit ? '#624035' : '#1c2034');
   ctx.fillStyle = lit ? GOLD : '#99724e';
@@ -141,8 +216,10 @@ export function nameplate(ctx, r, rect, projected, lit) {
   ctx.fillStyle = lit ? GOLD : '#d9a570';
   ctx.fillRect(x + 3, y + 6, 1, 1);
   ctx.fillRect(x + w - 4, y + 6, 1, 1);
-  if (projected !== x) {
-    for (let j = 0; j < 3; j++) ctx.fillRect(projected < x ? x - j - 1 : x + w + j, y + 4 + j, 1, 5 - 2 * j);
+  if (r.dy) {
+    for (let j = 0; j < 3; j++) ctx.fillRect(Math.floor(x + w / 2) - 2 + j, y + (r.dy > 0 ? h + j : -1 - j), 5 - 2 * j, 1);
+  } else if (dx) {
+    for (let j = 0; j < 3; j++) ctx.fillRect(dx < 0 ? x - j - 1 : x + w + j, y + 4 + j, 1, 5 - 2 * j);
   }
   drawText(ctx, r.sign, x + w / 2, y + 3, { ...type, color: lit ? GOLD : r.ink });
 }

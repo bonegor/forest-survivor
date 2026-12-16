@@ -49,14 +49,15 @@ globalThis.fetch = () => Promise.reject(new Error('no files here'));
 
 const audio = await import('../public/js/engine/audio.js?audio-mix-test');
 audio.initAudio();
-const [, sfxBus, , , duck, combatBus] = made.filter((n) => n.kind === 'gain');
+const [, sfxBus, , , duck, combatBus, crowd] = made.filter((n) => n.kind === 'gain');
 const during = (fn) => { const from = made.length; fn(); return made.slice(from); };
 const oscs = (nodes) => nodes.filter((n) => n.kind === 'osc');
 // Where a sound's nodes lead: the buses they connect to.
 const reaches = (nodes, bus) => nodes.some((n) => n.connections.includes(bus));
 
 test('the combat bus comes after the others and feeds the effects bus, so the effects volume still applies', () => {
-  assert.deepEqual(combatBus.connections, [sfxBus]);
+  assert.deepEqual(combatBus.connections, [crowd]);
+  assert.deepEqual(crowd.connections, [sfxBus]);
   assert.equal(duck.connections[0].kind, 'comp');
 });
 
@@ -385,4 +386,25 @@ test('landscape calls leave room for warnings and never queue a backlog', () => 
   game.clock += 20;
   later(20);
   assert.equal(call().length, 0);
+});
+
+test('crowded combat eases down and recovers without lowering the warnings, gems or isolated hits', () => {
+  now += 5;
+  const pos = crowd.gain.events.length;
+  audio.sfx('slash');
+  audio.sfx('warnring');
+  audio.sfx('gem');
+  assert.equal(crowd.gain.events.length, pos, 'a lone swing and player feedback stay at their chosen levels');
+  for (let i = 0; i < 10; i++) {
+    now += .045;
+    for (const id of ['hit', 'crit', 'slash', 'axe', 'aura', 'shard', 'bigdie']) audio.sfx(id);
+  }
+  const targets = crowd.gain.events.slice(pos).filter(event => event[0] === 'target');
+  assert.ok(targets.some(ev => ev[1] < .6), 'the fight has built up');
+  assert.ok(targets.every(ev => ev[1] >= .355 && ev[1] <= 1));
+  assert.equal(targets.at(-1)[1], 1, 'recovery does not need another hit or a timer');
+  assert.ok(targets.at(-1)[2] > now);
+  const marker = crowd.gain.events.length;
+  for (const id of ['hurt', 'warnswarm', 'furyready', 'levelup', 'boss']) { now += .1; audio.sfx(id); }
+  assert.equal(crowd.gain.events.length, marker, 'warning sequences do not count as extra impacts');
 });

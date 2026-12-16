@@ -7,7 +7,7 @@
 
 import { weaponSfx } from '../engine/audio.js';
 import { rand, TAU, clamp, angleDiff, ease, pick, hash2, makeCanvas, hexToRgb } from '../engine/util.js';
-import { glow, glint } from './fxsprites.js';
+import { glow, weaponGlowStrength, glint } from './fxsprites.js';
 import { PC, P } from './particles.js';
 import { Ring, brandFoe } from './effects.js';
 import { vfxFrames, vfxData } from './fxart.js';
@@ -81,6 +81,10 @@ export class Lantern {
   drawGlow(ctx, cam) {
     const g = this.g, p = g.player, s = this.w.s, n = Math.round(s.amount), half = this.half, S = cam.S;
     const R = this.reach, col = s.mark ? '190,235,255' : '255,244,214';
+    // When several wide beams overlap they can light the entire field.
+    // Keep the full reach and the sweep of each cone, with a shared
+    // brightness budget once they cover more than a third of a circle.
+    const strength = weaponGlowStrength(g, n * half / 1.2);
     const cx = p.x, cy = p.y - 4, D = Math.ceil(2 * R + 4);
     const x0 = Math.floor(cx) - (D >> 1), y0 = Math.floor(cy) - (D >> 1), ox = cx - x0, oy = cy - y0;
     const layer = lampLayer(D), lc = layer.g;
@@ -99,15 +103,32 @@ export class Lantern {
         lc.fill();
         under = alpha;
       }
+      // A sliver along the leading edge and the far tip keep the
+      // direction and reach of each Beacon beam visible in a full circle.
+      if (s.mark) {
+        lc.fillStyle = 'rgba(126,218,255,0.34)';
+        lc.beginPath();
+        lc.arc(ox, oy, R, a - half, a + half);
+        lc.arc(ox, oy, R - 2, a + half, a - half, true);
+        lc.fill();
+        lc.fillStyle = 'rgba(196,235,255,0.29)';
+        lc.beginPath();
+        lc.moveTo(ox + Math.cos(a + half) * R * 0.26, oy + Math.sin(a + half) * R * 0.26);
+        lc.arc(ox, oy, R - 2, a + half - 0.025, a + half);
+        lc.fill();
+      }
     }
+    ctx.globalAlpha = strength;
     ctx.drawImage(layer.c, 0, 0, D, D, Math.round((x0 - cam.x) * S), Math.round((y0 - cam.y) * S), D * S, D * S);
+    ctx.globalAlpha = 1;
+    const light = 0.55 * Math.sqrt(strength);
     for (let k = 0; k < n; k++) {
       const a = this.ang + (k / n) * TAU;
       // The ground it lights: soft lights along the beam, wider the farther they lie.
       const key = s.mark ? 'cold' : 'white';
       for (let j = 1; j <= 4; j++) {
         const d = (j / 4) * this.reach * 0.9;
-        g.light(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, 14 + j * 9 * Math.sqrt(s.area), key, 0.55);
+        g.light(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, 14 + j * 9 * Math.sqrt(s.area), key, light);
       }
     }
     g.light(p.x, p.y, 36, 'warm', 0.45);

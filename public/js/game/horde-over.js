@@ -1,12 +1,7 @@
-// The horde over the hero's weapons, the hero over everything (Game.drawHero). The weapons' shots
-// and blasts (their draw) and their glows (drawGlow) go over the scene, over the trees, boxes and
-// shrines; but what shows of the monsters is first kept aside (keepHorde) and put back over them
-// (putHorde), so no monster is under a weapon. What shows of them is a mask (maskHorde) built in
-// the order Game.draw drew the scene: each monster and raised dead as drawn, and whatever stands in
-// front of one (a tree, a box, a shrine, a crypt) cutting its own shape out of it, so a foe behind
-// a tree stays behind it; then the bosses over them all (maskBosses). Kept and put back twice a
-// frame: before the lighting for the shots and blasts, and after it, the horde lifted out of the
-// dark by then, for their glows.
+// The hero stands over everything. His shots, blasts and glow pass over the trees
+// but under monsters. Build one mask in the scene's drawing order so trees, boxes,
+// shrines and crypts cut out the bodies they hide. Mask the shots before lighting,
+// then add the bosses to the mask before the glow pass.
 
 import { makeCanvas } from '../engine/util.js';
 import { MASK_SHOW, MASK_CUT, MASK_SKIP } from '../engine/glbatch.js';
@@ -111,12 +106,35 @@ export function maskBosses(cam, tops, any, m = maskContext(cam)) {
   return any;
 }
 
-// What shows of the monsters on the screen now (ctx: the screen's own context), kept aside.
-export function keepHorde(ctx, cam) {
+// Reuse a single canvas across the two passes.
+function layer(cam) {
   if (!keepC) keepX = (keepC = screen(keepC, cam)).getContext('2d');
   else screen(keepC, cam);
-  const k = keepX;
-  k.globalAlpha = 1;
+  keepX.globalAlpha = 1;
+  return keepX;
+}
+
+// Ordinary shots use source-over. Cut the figures out of the shots before
+// compositing them, avoiding a full copy of the just-drawn field.
+export function beginShots(cam) {
+  const k = layer(cam);
+  k.globalCompositeOperation = 'source-over';
+  k.imageSmoothingEnabled = false;
+  k.clearRect(0, 0, cam.pxW, cam.pxH);
+  return k;
+}
+
+export function putShots(ctx) {
+  keepX.globalAlpha = 1;
+  keepX.globalCompositeOperation = 'destination-out';
+  keepX.drawImage(maskC, 0, 0);
+  ctx.drawImage(keepC, 0, 0);
+}
+
+// A glow can saturate a colour or include an opaque highlight. Keep the visible
+// monsters from the lit scene and restore them after these mixed blends.
+export function keepHorde(ctx, cam) {
+  const k = layer(cam);
   k.globalCompositeOperation = 'copy';
   k.drawImage(ctx.canvas, 0, 0);
   k.globalCompositeOperation = 'destination-in';

@@ -89,7 +89,7 @@ export const Rewards = {
   },
 
   // The merchant's stall (game/stall.js): set up ahead of the hero on its clock, in Survival and
-  // Ranked out in the open; packed up once it has stood STALL.stay s unvisited.
+  // Ranked out in the open; packed up after STALL.stay seconds whether visited or not.
   stallTick() {
     if (this.inCrypt || (this.mode !== 's15' && this.mode !== 'ranked')) return;
     const s = this.stall;
@@ -120,7 +120,7 @@ export const Rewards = {
 
   // Nanni's stall walked up to (pickups.js): his shop opens once the screens before it have had their
   // turn (ui/shop.js, GameScreen.frame), above ground only. One visit waits in the queue at a time;
-  // stepping away from the stall re-arms its prompt until it moves on. The entry carries the stall's
+  // later visits use the Trade prompt until the stall moves on. The entry carries the stall's
   // wares as priced now; the shop deals its services afresh at every press (Loot.serve).
   takeStall() {
     if (this.trophyQueue.some(q => q.title === 'MERCHANT')) return;

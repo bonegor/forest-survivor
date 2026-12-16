@@ -1,5 +1,5 @@
 // Sound effects use Web Audio synthesis and short recordings. Music plays only from the
-// files listed in audio/music/tracks.json (title, results, forest, crypt, boss, a piece per Dungeon
+// files listed in audio/music/tracks.json (title, victory, results, map, crypt, boss, a piece per Dungeon
 // Run floor, and each recording the music menus offer), crossfading from one piece to the next.
 // A piece is listed as its file, or as { "file": ..., "gain": ... } to play it louder or softer.
 // Each piece is one file the browser loops natively. A piece with no file is silent.
@@ -7,8 +7,9 @@
 import { DEBUG_FLAG } from './debugflag.js';
 import { scoreEncounter, scoreLandscape, scoreStair, stairBeat } from './encounters.js';
 import { RELEASE } from './build.js';
+import { elementMixer, musicFile } from './music-output.js';
 import { mulberry32 } from './util.js';
-import { MUSIC_TRACKS, DEFAULT_MUSIC, normalizeMusicTrack, normalizeMusicTracks, musicRoleForCue } from './combat-music.js';
+import { bossEntryTime, recordingFor, DEFAULT_MUSIC, normalizeMusicTrack, normalizeMusicTracks, musicRoleForCue } from './combat-music.js';
 import { weaponSoundChoice, resolveWeaponSound, scheduleWeaponSound } from './weapon-sounds.js';
 import { loadWeaponRecording, playWeaponRecording } from './weapon-recordings.js';
 import { playWeaponVoice } from './weapon-voices.js';
@@ -50,10 +51,15 @@ export const GEAR_CUT = { rarity: 2, secs: 0.6 };
 
 const A = {
   ctx: null,
+  direct: null, // HTML audio output only where Web Audio is absent
   master: null,
   sfxBus: null,
   combatBus: null, // the fight's own sounds, into sfxBus: what duckCombat lowers
   combatDuckEnd: 0,
+  crowd: null,
+  activity: 0,
+  lastImpact: -Infinity,
+  lastTrim: -Infinity,
   hushed: false, // out of sight: hush() stopped the sound, wake() brings it back
   musicBus: null,
   backgroundMusicBus: null, // normal recordings can be quiet while a short preview uses the music bus
@@ -102,7 +108,7 @@ if (typeof fetch === 'function' && typeof document !== 'undefined' && typeof Aud
     A.files = list;
     menuOverride();
     if (A.requestedMusic) A.songName = resolveMusic(A.requestedMusic);
-    if (A.ctx && !A.preview && A.songName && A.files[A.songName]) startPiece(A.songName);
+    if (musicReady() && !A.preview && A.songName && A.files[A.songName]) startPiece(A.songName);
   }).catch((e) => console.error(e));
 }
 
@@ -121,15 +127,37 @@ function menuOverride() {
   }
 }
 
+const musicReady = () => !!(A.ctx || A.direct);
+const musicTime = () => A.ctx ? A.ctx.currentTime : A.direct.now();
+let probe;
+function musicProbe() {
+  // A detached element can report formats without making a network request.
+  return probe ??= globalThis.document?.createElement?.('audio');
+}
+
+function listenForVisibility() {
+  globalThis.document?.addEventListener?.('visibilitychange', () => (globalThis.document.hidden ? hush() : wake()));
+}
+
 export function initAudio() {
-  if (A.ctx) {
+  if (musicReady()) {
     // Suspended, or Safari's interrupted (a call, Siri), which only a resume brings back; and a
     // piece a browser would not restart from the tab being shown again plays on at this gesture.
     wake();
     return;
   }
   const Ctx = window.AudioContext || window.webkitAudioContext;
-  if (!Ctx || A.dead) return;
+  if (A.dead) return;
+  if (!Ctx) {
+    // Don't override a refused or broken context. This is for engines
+    // without the API that do support adjustable-volume recordings.
+    if (typeof Audio !== 'function') return;
+    A.direct = elementMixer(musicProbe(), A.vol.music);
+    if (!A.direct) return;
+    if (A.songName && !A.startingPreview) startPiece(A.songName);
+    listenForVisibility();
+    return;
+  }
   let ctx = null;
   try {
     ctx = new Ctx();
@@ -152,7 +180,9 @@ export function initAudio() {
     A.duck.connect(A.comp);
     // Made after the others: test/music-playback.test.js finds them by their order of creation.
     A.combatBus = ctx.createGain();
-    A.combatBus.connect(A.sfxBus);
+    A.crowd = ctx.createGain();
+    A.combatBus.connect(A.crowd);
+    A.crowd.connect(A.sfxBus);
     A.comp.connect(A.master);
     A.master.connect(ctx.destination);
     applyVolumes(true);
@@ -168,13 +198,13 @@ export function initAudio() {
     } catch {
       // already unusable
     }
-    Object.assign(A, { ctx: null, comp: null, master: null, sfxBus: null, musicBus: null, backgroundMusicBus: null, duck: null, combatBus: null, noiseBuf: null, dead: true });
+    Object.assign(A, { ctx: null, comp: null, master: null, sfxBus: null, musicBus: null, backgroundMusicBus: null, duck: null, combatBus: null, crowd: null, noiseBuf: null, dead: true });
     console.warn('No sound:', e?.message || e);
     return;
   }
   A.samplesReady = loadSamples();
   if (A.songName && !A.preview && !A.startingPreview) startPiece(A.songName);
-  globalThis.document?.addEventListener?.('visibilitychange', () => (globalThis.document.hidden ? hush() : wake()));
+  listenForVisibility();
 }
 
 // ------------------------------------------------------------- samples --
@@ -235,6 +265,11 @@ export async function prepareWeaponAudio(choice) {
 }
 export function setWeaponSoundAudition(style = null) {
   A.weaponAudition = style;
+  if (A.crowd) {
+    A.crowd.gain.cancelScheduledValues(A.ctx.currentTime);
+    A.crowd.gain.setValueAtTime(1, A.ctx.currentTime);
+    A.activity = 0;
+  }
   A.voices.clear();
 }
 export function preloadWeaponChoice(id, formId) {
@@ -298,6 +333,7 @@ export function setVolumes(music, sfx) {
 }
 
 function applyVolumes(initial = false) {
+  if (A.direct) return A.direct.setVolume(A.vol.music);
   if (!A.ctx) return;
   const t = A.ctx.currentTime;
   // A new gain defaults to unity. Apply the saved levels before the first
@@ -1228,6 +1264,22 @@ export function stairSound(before, after, duration, direction) {
   if (beat) sfx('stair', { kind: direction, size: beat });
 }
 
+// Several simultaneous impacts add energy even after each effect's own
+// voice limit. Track recent launches/deaths/hits, using the audio clock so
+// the result stays independent of frame rate. Leave isolated sounds alone.
+// Aim for the energy of three overlapping effects, with a 9 dB floor.
+// This sits after duckCombat: warnings and drops go straight to sfxBus.
+function levelCrowd(t) {
+  A.activity = A.activity * Math.exp((A.lastImpact - t) / .32) + 1;
+  A.lastImpact = t;
+  if (A.activity <= 3 || t - A.lastTrim < .032) return;
+  A.lastTrim = t;
+  const gain = A.crowd.gain;
+  anchorGain(gain, t);
+  gain.setTargetAtTime(Math.max(.355, Math.sqrt(3 / A.activity)), t, .025);
+  gain.setTargetAtTime(1, t + .24, .18);
+}
+
 export function sfx(name, opts = {}) {
   if (!A.ctx || A.vol.sfx <= 0 || A.hushed) return;
   if (A.weaponAudition !== null && !opts.weaponId) return;
@@ -1253,6 +1305,7 @@ export function sfx(name, opts = {}) {
     const o = { p: opts.pitch ?? 1, pan: opts.pan ?? 0, size: opts.size ?? 1, kind: opts.kind, from: opts.from };
     // Nested recipes (thaw, banish) follow the outer name's bus.
     BUS = opts.weaponId || COMBAT.has(name) ? A.combatBus : A.sfxBus;
+    if (BUS === A.combatBus && A.weaponAudition === null) levelCrowd(t);
     const rate = (1 + (o.p - 1) * RECORDED.pitch) / Math.pow(o.size, 0.25);
     // A cue that is not a weapon's keeps its own sound.
     const style = opts.weaponId ? A.weaponAudition ?? weaponSoundChoice(opts.weaponId) : 'current';
@@ -1454,11 +1507,14 @@ export const limited = (name) => !!LIMITS[name];
 
 function resolveMusic(name) {
   if (name === 'title' && A.menuOverride) return name;
+  if (name === 'victory' && A.files && !A.files.victory) return 'results';
   const role = musicRoleForCue(name);
   if (!role) return name;
-  const selected = MUSIC_TRACKS.find(track => track.id === A.musicTracks[role]).piece;
+  const selected = recordingFor(A.musicTracks[role], name).piece;
   // A missing or older manifest retains the original cue rather than silencing combat.
-  return A.files?.[selected] ? selected : name;
+  if (A.files?.[selected]) return selected;
+  if (role === 'battle' && !A.files?.[name]) return 'forest';
+  return name;
 }
 
 // Every role's choice at once, as the settings hold them (settings.musicTracks).
@@ -1477,11 +1533,12 @@ export function setMusicTrack(role, id) {
   if (selected === A.musicTracks[role]) return selected;
   A.musicTracks[role] = selected;
   if (musicRoleForCue(A.requestedMusic) === role) {
+    const piece = resolveMusic(A.requestedMusic);
     if (!A.preview) playMusic(A.requestedMusic);
-    else if (A.ctx && A.files?.[MUSIC_TRACKS.find(track => track.id === selected).piece]) {
+    else if (musicReady() && A.files?.[piece]) {
       // Once confirmed, use the remaining preview time to buffer the real song.
       // Merely hovering over candidates still downloads only their short excerpts.
-      const selectedTrack = track(MUSIC_TRACKS.find(track => track.id === selected).piece);
+      const selectedTrack = track(piece);
       if (!selectedTrack.playing) {
         selectedTrack.el.preload = 'auto';
         selectedTrack.el.load();
@@ -1491,12 +1548,22 @@ export function setMusicTrack(role, id) {
   return selected;
 }
 
+function connectMusic(el, level, preview = false) {
+  if (A.direct) return A.direct.connect(el, level, preview);
+  const gain = A.ctx.createGain();
+  gain.gain.value = level;
+  const source = A.ctx.createMediaElementSource(el);
+  source.connect(gain);
+  gain.connect(preview ? A.musicBus : A.backgroundMusicBus);
+  return { gain, source };
+}
+
 function previewBackground(quiet) {
+  if (A.direct) return A.direct.quiet(quiet);
   if (!A.backgroundMusicBus) return;
   const gain = A.backgroundMusicBus.gain, now = A.ctx.currentTime;
   gain.cancelScheduledValues(now);
-  if (quiet) gain.setValueAtTime(0, now);
-  else gain.setTargetAtTime(1, now, .04);
+  gain.setTargetAtTime(quiet ? 0 : 1, now, quiet ? .008 : .04);
 }
 
 function disposePreview(preview) {
@@ -1507,7 +1574,7 @@ function disposePreview(preview) {
   preview.el.pause();
   preview.el.removeAttribute?.('src');
   preview.el.load?.();
-  preview.source.disconnect();
+  preview.source?.disconnect();
   preview.gain.disconnect();
 }
 
@@ -1532,38 +1599,36 @@ function cancelPreviewForMusic() {
   previewBackground(false);
 }
 
-// These are small, pre-cut excerpts centred on the recording's midpoint. No
+// These are small, pre-cut excerpts from the selected recording. No
 // fifteen-minute file is fetched or sought just to browse a different song.
-export function previewMusicTrack(id) {
-  const choice = MUSIC_TRACKS.find(entry => entry.id === id);
+export function previewMusicTrack(id, cue = A.requestedMusic) {
+  const choice = recordingFor(id, cue);
   if (!choice) return null;
-  const selected = choice.id;
-  if (A.preview?.id === selected) return musicPreview();
+  const selected = id;
+  if (A.preview?.id === selected && A.preview.recording === choice.id) return musicPreview();
   if (typeof Audio !== 'function' || typeof window === 'undefined') return null;
-  if (!A.ctx) {
+  if (!musicReady()) {
     A.startingPreview = true;
     try { initAudio(); } finally { A.startingPreview = false; }
   } else initAudio();
-  if (!A.ctx) return null;
-  if (A.preview) finishPreview(A.preview, false);
+  if (!musicReady()) return null;
+  if (A.preview) cancelPreviewForMusic();
   clearTimeout(A.cutTimer);
-  const el = new Audio(MUSIC_DIR + (choice.preview || `combat/previews/${selected}-10s.mp3`));
+  const path = choice.preview || `combat/previews/${selected}-10s.mp3`;
+  const el = new Audio(MUSIC_DIR + musicFile(path, musicProbe()));
   el.preload = 'auto';
   el.loop = false;
-  const gain = A.ctx.createGain();
   const file = A.files?.[choice.piece];
-  gain.gain.value = FILE_LEVEL * (file?.gain > 0 ? file.gain : .9);
-  const source = A.ctx.createMediaElementSource(el);
-  source.connect(gain);
-  gain.connect(A.musicBus);
-  const preview = A.preview = { id: selected, el, gain, source, playing: false,
+  const { gain, source } = connectMusic(el, FILE_LEVEL * (file?.gain > 0 ? file.gain : .9), true);
+  const preview = A.preview = { id: selected, recording: choice.id, el, gain, source, playing: false,
     seconds: choice.previewSeconds || 10, sourceStart: choice.previewStart ?? 445,
     timer: 0, loadingTimer: 0, disposed: false };
-  previewBackground(true);
   const started = () => {
     // A delayed play promise or event belongs only to its own audition.
     if (A.preview !== preview) { el.pause(); return; }
     if (preview.playing) return;
+    // A cold or stalled preview must not silence an otherwise playable soundtrack.
+    previewBackground(true);
     preview.playing = true;
     clearTimeout(preview.loadingTimer);
     const remaining = Math.max(0, preview.seconds - (Number(el.currentTime) || 0));
@@ -1572,6 +1637,7 @@ export function previewMusicTrack(id) {
   el.addEventListener('playing', started);
   el.addEventListener('waiting', () => {
     if (A.preview !== preview || !preview.playing) return;
+    previewBackground(false);
     preview.playing = false;
     clearTimeout(preview.timer);
     preview.loadingTimer = setTimeout(() => finishPreview(preview), 15000);
@@ -1597,7 +1663,7 @@ export function stopMusicPreview() {
 // The preview sounding (or loading), or null.
 export function musicPreview() {
   const p = A.preview;
-  return p ? { id: p.id, playing: p.playing, seconds: p.seconds, sourceStart: p.sourceStart } : null;
+  return p ? { id: p.id, recording: p.recording, playing: p.playing, seconds: p.seconds, sourceStart: p.sourceStart } : null;
 }
 
 // A music file playing through the music bus, so the music volume applies: one player the browser
@@ -1608,13 +1674,10 @@ function track(name) {
   const entry = A.files[name];
   const file = typeof entry === 'string' ? entry : entry.file;
   const level = FILE_LEVEL * (entry && entry.gain > 0 ? entry.gain : 1);
-  const gain = A.ctx.createGain();
-  gain.gain.value = 0;
-  gain.connect(A.backgroundMusicBus);
-  const el = new Audio(MUSIC_DIR + file);
+  const el = new Audio(MUSIC_DIR + musicFile(file, musicProbe()));
   el.preload = name.startsWith('combat-') ? 'metadata' : 'auto';
   el.loop = true;
-  A.ctx.createMediaElementSource(el).connect(gain);
+  const { gain } = connectMusic(el, 0);
   t = { el, gain, level, playing: false, fadeTimer: 0, pendingStart: null, retryTimer: 0, retries: 0, resumeAt: null };
   el.addEventListener('playing', () => {
     if (!t.playing) { el.pause(); return; }
@@ -1648,8 +1711,24 @@ function track(name) {
   // A native loop normally never ends; one a browser stops at its end anyway (in a background tab,
   // say) starts over here, so the piece never falls silent.
   el.addEventListener('ended', () => {
-    if (t.playing) restartLoop(t);
+    if (t.playing && !A.hushed) restartLoop(t);
   });
+  if (A.direct) {
+    // WebKit's Windows media player can rewind a loop and pause without
+    // firing ended. Only recover a rewind from the final beat. Ignore a
+    // user pause elsewhere, a hidden tab or a track on its way out.
+    let lastBeat = false;
+    el.addEventListener('timeupdate', () => {
+      if (!el.paused) lastBeat = el.currentTime >= el.duration - 1;
+    });
+    el.addEventListener('pause', () => {
+      if (!lastBeat || !el.paused || el.currentTime > .05 || !el.loop) return;
+      lastBeat = false;
+      if (t.playing && !t.pendingStart && !A.hushed && !globalThis.document?.hidden && !el.error) {
+        el.play().catch(() => {});
+      }
+    });
+  }
   A.tracks.set(name, t);
   return t;
 }
@@ -1666,12 +1745,13 @@ function restartLoop(t) {
 // keeps it silent. A music preview is left to its own timer too. Only a hidden page: a window
 // merely unfocused (an alt-tab) keeps its music under the PAUSED panel.
 function hush() {
-  if (!A.ctx) return;
+  if (!musicReady()) return;
+  A.direct?.setHidden(true);
   A.hushed = true;
   for (const t of A.tracks.values()) {
     if (t.playing && !t.pendingStart) t.el.pause();
   }
-  if (A.ctx.state === 'running') A.ctx.suspend?.()?.catch?.(() => {});
+  if (A.ctx?.state === 'running') A.ctx.suspend?.()?.catch?.(() => {});
 }
 
 // Back in sight (a phone's app switch, a tab shown again): the browser may have suspended the sound
@@ -1680,10 +1760,11 @@ function hush() {
 // the piece still wanted whose start the browser refused before any gesture, as a pad's press is
 // not one.
 function wake() {
-  if (!A.ctx || globalThis.document?.hidden) return;
+  if (!musicReady() || globalThis.document?.hidden) return;
+  if (A.hushed) A.direct?.setHidden(false);
   // Suspended, or Safari's interrupted; and a suspend asked for by hush() may not have landed yet
   // (the state still 'running'), so after a hush it resumes regardless.
-  if ((A.hushed || A.ctx.state !== 'running') && A.ctx.state !== 'closed') A.ctx.resume().catch(() => {});
+  if (A.ctx && (A.hushed || A.ctx.state !== 'running') && A.ctx.state !== 'closed') A.ctx.resume().catch(() => {});
   A.hushed = false;
   for (const t of A.tracks.values()) {
     if (!t.playing) continue;
@@ -1705,7 +1786,7 @@ function fadeTrack(gain, now, secs, level, entering) {
 }
 
 function fadeFiles(except, secs) {
-  const now = A.ctx.currentTime;
+  const now = musicTime();
   for (const [n, t] of A.tracks) {
     if (n === except || !t.playing) continue;
     t.playing = false;
@@ -1724,36 +1805,42 @@ function cancelRecovery(t) {
   t.resumeAt = null;
 }
 
+function cancelPending(t) {
+  t.pendingStart = null;
+  t.playing = false;
+  cancelRecovery(t);
+  t.el.pause();
+}
+
 // Do not fade away the current recording while a newly chosen file is still
 // loading. Only an actual playing event (or fulfilled play request) commits it.
 function finishPieceStart(name, t, pending) {
   if (!t.playing || t.pendingStart !== pending) return;
   t.pendingStart = null;
-  const now = A.ctx.currentTime;
+  const now = musicTime();
   fadeFiles(name, pending.fade);
   t.gain.gain.cancelScheduledValues(now);
-  t.gain.gain.setValueAtTime(pending.slam ? t.level : 0, now);
+  // A cut into a ringing chord needs a short attack to avoid a click.
+  t.gain.gain.setValueAtTime(pending.slam && !pending.startAt ? t.level : 0, now);
   if (!pending.slam) fadeTrack(t.gain.gain, now, pending.fade, t.level, true);
+  else if (pending.startAt) t.gain.gain.linearRampToValueAtTime(t.level, now + .008);
 }
 
 // Start a piece from its file; whatever played before fades out (over `fade` s; the new one comes
 // in over the same, or at once when `slam`). A piece with no file is silence.
-function startPiece(name, fade = 0.9, slam = false) {
-  if (!A.ctx) return;
+function startPiece(name, fade = 0.9, { slam = false, resume = false, startAt = 0 } = {}) {
+  if (!musicReady()) return;
   A.refused = null;
   if (!(A.files && A.files[name])) {
     fadeFiles(null, 0.6);
     return;
   }
-  const t = track(name), now = A.ctx.currentTime;
+  const t = track(name), now = musicTime();
   // A superseded request may resolve much later. Cancel its intent now, while
   // leaving the last audible song available until this replacement can play.
   for (const other of A.tracks.values()) {
     if (other === t || !other.pendingStart) continue;
-    other.pendingStart = null;
-    other.playing = false;
-    cancelRecovery(other);
-    other.el.pause();
+    cancelPending(other);
   }
   clearTimeout(t.fadeTimer);
   if (t.playing && !t.pendingStart) {
@@ -1767,8 +1854,10 @@ function startPiece(name, fade = 0.9, slam = false) {
   cancelRecovery(t);
   t.retries = 0;
   if (t.el.error) t.el.load();
-  t.el.currentTime = 0;
-  const pending = t.pendingStart = { fade, slam };
+  // Returning from a boss or a crypt keeps the paused playhead. Avoid a
+  // seek on these returns, especially for the fifteen-minute recordings.
+  if (!resume || t.el.ended) t.el.currentTime = startAt;
+  const pending = t.pendingStart = { fade, slam, startAt };
   t.playing = true;
   t.el.play().then(() => finishPieceStart(name, t, pending), (error) => {
     if (t.pendingStart !== pending) return;
@@ -1789,7 +1878,7 @@ export function playMusic(name, o = {}) {
   const piece = resolveMusic(name);
   if (piecePlaying(piece)) return;
   A.songName = piece;
-  startPiece(piece, o.fade || 0.9);
+  startPiece(piece, o.fade || 0.9, { resume: o.resume });
 }
 
 // A piece about to be wanted (a boss stirring, a Dungeon Run's guardian asleep on its floor): its
@@ -1797,7 +1886,7 @@ export function playMusic(name, o = {}) {
 // nothing that plays is touched; a player already loading, loaded or still fading out is left be
 // (load() would start it over). A piece that is no fight's is loaded as it is made (track).
 export function primeMusic(name) {
-  if (!A.ctx || !A.files) return;
+  if (!musicReady() || !A.files) return;
   const piece = resolveMusic(name);
   if (!A.files[piece] || piecePlaying(piece)) return;
   const t = track(piece), el = t.el;
@@ -1807,7 +1896,7 @@ export function primeMusic(name) {
 }
 
 // A boss's arrival: the music cut to silence for `gap` s, then the piece slams in at full.
-export function cutToMusic(name, gap = 0.4) {
+export function cutToMusic(name, gap = 0.4, stage = 1) {
   cancelPreviewForMusic();
   clearTimeout(A.cutTimer);
   A.requestedMusic = name;
@@ -1815,24 +1904,43 @@ export function cutToMusic(name, gap = 0.4) {
   // When roles share a selected recording, keep its phrase moving.
   if (piecePlaying(piece)) return;
   A.songName = piece;
-  if (!A.ctx) return;
-  fadeFiles(null, 0.05);
+  if (!musicReady()) return;
+  // Keep the map player available until we hear the boss track. The
+  // scheduled return is cancelled by fadeFiles on a successful start.
+  // A slow download therefore gives the same gap and then the map song,
+  // instead of indefinite silence. Superseded starts must not cut in.
+  const now = musicTime();
+  for (const t of A.tracks.values()) {
+    if (!t.playing) continue;
+    if (t.pendingStart) {
+      cancelPending(t);
+      continue;
+    }
+    const gain = t.gain.gain;
+    anchorGain(gain, now);
+    gain.linearRampToValueAtTime(0, now + Math.min(gap, .05));
+    gain.setValueAtTime(0, now + gap);
+    gain.linearRampToValueAtTime(t.level, now + gap + .35);
+  }
   A.cutTimer = setTimeout(() => {
-    if (A.songName === piece) startPiece(piece, 0.05, true);
+    if (A.songName === piece) startPiece(piece, .05, {
+      slam: true, startAt: name === 'boss' ? bossEntryTime(piece, stage) : 0,
+    });
   }, gap * 1000);
 }
 
 export function stopMusic() {
+  clearTimeout(A.cutTimer);
   cancelPreviewForMusic();
   A.songName = null;
   A.requestedMusic = null;
-  if (A.ctx) fadeFiles(null, 0.6);
+  if (musicReady()) fadeFiles(null, 0.6);
 }
 
 // What the music is doing, for the tests: the piece, and each file's player.
 export function musicState() {
   return { piece: A.songName, requestedPiece: A.requestedMusic, files: A.files, tracks: A.tracks,
     musicTracks: { ...A.musicTracks },
-    preview: musicPreview(), backgroundGain: A.backgroundMusicBus?.gain.value ?? 1,
+    preview: musicPreview(), backgroundGain: A.direct?.background ?? A.backgroundMusicBus?.gain.value ?? 1,
     duck: A.duck ? A.duck.gain.value : 1 };
 }

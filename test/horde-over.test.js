@@ -1,8 +1,7 @@
-// The horde over the hero's weapons (horde-over.js): what shows of the monsters is kept aside before
-// the weapons' shots and blasts are drawn, and again before their glows, and put back over them each
-// time; a tree in front of a monster cuts it out of what is kept, and the hero is left out (he goes
-// over everything, hero-mark.test.js). The GPU's batch and the 2D way share one rule for each
-// figure's part in that mask (maskRole).
+// The same mask keeps projectiles and glows behind the visible horde. A tree in
+// front of a monster cuts the monster out of the mask. The hero stands over all
+// of it. Both renderers use maskRole to decide which shapes count.
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
@@ -62,7 +61,7 @@ function frame(g) {
   return drawn;
 }
 
-// The monsters put back: the canvas they were kept in, drawn whole at the screen's corner.
+// First the masked shots, then the figures kept above the additive glows. Both use a shared canvas.
 const isPut = (d) => typeof d === 'object' && typeof d.img === 'object' && d.a.length === 2 && d.a[0] === 0 && d.a[1] === 0;
 
 test('a weapon\'s shots and glows go under the monsters; with no monster about nothing is kept', () => {
@@ -72,9 +71,24 @@ test('a weapon\'s shots and glows go under the monsters; with no monster about n
     skeleton(g, p);
     const drawn = frame(g), shot = drawn.indexOf('shot'), glow = drawn.indexOf('glow');
     const puts = drawn.map((d, i) => (isPut(d) ? i : -1)).filter((i) => i >= 0);
-    assert.equal(puts.length, 2, 'put back twice');
-    assert.ok(shot >= 0 && shot < puts[0] && puts[0] < glow && glow < puts[1], 'over the shots, then over the glows');
-    assert.equal(drawn[puts[0]].img, drawn[puts[1]].img, 'the one canvas they are kept in');
+    assert.equal(puts.length, 2, 'one composite after each pass');
+    assert.ok(shot >= 0 && shot < puts[0] && puts[0] < glow && glow < puts[1], 'the masked shots, then the figures restored over the glows');
+    assert.equal(drawn[puts[0]].img, drawn[puts[1]].img, 'reuse the same canvas for both operations');
+  });
+});
+
+test('ordinary shots composited under a crowd never have to read back the field', () => {
+  game((g, p) => {
+    skeleton(g, p);
+    const field = document.createElement('canvas').getContext('2d');
+    let shotLayer = null, glowLayer = null;
+    g.effects.push({
+      draw(ctx) { shotLayer = ctx; },
+      drawGlow(ctx) { glowLayer = ctx; },
+    });
+    g.draw(field);
+    assert.ok(shotLayer && shotLayer !== field);
+    assert.equal(glowLayer, field);
   });
 });
 

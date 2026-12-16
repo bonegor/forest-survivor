@@ -126,8 +126,12 @@ export const Horde = {
       }
       if (full) this.whiteFlash = Math.max(this.whiteFlash, ARRIVAL.flash);
       sfx('boss', { kind: e.type });
-      if (full) cutToMusic('boss', ARRIVAL.gap);
-      else playMusic('boss');
+      if (full) {
+        // Count only this map's scheduled fights. Optional crypt lords
+        // and skipped bosses must not change the final entrance.
+        const stage = this.mode === 'dungeon' ? this.floor : this.map.bosses.findIndex(b => b.id === e.type) + 1;
+        cutToMusic('boss', ARRIVAL.gap, stage);
+      } else playMusic('boss');
     }
     this.shake(0.5);
     this.effects.push(new Ring(this, e.x, e.y, 6, e.lord ? 140 : ARRIVAL.recoilR + 20, 0.9, color, false, 3));

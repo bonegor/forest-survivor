@@ -1,13 +1,24 @@
 import { input, padKey } from '../engine/input.js';
-import { MUSIC_ROLES, normalizeMusicTrack, musicTracksForRole } from '../engine/combat-music.js';
+import { fmtClock } from '../engine/util.js';
+import { DEFAULT_MUSIC, MUSIC_ROLES, normalizeMusicTracks, normalizeMusicTrack, musicTracksForRole, recordingFor } from '../engine/combat-music.js';
 import { previewMusicTrack, stopMusicPreview, musicPreview, setMusicTrack } from '../engine/audio.js';
 import { saveSettings } from '../engine/storage.js';
 import { button, dim, drawText, fitText, panel, textWidth } from './ui.js';
 
 const optionId = (id) => 'soundtrack_' + id;
 const roleId = (id) => 'music_role_' + id;
-// A track's length as m:ss, or LOOP for one without a set length (the pre-run picker shows it too).
-export const trackLength = (track) => track.seconds > 0 ? `${Math.floor(track.seconds / 60)}:${String(Math.floor(track.seconds % 60)).padStart(2, '0')}` : 'LOOP';
+export const MUSIC_HELP = 'Preview tracks or choose a theme for each {map} and {dungeon floor}. Bosses have their own music.';
+const TAB_HELP = {
+  menu: 'Choose what plays at the {title}, in camp and while picking a hero.',
+  battle: 'Choose {By map} for a different theme in each land, or pick one tune for all five.',
+  boss: 'This theme takes over for {boss fights}. Your regular music resumes afterwards.',
+  crypt: 'Choose {By floor} for the three {dungeon} themes. A side crypt uses the first one.',
+};
+// The pre-run picker uses the same duration label.
+export function trackLength(track) {
+  if (!track.seconds) return track.file ? 'LOOP' : 'AUTO';
+  return fmtClock(Math.round(track.seconds));
+}
 
 // The MUSIC menu, opened from Options and the pause panel: a tab for each role (menu, battle, boss,
 // crypt), each keeping its own choice in settings.musicTracks; browsing only auditions a short
@@ -52,7 +63,27 @@ export class MusicMenu {
 
   preview(id) {
     this.previewed = id;
-    this.audio.preview(id);
+    // A boss can temporarily own the music on any map or floor. Preview
+    // the place the player paused in, even during that interruption.
+    const game = this.app.screen?.game;
+    let cue;
+    if (this.role === 'battle') cue = game?.map?.music ?? this.app.choice?.map;
+    if (this.role === 'crypt') cue = game?.mode === 'dungeon' ? 'dungeon-' + game.world.info.theme : 'crypt';
+    this.audio.preview(id, cue);
+  }
+
+  switchScore() {
+    // Switching the whole score can be undone until a single role is edited or the panel closes.
+    const { app } = this, previous = this.beforeScore;
+    this.beforeScore = previous ? null : normalizeMusicTracks(app.settings.musicTracks);
+    const next = previous || DEFAULT_MUSIC;
+    this.audio.stop();
+    this.previewed = null;
+    app.settings.musicTracks = Object.fromEntries(MUSIC_ROLES.map(({ id }) => [id, this.audio.choose(id, next[id])]));
+    saveSettings(app.settings);
+    this.page = null;
+    app.ui.focus(optionId(this.selected()));
+    app.ui.lock(.14);
   }
 
   movePage(delta, tracks, capacity, pages) {
@@ -103,14 +134,17 @@ export class MusicMenu {
     const tabWidth = (w - 16) / columns;
     for (const [i, role] of MUSIC_ROLES.entries()) {
       if (button(ctx, ui, roleId(role.id), x + 8 + (i % columns) * tabWidth, y + 10 + Math.floor(i / columns) * 16, tabWidth - 2, 14,
-        fitText(role.name, tabWidth - 8), { on: role.id === this.role })) {
+        fitText(role.name, tabWidth - 8), { on: role.id === this.role, help: TAB_HELP[role.id] })) {
         this.setRole(role.id); ui.end(); return null;
       }
     }
     drawText(ctx, '10 SECOND PREVIEWS', W / 2, y + 29 + tabExtra, { align: 'center', color: '#8b9bb4' });
     for (let i = 0; i < visible.length; i++) {
       const track = visible[i], id = optionId(track.id), ry = y + 42 + tabExtra + i * row;
-      const hit = ui.item(id, x + 8, ry, w - 16, row, { group: 'soundtracks', home: track.id === selected });
+      const help = this.role === 'boss' && track.id === 'crown-of-cinders'
+        ? 'In Survival and Dungeon Run, each boss enters on a new phrase. The {last} gets a guitar solo.'
+        : track.help;
+      const hit = ui.item(id, x + 8, ry, w - 16, row, { group: 'soundtracks', home: track.id === selected, help });
       const focused = ui.focused(id), active = track.id === selected;
       if (focused) {
         ctx.fillStyle = '#3e2731';
@@ -122,6 +156,7 @@ export class MusicMenu {
         { color: focused ? '#ffffff' : active ? '#fee761' : '#c0cbdc' });
       drawText(ctx, tag, x + w - 13, ry + 4, { align: 'right', color: '#8b9bb4' });
       if (hit) {
+        this.beforeScore = null;
         this.preview(track.id);
         app.settings.musicTracks ??= {};
         app.settings.musicTracks[this.role] = this.audio.choose(this.role, track.id);
@@ -136,10 +171,18 @@ export class MusicMenu {
     }
     const preview = this.audio.state();
     const controls = input.device === 'touch' ? 'TAP A TRACK TO CHOOSE' : input.device === 'pad' ? `${padKey('A')} CHOOSE · ${padKey('B')} BACK` : 'ENTER CHOOSE · ESC BACK';
-    const status = preview ? preview.playing ? 'PLAYING PREVIEW' : 'LOADING PREVIEW...' : controls;
+    const title = preview && recordingFor(preview.recording || preview.id)?.name;
+    const status = preview ? `${preview.playing ? 'PREVIEW' : 'LOADING'} · ${title || 'MUSIC'}` : controls;
     drawText(ctx, fitText(status, w - 14), W / 2, footer + 18,
       { align: 'center', color: preview?.playing ? '#feae34' : '#8b9bb4' });
-    if (button(ctx, ui, 'music_done', W / 2 - 45, footer + 30, 90, 14, 'DONE', { fallback: true })) return this.close();
+    const fullScore = MUSIC_ROLES.every(({ id }) => normalizeMusicTrack(app.settings.musicTracks?.[id], id) === DEFAULT_MUSIC[id]);
+    const showScore = this.beforeScore || !fullScore;
+    if (showScore && button(ctx, ui, 'music_score', W / 2 - 79, footer + 30, 91, 14,
+      this.beforeScore ? 'UNDO SCORE' : 'USE NEW SCORE', {
+        help: this.beforeScore ? 'Restore the {four music choices} you had before switching.'
+          : 'Play {Watchfire} in all four tabs, with a different theme for each map and floor. Undo here.',
+      })) this.switchScore();
+    if (button(ctx, ui, 'music_done', W / 2 + (showScore ? 19 : -45), footer + 30, showScore ? 60 : 90, 14, 'DONE', { fallback: true })) return this.close();
     ui.end();
     const focused = tracks.find((track) => ui.focusId === optionId(track.id));
     if (focused && focused.id !== this.previewed) this.preview(focused.id);

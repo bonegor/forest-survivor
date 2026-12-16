@@ -156,9 +156,12 @@ export class HeroScreen {
     if (doll) drawGearDoll(ctx, ui, this, L, id, locked);
 
     if (button(ctx, ui, 'back', L.x, H - 21, 44, 15, 'BACK', { fallback: true })) app.go('title');
-    if (button(ctx, ui, 'equipment', L.x + 50, H - 21, 48, 15, 'GEAR', { disabled: locked })) this.equipment(id);
-    if (button(ctx, ui, 'journey', L.x + 104, H - 21, 64, 15, 'JOURNEY')) this.journey();
-    if (button(ctx, ui, 'hero_continue', L.play.x, L.play.y, L.play.w, L.play.h, locked ? 'HERO LOCKED' : 'ENTER VILLAGE', { disabled: locked, color: '#fee761', pointer: L.play.x >= 18 })) {
+    if (button(ctx, ui, 'equipment', L.x + 50, H - 21, 48, 15, 'GEAR', { disabled: locked, help: locked ? 'Recruit this hero to change their equipment.' : 'Equip items from your {shared inventory}. Each hero keeps their own gear.' })) this.equipment(id);
+    if (button(ctx, ui, 'journey', L.x + 104, H - 21, 64, 15, 'JOURNEY', { help: 'See your progress and the goals that unlock more heroes.' })) this.journey();
+    if (button(ctx, ui, 'hero_continue', L.play.x, L.play.y, L.play.w, L.play.h, locked ? 'HERO LOCKED' : 'ENTER VILLAGE', {
+      disabled: locked, color: '#fee761', pointer: L.play.x >= 18,
+      help: locked ? 'Check {Journey} for recruitment goals.' : 'Trade and upgrade in town. Leave by {any gate} to choose your run.',
+    })) {
       app.choice.hero = id;
       app.go('village', { again: this.again === id });
     }

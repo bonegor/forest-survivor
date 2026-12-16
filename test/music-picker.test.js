@@ -140,9 +140,14 @@ test('every expanded dropdown choice is reachable across pages by arrows and tou
   }
   assert.equal(seen.size, BATTLE.length);
   p.press('PageUp'); p.frame();
-  const next = p.ui.items.find((it) => it.id === 'music_next');
-  assert.ok(next && !next.disabled);
-  p.click(next); p.frame();
+  const { pages } = p.picker.menuBounds(480, 270);
+  let taps = 0;
+  while (p.picker.page < pages - 1 && taps++ < pages) {
+    const next = p.ui.items.find((it) => it.id === 'music_next');
+    assert.ok(next && !next.disabled);
+    p.click(next); p.frame();
+  }
+  assert.ok(taps > 0 && taps < pages);
   const last = p.ui.items.find((it) => it.id === 'music_' + BATTLE.at(-1).id);
   assert.ok(last, 'last page is reachable by a tap');
   p.click(last);

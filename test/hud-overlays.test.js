@@ -8,6 +8,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
+import { HERO_ORDER, heroLook } from '../public/js/data/heroes.js';
+import { SPR } from '../public/js/engine/sprites.js';
 import { textCanvas } from '../public/js/engine/font.js';
 import { view } from '../public/js/engine/view.js';
 import { input } from '../public/js/engine/input.js';
@@ -79,4 +81,34 @@ test("Nanni's stall keeps the plates under it, but not the level", () => {
   assert.deepEqual(shown(g, 480, 270), { level: false, plates: true, ult: false });
   g.loot.closeShop();
   assert.equal(shown(g, 480, 270).plates, false, 'a chest or a trophy');
+});
+
+test('every ultimate places its finished hero image on the rule without reading the canvas', () => {
+  const g = game();
+  g.hud.ultT = () => .2;
+  for (const id of HERO_ORDER) {
+    const hero = g.player.hero = heroLook(id);
+    const frame = (SPR[hero.pose] || SPR[hero.sprite]).frames[0], { d, w, h } = frame.buf;
+    const prev = frame._c, image = Object.freeze({ width: w, height: h });
+    const first = Math.floor(d.findIndex(px => px >>> 31) / w);
+    const last = Math.floor(d.findLastIndex(px => px >>> 31) / w);
+    assert.ok(first >= 0, id);
+    try {
+      frame._c = image;
+      for (const [W, H] of [[480, 270], [238, 470]]) {
+        const rects = [], images = [];
+        const ctx = new Proxy({ fillRect: (...a) => rects.push(a), drawImage: (...a) => images.push(a) },
+          { get: (o, k) => o[k] ?? (() => {}) });
+        g.hud.drawUltBand(ctx, W, H);
+        const [pose, , y, pw, ph] = images[0], scale = pw / w;
+        assert.equal(pose, image, id);
+        assert.equal(scale, ph / h);
+        assert.ok(Number.isInteger(scale));
+        assert.equal(y + (last + 1) * scale, rects[0][1], id);
+        assert.ok(y + first * scale > rects[1][1], id);
+      }
+    } finally {
+      frame._c = prev;
+    }
+  }
 });

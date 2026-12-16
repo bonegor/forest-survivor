@@ -152,6 +152,13 @@ export class Loot {
 
   // Leave the overlay. Reopening this stall keeps stock, jobs and gambles already taken.
   closeShop() {
+    if (this.visit) {
+      // Keep the stock, not the farewell. After leaving, circling through
+      // the same stall must not pull the player out of the fight again.
+      this.visit.said = null;
+      this.visit.saidAt = 0;
+      if (this.g.stall?.pk) this.g.stall.pk.tradeAt = this.g.clock + 0.25;
+    }
     this.visit = null;
   }
 

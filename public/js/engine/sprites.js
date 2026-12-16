@@ -1,4 +1,4 @@
-// Builds canvases for every sprite definition, plus the variants the game
+// Builds images for every sprite definition, plus the variants the game
 // needs at runtime: mirrored, white hit-flash, unlit "emissive" masks,
 // tints and pre-rotated copies.
 
@@ -6,7 +6,7 @@ import { ART, resolveFrames } from '../art/defs.js';
 import { V2_HERO_ART } from '../art/heroes-v2/index.js';
 import { PAL, packedPalette, OUTLINE } from '../art/palette.js';
 import * as px from './pixels.js';
-import { makeCanvas, TAU } from './util.js';
+import { pixelImage, TAU } from './util.js';
 
 const pal = packedPalette();
 const WHITE = px.pack(255, 255, 255);
@@ -46,13 +46,8 @@ function addColour(c) {
   PALETTE_CSS.push(hex);
 }
 
-export function bufToCanvas(buf) {
-  const c = makeCanvas(buf.w, buf.h);
-  const g = c.getContext('2d');
-  const img = g.createImageData(buf.w, buf.h);
-  new Uint32Array(img.data.buffer).set(buf.d);
-  g.putImageData(img, 0, 0);
-  return c;
+export function bufToCanvas({ w, h, d }) {
+  return pixelImage(w, h, new Uint8ClampedArray(d.buffer, d.byteOffset, d.byteLength));
 }
 
 export class Frame {
@@ -60,7 +55,7 @@ export class Frame {
     this.buf = buf;
     this.w = buf.w;
     this.h = buf.h;
-    // Its canvases (c, cf, em, emf) are made the first time each is drawn: every hero's and boss's
+    // Its images (c, cf, em, emf) are made the first time each is drawn: every hero's and boss's
     // frames, both ways round, come to some 490 MiB, and a run draws one hero and a boss or two.
     this.emissive = emissive || null;
     this._c = this._cf = null;
@@ -407,7 +402,7 @@ export function nightBuf(b, ring, halo = 0) {
   return halo ? px.outline(ringed, halo, true) : px.pad(ringed, 1);
 }
 
-// Build a canvas from a raw pixel buffer (procedural textures).
+// Build an image from a raw pixel buffer (procedural textures).
 export function canvasFromBuf(buf) {
   return bufToCanvas(buf);
 }

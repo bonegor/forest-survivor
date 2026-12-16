@@ -10,7 +10,7 @@ function leg(hero, near, step, bounce, kneeDrop) {
   const phase = (step + (near ? 0 : 8)) % STEPS;
   const side = near ? -1 : 1;
   let travel = 0, lift = 0, toe = 0, knee = 1;
-  if (step < 0) travel = 3 * side;
+  if (step < 0) travel = (hero.stance || 3) * side;
   else if (phase <= 9) {
     // The toe briefly supports the last part of the transfer.
     travel = (4.5 - phase) * hero.stride / STEPS;
@@ -25,7 +25,7 @@ function leg(hero, near, step, bounce, kneeDrop) {
     knee = 1 + (hero.lift - 1) * curve;
     toe = phase < 13 ? 1 : phase > 14 ? -1 : 0;
   }
-  const hip = [side * 2, -11 + bounce + kneeDrop];
+  const hip = [side * 2, -12 + bounce + kneeDrop];
   const ankle = [round(travel + side), -3 - lift];
   const joint = [round((hip[0] + ankle[0]) / 2 + knee), round((hip[1] + ankle[1]) / 2)];
   if (kneeDrop) {

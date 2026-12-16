@@ -18,17 +18,36 @@ try {
   await page.waitForFunction(() => window.__fs?.app.screenName === 'title');
   await page.locator('#game').click();
   const settle = () => page.waitForFunction(() => window.__fs.app.ui.lockT === 0);
-  const click = async id => {
-    await settle();
-    const point = await page.evaluate(id => {
+  const pointFor = async id => {
+    // A keyup can arrive between animation frames. Wait for the new sheet to
+    // register its controls as well as for the input lock to clear.
+    await page.waitForFunction(id => {
+      const ui = window.__fs.app.ui;
+      return ui.lockT === 0 && ui.items.some(i => i.id === id && !i.disabled);
+    }, id, { timeout: 5000 });
+    return page.evaluate(id => {
       const { app, view } = window.__fs, item = app.ui.items.find(i => i.id === id && !i.disabled);
       if (!item) throw new Error(`Missing enabled control ${id}`);
       const box = view.canvas.getBoundingClientRect();
       return { x: box.left + (item.x + item.w / 2) * view.S * box.width / view.canvas.width,
         y: box.top + (item.y + item.h / 2) * view.S * box.height / view.canvas.height };
     }, id);
+  };
+  const click = async id => {
+    const point = await pointFor(id);
     await page.mouse.click(point.x, point.y);
     await page.waitForTimeout(70);
+  };
+  const inspect = async (id, suffix = '') => {
+    const point = await pointFor(id);
+    await page.mouse.move(point.x, point.y);
+    await page.waitForFunction(id => {
+      const t = window.__fs.app.ui.tip;
+      return t?.id === id && t.box;
+    }, id);
+    await page.screenshot({ path: `${out}/tip-${id}${suffix}.png` });
+    await page.mouse.move(1, 1);
+    await page.waitForFunction(() => !window.__fs.app.ui.tip);
   };
   const collectRun = async count => {
     await page.evaluate(async count => {
@@ -50,15 +69,21 @@ try {
   await collectRun(4);
   const original = await profile();
   await page.screenshot({ path: `${out}/collected-gear.png` });
+  await inspect('finds_keep');
+  await inspect('finds_leave');
+  assert.equal(await profile(), original, 'hovering never changes the receipt');
   while (await page.evaluate(() => window.__fs.app.ui.items.some(i => i.id === 'finds_next' && !i.disabled))) await click('finds_next');
   await page.screenshot({ path: `${out}/last-page.png` });
   await click('finds_leave');
   await page.waitForFunction(() => window.__fs.app.screenName === 'title');
   assert.equal(await profile(), original, 'leaving does not alter rewards');
+  await inspect('spoils');
   await click('spoils');
   await click('find_0');
   await settle();
   await page.screenshot({ path: `${out}/optional-review.png` });
+  await inspect('claim_sell');
+  assert.equal(await profile(), original, 'reading the sale tip never sells gear');
   await page.keyboard.press('Escape');
   await click('finds_keep');
   await page.waitForFunction(() => window.__fs.app.screenName === 'village');
@@ -82,6 +107,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${out}/narrow.png` });
+  await inspect('finds_leave', '-narrow');
   const bounds = await page.evaluate(() => {
     const { app, view } = window.__fs;
     return app.ui.items.every(i => i.x >= 0 && i.y >= 0 && i.x + i.w <= view.W && i.y + i.h <= view.H);
@@ -90,7 +116,7 @@ try {
   await click('finds_leave');
   assert.equal(await profile(), crowded);
   assert.deepEqual(errors, []);
-  console.log('Browser loot flow passed: keep all, optional review, leave/resume, durable reload, inventory capacity, narrow layout; no page errors.');
+  console.log('Browser loot flow passed for hover help, keep all, optional review, leave/resume, durable reload, inventory capacity, narrow layout; no page errors.');
   console.log(`Screenshots: ${out}`);
 } finally {
   await browser.close();

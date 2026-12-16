@@ -8,15 +8,17 @@
 //            and the like open as in play and are taken after `take` frames (50, past the cards'
 //            0.75 s), as a quick player would (the default scene)
 //   cap      Elite Nightmare at 12:00, five more weapons at level 8, filled for 30 s: the horde cap
+//   effects  Normal at 12:00 with a late six-weapon build. The Knight carries Excalibur,
+//            Beacon and the same relics as in the Watchfire playtest.
 //   natural  Elite Nightmare with the full Armory, the tactician bot played to 7:30 (slow to set
 //            up: several minutes)
-// In cap and natural the bot takes its level-ups and chests itself and no screen opens
+// In cap, effects and natural the bot takes its level-ups and chests itself and no screen opens
 // (--overlays=1 to let them open and be taken). Prints update, draw, HUD, frame and rAF interval
 // percentiles, the monsters standing and drawn, the frame interval under a screen and in play, and
 // the slow frames with what happened then; --trace adds the GPU's shader compiles and long flushes
 // from the moment the measuring began. Needs the game served (node server.js) and Playwright, as
 // tools/play.mjs: PLAYWRIGHT (playwright-core) and CHROME_PATH (a Chrome). Not part of npm test.
-//   node tools/perf-browser.mjs [--scene=normal|cap|natural] [--url=http://localhost:3000/] [--seed=3]
+//   node tools/perf-browser.mjs [--scene=normal|cap|effects|natural] [--url=http://localhost:3000/] [--seed=3]
 //     [--frames=N] [--at=SECONDS] [--fill=SECONDS] [--hero=knight] [--map=forest] [--weapons=a,b]
 //     [--overlays=0|1] [--take=50] [--mortal] [--trace] [--profile[=N]] [--headed] [--shot=FILE.png] [--json=FILE]
 //     [--fixedHz=60] Reseed at run start and advance the same amount of game time every frame.
@@ -37,6 +39,8 @@ const args = Object.fromEntries(process.argv.slice(2).map((a) => {
 const SCENES = {
   normal: { diff: 'easy', nightmare: false, armory: false, at: 262, fill: 0, frames: 1500, bot: 'autopilot', pick: 'build', overlays: true, weapons: '' },
   cap: { diff: 'hard', nightmare: true, armory: false, at: 720, fill: 30, frames: 600, bot: 'autopilot', pick: 'build', overlays: false, weapons: 'blades,aura,lightning,fireball,frost' },
+  effects: { diff: 'easy', nightmare: false, armory: true, at: 720, fill: 22, frames: 680, bot: 'autopilot', pick: 'build',
+    overlays: false, weapons: 'whirlwind,briarheart,prismatic,beacon,hollow', lateBuild: true },
   natural: { diff: 'hard', nightmare: true, armory: true, at: 450, fill: 0, frames: 600, bot: 'tactician', pick: 'tactical', overlays: false, weapons: '', play: true },
 };
 const scene = String(args.scene || 'normal');
@@ -93,6 +97,11 @@ const setup = await page.evaluate(async (c) => {
   app.choice = { ...app.choice, hero: c.hero, mode: 's15', diff: c.diff, nightmare: c.nightmare, map: c.map };
   if (c.armory) {
     const P = await import('./js/shared/profile.js');
+    if (c.lateBuild) {
+      app.store.mode = 'local';
+      P.openEverything(app.store.profile);
+      app.store.profile.runs = 60;
+    }
     app.store.profile.up = Object.fromEntries(P.UPGRADES.map((u) => [u.id, u.max]));
   }
   if (c.fixedHz) {
@@ -108,7 +117,21 @@ const setup = await page.evaluate(async (c) => {
   g.cryptsOpen = false; // a crypt stops the night's clock and takes the scene away (as for the bots)
   if (c.play) await window.__fs.sim(c.at, { bot: c.bot, pick: c.pick, hz: 60 });
   else {
+    // A six-weapon Knight from a real-time playtest. Large areas and
+    // extra projectiles used to wash out most of the centre of the field.
+    if (c.lateBuild && c.hero === 'knight') {
+      const sword = g.player.weapons[0];
+      sword.level = 8;
+      sword.recompute();
+      sword.evolve();
+    }
     for (const id of c.weapons) g.addWeapon(id, 8);
+    if (c.lateBuild) {
+      const relics = { vitality: 5, armor: 5, amount: 2, cooldown: 5, might: 5, area: 5 };
+      for (const [id, level] of Object.entries(relics)) g.addPassive(id, level);
+      g.player.hp = g.player.maxHp;
+      g.player.level = 75;
+    }
     g.setTime(c.at);
     if (c.fill > 0) await window.__fs.sim(c.fill, { bot: 'autopilot', hz: 60 });
   }

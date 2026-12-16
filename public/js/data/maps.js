@@ -32,7 +32,7 @@ export const MAPS = {
     desc: 'Sunlit dunes, bleached bones and buried tombs. The gentlest fight: start here.',
     look: 'desert',
     seed: 2, // its own world (game/darkwood.js setWorld): its own roads, groves and landmarks
-    music: 'forest',
+    music: 'desert',
     foe: { hp: 0.85, dmg: 0.7, horde: 0.7, xp: 1.3 },
     ...survivalSchedule([
       'scarab', 'vulture', 'sandslime', 'mummy', 'jackal', 'scorpion',
@@ -49,7 +49,7 @@ export const MAPS = {
     desc: 'A frozen waste under a cold sun, where the dead never rot. Harder than the dunes.',
     look: 'frozen',
     seed: 3,
-    music: 'forest',
+    music: 'frozen',
     foe: { hp: 0.9, dmg: 0.8, horde: 0.8, xp: 1.2 },
     ...survivalSchedule([
       'lemming', 'snowowl', 'frostslime', 'frostbitten', 'icewidow', 'frostwisp',
@@ -66,7 +66,7 @@ export const MAPS = {
     desc: 'Fae fields in bloom. Walk a circle: what it holds falls asleep.',
     look: 'meadow',
     seed: 4,
-    music: 'forest',
+    music: 'meadow',
     // Its Fae Thread (game/fae.js) takes the horde off the hero for a while, so a little more of it
     // comes (horde 0.95) for a little less each (xp 1.05): 0.9975 of the Darkwood's experience, and
     // still between the Frostfell and the Darkwood.
@@ -104,7 +104,7 @@ export const MAPS = {
     desc: 'Ash, fire and the legions of the pit. The hardest night of all.',
     look: 'hell',
     seed: 5,
-    music: 'forest',
+    music: 'hell',
     foe: { hp: 1.15, dmg: 1.25, horde: 1.2, xp: 0.9 },
     // Its factors above 1 ease in over its first `ramp` s (foeAt): it is the Darkwood's at dusk and
     // the hardest night from 3:00 on, its first boss included. At full strength from the first

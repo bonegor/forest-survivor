@@ -1,23 +1,24 @@
 # Music credits
 
-## Current soundtrack — 13 November 2026
+## Watchfire
 
-Menus, regular battles, bosses and crypts have independent selections. The defaults
-are **Style of Harp**, **Boss Battle #2**, **Epic Boss Battle**, and **Battle Theme A**,
-respectively. **A Small Fire Will Do** is the acoustic guitar menu alternative;
-**Boss Battle #6 Metal** and **Fairy Battles** are additional combat choices.
-All seven imports are CC0; their source links, authors, processing notes and included
-licence are in [curated/CREDITS.md](curated/CREDITS.md). Existing saved battle preferences
-remain regular-battle choices; boss, crypt and menu settings start with their own defaults.
+The [new score](watchfire/CREDITS.md) includes twelve pieces composed for Forest Survivor. Hearthward plays in camp. Each Survival map and each dungeon floor has a theme. Bosses get Crown of Cinders. Banners at Dawn plays after victory and One More Ember after a fall.
 
-Choose each role under MUSIC in Options or Pause. The pre-run selector changes regular
-battle music. All selectors have ten-second previews; long lists have multiple pages.
+Use **Options → Choose Music** or **Pause → Music** to choose a menu, battle, boss or crypt recording. **By map** and **By floor** follow the location. The pre-run list edits the role used by the selected mode. Browsing plays a ten-second preview. Players who previously selected music keep those choices and can switch all four with **Use new score**.
+
+Browsers that support MP3 but cannot decode Ogg Vorbis request one corresponding file under `portable/`. The twelve Watchfire songs use the same lossless game mixes and short excerpts. The seven CC0 selections use conversions of the credited recordings. The [compatibility manifest](portable/manifest.json) lists the original and MP3 checksums and measured levels. The longer combat choices are already MP3.
+
+## Earlier selections
+
+The seven imports remain available. Style of Harp, Boss Battle #2, Epic Boss Battle and Battle Theme A were the menu, battle, boss and crypt defaults from 13 November 2026. A Small Fire Will Do, Boss Battle #6 Metal and Fairy Battles complete the collection. [Curated credits](curated/CREDITS.md) list their authors, CC0 dedication, sources and edits. The [long combat tracks](combat/README.md) have their own production notes.
+
+**Distribution note for older music.** The two country choices Dusty Trail Stampede and Bootheel Loop v2, plus the archived Embers and Iron, used Ample Guitar M Lite. [Ample Sound support](https://www.kvraudio.com/forum/viewtopic.php?p=9286746) confirms that the free instruments may be used for commercial music production. [Section 6 of the EULA](https://www.amplesound.net/en/EULA-Ample.pdf#page=6) covers recorded arrangements and separately restricts sounds in distributed software. For those three older renders, confirm that the applicable terms cover shipping the finished mixes inside a game. None of the Watchfire recordings uses that instrument.
 
 ## Embers and Iron — 28 October 2026
 
 | File | Title | Tempo | Game use |
 | --- | --- | --- | --- |
-| `embers-and-iron.ogg` | Embers and Iron | 112 BPM | Results, victory and death |
+| `embers-and-iron.ogg` | Embers and Iron | 112 BPM | Former results music, retained in source |
 
 An original instrumental dark-fantasy piece composed for Forest Survivor: plucked guitar,
 folk whistle and marching percussion. Composition source, editable MIDI, note data, build

@@ -32,6 +32,25 @@ export function displacedPartner(g, card) {
   return null;
 }
 
+// A single next step on the pause button. Read the same queue as a chest,
+// and only name a partner that the player is allowed to see.
+export function buildTip(g) {
+  const p = g.player;
+  if (p.noEvolve) return 'Check your stats. The {Hollow Crown} blocks evolutions and fusions this run.';
+  const ready = g.evolvable()[0];
+  if (ready) return `Open a {chest} to evolve {${ready.def.name}}. Champions drop them.`;
+  if (g.fusable()) return 'Open a {chest} to fuse two of your evolved weapons.';
+  for (const w of p.weapons) {
+    if (w.evolved || !w.def.evo || (w.level < MAX_WEAPON_LEVEL && g.banished.has('weapon:' + w.id))) continue;
+    const match = g.evoState(w.id);
+    if (match.state === 'owned') return `Raise {${w.def.name}} to rank ${MAX_WEAPON_LEVEL}, then open a {chest} to evolve it.`;
+    if (match.state === 'open' && g.relicOffered(match.relic)) {
+      return `Take {${PASSIVES[match.relic].name}} to evolve {${w.def.name}} at rank ${MAX_WEAPON_LEVEL} with a chest.`;
+    }
+  }
+  return 'Check your stats, powers and {weapon upgrades} for this run.';
+}
+
 export function buildPlan(g) {
   const p = g.player;
   const lines = [

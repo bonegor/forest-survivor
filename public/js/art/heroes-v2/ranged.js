@@ -1,107 +1,165 @@
 export function bow({ line, path, stamp }, a, hand, string) {
-  const { hero, hit, prep, wave, flight } = a;
-  const [x, y] = hand;
+  const { hit, prep, wave, flight } = a;
+  const [x, y] = hand, trail = a.id === 'trailblazer';
   const tip = wave - Math.round(hit * 2);
+  // A pair of recurved tips, with the string dark against the face.
   const wood = [
-    [x - 3 + tip, y - 11], [x - 2 + tip, y - 8], [x + 1, y - 5],
-    [x, y], [x + 1, y + 5], [x - 2 - tip, y + 8], [x - 3 - tip, y + 11],
+    [x - 4 + tip, y - 12], [x - 5 + tip, y - 10], [x + 1, y - 7],
+    [x + 2, y - 4], [x, y], [x + 2, y + 4], [x + 1, y + 7],
+    [x - 5 - tip, y + 10], [x - 4 - tip, y + 12],
   ];
-  const nock = prep ? string : [x - 4, y];
-  path([wood[0], nock, wood.at(-1)], 'Z');
-  path(wood, 'k', 3);
-  path(wood, hero.cloak === 10 ? 'B' : 'D', 2);
-  path(wood, 'b');
-  line(x + 1, y - 2, x + 1, y + 2, '8');
-  stamp(wood[0][0] - 1, y - 11, ['88', '76']);
-  stamp(wood.at(-1)[0] - 1, y + 9, ['87', '76']);
-  if (prep || flight === 0) {
-    const end = x + (prep ? 4 : 13);
-    line(nock[0] + (prep ? 0 : 8), y, end, y, 'T');
-    stamp(end, y - 1, ['G', 'wGG', 'g']);
+  const nock = prep ? string : [x - 6, y];
+  path([wood[0], nock, wood.at(-1)], 'g');
+  path(wood, 'k', 4);
+  path(wood, trail ? 'B' : 'D', 3);
+  path(wood, trail ? 'b' : 'H');
+  line(x + 1, y - 3, x + 1, y + 3, '8');
+  stamp(wood[2][0] - 1, y - 9, ['8', '89', '.8']);
+  stamp(wood[6][0] - 1, y + 6, ['.8', '89', '8']);
+  stamp(wood[0][0] - 1, y - 12, ['88', '76']);
+  stamp(wood.at(-1)[0] - 1, y + 11, ['87', '76']);
+  if (flight <= 0) {
+    // At rest the arrow is in the rear hand, below the bow grip. Its
+    // tail comes level with the front wrist as the draw begins.
+    const end = x + (flight === 0 ? 13 : 5);
+    const start = flight === 0 ? x + 2 : string[0];
+    const row = flight === 0 ? y : string[1];
+    const endY = flight === 0 ? y : y + 1;
+    line(start, row, end, endY, 'k', 2);
+    line(start, row, end, endY, 'C');
+    if (flight !== 0) stamp(start - 4, row - 1, ['Gg', '.ggg', 'Ng']);
+    stamp(end, endY - 1, ['G', 'wGG', 'g']);
   }
 }
 
 export function crossbow({ stamp, line, path }, a, rear, front) {
   const [x, y] = rear, [fx, fy] = front;
-  const crank = a.id === 'boltguard', length = crank ? 7 : 6;
-  const tx = fx + length, ty = fy - 3;
-  const beam = [[x - 3, y - 1], [x + 2, y - 2], [fx, fy - 2], [tx, ty]];
-  path(beam, 'k', 4);
-  path(beam, crank ? 'N' : 'B', 2);
-  path(beam, crank ? 'g' : 'b');
-  const top = [tx - 3, ty - 5], bottom = [tx - 3, ty + 5];
-  const bent = Math.round(a.prep * 4 - a.hit * 2);
-  path([top, [fx - bent - 2, fy - 3], bottom], 'Z');
-  const limb = [top, [tx - 1, ty - 4], [tx + 1, ty], [tx, ty + 3], bottom];
-  path(limb, 'k', 3);
-  path(limb, 'N', 2);
-  path(limb, 'G');
-  line(x + 2, y - 3, tx + 1, ty - 1, 'g');
+  const crank = a.id === 'boltguard', light = a.id === 'marksman';
+  const tx = fx + (crank ? 10 : 9), ty = fy - 3;
+  const beam = [[x - 6, y - 1], [x, y - 2], [fx, fy - 2], [tx, ty]];
+  path(beam, 'k', 5);
+  path(beam, crank ? 'N' : 'B', 3);
+  path(beam, crank ? 'n' : 'b');
+  stamp(x - 7, y - 3, ['.78', '7787', '66', '56']);
+  const pull = Math.round(a.prep * 4 - a.hit * 2);
+  const height = crank ? 7 : 6;
+  const top = [tx - 5, ty - height], bottom = [tx - 5, ty + height];
+  path([top, [fx - pull - 2, fy - 3], bottom], 'Z');
+  const limb = [top, [tx - 2, ty - height + 1], [tx + 1, ty - 2],
+    [tx + 1, ty + 2], [tx - 2, ty + height - 1], bottom];
+  path(limb, 'k', 4);
+  path(limb, crank ? 'n' : 'H', 3);
+  path(limb, light ? 'g' : crank ? 'N' : 'D', 2);
+  path(limb, crank || light ? 'G' : 'C');
+  for (const [u, v] of [top, bottom]) stamp(u - 1, v - 1, ['87', '86']);
+  line(x, y - 3, tx + 1, ty - 1, 'g');
   if (a.flight <= 0) {
-    const tip = tx + 2 + Math.round(6 * a.hit);
-    line(fx - bent - 1 + Math.round(a.hit * 7), ty - 1, tip, ty - 1, 'z');
+    const tip = tx + 3 + Math.round(6 * a.hit);
+    const start = fx - pull - 2 + Math.round(a.hit * 7);
+    line(start, ty - 1, tip, ty - 1, 'z');
     stamp(tip, ty - 2, ['G', 'wwg', 'N']);
   }
-  if (crank) stamp(x + 1, y - 4, ['.GGG', 'GN6Ng', 'g696N', 'nN6Nn', '.nnn']);
-  else stamp(x + 1, y - 4, ['.88', '878', '66']);
+  stamp(tx - 1, ty, ['Nggg', 'nNNn', '.Kn']);
+  if (crank) stamp(x + 2, y - 5, ['.Ggg', 'G787N', 'g8G8N', 'N787n', '.nnn']);
+  else stamp(x + 2, y - 4, ['.88', '878', '66']);
 }
 
 const tops = {
   skull: [
-    '..ZZZZ',
-    '.ZzzzzZ',
-    'ZzzzzzzG',
-    'ZggGgggZ',
-    'ZklkZklk',
-    'gkkgZgkk',
-    '.gZGkZG',
-    '..gZgZg',
-    '..67776',
+    'n.........N',
+    'N...ZZZ...g',
+    'gN.ZzzzZG.N',
+    '.NZzzzzzzG',
+    '.gZGggGggZ',
+    '..ZklkZklk',
+    '..gkkgZgkk',
+    '...gZGkZG',
+    '....gZgZg',
+    '...677776',
+    '....6lX6',
+    '.....66',
   ],
   crook: [
-    '..778887',
-    '.78...787',
-    '77.....87',
-    '76..l..67',
-    '76.lXl.76',
-    '.76.l.76',
-    '..77.76',
-    '...776',
-    '...676',
+    '....gGGGGg',
+    '..nGgNNNggN',
+    '.nGNn....Ng',
+    'nGNn..l..ng',
+    'ngN..lXl.nN',
+    'ngn..lXl.ng',
+    '.nnN..l..n',
+    '..ngg...g',
+    '...NgNgn',
+    '....N7g',
+    '....78M6',
+    '.....66',
   ],
   bough: [
-    '.....L..lL',
-    '.lL..LelL',
-    '..Ll.eEL..L',
-    '...EebB.eLE',
-    '.B..BbBeLE',
-    '.bB.BbE',
-    '..bBbb',
-    '...bB',
-    '...bB',
+    '......lL..L',
+    '.L...LL..Le',
+    '.LlL.eLelee..L',
+    '..LleEEBe..eL',
+    '...EeEeB.LeLe',
+    '...bBBtBbBeE',
+    '.B..B.BbBB',
+    '.bB..bBbbb',
+    '..BBbBBb...L',
+    '....bBb..eL',
+    '....BBbeeeE',
+    '....bBbE',
   ],
   briar: [
-    '..L....Le',
-    '.Le.b..Ee',
-    '.E..B.Lb',
-    '.BbyYybB',
-    'bB.YzY.Bb',
-    '.BbyYybB',
-    '..bBBBb',
-    '..EbBbEe',
-    '.eLBb..L',
+    '...t......t',
+    '...B...y..B',
+    '.t.B..yYy.B.t',
+    '..Bt.yYzYy.BB',
+    '...B.yYzYy.B',
+    '.L.Bb.yYy.B',
+    '.eE.Bb.y.Bb',
+    '..Ee.BbbBb',
+    '....EbBbB.eL',
+    '.....BbtbeE',
+    '....bBBbbbb',
+    '.....bB',
   ],
-  flame: ['...7', '.86.68', '.78687', '..797', '..676'],
-  sun: ['..8..8', '.8.88.8', '.78..87', '..7887', '...76'],
+  flame: [
+    '.....c',
+    '....cXc',
+    '8..cXwcU..8',
+    '7..cXXcU..7',
+    '78.UccUu.87',
+    '.78.Ucu.87',
+    '.678.U.876',
+    '..6789876',
+    '...77c77',
+    '....787',
+    '....66',
+  ],
+  sun: [
+    '.....9', '...88988', '..87.8.78', '.87..8..78',
+    '98..9Y9..89', '78.9YzY9.87', '.87.9Y9.78',
+    '..87.8.78', '...89Y98', '....787', '....696', '.....6',
+  ],
 };
 
-function fire({ line, stamp, dot }, x, y, phase, cold) {
+function fire({ line, stamp, dot }, x, y, phase) {
   const shift = Math.round(Math.sin(phase * 2));
   const size = Math.round(Math.cos(phase * 2));
-  line(x, y, x + shift, y - 4 - size, cold ? 'U' : 'o', 2);
-  dot(x + shift, y - 6 - size, cold ? 'c' : 'Y');
-  stamp(x - 2, y - 3, cold ? ['..c.U', 'UccUU', 'UcXcU', 'cXXXc', '.Ucc'] :
-    ['o.Y.o', 'oYYyo', 'oYfYo', 'yYzYy', '.oyo']);
+  line(x, y, x + shift, y - 4 - size, 'o', 2);
+  dot(x + shift, y - 6 - size, 'Y');
+  stamp(x - 2, y - 3, ['o.Y.o', 'oYYyo', 'oYfYo', 'yYzYy', '.oyo']);
+}
+
+// Solas carries the Meridian Pendulum. Its bob swings farther out as he
+// casts. Reducing the drop at each end of the arc keeps the chain taut.
+function pendulum({ stamp, line }, x, y, { phase, hit, prep }) {
+  const dx = Math.round(3 * Math.sin(phase * 2) + 6 * hit - 2 * prep);
+  const dy = Math.round(Math.sqrt(100 - dx * dx));
+  line(x, y, x + dx, y + dy, '7', 2);
+  line(x, y, x + dx, y + dy, '9');
+  stamp(x - 1, y - 4, ['.88', '8zz8', '8778', '.77']);
+  stamp(x + dx - 3, y + dy - 2, [
+    '...8', '..797', '.7XUc7', '8XwXUu8', '.7cUu7', '..787', '...7',
+  ]);
 }
 
 export function staff(pen, a, hand) {
@@ -110,18 +168,32 @@ export function staff(pen, a, hand) {
   const { focus } = hero;
   const [x, y] = hand;
   const front = focus !== 'sun' && focus !== 'flame';
-  const dx = front ? 2 + wave + Math.round(5 * hit - 3 * prep + 2 * follow)
-    : -2 + wave - Math.round(2 * hit - prep);
+  // The prow of the raven crook extends beyond the hand on release.
+  const reach = focus === 'crook' ? 2 : 5;
+  const dx = front ? 3 + wave + Math.round(reach * hit - 2 * prep + 2 * follow)
+    : -4 + wave - Math.round(2 * hit - prep);
   const lift = (walking ? Math.round(1.5 * (1 - Math.cos(phase))) : 0) + Math.round(3 * hit + prep);
   const foot = [x - dx, -2 - lift];
-  const top = [x + dx, y - 12 + Math.round(.05 * dx * dx)];
+  const top = [x + dx, y - 13 + Math.round(.05 * dx * dx)];
   pathWithGrain(pen, [foot, hand, top], focus === 'crook' || focus === 'skull');
   line(foot[0], foot[1] - 2, ...foot, '7', 2);
   const crest = tops[focus];
   const cx = top[0], cy = top[1] - crest.length + 2;
   stamp(cx - Math.floor(Math.max(...crest.map(row => row.length)) / 2), cy, crest);
-  if (!front) fire(pen, cx, cy, phase, false);
+  if (focus === 'crook' || focus === 'skull') {
+    // A pendant set clear of the long fingers.
+    line(x + 2, y - 9, x + 5, y - 8, 'g');
+    line(x + 5, y - 8, x + 5 + wave, y - 5, 'N');
+    stamp(x + 4 + wave, y - 5, ['.g', 'glg', '.g']);
+  }
   if (focus === 'skull') stamp(x - 1, y - 5, ['789', '676']);
+  if (focus === 'crook') stamp(cx + 1, cy - 2, [
+    '..NgNgN', '.NgnNnnN', '.nnKnNnnN', 'nKnKklkngg', 'nKKnKKnNGgg', 'KnnKKnKn..Ng', 'KKKnKnK', '.KKnK',
+  ]);
+  if (focus === 'briar') {
+    stamp(x - 1, y - 10, ['.L..e', '..Eee', '.eE', 'e..E', '...e']);
+    stamp(x - 4, y + 3, ['...eL', '.eeE', 'eE', '..Ee', '....e']);
+  }
 }
 
 function pathWithGrain({ path, dot }, points, iron) {
@@ -134,8 +206,10 @@ function pathWithGrain({ path, dot }, points, iron) {
 
 export function magic(pen, a, [x, y]) {
   const { hero, wave, phase, hit } = a;
-  if (hero.focus === 'flame' || hero.focus === 'sun') {
-    fire(pen, x + 1, y - 3 + wave, phase + 1, hero.focus === 'flame');
+  if (hero.focus === 'sun') {
+    pendulum(pen, x + 1, y, a);
+  } else if (hero.focus === 'flame') {
+    fire(pen, x + 1, y - 3 + wave, phase + 1);
   } else if (hit > 0) {
     pen.stamp(x - 2, y - 6 + wave, ['..l', '.lXl', 'lXXXl', '.lXl', '..l']);
   }

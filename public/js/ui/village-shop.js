@@ -42,6 +42,19 @@ const WHO = {
   kessa: { name: 'KESSA', face: 'i_kessa', tabs: [['GAMBLE', 'gamble']] },
   stash: { name: 'INVENTORY', face: 'i_pack', tabs: [['ITEMS', 'stash']] },
 };
+const TRADE_TIPS = {
+  buy: 'Compare the price and stats before you buy. Purchased gear can go straight into your inventory.',
+  sell: 'Trade worn or stored gear for gold. Selling worn gear removes its bonuses.',
+  upgrades: 'Buy ranks for {all heroes}. These bonuses last between runs.',
+  gamble: 'Pay the listed price for a random item of the chosen type. It goes to your shared inventory.',
+  stash: 'All heroes share these items. Each hero keeps their own worn gear.',
+  upgrade: 'Buy one permanent rank. The same rank appears in the {Armory}.',
+  wear: 'Buy and equip this item now. Any piece it replaces goes to your shared inventory.',
+  wearFrom: 'Wear this on the current hero and return any replaced item to your inventory.',
+  put: 'Remove this item and share it with other heroes. Its bonuses stop until it is worn again.',
+  identify: 'Spend gold to reveal the hidden bonuses. The price rises with each identification.',
+};
+
 const SAID = 2.5; // s a word on an action stands before the greeting is back
 const PRIZE_LOCK = 0.5; // s the sheet after a reveal holds its buttons, so a press mashed through the reveal lands on nothing
 // s LEAVE holds a press after the panel opens: a stop's button tapped twice opens the panel with the
@@ -159,7 +172,7 @@ export class VillagePanel {
     }
     lay.tabs.slice(0, tabs.length).forEach(([x, y, w, h], i) => {
       const on = i === this.tab;
-      if (button(ctx, kit, 'vp_tab' + i, x, y, w, h, tabs[i][0], { group: 'vp_tabs', home: on, on, held }) && !on) this.setTab(kit, i);
+      if (button(ctx, kit, 'vp_tab' + i, x, y, w, h, tabs[i][0], { group: 'vp_tabs', home: on, on, held, help: TRADE_TIPS[tabs[i][1]] }) && !on) this.setTab(kit, i);
     });
 
     // The panel and tab strip stay put. Switch the cells, prices and actions
@@ -214,7 +227,9 @@ export class VillagePanel {
       for (const [[x, y, w, h], a, id] of bar) {
         if (!a) continue;
         const label = !whole ? 'DETAILS' : this.armed === id ? armedLabel(a.label, w - 12) : a.label;
-        const o = { held, disabled: whole && a.disabled, color: id === 'vp_primary' ? GOLD : undefined, pointer: false };
+        const help = !whole ? 'Read the full item details and see your choices.' : a.why ||
+          (a.id === 'stash' ? 'Buy this item for your shared inventory. Your worn gear stays on.' : TRADE_TIPS[a.id]);
+        const o = { held, help, disabled: whole && a.disabled, color: id === 'vp_primary' ? GOLD : undefined, pointer: false };
         if (button(ctx, kit, id, x, y, w, h, fitText(label, w - 12), o)) act = { cell: cur, a: whole ? a : null, id };
       }
       if (this.armed && !kit.focused(this.armed)) this.armed = null;
@@ -225,10 +240,10 @@ export class VillagePanel {
     }
     if (this.tabName === 'upgrades' && lay.secondary && !this.reveal) {
       // The short shelf never hides the full catalogue or its refund action.
-      if (button(ctx, kit, 'vp_armory', ...lay.secondary, 'FULL ARMORY', { held, pointer: false })) armory = true;
+      if (button(ctx, kit, 'vp_armory', ...lay.secondary, 'FULL ARMORY', { held, pointer: false, help: 'Browse every upgrade, check unlocks or refund your ranks.' })) armory = true;
     }
     const [lx, ly, lw, lh] = lay.leave;
-    if (button(ctx, kit, 'vp_leave', lx, ly, lw, lh, 'LEAVE', { held: held || this.t < LEAVE_HOLD, color: CAPTION, pointer: false })) leave = true;
+    if (button(ctx, kit, 'vp_leave', lx, ly, lw, lh, 'LEAVE', { held: held || this.t < LEAVE_HOLD, color: CAPTION, pointer: false, help: 'Close this panel and return to the village.' })) leave = true;
 
     // Held, the panel stands under a veil, from the tabs down; a reveal plays bright over it.
     if (held) {

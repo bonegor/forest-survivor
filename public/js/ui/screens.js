@@ -13,7 +13,7 @@ import { fmtTime, fmtNum, clamp } from '../engine/util.js';
 import { HEROES, HERO_ORDER } from '../data/heroes.js';
 import { trialScene, SCENE, challengeShield, heroCrop } from './scenes.js';
 import { MODES, NORMAL, VETERAN, ELITE, NIGHTMARE } from '../data/difficulty.js';
-import { MAPS, MAP_LADDER, FIRST_MAP } from '../data/maps.js';
+import { MAPS, MAP_LADDER, FIRST_MAP, mapFor } from '../data/maps.js';
 import { UPGRADES, upgradeCost, upgradeOpen, totalWins, nextGoal, canPlay, rankTitle, modeUnlocked, wonElite, affordableRanks, mapOpen, mapWonOn, mapWins, FIRST_WIN, DIFFICULTIES } from '../shared/profile.js';
 import { PASSIVES } from '../data/passives.js';
 import { PROGRESS, needText } from '../shared/progress.js';
@@ -32,7 +32,7 @@ import { OathPicker } from './oath-picker.js';
 import { validOaths, heatOf } from '../data/oaths.js';
 import { dailyKey, dailyNight, dailyDate, dailyLine, dailyOaths, dailyOpen } from '../data/daily.js';
 import { historyRow, loadHistory, saveHistory } from '../shared/history.js';
-import { MusicMenu } from './music-menu.js';
+import { MusicMenu, MUSIC_HELP } from './music-menu.js';
 import { DEMO, PRODUCT_URL } from '../engine/build.js';
 import { DEMO_DETAILS } from '../shared/demo.js';
 
@@ -93,6 +93,15 @@ export function keysHint(ctx, W, H, text = 'ARROWS move · ENTER select · ESC b
 }
 
 // ------------------------------------------------------------------ title --
+
+const TITLE_TIPS = {
+  play: 'Choose a hero and visit the {village} to trade, equip gear and start a run.',
+  armory: 'Spend gold on {permanent upgrades} shared by every hero. You can refund ranks here.',
+  codex: 'Look up discoveries and the recipes you have unlocked.',
+  records: 'Check your best runs and see which goals will unlock more heroes.',
+  daily: 'See today’s challenge and its rules before you play.',
+  options: 'View controls and adjust sound and effects. Turn {Menu tips} on or off here.',
+};
 
 export class TitleScreen {
   get firstRun() {
@@ -245,7 +254,11 @@ export class TitleScreen {
     for (const [id, label] of items) {
       const bx = Math.round(W / 2 - bw / 2);
       const markY = y + Math.floor((bh - 7) / 2);
-      if (button(ctx, ui, id, bx, y, bw, bh, label, { on: id === first[0] })) this.pick(id);
+      const help = id === 'spoils' ? app.store.pendingReveal
+        ? 'Finish sorting the gear from your last run to unlock {Play}.'
+        : 'Retry saving the last run before starting a new one.'
+        : id === 'play' && this.firstRun ? 'Start your first run as the {Knight}. Move to dodge and collect gems to level up.' : TITLE_TIPS[id];
+      if (button(ctx, ui, id, bx, y, bw, bh, label, { on: id === first[0], help })) this.pick(id);
       ctx.drawImage(titleBadge(id), bx + 8, markY - 2);
       if (id === 'codex' && this.marks.codex) newDot(ctx, bx + bw - 17, markY);
       if (id === 'armory' && this.marks.armory) ctx.drawImage(SPR.h_coin.frames[0].c, bx + bw - 18, markY);
@@ -725,7 +738,9 @@ export class ModeScreen {
     const stack = W < 334 && H >= 300;
     const controlsY = Math.min(H - 38, ty + 90), musicW = Math.min(210, W - (stack ? 36 : 140));
     const musicX = Math.round((W - musicW - (stack ? 0 : 108)) / 2), beginX = stack ? musicX : musicX + musicW + 8;
-    this.musicPicker.draw(ctx, ui, { x: musicX, y: controlsY, w: musicW, h: stack ? 22 : 16 }, app.settings.musicTracks?.battle);
+    const musicRole = mode === 'dungeon' ? 'crypt' : 'battle';
+    const cue = mode === 'dungeon' ? 'dungeon-crypt' : mapFor(mode, map).music;
+    this.musicPicker.draw(ctx, ui, { x: musicX, y: controlsY, w: musicW, h: stack ? 22 : 16 }, app.settings.musicTracks?.[musicRole], musicRole, cue);
     if (button(ctx, ui, 'begin', beginX, controlsY + (stack ? 32 : 0), stack ? musicW : 100, stack ? 24 : 16, 'BEGIN', { color: '#fee761', on: true })) {
       if (mode === 's15' && (app.choice.map ?? 'forest') !== map) app.choice.map = map;
       app.startRun();
@@ -745,9 +760,9 @@ export class ModeScreen {
     if (this.musicPicker.open) {
       if (musicWasOpen) { ui.lockT = musicLock;ui.focusId = musicFocus;ui.focusSource = musicSource; }
       ui.items.length = 0;
-      this.musicPicker.drawMenu(ctx, ui, W, H, app.settings.musicTracks?.battle, id => {
+      this.musicPicker.drawMenu(ctx, ui, W, H, app.settings.musicTracks?.[musicRole], id => {
         app.settings.musicTracks ??= {};
-        app.settings.musicTracks.battle = setMusicTrack('battle', id);
+        app.settings.musicTracks[musicRole] = setMusicTrack(musicRole, id);
         saveSettings(app.settings);
       });
       ui.end();return;
@@ -1004,7 +1019,11 @@ export class ArmoryScreen {
     }
     const canBuy = !this.busy && (DEBUG || (!maxed && open && p.gold >= cost));
     const buyLabel = this.busy ? 'SAVING...' : DEBUG ? (maxed ? 'CLEAR RANKS' : 'ADD RANK - FREE') : maxed ? 'FULLY UPGRADED' : !open ? 'LOCKED' : cost > p.gold ? `NEED ${cost - p.gold} G MORE` : `BUY - ${cost} G`;
-    if (button(ctx, ui, 'buy_upgrade', detailX + 8, buyY, detailW - 16, buyH, fitText(buyLabel, detailW - 23), { color: '#fee761', disabled: !canBuy })) this.buy(selected);
+    const buyHelp = DEBUG || this.busy ? null : maxed ? 'Every hero already has the highest rank.'
+      : !open ? needText(PROGRESS.locks.find(l => l.id === selected.lock))
+        : cost > p.gold ? `Earn {${cost - p.gold} more gold} in a run or sell spare gear in the village.`
+          : `Spend {${cost} gold} for one rank of ${selected.name}. Every hero gets the bonus.`;
+    if (button(ctx, ui, 'buy_upgrade', detailX + 8, buyY, detailW - 16, buyH, fitText(buyLabel, detailW - 23), { color: '#fee761', disabled: !canBuy, help: buyHelp })) this.buy(selected);
     if (!portrait && detailY + detailH + 20 < H - 34) {
       const hint = input.device === 'touch' || input.device === 'mouse' ? 'Choose a rank, then BUY' : input.device === 'pad' ? `${padKey('A')} buys one rank` : 'ENTER buys one rank';
       wrapText(hint, detailW - 16).forEach((line, i) => drawText(ctx, line, detailX + detailW / 2, detailY + detailH + 9 + i * 9, { align: 'center', color: '#8b9bb4' }));
@@ -1022,7 +1041,10 @@ export class ArmoryScreen {
     // The keys, between BACK and REFUND ALL where both leave them room (the debug build's MAX ALL stands there).
     if (!DEBUG && !portrait && W >= 400) keysHint(ctx, W, H, 'ARROWS move · ENTER buy · ESC back');
     if (this.message) drawText(ctx, this.message, W / 2, footerY - 10, { align: 'center', color: '#f6757a' });
-    if (button(ctx, ui, DEBUG ? 'clearall' : 'refund', portrait ? x + backW + 6 : W - 98, footerY, portrait ? listW - backW - 6 : 90, footerH, DEBUG ? 'CLEAR ALL' : 'REFUND ALL', { disabled: this.busy || !Object.values(p.up).some(Boolean) })) {
+    if (button(ctx, ui, DEBUG ? 'clearall' : 'refund', portrait ? x + backW + 6 : W - 98, footerY, portrait ? listW - backW - 6 : 90, footerH, DEBUG ? 'CLEAR ALL' : 'REFUND ALL', {
+      disabled: this.busy || !Object.values(p.up).some(Boolean),
+      help: DEBUG ? null : 'Review a refund of {all ranks}. Confirming returns your gold and removes the bonuses for every hero.',
+    })) {
       if (DEBUG) app.store.setUpgrades(Object.fromEntries(UPGRADES.map(u => [u.id, 0])));
       else { this.dialog = new MenuDialog('Refund upgrades?', ['Return all purchased ranks to gold.', 'This removes their bonuses from future runs. You can buy them again.'], [{ id: 'refund', label: 'REFUND ALL UPGRADES' }]);ui.focus('detail_close');ui.lock(0.2); }
     }
@@ -1913,7 +1935,7 @@ export class OptionsScreen {
       changed();
     }
     y += step;
-    if (button(ctx, ui, 'o_tracks', x, y, half, h, 'CHOOSE MUSIC')) this.musicMenu = new MusicMenu(app);
+    if (button(ctx, ui, 'o_tracks', x, y, half, h, 'CHOOSE MUSIC', { help: MUSIC_HELP })) this.musicMenu = new MusicMenu(app);
     if (button(ctx, ui, 'o_weapon_sounds', x + half + 4, y, w - half - 4, h, 'WEAPON SOUNDS')) {
       // The page by its file name: a host without folder pages (itch.io) refuses 'sound-lab/'. This
       // game stays its opener, which hears each sound applied there (weapon-sounds.js) even where the
@@ -1935,13 +1957,28 @@ export class OptionsScreen {
       changed();
     }
     y += step;
-    for (const [key, label] of [['shake', 'SCREEN SHAKE'], ['numbers', 'DAMAGE NUMBERS'], ['weather', 'WEATHER'], ['crt', 'CRT SCANLINES'], ['fps', 'SHOW FPS']]) {
+    for (const [key, label] of [['shake', 'SCREEN SHAKE'], ['numbers', 'DAMAGE NUMBERS'], ['weather', 'WEATHER'], ['crt', 'CRT SCANLINES']]) {
       if (stepper(ctx, ui, 'o_' + key, x, y, w, label, s[key] ? 'ON' : 'OFF', { h })) {
         s[key] = !s[key];
         changed();
       }
       y += step;
     }
+    // Share an existing row so both toggles fit even in paused phone layouts.
+    if (button(ctx, ui, 'o_fps', x, y, half, h, `SHOW FPS ${s.fps ? 'ON' : 'OFF'}`, {
+      group: 'display', home: true, help: 'Show the game’s frame rate in the bottom left corner.',
+    })) {
+      s.fps = !s.fps;
+      changed();
+    }
+    const showTips = s.menuHelp !== false;
+    if (button(ctx, ui, 'o_help', x + half + 4, y, w - half - 4, h, `MENU TIPS ${showTips ? 'ON' : 'OFF'}`, {
+      group: 'display', help: 'Hover, hold a touch or pause on a menu choice to see a tip. Turn off to hide these tips.',
+    })) {
+      s.menuHelp = !showTips;
+      changed();
+    }
+    y += step;
     if (stepper(ctx, ui, 'o_bone_king', x, y, w, 'BONE KING', s.boneKingLegs === true ? 'LEGGED' : 'FLOATING', { h })) {
       s.boneKingLegs = s.boneKingLegs !== true;
       changed();
@@ -1997,7 +2034,7 @@ export class OptionsScreen {
     if (button(ctx, ui, 'credits', ...layout.credits, 'CREDITS')) {
       this.dialogFrom = 'credits';
       this.dialog = new MenuDialog('Credits', [
-        'Music: original pieces made for the game; CC0 tracks by nene, Juhani Junkala, cynicmusic, MintoDog, Umplix and Cal McEachern.',
+        'Music: Watchfire and other original pieces for the game. CC0 tracks by nene, Juhani Junkala, cynicmusic, MintoDog, Umplix and Cal McEachern.',
         'Sound effects: 0 A.D. by Wildfire Games, Flare, UFO: Alien Invasion, MegaGlest, Ardentryst, HyperRogue, Lugaru HD by Wolfire Games, Teeworlds by Magnus Auvinen and contributors (CC BY-SA); OpenClonk by K-Pone (CC BY); artisticdude, Ogrebane, Jan Schupke, Stendhal, Endless Sky, M.A.R.S. (CC0 / public domain)',
         'Art: drawn for the game, with CC0 packs by Foozle, Luis Zuno (ansimuz), 0x72, Pixel-Boy and AAA, ETTiNGRiNDER and the Dungeon Crawl Stone Soup artists; the Knight by Mattz Art; weapon effects from Sprite Fusion\'s pixel-art VFX by Hugo Duprez (MIT).',
         'UI: Foozle Lucifer RPG UI and Kenney Fantasy UI Borders (CC0).',

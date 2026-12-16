@@ -1,0 +1,306 @@
+{
+  "curated/battle-theme-a.ogg": {
+    "bytes": 2268726,
+    "lufs": -16.0,
+    "samples": 4088526,
+    "sha256": "8c73f4359301597531b9f3eb8e538a95876d295c783f8f424dee322eb238bc5f",
+    "source_sha256": "fc63b0c0a7ed8b910200d780e0b78256645f5b422e4897c5c8034e18653f23aa",
+    "true_peak_db": -5.8
+  },
+  "curated/boss-battle-2.ogg": {
+    "bytes": 579530,
+    "lufs": -16.2,
+    "samples": 1167890,
+    "sha256": "c04cc5ed14bc0c4aea41f8e6c6b3f33a61580b1af332c7068883fb593b08e872",
+    "source_sha256": "33e0c6726c81603b08eb3758c562bef7a67bbeb791a78b0751b8e50044e6e04a",
+    "true_peak_db": -3.8
+  },
+  "curated/boss-battle-6.ogg": {
+    "bytes": 5176391,
+    "lufs": -16.0,
+    "samples": 9232531,
+    "sha256": "970fa1e9a901b5c3082170dc227878c30dc053ddd38df2786a2eec43d89ac964",
+    "source_sha256": "6492809fac498a8ad42bed98bd6b99ce25cdce454c30a2277b4882c8db17b01e",
+    "true_peak_db": -3.1
+  },
+  "curated/epic-boss-battle.ogg": {
+    "bytes": 2988342,
+    "lufs": -16.0,
+    "samples": 5443247,
+    "sha256": "a41ede0a0860e80c7f2958bd70b2f08aa817b844c93688b6ab98ecc88b200bd2",
+    "source_sha256": "6b1b8579a3fe815a9e4f48e6ee9817099bc4256ec9852ab18c7b9fff60ab2852",
+    "true_peak_db": -7.2
+  },
+  "curated/fairy-battles.ogg": {
+    "bytes": 2414677,
+    "lufs": -16.0,
+    "samples": 4292400,
+    "sha256": "eaac84102d36f70c9c7708dab0ad942f1a061c0d71dec416afe47108a180acc5",
+    "source_sha256": "38ccb9d40b298fcda091573faec8e77329d2b964ac15b71a639f4269603e98a6",
+    "true_peak_db": -6.4
+  },
+  "curated/menu-guitar.ogg": {
+    "bytes": 1195869,
+    "lufs": -19.9,
+    "samples": 2822400,
+    "sha256": "06bd9b2e9a5d71b3141e16bf7dc559c0149e8aae73e11db38b4efaef5565faa5",
+    "source_sha256": "b655149ffa83310f230cb0c46e8d30b0fe5258b6e76943ee176dcd8041c61c19",
+    "true_peak_db": -5.1
+  },
+  "curated/menu-harp.ogg": {
+    "bytes": 1602642,
+    "lufs": -19.9,
+    "samples": 3608482,
+    "sha256": "8e3bba31f1def4482122b668e3d992879ca7f1e8f2fa9f7284d0ba3706923bfd",
+    "source_sha256": "ce5b9af70aa4a4c3cc53a1b1b3bcaff75f64ca087da86f2077d8079fb6209a1a",
+    "true_peak_db": -4.6
+  },
+  "curated/previews/battle-theme-a-10s.ogg": {
+    "bytes": 252659,
+    "lufs": -15.3,
+    "samples": 441000,
+    "sha256": "4c14bf1808fd4e598f9074e509a797f982178ce97dfccaea69b93dc892c19e94",
+    "source_sha256": "8d20031ba2a96f9b7976e713e85085068759d446dd91e25e5351116478a42a17",
+    "true_peak_db": -6.6
+  },
+  "curated/previews/boss-battle-2-10s.ogg": {
+    "bytes": 221418,
+    "lufs": -16.3,
+    "samples": 441000,
+    "sha256": "b8d62a85f01412ac0c77661554c6f57c44ac150190b680769b616c1862e87e7e",
+    "source_sha256": "969557f44d7ec908acb75eb70040cb7bc7818e0b7ac1a53e02151a3216ba8b6d",
+    "true_peak_db": -4.8
+  },
+  "curated/previews/boss-battle-6-10s.ogg": {
+    "bytes": 252510,
+    "lufs": -15.2,
+    "samples": 441000,
+    "sha256": "9c4020ddbc7ddf9b7030a578b17f578f739f1c854bf31d3df2e65876e96ae594",
+    "source_sha256": "acffcaf5e30b702d8e9c4779263980de9532e27cf59e19d2240b7b581fd00460",
+    "true_peak_db": -4.0
+  },
+  "curated/previews/epic-boss-battle-10s.ogg": {
+    "bytes": 250097,
+    "lufs": -16.6,
+    "samples": 441000,
+    "sha256": "14b0d0740d6ef41e27789412cae79140a5a103cfb5933585d87798302194f25c",
+    "source_sha256": "ebe4c7565d682f6cb7ed2defdaef101a8b5b7c5a75b9d05e23f1a6a208dd1c32",
+    "true_peak_db": -7.8
+  },
+  "curated/previews/fairy-battles-10s.ogg": {
+    "bytes": 248212,
+    "lufs": -16.1,
+    "samples": 441000,
+    "sha256": "313f9fd5a6220024926da3a7777214963301cdb54a5f5782887686b6442a9cca",
+    "source_sha256": "abca9fad7d8d0bb17f71d00c5e86b2d1ea97f2f464ef2537b9687ce6baf46564",
+    "true_peak_db": -6.6
+  },
+  "curated/previews/menu-guitar-10s.ogg": {
+    "bytes": 189738,
+    "lufs": -19.2,
+    "samples": 441000,
+    "sha256": "ff3bbee0e60a47437e82b5c43c889630b0a5ca5583209b150c5609bd0364de76",
+    "source_sha256": "c4032ea2e8689975763d76d7cb23e8b6ccd238f968faecf90c36548ecbc74e33",
+    "true_peak_db": -6.0
+  },
+  "curated/previews/menu-harp-10s.ogg": {
+    "bytes": 202240,
+    "lufs": -19.7,
+    "samples": 441000,
+    "sha256": "457b2703d6fe5676d2d33835e23ff8a21a47ee46e69b2c5be41543900a430602",
+    "source_sha256": "c9bf51af324bcd7e584e7e976c98fde6617549d2699c0ae3b766c4255689bc60",
+    "true_peak_db": -7.8
+  },
+  "watchfire/ashen-ascent.ogg": {
+    "bytes": 3506671,
+    "lufs": -16.1,
+    "samples": 6048000,
+    "sha256": "f179bda27ee0463a7d1bc2afab0d733f42fc60a7eb23cc6f48abb51148520ac7",
+    "source_sha256": "3e46b0d05b66cfaf249b0ff799302ad62c5714ed3786f92ec0352b931cf28db5",
+    "true_peak_db": -2.1
+  },
+  "watchfire/banners-at-dawn.ogg": {
+    "bytes": 1901760,
+    "lufs": -18.0,
+    "samples": 3528000,
+    "sha256": "3fc23fcbace04cd2cb67f48469bc17d730e858380732aaf80dc88fe962018b8b",
+    "source_sha256": "c765523a922035a04aabde69c59b7f44baf35db331a6617742fa769c159467c9",
+    "true_peak_db": -2.6
+  },
+  "watchfire/briarbound.ogg": {
+    "bytes": 4263989,
+    "lufs": -16.0,
+    "samples": 7408800,
+    "sha256": "b6fb560e3bd788a710841f863a2df78cf92ca23a066546918b02fbb5e7940843",
+    "source_sha256": "a0dda684cead472465113ef19dee65a068fc71c0d98cefc89de9dd22b1192a52",
+    "true_peak_db": -2.3
+  },
+  "watchfire/crown-of-cinders.ogg": {
+    "bytes": 3300305,
+    "lufs": -16.2,
+    "samples": 5644800,
+    "sha256": "86a58ca14f25207bfeeec74d0acfa19993a20b58721c98468392afe0a60c51de",
+    "source_sha256": "f33a761e6b83d453f5f4e2703461c5332855dea0d359cbf1255203b0d1b1305a",
+    "true_peak_db": -2.3
+  },
+  "watchfire/dune-dancer.ogg": {
+    "bytes": 4008338,
+    "lufs": -16.3,
+    "samples": 7056000,
+    "sha256": "068a26f58468e9e8e654e4e7c3ff6f7ea3110bce864424bb884a8c6bb68cdde2",
+    "source_sha256": "8d5bd1b272a3867ba895b6e3e0addd9e3883033c3d12326bd2ebfe8855bd2312",
+    "true_peak_db": -2.3
+  },
+  "watchfire/foxglove.ogg": {
+    "bytes": 3940414,
+    "lufs": -16.2,
+    "samples": 6912000,
+    "sha256": "113443f1ee8f94675be59c34061b7ae998df6469005bc4a236f7fc19d5e68c46",
+    "source_sha256": "d5fc36e62ffbac8dfa2b0ec944ec5eede8b24dd3358f0a5ed855c94c7f67acf1",
+    "true_peak_db": -2.4
+  },
+  "watchfire/hearthward.ogg": {
+    "bytes": 2835250,
+    "lufs": -20.0,
+    "samples": 6048000,
+    "sha256": "25b1da8350b3fe3b29e709b7422bf328529b90c53924576e19fd61284009f0f5",
+    "source_sha256": "c967811eb74903ded7f6cbdf9bf2f49b44c5f710f6a82b2a4bb7fa388624c97d",
+    "true_peak_db": -3.8
+  },
+  "watchfire/hollow-bells.ogg": {
+    "bytes": 3894735,
+    "lufs": -16.0,
+    "samples": 7056000,
+    "sha256": "c84b903eb6fea2925cbe443fe70ef98dafa9b5bdd1c8f26033bf5598f841d912",
+    "source_sha256": "55356a665d398a30b583408a9474510e65f78e43c4ced942b7a238b7e28396de",
+    "true_peak_db": -2.3
+  },
+  "watchfire/one-more-ember.ogg": {
+    "bytes": 2070542,
+    "lufs": -20.0,
+    "samples": 4233600,
+    "sha256": "e03ea337bc1da5f6e7b8b47fa260d3d3913b6a4fd653464c8e90cfdb8c18ee15",
+    "source_sha256": "5156a32c9f60f97d955727738db26eddee15bcc36dc0fddc3a5cc63be099a7fa",
+    "true_peak_db": -5.7
+  },
+  "watchfire/previews/ashen-ascent-10s.ogg": {
+    "bytes": 260074,
+    "lufs": -15.8,
+    "samples": 441000,
+    "sha256": "8478492ba53953dafc63959e35845106d53a6373a44e6edb013d49130db90ec4",
+    "source_sha256": "f089f51c460a09cc01d52944860ca97dd2c98d012fbcb0887cb0a55d67782935",
+    "true_peak_db": -3.0
+  },
+  "watchfire/previews/banners-at-dawn-10s.ogg": {
+    "bytes": 255826,
+    "lufs": -17.1,
+    "samples": 441000,
+    "sha256": "0250ce23d1604ee66c9a91cb38a6132afa13722c2d0d7a0622480bab8c7b07a3",
+    "source_sha256": "a36e425e8b193cacf5589bc3e1f7c00e54cc5242a631f2a12dda64c6371eba0d",
+    "true_peak_db": -4.3
+  },
+  "watchfire/previews/briarbound-10s.ogg": {
+    "bytes": 262103,
+    "lufs": -15.3,
+    "samples": 441000,
+    "sha256": "48dacd428ec9dee403272106831e5f7067bb4e9024ecf523b8ae7d349c2cd356",
+    "source_sha256": "eb8ae112e62a0b5a31adc1b60915c2a371866c849a1c9b42a1eeca413bf356c8",
+    "true_peak_db": -2.5
+  },
+  "watchfire/previews/crown-of-cinders-10s.ogg": {
+    "bytes": 248818,
+    "lufs": -16.0,
+    "samples": 441000,
+    "sha256": "47ca93ac5711f337632c6ac7ab706b720c9343d74705ff5996f05996de81e655",
+    "source_sha256": "cb30b21d8ec8a9cf790b471a9c1df2567b757e0a1f537e6b058bb68a93c7806a",
+    "true_peak_db": -2.9
+  },
+  "watchfire/previews/dune-dancer-10s.ogg": {
+    "bytes": 246510,
+    "lufs": -16.6,
+    "samples": 441000,
+    "sha256": "309a9e782a27f189bb82a720c59b81d97083c895ab822c8ab6a1f2e143f7631c",
+    "source_sha256": "91bb58cdef637c02e682cc549bf55ea50baa877a3d76cfcab9b6ac829ad00707",
+    "true_peak_db": -2.9
+  },
+  "watchfire/previews/foxglove-10s.ogg": {
+    "bytes": 249338,
+    "lufs": -16.2,
+    "samples": 441000,
+    "sha256": "81c7e044c10fd28bf61b3626acb2c60eb2c075b62ad87f60bf34da986aaa0ca9",
+    "source_sha256": "1d5fb551e5934cf9c6fce676d776fd8cb4f0e44b3b6674a5d816dd800d92a592",
+    "true_peak_db": -2.9
+  },
+  "watchfire/previews/hearthward-10s.ogg": {
+    "bytes": 204204,
+    "lufs": -19.0,
+    "samples": 441000,
+    "sha256": "54419d37ded8582bc61ab8bd1064a306fbde4a7a78bdfffa51c50a0e09c76621",
+    "source_sha256": "6a3b8f88fc93d1d0cf37a3fbaf6074093fc0036dbf458bda881874de825d1940",
+    "true_peak_db": -8.3
+  },
+  "watchfire/previews/hollow-bells-10s.ogg": {
+    "bytes": 236444,
+    "lufs": -16.2,
+    "samples": 441000,
+    "sha256": "9113b70120f4c0a1c10f08b90f94a94394bbcfdb7ef0670e5f5ba5a8ca67085e",
+    "source_sha256": "238cdd9f2f375f2d04e447c4dea036aed1a62e921a01ea333a9c8b28dc19c8f6",
+    "true_peak_db": -3.1
+  },
+  "watchfire/previews/one-more-ember-10s.ogg": {
+    "bytes": 233155,
+    "lufs": -20.8,
+    "samples": 441000,
+    "sha256": "eaa724a25f3a0a737ad471fcf097d9079ec192f35320477b3476074ef53ad891",
+    "source_sha256": "89f10460ccbb25742f63501a0f5dcdce758e30f6c74d2ba865f950ec562ae125",
+    "true_peak_db": -8.5
+  },
+  "watchfire/previews/rime-runner-10s.ogg": {
+    "bytes": 257408,
+    "lufs": -15.7,
+    "samples": 441000,
+    "sha256": "9c664c242e08161e3f71a1087d9d76efc5aa8fff99631c33f7c79acd5c3e0662",
+    "source_sha256": "74864cd6b0eb8980929945a3d78b0a4d14fcbcfaec52c6f6a18fbeb7589b9b28",
+    "true_peak_db": -2.4
+  },
+  "watchfire/previews/the-last-pyre-10s.ogg": {
+    "bytes": 261841,
+    "lufs": -15.8,
+    "samples": 441000,
+    "sha256": "e9e4704eae2258c287b019673eb87ad63cb04388a360772fca4637573d0b0336",
+    "source_sha256": "fef3369f97694cbda31c36969351a2ea86d4323e9f69c41efdb039de37d61509",
+    "true_peak_db": -2.3
+  },
+  "watchfire/previews/understone-10s.ogg": {
+    "bytes": 256573,
+    "lufs": -15.7,
+    "samples": 441000,
+    "sha256": "a3323b0753254f39b3401696a942f81cc07ebe1ad6a36818acab01b4abc371ce",
+    "source_sha256": "d7434968e0d068da719203297cc38c47331a8e8a559582142b15091ff3169e34",
+    "true_peak_db": -2.3
+  },
+  "watchfire/rime-runner.ogg": {
+    "bytes": 3492818,
+    "lufs": -16.1,
+    "samples": 6209280,
+    "sha256": "875d9a8e20e2ba3a742c4aa6ecf4f578d49e3bd831086a137abc5529aa96f848",
+    "source_sha256": "2fcef0ee7142c7886b49b2dad4af5f4f62d050d6d3c1ab0c6c7bbf384cbf4ddb",
+    "true_peak_db": -2.2
+  },
+  "watchfire/the-last-pyre.ogg": {
+    "bytes": 3547321,
+    "lufs": -16.2,
+    "samples": 6048000,
+    "sha256": "93eae11070d32118f8d85b4a8f734644094880832800c4aca422fcef89b57d09",
+    "source_sha256": "b9466385b928cb9892b69c48b9ae06b0cd9a8e98d4c5689af21bec38b6179f48",
+    "true_peak_db": -2.2
+  },
+  "watchfire/understone.ogg": {
+    "bytes": 3592610,
+    "lufs": -16.1,
+    "samples": 6350400,
+    "sha256": "5ff477f8a912b1ee4dfec13300424b0589635ffcbced289df0d7a57e653a1bd7",
+    "source_sha256": "e40c734f90b2782953dc3dddea8255d3eb23d0c1a646522042c221f367741038",
+    "true_peak_db": -2.1
+  }
+}

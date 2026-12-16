@@ -12,31 +12,15 @@ const HEIGHT = 7, CUT_TIME = 0.18;
 // The lane's reach and half its breadth at area 1, for a plain cut and for the banked shield bash.
 const CUT_REACH = 38, CUT_WIDTH = 10, BASH_REACH = 51, BASH_WIDTH = 18;
 
-function stroke(w, angle, reach, bash) {
+function stroke(w, angle, reach, width, bash) {
   const { x, y } = w.g.player;
+  // The outside points of the crescent show the lane's actual edges.
+  const arc = 2 * Math.asin(width / reach);
   return {
     w, t: 0,
     update(dt) { this.t += dt; return !this.dead && this.t < CUT_TIME; },
     draw(ctx, cam) {
-      drawCut(ctx, cam, x, y - HEIGHT, reach, bash ? 1.5 : 0.8, angle, this.t / CUT_TIME, bash ? BRASS : STEEL);
-    },
-  };
-}
-
-// The brass spark stays on her shield while the next bash is banked, even after a miss.
-function readyShield(w) {
-  const p = w.g.player;
-  return {
-    update() { return !p.dead && p.weapons.includes(w) && watchbladeBashReady(w); },
-    draw(ctx, cam) {
-      const x = Math.round((p.x + p.face * 7 - cam.x) * cam.S);
-      const y = Math.round((p.y - 12 - cam.y) * cam.S);
-      const size = cam.S;
-      ctx.fillStyle = BRASS[2];
-      ctx.fillRect(x - size, y, 3 * size, size);
-      ctx.fillRect(x, y - size, size, 3 * size);
-      ctx.fillStyle = BRASS[3];
-      ctx.fillRect(x, y, size, size);
+      drawCut(ctx, cam, x, y - HEIGHT, reach, arc, angle, this.t / CUT_TIME, bash ? BRASS : STEEL);
     },
   };
 }
@@ -49,7 +33,11 @@ export default {
     const angle = w.hand ? p.strikeAng : facing(p);
     const dx = Math.cos(angle), dy = Math.sin(angle);
     const cuts = w.watchbladeCuts || 0, bash = watchbladeBashReady(w);
-    const reach = (bash ? BASH_REACH : CUT_REACH) * s.area, width = (bash ? BASH_WIDTH : CUT_WIDTH) * s.area;
+    const reach = (bash ? BASH_REACH : CUT_REACH) * s.area;
+    // At base reach the 0.8-radian cut spans 15 pixels on either side.
+    // Honour that whole sweep even at rank one. Larger cuts already reach
+    // past it, and the longer, wider bash keeps its own lane.
+    const width = bash ? BASH_WIDTH * s.area : Math.max(CUT_WIDTH * s.area, Math.min(15, .4 * reach));
     const tipX = p.x + dx * reach, tipY = p.y + dy * reach;
     const targets = g.grid.foes(p.x, p.y, reach + width).filter(e =>
       !e.dead && e.spawnT <= 0.3 && (e.x - p.x) * dx + (e.y - p.y) * dy >= 0 &&
@@ -62,7 +50,7 @@ export default {
     targets.sort((a, b) => dist2(a.x, a.y, p.x, p.y) - dist2(b.x, b.y, p.x, p.y));
     recordHeroAttack(w, angle);
     p.swing(angle);
-    g.effects.push(stroke(w, angle, reach, bash));
+    g.effects.push(stroke(w, angle, reach, width, bash));
     weaponSfx(w, bash ? 'hit' : 'slash', { pitch: bash ? 0.72 : 0.95, pan: dx * 0.2 });
     let connected = false, standing = 0;
     const limit = s.amount + (bash ? 2 : 0);
@@ -80,9 +68,6 @@ export default {
         if (bash && ordinary) stunFoe(e, s.dur);
       }
     }
-    if (connected) {
-      w.watchbladeCuts = bash ? 0 : cuts + 1;
-      if (!bash && watchbladeBashReady(w)) g.effects.push(readyShield(w));
-    }
+    if (connected) w.watchbladeCuts = bash ? 0 : cuts + 1;
   },
 };

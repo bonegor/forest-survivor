@@ -5,18 +5,21 @@ import { clamp, ease } from '../engine/util.js';
 import { HEROES } from '../data/heroes.js';
 import { RARITIES, SLOTS, SLOT_NAMES, CRYPT_ARMS, WEAR_WHY, itemName, itemLines, itemBaseLines, itemPrice, itemIdentified, canEquipItem, wearRefusal, itemIcon, itemDeltas, itemStats } from '../shared/items.js';
 import { glow, glint } from '../game/fxsprites.js';
-import { gearRevision, identificationCost, MAX_STASH } from '../shared/profile.js';
+import { gearRevision, identificationCost, IDENTIFICATION_STEP, MAX_STASH } from '../shared/profile.js';
 import { MAX_CLAIMS, unpackSpoils } from '../shared/spoils.js';
 import { MenuDialog } from './menu-dialog.js';
 import { IDENTIFICATION_RULE } from './menu-copy.js';
 import { gearPreview } from './gear-preview.js';
-import { button, dim, drawText, logo, panel, wrapText } from './ui.js';
+import { button, dim, drawRich, drawText, logo, panel, textWidth, wrapText } from './ui.js';
 import { stepPitch } from './card-fx.js';
 import { itemMount } from './item-mount.js';
 
 const CHEST_SYMBOLS = ['i_sword', 'i_bow', 'i_area', 'i_might', 'i_luck', 'i_greed'];
 const GEAR_SYMBOLS = SLOTS.map(slot => 'g_' + slot);
 const NEUTRAL = '#c28569';
+const TITLE_HELP = 'Your finds are safe. Reopen {Collected Gear} before your next run.';
+const ROOM_HELP = 'Choose a stored item to sell for space. Your new finds stay here until you decide.';
+const sellHelp = item => `Trade this find for {${itemPrice(item)} gold} immediately. You cannot undo the sale.`;
 const PAGE = 4;
 const SPIN = 0.78;
 const GAP = 0.22;
@@ -353,7 +356,7 @@ export class SpoilsReveal {
       const next = pages > 1 && button(ctx, ui, 'reveal_next', left + (leave ? 2 * pw + 6 : bw) + 4, y, step, 15, '>', { disabled: this.page === pages - 1 || this.saving });
       const advance = !this.claims.length && this.played.size < pages;
       const confirm = button(ctx, ui, 'reveal_done', left, y, pw, 15, this.saving ? 'CONFIRMING…' : advance ? 'NEXT REEL' : this.error ? 'TRY AGAIN' : 'CONTINUE', { disabled: this.saving, color: '#fee761' });
-      const away = leave && button(ctx, ui, 'reveal_leave', center + 3, y, pw, 15, pw < 85 ? 'LEAVE' : 'LEAVE FOR NOW', { disabled: this.saving });
+      const away = leave && button(ctx, ui, 'reveal_leave', center + 3, y, pw, 15, pw < 80 ? 'TO TITLE' : 'BACK TO TITLE', { disabled: this.saving, help: TITLE_HELP });
       if (away || leave && !this.saving && ui.lockT <= 0 && !ui.fired && input.pressed('back')) this.defer();
       else if (prev) this.openPage(this.page - 1);
       else if (next) this.openPage(this.page + 1);
@@ -371,8 +374,8 @@ export class SpoilsReveal {
     // and unrelated buttons into adjacent columns.
     const w = Math.min(480, W - 20), narrow = w < 360, rowH = narrow ? 68 : 56, gap = 6;
     const needed = Math.max(0, finds.length - (MAX_STASH - store.profile.stash.length));
-    const help = wrapText(needed ? `Need ${needed} more inventory ${needed === 1 ? 'slot' : 'slots'}. Review items or make room.` : 'Keep in inventory. Equip or sell later.', w - 20);
-    const headH = 30 + help.length * 9, footH = 57;
+    const help = wrapText(needed ? `Need ${needed} more inventory ${needed === 1 ? 'slot' : 'slots'}. Review items or make room.` : 'Keep gear now or review each item.', w - 20);
+    const headH = 32 + help.length * 9, footH = 60;
     const perPage = Math.max(1, Math.floor((H - 20 - headH - footH + gap) / (rowH + gap)));
     const pages = Math.ceil(finds.length / perPage), page = this.overviewPage = Math.min(this.overviewPage, pages - 1);
     const shown = finds.slice(page * perPage, (page + 1) * perPage);
@@ -380,8 +383,16 @@ export class SpoilsReveal {
     const x = Math.round((W - w) / 2), y = Math.round((H - h) / 2), cardW = w - 16;
     dim(ctx, W, H, 0.9);
     panel(ctx, x, y, w, h, { title: 'COLLECTED GEAR', fill: '#15131f' });
-    drawText(ctx, `${finds.length} ${finds.length === 1 ? 'item' : 'items'} collected`, x + 12, y + 15, { color: '#ead4aa' });
-    drawText(ctx, `${store.profile.gold} gold`, x + w - 12, y + 15, { align: 'right', color: '#fee761' });
+    const count = `${finds.length} ${finds.length === 1 ? 'find' : 'finds'}`;
+    const info = pages > 1 ? `${w >= 318 ? count + ' · ' : ''}Page ${page + 1}/${pages}` : count;
+    const gold = `${store.profile.gold} gold`, slots = `${store.profile.stash.length}/${MAX_STASH}`;
+    const room = w - 32 - textWidth(info) - textWidth(gold);
+    const space = textWidth('Inventory ' + slots) <= room ? 'Inventory ' + slots : textWidth(slots + ' slots') <= room ? slots + ' slots' : slots;
+    const center = Math.round(W / 2);
+    const invX = clamp(center, x + 16 + textWidth(info) + textWidth(space) / 2, x + w - 16 - textWidth(gold) - textWidth(space) / 2);
+    drawText(ctx, info, x + 10, y + 15, { color: '#ead4aa' });
+    drawText(ctx, space, invX, y + 15, { align: 'center', color: needed ? '#ffaf77' : '#c0cbdc' });
+    drawText(ctx, gold, x + w - 10, y + 15, { align: 'right', color: '#fee761' });
     const message = this.saving ? ['Saving decision…'] : this.claimError ? wrapText(this.claimError, w - 20) : help;
     message.slice(0, help.length).forEach((line, i) => drawText(ctx, line, W / 2, y + 29 + i * 9, { align: 'center', color: this.claimError ? '#f6757a' : '#8b9bb4' }));
     ui.begin(dt);
@@ -405,30 +416,39 @@ export class SpoilsReveal {
       const actionX = narrow ? bx + 7 : bx + cardW - actionW - 7;
       const actionY = narrow ? by + rowH - 21 : by + (routine ? 7 : 19);
       const reviewW = narrow ? (routine ? Math.floor((cardW - 20) / 2) : cardW - 14) : actionW;
-      if (button(ctx, ui, `find_${index}`, actionX, actionY, reviewW, 16, 'REVIEW ITEM', { color: '#ead4aa', disabled: this.saving })) this.openClaim(index);
+      if (button(ctx, ui, `find_${index}`, actionX, actionY, reviewW, 16, 'REVIEW ITEM', {
+        color: '#ead4aa', disabled: this.saving,
+        help: itemIdentified(item) ? 'Compare this find with your worn gear before you equip, keep or sell it.'
+          : 'Compare base stats for free. Spend gold only if you choose {Identify} to reveal the magic.',
+      })) this.openClaim(index);
       const sellX = narrow ? actionX + reviewW + 6 : actionX, sellY = narrow ? actionY : actionY + 24;
-      if (routine && button(ctx, ui, `quick_sell_${index}`, sellX, sellY, narrow ? cardW - 20 - reviewW : actionW, 16, `SELL +${itemPrice(item)}`, { color: '#feae34', disabled: this.saving })) {
+      if (routine && button(ctx, ui, `quick_sell_${index}`, sellX, sellY, narrow ? cardW - 20 - reviewW : actionW, 16, `SELL +${itemPrice(item)}`, { color: '#feae34', disabled: this.saving, help: sellHelp(item) })) {
         this.claim = index;
         this.resolveClaim('sell');
       }
     }
-    const foot = y + h - 30, center = Math.round(W / 2), leaveW = Math.min(104, w - 124);
+    const foot = y + h - 33, leaveW = Math.min(136, w - (pages > 1 ? 112 : 18));
     // Results can offer the Journey here too. A receipt resumed from the title
     // has no pre-run snapshot and keeps the single centred button.
     const extra = this.onJourney ? 70 : 0, keepW = Math.min(174, w - 18 - extra), keepX = center - (keepW + extra) / 2;
-    const keep = needed ? (keepW < 144 ? 'MAKE ROOM' : 'MAKE ROOM IN INVENTORY') : 'KEEP ALL & CONTINUE';
-    if (button(ctx, ui, 'finds_keep', keepX, foot - 22, keepW, 17, this.saving ? 'SAVING…' : keep, { disabled: this.saving, color: '#fee761' })) {
+    const base = finds.length === 1 ? 'KEEP ITEM' : 'KEEP ALL';
+    const keep = needed ? (keepW < 144 ? 'MAKE ROOM' : 'MAKE ROOM IN INVENTORY')
+      : keepW < 124 ? base : base + ' & CONTINUE';
+    const keepHelp = needed ? ROOM_HELP : finds.length === 1
+      ? 'Store this find in your {shared inventory} and go to the village. Your worn gear stays on.'
+      : `Store {all ${finds.length} finds} across every page and go to the village. Your worn gear stays on.`;
+    if (button(ctx, ui, 'finds_keep', keepX, foot - 22, keepW, 17, this.saving ? 'SAVING…' : keep, { disabled: this.saving, color: '#fee761', help: keepHelp })) {
       if (needed) this.openInventory();
       else this.keepAll();
     }
-    if (this.onJourney && button(ctx, ui, 'finds_journey', keepX + keepW + 6, foot - 22, 64, 17, 'JOURNEY', { disabled: this.saving, color: '#9ee562' })) this.onJourney();
+    if (this.onJourney && button(ctx, ui, 'finds_journey', keepX + keepW + 6, foot - 22, 64, 17, 'JOURNEY', { disabled: this.saving, color: '#9ee562', help: 'Check unlocks and plan your {next upgrade}. Your finds wait here.' })) this.onJourney();
     if (pages > 1) {
       if (button(ctx, ui, 'finds_prev', x + 9, foot, 44, 15, '< PREV', { disabled: this.saving || page === 0 })) { this.overviewPage--; ui.focus(`find_${finds[(page - 1) * perPage].index}`); }
       if (button(ctx, ui, 'finds_next', x + w - 53, foot, 44, 15, 'NEXT >', { disabled: this.saving || page === pages - 1 })) { this.overviewPage++; ui.focus(`find_${finds[(page + 1) * perPage].index}`); }
     }
-    if (button(ctx, ui, 'finds_leave', center - leaveW / 2, foot, leaveW, 15, 'LEAVE FOR NOW', { disabled: this.saving })) this.defer();
+    if (button(ctx, ui, 'finds_leave', center - leaveW / 2, foot, leaveW, 15, leaveW < 80 ? 'TO TITLE' : 'BACK TO TITLE', { disabled: this.saving, help: TITLE_HELP })) this.defer();
     if (!this.saving && ui.lockT <= 0 && !ui.fired && input.pressed('back')) this.defer();
-    drawText(ctx, `${pages > 1 ? `PAGE ${page + 1}/${pages} · ` : ''}Inventory ${store.profile.stash.length}/${MAX_STASH}`, center, y + h - 11, { align: 'center', color: '#8b9bb4' });
+    drawRich(ctx, 'Resume in {Collected Gear}', center, y + h - 14, { align: 'center', color: '#bac6d8', hi: '#ead4aa' });
     ui.end();
   }
 
@@ -482,7 +502,7 @@ export class SpoilsReveal {
       ui.end();
       return;
     }
-    if (button(ctx, ui, 'claim_compare', center + 18, top - 24, compareW, 15, W < 220 ? 'COMPARE' : 'NEXT RUN STATS', { disabled: this.saving })) {
+    if (button(ctx, ui, 'claim_compare', center + 18, top - 24, compareW, 15, W < 220 ? 'COMPARE' : 'NEXT RUN STATS', { disabled: this.saving, help: 'Preview your next run with this find equipped. Your current gear stays put.' })) {
       this.showClaimDialog(`Next run · ${HEROES[receipt.hero].title}`, gearPreview(app.store.profile, receipt.hero, item), [], () => this.closeClaimDialog('claim_compare'));
     }
     const marks = claimMarks(item, worn, receipt.hero);
@@ -492,15 +512,20 @@ export class SpoilsReveal {
     this.claimCard(ctx, right, top, cardW, cardH, `WORN ${SLOT_NAMES[item.slot].toUpperCase()}`, worn, 'worn', marks.old, !!shape && this.revealHeard < shape.hidden);
     const foot = top + cardH + 14;
     const equipHint = item.arm ? 'Equip for the technique now · identify to reveal magic' : 'Equip now for base bonuses · identify to reveal magic';
-    const message = this.claimError || (!compatible ? 'Keep for another hero in your shared inventory' : duplicate ? WEAR_WHY.power : full ? 'Manage inventory to make room for gear' : worn ? 'Equip replaces worn gear; the old item stays in inventory' : !itemIdentified(item) ? equipHint : 'Equip to wear now; keep in inventory for later');
+    const message = this.claimError || (!compatible ? 'Keep for another hero in your shared inventory' : duplicate ? WEAR_WHY.power : full ? 'Manage inventory to make room for gear' : worn ? 'Replaced gear moves to your inventory' : !itemIdentified(item) ? equipHint : 'Equip now or keep in inventory for later');
     if (message) {
       const line = wrapText(message, W - 12)[0];
       drawText(ctx, line, center, foot - 10, { align: 'center', color: this.claimError || duplicate ? '#f6757a' : '#c0cbdc' });
     }
-    if (button(ctx, ui, 'claim_equip', left, foot, cardW, 15, this.saving ? 'SAVING…' : 'EQUIP NOW', { disabled: duplicate || !compatible || full && !!worn || this.saving, color: '#ead4aa' })) this.resolveClaim('equip', revision);
-    if (button(ctx, ui, 'claim_sell', right, foot, cardW, 15, `SELL +${itemPrice(item)}`, { disabled: this.saving, color: '#feae34' })) this.resolveClaim('sell', revision);
-    if (button(ctx, ui, 'claim_identify', left, foot + 21, cardW, 15, itemIdentified(item) ? 'IDENTIFIED' : `IDENTIFY ${cost} GOLD`, { disabled: this.saving || itemIdentified(item) || app.store.profile.gold < cost, color: '#63b8ff' })) this.resolveClaim('identify', revision, cost);
-    if (button(ctx, ui, 'claim_stash', right, foot + 21, cardW, 15, full ? 'MANAGE INVENTORY' : 'KEEP IN INVENTORY', { disabled: this.saving, color: '#fee761' })) {
+    const equipHelp = refusal || (worn && full ? 'Free an inventory slot for the item you are wearing.'
+      : worn ? 'Equip this now. The item you are wearing moves to your {shared inventory}.'
+        : 'Wear this on your hero. Its base bonuses apply even before identification.');
+    const identifyHelp = app.store.profile.gold < cost ? `You need {${cost - app.store.profile.gold} more gold} to reveal this magic.`
+      : `Reveal the hidden bonuses and keep reviewing. The next identification costs {${IDENTIFICATION_STEP} more gold} for any hero.`;
+    if (button(ctx, ui, 'claim_equip', left, foot, cardW, 15, this.saving ? 'SAVING…' : 'EQUIP NOW', { disabled: duplicate || !compatible || full && !!worn || this.saving, color: '#ead4aa', help: equipHelp })) this.resolveClaim('equip', revision);
+    if (button(ctx, ui, 'claim_sell', right, foot, cardW, 15, `SELL +${itemPrice(item)}`, { disabled: this.saving, color: '#feae34', help: sellHelp(item) })) this.resolveClaim('sell', revision);
+    if (button(ctx, ui, 'claim_identify', left, foot + 21, cardW, 15, itemIdentified(item) ? 'IDENTIFIED' : `IDENTIFY ${cost} GOLD`, { disabled: this.saving || itemIdentified(item) || app.store.profile.gold < cost, color: '#63b8ff', help: itemIdentified(item) ? null : identifyHelp })) this.resolveClaim('identify', revision, cost);
+    if (button(ctx, ui, 'claim_stash', right, foot + 21, cardW, 15, full ? 'MANAGE INVENTORY' : 'KEEP IN INVENTORY', { disabled: this.saving, color: '#fee761', help: full ? ROOM_HELP : 'Save this find for {any hero}. Equip or sell it later in the village.' })) {
       if (full) this.openInventory();
       else this.resolveClaim('stash', revision);
     }

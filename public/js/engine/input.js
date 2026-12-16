@@ -128,6 +128,14 @@ export const input = {
     taps.clear();
   },
 
+  // A single stationary menu touch can inspect a button. The same
+  // record reaches touchend, so a held tip cannot also buy or sell.
+  menuTap() {
+    if (this.joystickEnabled || taps.size !== 1) return null;
+    const tap = taps.values().next().value;
+    return tap.dragged ? null : tap;
+  },
+
   down(action) {
     const b = BIND[action];
     if (!b) return false;
@@ -414,7 +422,7 @@ export function initInput(canvas) {
         input.mouse.y = p.y;
         input.mouse.down = taps.size > 0;
         // A system gesture or a swipe that ends over a card is never a choice.
-        input.mouse.clicked = !cancelled && !tap.dragged && Math.hypot(p.x - tap.x, p.y - tap.y) <= 6;
+        input.mouse.clicked = !cancelled && !tap.dragged && !tap.help && Math.hypot(p.x - tap.x, p.y - tap.y) <= 6;
       }
     }
   };

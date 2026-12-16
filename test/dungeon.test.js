@@ -414,3 +414,52 @@ test("a Dungeon guardian's fall gives one piece of gear by the floor alone, and 
     assert.equal(g.state, 'dawn');
   }, 'dungeon');
 });
+
+// A reward on the stairs may hold the game between entering the new floor
+// and its first ordinary enemy update. A knockback can already query the grid.
+function assertArrival(g) {
+  const { grid, enemies, player: p } = g;
+  assert.ok(grid.items === enemies, 'the index belongs to the active world');
+  const radius = grid.cell * Math.max(grid.rows, grid.cols);
+  const hits = grid.query(p.x, p.y, radius);
+  assert.equal(hits.length, enemies.length, 'all and only the active enemies');
+  assert.equal(new Set(hits).size, enemies.length);
+  assert.ok(hits.every(e => e && enemies.includes(e)));
+  for (const e of enemies) {
+    // Enemies beyond the grid's window occupy its nearest border cell.
+    const index = grid.index(e.x, e.y);
+    const x = (grid.ox + index % grid.cols) * grid.cell;
+    const y = (grid.oy + Math.floor(index / grid.cols)) * grid.cell;
+    assert.ok(grid.query(x, y, 0).includes(e));
+  }
+}
+
+test('each dungeon floor replaces the previous enemy index before a queued chest can hold play', () => gameCase(g => {
+  step(g, 2);
+  g.openChest({ kind: 'elite' });
+  for (const floor of [2, 3]) {
+    g.enterFloor(floor);
+    assert.ok(g.chestQueue.length);
+    assertArrival(g);
+  }
+  g.world.sealed = g.world.guardian.sealed = false;
+  g.bossIntro(g.world.guardian);
+  assert.ok(g.boss === g.world.guardian);
+}, 'dungeon'));
+
+test('a crypt and its surface each have the right foes before the first update after travel', () => gameCase(g => {
+  step(g, 2);
+  g.player.x = 2774;
+  g.player.y = -200;
+  g.world.syncShrines();
+  const door = g.crypts.find(d => d.key === '2,0');
+  assert.ok(door);
+  const surface = g.enemies;
+  g.enterCrypt(door);
+  g.tickTravel(.61);
+  assert.ok(g.enemies !== surface);
+  assertArrival(g);
+  g.backToForest();
+  assert.ok(g.enemies === surface);
+  assertArrival(g);
+}));

@@ -156,14 +156,14 @@ test('closing after results does not replace a settled report or a choice of spo
   assert.equal(app.sent.length, 1);
 });
 
-test('a death keeps echo-guitar results music until leaving the results', async () => {
+test('a death keeps the lament playing until leaving the results', async () => {
   const gs = await playToResults(makeApp({ hero: 'knight', mode: 's15', diff: 'medium' }));
   assert.equal(musicState().piece, 'results');
   for (let f = 0; f < 180; f++) frame(gs);
   assert.equal(musicState().piece, 'results', 'the tally does not switch back to the title');
 });
 
-test('winning starts results music at dawn and keeps it on the results screen', async () => {
+test('winning starts the victory march at dawn and keeps it on the results screen', async () => {
   const app = makeApp({ hero: 'knight', mode: 's15', diff: 'medium' });
   app.startRun();
   const gs = app.screen;
@@ -171,12 +171,12 @@ test('winning starts results music at dawn and keeps it on the results screen', 
   gs.game.time = gs.game.duration;
   gs.game.finalBossDefeated = true;
   gs.game.victory('survival');
-  assert.equal(musicState().piece, 'results');
+  assert.equal(musicState().piece, 'victory');
   gs.game.finish(true);
   frame(gs);
   await new Promise((r) => setImmediate(r));
   assert.ok(gs.overlay?.res?.victory);
-  assert.equal(musicState().piece, 'results');
+  assert.equal(musicState().piece, 'victory');
 });
 
 test('winning with six copper slots reports them through the results screen and persists Ea-nāṣir', async () => {

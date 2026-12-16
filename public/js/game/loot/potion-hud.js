@@ -120,6 +120,35 @@ export function potionRegion(g, x, y, W, H) {
   return !!loot && loot.potions > 0 && x >= W / 2 - 51 && x < W / 2 - 19 && y >= H - 20;
 }
 
+// The first visit is automatic. On return, let the player deliberately
+// trade without stopping or passing exactly through the merchant's feet.
+// On touch the surface has room for Trade where Map sits underground.
+export function tradeButton(g, W, H) {
+  const pk = g.stall?.pk;
+  if (pk?.tradeAt == null || pk.dead || g.time > g.stall.until || g.clock < pk.tradeAt ||
+      g.state !== 'play' || g.inCrypt || g.player.dead || g.momentRunning) return null;
+  const p = g.player;
+  if ((pk.x - p.x) ** 2 + (pk.y - p.y + 3) ** 2 > 40 ** 2) return null;
+  if (input.device === 'touch') {
+    return { x: Math.floor(W / 2) + 19, y: H - view.safe.bottom - 20, w: 32, h: 18, text: 'TRADE' };
+  }
+  const key = input.device === 'pad' ? padKey('A') : 'Enter';
+  const text = input.device === 'mouse' ? 'Nanni · Trade' : `Nanni · ${key} to trade`;
+  const w = textWidth('Nanni · Enter to trade') + 12, z = g.cam.S / view.S;
+  const x = Math.round((pk.x - g.cam.x) * z - w / 2);
+  const y = Math.round((Math.min(pk.y - OVER, p.y - 42) - g.cam.y) * z - 15);
+  return { x: clamp(x, 2, W - w - 2), y: Math.max(19, y), w, h: 15, text };
+}
+
+export function drawTradeButton(ctx, box) {
+  const { x, y, w, h, text } = box;
+  ctx.fillStyle = '#181425';
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = '#ad7242';
+  ctx.fillRect(x + 1, y + h - 2, w - 2, 1);
+  drawText(ctx, text, x + Math.floor(w / 2), y + Math.floor((h - GLYPH_H) / 2), { align: 'center', color: '#fee761' });
+}
+
 // The keeper's name over his stall while it stands (Hud.draw, after the names Hud.drawNames
 // places; gear lies only in crypts and the stall only in the open, so his name never meets a piece
 // of gear's). Outlined text and no box, in HUD pixels (the world is drawn smaller than the HUD): its
@@ -135,9 +164,13 @@ export function drawStallLabel(ctx, hud, W, H) {
     if (pk.kind !== 'stall' || pk.dead || pk.hold > 0) continue;
     const x = (pk.x - cam.x) * z, y = (pk.y - cam.y) * z;
     if (x < 0 || y < 0 || x > W || y > H || (world.seenAt && !world.seenAt(pk.x, pk.y))) continue;
+    if (input.device !== 'touch' && tradeButton(g, W, H)) continue;
     const half = textWidth(STALL_NAME) / 2 + 2;
     const tx = Math.round(clamp(x, half, W - half));
-    const top = Math.round(clamp((pk.y - OVER - cam.y) * z - GLYPH_H, 2, H - GLYPH_H - 3));
+    // Keep the label above the hero too when walking past the stall.
+    const near = Math.abs(pk.x - g.player.x) * z < half + 20 * z;
+    const labelY = near && pk.y - g.player.y < OVER + 12 ? Math.min(pk.y - OVER, g.player.y - 42) : pk.y - OVER;
+    const top = Math.round(clamp((labelY - cam.y) * z - GLYPH_H, 2, H - GLYPH_H - 3));
     // The travelling stall stays visible. Let a notice or the boss's
     // advance warning take precedence over a name in the same space.
     const span = hud.bannerSpan;

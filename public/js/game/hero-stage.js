@@ -91,6 +91,32 @@ export function drawHeroEmissive(ctx, p, S) {
   if (fr.em) heroImage(ctx, r[5] ? fr.emf : fr.em, r, S);
 }
 
+// Charged Watchblade. The world effects go behind the hero, so this
+// light belongs on the visible shield itself, after its emissive paint.
+// Use the actual frame and flip (which include the attack and the hop).
+export function drawBashLight(ctx, p, clock, softFlash) {
+  const [left, top, width, height, fr, flip] = p._rect;
+  const pin = fr.buf.bashLight;
+  const x = pin ? pin[0] : fr.w / 2 + 8;
+  const y = pin ? pin[1] : SPR[p.hero.sprite].anchorY - 16;
+  const cx = Math.round(left + (flip ? fr.w - x - .5 : x + .5) * width / fr.w);
+  const cy = Math.round(top + (y + .5) * height / fr.h);
+  const unit = Math.max(1, Math.round(width / fr.w));
+  const beam = !softFlash && Math.sin(clock * 5) > .3 ? 4 : 3;
+  const u = cx - Math.floor(unit / 2), v = cy - Math.floor(unit / 2);
+  ctx.fillStyle = '#793825';
+  ctx.fillRect(u - 2 * unit, v - 2 * unit, 5 * unit, 5 * unit);
+  ctx.fillStyle = '#ffae28';
+  ctx.fillRect(u - unit, v - 2 * unit, 3 * unit, 5 * unit);
+  ctx.fillRect(u - 2 * unit, v - unit, 5 * unit, 3 * unit);
+  ctx.fillStyle = '#fff6aa';
+  ctx.fillRect(u - beam * unit, v, (2 * beam + 1) * unit, unit);
+  ctx.fillRect(u, v - beam * unit, unit, (2 * beam + 1) * unit);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(u - unit, v, 3 * unit, unit);
+  ctx.fillRect(u, v - unit, unit, 3 * unit);
+}
+
 // The hero's picture, or its glowing parts, at his rectangle r (placeHero): whole; or, sunk in
 // quicksand as he wades (r[8] px), with that many rows cut off its foot and drawn that much shorter,
 // as he is drawn that much lower, so his feet stay at the sand's top.

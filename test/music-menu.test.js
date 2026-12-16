@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
-import { MusicMenu } from '../public/js/ui/music-menu.js';
+import { MusicMenu, trackLength } from '../public/js/ui/music-menu.js';
 import { OptionsScreen } from '../public/js/ui/screens.js';
 import { PauseOverlay } from '../public/js/ui/gamescreen.js';
 import { Game } from '../public/js/game/game.js';
-import { MUSIC_ROLES, DEFAULT_MUSIC, musicTracksForRole } from '../public/js/engine/combat-music.js';
+import { MUSIC_ROLES, DEFAULT_MUSIC, musicTracksForRole, recordingFor } from '../public/js/engine/combat-music.js';
 import { loadSettings } from '../public/js/engine/storage.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
 import { UI } from '../public/js/ui/ui.js';
@@ -49,13 +49,13 @@ const item = (a, id) => {
   assert.ok(row, id); return row;
 };
 const overlaps = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
-function showTrack(a, h, id) {
-  for (let count = 0; count < BATTLE.length; count++) {
+function showTrack(a, h, id, tracks = BATTLE) {
+  for (let count = 0; count < tracks.length; count++) {
     const found = a.ui.items.find((entry) => entry.id === 'soundtrack_' + id);
     if (found) return found;
     const first = a.ui.items.find((entry) => entry.id.startsWith('soundtrack_'));
-    const firstIndex = BATTLE.findIndex((track) => first?.id === 'soundtrack_' + track.id);
-    h.press(BATTLE.findIndex((track) => track.id === id) < firstIndex ? 'PageUp' : 'PageDown'); h.frame();
+    const firstIndex = tracks.findIndex((track) => first?.id === 'soundtrack_' + track.id);
+    h.press(tracks.findIndex((track) => track.id === id) < firstIndex ? 'PageUp' : 'PageDown'); h.frame();
   }
   assert.fail('track was not reachable: ' + id);
 }
@@ -110,7 +110,7 @@ test('menu, battle, boss and crypt choices save independently and each tab retur
     assert.equal(menu.role, role);
     assert.deepEqual(a.ui.items.filter((entry) => entry.id.startsWith('soundtrack_')).map((entry) => entry.id),
       musicTracksForRole(role).slice(0, menu.capacity).map((track) => 'soundtrack_' + track.id));
-    h.click(item(a, 'soundtrack_' + id));
+    h.click(showTrack(a, h, id, musicTracksForRole(role)));
     assert.equal(a.settings.musicTracks[role], id);
     assert.equal(loadSettings().musicTracks[role], id);
     assert.deepEqual(sound.events.at(-1), ['choose', role, id]);
@@ -260,4 +260,58 @@ for (const completed of [false, true]) test(`Pause MUSIC keeps ${completed ? 'lo
   h.press('Escape');
   assert.equal(h.result(), 'close');
   assert.equal(g.state, completed ? 'cleared' : 'play');
+});
+
+test('the two music pickers show the same rounded lengths as the score book and explain boss entrances', () => {
+  reset();
+  assert.equal(trackLength(recordingFor('rime-runner')), '2:21');
+  assert.equal(trackLength(recordingFor('foxglove')), '2:37');
+  assert.equal(trackLength({ seconds: 119.9 }), '2:00');
+  assert.equal(trackLength(BATTLE[0]), 'AUTO');
+  const a = app(), menu = new MusicMenu(a, audio()), h = harness(menu.draw.bind(menu));
+  menu.setRole('boss');
+  h.frame();
+  assert.match(item(a, 'soundtrack_crown-of-cinders').help, /guitar solo/);
+  menu.setRole('battle');
+  h.frame();
+  assert.ok(!showTrack(a, h, 'crown-of-cinders').help, 'a fixed field choice always starts at the intro');
+});
+
+test('automatic previews follow the paused map or floor even while the boss music is playing', () => {
+  reset();
+  const a = app(), sound = audio(), previews = [];
+  sound.preview = (id, cue = 'boss') => previews.push(recordingFor(id, cue).id);
+  const menu = new MusicMenu(a, sound);
+  const game = { mode: 's15', map: { music: 'forest' }, boss: {}, world: {} };
+  a.screen = { game };
+  a.choice.map = 'frozen';
+  menu.preview('map-themes');
+  // Side crypts always use the first theme, regardless of the scenery.
+  game.world.info = { theme: 'inferno' };
+  menu.setRole('crypt');
+  menu.preview('floor-themes');
+  game.mode = 'dungeon';
+  menu.preview('floor-themes');
+  game.world.info.theme = 'catacombs';
+  menu.preview('floor-themes');
+  a.screen = {};
+  menu.setRole('battle');
+  menu.preview('map-themes');
+  assert.deepEqual(previews, ['briarbound', 'hollow-bells', 'ashen-ascent', 'understone', 'rime-runner']);
+  assert.deepEqual(a.settings.musicTracks, DEFAULT_MUSIC);
+});
+
+test('switching to the new score preserves a way back to all four saved choices', () => {
+  reset();
+  const a = app(), sound = audio();
+  const saved = { menu: 'menu-harp', battle: 'boss-battle-2', boss: 'epic-boss-battle', crypt: 'battle-theme-a' };
+  a.settings.musicTracks = { ...saved };
+  const menu = new MusicMenu(a, sound), h = harness(menu.draw.bind(menu));
+  h.frame();
+  h.click(item(a, 'music_score')); h.frame();
+  assert.deepEqual(loadSettings().musicTracks, DEFAULT_MUSIC);
+  assert.equal(a.ui.focusId, 'soundtrack_map-themes');
+  h.click(item(a, 'music_score')); h.frame();
+  assert.deepEqual(loadSettings().musicTracks, saved);
+  assert.equal(a.ui.focusId, 'soundtrack_boss-battle-2');
 });

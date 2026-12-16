@@ -2,20 +2,22 @@
 // and unlit, the hero (hero-stage.js) and his ring, the shrines and crypts, and the screen's own
 // effects over them.
 
+import { MAX_WEAPONS } from '../data/weapons.js';
 import { SPR, TINTS, idleFrame, buildSprite } from '../engine/sprites.js';
 import { drawDawnLight } from './dawn-fx.js';
 import { rand, TAU, clamp, ease, makeCanvas } from '../engine/util.js';
 import { QUICKSAND, LOW_HEALTH, lowHealthAlpha } from './player.js';
 import { drawNightEdge } from './enemies.js';
 import { frontRanks, sortRanks } from './crowd-depth.js';
-import { maskHorde, maskBosses, keepHorde, putHorde, maskFromLayer, maskRole } from './horde-over.js';
+import { maskHorde, maskBosses, keepHorde, putHorde, maskFromLayer, maskRole, beginShots, putShots } from './horde-over.js';
 import { gpuBatch, MASK_SHOW, MASK_SKIP } from '../engine/glbatch.js';
 import { PC, P } from './particles.js';
 import { dayLightShare } from './lighting.js';
 import { SHRINE_COLORS } from './hud.js';
 import { shadowSprite, glow, vignette, groundRing } from './fxsprites.js';
 import { FLASH_SOFT, FURY_READY, HERO_MARK, CRYPT_PUSH } from './tuning.js';
-import { placeHero, drawCrowdRim, drawHeroFigure, drawHeroEmissive } from './hero-stage.js';
+import { placeHero, drawCrowdRim, drawHeroFigure, drawHeroEmissive, drawBashLight } from './hero-stage.js';
+import { watchbladeBashReady } from '../expansion/weapons/sentinel.js';
 
 // Protection halves damage. A small buckler catches the blow on that side,
 // distinct from the Ward Bubble which holds a whole hit off.
@@ -236,13 +238,22 @@ export const SceneDraw = {
     // At 1080p the compositing passes work on nine screen pixels per art
     // pixel. Under sustained load, compose at art resolution instead. Use
     // the same field of view and integer upscale, leaving the HUD untouched.
-    // Separate thresholds avoid changing scale back and forth in a swarm.
-    if (this.enemies.length < 400 || c.S < 2 || !Number.isInteger(c.S) || !c.pxW || !c.pxH) {
+    // Six full weapons or a carpet of drops can cost as much to draw
+    // as a horde. Only switch after six expensive draws in a row and
+    // keep the scale until the field quiets down.
+    const drops = this.pickups?.length || 0;
+    const fx = (this.projectiles?.length || 0) + (this.effects?.length || 0);
+    // A full loadout in the open can keep hundreds of particles in
+    // flight even between salvos. A short lull must not flip the scale.
+    const loaded = !this.inCrypt && this.player?.weapons?.length >= MAX_WEAPONS;
+    const quiet = !loaded && this.enemies.length < 400 && drops < 120 && fx < 24;
+    if (quiet || c.S < 2 || !Number.isInteger(c.S) || !c.pxW || !c.pxH) {
       this.crowdedFrames = 0;
       return this.drawField(ctx);
     }
     if ((this.crowdedFrames || 0) < 6) {
-      if (this.enemies.length < 700) {
+      const volley = loaded && (fx >= 16 || this.particles?.n >= 500);
+      if (!volley && this.enemies.length < 700 && drops < 256 && fx < 64) {
         this.crowdedFrames = 0;
         return this.drawField(ctx);
       }
@@ -316,7 +327,12 @@ export const SceneDraw = {
 
     for (const e of this.effects) if (e.drawGround && !e.deathLook) e.drawGround(ctx, c);
     this.drawDeathFx(ctx, c, 'drawGround');
-    for (const pk of this.pickups) pk.draw(ctx, c);
+    // Ground loot and shadows share a batch. Both go under the actors
+    // and stay out of the weapon mask. There can be hundreds of gems.
+    const gpu = gpuBatch();
+    const sctx = gpu ? gpu.begin(c.pxW, c.pxH) : ctx;
+    if (gpu) gpu.mask = MASK_SKIP;
+    for (const pk of this.pickups) pk.draw(sctx, c);
 
     // Y-sorted actors and props. Bosses and crypt lords aren't among them: they stand over it all.
     // In a crypt a foe behind a wall from the hero isn't drawn at all (inView), nor its night layer.
@@ -352,12 +368,9 @@ export const SceneDraw = {
       frontRanks(list, c);
     } else list.sort((a, b) => a.y - b.y);
     // Shadows use the same visible ranks as the figures, including the bosses set aside.
-    const gpu = gpuBatch();
-    const sctx = gpu ? gpu.begin(c.pxW, c.pxH) : ctx;
     // At high density, keep the shadow quads in the figure batch to avoid an extra
     // full-screen copy. Neither those nor the hero's rings belong in the weapons' mask.
     const joined = packed && gpu;
-    if (joined) gpu.mask = MASK_SKIP;
     for (const o of list) {
       if ((o.def || o.minion) && onScreen(c, o.x, o.y, 40)) o.drawShadow(sctx, c);
     }
@@ -409,10 +422,10 @@ export const SceneDraw = {
     const armed = this.projectiles.length > 0 || this.effects.length > 0;
     // The mask from the batch's own quads drawn again (GLBatch.replayMask), or the 2D way.
     let horde = armed && (fig && fig.count && fig.replayMask() ? maskFromLayer(c, fig.canvas, shown) : maskHorde(c, list, p));
-    if (horde) keepHorde(ctx, c);
-    for (const pr of this.projectiles) pr.draw(ctx, c);
-    for (const e of this.effects) if (e.draw && !e.deathLook) e.draw(ctx, c);
-    if (horde) putHorde(ctx);
+    const shots = horde ? beginShots(c) : ctx;
+    for (const pr of this.projectiles) pr.draw(shots, c);
+    for (const e of this.effects) if (e.draw && !e.deathLook) e.draw(shots, c);
+    if (horde) putShots(ctx);
     // A boss's or a lord's death blast over the horde: no weapon's, the night's great moment
     // (deathBlast). Under the bosses still standing and the hero.
     this.drawDeathFx(ctx, c, 'draw');
@@ -479,17 +492,18 @@ export const SceneDraw = {
     for (const d of this.crypts) if (!d.sealed && onScreen(c, d.x, d.y, 60)) this.drawCryptGlow(ctx, c, d);
     this.gemGlowLast = this.gemGlowN;
     this.gemGlowN = 0;
-    for (const pk of this.pickups) pk.drawGlow(ctx, c);
+    // Haloes and particle glows both add light. Keep the pickup order
+    // for the next light map while collecting their pixels in one pass.
+    const spark = gpu ? gpu.begin(c.pxW, c.pxH, true) : ctx;
+    for (const pk of this.pickups) pk.drawGlow(spark, c);
     if (p.buff('ward') && !p.dead) this.drawWard(ctx, c);
     for (const s of this.eshots) s.drawGlow(ctx, c);
     for (const e of list) if (e.elite || e.boss) e.drawGlow(ctx, c);
     for (const e of tops) if (e.elite || e.boss) e.drawGlow(ctx, c);
     for (const m of this.minions) if (onScreen(c, m.x, m.y, 40)) m.drawGlow(ctx, c);
     // Their glow additive on the batch, laid over with 'lighter' (ctx's blend here).
-    if (gpu) {
-      this.particles.draw(gpu.begin(c.pxW, c.pxH, true), c, true);
-      if (gpu.count) ctx.drawImage(gpu.canvas, 0, 0);
-    } else this.particles.draw(ctx, c, true);
+    this.particles.draw(spark, c, true);
+    if (gpu && gpu.count) ctx.drawImage(gpu.canvas, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
 
     if (this.world.daylight) this.drawSkies(ctx, c);
@@ -651,6 +665,10 @@ export const SceneDraw = {
     if (sinceGuard >= 0 && sinceGuard < 0.5) drawGuard(ctx, c, p, sinceGuard, this.settings.softFlash);
     drawHeroFigure(ctx, p, c.S);
     drawHeroEmissive(ctx, p, c.S);
+    if (p.hero.id === 'sentinel') {
+      const blade = this.mainWeapon();
+      if (blade && watchbladeBashReady(blade)) drawBashLight(ctx, p, this.clock, this.settings.softFlash);
+    }
   },
 
   // What a Survival map's ground does to the hero, drawn just under him so no crowd hides it (every

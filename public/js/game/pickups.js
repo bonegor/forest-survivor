@@ -83,7 +83,7 @@ const GEM_BELL = [null, null, { size: 2 }, { size: 3 }]; // by rank; made once, 
 export function gemPitch(combo, roll) {
   return !roll ? 1 + combo * GEM_CHIME.step : roll % GEM_CHIME.thin ? 0 : GEM_ROLL[(roll / GEM_CHIME.thin - 1) % GEM_ROLL.length];
 }
-// How far the hero steps off the merchant's stall before walking up to it asks again (px).
+// A walk-up offer dropped from the queue before the shop opened can be retried after this distance.
 export const STALL_AWAY = 24;
 // A champion's chest landing (the thief's too): a thud and a glint off its lid for `glint` seconds
 // (drawGlow), as its only other cue is the fall all big monsters share.
@@ -204,6 +204,8 @@ export class Pickup {
         this.vy *= 0.4;
       }
     }
+    // Revisit a shop with Trade. Running past it to dodge is safe.
+    if (this.kind === 'stall' && this.tradeAt != null) return true;
     if (p.dead) return true; // the fallen pick nothing up (no XP or gold after the fall)
     // Medicine of no use now stays where it lies, checked every frame: if regeneration fills the
     // last heart during a pull, or the belt fills, the bottle settles where it is.
@@ -232,8 +234,8 @@ export class Pickup {
       }
       if (d < 7) this.collect();
     } else if (this.kind === 'stall' && this.away === false) {
-      // The merchant's stall stays when walked up to (Game.takeStall): it asks again only once he
-      // has stepped STALL_AWAY px off it.
+      // Still waiting for the first visit. Once the shop closes,
+      // tradeAt above takes over for the rest of this stall's stay.
       if (d > STALL_AWAY) this.away = true;
     } else if (d < 9 + p.r && (this.kind !== 'chest' || this.age >= CHEST_SETTLE)) {
       this.collect();
@@ -329,8 +331,8 @@ export class Pickup {
         sfx('shrine');
         break;
       case 'stall':
-        // Never used up by a touch: it stands until a ware is bought or its time is up (Game.takeCard,
-        // stallTick), and asks again once he has stepped off it (update).
+        // The first walk-up offers the shop. The same stock stays
+        // available on request until the merchant packs up.
         this.dead = false;
         this.away = false;
         g.takeStall();

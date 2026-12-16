@@ -50,6 +50,14 @@ const STRIKE_VERB = { bow: 'shoot', fireball: 'cast', meteor: 'cast', daggers: '
 // with him.
 const WORLD_ULTS = new Set(['overgrowth', 'arrowstorm', 'liquidation']);
 
+// The hero and the new enemy list are in place. A chest can hold play
+// before the usual grid rebuild, and world.update can wake a guardian
+// before that rebuild too. Never query indices from the previous world.
+function arrive(g) {
+  g.grid.rebuild(g.enemies, g.player.x, g.player.y);
+  g.gatherMinions();
+}
+
 export const Worlds = {
   enterFloor(n) {
     const f = FLOORS[n - 1];
@@ -71,7 +79,7 @@ export const Worlds = {
     this.cam.x = start.x - this.cam.W / 2;
     this.cam.y = start.y - this.cam.H / 2;
     // His raised dead and the Army of the Dead's knights come down with him, as into a crypt.
-    this.gatherMinions();
+    arrive(this);
     this.spawner.resetForFloor(f.phase0);
     this.banner(`Floor ${n}`, f.name, n === 3 ? '#f77622' : '#c0cbdc', 3.2);
     playMusic('dungeon-' + f.theme);
@@ -255,7 +263,7 @@ export const Worlds = {
       // Whatever of the map's ground slowed, held or carried him (quicksand, a gust's frost, a slide)
       // stays up here: he goes down on his own feet (Player.clearTerrain).
       p.clearTerrain();
-      this.gatherMinions();
+      arrive(this);
       this.snapCam();
       const n = this.world.lordCount, keeper = this.world.keeper;
       const quiet = this.look.sun ? 'Time stands still.' : 'Here the night stands still.';
@@ -395,9 +403,9 @@ export const Worlds = {
     p.y = f.door.y + 12;
     p.invuln = Math.max(p.invuln, 1.5);
     p.clearTerrain(); // and comes back up on his own feet, by the stairs, the hole or waking
-    this.gatherMinions();
+    arrive(this);
     this.snapCam();
-    playMusic(this.boss && !this.boss.dead ? 'boss' : this.map.music);
+    playMusic(this.boss && !this.boss.dead ? 'boss' : this.map.music, { resume: true });
     return f.door;
   },
 

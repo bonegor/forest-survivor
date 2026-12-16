@@ -225,7 +225,10 @@ export class ShopOverlay {
       if (keys && (input.pressed('up') || input.pressed('left'))) ui.focusId = cur.id;
     }
     const [lx, ly, lw, lh] = lay.leave, bye = this.armed === 'shop_leave' ? 'LEAVE?' : 'LEAVE';
-    if (button(ctx, ui, 'shop_leave', lx, ly, lw, lh, bye, { held, color: CAPTION, pointer: false })) leave = this.pressLeave(ui);
+    if (button(ctx, ui, 'shop_leave', lx, ly, lw, lh, bye, {
+      held, color: CAPTION, pointer: false,
+      help: 'Return to the fight. Choose {Trade} nearby to reopen this stall until Nanni leaves.',
+    })) leave = this.pressLeave(ui);
 
     // Held, all of it stands under a veil, from the tabs down; a reveal plays bright over that.
     if (held) {

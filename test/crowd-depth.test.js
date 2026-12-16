@@ -47,6 +47,29 @@ test('only a buried walker folds into a crowd, at the same place across pans and
   }
 });
 
+test('the outer margin only skips ordinary walkers whose entire picture is off screen', () => {
+  for (const S of [0.75, 1, 1.5, 2, 3]) {
+    const camera = { ...cam, S };
+    const seen = (x, y, state = {}) => {
+      const o = foe({ x, y, reach: 30, spr: { w: 17, below: 0 }, _rect: [1, 2, 3, 4], ...state });
+      const list = [o];
+      frontRanks(list, camera);
+      if (!list.length) assert.equal(o._rect, null, 'no stale rectangle for an invisible walker');
+      return list.length > 0;
+    };
+    for (const [x, y] of [[cam.x - 55, 0], [cam.x + cam.W + 55, 0], [0, cam.y - 55], [0, cam.y + cam.H + 55]]) {
+      assert.equal(seen(x, y), false);
+      for (const special of [{ shake: 1 }, { state: 'wind' }, { state: 'charge' }, { elite: true }, { brandT: 1 },
+        { spawnT: 1 }, { ate: 1 }, { speech: 'Look' }, { def: { ai: 'flee' } }, { reach: 58 }]) {
+        assert.ok(seen(x, y, special), 'keep warnings, arrivals, champions, large bodies and draw-time dice');
+      }
+    }
+    assert.ok(seen(0, cam.y + cam.H + 32, { def: { fly: true } }), 'a flying head and night rim inside the bottom edge');
+    assert.ok(seen(cam.x - 33, 0), 'the rim still reaches in from the left');
+    assert.ok(seen(cam.x + cam.W + 36, 0, { spr: { w: 82, below: 0 } }), 'a wide shadow');
+  }
+});
+
 test('the readable edge leaves each hero intact, follows the flip and skips sinking or vanished heroes', () => {
   for (const hero of Object.values(HEROES)) {
     const frame = SPR[hero.sprite].frames[0], src = frame.buf, original = src.d.slice();
