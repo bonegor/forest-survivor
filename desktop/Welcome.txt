@@ -1,0 +1,31 @@
+{title}
+
+Extract the whole ZIP. Keep the files together and launch {title}.exe.
+The game runs offline on Windows x64. No installation or sign-in is required.
+
+Start playing
+  Move with WASD, the arrow keys or a controller. You attack automatically.
+  Collect gems for new powers. Spend gold in camp to improve future runs.
+  Esc pauses. F11 toggles fullscreen. Options lists all controls.
+  Choose Music on the title screen to change the score.
+
+Keep your progress
+  Runs cannot be resumed after exit. To leave early and keep rewards,
+  choose Pause, Quit Run and confirm. After victory, collect your loot
+  and finish the level. Wait for your results before closing the game.
+
+  On the title screen, choose Options and Save File to export your
+  profile or load a copy from another device. Loading replaces your
+  current adventure. Keep an export first. The demo has its own save.
+
+  Automatic saves live in your Windows account. Open this folder
+  in File Explorer to find the current save and its previous backup.
+
+  %APPDATA%\{title}\Progress
+
+  Quit before copying these files. You can update the game by extracting
+  a new copy into a separate folder. Your progress stays on this PC.
+
+Credits
+  See Options and Credits in the game and the Credits folder beside it.
+  The Electron and Chromium notices accompany the executable.

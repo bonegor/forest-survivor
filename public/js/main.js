@@ -261,6 +261,14 @@ async function boot() {
     app.audioUnlocked = true;
   };
   for (const ev of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(ev, unlock, { passive: true });
+  // The desktop window asks before closing over a live run. Death and
+  // victory already have a receipt or can park one in pagehide below.
+  if (globalThis.forestDesktop) window.addEventListener('beforeunload', e => {
+    const game = app.screen?.game;
+    if (!game || game.result || game.levelComplete || game.state === 'dying') return;
+    e.preventDefault();
+    e.returnValue = true;
+  });
   // A tab switch only pauses. A page in the back/forward cache can still
   // resume, so keep its run on the field until the player finishes.
   window.addEventListener('pagehide', e => {

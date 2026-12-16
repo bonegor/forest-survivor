@@ -6,8 +6,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ALLOWED_KEYS = Object.freeze([
-  'fs_lprofile', 'fs_spoils', 'fs_settings', 'fs_seen',
-  'fs_demo_profile', 'fs_demo_spoils', 'fs_demo_settings', 'fs_demo_seen',
+  'fs_lprofile', 'fs_spoils', 'fs_parked', 'fs_settings', 'fs_seen',
+  'fs_demo_profile', 'fs_demo_spoils', 'fs_demo_parked', 'fs_demo_settings', 'fs_demo_seen',
 ]);
 const KEY_SET = new Set(ALLOWED_KEYS);
 const MAX_VALUE_BYTES = 256 * 1024;

@@ -443,11 +443,11 @@ export class TitleScreen {
 export function saveWarning(app, w) {
   const store = app.store;
   if (store.newerSave) {
-    const fix = newerFix(store.mode);
+    const fix = globalThis.forestDesktop ? 'Update the game' : newerFix(store.mode);
     const forms = [`${NEWER}. ${fix}.`, `${NEWER_SHORT} · ${fix}`, `Newer save · ${fix}`];
     return forms.find((line) => textWidth(line) <= w) || fitText(forms[2], w);
   }
-  if (store.mode === 'local' && store.kept === false) return fitText(`This browser could not save${saveFiles(app) ? ' · SAVE FILE in Options' : ' your progress'}`, w);
+  if (store.mode === 'local' && store.kept === false) return fitText(`This ${globalThis.forestDesktop ? 'PC' : 'browser'} could not save${saveFiles(app) ? ' · SAVE FILE in Options' : ' your progress'}`, w);
   return null;
 }
 
@@ -1733,10 +1733,9 @@ export class RecordsScreen {
 
 // ---------------------------------------------------------------- options --
 
-// Save files: where the save is this browser's alone (local mode), Options writes it to a file and
-// reads one back. Not where the game's server keeps it, and not in the desktop build, whose
-// saves.json keeps a backup of its own.
-const saveFiles = (app) => app.store.mode === 'local' && !globalThis.forestDesktop && typeof app.store.exportSave === 'function';
+// Use the same portable file on the desktop and in the browser so players can
+// take an existing profile with them. A server keeps its own authoritative save.
+const saveFiles = (app) => app.store.mode === 'local' && typeof app.store.exportSave === 'function';
 const SAVE_FILE_MOST = 1 << 20; // bytes: a file larger is no save
 const saveFileName = () => `forest-survivor-save-${new Date().toISOString().slice(0, 10)}.txt`;
 
@@ -1849,8 +1848,11 @@ export class OptionsScreen {
   // SAVE TO FILE: the save as a text file in the downloads.
   exportSave() {
     const text = this.app.store.exportSave(), name = saveFileName();
-    if (text && downloadSave(text, name)) this.say('Save file', [`Your save is downloading as ${name}.`, 'LOAD FROM FILE, here in Options, reads it back: in this browser or in another.']);
-    else this.say('Save file', ['This browser would not download the save.']);
+    if (text && downloadSave(text, name)) this.say('Save file', [
+      globalThis.forestDesktop ? 'Choose where to save your copy.' : `Your save is downloading as ${name}.`,
+      'Use LOAD FROM FILE in Options to bring it back or move to another device.',
+    ]);
+    else this.say('Save file', ['Could not export the save.']);
   }
 
   // LOAD FROM FILE: a file picked, then offered (offerSave).
@@ -1866,7 +1868,8 @@ export class OptionsScreen {
   offerSave(text) {
     const store = this.app.store, prof = store.readSaveFile(text);
     if (!prof) {
-      const why = store.newerSaveFile(text) ? `${NEWER}. Reload the page, then load it.` : 'That file is not a Forest Survivor save. Nothing was changed.';
+      const next = globalThis.forestDesktop ? 'Update the game and try again.' : 'Reload the page, then load it.';
+      const why = store.newerSaveFile(text) ? `${NEWER}. ${next}` : 'That file is not a Forest Survivor save. Nothing was changed.';
       return this.say('Load from file', [why]);
     }
     this.incoming = prof;
@@ -1886,7 +1889,9 @@ export class OptionsScreen {
       if (visit !== this.visit) return;
       // Held for this visit only where the browser keeps no save (store.kept false): the file is
       // what carries it to the next visit.
-      if (kept && app.store.kept === false) this.say('Loaded for this visit', ['This browser could not keep the save, so it lasts until this tab closes. Keep the file, and load it again next time.']);
+      if (kept && app.store.kept === false) this.say('Loaded for this visit', [globalThis.forestDesktop
+        ? 'The save could not be written to disk. Keep the file and load it again next time.'
+        : 'This browser could not keep the save, so it lasts until this tab closes. Keep the file, and load it again next time.']);
       else if (kept) this.say('Save loaded', ['Your adventure is ready.']);
       else this.say('Load from file', ['Storage could not keep the imported save. Your previous adventure is still available.']);
     }, () => { if (visit === this.visit) this.say('Load from file', ['The save could not be loaded.']); });
@@ -2027,7 +2032,9 @@ export class OptionsScreen {
       // the save to a file or reads one back.
       const files = saveFiles(app), rw = files ? w - half - 4 : w;
       if (files && button(ctx, ui, 'o_savefile', x, y, half, h, 'SAVE FILE')) {
-        this.say('Save file', ['Your progress lives in this browser alone. Keep a copy in a file, to bring it back after the browser\'s data is cleared or to play on in another browser.'],
+        this.say('Save file', [globalThis.forestDesktop
+          ? 'Progress saves automatically on this PC. Export a copy to take it elsewhere, or load a save from the browser game.'
+          : 'Your progress lives in this browser alone. Keep a copy in a file, to bring it back after the browser\'s data is cleared or to play on in another browser.'],
           [{ id: 'export', label: 'SAVE TO FILE' }, { id: 'import', label: 'LOAD FROM FILE' }]);
       }
       if (button(ctx, ui, 'o_reset', x + w - rw, y, rw, h, 'RESET PROGRESS', { color: '#f6757a' })) {

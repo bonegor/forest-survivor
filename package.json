@@ -10,6 +10,8 @@
     "lab": "node gms/3001/serve.mjs",
     "bots": "node tools/bots.mjs",
     "itch": "node tools/build-itch.mjs",
+    "windows": "node tools/build-windows.mjs",
+    "windows:check": "node desktop/check.mjs",
     "test": "node --test \"test/*.test.js\""
   },
   "engines": {
