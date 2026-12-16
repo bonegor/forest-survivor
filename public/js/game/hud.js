@@ -599,6 +599,8 @@ const GEAR_LABEL = 19;
 const GEAR_TEXT = { align: 'center', color: '' };
 const GEAR_MOST = 4;
 const GEAR = new Array(GEAR_MOST).fill(null), GEAR_D = new Float64Array(GEAR_MOST);
+const [CHEST_TIP, SHORT_CHEST_TIP] = ['Walk here to upgrade', 'Free upgrade']
+  .map(text => ({ text, width: textWidth(text) + 10 }));
 // A Dungeon Run floor's seal over its frozen guardian (Hud.drawSeal): the ice's cyan.
 const SEAL_TEXT = { align: 'center', color: '#2ce8f5' };
 function take(x, y, w, h) {
@@ -1629,7 +1631,10 @@ export class Hud {
     const z = g.cam.S / view.S;
     const x = Math.round((box.x - g.cam.x) * z), y = Math.round((box.y - g.cam.y) * z);
     const hx = Math.round((p.x - g.cam.x) * z), hy = Math.round((p.y - g.cam.y) * z);
-    const text = 'Walk over for an upgrade', width = textWidth(text) + 10;
+    // Size the lesson for the space beside a centred hero. Keep the same
+    // wording as the hero moves, even while the tag is pinned to an edge.
+    const room = Math.floor(W / 2) - Math.ceil(18 * z) - 4;
+    const { text, width } = CHEST_TIP.width <= room ? CHEST_TIP : SHORT_CHEST_TIP;
     if (x < 8 || x > W - 8 || y < this.topLines() + 22 || y > H - 40 || width > W - 12) return;
     // Extend the tag away from the hero. Leave room to see the last step
     // and drop the lesson if the path leads underneath another HUD element.

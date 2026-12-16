@@ -33,11 +33,13 @@ The eight-pointed floor emblems looked like switches. They appeared at all five 
 
 ![Darkwood, the village fire and the Sunscorch tomb before and after removing the floor markings](media/2026-12-16-ground.png)
 
-When the hero steps aside in Darkwood, you can see pieces of the old causeway between a strapped bedroll and fallen branches. Sand covers the glazed stones beside a rug and water jar in Sunscorch. Wolf tracks cross the pass near a pair of skis in Frostfell. In Bloomvale a sheaf of wheat and a flower basket lie in the stubble. The Abyss has cracked basalt, a torn standard and a chain. Split logs, a pot and a cup sit by the village fire.
+The [five starting areas and village hearth](media/2026-12-16-clearings.png) now have details from their surroundings. In Darkwood, pieces of the old causeway show between a strapped bedroll and fallen branches. Sand covers the glazed stones beside a rug and water jar in Sunscorch. Wolf tracks cross the pass near a pair of skis in Frostfell. In Bloomvale a sheaf of wheat and a flower basket lie in the stubble. The Abyss has cracked basalt, a torn standard and a chain. Split logs, a pot and a cup sit by the village fire.
 
 Underground, an open book and candle stubs give way to broken coffin boards, bones and finally an iron chain. Side rooms keep different bits of debris. The tomb and ice cave borrow from the land above. The tiled Undercroft never had this stamp. All the new details lie flat underfoot and keep the way clear. The [placement tests](../test/ground-props.test.js) check both facings of every idle pose, the stair artwork, and the corners where four sections of the map meet.
 
 ## Loot and menus
+
+On a portrait phone the first upgrade hint used to disappear because the label would have crossed the Knight. It now reads “Walk here to upgrade” or “Free upgrade” on the narrowest screens. The pointer stays over the chest until the last step. The rug and jar sit west of the hero so they stay visible while the hint is up. I opened the chest in ten browser layouts, three with a keyboard and seven with simulated touch controls.
 
 ![Back to Title explains what is saved and where to resume](media/2026-12-16-loot.png)
 
@@ -194,6 +196,6 @@ node tools/perf-browser.mjs --scene=effects --fixedHz=60 --hero=knight --map=for
 node tools/gl-compare.mjs --nightmare --diff=hard --at=720 --fill=21 --art --hero=knight --weapons=aegis,axe,glaive,caltrops --seed=16
 ```
 
-The full suite passed 2,435 tests. Browser checks also covered the first run, purchases, banking, a village sale, permanent upgrades, a reload and an Armory refund. The full and demo packages each contain 575 files with 370 checked JavaScript modules. I matched the installed files to the source by SHA-256, including all 92 music and preview recordings for the 27 available songs. The shared build has 472 files and uses the neighbouring music folder.
+The full suite passed 2,436 tests. Browser checks also covered the first run, purchases, banking, a village sale, permanent upgrades, a reload and an Armory refund. The full and demo packages each contain 575 files with 370 checked JavaScript modules. I matched the installed files to the source by SHA-256, including all 92 music and preview recordings for the 27 available songs. The shared build has 472 files and uses the neighbouring music folder.
 
 The [camp tests](../test/village.test.js) exercise navigation, camera motion and occupied seats. The [menu tests](../test/menu-help.test.js) cover the input delays, safe taps and tooltip placement. The [music tests](../test/combat-music-assets.test.js) verify the game files against the recording manifests.

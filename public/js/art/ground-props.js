@@ -397,7 +397,8 @@ const ice = detail(
 // behind the standing hero and the first trail of pickups unobstructed.
 export const CAMP_PROPS = {
   forest: [[-52, -13, bedroll], [-17, -36, leaves], [26, 11, windfall], [15, -34, leaves]],
-  desert: [[34, -31, kilim], [48, -16, jar], [-36, 12, shards]],
+  // The first chest and its upgrade prompt occupy the east shoulder.
+  desert: [[-60, -31, kilim], [-47, -16, jar], [-41, 5, shards]],
   frozen: [[-45, -19, skis], [-39, 2, scarf], [32, -15, ice]],
   meadow: [[-43, 3, flowers], [-50, -16, basket], [15, -34, flowers]],
   hell: [[-48, -12, pennant], [-52, -18, chain], [24, 19, slag]],

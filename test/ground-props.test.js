@@ -37,13 +37,15 @@ function checkClear(label, items, avoid) {
   }
 }
 
-test('the starting gear clears every idle pose, both facings and the crypt steps', () => {
+test('the starting gear clears idle poses, the first upgrade prompt and the crypt steps', () => {
   const camp = new Set(), room = new Set();
   for (const flip of [false, true]) {
     idle(camp, 4, 18, flip);
     idle(room, 0, 0, flip);
   }
   for (const [id, items] of Object.entries(CAMP_PROPS)) checkClear(id, items, camp);
+  // The hero starts at (4, 18). The first strongbox and its label lie to the east.
+  assert.ok(CAMP_PROPS.desert.every(([x, , art]) => x + art.w <= 4), 'caravan supplies stay west of the prompt');
   for (const [id, items] of Object.entries(ROOM_PROPS)) {
     const landing = new Set(room);
     for (const down of [false, true]) {

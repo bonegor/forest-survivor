@@ -15,7 +15,7 @@ import { Game, FLASH_SOFT } from '../public/js/game/game.js';
 import { XP_WRAP, heldBuild, revealOn } from '../public/js/game/hud.js';
 import { loadoutItems, loadoutLayout } from '../public/js/game/loadout.js';
 import { FILLERS, PASSIVES } from '../public/js/data/passives.js';
-import { GameScreen, PauseOverlay } from '../public/js/ui/gamescreen.js';
+import { GameScreen, PauseOverlay, STRONGBOX } from '../public/js/ui/gamescreen.js';
 import { UI } from '../public/js/ui/ui.js';
 import { HEROES } from '../public/js/data/heroes.js';
 import { textCanvas, textWidth, GLYPH_H } from '../public/js/engine/font.js';
@@ -775,6 +775,31 @@ test('combat notices fit the upper third, even mid-fade with another notice and 
     const warning = calls.find(c => c[0] === 'drawImage' && c[1] === textCanvas(g.stir.words, '#c0cbdc'));
     assert.ok(warning[3] >= g.hud.bannerSpan.bottom + 2, 'the warning clears the lower plate');
     assert.ok(warning[3] + GLYPH_H + 2 < H * 0.42, 'the warning stops above the hero');
+  }
+}));
+
+test('the first upgrade tip fits beside the hero on phones and desktops, then yields the last step', () => game((g, p) => {
+  g.time = 1;
+  g.guideChest = { x: p.x + STRONGBOX.dx, y: p.y + STRONGBOX.dy };
+  for (const [W, H, z] of [[260, 563, 2 / 3], [240, 492, 1], [320, 568, 1], [563, 260, 2 / 3], [480, 270, .75]]) {
+    g.cam.S = view.S * z;
+    g.cam.x = p.x - W / (2 * z);
+    g.cam.y = p.y - H / (2 * z);
+    const plate = (dx) => {
+      g.guideChest.x = p.x + dx;
+      const { ctx, calls } = recorder();
+      g.hud.drawNames(ctx, W, H);
+      return calls.find(c => c[0] === 'fillRect' && c[4] === 13)?.slice(1);
+    };
+    for (const dx of [STRONGBOX.dx, -STRONGBOX.dx]) {
+      const r = plate(dx);
+      assert.ok(r, 'upgrade tip visible at ' + W + '×' + H);
+      const [x, y, w, h] = r;
+      assert.ok(x >= 4 && x + w <= W - 4 && y + h < H / 2);
+      assert.ok(!hit(r, [W / 2 - 18 * z, H / 2 - 43 * z, 36 * z, 49 * z]), 'clear of hero');
+      assert.ok(x <= W / 2 + dx * z && x + w >= W / 2 + dx * z, 'over the chest');
+    }
+    assert.equal(plate(5), undefined, 'walking over the lid');
   }
 }));
 
