@@ -69,7 +69,7 @@ const FLOOR_THEME = Object.freeze({
 function song(cue, place, id, name, genre, bpm, bars, start) {
   const role = musicRoleForCue(cue) || 'menu';
   return Object.freeze({ ...theme(id, name, genre, bpm, bars, start, role === 'menu', 'second-wind'),
-    cue, place, role, help: `{Second Wind} · ${place} · ${genre} · ${bpm} BPM` });
+    cue, place, role });
 }
 export const SECOND_WIND = Object.freeze([
   song('title', 'Title', 'over-the-hill', 'Over the Hill', 'Orchestral', 112, 72, 24),

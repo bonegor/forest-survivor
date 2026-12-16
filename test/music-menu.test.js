@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
-import { MusicMenu, trackLength } from '../public/js/ui/music-menu.js';
+import { MusicMenu, trackHelp, trackLength } from '../public/js/ui/music-menu.js';
 import { OptionsScreen, TitleScreen } from '../public/js/ui/screens.js';
 import { PauseOverlay } from '../public/js/ui/gamescreen.js';
 import { Game } from '../public/js/game/game.js';
-import { MUSIC_ROLES, CLASSIC_MUSIC, WATCHFIRE_MUSIC, DEFAULT_MUSIC, musicTracksForRole, recordingFor } from '../public/js/engine/combat-music.js';
+import { MUSIC_ROLES, SECOND_WIND, CLASSIC_MUSIC, WATCHFIRE_MUSIC, DEFAULT_MUSIC, musicTracksForRole, recordingFor } from '../public/js/engine/combat-music.js';
 import { loadSettings } from '../public/js/engine/storage.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
-import { UI } from '../public/js/ui/ui.js';
+import { UI, wrapText } from '../public/js/ui/ui.js';
 import { input } from '../public/js/engine/input.js';
 import { view } from '../public/js/engine/view.js';
 
@@ -276,6 +276,18 @@ test('the two music pickers show the same rounded lengths as the score book and 
   menu.setRole('battle');
   h.frame();
   assert.ok(!showTrack(a, h, 'crown-of-cinders').help, 'a fixed field choice always starts at the intro');
+});
+
+test('each new song has a two-line tip with its place, style, tempo and actual running time', () => {
+  for (const track of SECOND_WIND) {
+    const lines = wrapText(trackHelp(track), 196);
+    assert.deepEqual(lines, [`{Second Wind} · ${track.place}`, `${track.genre} · ${track.bpm} BPM · ${trackLength(track)}`]);
+  }
+  const a = app(), menu = new MusicMenu(a, audio()), h = harness(menu.draw.bind(menu));
+  menu.setRole('boss');
+  h.frame();
+  const tip = showTrack(a, h, 'skybreaker', musicTracksForRole('boss')).help;
+  assert.equal(tip, '{Second Wind} · Final boss\nPower metal · 180 BPM · 2:19');
 });
 
 test('automatic previews follow the paused map or floor even while the boss music is playing', () => {

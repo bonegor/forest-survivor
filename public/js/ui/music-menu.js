@@ -71,6 +71,18 @@ export function trackLength(track) {
   return fmtClock(Math.round(track.seconds));
 }
 
+// Keep the tempo with its unit and the duration in the same place in
+// both pickers. Otherwise the automatic wrap can leave "BPM" on its own.
+export function trackHelp(track, role) {
+  if (track.place && track.bpm) {
+    return `{Second Wind} · ${track.place}\n${track.genre} · ${track.bpm} BPM · ${trackLength(track)}`;
+  }
+  if (role === 'boss' && track.id === 'crown-of-cinders') {
+    return 'In Survival and Dungeon Run, each boss enters on a new phrase. The {last} gets a guitar solo.';
+  }
+  return track.help;
+}
+
 // The MUSIC menu, opened from Options and the pause panel: a tab for each role (menu, battle, boss,
 // crypt), each keeping its own choice in settings.musicTracks; browsing only auditions a short
 // excerpt. Pages leave room for more tracks.
@@ -208,9 +220,7 @@ export class MusicMenu {
     }
     for (let i = 0; i < visible.length; i++) {
       const track = visible[i], id = optionId(track.id), ry = y + 42 + tabExtra + i * row;
-      const help = this.role === 'boss' && track.id === 'crown-of-cinders'
-        ? 'In Survival and Dungeon Run, each boss enters on a new phrase. The {last} gets a guitar solo.'
-        : track.help;
+      const help = trackHelp(track, this.role);
       const hit = ui.item(id, x + 8, ry, w - 16, row, { group: 'soundtracks', home: track.id === selected, help });
       const focused = ui.focused(id), active = track.id === selected;
       if (focused) {

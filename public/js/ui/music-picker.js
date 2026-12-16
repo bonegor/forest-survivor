@@ -4,7 +4,7 @@ import { previewMusicTrack, stopMusicPreview } from '../engine/audio.js';
 import { clamp } from '../engine/util.js';
 import { button, dim, drawText, fitText, panel, textWidth } from './ui.js';
 import { buttonFace, buttonShade } from './skin.js';
-import { trackLength } from './music-menu.js';
+import { trackHelp, trackLength } from './music-menu.js';
 
 const ROW = 18, PAD = 4, HEAD = 12, FOOT = 20;
 // The trial picker and the full MUSIC tabs offer the same role choices.
@@ -126,7 +126,7 @@ export class CombatMusicPicker {
     for (let i = 0; i < visible.length; i++) {
       const track = visible[i], x = bounds.x + PAD, y = bounds.y + PAD + HEAD + i * ROW, w = bounds.w - PAD * 2;
       const id = optionId(track.id), active = track.id === chosen;
-      const hit = ui.item(id, x, y, w, ROW, { group: 'music', home: active, help: track.help });
+      const hit = ui.item(id, x, y, w, ROW, { group: 'music', home: active, help: trackHelp(track) });
       if (ui.focused(id)) {
         ctx.fillStyle = '#3e2731';
         ctx.fillRect(x, y, w, ROW - 1);
