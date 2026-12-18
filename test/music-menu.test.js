@@ -6,6 +6,7 @@ import { OptionsScreen, TitleScreen } from '../public/js/ui/screens.js';
 import { PauseOverlay } from '../public/js/ui/gamescreen.js';
 import { Game } from '../public/js/game/game.js';
 import { MUSIC_ROLES, SECOND_WIND, CLASSIC_MUSIC, WATCHFIRE_MUSIC, DEFAULT_MUSIC, musicTracksForRole, recordingFor } from '../public/js/engine/combat-music.js';
+import { SCORE_VERSION } from '../public/js/engine/music-output.js';
 import { loadSettings } from '../public/js/engine/storage.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
 import { UI, wrapText } from '../public/js/ui/ui.js';
@@ -388,7 +389,7 @@ test('Full album opens the previewed song without changing settings', () => {
     globalThis.window = { open: (...args) => opened.push(args) };
     menu.preview('iron-wings');
     h.click(item(a, 'music_album'));
-    assert.deepEqual(opened, [['soundtrack/#iron-wings', '_blank', 'noopener,noreferrer']]);
+    assert.deepEqual(opened, [['soundtrack/?mix=' + SCORE_VERSION + '#iron-wings', '_blank', 'noopener,noreferrer']]);
     assert.deepEqual(loadSettings().musicTracks, DEFAULT_MUSIC);
   } finally {
     if (prior === undefined) delete globalThis.window;

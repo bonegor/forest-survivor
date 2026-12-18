@@ -1,5 +1,6 @@
 import { input, padKey } from '../engine/input.js';
 import { RELEASE } from '../engine/build.js';
+import { SCORE_VERSION } from '../engine/music-output.js';
 import { fmtClock } from '../engine/util.js';
 import { CLASSIC_MUSIC, WATCHFIRE_MUSIC, DEFAULT_MUSIC, MUSIC_ROLES, normalizeMusicTracks, normalizeMusicTrack, musicTracksForRole, recordingFor } from '../engine/combat-music.js';
 import { currentMusicTrack, previewMusicTrack, stopMusicPreview, musicPreview, setMusicTrack } from '../engine/audio.js';
@@ -8,7 +9,7 @@ import { button, dim, drawText, fitText, panel, textWidth } from './ui.js';
 
 const optionId = (id) => 'soundtrack_' + id;
 const roleId = (id) => 'music_role_' + id;
-export const MUSIC_HELP = 'Hear the new {Second Wind} arrangements. The music builds as enemies close in.';
+export const MUSIC_HELP = 'Hear the third edition of {Second Wind}. The music builds as enemies close in.';
 const TAB_HELP = {
   menu: 'Choose what plays at the {title}, in camp and while picking a hero.',
   battle: 'Choose {By map} for a different theme in each land, or pick one tune for all five.',
@@ -195,7 +196,10 @@ export class MusicMenu {
     const x = Math.round((W - w) / 2), y = Math.round((H - h) / 2);
     const score = scoreName(app.settings.musicTracks);
     const secondWind = score === 'SECOND WIND';
-    panel(ctx, x, y, w, h, { title: 'MUSIC · ' + score });
+    // Saved song names stay the same between arrangements. Identify
+    // the edition here, with a shorter heading on narrow screens.
+    const title = secondWind && w >= 204 ? 'SECOND WIND · THIRD EDITION' : 'MUSIC · ' + score;
+    panel(ctx, x, y, w, h, { title });
     const tabWidth = (w - 16) / columns;
     for (const [i, role] of MUSIC_ROLES.entries()) {
       if (button(ctx, ui, roleId(role.id), x + 8 + (i % columns) * tabWidth, y + 10 + Math.floor(i / columns) * 16, tabWidth - 2, 14,
@@ -205,7 +209,11 @@ export class MusicMenu {
     }
     const current = currentMusicTrack(), preview = this.audio.state();
     const excerpt = preview && recordingFor(preview.recording || preview.id);
-    const label = app.settings.music === 0 ? 'MUTED IN OPTIONS' : current ? 'SONG · ' + current.name : '10 SECOND PREVIEWS';
+    // The title or field track remains loaded under a preview. Show the
+    // selected setting above the list and the temporary excerpt below.
+    const label = app.settings.music === 0 ? 'MUTED IN OPTIONS'
+      : preview ? 'Selected · ' + tracks[selectedIndex].name
+      : current ? 'SONG · ' + current.name : '10 SECOND PREVIEWS';
     // The standalone album lives beside the web game. Offline packages
     // have only the in-game player and never send a player off-site.
     const albumWidth = w < 214 ? 49 : 79;
@@ -216,7 +224,7 @@ export class MusicMenu {
         color: '#fee761', pointer: false, fallback: true, help: 'Hear all 15 songs and try the {fight mixes} in a new tab. Your settings stay here.',
       })) {
       const song = excerpt || current;
-      window.open('soundtrack/' + (song?.cue ? '#' + song.id : ''), '_blank', 'noopener,noreferrer');
+      window.open('soundtrack/?mix=' + SCORE_VERSION + (song?.cue ? '#' + song.id : ''), '_blank', 'noopener,noreferrer');
     }
     for (let i = 0; i < visible.length; i++) {
       const track = visible[i], id = optionId(track.id), ry = y + 42 + tabExtra + i * row;
@@ -247,8 +255,7 @@ export class MusicMenu {
       if (button(ctx, ui, 'music_next', x + w - 56, footer, 48, 14, 'NEXT', { disabled: this.page === pages - 1 })) this.movePage(1, tracks, capacity, pages);
     }
     const controls = input.device === 'touch' ? 'TAP A TRACK TO CHOOSE' : input.device === 'pad' ? `${padKey('A')} CHOOSE · ${padKey('B')} BACK` : 'ENTER CHOOSE · ESC BACK';
-    const title = excerpt?.name;
-    const status = preview ? `${preview.playing ? '10s PREVIEW' : 'LOADING'} · ${title || 'MUSIC'}` : controls;
+    const status = preview ? `${preview.playing ? '10s PREVIEW' : 'LOADING'} · ${excerpt?.name || 'MUSIC'}` : controls;
     drawText(ctx, fitText(status, w - 14), W / 2, footer + 18,
       { align: 'center', color: preview?.playing ? '#feae34' : '#8b9bb4' });
     const showOlder = secondWind && !this.beforeScore && w >= 214;
