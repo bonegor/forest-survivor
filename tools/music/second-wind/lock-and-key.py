@@ -95,4 +95,67 @@ S.line('Key',a,THEME,97,octave=-1)
 a=room('Other side',B,'run',WALLS,('Torch',105,0),('Key',106,0))
 a=room('Last lock',A,'trap',THEME,('Gate',109,0),('Glass',103,0),('Key',97,-1))
 a=room('The door swings',A,'turn',STEPS,('Key',109,0),('Lock',99,0))
-S.mix={'Melody':1.45,'Room':.25}
+# The latch. Two voices meet on the downbeat and pass the little
+# four-note turn from hand to hand. No third voice doubles it.
+LATCH = """
+D4:4 - A4 F4:4 E4 D4 | -:4 E4 A4 C#5:3 B4:1 A4:4 |
+A4:4 F4:4 D4:6 A4 | G4:3 F4:1 D4:4 -:4 G4 A4 |
+A4:6 D5:2 C5 Bb4 A4:4 | D5:4 -:2 Bb4 G4:4 F4 D4 |
+D4:3 E4:1 F4:4 E4:4 D4:4 | E4:6 C#4:2 A3:4 -:4
+"""
+S.answers('Lock',0, LATCH, 103, gate=.78)
+S.rest('middle',0,3)
+S.rest('Footsteps',4,3)
+S.rest('Glass',8,3)
+S.rest('Key',10,2)
+S.rest('Gate',12,2)
+S.rest('vault',8,4)
+S.rest('Lock',16,2)
+S.rest('Torch',18,2)
+S.rest('Lock',20,3)
+S.rest('Glass',24,5)
+S.rest('Gate',29,2)
+S.rest('middle',24,4)
+S.rest('low',28,2)
+S.answers('Answer',24,"""
+D4:4 F4:3 G4:1 F4:4 Bb3:4 | C4:6 A3:2 F3:4 G3 A3 |
+Bb3:6 C4:2 D4:6 G4 | E4:8 C#4:4 A3:4 |
+A3:6 F3 D3:4 A3:4 | G3:4 Bb3 C4 D4:4 G4:4 |
+G4:6 E4:2 D4:4 Bb3:4 | A3:6 E4:2 C#4:4 A3:4
+""",106)
+S.rest('Lock',32,5)
+S.rest('Key',35,1)
+S.rest('Gate',36,4)
+S.rest('vault',36,4)
+# At the centre of the maze the clock disappears for two bars.
+S.rest('Glass',40,2)
+S.rest('Torch',42,2)
+S.rest('Tick',43,2)
+S.rest('Footsteps',43,2)
+S.rest('Glass',45,2)
+S.rest('Torch',48,3)
+S.rest('Key',51,2)
+S.rest('Torch',53,2)
+S.answers('Lock',56,LATCH,106,gate=.85)
+S.rest('Key',56,4)
+S.rest('Gate',60,2)
+S.rest('low',56,2)
+S.rest('Footsteps',58,3)
+S.rest('Torch',65,2)
+S.rest('Key',67,2)
+S.rest('Torch',69,2)
+S.rest('vault',64,4)
+for part in ('snap','kick','march','middle','Footsteps','shaker','pluck','vault','low','hat','floor'):
+    S.rest(part,71,start=10)
+S.rest('Glass',72,3)
+S.rest('Key',75,3)
+S.rest('Lock',80,3)
+S.rest('Key',83,2)
+S.rest('Lock',85,2)
+S.pocket(('Gate','Answer'),-11)
+S.pocket(('Lock','Tick'),4)
+S.pocket(('middle','march'),-4)
+S.shape(-.5,.4,-1.2,.15,.45,-2.6,-.9,.45,.2,1.05,-.35)
+S.shape(-.4,.15,-.9,-.15,0,-1.75,-.7,.3,.2,.4,-.6,group='Drums')
+S.shape(-0.7, 0, -0.8, 0, 0.4, -1.23, -0.88, 0.5, -0.35, 0.1, 0.25, group='Melody')
+S.mix={'Melody':1.9,'Room':-.33,'Harmony':-.43,'Bass':-.2}

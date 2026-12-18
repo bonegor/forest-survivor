@@ -1,13 +1,14 @@
-// Sound effects use Web Audio synthesis and short recordings. Music plays only from the
-// files listed in audio/music/tracks.json (title, victory, results, map, crypt, boss, a piece per Dungeon
-// Run floor, and each recording the music menus offer), crossfading from one piece to the next.
+// Sound effects use Web Audio synthesis and short recordings. The music
+// player crossfades between recordings listed in audio/music/tracks.json.
+// Live fights can add the recorded parts in second-wind/parts/manifest.json.
 // A piece is listed as its file, or as { "file": ..., "gain": ... } to play it louder or softer.
 // Each piece is one file the browser loops natively. A piece with no file is silent.
 
 import { DEBUG_FLAG } from './debugflag.js';
 import { scoreEncounter, scoreLandscape, scoreStair, stairBeat } from './encounters.js';
 import { RELEASE } from './build.js';
-import { elementMixer, musicFile } from './music-output.js';
+import { elementMixer, recordingUrl } from './music-output.js';
+import { BattleScore, battleParts } from './battle-score.js';
 import { mulberry32 } from './util.js';
 import { bossEntryTime, recordingFor, MUSIC_TRACKS, DEFAULT_MUSIC, normalizeMusicTrack, normalizeMusicTracks, musicRoleForCue } from './combat-music.js';
 import { weaponSoundChoice, resolveWeaponSound, scheduleWeaponSound } from './weapon-sounds.js';
@@ -62,6 +63,7 @@ const A = {
   lastTrim: -Infinity,
   hushed: false, // out of sight: hush() stopped the sound, wake() brings it back
   musicBus: null,
+  battle: null, // optional, follows one active recording
   backgroundMusicBus: null, // normal recordings can be quiet while a short preview uses the music bus
   preview: null,
   duck: null, // between the music and the mix: what duckMusic lowers
@@ -342,6 +344,7 @@ function sample(t, name, o = {}) {
 
 export function setVolumes(music, sfx) {
   A.vol.music = music;
+  if (!music) A.battle?.stop();
   A.vol.sfx = sfx;
   applyVolumes();
 }
@@ -952,7 +955,13 @@ const SFX = {
   },
   // A ring closing: a bone rattle over two low drum beats.
   warnring: (t) => {
-    for (const d of [0, 0.32]) tone(t + d, { type: 'sine', f0: 90, f1: 50, dur: 0.25, vol: 0.28 });
+    // A descending pair of knocks carries the warning above the kick
+    // drum and gives it a voice even on speakers that lose the low end.
+    for (const d of [0, 0.32]) {
+      tone(t + d, { type: 'sine', f0: 90, f1: 50, dur: 0.25, vol: 0.28 });
+      const f = d ? 470 : 690;
+      tone(t + d, { type: 'triangle', f0: f, f1: f * .65, dur: .14, vol: .095 });
+    }
     for (let i = 0; i < 6; i++) noise(t + 0.05 + i * 0.05, { filter: 'highpass', f0: 2500, dur: 0.03, vol: 0.08 });
   },
   // A pack on the hunt: a howl, rising and falling.
@@ -1575,6 +1584,7 @@ function connectMusic(el, level, preview = false) {
 }
 
 function previewBackground(quiet) {
+  if (quiet) A.battle?.stop();
   if (A.direct) return A.direct.quiet(quiet);
   if (!A.backgroundMusicBus) return;
   const gain = A.backgroundMusicBus.gain, now = A.ctx.currentTime;
@@ -1631,7 +1641,7 @@ export function previewMusicTrack(id, cue = A.requestedMusic) {
   if (A.preview) cancelPreviewForMusic();
   clearTimeout(A.cutTimer);
   const path = choice.preview || `combat/previews/${selected}-10s.mp3`;
-  const el = new Audio(MUSIC_DIR + musicFile(path, musicProbe()));
+  const el = new Audio(MUSIC_DIR + recordingUrl(path, musicProbe()));
   el.preload = 'auto';
   el.loop = false;
   const file = A.files?.[choice.piece];
@@ -1690,11 +1700,13 @@ function track(name) {
   const entry = A.files[name];
   const file = typeof entry === 'string' ? entry : entry.file;
   const level = FILE_LEVEL * (entry && entry.gain > 0 ? entry.gain : 1);
-  const el = new Audio(MUSIC_DIR + musicFile(file, musicProbe()));
+  const el = new Audio(MUSIC_DIR + recordingUrl(file, musicProbe()));
   el.preload = name.startsWith('combat-') ? 'metadata' : 'auto';
   el.loop = true;
   const { gain } = connectMusic(el, 0);
-  t = { el, gain, level, playing: false, fadeTimer: 0, pendingStart: null, retryTimer: 0, retries: 0, resumeAt: null };
+  const score = battleParts(file);
+  const parts = score && file.replace('second-wind/', 'second-wind/parts/');
+  t = { el, gain, level, score, parts, entries: 0, playing: false, fadeTimer: 0, pendingStart: null, retryTimer: 0, retries: 0, resumeAt: null };
   el.addEventListener('playing', () => {
     if (!t.playing) { el.pause(); return; }
     if (t.pendingStart) finishPieceStart(name, t, t.pendingStart);
@@ -1767,6 +1779,7 @@ function hush() {
   if (!musicReady()) return;
   A.direct?.setHidden(true);
   A.hushed = true;
+  A.battle?.stop();
   for (const t of A.tracks.values()) {
     if (t.playing && !t.pendingStart) t.el.pause();
   }
@@ -1811,6 +1824,7 @@ function fadeFiles(except, secs) {
   const now = musicTime();
   for (const [n, t] of A.tracks) {
     if (n === except || !t.playing) continue;
+    if (A.battle?.track === t) A.battle.stop(true);
     t.playing = false;
     t.pendingStart = null;
     cancelRecovery(t);
@@ -1840,6 +1854,7 @@ function finishPieceStart(name, t, pending) {
   if (!t.playing || t.pendingStart !== pending) return;
   t.pendingStart = null;
   const now = musicTime();
+  if (pending.fresh) t.entries++;
   fadeFiles(name, pending.fade);
   t.gain.gain.cancelScheduledValues(now);
   // A cut into a ringing chord needs a short attack to avoid a click.
@@ -1850,7 +1865,7 @@ function finishPieceStart(name, t, pending) {
 
 // Start a piece from its file; whatever played before fades out (over `fade` s; the new one comes
 // in over the same, or at once when `slam`). A piece with no file is silence.
-function startPiece(name, fade = 0.9, { slam = false, resume = false, startAt = 0 } = {}) {
+function startPiece(name, fade = 0.9, { slam = false, resume = false, fresh = false, startAt = 0 } = {}) {
   if (!musicReady()) return;
   A.refused = null;
   if (!(A.files && A.files[name])) {
@@ -1878,8 +1893,14 @@ function startPiece(name, fade = 0.9, { slam = false, resume = false, startAt = 
   if (t.el.error) t.el.load();
   // Returning from a boss or a crypt keeps the paused playhead. Avoid a
   // seek on these returns, especially for the fifteen-minute recordings.
+  // On later runs vary the opening at a written downbeat. First plays,
+  // pinned songs, boss cuts and resumptions keep their existing timing.
+  if (fresh && t.score && !resume) {
+    const index = t.entries % (1 + t.score.entries.length);
+    if (index) startAt = t.score.entries[index - 1] * 240 / t.score.bpm;
+  }
   if (!resume || t.el.ended) t.el.currentTime = startAt;
-  const pending = t.pendingStart = { fade, slam, startAt };
+  const pending = t.pendingStart = { fade, slam, startAt, fresh };
   t.playing = true;
   t.el.play().then(() => finishPieceStart(name, t, pending), (error) => {
     if (t.pendingStart !== pending) return;
@@ -1901,7 +1922,9 @@ export function playMusic(name, o = {}) {
   const piece = resolveMusic(name);
   if (piecePlaying(piece)) return;
   A.songName = piece;
-  startPiece(piece, o.fade || 0.9, { resume: o.resume });
+  const role = musicRoleForCue(name);
+  const fresh = !!o.fresh && (role === 'crypt' || role === 'battle') && A.musicTracks[role] === DEFAULT_MUSIC[role];
+  startPiece(piece, o.fade || 0.9, { resume: o.resume, fresh });
 }
 
 // A piece about to be wanted (a boss stirring, a Dungeon Run's guardian asleep on its floor): its
@@ -1973,10 +1996,28 @@ export function currentMusicTrack() {
   return MUSIC_TRACKS.find(track => track.file === file) || null;
 }
 
+// Called only by the live GameScreen. No background clock, no influence
+// on simulation, no extra downloads for menus, previews or silent runs.
+export function scoreFight(game, leaving = false) {
+  const track = A.tracks.get(A.songName);
+  if (!game || game.state !== 'play' || !track?.score || !track.playing || track.pendingStart ||
+      !A.ctx?.decodeAudioData || A.ctx.state !== 'running' || A.hushed || A.preview || !A.vol.music) {
+    A.battle?.stop(leaving);
+    return;
+  }
+  const battle = A.battle ??= new BattleScore(A.ctx);
+  if (battle.track !== track) {
+    battle.load(track, track.score, MUSIC_DIR + recordingUrl(track.parts, musicProbe()));
+  }
+  battle.tick(game);
+}
+
 // What the music is doing, for the tests: the piece, and each file's player.
 export function musicState() {
   return { piece: A.songName, requestedPiece: A.requestedMusic, files: A.files, tracks: A.tracks,
     musicTracks: { ...A.musicTracks },
+    battle: A.battle && { status: A.battle.status, intensity: A.battle.intensity, starts: A.battle.starts,
+      voices: A.battle.voices.size, bar: A.battle.bar },
     preview: musicPreview(), backgroundGain: A.direct?.background ?? A.backgroundMusicBus?.gain.value ?? 1,
     duck: A.duck ? A.duck.gain.value : 1 };
 }

@@ -6,6 +6,8 @@ The [current score](second-wind/CREDITS.md) includes fifteen original instrument
 
 Choose **Music** on the title screen, **Options → Choose Music** or **Pause → Music** to change the score. **By place**, **By map**, **By boss** and **By floor** follow the game. The pre-run list edits the role used by the selected mode. Browsing plays a ten-second preview. On first load, slots with the previous automatic selections move to Second Wind. Other selections stay in place.
 
+The second edition adds percussion and short instrumental responses to eleven fight songs. On the [album page](https://gamevibe.si/soundtrack/#iron-wings), choose **Skirmish** or **Horde** in browsers with Web Audio to hear those parts. In the game the music follows the fight automatically.
+
 ## Watchfire
 
 The [previous score](watchfire/CREDITS.md) includes twelve pieces composed for Forest Survivor. The **Watchfire** button restores Hearthward, five map themes, Crown of Cinders and three dungeon themes. **Classic** restores the four older defaults. **Second Wind** switches all four tabs to the new score. **Undo Score** restores the previous choices while the panel is open.

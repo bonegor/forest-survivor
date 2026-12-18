@@ -111,4 +111,74 @@ dance('A thousand sparks','solo',A,FAN,('Dervish',108,0),('Sparks',105,-1))
 dance('The circle closes','stomp',A,CINDER,('Sparks',107,0),('Coal',106,-1))
 dance('Fever','race',B,RUSH,('Steam',108,-1),('Dervish',105,0))
 dance('The last leap','wide',B,RUSH,('Spur',109,-1),('Steam',106,0),('Sparks',108,0))
-S.mix={'Melody':1.48}
+# The lower dancer holds the F as it turns from major third to flat
+# second. At the repeat the cello plays this in the foreground.
+STOMP = """
+F3!:5 C4:1 A3:4 Gb3 F3:4 | Gb3:6 Bb3:4 Db4 Gb4:4 |
+F4:6 Db4:2 Bb3:4 F3:4 | A3:7 Gb3:1 F3:6 - |
+Bb2:6 F3:4 Db3 Bb2:4 | Ab2:5 Eb3:1 Ab3:6 C4:4 |
+Db4:3 C4:1 Bb3:4 Gb3:4 Bb3:4 | A3:6 F3:6 -:4
+"""
+S.answers('Coal',0,STOMP,106)
+S.rest('Strings',0,2)
+S.rest('Spur',3,1)
+S.rest('middle',4,3)
+S.rest('Sparks',8,3)
+S.rest('Dervish',11,2)
+S.rest('aura',12,4)
+S.rest('Sparks',13,2)
+S.rest('round',15,start=9)
+S.rest('Dervish',16,2)
+S.rest('Sparks',18,2)
+S.rest('Dervish',20,2)
+S.rest('Strings',20,3)
+S.rest('Spur',24,2)
+S.rest('Torch',26,3)
+S.rest('Steam',28,2)
+S.rest('low',30,2)
+S.answers('Sparks',32,"""
+Db4:6 Ab4:6 F4:4 | C4:6 Eb4:6 Ab4:4 |
+Db5:5 C5:1 Bb4:6 Db5:4 | A4:6 F4:8 - |
+Gb4:6 Bb4:6 Db5:4 | C5:6 Eb5:6 C5:4 |
+Bb4:4 F4:2 Gb4:6 Db4:4 | C4:4 F4 A4:6 -:4
+""",99,gate=1.09)
+S.rest('Torch',32,4)
+S.rest('shaker',36,4)
+S.rest('low',38,2)
+S.rest('Spur',40,2)
+S.rest('Sparks',42,2)
+S.rest('Strings',42,4)
+S.rest('Spur',44,2)
+S.rest('Torch',44,4)
+for part in ('ka','tek','shaker','clap','drum','round','snap','low','kick','wash','hat'):
+    S.rest(part,47,start=8)
+    S.rest(part,48,2)
+S.rest('harp',48,2)
+S.rest('Strings',48,3)
+S.rest('Spur',48,3)
+S.rest('Coal',51,3)
+S.rest('Sparks',64,2)
+S.rest('Dervish',66,2)
+S.rest('Torch',68,3)
+S.rest('Dervish',56,2)
+S.rest('Spur',58,3)
+S.rest('Dervish',61,2)
+S.rest('harp',60,3)
+S.answers('Coal',72,STOMP,112)
+S.rest('Sparks',72,2)
+S.rest('middle',72,3)
+S.rest('Strings',74,4)
+S.rest('Dervish',80,3)
+S.rest('Steam',83,2)
+S.rest('low',85,2)
+S.rest('Torch',88,4)
+S.rest('Sparks',88,4)
+S.rest('Spur',92,2)
+S.rest('Steam',94,2)
+S.pocket(('clap','ka'),10)
+S.pocket(('tek','Strings'),-5)
+S.pocket(('Dervish','Coal'),-9)
+S.shape(-.5,-1.3,-.25,.25,.58,.2,-3.3,-.9,.45,-1.35,.27,1.15)
+S.shape(-.2,-.55,-.25,.25,.1,.25,-2.5,-.4,.15,-.7,.1,.3,group='Drums')
+S.shape(-0.1, 1.55, 1.82, 0.55, 0.42, 1.23, -0.5, 0.35, 1.4, 0.15, 1.15, 1.5, group='Melody')
+S.mix={'Melody':2.2,'Bass':-1.6,'Harmony':-.7,'Drums':-.38,'Room':-.4}

@@ -2,7 +2,7 @@
 // from the scheduler, as it is when an HTMLAudioElement reaches an exact Ogg loop seam.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { elementMixer } from '../public/js/engine/music-output.js';
+import { elementMixer, SCORE_VERSION } from '../public/js/engine/music-output.js';
 import { DEBUG_FLAG } from '../public/js/engine/debugflag.js';
 import { MUSIC_TRACKS, DEFAULT_MUSIC, normalizeMusicTrack, normalizeMusicTracks, musicTracksForRole } from '../public/js/engine/combat-music.js';
 
@@ -216,13 +216,36 @@ test('each boss loads only its recording and retains the stage through previews 
     assert.equal(player.el.currentTime, 0);
     player.el.currentTime = 18;
     api.previewMusicTrack(DEFAULT_MUSIC.boss);
-    assert.ok(media.at(-1).src.endsWith('/' + id + '-10s.ogg'));
+    assert.equal(media.at(-1).src, 'audio/music/second-wind/previews/' + id + '-10s.ogg?mix=' + SCORE_VERSION);
     api.stopMusicPreview(); tick(1000);
     assert.equal(player.el.currentTime, 18);
     api.setMusicTrack('boss', 'steel-tread'); tick(1000);
     api.setMusicTrack('boss', DEFAULT_MUSIC.boss); tick(1000);
     assert.equal(api.currentMusicTrack().id, id);
   }
+});
+
+test('repeat runs enter later on a downbeat while returns, bosses and pinned songs retain their timings', async t => {
+  const { api, tick } = await player(t, { manifest: fullManifest, roleDefaults: true });
+  for (const bar of [0, 24, 56, 0]) {
+    api.playMusic('forest', { fresh: true });
+    tick(1000);
+    const song = api.musicState().tracks.get('combat-run-with-the-stag');
+    assert.equal(song.el.currentTime, bar * 240 / 144);
+    song.el.currentTime = 87;
+    api.playMusic('boss');
+    tick(1000);
+    assert.equal(api.musicState().tracks.get('combat-red-flag').el.currentTime, 0);
+    api.playMusic('forest', { resume: true });
+    tick(1000);
+    assert.equal(song.el.currentTime, 87);
+    api.playMusic('results');
+    tick(1000);
+  }
+  api.setMusicTrack('battle', 'run-with-the-stag');
+  api.playMusic('forest', { fresh: true });
+  tick(1000);
+  assert.equal(api.musicState().tracks.get('combat-run-with-the-stag').el.currentTime, 0);
 });
 
 test('each Watchfire boss has its own downbeat, even when only the last one spawns', async t => {
@@ -1023,7 +1046,7 @@ test('players without Vorbis request one MP3 for the same recording and its prev
   const { api, media } = await player(t, { manifest: fullManifest, roleDefaults: true, mp3: true });
   api.playMusic('desert');
   const current = api.musicState().tracks.get('combat-copper-sun');
-  assert.equal(current.el.src, 'audio/music/portable/second-wind/copper-sun.mp3');
+  assert.equal(current.el.src, 'audio/music/portable/second-wind/copper-sun.mp3?mix=' + SCORE_VERSION);
   assert.equal(api.musicState().musicTracks.battle, 'by-map');
   api.previewMusicTrack('menu-harp');
   assert.equal(media.at(-1).src, 'audio/music/portable/curated/previews/menu-harp-10s.mp3');
@@ -1072,7 +1095,7 @@ test('direct playback respects saved silence, visibility, previews, fades and cu
   const boss = media[2];
   assert.ok(boss.volume > 0 && !boss.paused && map.paused);
   assert.equal(boss.currentTime, 0);
-  assert.match(boss.src, /second-wind\/iron-wings\.mp3$/);
+  assert.equal(boss.src, 'audio/music/portable/second-wind/iron-wings.mp3?mix=' + SCORE_VERSION);
   api.playMusic('forest', { resume: true });
   tick(450);
   assert.ok(map.volume > 0 && map.volume < normal && boss.volume > 0);

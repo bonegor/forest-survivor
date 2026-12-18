@@ -68,4 +68,42 @@ walk('Embers',A,LANE,1,('Woodsmoke',93,-1),('Hope',82,0))
 walk('A familiar call',B,CARRY,2,('Cloud',92,0),('Hope',91,-1))
 walk('Over the stile',A,LEAVES,2,('Edge',95,0),('Woodsmoke',92,-1))
 walk('Light in the window',A,LANE,0,('Hope',86,0))
-S.mix={'Melody':1.32}
+# The walk home. Keep the two piano parts out of each other's hands.
+# Let the last note ring long enough to hear the room before the repeat.
+S.rest('Horizon',0,3)
+S.rest('Dusk',3,start=5)
+S.rest('Dusk',7,start=3)
+S.rest('Hope',8,3)
+S.rest('Woodsmoke',11,2)
+S.rest('Hope',13,2)
+S.rest('Horizon',12,3)
+S.rest('felt',14,2)
+S.answers('Hope',16,"""
+-:8 D4:6 A4 | B4:4 -:4 A4:6 E4 |
+D4:6 -:4 B3:6 | -:4 G3 D4 B4:5 A4:1 G4 |
+B4:7 A4:1 G4:6 - | F#4:5 E4:1 D4:4 B3:4 - |
+G3:6 A3 B3:4 F#4:4 | E4:6 A3:4 -:6
+""",87,gate=1.16,hum=7)
+S.rest('Dusk',16,4,start=6)
+S.rest('Horizon',16,4)
+S.rest('shaker',16,2)
+S.rest('harp',18,2)
+S.rest('viola',20,4)
+S.answers('Woodsmoke',24,"""
+D3:8 B2:6 A2 | G2:6 D3:2 G3:6 F#3 |
+F#3:7 E3:1 D3:8 | C#3:6 E3:2 A3:4 G3:4 |
+F#3:6 D3:2 B2:4 D3:4 | E3:8 B2:4 D3:4 |
+F#3:7 A3:1 D4:4 A3:4 | E3:7 C#3:1 A2:6 -
+""",96,hum=6)
+S.rest('Dusk',26,2,start=3)
+S.rest('Edge',28)
+S.rest('Horizon',26,3)
+S.rest('drum',31,start=5)
+S.rest('shaker',31)
+S.rest('Horizon',36,4)
+S.rest('Dusk',36,2,start=8)
+S.rest('Dusk',39,start=2)
+S.pocket(('Dusk',),12,8)
+S.pocket(('Edge','Woodsmoke'),-11)
+S.shape(-.55,-.25,.25,1.08,-1.23)
+S.mix={'Melody':1.68,'Harmony':-.3,'Room':.25}

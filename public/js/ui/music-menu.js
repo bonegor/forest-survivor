@@ -8,7 +8,7 @@ import { button, dim, drawText, fitText, panel, textWidth } from './ui.js';
 
 const optionId = (id) => 'soundtrack_' + id;
 const roleId = (id) => 'music_role_' + id;
-export const MUSIC_HELP = 'Hear {Second Wind} or choose your own music for the title, camp and fights.';
+export const MUSIC_HELP = 'Hear the new {Second Wind} arrangements. The music builds as enemies close in.';
 const TAB_HELP = {
   menu: 'Choose what plays at the {title}, in camp and while picking a hero.',
   battle: 'Choose {By map} for a different theme in each land, or pick one tune for all five.',
@@ -213,7 +213,7 @@ export class MusicMenu {
       y + 29 + tabExtra, { align: RELEASE ? 'center' : 'left', color: '#c0cbdc' });
     if (!RELEASE && button(ctx, ui, 'music_album', x + w - albumWidth - 8, y + 26 + tabExtra, albumWidth, 13,
       w < 214 ? 'ALBUM' : 'FULL ALBUM', {
-        color: '#fee761', pointer: false, fallback: true, help: 'Open all 15 {Second Wind} songs in a new tab. Your choices stay here.',
+        color: '#fee761', pointer: false, fallback: true, help: 'Hear all 15 songs and try the {fight mixes} in a new tab. Your settings stay here.',
       })) {
       const song = excerpt || current;
       window.open('soundtrack/' + (song?.cue ? '#' + song.id : ''), '_blank', 'noopener,noreferrer');

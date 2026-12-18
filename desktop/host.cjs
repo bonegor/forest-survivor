@@ -10,7 +10,10 @@ const LAB = ORIGIN + 'sound-lab/index.html';
 // also avoids accepting escaped slashes, drive letters or Windows aliases.
 function assetURL(root, names, url) {
   if (!url.startsWith(ORIGIN)) return null;
-  const name = url.slice(ORIGIN.length);
+  // The web player versions replacement mixes without renaming songs in
+  // saves. Match the packed recording, still requiring an exact file name.
+  const name = url.slice(ORIGIN.length).replace(
+    /^(audio\/music\/(?:portable\/)?second-wind\/(?:previews\/|parts\/)?[a-z0-9-]+\.(?:ogg|mp3))\?mix=[a-z0-9-]+$/, '$1');
   return names.has(name) ? pathToFileURL(join(root, name)).href : null;
 }
 

@@ -45,6 +45,12 @@ def pitched(path, ratio, lead):
 
 
 def perform(part, midi, velocity, duration, count, rng):
+    # Release the bow and allow the brass players to tongue a short
+    # note. A truncated 110 ms sustain can otherwise be mostly breath.
+    short = {'horn':'call', 'brass':'stab', 'bone':'punch', 'strings':'bows',
+             'viola':'middle', 'cello':'low', 'fiddle':'chop', 'whistle':'tongue'}
+    if part in short and duration < (.16 if part in STRINGS else .18):
+        part = short[part]
     patches = orchestra()[part]
     pitch = midi if part in SECTIONS else 60
     keys = sorted(patches, key=lambda x: abs(pitch-x))
@@ -83,15 +89,16 @@ def perform(part, midi, velocity, duration, count, rng):
     # Dynamics are relative to the body of each take. Prevent soft velocity
     # layers with a long inhale from hitting harder than an accented note.
     energy = max(r['level'], np.max(abs(wave)) / (11 if part not in SUSTAIN else 6))
-    wave *= (.105 / energy) * (velocity / 108)**1.62
+    wave *= (.105 / energy) * (velocity / 108)**1.73
     onset = min(len(wave), 175 if part in SUSTAIN else 27)
     wave[:onset] *= np.linspace(0, 1, onset, dtype=np.float32)[:, None]
     if part in SUSTAIN:
         # Crescendo into the vowel of long notes. Leave the start of short
         # articulations crisp. Section samples have their own natural vibrato.
-        if duration > .4:
-            wave *= np.interp(np.arange(len(wave)), [0, length*.39, length*.75, length],
-                              [.79, 1.04, 1.04, .91]).astype('f')[:, None]
+        if duration > .36:
+            crest = rng.uniform(.38,.62)
+            wave *= np.interp(np.arange(len(wave)), [ahead, ahead + (length-ahead)*crest, length*.8, length],
+                              [.81, 1.07, 1.01, .82]).astype('f')[:, None]
         if len(wave) > length:
             wave[length:] *= np.cos(np.linspace(0, np.pi/2, len(wave)-length, dtype='f'))[:, None]**2
     elif len(wave) > length:

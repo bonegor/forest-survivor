@@ -2,13 +2,13 @@
 from score import Score
 
 S = Score('Copper Sun', 160, 'F# minor', 268, 32, room=1.41)
-S.add('Riders', 'strings', db=-2.7, pan=-.14, echo=.08, group='Melody')
+S.add('Riders', 'strings', db=-2.25, pan=-.21, echo=.06, group='Melody')
 S.add('Dancer', 'fiddle', db=-5.4, pan=.09, hall=.43, echo=.18, group='Melody')
-S.add('Flame', 'sail', db=-5.2, group='Melody')
+S.add('Flame', 'sail', db=-6.1, pan=.06, group='Melody')
 S.add('Ridge', 'horn', db=-6.1, pan=.16, echo=.11, group='Melody')
 S.add('Silk', 'zither', db=-5, pan=.18, echo=.23, group='Melody')
 S.add('Arc', 'bend', db=-6, pan=-.2, echo=.19, group='Melody')
-S.add('Sand', 'piano', db=-4.5, pan=-.24, echo=.12, group='Melody')
+S.add('Sand', 'piano', db=-4.1, pan=-.24, echo=.12, group='Melody')
 S.add('Step', 'low', db=-5.5, pan=.20, hall=.21)
 S.add('Run', 'bows', db=-8, pan=-.28, hall=.28)
 S.add('Heat', 'wire', db=-10, pan=.32, echo=.15)
@@ -65,7 +65,10 @@ LUNGE = [(0,3),(3,3),(6,2,7),(8,3),(11,1,12),(12,3,7)]
 
 def scene(label, changes, kind, *, turn=0):
     opening = S.cursor
+    previous = None
     for b, i, c in S.block(label, changes):
+        cushion = c.nearest(previous, 53, 73)
+        previous = cushion
         peak = kind in ('race', 'chorus', 'final')
         soft = kind in ('well', 'out')
         if i == 0:
@@ -104,7 +107,7 @@ def scene(label, changes, kind, *, turn=0):
             S.pulse('Step', b, c, '02030203', 88+3*i, 37)
             S.pulse('Run', b, c, '.3..2.4.' if i<4 else '.32.4234', 86+3*i, 52)
             S.drums(b, 'x...x...x...x...' if i>=4 else 'X.....x...x.....','....+.......x...', 'x+X+x+X+', 102+i)
-            S.note('aura', b, 0, 16, c.voice(53), 85+3*i, 1)
+            S.note('aura', b, 0, 16, cushion, 85+3*i, 1)
             if i>=5:
                 S.hits('march', b, 'x.x.x.x.x.x.xxxx' if i==7 else 'x..+x..+x..+x..+', 85+i*3)
         else:
@@ -115,7 +118,7 @@ def scene(label, changes, kind, *, turn=0):
             S.pulse('Step', b, c, '00302032' if i%2 else '02030032', 104, 37)
             S.pulse('Run', b, c, '.32..42.' if i%2 else '.24.3.2.', 101, 51)
             if kind != 'race':
-                S.note('aura', b, 0, 16, c.voice(55), 102, 1)
+                S.note('aura', b, 0, 16, cushion, 102, 1)
                 for t in ([0,6,12] if i%2 else [0,3,8]):
                     S.note('punch', b, t, 2.4, c.root(37), 106)
             if peak:
@@ -189,4 +192,71 @@ for begin in (0, 32, 40, 48, 72, 88, 96):
             S.kit(b, 'tom_hi', [12.5], 104)
             S.kit(b, 'tom_mid', [13.5], 102)
             S.kit(b, 'tom_floor', [15], 114)
-S.mix = {'Melody': 1.65}
+# The two riders crest the dune in turns. The zither throws a rising
+# three-note answer across the gap, then follows the second rider down.
+S.add('Swallow', 'flute', db=-5, pan=.23, echo=.10, hall=.36, group='Melody')
+S.add('Dapple', 'middle', db=-6.8, pan=.25, hall=.26)
+S.rest('Dancer', 0, 4)
+S.rest('Riders',4,2)
+S.rest('punch',0,2)
+S.rest('clap',0,4)
+S.rest('Run',1,1)
+S.rest('Step',2,2)
+S.answers('Ridge',0, """
+F#3:6 A3:2 D4:6 - | E4:4 -:4 B3:6 C#4 |
+C#4:6 A3:2 F#3:4 -:4 | E3:6 G#3:2 B3:6 C#4 |
+D4:4 C#4:4 A3:6 F#3 | G#3:4 B3:4 E4:4 -:4 |
+D4:5 C#4:1 B3:4 A3:2 B3:4 | G#3:8 -:4 C#4:4
+""",102,gate=.94)
+S.line('Silk',0,"""
+-:10 F#4 A4 C#5 | E5:4 -:6 B4 G#4 E4 |
+-:12 A4 C#5 | E5:3 C#5:1 G#4:4 -:8 |
+-:9 A4:1 B4 C#5 F#5 | G#5:4 -:4 E5 B4 G#4 E4 |
+D4:4 F#4:3 G#4:1 A4:4 B4:4 | G#4:4 -:12
+""",101,gate=1.28)
+S.line('Swallow', 10, '-:8 F#5:3 G#5:1 A5:3 F#5:1 | F5:6 -:10',101)
+# The first half of the build belongs to the rider. Add the upper
+# register only after the open snare has made a space for it.
+S.rest('Ridge',24,4)
+S.rest('Flame',32,2)
+S.rest('Dancer',34,4)
+S.rest('Riders',36,2)
+S.rest('Riders',42,2)
+S.rest('Flame',44,2)
+S.rest('Dancer',48,2)
+S.rest('Silk',50,2)
+S.rest('Ridge',66,2)
+S.rest('Silk',68,2)
+S.rest('Riders',80,3)
+S.rest('Flame',88,2)
+S.rest('Dancer',88,4)
+S.rest('Ridge',92,2)
+S.rest('Riders',96,2)
+S.rest('Dancer',98,4)
+S.rest('Flame',102,2)
+S.line('Swallow', 36, """
+A4:6 C#5 F#5:6 E5 | E5:4 B4:4 -:6 G#4 |
+F#4:6 F#5 D5:4 B4:4 | G#4:6 -:2 C#5:6 B4
+""",104)
+# A different turn through the market each time. The descending
+# bass outlines the upper chord, rather than a fifth of the slash.
+for a in (8,16,64):
+    S.answers('pluck',a+1,'E2!:3 E2:1 C#3:3 A2:1 E2:3 F#2:1 A2:3 A#2:1',103,gate=.81)
+    S.answers('pluck',a+6,'E2:3 A2:3 E3:2 E2!:3 E2:1 C#3:2 B2:2',105,gate=.82)
+    S.answers('pluck',a+7,'C#2!:3 G#2:1 C#3:2 C#2:2 G#2:3 -:1 C#2:2 F2:2',108,gate=.88)
+S.line('Dapple',88,"""
+- D4:3 F#4:1 A4:4 - D4 F#4 | E4:3 G#4:1 -:4 B4:4 G#4:4 |
+A4:4 - F#4:4 A4:2 C#5:4 | E4:4 G#4:2 B4:2 G#4:4 -:4 |
+D4:6 A4 F#4:4 E4:4 | E4:6 G#4 B4:3 -:1 B4 G#4 |
+B4:3 A4:1 F#4:4 D4:6 C#4 | C#4:2 F4 G#4:4 C#5:6 -:2
+""",100,gate=.72)
+# Leave the hand drums and zither hanging on the final pickup.
+for part in ('drive','snap','kick','Step','Run','punch'):
+    S.rest(part, 47, start=10)
+S.pocket(('clap','snap'), 8, 2)
+S.pocket(('tek','ka','shaker'), -2, 8, grid=1)
+S.pocket(('Riders','Run','Step'), -4)
+S.shape(.3, -1.05, -.6, -1.65, .8, .25, 0, -1.6, -1.15, -.5, -1.45, .8, 1.1, -1)
+S.shape(0, -.75, 0, -.6, .5, .2, -.6, 0, -.7, .1, -.4, .45, .55, -.3, group='Drums')
+S.shape(0, 0, 0.2, -0.25, 0.85, 2.1, 0, -0.8, 4.3, 1.6, -0.3, 0, 0.4, -0.7, group='Melody')
+S.mix = {'Melody': 1.82,'Harmony':-.95,'Drums':-.7,'Bass':.25}

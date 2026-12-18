@@ -44,6 +44,21 @@ class Chord:
     def voice(self, lo=55):
         return sorted(lo + (self.key-lo+s) % 12 for s in self.steps)
 
+    def nearest(self, previous, floor=46, ceiling=77):
+        """Close chord inversions with common tones held by the same player."""
+        if not previous:
+            return self.voice((floor + ceiling - 12) // 2)
+        candidates = set()
+        for low in range(floor, ceiling - 5):
+            chord = tuple(self.voice(low))
+            if chord[-1] <= ceiling:
+                candidates.add(chord)
+        def distance(chord):
+            # Keep the outer voices in place as sevenths enter or leave.
+            movement = sum(min(abs(p-q) for q in previous) for p in chord)
+            return (movement + abs(chord[0]-previous[0]) + abs(chord[-1]-previous[-1]), chord)
+        return list(min(candidates, key=distance))
+
     def degrees(self, lo=48):
         r = self.root(lo)
         return [r, r+self.steps[1], r+self.steps[2], r+12, r+12+self.steps[1], r+12+self.steps[2], r+24, r+26]
@@ -96,9 +111,10 @@ class Score(Song):
         self.seed, self.preview, self.key = seed, preview, key
         self.room, self.delay, self.game = room, delay, game
         self.cursor = 0
-        self.parts, self.groups = {}, {}
+        self.parts, self.groups, self.changes = {}, {}, []
+        self.curves, self.amps = {}, {}
 
-    def add(self, track, timbre=None, *, db=None, pan=None, hall=None, echo=None, duck=None, group=None):
+    def add(self, track, timbre=None, *, db=None, pan=None, hall=None, echo=None, duck=None, group=None, amp=None):
         timbre = timbre or track
         role = 'keys'
         cfg = timbre
@@ -116,6 +132,10 @@ class Score(Song):
                 limits = (28,55)
         elif timbre not in DIGITAL | SECTIONS.keys():
             raise ValueError(timbre)
+        if amp is not None:
+            if cfg != 'guitar' or amp not in ('crunch', 'rock', 'metal'):
+                raise ValueError(f'Unsupported amplifier {amp} for {timbre}')
+            self.amps[track] = amp
         if track in self.parts:
             raise ValueError(f'Duplicate part {track}')
         patch = PATCH.get(cfg, (-2, 0, 0, 0, 4) if role == 'bass' else
@@ -208,4 +228,41 @@ class Score(Song):
         start = self.cursor
         self.cursor += len(chords)
         self.section(start, self.cursor, label)
+        self.changes.extend(chords)
         return [(start+i, i, Chord(ch)) for i, ch in enumerate(chords)]
+
+    def rest(self, part, first, bars=1, start=0, end=16):
+        """Leave space in a part, allowing for timing variations at bar lines."""
+        for b in range(first, first + bars):
+            self.remove(part, b, start - .16, end - .16)
+
+    def shape(self, *levels, group='mix'):
+        """One relative level in dB per section, reached on its first beat."""
+        if len(levels) != len(self.sections):
+            raise ValueError(f'{self.title} {group}: need {len(self.sections)} levels')
+        self.curves[group] = levels
+
+    def answers(self, part, bar, phrase, velocity, **kwargs):
+        """Replace a passage so the first voice can take a breath."""
+        self.rest(part, bar, len(phrase.strip().strip('|').split('|')))
+        self.line(part, bar, phrase, velocity, **kwargs)
+
+    def pocket(self, parts, feel=0, swing=0, grid=2):
+        """Push or lay back by milliseconds. Delay the offbeats separately."""
+        for part in parts:
+            for note in self.tracks[part]['notes']:
+                beat = note[0] / grid
+                offbeat = abs(beat - round(beat)) < .12 and round(beat) % 2
+                offset = (feel + (swing if offbeat else 0)) / (1000 * self.s16)
+                note[0] = max(0., note[0] + offset)
+
+    def choir(self, part, start, bars=8, vel=94, lo=47, hi=71, gate=1, omit=()):
+        """A sustained bed with the inner parts moving by the shortest path."""
+        previous = None
+        for i in range(bars):
+            chord = Chord(self.changes[start+i])
+            notes = chord.nearest(previous, lo, hi)
+            previous = notes
+            if i not in omit:
+                self.note(part, start+i, 0, 16, notes, vel + (3 if i % 4 == 0 else -2 if i % 2 else 0),
+                          gate=gate, hum=6)

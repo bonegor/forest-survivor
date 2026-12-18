@@ -34,13 +34,13 @@ async function profile(width, height, touch) {
     const play = HTMLMediaElement.prototype.play;
     window.bossStarts = [];
     HTMLMediaElement.prototype.play = function (...args) {
-      if (!/\/(red-flag|iron-wings|skybreaker)\.(ogg|mp3)$/.test(this.src)) return play.apply(this, args);
+      if (!/\/(red-flag|iron-wings|skybreaker)\.(ogg|mp3)$/.test(new URL(this.src).pathname)) return play.apply(this, args);
       // A second boss inside the previous fade can reuse a player that is
       // already playing. Its play promise resolves without another event.
       const requested = this.currentTime, reused = !this.paused;
       const result = play.apply(this, args);
       result.then(() => {
-        window.bossStarts.push({ requested, heard: this.currentTime, reused, file: this.src.split('/').pop() });
+        window.bossStarts.push({ requested, heard: this.currentTime, reused, file: new URL(this.src).pathname.split('/').pop() });
       }, () => {});
       return result;
     };
@@ -50,7 +50,7 @@ async function profile(width, height, touch) {
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('response', r => { if (r.status() >= 400) errors.push([r.status(), r.url()]); });
   // Some ports fetch audio in a separate process outside the page's network log.
-  const logRequest = req => { if (req.url.startsWith('/audio/music/')) fetched.push(req.url); };
+  const logRequest = req => { if (req.url.startsWith('/audio/music/')) fetched.push(new URL(req.url, url).pathname); };
   server.on('request', logRequest);
   await page.goto(url);
   await page.waitForFunction(() => window.__fs?.app.screenName === 'title');

@@ -2,8 +2,8 @@
 from score import Score, Chord
 
 S = Score('Red Flag', 178, 'E minor', 5682, 0, room=1.09, game=-15.7, mix=-11.7, delay=.5)
-S.add('Loud', 'rock_rhythm', db=-3.3, pan=-.17, hall=.13, duck=1.4)
-S.add('Riot', 'rock_lead', db=-2.2, pan=.12, hall=.18, echo=.14, group='Melody')
+S.add('Loud', 'rock_rhythm', amp='crunch', db=-3.3, pan=-.17, hall=.13, duck=1.4)
+S.add('Riot', 'rock_lead', amp='rock', db=-2.2, pan=.12, hall=.18, echo=.14, group='Melody')
 S.add('Captain', 'brass', db=-4.5, pan=-.17, hall=.28, group='Melody')
 S.add('High', 'strings', db=-4, pan=.09, hall=.29, group='Melody')
 S.add('Whirl', 'spark', db=-4.9, pan=-.12, hall=.24, echo=.18, group='Melody')
@@ -134,4 +134,63 @@ arena('Challenge','solo',A,CHASE,('Whirl',111,1),('High',98,0))
 arena('All in','open',B,RISE,('Captain',108,0),('High',105,1))
 arena('War cry','crowd',B,RISE,('Whirl',105,1),('Riot',111,0),('High',106,0))
 arena('Teeth bared','call',A,CALL,('Riot',112,0),('High',100,1))
-S.mix={'Melody':1.26,'Guitars':.6}
+# The crowd answers only the back half of the chant. Leave the first
+# two notes for the guitar so the pick attack is easy to follow.
+S.answers('Captain',0,"""
+-:8 B4:3 A4:1 G4:4 | E5:4 -:4 G4 C5 E5:4 |
+-:8 G4:3 A4:1 B4:4 | A4:6 -:4 D4 F#4 A4 |
+-:8 B4:3 A4:1 G4:4 | E5:3 D5:1 C5:6 -:2 C5 G4 |
+A4:6 E4:4 - C5 A4 | B4:4 -:4 B4!:3 -:5
+""",106,gate=.83)
+S.rest('Rebel',2,2)
+S.rest('Yell',4,2)
+S.rest('Whirl',8,2)
+S.rest('High',10,3)
+S.rest('Whirl',13,2)
+S.rest('piano',10,2)
+S.rest('High',16,2)
+S.rest('Captain',18,2)
+S.rest('High',20,2)
+# In the chorus the strings move from the ninth through the chord
+# while the guitar goes up to the fifth.
+RIOT_LINE = """
+D5:3 C5:1 G4:4 E4:6 G4 | A4:6 D5:2 F#5:6 D5 |
+B4:7 A4:1 G4:4 E4:4 | F#4:6 A4:6 D5:4 |
+G5:8 E5:4 D5 C5 | A4:3 D5:1 F#5:6 E5 D5:4 |
+B4:6 G4:2 B4:4 E5:4 | D#5:6 B4:6 -:4
+"""
+for first in (24,72,80):
+    S.answers('High',first,RIOT_LINE,105,gate=.99)
+    S.rest('drive',first+2,2)
+S.rest('Whirl',32,3)
+S.rest('Rebel',34,3)
+S.rest('Yell',36,2)
+S.rest('Whirl',38,2)
+# The bass takes the last two beats of the eighth guitar bar.
+S.answers('bass',47,'B1!:3 F#2:1 B2 D#3 F#3:3 D#3:1 B2 F#2',112,gate=.86)
+S.rest('kick',48,3)
+S.rest('snap',48,3)
+S.rest('Yell',48,2)
+S.rest('Captain',50,1)
+S.rest('High',56,3)
+S.rest('piano',58,3)
+S.rest('High',61,2)
+S.rest('Whirl',64,2)
+S.rest('High',66,2)
+S.rest('Whirl',68,2)
+S.rest('High',70,2)
+S.rest('High',72,2)
+S.rest('Captain',74,2)
+S.rest('Whirl',80,3)
+S.rest('Yell',80,2)
+S.rest('High',83,2)
+S.rest('Whirl',85,2)
+S.rest('High',88,4)
+S.rest('High',94,2)
+S.pocket(('Captain','Yell','Rebel'), -6)
+S.pocket(('snap','clap'),9)
+S.pocket(('High',), -13)
+S.shape(-.3,-1.2,-.25,.25,.58,-.2,-2.55,-1.3,-.25,-.2,1.08,.22)
+S.shape(-.1,-.8,0,.2,.05,-.2,-1.8,-.4,-.2,.1,.4,.15,group='Drums')
+S.shape(-1.3,1.05,1.25,-.25,-.4,-.9,.45,-1.35,1.6,1.2,-.33,-.55,group='Melody')
+S.mix={'Melody':1.68,'Guitars':1.13,'Harmony':-.3,'Room':-.15,'Bass':.3}

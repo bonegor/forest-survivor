@@ -82,7 +82,7 @@ export const Worlds = {
     arrive(this);
     this.spawner.resetForFloor(f.phase0);
     this.banner(`Floor ${n}`, f.name, n === 3 ? '#f77622' : '#c0cbdc', 3.2);
-    playMusic('dungeon-' + f.theme);
+    playMusic('dungeon-' + f.theme, { fresh: true });
   },
 
   descend() {

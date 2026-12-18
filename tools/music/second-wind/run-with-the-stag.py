@@ -105,4 +105,70 @@ phrase('Steeper ground', B, 'hounds', RUN, ('Hare',109,0), ('Whistle',106,0))
 phrase('The horn sounds', C, 'trot', BRIDGE, ('Hill',108,0), ('Hound',98,0))
 phrase('Open country', B, 'chorus', HUNT, ('Hare',110,0), ('Stag',110,0), ('Hill',112,-1))
 phrase('Out of reach', A, 'race', REEL, ('Stag',110,0), ('Hound',107,0), ('Hare',99,0))
-S.mix = {'Melody': 1.8}
+# The reel goes round the circle. Change players at the bow lift, and
+# give the fiddler the last two notes as a pickup to the next phrase.
+def trade(first, caller, reply):
+    for i in range(8):
+        S.rest(reply if i in (0,2,3,5) else caller, first+i, end=9 if i in (3,7) else 12)
+
+trade(0, 'Hare','Hound')
+S.rest('Bell',2,2)
+S.rest('low',4,3)
+S.rest('Hare',8,3)
+S.rest('Hill',11,2)
+S.rest('Hare',14,2)
+S.rest('bows',8,4)
+S.rest('timpani',8,4)
+S.answers('Hound',16,"""
+-:6 F#5:3 D5 E5 F#5 | G5:5 D5 B4:3 -:3 | A4:3 D5:3 F#5:6 | E5:3 C#5:3 -:3 A4 B4 C#5 |
+D5:3 B4:3 F#4:3 A4:3 | G4:6 -:3 D5 E5 F#5 | E5:6 C#5:4 B4 A4 | B4:4 -:8
+""",103,size=12)
+# A much slower call crosses the rushing upper strings.
+ANTLER = """
+D4:6 F#4:4 E4 D4 | B3:6 G3:4 A3 B3 |
+D4:6 A3:3 F#3:3 | E3:6 A3:4 -:2 |
+B3:6 D4:3 E4:3 | F#4:4 E4 D4 A3:3 D4:3 |
+C#4:6 E4:3 C#4:3 | B3:8 -:4
+"""
+for bar,v in ((24,107),(56,109),(80,114)):
+    S.answers('Hill',bar,ANTLER,v,size=12)
+    S.rest('low',bar,2)
+    S.rest('Bell',bar+2,4)
+S.rest('Whistle',24,6)
+S.rest('Hound',32,2)
+S.rest('Hare',34,2)
+S.rest('Hound',36,2)
+S.rest('Hare',38,2)
+S.rest('bows',32,4)
+S.rest('low',36,2)
+S.rest('Bell',41,2)
+S.answers('cello',40,"""
+E3:6 G3:3 A3:3 | B3:5 A3 F#3:3 D3:3 | D3:6 F#3:3 A3:3 | C#4:4 B3 A3 E3:3 C#3:3 |
+G2:6 D3:3 G3:3 | F#3:5 E3 D3:5 C#3 | B2:3 E3:3 G3:6 | F#3:7 -:5
+""",103,size=12)
+trade(48,'Hare','Hill')
+S.rest('Boot',48,2)
+S.rest('timpani',48,4)
+S.rest('Hill',58,2)
+trade(64,'Whistle','Hare')
+S.rest('Bell',64,4)
+S.rest('bows',68,3)
+S.rest('low',72,4)
+S.rest('Hound',72,3)
+S.rest('Hill',75,3)
+# The footfalls stop for the held dominant.
+for part in ('bows','kit','Boot','round','jingle','timpani','Bell','low'):
+    S.rest(part,79,start=8)
+S.rest('Hare',80,3)
+S.rest('Stag',83,2)
+S.rest('Hound',88,4)
+S.rest('Hare',92,4)
+S.rest('Stag',89,2)
+S.rest('Stag',92,2)
+S.pocket(('Boot','jingle'), 6, grid=4/3)
+S.pocket(('Hare','Hound'), 1, 4, grid=4/3)
+S.pocket(('Hill','Stag'), -12)
+S.shape(0,-1.3,-.25,.25,-.2,-2.5,-1.15,.45,-.4,-1.05,1,.35)
+S.shape(-.55,-.7,.1,.25,-.15,0,-.8,.1,.1,-.5,.4,.3,group='Drums')
+S.shape(0.6, 0.1, 0.6, 1.05, 2, 0.1, 0.1, 1.35, 3.3, 0.33, 0.2, 2, group='Melody')
+S.mix = {'Melody': 1.94, 'Guitars':.2, 'Harmony':-.45,'Room':-.35}

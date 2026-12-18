@@ -6,10 +6,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#100e19">
-  <meta name="description" content="Listen to Second Wind, the complete original soundtrack of Forest Survivor. Play all fifteen songs, from the campfire to the final boss.">
+  <meta name="description" content="Listen to the second edition of Second Wind. Play all fifteen Forest Survivor songs and hear how the music changes as a fight grows.">
   <title>Second Wind · Forest Survivor soundtrack</title>
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
-  <link rel="stylesheet" href="album.css">
+  <link rel="stylesheet" href="album.css?mix=second-wind-2">
 </head>
 <body>
   <header>
@@ -18,8 +18,8 @@
   </header>
   <main>
     <section class="player" aria-label="Album player">
-      <h1 class="sr">Second Wind · Original soundtrack</h1>
-      <div class="art"><img id="cover" width="224" height="192" src="forest.png" alt="Five heroes by the fire on the Second Wind album cover"></div>
+      <h1 class="sr">Second Wind · Original soundtrack · Second edition</h1>
+      <div class="art"><img id="cover" width="224" height="192" src="forest.png?mix=second-wind-2" alt="Five heroes by the fire on the Second Wind album cover"></div>
       <div class="deck">
         <div class="now" aria-live="polite">
           <div class="place" id="place"></div>
@@ -27,6 +27,15 @@
           <div id="style"></div>
         </div>
         <audio preload="none"></audio>
+        <p id="note" hidden></p>
+        <div id="mix" hidden>
+          <div class="mix-buttons" role="group" aria-label="Fight intensity" aria-describedby="mix-help">
+            <button type="button" aria-pressed="true" data-pressure="0">Album</button>
+            <button type="button" aria-pressed="false" data-pressure=".62">Skirmish</button>
+            <button type="button" aria-pressed="false" data-pressure="1">Horde</button>
+          </div>
+          <p id="mix-help" role="status">Hear the extra instruments from a fight.</p>
+        </div>
         <div class="timeline">
           <span id="elapsed">0:00</span>
           <input type="range" min="0" max="1" value="0" step="0.05" id="seek" aria-label="Song position" disabled>
@@ -46,7 +55,7 @@
           <button id="next" type="button" aria-label="Next song" title="Next song">
             <svg viewBox="0 0 24 24"><path d="M17 4h3v16h-3zM4 4v16l12-8z"/></svg>
           </button>
-          <a id="mp3" aria-label="Download song as MP3" download title="Download song as MP3">
+          <a id="mp3" aria-label="Download album mix as MP3" download title="Download album mix as MP3">
             <svg viewBox="0 0 24 24"><path d="M11 3h2v9h4l-5 5-5-5h4zM4 16h2v3h12v-3h2v5H4z"/></svg>
           </a>
         </div>
@@ -55,12 +64,13 @@
         </label>
         <div id="message" role="status"></div>
       </div>
-      <noscript>Enable JavaScript to play the album, or <a href="../audio/music/portable/second-wind/copper-sun.mp3">listen to Copper Sun</a>.</noscript>
+      <noscript>Enable JavaScript to play the album, or <a href="../audio/music/portable/second-wind/copper-sun.mp3?mix=second-wind-2">listen to Copper Sun</a>.</noscript>
     </section>
     <section class="songs" aria-label="Songs">
-      <div class="heading"><h2>Tracklist</h2><span id="total"></span></div>
+      <div class="heading"><div><p class="edition">Second Wind · 2nd edition</p><h2>Tracklist</h2></div><span id="total"></span></div>
       <ol id="list"></ol>
-      <p class="note">In the game, choose <strong>Music</strong> on the title screen to set the score. Listening here leaves your game settings alone. <a href="../guide/">Watch the trailer and explore the field guide.</a></p>
+      <p class="note">All 15 songs have new arrangements. During a fight, nearby enemies and wounded bosses bring in extra instruments. Downloads contain the full album mix.</p>
+      <p class="note">Choose <strong>Music</strong> on the title screen to set the score. Listening here leaves your game settings alone. <a href="../guide/">Explore the field guide.</a></p>
       <details>
         <summary class="credits">Music credits</summary>
         <p>Original instrumental music for Forest Survivor. The ensemble combines synthesis, Studio Instruments, Shreddage 3 Stratus Free, Kontakt and Guitar Rig with CC0 recordings from <a href="https://versilian-studios.com/vsco-community/">VSCO Community</a> and <a href="https://versilian-studios.com/vcsl/">VCSL</a>.</p>
@@ -68,6 +78,6 @@
       </details>
     </section>
   </main>
-  <script type="module" src="album.js"></script>
+  <script type="module" src="album.js?mix=second-wind-2"></script>
 </body>
 </html>

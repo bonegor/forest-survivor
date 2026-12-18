@@ -49,10 +49,15 @@ def session(slug):
     # Preserve the final written bar even with a long rest before the repeat.
     song = score.export(str(export))
     song.update(length_sec=score.cursor * 240 / score.bpm, preview=score.preview, key=score.key,
-                game=score.game, seed=score.seed, hall=score.room, delay=score.delay)
+                game=score.game, seed=score.seed, hall=score.room, delay=score.delay,
+                curves=score.curves, chords=score.changes)
+    if len(song['chords']) != score.cursor:
+        raise ValueError('Every bar needs harmony for the interactive parts')
     for part in song['tracks']:
         part['strip'] = score.parts[part['name']]
         part['group'] = score.groups[part['name']]
+        if part['name'] in score.amps:
+            part['amp'] = score.amps[part['name']]
         if part['notes'][-1][0] >= song['length_sec']:
             raise ValueError(f"{part['name']} plays outside the last bar")
     (export / 'song.json').write_text(json.dumps(song, indent=1) + '\n')

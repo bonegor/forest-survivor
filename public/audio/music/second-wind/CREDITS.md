@@ -24,6 +24,10 @@ Fifteen original instrumentals for Forest Survivor. A complete pass through the 
 
 The [master list](manifest.json) records the exact loop lengths, preview points, file checksums and levels. The [MP3 list](../portable/manifest.json) pairs each portable file with its Ogg counterpart. Both game encodings come from the same lossless master.
 
+## Second edition
+
+The new arrangements use the same themes with new instrumental lines, drum parts and mixes. In a fight, percussion enters as enemies close in. At high intensity the band answers the lead in the fourth bar of a phrase. [The additional recordings](parts/manifest.json) use original synthesis and individual hits and notes from the two Versilian libraries below. Each recording contains the finished parts for one fight theme. The [score book](https://github.com/bonegor/forest-survivor/tree/main/tools/music/second-wind) explains how to play and rebuild them.
+
 ## Composition and recording
 
 All melodies, harmonies, rhythms and arrangements in Second Wind were written for this game. There are no vocals, borrowed songs, backing tracks or stock phrase loops. The recordings combine original synthesis, sampled acoustic instruments and virtual instruments.
@@ -31,5 +35,5 @@ All melodies, harmonies, rhythms and arrangements in Second Wind were written fo
 - Versilian Studios and contributors supplied individual notes and percussion hits through [VSCO 2 Community Edition](https://versilian-studios.com/vsco-community/) and [Versilian Community Sample Library](https://versilian-studios.com/vcsl/). Both libraries are released under CC0. The sample references and pinned revisions are in [fetch.py](https://github.com/bonegor/forest-survivor/blob/main/tools/music/second-wind/fetch.py).
 - The electric guitars use Shreddage 3 Stratus Free in Kontakt and Guitar Rig 7. See the [Impact Soundworks manual](https://www.impactsoundworks.com/manuals/Shreddage%203.5%20Stratus%20FREE%20Manual.pdf#page=39) and the [Native Instruments agreement](https://www.native-instruments.com/pages/end-user-license-agreement).
 - Studio Instruments provided the kit and electric bass. See [Cakewalk content terms](https://store.steampowered.com//eula/606290_eula_0).
-- The game distributes the finished mixes and their ten-second extracts. Instrument software, presets and unprocessed sample libraries remain outside this release. The CC0 dedication above applies to the two named libraries.
+- The game distributes the finished mixes, their ten-second extracts and the additional fight parts. Instrument software, presets and unprocessed sample libraries remain outside this release. The CC0 dedication above applies to the two named libraries.
 - The [earlier soundtrack choices](../CREDITS.md) have separate credits. The cover uses the game’s own menu scene, heroes and [title lettering](../../../assets/ui/CREDITS.md).

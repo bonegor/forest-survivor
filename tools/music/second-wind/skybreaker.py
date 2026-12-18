@@ -3,7 +3,7 @@ from score import Score
 
 S = Score('Skybreaker', 180, 'B minor to D major', 2303, 0, room=1.73, game=-15.7, mix=-11.9)
 S.add('Stone','metal_rhythm',db=-3.3,pan=-.08,duck=1.3,hall=.14)
-S.add('Star','metal_lead',db=-3.8,pan=.1,hall=.23,echo=.155,group='Melody')
+S.add('Star','metal_lead',amp='metal',db=-3.8,pan=.1,hall=.23,echo=.155,group='Melody')
 S.add('Heart','horn',db=-2.9,pan=.16,hall=.43,group='Melody')
 S.add('Flag','strings',db=-3.8,pan=-.15,hall=.38,group='Melody')
 S.add('Beacon','brass',db=-4.5,pan=.07,hall=.37,group='Melody')
@@ -130,4 +130,84 @@ leap('Daylight','dawn',B,DAWN,('Heart',107,0),('Flag',108,1))
 leap('To the summit','summit',B,DAWN,('Star',111,0),('Beacon',107,0),('Flag',104,1))
 S.line('Flash',S.cursor-8,COUNTER,98)
 leap('Last stand','hit',A,SUMMIT,('Heart',111,0),('Star',110,0),('Flag',104,1))
-S.mix={'Melody':1.68,'Guitars':.6}
+# The opening three notes come from Over the Hill. A held F sharp
+# keeps the minor third against the horn when the guitar takes off.
+CREST = """
+F#5:8 D5:4 B4:4 | G4:6 A4:2 B4:4 D5:4 |
+A4:6 D5:2 F#5:4 D5:4 | C#5:6 B4:2 A4:6 - |
+D5:3 F#5:1 B5:6 A5:2 F#5:4 | D5:6 B4:2 D5:6 G5 |
+E5:4 C#5:4 A4:4 E5:4 | F#5:4 E5:4 C#5:6 -
+"""
+BANNER = """
+F#4:6 D4 A3:6 - | C#4:6 B3:2 A3:6 E4 |
+D4:4 F#4:4 B3:6 D4 | G3:6 D4:2 B3:4 G3:4 |
+A3:6 B3:2 D4:6 F#4 | E4:7 C#4:1 A3:8 |
+B3:4 G3:4 D4:6 B3 | A3:6 E4:2 A4:6 -
+"""
+for bar in (0,96):
+    S.answers('Flag',bar,CREST,108)
+S.rest('Flag',0,2)
+S.rest('Heart',2,3)
+S.rest('punch',4,3)
+S.rest('low',6,2)
+S.rest('Flash',8,3)
+S.rest('Starlight',10,3)
+S.rest('Flash',13,2)
+S.rest('Trail',16,2)
+S.rest('Beacon',18,2)
+S.rest('Trail',20,2)
+S.rest('low',20,2)
+S.rest('growl',22,2)
+S.rest('Starlight',24,3)
+S.rest('Flag',24,2)
+S.rest('Flag',27,2)
+S.line('Heart',24,BANNER,103)
+S.rest('Heart',26,2)
+S.rest('Flag',33,2)
+S.rest('Heart',35,2)
+S.rest('Starlight',36,4)
+S.rest('Trail',40,2)
+S.rest('Flash',42,2)
+S.rest('Trail',44,2)
+S.rest('Flash',46,2)
+# Hold the last break, then relative major. The flute starts alone,
+# the cellos join as the rope drum calls the band back.
+for part in ('break','kit','kick','march','bass','Stone','low'):
+    S.rest(part,47,start=10)
+S.rest('Wall',48,3)
+S.rest('harp',48,2)
+S.rest('timpani',48,4)
+S.rest('boom',48)
+S.rest('crash',48)
+S.add('Hearth','cello',db=-3.7,pan=.19,hall=.48,group='Melody')
+S.line('Hearth',48,BANNER,99,gate=.98)
+S.rest('Hearth',48,2)
+S.rest('Flag',56,3)
+S.rest('Heart',59,2)
+S.rest('Flag',61,2)
+S.rest('punch',56,2)
+S.rest('Trail',64,2)
+S.rest('Flag',66,2)
+S.rest('Trail',68,2)
+S.rest('low',68,4)
+S.rest('Beacon',72,3)
+S.rest('Beacon',77,2)
+S.rest('growl',76,2)
+# Reserve a massed unison for the last phrase of the major-key return.
+S.rest('Heart',82,2)
+S.rest('Flag',84,2)
+S.rest('Beacon',88,4)
+S.answers('Flag',88,BANNER,108,octave=1)
+S.rest('Flash',90,2)
+S.rest('Flag',92,2)
+S.rest('Starlight',92,4)
+S.rest('Flag',96,2)
+S.rest('Heart',98,2)
+S.rest('punch',100,2)
+S.pocket(('Flag','Heart'),-13)
+S.pocket(('punch','Beacon'),-6)
+S.pocket(('march','break'),7)
+S.shape(-.1,-1.32,-.35,-.65,.57,-.2,-2.62,-.82,-.1,.24,-.24,1.12,.62)
+S.shape(.18,-.82,-.14,-.38,.1,-.28,-1.43,-.44,.05,.22,-.13,.46,.18,group='Drums')
+S.shape(-0.7, -0.85, 0.3, -0.25, 1.3, 4.7, -0.3, 2.1, 3.3, -0.55, 2.5, -0.4, -0.7, group='Melody')
+S.mix={'Melody':2.17,'Guitars':.6,'Harmony':-.55,'Bass':-.4,'Room':-.33}

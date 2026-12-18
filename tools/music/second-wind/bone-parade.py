@@ -95,4 +95,70 @@ band('A debt', B, 'sneak', BOUNCE, ('Rat',106,0))
 band('A favour', A, 'parade', MARCH, ('Grin',108,-1), ('Sly',104,0))
 band('An encore', B, 'parade', BOUNCE, ('Bugle',108,0), ('Sly',94,0), ('Grin',99,-1))
 band('Hat in hand', C, 'march', TRIO, ('Rat',107,0), ('Grin',104,-1))
-S.mix={'Melody':1.2}
+# The crooked march turns to a walking four when the trombone takes
+# centre stage. Every last beat walks into the next root.
+STRIDE = """
+Eb2:3 G2:3 C3:3 B2:3 | Bb2:3 F2:3 Ab2:3 B2:3 |
+C3:3 G2:3 Eb2:3 A2:3 | Ab2:3 C3:3 Eb3:3 Ab2:3 |
+G2:3 Bb2:3 G2:3 Gb2:3 | F2:3 A2:3 C3:3 Db3:3 |
+D3:3 F3:3 Ab2:3 F#2:3 | G2:3 D2:3 G2:2 Ab2 A2 B2:2
+"""
+S.rest('Rat',0,2)
+S.rest('Grin',2,2)
+S.rest('Rat',4,2)
+S.rest('Grin',6)
+S.rest('Shoulders',0,3)
+S.rest('Rat',8,3)
+S.rest('Sly',11,2)
+S.rest('Chin',12,4)
+S.answers('Grin',16,"""
+C4:4 -:2 Eb4:2 F4 G4:3 | Eb4:6 C4:3 -:3 |
+A3:3 C4:2 Eb4 F4:3 -:3 | D4:2 B3 G3:4 -:2 D4 F4 G4 |
+Eb4:5 D4 C4:3 -:3 | C4:6 Eb4:3 C4:3 |
+Ab3:3 C4:3 D4:2 Eb4 F4:2 D4 | Eb4:6 C4:3 -:3
+""",108,size=12)
+S.rest('Bugle',18,1)
+S.rest('low',16,3)
+S.rest('Bugle',24,2)
+S.rest('Sly',26,2)
+S.rest('Bugle',28,2)
+S.rest('chop',28,2)
+S.rest('Sly',32,3)
+S.rest('Rat',35,2)
+S.rest('Sly',37,2)
+for first in (40,72):
+    S.answers('Boot',first,STRIDE,112,size=12,gate=.94)
+    S.answers('Deep',first,STRIDE,102,size=12,octave=-1,gate=.88)
+    S.rest('Chin',first,5)
+    S.rest('Shoulders',first+2,2)
+S.rest('Bugle',40,4)
+S.rest('Grin',44,2)
+S.rest('Rat',48,6)
+S.rest('Bugle',51,2)
+S.rest('Grin',53,2)
+S.rest('chop',51,3)
+S.rest('harp',56,2)
+S.line('Sly',58,"""
+-:6 G4:3 Bb4 C5 D5 | Eb5:5 C5 Ab4:3 -:3 |
+G4:6 Bb4:3 -:3 | A4:3 C5:2 D5 Eb5:3 F5:3 |
+D5:3 C5:2 Ab4 F4:3 D4:3 | G4:6 B4:3 -:3
+""",99,size=12)
+S.rest('Grin',64,2)
+S.rest('Sly',66,2)
+S.rest('Grin',68,2)
+S.rest('low',72,5)
+S.rest('Sly',72,4)
+S.rest('Grin',74,4)
+S.rest('Bugle',76,2)
+S.rest('Rat',80,3)
+S.rest('Grin',83,3)
+S.rest('Shoulders',86,2)
+# Withhold the beat for the solo pickup at the loop point.
+for part in ('kit','kick','march','Skulls','Chin','frame'):
+    S.rest(part,87,start=12)
+S.pocket(('Grin','Chin'),12,grid=4/3)
+S.pocket(('Skulls','Rat'),-6,grid=4/3)
+S.pocket(('piano','clap'),8,grid=4/3)
+S.shape(-.3,-1.2,.45,.05,-2.05,-.6,.62,-2.15,.22,1,-.38)
+S.shape(.5,0,.2,-.2,0,.25,-.15,-.65,.3,.2,2.24,group='Melody')
+S.mix={'Melody':1.68,'Harmony':-.53,'Room':-.33,'Bass':-.2}

@@ -142,4 +142,61 @@ S.line('Ripple',a,HIGH,97)
 a=burst('The far bank',RUSH,'flow')
 S.line('Drop',a,PIANO,111,gate=1.26)
 S.line('North',a,TIDE,94,octave=-1)
-S.mix = {'Melody': 1.65, 'Room': -.25}
+# The top voice keeps the shape of the waterfall. Let the glass fall
+# between piano phrases, then stretch the same intervals into a cello tune.
+S.add('Undertow', 'cello', db=-4.1, pan=.21, hall=.41, group='Melody')
+S.answers('Ripple',0,"""
+-:8 E6:3 -:1 B5:4 | -:12 A5 E5 | -:6 G5:4 E5:4 - |
+-:8 A5:3 F#5:1 D5:4 | -:8 E5:4 G5:4 | -:6 C6:4 A5:3 G5:1 E5 |
+B5:5 -:9 B4 | -:6 D5:5 F#5:1 A5:4
+""",95)
+S.rest('Lights', 2, 2)
+S.rest('Cloud', 8, 4)
+S.rest('North', 12, 4)
+S.line('Undertow',8,"""
+E3:11 G3:1 B3:4 | D4:6 -:2 B3:4 G3:4 | C4:6 E4:4 D4 C4:4 | B3:9 -:3 F#3 A3 |
+G3:6 E3:6 G3:4 | A3:7 B3:1 D4:8 | C4:6 A3:6 E3:4 | F#3:8 B2:4 -
+""",108,gate=.99)
+S.rest('Drop',16,3)
+S.rest('Snow',19,3)
+S.answers('Drop',24,"""
+E4:4 G4:3 B4:1 -:4 G4:4 | -:4 C4 E4 A4:4 E4:4 | E4:10 -:4 F#4 |
+D4:4 A4:3 D5:1 F#4:8 | G4:5 B4:1 C5:6 -:4 | C5:4 E5:3 A4:1 C5:4 A4:4 |
+G4:6 B4:6 E5 D5 | A4:6 F#4:4 D4:4 -
+""",101,gate=1.09)
+S.rest('Lights',26,2)
+S.rest('North',28,2)
+S.rest('Slide',32,2)
+S.rest('Ripple',32,5)
+S.rest('Snow',34,4)
+S.rest('Ripple',40,4)
+S.rest('Drop',44,2)
+S.rest('Cloud',48,6)
+S.rest('Snow',50,2)
+S.rest('North',52,2)
+S.line('Undertow',48,"""
+G3:8 B3:6 E4 | D4:6 G3:6 -:4 | C4:10 B3:4 A3 | F#3:8 D4:6 - |
+E4:8 D4:6 C4 | A3:8 F#3:8 | E3:6 A3:8 B3 | B3:9 -:7
+""",96)
+# Thin the break for a single bar. Pick up on the offbeat before the drop.
+for part in ('Lake','break','hat','cello','River','snap','Lights'):
+    S.rest(part,63,start=4)
+S.rest('Slide',64,2)
+S.rest('Snow',68,4)
+S.rest('North',72,2)
+S.rest('Ripple',74,4)
+S.rest('Slide',80,6)
+S.rest('North',88,4)
+S.rest('Drop',92,4)
+S.rest('Ripple',96,4)
+S.rest('Slide',100,2)
+S.rest('Lights',104,6)
+S.rest('North',108,4)
+S.rest('Cloud',111)
+S.pocket(('break','snap'), 4, 5, grid=1)
+S.pocket(('North','Undertow'), -9)
+S.pocket(('Drop',), 3)
+S.shape(-.2,-1.7,-.6,.4,.7,-.5,-3.3,-1.7,.45,-.5,-.4,.85,1.15,-.3)
+S.shape(-.4,.2,.1,.6,-.2,0,-1.4,-.9,.7,-.3,.25,.25,.1,.1,group='Drums')
+S.shape(0.4, 0, 1.25, 2.4, 0.5, 0.5, -0.4, -0.25, 1.9, 0.15, 4.2, 0.65, 0.6, 1.6, group='Melody')
+S.mix = {'Melody': 1.85, 'Room': -.86, 'Bass': -.45, 'Harmony': -.4}

@@ -78,4 +78,54 @@ flags('A fine day','march',C,HILL,('Hero',110,-1),('Sky',106,0))
 flags('Flowers in the road','walk',B,ROAD,('Hero',107,-1),('Light',103,0))
 flags('Home again','cheers',C,HILL,('Gold',107,0),('Sky',104,0))
 flags('For the village','cheers',A,FLAG,('Hero',110,-1),('Gold',106,0),('Sky',102,0))
-S.mix={'Melody':1.62}
+# The opening fanfare and final salutation share a lower harmony.
+# On the way home trade the trumpet and snare for a little flute duet.
+HOME = """
+F#4:6 A4:2 D4:8 | B3:6 G3:2 D4:6 E4 |
+F#4:7 E4:1 D4:4 A3:4 | C#4:8 A3:8 |
+F#3:6 A3:2 D4:4 F#4:4 | G4:6 F#4:2 E4:4 D4:4 |
+C#4:4 A3:4 E4:4 A4:4 | F#4:4 D4:8 -:4
+"""
+for first in (0,40):
+    S.answers('Hero',first,HOME,110)
+S.rest('stab',2,2)
+S.rest('punch',4,2)
+S.rest('low',4,2)
+S.rest('Light',8,2)
+S.rest('Sky',10,3)
+S.rest('Light',13,2)
+S.rest('bows',8,3)
+S.rest('drum',8,2)
+S.rest('timpani',10,4)
+S.rest('Sky',16,2)
+S.rest('Hero',18,2)
+S.rest('punch',18,2)
+S.rest('stab',20,2)
+S.rest('low',20,3)
+for part in ('march','timpani','drum','round','bows'):
+    S.rest(part,24,4)
+S.rest('Hero',24,2)
+S.rest('Light',26,2)
+S.rest('Hero',28,2)
+S.add('Lark','whistle',db=-5.8,pan=-.12,hall=.48,group='Melody')
+S.line('Lark',24,"""
+-:6 G5 A5:3 G5:1 D5 B4 | A4:6 D5:2 F#5:6 - |
+D5:3 B4:1 F#4:4 B4:6 D5 | C#5:7 B4:1 A4:4 -:4
+""",95)
+S.rest('Gold',32,3)
+S.rest('Sky',35,2)
+S.rest('punch',32,2)
+S.rest('stab',34,2)
+S.rest('Gold',37)
+S.rest('Sky',40,3)
+S.rest('Gold',43)
+S.rest('bows',44,2)
+S.rest('Hero',44)
+for part in ('march','tamb','low','punch','stab','bows','drum','round','kettle','roll','harp'):
+    S.rest(part,47,start=6)
+S.pocket(('Sky','Hero'),-13)
+S.pocket(('Gold','stab','punch'),-5)
+S.pocket(('drum','tamb'),8)
+S.shape(0,-1.55,-.3,-1.75,.4,1.15)
+S.shape(.3,-.6,.15,-1.1,.1,.4,group='Drums')
+S.mix={'Melody':1.76,'Harmony':-.3,'Room':-.15}

@@ -30,7 +30,8 @@ def drum(sound, midi, duration, count, rng):
         y = np.sin(p)*np.exp(-t * (13 if duration < .12 else 10))
         y += .20*np.sin(p*2)*np.exp(-t*20)
         y += (.17*noise + .22*np.sin(23*p))*np.exp(-t*396)
-        y = np.tanh(1.95*y)*.68
+        y += .11*filter_sound(noise, (1800, 5200), 'bandpass')*np.exp(-t*144)
+        y = np.tanh(1.85*y)*.68
     elif sound in ('snap', 'break', 'floor'):
         p = TAU*(freq(midi)*t + 1.06*(1-np.exp(-t*71)))
         if sound == 'floor':
@@ -44,7 +45,9 @@ def drum(sound, midi, duration, count, rng):
                 tail = .58*wire*np.exp(-t*18) + .43*brush*np.exp(-t*12)
             else:
                 tail = .51*brush*np.exp(-t*8) + .31*wire*np.exp(-t*13)
-            y = np.tanh((body+tail)*1.5)
+            # Edge of the snare head. Vary the stick angle between hits.
+            crack = filter_sound(noise, (1700, 7100), 'bandpass') * np.exp(-t*67)
+            y = np.tanh((body*1.12 + tail*.86 + crack*rng.uniform(.31, .55))*1.29)
     elif sound in ('hat', 'wash'):
         rat = rng.uniform(.98, 1.02)
         ring = sum(np.sign(np.sin(TAU*f*rat*t)) for f in (351, 443, 556, 603, 801, 875))
@@ -89,7 +92,10 @@ def tone(kind, f, duration, rng):
             y = np.tanh(amp * (sine - overtone*(1.7 + .48*np.sin(t*21))))
             y = filter_sound(y, 620 if drive else 1210) + sine*.76
         return np.column_stack([y, y]) * gate(t, a, duration, rel)[:, None]
-    p = f * (t + (.0 if pad else .00088 * (1-np.exp(-91*t))))
+    # Only the hammered and plucked voices start above pitch. A fixed
+    # pitch scoop on every fast lead note made runs sound out of tune.
+    strike = .00055 if kind in ('ice', 'key', 'wire') else 0
+    p = f * (t + strike * (1-np.exp(-91*t)))
     if kind in ('ice', 'key', 'wire'):
         # Bell tine, two-op reed and glass pluck.
         p *= TAU
@@ -117,15 +123,19 @@ def tone(kind, f, duration, rng):
             y = .4*np.sin(TAU*p) + .86*np.sin(TAU*p + .50*np.sin(TAU*1.998*p))
         elif kind in ('sail', 'dust', 'aura', 'glide'):
             if kind == 'glide':
-                p2 = p - .0045*f * (1-np.exp(-t*23))
+                p2 = p - .00081*f * (1-np.exp(-t*28))
             else:
                 p2 = p
             y = saw(p2) + .58*saw(p2*(1+.0031*side)+.18)
             y += .44*saw(p2*(1-.0065*side)+.68) + .27*saw(p2*(1+.0092*side)+.31)
             y = filter_sound(y, {'sail':3400,'dust':2200,'aura':1560,'glide':3600}[kind])
             if not pad:
-                y -= np.sin(TAU*p2)*.49
-                y += .22*saw(p2*2+.09)
+                # The lead comes to the front with a soft second harmonic.
+                # Let the top of a long note settle before the next answer.
+                y -= np.sin(TAU*p2)*.52
+                y += .18*saw(p2*2+.09) * np.exp(-t*6)
+                y *= .81 + .19*np.exp(-t*9)
+                a = .009
             if kind == 'dust':
                 y *= .23+.77*np.exp(-t*9)
         else:

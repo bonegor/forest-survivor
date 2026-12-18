@@ -130,4 +130,63 @@ S.line('Bees',a,HOOK,103)
 a = play('Getaway', A, 'hive',1)
 S.line('Nectar',a,CHASE,110,octave=-1,gate=1.27)
 S.line('Bees',a+4,CHASE.split('|',4)[-1],105)
-S.mix={'Melody':1.3, 'Guitars':.6}
+# The thief whistles at the lookout. On the reply the horns stop short,
+# just before the bass walks past F natural to the Dorian sixth.
+SIGNAL = """
+-:8 E5:1 G5:1 A5:3 -:3 | A5:3 -:6 F#5:1 E5 D5:4 |
+-:8 B5:1 A5:1 G5:3 F#5:1 D5 | -:4 G5:5 E5:1 C5:3 -:3 |
+-:9 E5:1 A5:3 C6:1 B5 | A5:3 F#5:1 D5:2 -:4 A4 C5 D5 |
+-:6 F#5:3 D5:1 B4:3 -:3 | -:7 B4:1 D5:3 E5:1 -:4
+"""
+S.answers('Bees',0,SIGNAL,107,gate=.89)
+for bar in (1,3,5,7):
+    S.rest('Yellow',bar,start=8 if bar!=3 else 4)
+S.rest('Bop',0,2)
+S.rest('Punch',4,2)
+S.rest('piano',0,4)
+S.rest('Fuzz',4,4)
+S.rest('Queen',14,2)
+S.rest('Queen',16,3)
+S.rest('Bees',20,2)
+S.rest('Nectar',24,2)
+S.rest('Yellow',26,2)
+S.rest('Nectar',28,2)
+S.rest('Yellow',30,2)
+S.answers('Drone',24,"""
+A1!:3 E2:1 -:1 C3:1 A2:1 -:1 A1:3 E2:1 F2 F#2 |
+D2:3 -:1 A2:3 C3:1 D3:2 -:1 C3:1 A2 F#2 |
+G1:3 -:1 B1 D2:3 -:1 F#2:1 G2:1 B2 D2 |
+C2:4 G2:1 A2:1 C3:3 -:1 G2:1 E2:1 - B1 |
+A1!:3 C2:1 E2:2 -:1 G2:1 A2:3 E2:1 C2:1 C#2:3 |
+D2:3 -:1 A1:1 D2:1 F#2:3 -:1 A2:1 C3:1 D3:3 -:1 |
+B1:3 F#2:1 A2:2 B2:2 -:3 A2:1 F#2:2 F2:2 |
+E2!:3 B1:1 D2:2 E2:3 -:7
+""",111,gate=.82)
+S.rest('Bees',32,2)
+S.rest('Nectar',34,2)
+S.rest('Fuzz',36)
+S.rest('Yellow',40,2)
+S.rest('Queen',42,2)
+S.rest('piano',44,4)
+S.rest('Nectar',48,4)
+S.rest('Bees',52,2)
+S.rest('Bees',56,2)
+S.rest('Yellow',58,2)
+S.rest('Nectar',66,2)
+S.rest('Queen',68,3)
+# Break in unison, one silent beat and a short pickup to the last chorus.
+for part in ('kit','kick','snap','Drone','Pocket','Bop','Punch','piano'):
+    S.rest(part,71,start=8,end=14)
+S.rest('Queen',72,6)
+S.answers('Bees',72,SIGNAL,111,gate=.96)
+S.rest('Fuzz',76,2)
+S.rest('Yellow',75,start=4)
+S.rest('Yellow',77,start=8)
+S.rest('Nectar',84,2)
+S.pocket(('Punch','Bop','Yellow'),-6)
+S.pocket(('clap','snap'), 10)
+S.pocket(('Nectar','piano','shaker'),6,10,grid=1)
+S.shape(-.3,-1.15,.45,-.58,-2.35,.2,-1,.6,-1.35,1.1,-.45)
+S.shape(-.3,-.25,0,.7,-.85,0,0,-.3,0,.35,-.3,group='Bass')
+S.shape(0.5, 4.35, 3.8, 1.3, -0.25, 0, 4, 0.85, 3.1, 0.38, 4.23, group='Melody')
+S.mix={'Melody':1.68,'Guitars':2.65,'Harmony':-.7,'Bass':-.1}

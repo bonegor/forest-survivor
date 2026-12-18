@@ -1,9 +1,11 @@
 import { SECOND_WIND as album } from '../js/engine/combat-music.js';
-import { musicFile } from '../js/engine/music-output.js';
+import { recordingUrl, SCORE_VERSION } from '../js/engine/music-output.js?mix=second-wind-2';
+import { fightMix } from './fight-mix.js';
 
 const byId = id => document.getElementById(id);
 const audio = document.querySelector('audio');
 const seek = byId('seek');
+const mix = fightMix(audio, byId('mix'));
 const list = byId('list');
 
 // Let the player listen while doing other things. On return to an audible
@@ -26,11 +28,14 @@ window.addEventListener('pagehide', disconnect);
 window.addEventListener('pageshow', () => { if (!audio.paused) listen(); });
 // Some mobile systems only let hardware buttons control playback volume.
 const volume = byId('volume');
+// Leave 1.5 dB for the sum of the recording and the extra fight parts.
+// Both use the same coefficient, even when comparing at full volume.
+const level = () => .84 * volume.value / 100;
 try {
-  audio.volume = volume.value / 100;
-  if (Math.abs(audio.volume - .7) < .001) {
+  audio.volume = level();
+  if (Math.abs(audio.volume - level()) < .001) {
     byId('volume-control').hidden = false;
-    volume.addEventListener('input', () => { audio.volume = volume.value / 100; });
+    volume.addEventListener('input', () => { audio.volume = level(); });
   }
 } catch { /* Leave system volume in charge. */ }
 const two = n => String(n).padStart(2, '0');
@@ -91,6 +96,7 @@ async function play() {
   byId('message').textContent = '';
   if (audio.error) audio.load();
   try {
+    mix.resume();
     await audio.play();
   } catch (error) {
     if (ticket !== request || error.name === 'AbortError') return;
@@ -115,17 +121,26 @@ function select(i, start, link = true) {
   const t = album[index];
   rows[index].setAttribute('aria-current', 'true');
   byId('song').textContent = t.name;
+  const note = {
+    title: 'The horn call returns in the last boss fight.',
+    village: 'Fiddle and flute trade a tavern reel.',
+    results: 'The cello answers a falling piano line.',
+    victory: 'The title melody returns in the strings.',
+  }[t.cue];
+  byId('note').hidden = !note;
+  byId('note').textContent = note || '';
   byId('place').textContent = two(index + 1) + ' · ' + t.place;
   byId('style').textContent = t.genre + ' · ' + t.bpm + ' BPM';
   byId('length').textContent = clock(Math.round(t.seconds));
   byId('message').textContent = '';
-  byId('cover').src = (artwork[t.cue] || 'forest') + '.png';
-  byId('mp3').href = path('portable/' + t.file.replace(/\.ogg$/, '.mp3'));
+  byId('cover').src = (artwork[t.cue] || 'forest') + '.png?mix=' + SCORE_VERSION;
+  byId('mp3').href = path(recordingUrl('portable/' + t.file.replace(/\.ogg$/, '.mp3')));
   byId('mp3').download = two(index + 1) + ' - ' + t.name + '.mp3';
   document.title = t.name + ' · Second Wind · Forest Survivor';
   if (link) history.replaceState(null, '', '#' + t.id);
   audio.pause();
-  source = path(musicFile(t.file, audio));
+  mix.select(t.file);
+  source = path(recordingUrl(t.file, audio));
   audio.src = source;
   seek.max = t.seconds;
   seek.disabled = true;
@@ -140,7 +155,7 @@ audio.addEventListener('play', showState);
 audio.addEventListener('pause', showState);
 audio.addEventListener('playing', () => { byId('message').textContent = ''; });
 audio.addEventListener('error', () => {
-  if (source.endsWith('.ogg') && audio.error && audio.canPlayType('audio/mpeg')) {
+  if (source.split('?')[0].endsWith('.ogg') && audio.error && audio.canPlayType('audio/mpeg')) {
     source = byId('mp3').href;
     audio.src = source;
     play();

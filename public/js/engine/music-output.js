@@ -6,6 +6,14 @@ export function musicFile(file, probe) {
   return file;
 }
 
+// Keep saved ids and relative asset paths stable when a mix is replaced.
+// The game, previews, extra fight parts and album use the same revision.
+export const SCORE_VERSION = 'second-wind-2';
+export function recordingUrl(file, probe) {
+  const path = musicFile(file, probe);
+  return /^(portable\/)?second-wind\//.test(path) ? path + '?mix=' + SCORE_VERSION : path;
+}
+
 // Some embedded players can play recordings but have no Web Audio API.
 // Share the normal transport, loop, preview and fade timings. Only the
 // output stage differs. No synthesized effects or sample bank in this case.

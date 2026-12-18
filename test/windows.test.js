@@ -8,6 +8,7 @@ import { SaveStore, MAX_VALUE_BYTES } from '../desktop/save-store.cjs';
 import { assetHandler, assetURL, ORIGIN, GAME, LAB } from '../desktop/host.cjs';
 import { windowsPaths } from '../tools/build-windows.mjs';
 import { releaseFiles } from '../tools/build-itch.mjs';
+import { recordingUrl } from '../public/js/engine/music-output.js';
 import * as P from '../public/js/shared/profile.js';
 
 function directory(t) {
@@ -32,6 +33,21 @@ test('Windows uses the release files, with no route to game tools or data outsid
     ORIGIN + 'js/bots/driver.js', ORIGIN + 'js/dev/panel.js', ORIGIN + 'index.html?dev']) {
     assert.equal(assetURL(root, shipped, url), null);
   }
+});
+
+test('the installed player finds both versions of each song, preview and fight part under its web cache key', () => {
+  const files = new Set(releaseFiles());
+  const root = fileURLToPath(new URL('../public/', import.meta.url));
+  let count = 0;
+  for (const name of files) {
+    if (!/^audio\/music\/(portable\/)?second-wind\/.+\.(ogg|mp3)$/.test(name)) continue;
+    const url = ORIGIN + 'audio/music/' + recordingUrl(name.slice('audio/music/'.length));
+    assert.equal(assetURL(root, files, url), assetURL(root, files, ORIGIN + name), name);
+    assert.equal(assetURL(root, files, url + '&extra=1'), null);
+    count++;
+  }
+  assert.equal(count, 2 * (15 + 15 + 11));
+  assert.equal(assetURL(root, files, GAME + '?mix=second-wind-2'), null);
 });
 
 test('native loader forwards byte ranges and restricts navigation for both pages', async () => {

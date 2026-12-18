@@ -35,6 +35,38 @@ def filter_band(wave, lo, hi, order=2):
     return signal.sosfilt(sos, warm)[:, 5400:]
 
 
+def bell(wave, centre, q, db_gain):
+    """Peaking EQ with a circular warm-up, no phasey parallel band subtraction."""
+    angle = 2*np.pi*centre/RATE
+    a = 10**(db_gain/40)
+    width = np.sin(angle)/(2*q)
+    middle = -2*np.cos(angle)
+    b = np.array([1+width*a, middle, 1-width*a], dtype='f')
+    d = np.array([1+width/a, middle, 1-width/a], dtype='f')
+    warm = np.concatenate((wave[:, -5400:], wave), axis=1)
+    return signal.lfilter(b, d, warm)[:, 5400:]
+
+
+def rides(song, group, frames):
+    # A conductor starts to lift the band in time for the new downbeat.
+    # Return to the FIRST value before the wrap, even in a quiet coda.
+    curves = song['curves']
+    if group not in curves:
+        return 1.
+    levels = curves[group]
+    out = np.empty(frames, dtype='f')
+    for i, section in enumerate(song['sections']):
+        lo = round(section['start_sec']*RATE)
+        hi = round(section['end_sec']*RATE)
+        nxt = levels[(i+1) % len(levels)]
+        # Longer lift into a new section; leave beats free before a cut.
+        fade = min(hi-lo, round(song['bar_sec']*RATE*(.8 if nxt > levels[i] else .32)))
+        out[lo:hi-fade] = 10**(levels[i]/20)
+        curve = .5 - .5*np.cos(np.linspace(0, np.pi, fade, dtype='f'))
+        out[hi-fade:hi] = 10**((levels[i] + (nxt-levels[i])*curve)/20)
+    return out
+
+
 def loud_part(wave):
     # Set faders against played phrases instead of the rests between them.
     n = 5292
@@ -80,6 +112,60 @@ def ducking(song, frames):
     return np.roll(env, -47)
 
 
+def fret(wave, notes, metal):
+    """Lean into a long high note. Keep the pick and the following attack on time."""
+    for k, (at, length, pitch, velocity, switch) in enumerate(notes):
+        if switch or pitch < 48 or length < .2:
+            continue
+        if k + 1 < len(notes):
+            length = min(length, notes[k+1][0] - at)
+        start, stop = round(at * RATE), min(wave.shape[1], round((at + length) * RATE))
+        if stop - start < RATE * .16:
+            continue
+        samples = np.arange(stop - start)
+        t = samples / RATE
+        vibrato = (5.6 if metal else 6.05) + .42*np.sin(k*1.63)
+        cents = (22 if metal else 16) * min(1, length/.39)
+        radius = RATE*np.log(2)*cents / (1200*2*np.pi*vibrato)
+        onset = np.clip((t-.085) / .094, 0, 1)
+        off = np.clip((t[-1]-t) / .045, 0, 1)
+        wobble = np.sin(2*np.pi*vibrato*t - 2.45) * radius * onset * off
+        # A small scoop on sustained real accents. The read head
+        # returns to nominal speed before the fretting hand vibrates.
+        if pitch >= 64 and length >= .3 and velocity >= 104 and k % 5 in (0, 2):
+            wobble -= (27 if metal else 19) * np.sin(np.clip(t/.12, 0, 1) * np.pi)**2
+        for channel in wave:
+            sample = channel[start:stop]
+            sample[:] = np.interp(samples + wobble, samples, sample)
+    return wave
+
+
+def cabinet(wave, metal, rhythm=False):
+    """Drive the midrange into the amp. Filter *after* the overdrive
+    as well, as the guitar speaker and off-axis mic would."""
+    source = wave / loud_part(wave)
+    x = filter_band(source, 119 if rhythm else 163, 7800)
+    x = bell(x, 790 if metal else 1240, .66, 3.2)
+    x = bell(x, 3230, 1.15, -3.2)
+    # Work in blocks at four times the song sample rate. Include both
+    # sides of the resampling filter and discard the guard samples.
+    driven = np.empty_like(x)
+    drive = 2.85 if metal else 2.2 if rhythm else 1.76
+    for start in range(0, x.shape[1], RATE * 9):
+        stop = min(start + RATE * 9, x.shape[1])
+        block = x.take(np.arange(start-40, stop+40), axis=1, mode='wrap')
+        hot = signal.resample_poly(block, 4, 1, axis=1) * drive
+        hot = np.tanh(hot + .165) - np.tanh(np.float32(.165))
+        hot = np.tanh(hot * (1.8 if metal else 1.28))
+        driven[:,start:stop] = signal.resample_poly(hot, 1, 4, axis=1)[:,40:-40]
+    driven = filter_band(driven, 90, 5300 if metal else 5850, 4)
+    driven = bell(driven, 291 if rhythm else 490, .89, 2.9)
+    driven = bell(driven, 1420, 1.9, -1.6)
+    driven = bell(driven, 3900, 1.0, -2.35)
+    drive_mix = .94 if metal else .88 if rhythm else .8
+    return (1-drive_mix) * source + drive_mix * driven / loud_part(driven)
+
+
 def channel(sound, strip, wave, duck):
     gain, pan, send, echo, depth = strip
     if sound in BASSES or sound in ('kick','bass','boom'):
@@ -93,13 +179,26 @@ def channel(sound, strip, wave, duck):
         lo, hi = 109, 15750
     wave = filter_band(wave, lo, hi)
     if sound in ('sail', 'spark', 'glide', 'fiddle', 'brass', 'whistle', 'strings'):
-        wave -= .24*filter_band(wave, 2600, 5200)
-    elif sound in ('piano','zither','harp','low','bows'):
-        wave += .18*filter_band(wave, 2450, 7500)
+        wave = bell(wave, 3200, 1.18, -2.7)
+    if sound in ('brass','horn','stab','call','bone','punch'):
+        wave = bell(wave, 930, 1.26, -1.75)
+    if sound in ('strings','viola','cello','aura','dust','middle','horn','piano'):
+        wave = bell(wave, 382, 1.05, -2.1)
+    if sound in ('metal_lead','rock_lead','metal_rhythm','rock_rhythm'):
+        wave = bell(wave, 2950, 1.6, -2.6)
+    if sound in ('piano','zither','harp','low','bows','flute','aura','strings'):
+        wave = bell(wave, 6550, .72, 1.8)
+    if sound in BASSES or sound == 'bass':
+        # Leave the sub to the kick and keep the note clear on small speakers.
+        wave = bell(wave, 137, .87, 1.4)
+    if sound == 'kick':
+        wave = bell(wave, 67, 1.02, 1.25)
+    if sound in ('break', 'snap', 'snare', 'drums'):
+        wave = bell(wave, 216, 1.2, 1.65)
     # Share the pan position between both channels of a stereo microphone.
     centre = wave.mean(axis=0)
     side = wave[0]-centre
-    width = .77 if sound in STRINGS else .88 if sound in ('dust','sail','glide') else .99
+    width = .84 if sound in STRINGS else .92 if sound in ('dust','sail','glide') else .99
     wave[0] = centre * np.sqrt(1-pan) + side*width
     wave[1] = centre * np.sqrt(1+pan) - side*width
     wave *= 10**((gain-22)/20) / loud_part(wave)
@@ -113,6 +212,7 @@ def mix(export, song, session):
     duck = ducking(song, frames)
     buses = {}
     room, echoes = (np.zeros((2, frames), dtype='f') for _ in range(2))
+    curves = {key: rides(song, key, frames) for key in song['curves']}
     for tr in song['tracks']:
         name, group = tr['name'], tr['group']
         rate, source = read_wav(str(export/'stems'/(safe_name(name)+'.wav')))
@@ -120,7 +220,16 @@ def mix(export, song, session):
         tail = source[:, frames:]
         tail[:, -11025:] *= np.linspace(1, 0, 11025)
         source[:, :tail.shape[1]] += tail
-        wave = channel(tr['sound'], tr['strip'], source[:, :frames], duck)
+        dry = source[:, :frames]
+        if tr.get('amp'):
+            metal = tr['amp'] == 'metal'
+            rhythm = tr['amp'] == 'crunch'
+            if not rhythm:
+                fret(dry, tr['notes'], metal)
+            dry = cabinet(dry, metal, rhythm)
+        wave = channel(tr['sound'], tr['strip'], dry, duck)
+        if group in curves:
+            wave *= curves[group]
         if group not in buses:
             buses[group] = np.zeros_like(wave)
         buses[group] += wave
@@ -131,7 +240,7 @@ def mix(export, song, session):
     delay_bus = np.roll(echoes[::-1], delay, axis=1)
     delay_bus += np.roll(echoes, 2*delay, axis=1) * .44
     delay_bus += np.roll(echoes[::-1], 3*delay, axis=1) * .19
-    buses['Room'] = .72*hall(room+delay_bus*.43, song['hall'], song['seed']) + delay_bus
+    buses['Room'] = .63*hall(room+delay_bus*.34, song['hall'], song['seed']) + delay_bus*.86
     tracks = []
     output = np.zeros_like(room)
     (session/'stems').mkdir(parents=True, exist_ok=True)
@@ -140,6 +249,11 @@ def mix(export, song, session):
         audio *= .51 * 10**(song['mix'].get(name, 0)/20)
         if name == 'Drums':
             audio[:] = .33*np.tanh(audio/.33)
+        audio *= curves.get('mix', 1.)
+        if name == 'Harmony':
+            audio = bell(audio, 1180, .67, -1.1)
+        if name == 'Room':
+            audio = bell(audio, 390, .86, -2.1)
         print(f'{name:10s} {db(rms(audio)):6.1f} rms {db(np.max(abs(audio))):6.1f} peak', flush=True)
         write_wav_float(str(session/'stems'/(name+'.wav')), RATE, audio)
         output += audio
@@ -147,7 +261,9 @@ def mix(export, song, session):
     (session/'song.json').write_text(json.dumps({**song, 'mix':{}, 'tracks':tracks}, indent=2))
     # Work across bar one so a compressor release cannot interrupt the loop.
     output = filter_band(output, 29, 18000)
-    output -= .11*filter_band(output, 2280, 3900)
+    output = bell(output, 2880, .92, -1.15)
+    output = bell(output, 710, .8, -.8)
+    output = bell(output, 9150, .75, .85)
     return output
 
 
@@ -158,11 +274,14 @@ def loop_master(raw, target):
     return loop[:, RATE:-RATE]
 
 
-def audition(audio, start):
+def audition(audio, start, target):
     clip = audio[:, start:start+10*RATE].copy()
     clip[:, :441] *= np.linspace(0, 1, 441)
     clip[:, -16538:] *= np.linspace(1, 0, 16538)
-    return clip
+    # The preview starts on a hook, often the loudest ten seconds. Match
+    # its perceived level to the stage, keeping codec overshoot in reserve.
+    gain = min(target - lufs(clip, RATE), -2.25 - db(true_peak(clip)))
+    return clip * np.float32(10**(gain/20))
 
 
 def ff(*args, capture=False):
@@ -234,7 +353,7 @@ def finish(slug, export, song, install=False, check=False):
     full = loop_master(raw, song['game'])
     entry = dict(id=slug, title=song['title'], key=song['key'], bpm=song['bpm'],
                  bars=song['sections'][-1]['end_bar'], rate=RATE, preview_start=song['preview']*song['bar_sec'])
-    clip = audition(full, round(entry['preview_start']*RATE))
+    clip = audition(full, round(entry['preview_start']*RATE), song['game'])
     portable = {}
     for kind, name, master_audio in [('audio',slug,full), ('preview',slug+'-10s',clip)]:
         ogg, mp3 = encode(folder, name, song['title'], master_audio, song['game'], kind=='preview')

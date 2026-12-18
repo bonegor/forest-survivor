@@ -6,6 +6,19 @@ The score has fifteen original instrumental pieces. The eleven fight songs run f
 
 Bar numbers here start at one. Each written bar has four beats. The folk and swing parts subdivide the beat in three. The scores use zero-based section offsets internally. The MIDI files open in Sonar or another sequencer. To edit there, assign instruments to the named parts. For exact articulations, use the Python arrangements.
 
+## Second edition
+
+The melodies and song IDs carry over. The new arrangements leave space for the instruments to answer one another. For example, listen for the flute after the brass in Iron Wings, the break in the rhythm section under the cello and piano, then the return to galloping triplets. The staccato rhythm guitars and the singing upper guitar on Skybreaker have separate amplification, with vibrato on the held notes.
+
+[The album player](https://gamevibe.si/soundtrack/#iron-wings) starts with the full recording. On browsers with Web Audio, try **Skirmish** for added percussion or **Horde** for the loudest fight, including the pitched answers. The next entrance follows the bar line. During a written break the band stays out. The MP3 download is always the album arrangement.
+
+### Music during a run
+
+- The first automatic play of a map or Dungeon Run theme starts with the intro. On later visits in the same session two other downbeats take turns with the intro. A pinned choice keeps its start. The game remembers the playhead when returning from a side crypt or boss.
+- [The game player](../../../public/js/engine/battle-score.js) counts nearby, active threats and follows a boss’s remaining health. A crowd raises the intensity faster than it falls when the last enemy leaves. Casting an ultimate cues a short accent on the beat and lifts the intensity for eight beats.
+- [The extra parts](parts.py) follow the same chords and tempo as each score. The first three slots are two percussion patterns and a turnaround. The fourth is a short accent. The remaining slots hold replies to the fourth bar of a phrase. The two percussion patterns alternate across loops. A zero in the [bar table](../../../public/js/engine/battle-parts.js) keeps all four bars open.
+- Only the current fight needs an extra recording. The media element supplies the time. Each slot contains a sixteenth-note pickup and space for the room to decay. When a seek or stall interrupts the music, the game drops pending notes. The parts follow the same volume, ducking and fade as the recording. The full song still plays without the extra recording or Web Audio.
+
 ## 01 · [Over the Hill](https://gamevibe.si/soundtrack/#over-the-hill)
 
 **Title** · 112 BPM · D major · 2:34 · [Arrangement](over-the-hill.py) · [MIDI](midi/over-the-hill.mid)
@@ -150,6 +163,8 @@ For a complete set, run the following in a studio checkout. Each song produces i
 py -B tools/music/second-wind/build.py over-the-hill last-orders copper-sun whitewater honey-thief run-with-the-stag black-glass --check --install
 py -B tools/music/second-wind/build.py lock-and-key bone-parade fire-below red-flag iron-wings skybreaker the-long-road raise-the-colours --check --install
 node tools/music/second-wind/catalogue.mjs
+py -B tools/music/second-wind/parts.py
+node tools/music/second-wind/covers.mjs
 py -B tools/music/second-wind/album.py
 ```
 
@@ -157,4 +172,6 @@ py -B tools/music/second-wind/album.py
 
 [album.py](album.py) writes a separate tagged 320 kbps listening edition with cover and playlist to `Finished/Second Wind` in the studio, choosing a new version folder on subsequent runs. The listening edition has ending fades. The game uses seamless loops. Regenerate the five landscape covers from the game’s title scene with `node tools/music/second-wind/covers.mjs` using Chrome and Playwright.
 
-Run `node tools/music-flow-check.mjs` for the map, floor, boss and loop checks. Its browser profiles are isolated from player saves.
+When changing a score, rebuild its parts and check the written breaks and entry bars in the [parts manifest](../../../public/audio/music/second-wind/parts/manifest.json). Bump `SCORE_VERSION` in [music-output.js](../../../public/js/engine/music-output.js) and the matching album page query strings for a new recording release. This updates cached media without changing saved song choices.
+
+Run `node tools/music-flow-check.mjs` for map, floor, boss and loop checks. Use `node tools/music-battle-check.mjs` for all eleven fight recordings and `node tools/album-check.mjs` for the public player. The last two also accept `--mp3` and `--engine=firefox` or `--engine=webkit`. These checks use browser profiles isolated from player saves.

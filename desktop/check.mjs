@@ -2,11 +2,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createReadStream, mkdirSync, mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { createReadStream, mkdirSync, mkdtempSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { _electron } from 'playwright-core';
 import { windowsPaths } from '../tools/build-windows.mjs';
+import { SCORE_VERSION } from '../public/js/engine/music-output.js';
 import { GAME, LAB } from './host.cjs';
 import { SaveStore } from './save-store.cjs';
 
@@ -136,7 +138,16 @@ try {
     await click('back');
     await click('play');
     await active('combat-copper-sun');
-    console.log('Live Sunscorch music OK');
+    // Resolve the extra recording through the installed app protocol.
+    // The title can play even if a portable build lost its fight parts.
+    await page.waitForFunction(() => window.sound.musicState().battle?.status === 'ready', null, { timeout: 12000 });
+    const copied = await page.evaluate(() => {
+      const current = window.sound.musicState().tracks.get('combat-copper-sun');
+      return { file: current.parts, version: new URL(current.el.src).searchParams.get('mix') };
+    });
+    assert.equal(copied.file, 'second-wind/parts/copper-sun.ogg');
+    assert.equal(copied.version, SCORE_VERSION);
+    console.log('Live Sunscorch music and fight parts OK');
     await instance.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
     await page.waitForTimeout(1800);
     assert.ok(!page.isClosed());
@@ -196,5 +207,8 @@ try {
     console.log('Portable save exported, imported and written to disk');
   });
 } finally {
-  rmSync(test, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  // Windows may keep the freshly launched Electron executable mapped
+  // briefly after the final window closes. Allow the renderer to exit
+  // between retries. Report a persistent lock instead of ignoring it.
+  await rm(test, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
 }

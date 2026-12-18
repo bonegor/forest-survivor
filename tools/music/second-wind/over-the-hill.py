@@ -1,9 +1,9 @@
 """Title — a call in the hills, turned into a travelling song in twelve-eight."""
-from score import Score
+from score import Score, Chord
 
 S = Score('Over the Hill', 112, 'D major', 421, 24, room=2.14, mix=-15, game=-18.7, delay=1)
-S.add('Horizon', 'horn', db=-.65, pan=.09, hall=.43, echo=.07, group='Melody')
-S.add('Daylight', 'strings', db=-3, pan=-.14, hall=.39, group='Melody')
+S.add('Horizon', 'horn', db=-1.85, pan=.09, hall=.38, echo=.045, group='Melody')
+S.add('Daylight', 'strings', db=-3.6, pan=-.28, hall=.36, group='Melody')
 S.add('Call', 'brass', db=-7, pan=.17, hall=.40, echo=.06, group='Melody')
 S.add('Wind', 'flute', db=-3.8, pan=.14, hall=.47, echo=.18, group='Melody')
 S.add('Pines', 'cello', db=-4, pan=.23)
@@ -55,7 +55,7 @@ def section(name, changes, kind, v):
         notes = c.voice(51)
         S.note('Pines', b, 0, 15.9, c.bass(38), v, .99, hum=7)
         S.note('Clouds', b, 0, 16, notes, v-3, 1)
-        if i in (0,4) and not soft:
+        if (i == 0 or i == 4 and high) and not soft:
             S.hits('boom', b, [0], v+6)
             S.hits('crash', b, [0], v-5)
         if i==0 and high and b:
@@ -63,7 +63,7 @@ def section(name, changes, kind, v):
         S.pulse('harp', b, c, '0.234.3.2.1.' if i%2 else '0.23452.342.', v-7, 46, gate=2.73)
         if not soft:
             S.low('felt', b, c, [(0,8),(8,5.3),(13.33,2.67,7)], v-3)
-            S.hits('timpani', b, 'X....+x.....' if i%2 else 'X..+..x..+..', v-4)
+            S.hits('timpani', b, 'X.....+.....' if i%2 else 'X.....x..+..', v-5)
             S.hits('drum', b, 'X..x.+X.x+..', v)
             S.hits('march', b, '...X.g...x.g' if i%2 else '...x.....X..', v-3)
             S.pulse('low', b, c, '0.002.0.002.' if i%2 else '00.20.00.23.', v, 38)
@@ -123,4 +123,64 @@ for a in (0, 24, 56):
     for i, pitch in enumerate(('D3','G2','F#2','A2','G2','F#2','E2','A2') if a != 24 else
                               ('B2','G2','A2','F#2','G2','B2','E2','A2')):
         S.note('Vale', a+i, 0, 9.5 if i%2 else 13.5, pitch, 91 if i%2 else 103, .96)
-S.mix = {'Melody': 1.5, 'Harmony': -.6}
+# Give the horn the ridge all to itself. Two strings move in contrary
+# motion around it. The octave doubling is saved for the homecoming.
+S.add('Hearth', 'viola', db=-6.1, pan=.27, hall=.33)
+S.add('Lark', 'reed', db=-5.0, pan=.17, hall=.45, echo=.09, group='Melody')
+S.add('Glint', 'pizz', db=-8, pan=.26, hall=.32)
+S.answers('Daylight',0,"""
+-:6 F#4:3 E4:3 | D4:6 -:3 B4:1 A4:2 |
+F#4:6 -:2 A4 G4:2 F#4 | E4:3 C#5:6 -:3 |
+B4:3 A4:3 G4:6 | A4:3 -:2 D5 C#5:3 F#4:3 |
+G4:6 E4:3 D4:3 | C#4:6 -:3 E4 G4 A4
+""",95,size=12)
+S.rest('Horizon',6,1)
+S.rest('march',0,2)
+S.rest('jingle',0,4)
+S.rest('low',0,2)
+S.rest('bows',0,4)
+S.rest('Bells',1,3)
+S.rest('Bells',5,3)
+S.line('Lark', 4, """
+-:6 B4:3 D5 E5 F#5 | A5:3 F#5:3 -:6 |
+D5:3 E5 F#5 G5 G5:2 B5:2 A5:2 | E5:6 -:6
+""",95, size=12)
+# Carry a two-beat hand-off across the softer valleys. The last note of
+# this descent foreshadows the piano and cello figure after a defeat.
+S.line('Hearth',8,"""
+-:12 | -:6 F#3:3 A3:3 | B3:6 D4:3 B3:3 | A3:6 E4:6 |
+D4:4 B3:2 G3:6 | A3:3 D4:3 F#3:6 | G3:3 B3:3 D4:4 E4:2 | C#4:8 -:4
+""",87,size=12)
+S.rest('Wind',16,4)
+S.rest('Daylight',20,2)
+S.rest('Call',28,2)
+S.answers('Horizon',24,"""
+B3:6 F#3:3 B3:3 | D4:6 G3:6 | A3:6 E4:3 C#4:3 | D4:6 F#4:3 A4:3 |
+G4:6 D4:3 G3:3 | B3:3 D4:3 F#4:6 | E4:4 D4:2 B3:3 G3:3 | A3:9 -:3
+""",108,size=12)
+for b in (24,48,56):
+    S.choir('Hearth',b,vel=94,lo=51,hi=69,omit=(3,7))
+for b in (8,16,40,64):
+    for j in (0,1,2,4,5,6):
+        chord = Chord(S.changes[b+j])
+        S.pulse('Glint', b+j, chord, '...2.3...12.' if j%2 else '.2.3.....22.', 90, 56, gate=.62)
+S.rest('Bank',34,2)
+S.rest('Horizon',36,2)
+S.rest('Wind',40,2)
+S.rest('Bank',42,2)
+S.rest('Horizon',48,4)
+S.line('Lark',48, RISE.split('|',4)[0]+' | '+RISE.split('|')[1],102,size=12)
+# Do not replay all three voices in unison for eight bars.
+S.rest('Call',56,2)
+S.rest('Daylight',58,2)
+S.rest('Call',60,2)
+S.rest('Horizon',61,1)
+S.rest('Clouds',64,8)
+S.rest('Pines',64,2)
+S.rest('harp',68,2)
+S.pocket(('harp', 'Glint'), 5, 5, 4/3)
+S.pocket(('drum','timpani'), -4)
+S.shape(-.8, -1.6, -.9, .8, -.2, -1.2, -.8, 1.3, -1.8)
+S.shape(-2.2,-1.5,-1.4,0,-1.7,-2,-1.1,.6,-1.9,group='Drums')
+S.shape(0, -0.15, 0, 0.85, 3.2, -0.15, 0.85, 1.1, 0, group='Melody')
+S.mix = {'Melody': 1.7, 'Harmony': -.9,'Drums':-.5, 'Bass':.7}

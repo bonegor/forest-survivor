@@ -302,7 +302,7 @@ export class Game {
       this.hazards = makeHazards(this, this.look);
       this.player.x = this.world.start.x;
       this.player.y = this.world.start.y;
-      playMusic(this.map.music);
+      playMusic(this.map.music, { fresh: true });
     }
     for (const id of startWeapons(HEROES[o.hero])) this.addWeapon(id);
     this.syncGearWeapons();

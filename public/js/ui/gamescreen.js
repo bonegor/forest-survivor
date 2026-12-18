@@ -3,7 +3,7 @@
 // trophy's or an altar's (ui/trophy.js) and Nanni's shop (ui/shop.js).
 
 import { input, padKey } from '../engine/input.js';
-import { sfx } from '../engine/audio.js';
+import { scoreFight, sfx } from '../engine/audio.js';
 import { view } from '../engine/view.js';
 import { saveSettings, seenBox } from '../engine/storage.js';
 import { ease } from '../engine/util.js';
@@ -150,6 +150,7 @@ export class GameScreen {
   }
 
   leave() {
+    scoreFight(null, true);
     input.joystickEnabled = false;
     input.touchRegions = null;
     input.stick.active = false;
@@ -200,6 +201,7 @@ export class GameScreen {
 
   frame(dt) {
     const app = this.app, g = this.game;
+    scoreFight(this.overlay ? null : g);
     this.touchFor(this.overlay); // however the overlay came or went
     if (!this.overlay) {
       // Left behind on a stairway, at a crypt door or in a faint: paused once the run is back in play.

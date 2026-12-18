@@ -111,9 +111,9 @@ const AUTO = {
   menu: { id: 'by-place', name: 'By place', genre: 'Second Wind', cue: 'title',
     help: 'Play {Over the Hill} on the title screen and {Last Orders} in camp.' },
   battle: { id: 'by-map', name: 'By map', genre: 'Second Wind', cue: 'desert',
-    help: 'Play the {Second Wind} theme for each map. Pick one song below to use it everywhere.' },
+    help: 'Each map has a {Second Wind} theme. Drums join as the horde closes in.' },
   boss: { id: 'by-boss', name: 'By boss', genre: 'Second Wind', cue: 'boss',
-    help: 'Play {Red Flag}, {Iron Wings} and {Skybreaker} as each boss arrives.' },
+    help: '{Red Flag}, {Iron Wings} and {Skybreaker} build as the boss loses health.' },
   crypt: { id: 'by-floor', name: 'By floor', genre: 'Second Wind', cue: 'dungeon-crypt',
     help: 'Play the {Second Wind} theme for each floor. A side crypt gets {Lock and Key}.' },
 };
