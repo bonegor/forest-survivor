@@ -28,8 +28,13 @@ function drawGuard(ctx, c, p, age, soft) {
     'ycUuwuUcy', 'ycuUwUucy', '.ycUUUcy.', '..ycUcy..', '...ycy...', '....y....',
   ]] }).frames[0].c;
   const S = c.S, t = age / 0.5;
-  const x = (p.x - c.x + p.guardSide * (14 + (soft ? 0 : 4 * (1 - t) ** 3))) * S;
-  const y = (p.y - c.y - 10 - (soft ? 0 : 6 * t)) * S;
+  // Keep it beside the resting figure through steps and turns. Cap the
+  // offset at one ring width so a long bow cannot push it into the crowd.
+  const spr = SPR[p.hero.sprite], rest = idleFrame(spr, 0);
+  const radius = Math.max(rest.w / 2 - rest.box[0], rest.box[2] - rest.w / 2) / spr.hires;
+  const reach = Math.min(HERO_MARK.rx * 2, radius + f.width / 2 + 1) + (soft ? 0 : 4 * (1 - t) ** 3);
+  const x = Math.round((p.x - c.x) * S) + p.guardSide * reach * S;
+  const y = Math.round((p.y - c.y) * S) - (8 + (soft ? 0 : 6 * t)) * S;
   ctx.globalAlpha = Math.min(1, (1 - t) * 2) * (soft ? 0.7 : 1);
   ctx.drawImage(f, Math.round(x - f.width * S / 2), Math.round(y - f.height * S / 2), f.width * S, f.height * S);
   ctx.globalAlpha = 1;
@@ -512,9 +517,11 @@ export const SceneDraw = {
     // Let the rim fade in with the local press of bodies, not the size of the whole wave.
     // Keep numbers, threats, shots and the hero's own colour above the shade.
     if (pressure > 2 && !p.dead) {
-      const d = 86 * S, k = Math.min(1, (pressure - 2) / 7);
+      // Centre the shade at the chest. The falloff needs to extend past
+      // the tallest helmet and the end of a bow, even on a busy floor.
+      const d = 122 * S, k = Math.min(1, (pressure - 2) / 7);
       ctx.globalAlpha = 0.8 * k;
-      ctx.drawImage(glow('#160e24'), Math.round((p.x - c.x) * S - d / 2), Math.round((p.y - c.y - 12) * S - d / 2), d, d);
+      ctx.drawImage(glow('#160e24'), Math.round((p.x - c.x) * S - d / 2), Math.round((p.y - c.y - 18) * S - d / 2), d, d);
       ctx.globalAlpha = 1;
       drawCrowdRim(ctx, p, k);
     }
@@ -595,7 +602,7 @@ export const SceneDraw = {
     const p = this.player;
     if (p.dead) return;
     this.placePlayer(c);
-    drawHeroFigure(ctx, p, c.S);
+    drawHeroFigure(ctx, p);
   },
 
   // Where the hero stands on the screen this frame and in which picture (hero-stage.js placeHero).
@@ -661,14 +668,15 @@ export const SceneDraw = {
     if (p.dead || !p._rect) return;
     if (this.heroCovered && !(p.ult && p.ult.type === 'shadowdance')) this.drawHeroRing(ctx, c);
     if (p.held || p.sink > 0) this.drawHold(ctx, c);
-    const sinceGuard = this.clock - p.guardAt;
-    if (sinceGuard >= 0 && sinceGuard < 0.5) drawGuard(ctx, c, p, sinceGuard, this.settings.softFlash);
-    drawHeroFigure(ctx, p, c.S);
-    drawHeroEmissive(ctx, p, c.S);
+    drawHeroFigure(ctx, p);
+    drawHeroEmissive(ctx, p);
     if (p.hero.id === 'sentinel') {
       const blade = this.mainWeapon();
       if (blade && watchbladeBashReady(blade)) drawBashLight(ctx, p, this.clock, this.settings.softFlash);
     }
+    // Let the hit flash read even as the weapon sweeps across it.
+    const sinceGuard = this.clock - p.guardAt;
+    if (sinceGuard >= 0 && sinceGuard < 0.5) drawGuard(ctx, c, p, sinceGuard, this.settings.softFlash);
   },
 
   // What a Survival map's ground does to the hero, drawn just under him so no crowd hides it (every

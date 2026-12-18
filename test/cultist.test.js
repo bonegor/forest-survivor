@@ -49,6 +49,28 @@ test("a Cultist's dark bolt flies 15% slower than it did and is drawn half again
   }
 });
 
+test('a dark bolt keeps an ink edge and a small pool of light in a volley', async () => {
+  const { SPR } = await mod('public/js/engine/sprites.js');
+  const { EnemyShot } = await mod('public/js/game/projectiles.js');
+  const { w, h, d } = SPR.darkbolt.frames[0].buf;
+  assert.deepEqual([w, h], [6, 6]);
+  const luma = c => ((c & 255) * 3 + (c >> 8 & 255) * 6 + (c >> 16 & 255)) / 10;
+  for (let i = 0; i < d.length; i++) {
+    if (!d[i]) continue;
+    const edge = i % w === 0 || i % w === w - 1 || [-1, 1, -w, w].some(k => !d[i + k]);
+    if (edge) assert.ok(luma(d[i]) < 70, 'separate adjoining cores at pixel ' + i);
+  }
+  for (const i of [14, 15, 20, 21]) assert.ok(luma(d[i]) > 235, 'white centre');
+  const lights = [], halos = [];
+  const shot = new EnemyShot({ light: (...args) => lights.push(args) }, 100, 120, 0, 60, 10, 'darkbolt');
+  shot.drawGlow({ drawImage: (...args) => halos.push(args) }, { x: 0, y: 0, S: 2 });
+  assert.equal(shot.r, 3);
+  assert.equal(halos.length, 1);
+  assert.ok(halos[0][3] / 2 <= 30, 'overlapping halos leave a path');
+  assert.equal(lights.length, 1);
+  assert.ok(lights[0][2] <= 40 && lights[0][4] <= 0.5);
+});
+
 test('the 15-minute night sends few Cultists: never more than one monster in twenty', () => {
   for (const pocket of POCKETS.filter(pk => pk.minutes[0] < 15)) {
     const all = Object.values(pocket.spawn).reduce((s, w) => s + w, 0);

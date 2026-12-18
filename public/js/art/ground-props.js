@@ -42,33 +42,27 @@ const birch = detail(
   '........._______.......',
 );
 const chips = detail(
-  '.......wld.........',
-  '.hh...bd......w....',
-  '.wd.........wl.....',
-  '...........db......',
-  '......l......_.hlw.',
-  '....lw...........d.',
-  '...b...............',
+  '.....wl....',
+  '....bd.....',
+  '.hl.....wl.',
+  '.wd....db..',
+  '.....l..._.',
+  '....lw.....',
 );
-// Cast iron pot, curled bail and a wooden spoon propped against the rim.
+// A small pot with a curled handle and a wooden spoon at the rim.
 const pot = detail(
-  '.....kkkkk.....',
-  '....kiimmuk..hK',
-  '...kiu...sk.hwd',
-  '...km....skKlb.',
-  '..KkmiiiiuKKwK.',
-  '.kLmmssssmldmmk',
-  '.kmKKbrdwwbKusk',
-  'kikmibrowdbkukx',
-  'kuksimmsssskukk',
-  '.kmsuukkkkuusk.',
-  '.kLmsuuuuusssk.',
-  '.kiisssuussmuk.',
-  '_xkmsuuuuuuskx_',
-  'xxkssuuuuusukxx',
-  '_xxkkkkkkkkkxx_',
-  '.._xxxxxxxxx_..',
+  '...kkkk...',
+  '..ki..uk.h',
+  '.kLmmmmuld',
+  '.imroowbmK',
+  'kiuwbdKusk',
+  'kmiusssukk',
+  '.kiissusk.',
+  '_kuusukkx_',
+  '._kkkkkxx.',
+  '.._xxxx_..',
 );
+
 const mug = detail(
   '.KlllK..',
   'KhbbdwK.',
@@ -396,26 +390,26 @@ const ice = detail(
 // Positions are relative to the centre of a clearing. Leave the area
 // behind the standing hero and the first trail of pickups unobstructed.
 export const CAMP_PROPS = {
-  forest: [[-52, -13, bedroll], [-17, -36, leaves], [26, 11, windfall], [15, -34, leaves]],
+  forest: [[-52, -13, bedroll], [-17, -38, leaves], [26, 11, windfall], [15, -37, leaves]],
   // The first chest and its upgrade prompt occupy the east shoulder.
   desert: [[-60, -31, kilim], [-47, -16, jar], [-41, 5, shards]],
-  frozen: [[-45, -19, skis], [-39, 2, scarf], [32, -15, ice]],
-  meadow: [[-43, 3, flowers], [-50, -16, basket], [15, -34, flowers]],
-  hell: [[-48, -12, pennant], [-52, -18, chain], [24, 19, slag]],
+  frozen: [[-45, -19, skis], [-39, 10, scarf], [34, -15, ice]],
+  meadow: [[-46, 5, flowers], [-50, -16, basket], [15, -36, flowers]],
+  hell: [[-53, -2, pennant], [-52, -18, chain], [24, 19, slag]],
 };
 
 // Keep the logs behind the fire and the pot on the front course of
 // stones. The two nearest pairs of companions can stand on either side.
 export const HEARTH_PROPS = [
-  [-23, -40, chips], [-17, -52, birch], [1, 16, pot], [-8, 24, mug],
+  [-17, -35, chips], [-12, -54, birch], [-5, 16, pot], [12, -30, mug],
 ];
 
 // The landing is kept clear for a returning staircase. Other large
 // rooms keep a single object, on different sides of the room.
 export const ROOM_PROPS = {
-  crypt: [[-37, 10, book], [23, -15, wax], [-39, -6, pages]],
-  catacombs: [[-37, 10, ribs], [22, -9, skull], [18, 17, splinters]],
-  inferno: [[-40, 13, pennant], [12, 15, chain], [-40, -6, slag]],
-  tomb: [[-36, 8, jar], [-28, 19, shards], [21, -7, pages]],
-  icecave: [[-37, 10, ice], [21, -10, splinters], [-39, -13, scarf]],
+  crypt: [[-37, 10, book], [24, -10, wax], [-40, -6, pages]],
+  catacombs: [[-37, 10, ribs], [23, -7, skull], [18, 17, splinters]],
+  inferno: [[-40, 13, pennant], [12, 16, chain], [-40, -5, slag]],
+  tomb: [[-36, 8, jar], [-28, 19, shards], [21, -5, pages]],
+  icecave: [[-37, 10, ice], [24, -9, splinters], [-40, -7, scarf]],
 };

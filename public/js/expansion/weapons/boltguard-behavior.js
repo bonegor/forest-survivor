@@ -55,7 +55,7 @@ class RatchetBolt extends Projectile {
     this.trailT -= t;
     if (this.trailT <= 0) {
       this.trailT = 0.04;
-      g.particles.emit(this.x, this.y, this.z, 0, 0, 0, 0.16, 1, this.charge ? PC.Y : PC.G, P.FADE, 0);
+      g.particles.emit(this.drawX, this.y, this.drawHeight, 0, 0, 0, 0.16, 1, this.charge ? PC.Y : PC.G, P.FADE, 0);
     }
     return travel === length && this.t < this.dur;
   }

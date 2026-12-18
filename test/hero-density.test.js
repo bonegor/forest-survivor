@@ -38,7 +38,9 @@ test('quicksand removes the same world-height strip from ordinary and dense artw
   g.player.sink = 2;
   for (const spr of sprites) { SPR.knight = spr; g.drawPlayer(ctx, cam); }
   assert.deepEqual(draws[0].slice(5), draws[1].slice(5), 'destination crop and ground baseline match');
-  assert.equal(draws[0][4], 10); assert.equal(draws[1][4], 20, 'two world rows cut four dense source rows');
+  assert.equal(draws[0][4], 9, 'one transparent row and two visible rows below the sand');
+  assert.equal(draws[1][4], 18, 'two transparent and four visible source rows in dense art');
+  assert.equal(draws[0][8], 27, 'nine rows at three screen pixels per world pixel');
 }));
 
 test('falling keeps the same pivot and destination size for both sprite densities', () => compare((g, sprites) => {

@@ -12,7 +12,7 @@ import {
   FEAT, hasFeat, LADDER, RANKS, PROGRESS, FIRST_WIN,
 } from '../shared/profile.js';
 import { button, panel, drawText, textCanvas, wrapText } from './ui.js';
-import { heroCrop, trialScene, SCENE } from './scenes.js';
+import { heroCrop, sceneHero, trialScene, SCENE } from './scenes.js';
 
 // Keep the gate's challenge editable. Start new adventures on Normal unless the
 // goal itself calls for a harder setting. Never bring a Daily seed or oath along.
@@ -84,10 +84,9 @@ function landscape(ctx, pick, x, y, s, t) {
   ctx.fillStyle = '#0d0b14';
   ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
   ctx.drawImage(scene, x, y, w, h);
-  const spr = SPR[HEROES[pick.hero].sprite], crop = heroCrop(spr), d = spr.hires || 1;
-  const fr = crop.list[Math.floor(t * 8) % crop.list.length], size = Math.min(s / d, (h - 3) / crop.h);
-  const sw = Math.round(crop.w * size), sh = Math.round(crop.h * size);
-  ctx.drawImage(fr.c, crop.x, crop.y, crop.w, crop.h, x + Math.round((w - sw) / 2), y + h - sh - 2, sw, sh);
+  const spr = SPR[HEROES[pick.hero].sprite], crop = heroCrop(spr);
+  const fr = crop.list[Math.floor(t * 8) % crop.list.length];
+  sceneHero(ctx, spr, fr, x + (w >> 1), y - 4 * s, y + h + s, y + h - 2, s, true);
 }
 
 export class RunJourney {

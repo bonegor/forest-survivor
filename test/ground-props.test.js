@@ -5,7 +5,8 @@ import { CAMP_PROPS, ROOM_PROPS, HEARTH_PROPS } from '../public/js/art/ground-pr
 import { stairPixels } from '../public/js/art/crypt-stairs.js';
 import { CAMP_DETAILS, ROOM_DETAILS } from '../public/js/art/trail-details.js';
 import { layCamp, layRoom } from '../public/js/art/inlays.js';
-import { SPR } from '../public/js/engine/sprites.js';
+import { buildSprite, SPR } from '../public/js/engine/sprites.js';
+import { ART } from '../public/js/art/defs.js';
 import { HERO_ORDER, heroLook } from '../public/js/data/heroes.js';
 import { Village, VILLAGE } from '../public/js/game/village.js';
 import { TILE } from '../public/js/game/dungeon.js';
@@ -19,9 +20,14 @@ function mask(set, { w, d }, x, y, flip = false, minAlpha = 1) {
   });
 }
 
+// The baked clearings are shared by both hero sets. Test the union of
+// the two silhouettes at every spawn and seat, including idle motion.
+const sheets = HERO_ORDER.flatMap(id => {
+  const sprite = heroLook(id).sprite;
+  return [SPR[sprite], buildSprite(sprite, ART[sprite])];
+});
 function idle(set, x, y, flip) {
-  for (const id of HERO_ORDER) {
-    const spr = SPR[heroLook(id).sprite];
+  for (const spr of sheets) {
     for (const k of spr.idle)
       mask(set, spr.frames[k].buf, x - Math.round(spr.w / 2), y - spr.anchorY, flip);
   }

@@ -10,6 +10,8 @@ import { explode } from './effects.js';
 import { fireballFrame, fxFrames, vfxBurst } from './fxart.js';
 import { WEAPON_SPRITES } from '../data/weapons.js';
 import { reachesFeet, reachesBody, spriteRadius } from './hitbox.js';
+import { VERTICAL_AIM } from './hero-animation.js';
+import { faceAlong } from './facing.js';
 
 const pool = [];
 
@@ -137,6 +139,26 @@ export class Projectile {
     this.onLand = o.onLand || null;
     this.a0 = o.a0 || 0;
     this.v0 = o.speed || 0;
+    // Sample the hand at launch only. A second weapon, an ultimate's own
+    // volley or a splinter shed on impact doesn't leave this grip.
+    this.launchShift = this.launchLift = 0;
+    const p = g.player;
+    const origin = !g.headless && this.w && SPR[p?.hero?.sprite]?.shotOrigin;
+    if (origin && origin.kind === this.kind && g.mainWeapon?.() === this.w && !o.radial) {
+      const sink = Math.round(p.sink || 0);
+      this.launchLift = (g.inCrypt ? origin.strike : origin.ready) - this.z - sink;
+      if (g.inCrypt && p.strikeAt != null) {
+        const dy = Math.sin(p.strikeAng);
+        if (Math.abs(dy) > VERTICAL_AIM && Math.sin(this.ang) * dy > .75 &&
+            faceAlong(p.face, Math.cos(p.strikeAng), dy) === p.face) {
+          const walk = p.walking && p.moving !== false;
+          const [x, y] = dy < 0 ? (walk ? origin.upWalk : origin.up) : (walk ? origin.downWalk : origin.down);
+          this.launchShift = p.face * x;
+          // The Ranger's arrow already starts a shaft's length ahead.
+          if (this.kind !== 'arrow') this.launchLift = -y - this.z - sink;
+        }
+      }
+    }
     this.out = o.out || 0;
     this.discCue = o.leadDisc ? 1 : 0;
     this.pull = o.pull || 0;
@@ -151,6 +173,16 @@ export class Projectile {
     this.retarget = 0;
     this.shape();
   }
+
+  // Hold the launch point through the grip, then ease onto the original
+  // path. Never move a hitbox, a wall check or the origin of an explosion.
+  get launchWeight() {
+    const u = clamp((this.t * this.v0 - 22) / 44, 0, 1);
+    return 1 - u * u * (3 - 2 * u);
+  }
+
+  get drawX() { return this.launchShift ? this.x + this.launchShift * this.launchWeight : this.x; }
+  get drawHeight() { return this.launchLift ? this.z + this.launchLift * this.launchWeight : this.z; }
 
   // Its shape as drawn (hitbox.js): hl either side of its centre along its flight and hw to
   // either side of that, never less than its r on the ground. A crescent (wave) is drawn r wide.
@@ -284,7 +316,7 @@ export class Projectile {
     if (this.trailT <= 0) {
       if (this.kind === 'fireball') {
         this.trailT = 0.016;
-        g.particles.emit(this.x + rand(-2, 2), this.y + rand(-2, 2), this.z, rand(-10, 10), rand(-10, 10), rand(10, 30), rand(0.2, 0.4), rand(1, 2.4), rand() < 0.5 ? PC.o : PC.y, P.GLOW | P.FADE | P.SHRINK, 2);
+        g.particles.emit(this.drawX + rand(-2, 2), this.y + rand(-2, 2), this.drawHeight, rand(-10, 10), rand(-10, 10), rand(10, 30), rand(0.2, 0.4), rand(1, 2.4), rand() < 0.5 ? PC.o : PC.y, P.GLOW | P.FADE | P.SHRINK, 2);
       } else if (this.kind === 'shard') {
         this.trailT = 0.04;
         g.particles.emit(this.x, this.y, this.z, 0, 0, rand(-5, 5), 0.25, 1, PC.c, P.GLOW | P.FADE, 0);
@@ -293,7 +325,7 @@ export class Projectile {
         g.particles.emit(this.x + rand(-6, 6), this.y + rand(-6, 6), this.z, rand(-15, 15), rand(-15, 15), rand(0, 20), 0.35, 1, rand() < 0.5 ? PC.Y : PC.y, P.GLOW | P.FADE, 3);
       } else if (this.trail !== null) {
         this.trailT = 0.025;
-        g.particles.emit(this.x, this.y, this.z, 0, 0, 0, 0.18, 1, this.trail, P.FADE | (this.trail === PC.c || this.trail === PC.P || this.glowSpec ? P.GLOW : 0), 0);
+        g.particles.emit(this.drawX, this.y, this.drawHeight, 0, 0, 0, 0.18, 1, this.trail, P.FADE | (this.trail === PC.c || this.trail === PC.P || this.glowSpec ? P.GLOW : 0), 0);
       } else this.trailT = 1;
     }
 
@@ -333,13 +365,13 @@ export class Projectile {
         // A silver bolt's hit (the Silver Crossbow's; the Purifier's burst, onHit, has its own): a
         // small silver star where it strikes, pointing the way it flies (Sprite Fusion's impact,
         // baked: vfx.js). Only a picture.
-        else if (this.kind === 'bolt') vfxBurst(g, 'vfx_silver_small', this.x, this.y - this.z, { flip: Math.cos(this.ang) < 0, cap: 6, span: 0.3 });
+        else if (this.kind === 'bolt') vfxBurst(g, 'vfx_silver_small', this.x, this.y - this.drawHeight, { flip: Math.cos(this.ang) < 0, cap: 6, span: 0.3 });
         if (this.kind === 'fireball') {
           this.impact();
           return false;
         }
         if (this.kind === 'wisp') g.particles.burst(this.x, this.y, this.z, 5, wispSparks(this.trail), 60, 0.3, 1, P.GLOW | P.FADE);
-        else g.particles.burst(this.x, this.y, this.z, 3, HIT_SPARKS, 50, 0.2, 1, P.FADE);
+        else g.particles.burst(this.x, this.y, this.drawHeight, 3, HIT_SPARKS, 50, 0.2, 1, P.FADE);
         if (this.extraPierce && dealt > 0 && !e.prop) {
           g.stats.longPierces = (g.stats.longPierces || 0) + 1;
           if (g.clock >= (g.nextPierceWord || 0)) {
@@ -376,13 +408,13 @@ export class Projectile {
     if (this.kind === 'fireball') {
       explode(g, this.x, this.y, this.explodeR, this.dmg, this.w, 'fire');
     } else {
-      g.particles.burst(this.x, this.y, this.z, 5, [PC.G, PC.g, PC.w], 40, 0.25, 1, P.FADE, {});
+      g.particles.burst(this.x, this.y, this.drawHeight, 5, [PC.G, PC.g, PC.w], 40, 0.25, 1, P.FADE, {});
     }
   }
 
   draw(ctx, cam) {
     const S = cam.S;
-    const sx = (this.x - cam.x) * S, sy = (this.y - cam.y) * S;
+    const sx = (this.drawX - cam.x) * S, sy = (this.y - cam.y) * S;
     if (sx < -60 || sy < -60 || sx > cam.pxW + 60 || sy > cam.pxH + 60) return;
     const spun = this.kind === 'axe' || this.kind === 'spiral' || this.kind === 'glaive';
     if (spun || this.kind === 'flask' || this.kind === 'fireball') {
@@ -421,14 +453,14 @@ export class Projectile {
         const display = SPR[DISPLAY_SPRITES[this.kind]] || this.sprite;
         img = this.spin ? display.frames[0].rotated(this.rot, 16) : display.frames[0].rotated(this.ang, 32);
     }
-    drawCentered(ctx, img, sx, sy - this.z * S, S * this.scale);
+    drawCentered(ctx, img, sx, sy - this.drawHeight * S, S * this.scale);
   }
 
   drawGlow(ctx, cam) {
     const gl = this.glowSpec || GLOWS[this.kind];
     if (!gl && !(this.kind === 'arrow' && this.trail === PC.c)) return;
     const S = cam.S;
-    const sx = (this.x - cam.x) * S, sy = (this.y - this.z - cam.y) * S;
+    const sx = (this.drawX - cam.x) * S, sy = (this.y - this.drawHeight - cam.y) * S;
     const [color, size] = gl || ['#2ce8f5', 12];
     // The crescent keeps its actual hit radius. Its halo fades with the
     // art and spreads less intensely when a whole volley fills the screen.
@@ -438,7 +470,7 @@ export class Projectile {
     if (wave) ctx.globalAlpha = strength;
     ctx.drawImage(glow(color), sx - s / 2, sy - s / 2, s, s);
     if (wave) ctx.globalAlpha = 1;
-    if (gl && gl[2]) this.g.light(this.x, this.y, gl[3], gl[2], 0.9 * strength);
+    if (gl && gl[2]) this.g.light(this.drawX, this.y, gl[3], gl[2], 0.9 * strength);
   }
 }
 
@@ -465,8 +497,10 @@ const SHOT_GROW = 1.25;
 const BLOOM_LEAST = 0.4;
 const SHOT_BURST = [PC.P, PC.i, PC.p];
 export const SHOT_LOOK = {
-  // The Cultist's: a big, slow orb, easy to see coming.
-  darkbolt: { sprite: 'darkbolt', glow: '#b55088', light: 'purple', scale: 1.5, upright: true, cuttable: true },
+  // In the later waves dozens can converge. Give the core a narrow halo
+  // so their combined light doesn't wash out a path through the volley.
+  darkbolt: { sprite: 'darkbolt', glow: '#901e47', halo: 16, light: 'purple', radius: 21, brightness: .45,
+    scale: 1.5, upright: true, cuttable: true },
   // The Bone King's: tumbling bones with burning gold at the knobs, so they can't hide in the
   // dark or the horde. A sprite of their own size, drawn only the quarter bigger (19 px long), so
   // a ring of them never stacks into a checkerboard of slabs. A bone hits wherever it crosses the
@@ -476,7 +510,9 @@ export const SHOT_LOOK = {
   firebolt: { sprite: 'firebolt', glow: '#f77622', light: 'fire', cuttable: true },
   cryptfireball: { sprite: 'fireball', glow: '#f77622', light: 'fire', scale: 1.5, r: 4, upright: true, burst: [PC.o, PC.y, PC.Y], cuttable: true },
   pqc: { sprite: 'copper_disc', glow: '#e4a672', light: 'gold', spin: 16, r: 5, burst: [PC.t, PC.o, PC.Y] },
-  arrow: { sprite: 'arrow', glow: null, light: null, cuttable: true },
+  // The lord's volley crosses the Ranger's arrows. Keep it distinct at a glance,
+  // without throwing three overlapping pools of red light on the trap warnings.
+  arrow: { sprite: 'crypt_arrow', glow: '#79132b', light: null, cuttable: true, burst: [PC.r, PC.i, PC.y, PC.Y] },
   // The Survival maps'. The Frost Witch's, in the Cultist's place: his big, slow orb in
   // black ice round a cold heart, spiked with rime, dark enough to read on snow, bursting in ice;
   // upright, so the rime stays on its upper facets.
@@ -623,8 +659,8 @@ export class EnemyShot {
   drawGlow(ctx, cam) {
     if (!this.look.glow) return;
     const S = cam.S, k = this.size;
-    const s = 20 * S * k * this.bloom();
+    const s = (this.look.halo ?? 20) * S * k * this.bloom();
     ctx.drawImage(glow(this.look.glow), (this.x - cam.x) * S - s / 2, (this.y - this.z - cam.y) * S - s / 2, s, s);
-    this.g.light(this.x, this.y, 30 * k, this.look.light, 0.8);
+    if (this.look.light) this.g.light(this.x, this.y, (this.look.radius ?? 30) * k, this.look.light, this.look.brightness ?? .8);
   }
 }

@@ -25,7 +25,7 @@ import { heroLook } from '../data/heroes.js';
 import { HeroStage } from '../game/hero-stage.js';
 import { MAX_STASH, gearRevision, metaBonuses } from '../shared/profile.js';
 import { UI, panel, button, drawText, fitText, textWidth } from './ui.js';
-import { SCENE, trialScene, heroCrop } from './scenes.js';
+import { SCENE, trialScene, sceneHero } from './scenes.js';
 import { STAT_ICONS, equippedStats } from './gear-preview.js';
 import { villageLayout } from './village-layout.js';
 import {
@@ -322,11 +322,11 @@ export class VillagePanel {
   // change after a trade. A highlighted piece alone never changes these figures.
   drawWearer(ctx, [x, y, w, h]) {
     const { profile, hero } = this.model, rev = gearRevision(profile, hero);
-    if (this.wearer?.profile !== profile || this.wearer.rev !== rev) {
+    if (this.wearer?.profile !== profile || this.wearer.hero !== hero || this.wearer.rev !== rev) {
       const stage = new HeroStage(hero, profile.gear[hero] || {}, metaBonuses(profile));
-      this.wearer = { profile, rev, stats: equippedStats(stage.player) };
+      this.wearer = { profile, hero, rev, stats: equippedStats(stage.player) };
     }
-    const look = heroLook(hero), spr = SPR[look.sprite], crop = heroCrop(spr);
+    const look = heroLook(hero), spr = SPR[look.sprite];
     const scale = h >= 96 && w >= 282 ? 2 : 1, sw = SCENE.w * scale, sh = SCENE.h * scale;
     const left = x + 3, top = y + ((h - sh) >> 1), cx = left + (sw >> 1);
     ctx.fillStyle = '#10131f';
@@ -335,13 +335,7 @@ export class VillagePanel {
     ctx.fillRect(left - 1, top - 1, sw + 2, sh + 2);
     ctx.drawImage(trialScene('s15', true, 'forest'), left, top, sw, sh);
     const pose = idleFrame(spr, Math.floor(this.t * SPR[look.pose].fps));
-    const f = scale / (spr.hires || 1), dw = Math.round(crop.w * f), dh = Math.round(crop.h * f);
-    // The Copper Merchant stands taller than the moonlit frame. Keep his full
-    // silhouette on the panel in every idle pose.
-    const feet = Math.max(y + dh + 1, top + sh - 2 * scale);
-    ctx.fillStyle = 'rgba(0,0,0,0.5)';
-    ctx.fillRect(cx - 10 * scale, feet - 2 * scale, 20 * scale, 3 * scale);
-    ctx.drawImage(pose.c, crop.x, crop.y, crop.w, crop.h, cx - (dw >> 1), feet - dh, dw, dh);
+    sceneHero(ctx, spr, pose, cx, y, y + h, top + sh - 2 * scale, scale, true);
 
     const tx = left + sw + 5, width = x + w - tx - 3;
     const two = h >= 76, step = Math.floor((width + 2) / (two ? 2 : 4));

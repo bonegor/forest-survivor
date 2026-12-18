@@ -776,7 +776,10 @@ export class ModeScreen {
       ctx.drawImage(trialScene(mode, true, map), 12, 8, 40, 28, x + 5, summaryY + 4, 40, 28);
       const spr = SPR[hero.sprite], crop = heroCrop(spr), density = spr.hires || 1;
       const cw = Math.min(42 * density, crop.w), ch = Math.min(28 * density, crop.h);
-      ctx.drawImage(crop.list[0].c, crop.x + ((crop.w - cw) >> 1), crop.y, cw, ch,
+      const face = spr.portrait;
+      const sx = face ? face.cx - (cw >> 1) : crop.x + ((crop.w - cw) >> 1);
+      const sy = face ? Math.min(face.top, crop.y) : crop.y;
+      ctx.drawImage(crop.list[0].c, sx, sy, cw, ch,
         x + width - 26 - Math.round(cw / density / 2), summaryY + 32 - Math.round(ch / density), Math.round(cw / density), Math.round(ch / density));
     }
     const diffs = [NORMAL, VETERAN, ELITE];

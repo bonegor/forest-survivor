@@ -12,7 +12,7 @@ import { heroAttackPose } from './hero-animation.js';
 import { HERO_BLINK } from './tuning.js';
 
 // Where the hero stands on the screen and in which picture, for g's hero (g.player) at g.clock:
-// p._rect, [X, Y, w, h, frame, flip, picture, alpha, sink]. A blow struck by hand plays its attack's
+// p._rect, [X, Y, w, h, frame, flip, picture, alpha, sink, visibleH]. A blow struck by hand plays its attack's
 // poses (heroAttackPose: in a crypt, or on the hero screen's plinth). On a Survival map's ground:
 // frozen by a gust, his standing frame in the frozen foes' ice tint (TINTS.frozen), still; sliding on
 // ice, his standing frame, no bob; wading in quicksand, walking on, sunk `sink` px into it
@@ -43,11 +43,21 @@ export function placeHero(g, c) {
   // His place on the screen rounded first and his picture's offsets from it after, each on its
   // own, so he stands still on the screen as the camera follows him (Game.draw).
   const X = Math.round((p.x - c.x) * S) - Math.round(w / 2);
-  const Y = Math.round((p.y - c.y) * S) - Math.round((spr.anchorY / density - bob + p.hop) * S) + Math.round(sink * S);
+  const groundY = Math.round((p.y - c.y) * S);
+  const Y = groundY - Math.round((spr.anchorY / density - bob + p.hop) * S) + Math.round(sink * S);
+  // Sheets leave transparent rows below the boots. Set the sand line once
+  // from the resting sole, allowing for hovering and the last outlined row.
+  // It stays at ground level through the stride and a leap out of the sand.
+  let visibleH = h;
+  if (sink) {
+    const sole = Math.round(idleFrame(spr, 0).box[3] * pixelScale);
+    const surface = groundY + Math.max(0, sole - Math.round(spr.anchorY * pixelScale));
+    visibleH = Math.min(h, surface - Y);
+  }
   let alpha = 1;
   if (p.invuln > HERO_BLINK) alpha = g.settings?.softFlash ? 0.75 : Math.floor(p.invuln * 18) % 2 === 0 ? 0.45 : 1;
   if (p.ult && p.ult.type === 'shadowdance') alpha = g.settings?.softFlash ? 0.45 : 0.35 + 0.15 * Math.sin(g.clock * 20);
-  p._rect = [X, Y, w, h, fr, flip, img, alpha, sink];
+  p._rect = [X, Y, w, h, fr, flip, img, alpha, sink, visibleH];
 }
 
 // In a mob the hero catches a thin line of warm light, strongest at the helmet,
@@ -76,19 +86,19 @@ export function drawCrowdRim(ctx, p, k) {
   ctx.globalAlpha = 1;
 }
 
-// His picture where placeHero put it, at its alpha, at S screen px a world px.
-export function drawHeroFigure(ctx, p, S) {
+// His picture where placeHero put it, at its alpha.
+export function drawHeroFigure(ctx, p) {
   const r = p._rect;
   ctx.globalAlpha = r[7];
-  heroImage(ctx, r[6], r, S);
+  heroImage(ctx, r[6], r);
   ctx.globalAlpha = 1;
 }
 
 // The glowing parts of his picture over it, unlit, if his frame has any; none once he has fallen.
-export function drawHeroEmissive(ctx, p, S) {
+export function drawHeroEmissive(ctx, p) {
   if (p.dead || !p._rect) return;
   const r = p._rect, fr = r[4];
-  if (fr.em) heroImage(ctx, r[5] ? fr.emf : fr.em, r, S);
+  if (fr.em) heroImage(ctx, r[5] ? fr.emf : fr.em, r);
 }
 
 // Charged Watchblade. The world effects go behind the hero, so this
@@ -117,17 +127,15 @@ export function drawBashLight(ctx, p, clock, softFlash) {
   ctx.fillRect(u, v - unit, unit, 3 * unit);
 }
 
-// The hero's picture, or its glowing parts, at his rectangle r (placeHero): whole; or, sunk in
-// quicksand as he wades (r[8] px), with that many rows cut off its foot and drawn that much shorter,
-// as he is drawn that much lower, so his feet stay at the sand's top.
-function heroImage(ctx, img, r, S) {
-  const sink = r[8] || 0;
-  if (!sink) {
+// Cut the body and its glow at the same screen row. Derive the source
+// height from that cut to preserve pixel scale even at fractional zoom.
+function heroImage(ctx, img, r) {
+  const visibleH = r[9] ?? r[3];
+  if (visibleH === r[3]) {
     ctx.drawImage(img, r[0], r[1], r[2], r[3]);
     return;
   }
-  const sourceSink = Math.min(img.height, Math.round(sink * img.height * S / r[3]));
-  ctx.drawImage(img, 0, 0, img.width, img.height - sourceSink, r[0], r[1], r[2], r[3] - Math.round(sink * S));
+  if (visibleH > 0) ctx.drawImage(img, 0, 0, img.width, visibleH * img.height / r[3], r[0], r[1], r[2], visibleH);
 }
 
 // The run's camera fitted to the screen (Game.syncCam): zoomed out from the HUD scale, but never
@@ -186,7 +194,7 @@ export class HeroStage {
   draw(ctx, c, glow = false) {
     const p = this.player;
     placeHero(this, c);
-    drawHeroFigure(ctx, p, c.S);
-    if (glow) drawHeroEmissive(ctx, p, c.S);
+    drawHeroFigure(ctx, p);
+    if (glow) drawHeroEmissive(ctx, p);
   }
 }

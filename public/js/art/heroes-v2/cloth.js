@@ -25,13 +25,19 @@ export function mantle(pen, a) {
     }
   }
   if (a.id === 'trailblazer') {
-    // One long side of the kerchief streams behind the arrows.
-    const tip = [x - (walking ? 20 : 16), y - (walking ? 19 : 13) + Math.round(2 * Math.sin(phase - 1))];
-    const scarf = [[x, y - 20], [x - 9, y - 19], [tip[0] + 3, tip[1] - 1], tip];
-    pen.path(scarf, '6', 4);
-    pen.path(scarf, '7', 3);
-    pen.path(scarf, '8');
+    // The two kerchief tails have different lengths and pass behind
+    // the quiver. Keep the notch open against the cloak, even at rest.
+    const tip = [x - (walking ? 23 : 18), y - (walking ? 19 : 14) + Math.round(1.7 * Math.sin(phase - 1))];
+    const fold = [x - 10, y - 19];
+    const scarf = [[x, y - 20], fold, [tip[0] + 5, tip[1] - 2], tip];
+    const under = [fold, [tip[0] + 6, tip[1] + 1], [tip[0] + 3, tip[1] + 4]];
+    pen.path(under, '5', 3);
+    pen.path(under, '7');
+    pen.path(scarf, '5', 3);
+    pen.path(scarf, '7', 2);
+    pen.path(scarf.slice(1,3), '8');
   }
+
   if (hero.quiver) {
     stamp(x - 14, y - 31, [
       'z...G', 'Gz..zG..G', '.Gg..G..g', '.Bg..D..B',
@@ -127,30 +133,42 @@ export function mist({ line, dot }, a) {
   }
 }
 
+// The far boot is in shade, but the ridge and toe cap need to stand
+// against the dark outline at one pixel per art pixel.
+const shoes = {
+  stone: [['2332','23432','122221'], ['1232','12332','112221']],
+  iron: [['NGgN','NgGGgN','nnNNNnn'], ['nNNn','nNggNn','KnnNnn']],
+  hide: [['bBBb','mbBBtb','mmbbbbm'], ['mbbb','mbBBbb','mmmbbm']],
+};
 export function boots({ line, stamp }, leg, hero) {
   const { hip, joint, ankle, toe, near } = leg;
   const [x, y] = ankle, [kx, ky] = joint;
   const metal = hero.dress === 'plate', stone = hero.dress === 'stone';
-  const upper = stone ? '2' : near ? 'n' : 'K';
-  const light = stone ? '4' : metal ? 'G' : 'B';
+  const thigh = stone ? '2' : near ? 'n' : 'K';
+  const light = stone ? '4' : metal ? (near ? 'g' : 'N') : (near ? 'B' : 'b');
   const shade = stone ? '2' : metal ? 'n' : 'm';
-  line(...hip, ...joint, 'k', 5);
+  // Wide at the hip, tapered above the greave. The leading knee folds
+  // on the returning step instead of reducing the hip to a point.
+  line(...hip, ...joint, 'k', 6);
   line(...joint, ...ankle, 'k', 5);
-  line(...hip, ...joint, upper, 4);
+  line(...hip, ...joint, thigh, 4);
+  line(hip[0] - 1, hip[1], kx - 1, ky, near ? (stone ? '3' : 'N') : thigh, 2);
   line(...joint, ...ankle, shade, 3);
-  line(kx - 1, ky, x - 1, y, near ? light : shade);
+  line(kx - 1, ky, x - 1, y, light);
   if (metal || stone) {
     stamp(kx - 2, ky - 1, stone ? ['2343', '2332', '.11'] :
-      near ? ['.GGg', 'gwwGg', 'nNGg', '.nn'] : ['.ggN', 'nGGgn', 'nNNn', '.KK']);
+      near ? ['.gGg', 'NgGGg', 'nNgNn', '.nnn'] : ['.Ngn', 'nNggN', 'nnNNn', '.Knn']);
+    if (metal) stamp(x - 1, y - 2, near ? ['gNNn', 'ggNn'] : ['Nnn', 'gNn']);
   } else {
-    stamp(kx - 2, ky - 1, near ? ['mmbbb', 'bBBtb', 'mbBbm'] : ['mmmbb', 'mbBbb', 'mmbbm']);
-    if (near) stamp(x - 2, y - 1, ['mbBbm', 'mbDmm']);
+    stamp(kx - 2, ky - 1, near ? ['mbbbb', 'bBBtb', 'mbBbm'] : ['mmmbb', 'mbBbb', 'mmbbm']);
+    stamp(x - 2, y - 1, near ? ['mbBbm', 'mbBmm'] : ['mbbbm', 'mmbmm']);
   }
-  // Ankle and toe share an edge even on the first frame of heel lift.
-  const pad = stone ? ['2332', '23432', '122221'] :
-    metal ? near ? ['nNGn', 'NGGggN', 'nnNNNnn'] : ['KNNn', 'nNggN', 'Knnnnn'] :
-      near ? ['mbBb', 'mbBBBm', 'mmmbbbm'] : ['mmbm', 'mmbbb', 'KmmmmK'];
-  stamp(x - 1, y - Math.max(0, toe), pad);
-  if (toe > 0) stamp(x + 2, y + 2, [shade + shade]);
-  if (toe < 0) stamp(x + 2, y, [light + shade]);
+  const pad = (stone ? shoes.stone : metal ? shoes.iron : shoes.hide)[near ? 0 : 1];
+  if (toe < 0) {
+    // Landing on the heel. Only the toe is lifted.
+    stamp(x - 1, y - 1, ['....' + light, pad[0] + pad[1].slice(4), pad[1], pad[2].slice(0, 3)]);
+  } else {
+    stamp(x - 1, y - toe, pad);
+    if (toe) stamp(x + 2, y + 2, [pad[2].slice(3, 6)]);
+  }
 }

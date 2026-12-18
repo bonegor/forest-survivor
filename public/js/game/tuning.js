@@ -84,9 +84,8 @@ export const SIGNATURE_PITY = 2;
 // The hero is always found: a ring on the ground in his own colour (HEROES color), softly
 // pulsing, turning red under a third of his health, drawn again over the scene when something
 // stands in front of him (a foe, a minion, a boss); and he himself is drawn last, over everything
-// of the world (Game.drawHero), so no attack's light or smoke ever covers him. No line round him:
-// he stands at the screen's centre, seen without one. The ring is `w` px wide and wider than his
-// boots and the bar under him (18 HUD px), so its sides always show.
+// of the world (Game.drawHero), so no attack's light or smoke ever covers him.
+// The ring is wider than his boots and the bar under him (18 HUD px).
 export const HERO_MARK = { rx: 13, ry: 6, w: 2, low: 0.3, hurt: '#e43b44' };
 // He blinks only through a long grace (a revive's 2.5 s, waking by a crypt 3 s, climbing back out
 // of one 1.5 s), never the 0.22 s after a blow, a dodge's 0.3 s or an ultimate's launch (0.3 s): a

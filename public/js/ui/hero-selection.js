@@ -10,7 +10,7 @@ import { MAP_LADDER } from '../data/maps.js';
 import { nextHeroUnlock, nextGoal, openFor, heroUnlockTime, longestRun, transferUnlocked, gearRevision, TRANSFER_ACHIEVEMENT, identificationCost, MAX_STASH } from '../shared/profile.js';
 import { SLOTS, SLOT_NAMES, itemName, itemLines, itemBaseLines, itemPrice, RARITIES, itemIdentified, canEquipItem, sameItem, itemIcon, slotIcon, wearRefusal, WEAR_WHY, identifyLabel, sellLabel } from '../shared/items.js';
 import { panel, button, dim, drawText, wrapText, textWidth, textCanvas, fitText } from './ui.js';
-import { heroCrop, mix, trialScene, SCENE } from './scenes.js';
+import { heroCrop, sceneHero, mix, trialScene, SCENE } from './scenes.js';
 import { goalText, featStars } from './ladder.js';
 import { flank } from './skin.js';
 import { MenuDialog } from './menu-dialog.js';
@@ -182,15 +182,12 @@ export class HeroScreen {
     if (top + 92 > L.info.y + L.info.h) return;
     const profile = this.app.store.profile, met = recruitTimeMet(profile, id);
     const hero = heroLook(id), cx = x + (w >> 1);
-    const spr = SPR[hero.sprite], frame = idleFrame(spr, 0), crop = heroCrop(spr);
-    const dw = Math.round(crop.w / (spr.hires || 1)), dh = Math.round(crop.h / (spr.hires || 1));
+    const spr = SPR[hero.sprite], frame = idleFrame(spr, Math.floor(this.t * SPR[hero.pose].fps));
     panel(ctx, x, top, w, 92, { rivets: false, trim: ['#81503a', '#473144'] });
     const name = 'Recruit ' + hero.title;
     drawText(ctx, textWidth(name) <= w - 12 ? name : fitText(hero.title, w - 12), cx, top + 6, { align: 'center', color: '#fee761' });
     ctx.drawImage(trialScene('s15', true, 'forest'), cx - (SCENE.w >> 1), top + 17);
-    if (dw <= SCENE.w && dh <= SCENE.h) {
-      ctx.drawImage(frame.c, crop.x, crop.y, crop.w, crop.h, cx - (dw >> 1), top + 17 + Math.max(0, SCENE.h - dh - 2), dw, dh);
-    }
+    sceneHero(ctx, spr, frame, cx, top + 14, top + 63, top + 17 + SCENE.h - 2, 1, true);
     const target = fmtTime(heroUnlockTime(id));
     drawText(ctx, 'Survive ' + target, cx, top + 64, { align: 'center', color: '#fff0c4' });
     drawText(ctx, met ? 'Next run' : longestRun(profile) ? 'Best ' + fmtTime(longestRun(profile)) : 'Any hero', cx, top + 76, { align: 'center', color: '#c0cbdc' });
@@ -291,14 +288,33 @@ export class HeroScreen {
     ctx.fillStyle = selected ? '#302a31' : '#1b1924';
     ctx.fillRect(x, y, w, ROW_H);
     if (selected) { ctx.fillStyle = '#fee761';ctx.fillRect(x, y, 2, ROW_H); }
-    const spr = SPR[h.sprite], crop = heroCrop(spr), frame = idleFrame(spr, Math.floor(this.t * SPR[h.pose].fps));
-    const slot = Math.min(39, Math.floor(w * .36));
-    // One UI pixel per art pixel wherever he is no wider than his slot: a smaller blit on the UI
-    // canvas drops whole rows and columns of the art. One taller than the row stands in it from the
-    // head down, his feet cut by the row's own edge, as by a portrait's frame. Only a slot too
-    // narrow for him (a phone held upright) still shrinks him, whole.
-    const whole = 1 / (spr.hires || 1);
+    const spr = SPR[h.sprite], frame = idleFrame(spr, Math.floor(this.t * SPR[h.pose].fps));
+    const slot = Math.min(39, Math.floor(w * .36), Math.max(22, w - 45));
+    // The full pose moves on the stage. In the roster a fixed crop keeps
+    // even one-pixel eyes and helmet slits intact on a narrow phone.
     ctx.globalAlpha = locked ? .55 : 1;
+    if (spr.portrait) {
+      const { cx } = spr.portrait;
+      // Include tall crests and halos without chasing the breathing cycle.
+      const top = Math.max(0, Math.min(spr.portrait.top, heroCrop(spr).y - 1));
+      const width = Math.min(slot - 2, 32), height = ROW_H - 2;
+      const left = x + 2 + Math.floor((slot - width - 1) / 2);
+      ctx.fillStyle = selected ? '#494051' : '#2c2a3c';
+      ctx.fillRect(left, y + 1, width, height);
+      ctx.fillStyle = selected ? '#211e2c' : '#121320';
+      ctx.fillRect(left + 1, y + 2, width - 2, height - 2);
+      ctx.drawImage(frame.c, cx - Math.floor(width / 2) + 1, top, width - 2, height - 2,
+        left + 1, y + 2, width - 2, height - 2);
+    } else {
+      this.legacyPortrait(ctx, x, y, slot, spr, frame);
+    }
+    ctx.globalAlpha = 1;
+    this.rosterLabel(ctx, x, y, w, slot, h, locked, selected);
+  }
+
+  legacyPortrait(ctx, x, y, slot, spr, frame) {
+    const crop = heroCrop(spr);
+    const whole = 1 / (spr.hires || 1);
     if (crop.w * whole <= slot + 1) {
       const dw = Math.round(crop.w * whole), dy = Math.max(1, Math.round((ROW_H - crop.h * whole) / 2));
       const rows = Math.min(crop.h, Math.floor((ROW_H - dy) / whole));
@@ -308,9 +324,12 @@ export class HeroScreen {
       const dw = Math.round(crop.w * scale), dh = Math.round(crop.h * scale);
       ctx.drawImage(frame.c, crop.x, crop.y, crop.w, crop.h, x + Math.round((slot - dw) / 2) + 1, y + Math.round((ROW_H - dh) / 2), dw, dh);
     }
-    ctx.globalAlpha = 1;
+  }
+
+  rosterLabel(ctx, x, y, w, slot, h, locked, selected) {
+    const { id } = h;
     const tx = x + slot + 2, room = w - slot - 5;
-    const label = textWidth(h.title) <= room ? h.title : h.short;
+    const label = textWidth(h.title) <= room ? h.title : id === 'eanasir' ? 'Merchant' : h.short;
     const sub = locked ? (room >= textWidth('Next recruit') ? 'Next recruit' : 'Next') : h.name;
     const showSub = locked || textWidth(sub) <= room;
     drawText(ctx, fitText(label, room), tx, y + (showSub ? 6 : 12), { color: selected ? '#fee761' : '#ead4aa' });

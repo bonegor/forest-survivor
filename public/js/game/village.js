@@ -70,7 +70,7 @@ const PLAN = [
   // Watch, supply train, cooks and the southern bivouac.
   tent('v_sandTent', 56, 80), tent('v_redTent', 488, 80),
   tent('v_redTent', 64, 287), tent('v_tealTent', 480, 281),
-  tent('v_sandTent', 138, 340), tent('v_redTent', 406, 340),
+  tent('v_sandTent', 91, 344), tent('v_redTent', 453, 344),
   { n: 'v_cart', x: 474, y: 213, block: [456, 200, 488, 213], fade: true },
   { n: 'v_cask', x: 493, y: 218 }, { n: 'bloom_hay1', x: 500, y: 216 },
   { n: 'v_cask', x: 86, y: 100 }, { n: 'crate', x: 97, y: 105 },
@@ -78,26 +78,26 @@ const PLAN = [
   { n: 'v_cask', x: 349, y: 98 },
   { n: 'v_flowers', x: 58, y: 94 }, { n: 'v_flowers', x: 491, y: 94 },
   { n: 'v_flowers', x: 190, y: 103 }, { n: 'v_flowers', x: 393, y: 105 },
-  ...[[35, 106], [42, 223], [85, 226], [505, 112], [512, 291], [213, 351], [331, 351],
-    [83, 334], [462, 336], [175, 47], [380, 52]].map(([x, y]) => ({ n: 'v_hedge', x, y })),
-  ...[[70, 302], [468, 301], [183, 343], [355, 339], [35, 320], [487, 312]].map(([x, y]) => ({ n: 'v_roll', x, y })),
+  ...[[35, 106], [42, 223], [75, 226], [505, 112], [512, 291], [213, 358], [331, 358],
+    [140, 331], [404, 331], [175, 47], [380, 52]].map(([x, y]) => ({ n: 'v_hedge', x, y })),
+  ...[[65, 302], [479, 301], [150, 349], [394, 349], [28, 287], [487, 312]].map(([x, y]) => ({ n: 'v_roll', x, y })),
   ...[[43, 141], [481, 139]].map(([x, y]) => ({ n: 'v_standard', x, y, anim: 7 })),
-  ...[93, 448].map(x => ({ n: 'v_watchFire', x, y: 248, anim: 7,
-    lights: [['warm', 116, x - 6, 196]], glows: [[x - 6, 196, 44, '#ff962c', 0.47]] })),
+  ...[82, 466].map(x => ({ n: 'v_watchFire', x, y: 263, anim: 7,
+    lights: [['warm', 116, x - 6, 211]], glows: [[x - 6, 211, 44, '#ff962c', 0.47]] })),
   ...[[22, 75], [88, 50], [177, 52], [379, 56], [450, 41], [511, 67],
-    [35, 262], [507, 257], [57, 344], [488, 348]].map(([x, y], i) => ({ n: i % 4 ? 'pine1' : 'v_amberTree', x, y, fade: true })),
+    [35, 262], [507, 257], [37, 344], [505, 348]].map(([x, y], i) => ({ n: i % 4 ? 'pine1' : 'v_amberTree', x, y, fade: true })),
   lamp(78, 126), lamp(168, 102), lamp(368, 102), lamp(460, 126),
-  lamp(103, 289), lamp(445, 283), lamp(172, 321), lamp(374, 321),
+  lamp(96, 284), lamp(448, 284), lamp(151, 326), lamp(393, 326),
 ];
 const CHEST = { x: 320, y: 101, block: [312, 85, 328, 101], light: ['gold', 55, 320, 95], open: 75 };
 const PEOPLE = [
   { id: 'nanni', n: 'v_nanni', x: 128, y: 87, face: 1, drawn: 1, phase: 0 },
   { id: 'kessa', n: 'v_kessa', x: 416, y: 89, face: -1, drawn: -1, phase: 1.3 },
 ];
-// Fill in pairs from the fireside outwards. A small party is close enough
-// to feel the heat. With the last recruit present the walkway stays clear.
-const SEATS = [[52, 247], [40, 202], [44, 291], [99, 245], [87, 201], [145, 237],
-  [95, 292], [177, 194], [142, 285], [65, 335], [131, 190]];
+// Each pair faces the fire at this radius and row. The last pairs gather
+// below it so staves and drawn bows stay clear of both gate approaches.
+const SEATS = [[50, 248], [38, 204], [33, 294], [101, 246], [90, 201], [151, 196],
+  [90, 295], [154, 246], [143, 294], [81, 343], [28, 341]];
 const ZONES = [
   { id: 'nanni', x: 128, y: 120, r: 24, label: 'NANNI · TRADE', verb: 'TALK' },
   { id: 'kessa', x: 416, y: 120, r: 24, label: 'KESSA · GAMBLE', verb: 'TALK' },

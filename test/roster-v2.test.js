@@ -56,6 +56,7 @@ test('every idle, walk, strike and moving strike has native padding, ground cont
     assert.equal(s.attackWalk.length, s.attack.length);
     const all = [...s.idle, ...s.walk, ...s.attack, ...s.attackWalk.flat()];
     if (source.bashFrames) all.push(...[...s.attack, ...s.attackWalk.flat()].map(i => s.bashFrames[i]));
+    if (s.aimFrames) all.push(...Object.values(s.aimFrames).flat());
     assert.equal(new Set(all).size, s.frames.length);
     for (const index of all) {
       const f = s.frames[index];

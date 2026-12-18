@@ -1,243 +1,547 @@
 import { helm } from './helms.js';
 
-// Facing right, the near eye is two pixels wide. Leave a sliver of
-// light on the cheek, even in the shade of a hood or a wide hat.
-function face({ stamp }, x, y, blink, beard) {
-  stamp(x - 5, y + 3, [
-    '..@@@@@@@@@',
-    '.!@$@@!BBBBB',
-    '.@@!!BSsssssS',
-    '.@@!BSssTTsTs',
-    '!@!BS!mmsssmm',
-    'S!@BsTzkTTsTk',
-    'SB!BsTskTTsTk',
-    '.B!BSssTsTBss',
-    '..!@BssssssS',
-    '...!BSSSmbbS',
-    '.....BSSssS',
-  ]);
-  if (blink) stamp(x, y + 8, ['ss...ss', 'mk...mk']);
-  if (beard) stamp(x - 3, y + 10, [
-    '@@sssSTTssS',
-    '@$@@$$%%$$@',
-    '@%$$%$@!$%$',
-    '@$$$@$$$$@',
-    '.@$@%$%$$@',
-    '.!@$%$$$@',
-    '..@$%$$@',
-    '...@$$@',
-    '....@@',
-  ]);
-}
+// Each portrait is one continuous contour. Painting the rim and the
+// face in one pass keeps the far eye clear of the hood, hair or hat.
+// Eye line y -27, jaw y -23. The two closed lids replace only the eyes.
+const faces = {
+  archer: { x: -9, y: -39, rows: [
+    '.......2233332',
+    '.....2344433322',
+    '...2344433333222',
+    '..234333222223221',
+    '.23332222111223221',
+    '.23322111000011121',
+    '2322110mb@$$@!b000',
+    '23210m@%$@@!BSSSBm',
+    '2210m$$@@!BssssSSm',
+    '1210m$@!BSSssTTsSm',
+    '1760@$!BmmssTTssbm',
+    '.696@$!SmkkSTskmSm',
+    '.167@$!zXukTTszkSm',
+    '.110@$!szUkTTszuSm',
+    '..10@$!BSSsTSsssBm',
+    '...0!@!mSSssbbssm',
+    '....6771mBSSssSm',
+    '....1@!21mmmmmm',
+    '.....!!1233221',
+    '.........111',
+  ] },
+  trailblazer: { x: -9, y: -39, rows: [
+    '..23333322222',
+    '...244333333321',
+    '..23344333222322',
+    '..233333222222221',
+    '.23332222111222321',
+    '.23322111000011131',
+    '23221107@$$$@@!011',
+    '23110!$$$%%$$@!bSm',
+    '2210!$%$$@!$$!BsSm',
+    '.219!%$$!BS!$@SsSm',
+    '.179!$$!bbss!$!Bbm',
+    '.798!$!BkkkTTskkSm',
+    '.575!@!zzkkTTszkSm',
+    '..65!@!szEkTTszESm',
+    '..10!@!BSsssSsssBm',
+    '...0!@!mSSsbbsSsm',
+    '....!@!0mBSSssSm',
+    '....66511mmmmmm6',
+    '....6788776667786',
+    '.....66778888766',
+    '......555666665',
+  ] },
+  seraph: { x: -9, y: -39, rows: [
+    '.......$$%$$$$@',
+    '.....$%%$$$@$$%$',
+    '....$%%$$$@@!@$%$',
+    '...$%%$$@!!bBs!$$@',
+    '..$%$$@bBSssTTs!$@',
+    'z$$$@@!BSSsTTTs!!@',
+    'zz$@$!BSTsTTTs78!@',
+    'Gzz@!BSSSTTT7898b!',
+    '.GGz8789999999z978',
+    'zGGGz6887bbSS7Y7Bb',
+    'GzGg87bSbbssTT7sbb',
+    '$Gzz87mSkkkSTskkSm',
+    '$@Gg7YbzzkkTTszkSm',
+    '@!!Gz8bszuuTTszuSm',
+    '!$%%g7!BSssTSsssBm',
+    '$$$@@!bmSSsbbSssm',
+    '@!!$@!0mmBSSssBm',
+    '..$$!...7mmmmmm',
+    '..@!.....77777',
+  ] },
+  paladin: { x: -9, y: -39, rows: [
+    '.......@$$$$$',
+    '.....@$$%%$$$@@',
+    '....$%%%$$$@@$$@',
+    '...$%%$$$@@!b@$@@',
+    '..$%%$$@@!!Bss!$@!',
+    '..$$$@@!!BSsssss!!',
+    '.@$$@!b78SSssTss78',
+    '.@$!78788987778997',
+    '.$@!7899877889i978',
+    '$$@!66bBBssTT8r8S6',
+    '$@$!m$!bmmBsT7ssbm',
+    '@$$!m@!bmkkBSskmSm',
+    '$$@!@$!zwbkTTszkSm',
+    '$@!!@$!szdkTTszbSm',
+    '@!0!$@!BSssTSsssBm',
+    '!00$$@!mSSsbbbSSm',
+    '.0$@!!0mmBSSssBm',
+    '.1@!!..11mmmmmm',
+    '..@!....1mmmmm',
+  ] },
+  berserker: { x: -9, y: -39, rows: [
+    '.......@$$@.$$$',
+    '.....@$$%%$$$$$@',
+    '....@$%%%$$@@$%$',
+    '...@$%%$$@@!@$%$@',
+    '..@$%%$$@!!@$%$@!',
+    '.@$%%%$@!!$$$@!!',
+    '@$%%$$@!!$$$@!bSB',
+    '@$$@@@$!@$$@!BSssB',
+    '$@!!$$@@$@!BSSssSB',
+    '$!!@$$!@!BSssTTsSB',
+    '@!@$$@!bmmssTsssbB',
+    '!@$$@!!bmkkSTBkmSB',
+    '.@$@!!BzwEkTTszkSB',
+    '.!$$@!uszekTTszESB',
+    '.@$$@!UUsssTSsssBm',
+    '.@!$@!mBUsszzbsSm',
+    '..6787!mmUbbbBSm',
+    '..5765..1mBBBBm',
+    '..!$@!...mmmmmm',
+    '..@$@!',
+    '..@$@!',
+    '...@!',
+  ] },
+  gravebinder: { x: -9, y: -39, rows: [
+    '.......@$$$@@',
+    '.....@$$%%$$$@@',
+    '...@$$%%%%$$$$@@',
+    '..@$%%%%$$@@!@$$@',
+    '.@$%%$$@@!!B@$$$@!',
+    '.@$$$@@!!BS@!sss!$',
+    '@$$@@!!bBSSssTTsS!',
+    '$$@!@!@!BsssTTssSb',
+    '$@!@$!BssTTTTTTsSb',
+    '$@!$@!BSssTTTTTssb',
+    '@!$$@!6BqqSSTTssqb',
+    '!@$@!76BkkkBTskkSm',
+    '.$@!7L6klXkTTklXSm',
+    '.$@!686BkelTTkleSm',
+    '@$@!56!mBkkTSskkBm',
+    '$@!7$!!0111222331',
+    '@!6l6!0123333221',
+    '.!6760232221111',
+    '.!$@!112211111',
+  ] },
+  witchhunter: { x: -9, y: -37, rows: [
+    '......@$@@@!@$$',
+    '....@$$$@@!b@$@@',
+    '..@@$$@@!bSSBS$@!',
+    '..@$$@@!BSssssbb@',
+    '.@@$$@!bSSssTTssbb',
+    '.@@$@!bBSSssTTssSb',
+    '.@$$@!bBSSssTTssSb',
+    '..@$@!BBSSsssSSSBb',
+    '..@$!!SBmmbsSSsmbb',
+    '.!$@$!mBkkkSsskkSb',
+    '@$@$$!mBzkkTTszkSb',
+    '$@%%$@!SzukTTszusb',
+    '@$@@$@!BSssTSssSbm',
+    '$@!@$@!mSSsbbSssm',
+    '@!@$!0mRRmmBBmmR',
+    '!$$@!1RrriirrrrR',
+    '@$@!mmmRRrrrrRmm',
+    '$@!...mRRRRRmm',
+  ] },
+  marksman: { x: -9, y: -41, rows: [
+    '....233333222',
+    '...234443333322',
+    '..23444333333222',
+    '.2444333332222221',
+    '.2433332222222111',
+    '.3333222222111111',
+    '.6677777666666555',
+    '.5777665656776665',
+    '..656655555556554',
+    '.2@$@!134444433333',
+    '.!$@$!B01112222221',
+    '.@$$@!bBBssTTTSSbm',
+    '$@$$@!bmmBssTTssbb',
+    '@@$$@!mBkkkSTskkSm',
+    '$ff%$!mzzkkTTszkSm',
+    '$%@@$!!szEkTTszESm',
+    '$$@@!$!BSBSsTsssBm',
+    '@$$@88!mBSsbbssSm',
+    '!@$$97!0mBSSssBm',
+    '!$$$@!.01mmmmmm',
+    '$@@@!...111112',
+    '@@!...',
+  ] },
+  boltguard: { x: -9, y: -40, rows: [
+    '.....nNNggggNN',
+    '....NgGGGgNNNNn',
+    '...nGgggNNNNNNNn',
+    '..ngggNNNNNNnnnnn',
+    '..nDDDDDDDDDDDDDn',
+    '..DCCCDDDDC88CDDH',
+    '..HDDDDDHD6876HDH',
+    '.NgggggggggggNNNNn',
+    'NgggggNNNNNNNnnnnn',
+    'nNNNNnnnnnnKKKKKKK',
+    'nKKKKKKKKKKKKKKKK',
+    '..gNnKBmmmSsSSsmbB',
+    '.ngNnKBmkkkBSBkkSb',
+    '.NgNNnBzzkkssszkSb',
+    '.NgNNnBBzukssszusB',
+    '.ngNNnKnBsNGgggsn',
+    '..NgNnnNGGgNNNNggN',
+    '..NNn8nnNnnknknkNn',
+    '...nnNNnnNnknknkNn',
+    '....KnnnnNNnnnnnN',
+    '.....nNNnnNNNNNn',
+    '.......KnnnnnnK',
+  ] },
+  mage: { x: -9, y: -39, rows: [
+    '......@$$%$.$$',
+    '....@$$%%$$$@$$@',
+    '...@$$%$$$@@!@$$',
+    '..@$%$$$@@!@$$@$@',
+    '..@$$@@!!@@$@!b!@',
+    '.@$@@!bBB@!BSSBSb',
+    '.@$!678bbBSSS7897',
+    '@$@!DTTCDDDDT9cX9C',
+    '@$!DDHHDDDDHH7cU7H',
+    '$@@$@!bbBSSsTT77Sb',
+    '@@$@$!$$$@!ssTs!@$',
+    '!@$@!BBmkkkSsskkSb',
+    '.$$$@!BzzkkssszkSb',
+    '.$@@!@!SzuksTTzuS!',
+    '..@@!$!BSSssSTssB@',
+    '..@!@$$@$$%$SS$$%$',
+    '...!@$%%$$@!!@$$$@',
+    '...!@$$@@!!BB!@@@!',
+    '....!!@@$$%$%$$@!',
+    '.....!@$$%$$$@@!',
+    '......@$%$$@$$@!',
+    '.....!@@@$$@$@!',
+    '.......!@$$$@!',
+    '........!$@!',
+    '........@!',
+    '.......!',
+  ] },
+  arcanist: { x: -9, y: -39, rows: [
+    '......@$$$@@',
+    '....@$$%%$$$@@',
+    '...@$$%$$$@$$$@',
+    '..@$$$@@$@@!@$@',
+    '..@@$$$@@!bBSs@!',
+    '.@$@!!bBBSSsssBbB',
+    '.@$!BSSssTTTTsssSB',
+    '@$@!BSSssTTTTsssSB',
+    '@$!BSSssTTTTsssSB',
+    '@@@$@!BbsssSSssBb!',
+    '@@$@$!m$@@!ssTs!@$',
+    '!@$@!BBmkkkBsskkSb',
+    '.$$$@!BzzkkssszkSb',
+    '.$@@!@!SzpksTTzpS!',
+    '..@@!$!BSSssSTssB@',
+    '..@!@$BSSB$$SS@$$@',
+    '...!@$$%%$@$@@@@!',
+    '....!@$$SSbbbS@@!',
+    '.....!@@@!BSS@@!',
+    '......!@$@%%$@!',
+    '.......!@$$$@!',
+    '........!7876',
+    '.........@$@',
+    '..........!$!',
+    '.........!',
+  ] },
+  druid: { x: -9, y: -39, rows: [
+    '.....44433',
+    '...3444333322',
+    '..3443322333332',
+    '.232222233332221',
+    '.2122222221122321',
+    '122211111100011221',
+    '123321110!@@!!0011',
+    '.123211!@$@!bBBSSB',
+    '.12211@$$!bBSSssSB',
+    '.12300@@!BBBSSsssB',
+    '.120!$@$$$@BSsS@$$',
+    '..20$@!BkkkssBkkBb',
+    '.110$@!zzkkSSSzkSb',
+    '.100$$!BzEkSSSzEsb',
+    '..10$@$bBBBBSsSSB@',
+    '..0!@@$@$$$@SS$$$@',
+    '...!@$$%%$$@@$$@@!',
+    '....!$$@$mbmb$@@!',
+    '.....@$$@$@@@$@@!',
+    '.....!@@$$%$$@@!',
+    '......!@$%$$@@!',
+    '......!@677876!',
+    '.......!78676',
+    '........@$@',
+    '........@!',
+  ] },
+  thornkeeper: { x: -9, y: -39, rows: [
+    '....$$$@..@$$',
+    '...@$$%%$$$$$$@',
+    '..@$%%$$@@@@$$$@',
+    '..@@$$@@$$@@!@$@',
+    '.@$$@!bbBbBbbb$@!',
+    '.$@@!BBSSBBSSssbB',
+    '@@!LLeBBSSssTTsLe',
+    '.$EEelELeSSsTSLeL',
+    '.eLLLleELleELLeEee',
+    '.@!eLEvEELLeEEEBBm',
+    '.$@@!@B!!@@BsTs@!m',
+    '.$@@!@!bkkkBSBkkSm',
+    '.@@@$@!TzkkTsTzkSm',
+    '.@@!$@!BzbksTszbSm',
+    '..@@$@!BBSSsSTssB@',
+    '..@!$@$@$$$@SS$$$@',
+    '...!@@$%%$$@@$$@@!',
+    '...!$$$@!Bbbb!@$$!',
+    '....!@$$@!SS!@@$@!',
+    '....!@@$@@$%$$@$@!',
+    '....!@$@@$%$$@@@!',
+    '.....!$@!$$@@!$@!',
+    '.....!@!.!$$@!!@!',
+    '......!..!@$@..!',
+    '.........!@@!',
+  ] },
+  necromancer: { x: -10, y: -41, rows: [
+    '43',
+    '34433',
+    '234433333222',
+    '.23444443333322',
+    '.233333333223332',
+    '..332222222222332',
+    '.33122211111112232',
+    '.33222110000001123',
+    '.321110NggGGGgN012',
+    '321100nGGzzzzzGg01',
+    '33110nGzzzzzzzGg01',
+    '32110nGGGGzzGGGGg0',
+    '2211nGgkkkgGZkkkN0',
+    '.211ngklXkzGZkXlk0',
+    '.2210gklEkGzGkElN0',
+    '.1260nGggGgkkngGg0',
+    '..1l710ggGZkkZGg0',
+    '..1X70ngnGzGGGgn0',
+    '...l00gkZkZkZkgn0',
+    '....10nNgGGGGGgn',
+    '.....01nnNgggNn',
+    '......0111nnn',
+  ] },
+  rogue: { x: -10, y: -37, rows: [
+    '.......22333332',
+    '....223344333332',
+    '..223333332222332',
+    '233332222111222332',
+    '.23222111111112233',
+    '.122111111122222232',
+    '..12211112233322122',
+    '..12211123311001122',
+    '.122112231000000112',
+    '.121122110000000001',
+    '.12112200uu00000u01',
+    '.1211200ucXc000Xcu1',
+    '..1121000uccu0ucu01',
+    '..112110000u000u001',
+    '...112211000000001',
+    '....11221166666661',
+    '.....111267888876',
+    '......0111666777',
+    '.......0011116',
+  ] },
+  wraith: { x: -9, y: -38, rows: [
+    '......23334432',
+    '....23344443332',
+    '...2344333332232',
+    '..234332222222332',
+    '.23433222111112232',
+    '.23322221121112232',
+    '233222122223322122',
+    '232221223331111112',
+    '232212331000000001',
+    '222123210000000001',
+    '122122006600000601',
+    '.1211000jXj000Xj61',
+    '.12210005jX606X501',
+    '..1211000000000001',
+    '..1121000NggNggGNn',
+    '...1121nGggGgGNggN',
+    '....111nNNknknknNn',
+    '.....111nNkNknknN',
+    '......111nNNNNNn',
+    '........11KnnKn',
+  ] },
+};
 
-function hood({ stamp }, id, x, y, wave) {
-  const pointed = id === 'trailblazer' || id === 'necromancer';
-  stamp(x - 8, y - 1, [
-    pointed ? '342' : '......233322',
-    pointed ? '23443332221' : '....234443322',
-    '.2333444333332',
-    '.23443333223332',
-    '2343332221133321',
-    '2333221111112221',
-    '2332211kk!!!1122',
-    '232211k......11',
-    '12211k',
-    '12221k',
-    '.12221',
-    '.12221k',
-    '..11221k',
-    '..1112211kk',
-    '....11122222211',
-    '.....k11123321',
+export function head(pen, a) {
+  if (a.hero.helm) return helm(pen, a);
+  const { stamp } = pen;
+  const { id, x, y, blink, wave, tipping = 0 } = a;
+  const shape = faces[id];
+  stamp(x + shape.x, y + shape.y, shape.rows);
+  // Move the eye line a single pixel at the steepest shots. The
+  // opening in the Boltguard's visor stays the same height.
+  if (Math.abs(a.pitch) > 1 && id !== 'boltguard') {
+    const up = a.pitch < 0;
+    const start = (id === 'rogue' ? -27 : -28) - shape.y;
+    const rows = shape.rows.slice(start, start + 3).map(row => row.slice(-2 - shape.x, 7 - shape.x));
+    const skin = id === 'rogue' ? '000000000' : up ? 'BSssTTsss' : 'BSSssSTsS';
+    stamp(x - 2, y + shape.y + start - (up ? 1 : 0), up ? [...rows, skin] : [skin, ...rows]);
+  }
+  if (blink && id !== 'rogue' && id !== 'wraith' && id !== 'necromancer') {
+    stamp(x - 2, y - 28, ['SsssSTssS', 'SmmmTTsmm', 'BSssTTsss']);
+  }
+  const hatX = x - Math.round(3 * tipping);
+  if (id === 'trailblazer') stamp(x - 17, y - 42 + wave, [
+    '....88888',
+    '..8999ff88',
+    '.89fff78887',
+    '8998876788.7',
+    '88866..677.77',
+    '87.......6777',
+    '..........6766',
+    '............76',
+    '............76',
   ]);
-  if (id === 'archer') {
-    stamp(x - 5, y + 5, ['..@$$', '.@$@@', '.$@!', 'S@@', '!$@', '.@$@', '..@$!', '.@$$', '..DCD', '..@$@', '..!$@', '...@']);
-    stamp(x - 7, y + 7, ['67', '787', '676', '.6']);
-  }
-  if (id === 'trailblazer') {
-    stamp(x - 14, y - 4 + wave, [
-      '...988877',
-      '.8999998887',
-      '89988088887',
-      '88.777.88887',
-      '7........887',
-      '..........78',
-    ]);
-    stamp(x - 7, y - 1, ['.88', '..87', '...87', '...76', '...77', '..9798', '..6966', '...66']);
-    stamp(x - 4, y + 12, ['.7..67777777', '.877888877', '..6777666', '...666']);
-  }
-  if (id === 'druid') stamp(x - 10, y - 2, ['...4', '44.43.4', '.443334', '..33323', '...233', '.....78', '.....76']);
-  if (id === 'necromancer') {
-    stamp(x - 8, y + 2, ['..7', '.68', '.78', '67', '67', '6', '6']);
-    stamp(x - 7, y + 9, ['.67', '.78', '.6', '6l6', '5X5', '.l']);
-  }
-}
-
-function hair({ stamp }, id, x, y) {
-  if (id === 'berserker') {
-    stamp(x - 8, y - 2, [
-      '....$$$..$$@$',
-      '..@$%%$$$$$@$',
-      '.@$%%$$$@$$@$$',
-      '@$%$$$@@$@@$@$',
-      '@$$$@!@$@!!$@$$',
-      '@$$@!@$@!..!@$',
-      '@$@@!$@.!.!..@',
-      '@$@.!@..!..!',
-      '.@$@..@.',
-      '.@$$@',
-    ]);
-    stamp(x - 6, y + 7, ['@$@..@', '@$@..@', '.@$@...u', '.@$@...U', '..77....U', '..@$@', '..$$@', '...@']);
-    return;
-  }
-  stamp(x - 6, y, [
-    '....@$$$$$',
-    '..@$%$$$$$$@',
-    '.@$%$$$@@@$@',
-    '.@$$$@@@@!@$@',
-    '@$$@@@!!...@',
-    '@$@@@..',
-    '@$@!!',
-    '@$@..',
-    '.@$@!',
-    '.@$@!',
-    '..@$@',
-    '..@$$@',
-    '...!@',
+  if (id === 'seraph') stamp(x - 8, y - 45, [
+    '...899YYYY9998',
+    '.89Y..........98',
+    '9Y..............9',
+    '.9YYzzzYY9999998',
   ]);
-  if (id === 'paladin') {
-    stamp(x - 8, y, [
-      '......$$$$$@@',
-      '....$$%%%$$$$@',
-      '...$%%%$$$@@$$@',
-      '..$%$$$$@@!!@$$@',
-      '.$$$$@@!BsST!@$@',
-      '.$$@@!mBssTTs!@',
-      '.$@@!m..BSSssS',
-      '$@$$@',
-      '@$@$@',
-      '@@$@!..@',
-      '.$$@!.!',
-      '..@$@..',
-      '...@$@',
-      '....@$',
-    ]);
-    stamp(x - 6, y + 4, ['9..7......79', '98.88888889987', '.877667778Y87', '..7.......7']);
-  }
-  if (id === 'seraph') {
-    stamp(x - 6, y - 1, ['.....$%%%%$$', '...$%%%$$$%$$', '..$%%$$7$$@$@', '.$%$$@@$@!@$$', '.$$$@@$@...@$']);
-    stamp(x - 8, y + 3, ['z', 'zz.......8', '.zG8788999Yz99', '..G89...78788', '...7']);
-    stamp(x - 6, y - 6, ['....99999999', '.99Y........Y9', '9Y....zz......9', '.999YzzYYYY999']);
-  }
-}
-
-function hat({ stamp }, kind, x, y) {
-  if (kind === 'high') {
-    stamp(x - 12, y - 6, [
-      '........nNNNNn',
-      '.......nNggNnKn',
-      '.......nNNnnKKK',
-      '......nNNnnKKKKk',
-      '......nNnnKKKKKk',
-      '......nnnKKKKKkk',
-      '.....nNKKKKKKKKk',
-      '.....RRrriir89z98',
-      '.....RrrrrRR8kR88',
-      'g....mRRRmmm78776...gN',
-      'NNnNNgggggNNnnnnNNNNnn',
-      'nNNnnnnnnnnnnnnnnnnnn',
-      '.nnKKKKKKKKKKKKKKKKK',
-      '...kkkkkkk...kkkkkk',
-    ]);
-    stamp(x - 8, y + 8, ['@$$@', '@$@!', '$@$@', '$@$@', '@!$@', '.@@!']);
-    stamp(x - 6, y + 12, ['23......11', '12333333221', '.111222231', '...11222', '......11']);
-  } else if (kind === 'feather') {
-    stamp(x - 8, y - 2, [
-      '.....2333332', '...2344433332', '..234433333221', '..233332221121', '.2332221111121',
-      '.6666667776676', '.6555566776656', '...333333344443332', '....233222222222221', '.......01111111111',
-    ]);
-    stamp(x - 13, y - 6, [
-      '7', '87..7', '887.76', '.887876', '.778786', '..677887', '....67777', '......76', '.......77', '.......76',
-      '........7Y9', '........696', '.........6',
-    ]);
-  } else {
-    stamp(x - 10, y - 2, [
-      '......3333333322', '.....34GGggg33322', '....2333333333222', '....22n22n22n22n2',
-      '....nHCDDC8TT8DDH', '...233nnnngCDg222', '..334GGGGgggg333333', '234GGGGggggggg33333332',
-      '23333332222222222222222', '11111110000000000000111',
-    ]);
-    stamp(x - 6, y + 10, ['.nnNgGGGGggggN', 'ngNNgggNNggNgN', 'nNnNKgKgNgKgn', '.nNNKNKNKNKn', '...nNNggNNn', '....KnnNnK']);
-  }
-}
-
-function wizard({ stamp }, x, y, wave) {
-  stamp(x - 10, y - 8 + wave, ['....222333', '..223444333', '.2333223332', '12211..1222', '7', '8']);
-  stamp(x - 9, y - 5, [
+  if (id === 'witchhunter') stamp(hatX - 14, y - 45, [
+    '...........nNNNn',
+    '..........nNggNnn',
+    '..........NggNnnK',
+    '.........nNNnnnKKk',
+    '.........nNnnnKKKk',
+    '........nNNnnnKKKKk',
+    '........nNnnnKKKKKKk',
+    '........nKKKKKKKKKKk',
+    '.......RRRRrrrR789988',
+    '.......rrriirrr8kRkY7',
+    'gN.....RRrrRRmR7Rrr87.....gN',
+    'Ngg....mmmRRRmm788876...NggN',
+    '.NNgggGGggggggggNNNNNNgggNN',
+    '..nnNNNNNNNNNNNnnnnnnnnnnn',
+    '...KnnnnnnnnnnnKKKKKKKKKK',
+    '......KKkkkkkkkkkkkkkkk',
+  ]);
+  if (id === 'marksman') stamp(hatX - 16, y - 45 + wave, [
+    '8',
+    '87..8',
+    '987.87',
+    '.987877',
+    '.898.877',
+    '..798878',
+    '...777788',
+    '.....67777',
+    '.......676',
+    '........676',
+    '........679',
+    '.........66',
+  ]);
+  if (id === 'marksman') stamp(hatX - 6, y - 34, [
+    '.....3333333333',
+    '.33444gggggggg33332',
+    'n3333333333333333332',
+    '.111111122222222221',
+  ]);
+  if (id === 'boltguard') stamp(x - 12, y - 34, [
+    '...NggGGGGGgggggNNNNNn',
+    '..gGGGggggggggNNNNNNNNnn',
+    'nNgggggNNNNNNNNNnnnnnnnnn',
+    'nNNNnnnnnnnnnKKKKKKKKKKKK',
+    '.KKKKKKKKKKKKKKKKKKKKKKK',
+  ]);
+  if (id === 'arcanist') stamp(hatX - 10, y - 44, [
     '.....2333332',
-    '.....23333332',
-    '....2332222332',
-    '....23222212332',
-    '...232221112332',
-    '...2222111179872',
-    '..6577777779Y976',
-    '..55566666678765',
-    '1222333333333333333221',
-    '0112222111111111122211',
-    '....000000000000',
+    '....234443332',
+    '....2322333332',
+    '.....3222233321',
+    '....332222233221',
+    '....3221111233221',
+    '...332211111233321',
+    '...3221111178Y8721',
+    '..D779977778YzY876',
+    '..56667766678Y8766',
+    '.2333444433333333332',
+    '2333333333332222222221',
+    '11222221111111111222221',
+    '..1110000000000000111',
   ]);
-}
-
-function ghost({ stamp }, id, x, y, wave) {
-  if (id === 'rogue') {
-    // A peaked, folded hood. Leave ink between the eyes and the scarf.
-    stamp(x - 11, y - 3, [
-      '.......22333332',
-      '....233344433332',
-      '..233333332223332',
-      '233322222111122332',
-      '.232211111122232233',
-      '.122211122233321122',
-      '..12211223000001112',
-      '..12112210kkkkkk011',
-      '.12212310kkkkkkkk01',
-      '.1211200kkkkuukkku0',
-      '.1211100kkkkcXukkcX',
-      '..121100kkkkkvkkk00',
-      '...12210000kkkkkk0',
-      '....11221116666661',
-      '....0112278887776',
-      '.....01116667776',
-      '......001111110',
-    ]);
-    stamp(x - 12, y - 1 + wave, ['32', '.3222', '..1222', '...112']);
-    return;
-  }
-  stamp(x - 9, y - 2, [
-    '.....234444332',
-    '...2343332222332',
-    '..233332211112332',
-    '.2333222123321223',
-    '.2322112332233212',
-    '23221233210002212',
-    '2321232100kkk0012',
-    '221232100kkkkkk01',
-    '2123210kkk6kkk660',
-    '2122100kkkjX6kjX0',
-    '1221100kkk050k050',
-    '.1221100nNggNnNg',
-    '..122111nGgNGgGg',
-    '...12221NnGNGnN',
-    '....11221nnKnKn',
-    '.....01111nknK',
+  if (id === 'arcanist') stamp(hatX - 11, y - 45 + wave, [
+    '....22233332',
+    '...2223344443',
+    '..23322112233',
+    '..32211....13',
+    '.32221',
+    '.211',
+    '.77',
+    '.99',
   ]);
-  // Three uneven silver tines hold the amethyst over the mask.
-  stamp(x - 9, y - 9, [
+  if (id === 'druid') stamp(x - 11, y - 42 + wave, [
+    '......L',
+    '.....lLe',
+    'L...lLLe',
+    'lL..LLee',
+    'lLLeLeE',
+    'eLLleeE',
+    '.eeLLeE',
+    '....eE',
+    '....DCT',
+    '....DC',
+  ]);
+  if (id === 'thornkeeper') stamp(x - 11, y - 46, [
+    '..C.....C......C',
+    '..T.....C......C...C',
+    '..CD...DC......D...C',
+    'C.CD...DC.....DD..CD',
+    'C..DC..DC.....DB..CD.C',
+    'CD.DC.CD......DC.CD.CD',
+    '.DDCD.DD......CD.CD.D',
+    '..HDCCDDB....BDCCCDD',
+    '....HDCDBb..bBCDDH',
+    '......HDBm..mBCH',
+    '........Hb..bH',
+    '........mm..mm',
+  ]);
+  if (id === 'necromancer') stamp(x - 11, y - 36, [
+    '....7',
+    '...78',
+    '..78',
+    '..8',
+    '..7',
+    '..7',
+    '.68',
+    '.76',
+    '..7',
+    '..6',
+    '...6',
+  ]);
+  if (id === 'rogue') stamp(x - 13, y - 35 + wave, [
+    '321',
+    '.3322',
+    '..2222',
+    '...121',
+    '....11',
+  ]);
+  if (id === 'wraith') stamp(x - 9, y - 45, [
     '............G',
-    'g..........gN.....G',
-    'GN.........GN....gN',
+    'G..........GN.....g',
+    'zN.........gN....gN',
     'gGN.......gGg...gG',
-    '.gGN..g...G7g..NGg',
-    '.NgGN.gN.N7X7g.gGN',
+    '.gGN..N...G7g..NGg',
+    '.NGGN.gN.g7X7g.gGN',
     '..NgGNNgNg7X7GgGN',
     '...NgGgGGN777gGN',
     '....NnngGg676NN',
@@ -246,66 +550,34 @@ function ghost({ stamp }, id, x, y, wave) {
   ]);
 }
 
-export function head(pen, a) {
-  const { id, hero, x, wave, blink } = a;
-  const y = a.y - 35, { stamp } = pen;
-  if (hero.helm) {
-    helm(pen, hero, x, y, wave, a.tipping);
-    if (!a.walking && !a.knee && a.idle >= 6 && a.idle <= 9 && hero.helm !== 'crest') {
-      const u = a.idle - 6;
-      stamp(x - 3 + 2 * u, y + 3 - Math.min(1, u), ['wG']);
-    }
-    return;
-  }
-  if (hero.floating) return ghost(pen, id, x, y + 2, wave);
-
-  const beard = id === 'mage' || id === 'arcanist' || id === 'druid' || id === 'thornkeeper';
-  face(pen, x, y, blink, beard);
-  if (id === 'necromancer') {
-    stamp(x - 3, y + 6, ['.NgGGGGGggN', '.Nggggggggg', 'nNgkkkgNkkk', '.NgklkGgklk', '.nNgGGZgGGZ', '..NgZgkkgg', '..KNZzGzGg', '...KnNgnN']);
-  }
-  if (hero.hood) {
-    hood(pen, id, x, y, wave);
-    if (id === 'druid') {
-      stamp(x - 2, y + 10, ['.sssBTSss', '@$$%$%$$@', '@$%%@!$$@', '@%$@$$@$', '.@$%$%$', '.@@$$$', '..@$@', '..77', '...$']);
-    }
-    if (hero.quiver) {
-      stamp(x - 6, y + 7, ['s', 'Bs', '.BS']);
-      if (!blink) stamp(x + 1, y + 9, ['u...u']);
-    }
-    return;
-  }
-  // A soft hat slips back as the head tips onto the ground.
-  const hatX = x - Math.round(3 * (a.tipping || 0));
-  if (id === 'arcanist') return wizard(pen, hatX, y, wave);
-  if (id === 'gravebinder') {
-    stamp(x - 9, y - 2, [
-      '......@$%%%$@', '....@$%%$$$$$@', '..@$%%%$$@@$%$@',
-      '.@$%%$$@@!@@$$$@', '.@$$$@@!!..@!@@$', '@$%$@@!...!@..@',
-      '@$$$@!...!@!..!', '@$$@!....@', '@$@!.@..!', '@$@$..@',
-      '@@$@!..@', '.@$@!!', '.@@$$@', '..@$$!7', '...@@!8', '.....!$',
-    ]);
-    stamp(x - 4, y + 10, ['.11..2222321', '.1122333321', '..11212221', '...122211', '..11211', '.11222']);
-    stamp(x - 4, y + 8, ['.6', '676', '6l6', '.6']);
-    return;
-  }
-  hair(pen, id, x, y);
-  if (hero.brim) return hat(pen, hero.brim, hatX, y);
-  if (id === 'mage') {
-    stamp(x - 9, y - 2, [
-      '...%..$$%$@$@', '...$%%%$$%$$$@@', '...@$%$$$@@@@$$@', '..@$%$$@@@!!@@$@',
-      '.@$$@@!!....!@@', '..@$!..7...7', '.@$$@', '.@$@!', '@$$@',
-      '.@$@', '@$@', '@@$!', '.@$$!', '...@!',
-    ]);
-    stamp(x - 6, y + 2, ['78......79', '.87777779Y98', '..7888889c98', '....77778U87', '.........6']);
-    stamp(x - 2, y + 12, ['.zg', 'GzGGgGzG', '.GzGgGg', '.gzGGGg', '..GzGg', '..gzGg', '...Gg', '..gg', '..g']);
-  }
-  if (id === 'thornkeeper') {
-    stamp(x - 10, y - 7, [
-      '.C......t', '.D..t...B........t', '..CHB...B.....t..B', 'C.DDt..DB.....B.Dt..C',
-      '.DDHB..DBt...BBD...D', '...BDDBB....DB..t.DB', '....HBDDB....BbBtDB', '...L..HBDB...BBbBB',
-      '....Ee.HBB..BBbH', '.....EeHHb..Bb', '.....eLleE.Hb',
-      '.....EEeELLeE', '....E..tbEeeLelE', '.......Bt...elbBL',
-    ]);
-  }
+// Ea-nāṣir's inset eyes and square beard are part of the carved stone.
+// Keep the eye cups smaller than the facets around them. He never blinks.
+export function merchantHead({ stamp }, x, y) {
+  stamp(x - 8, y - 41, [
+    '.....234444332',
+    '...234444443332',
+    '..23443333333221',
+    '.233332222222211',
+    '.128998878M787876',
+    '.18766567MXM7665',
+    '.165551115E51110',
+    '.123334443344332',
+    '1233210000230012',
+    '2344123321343321',
+    '232412zwk23zwk21',
+    '212213zEk23zEk21',
+    '1220133442343321',
+    '.M1022333444321',
+    '.E0112222112211',
+    '..01233433344321',
+    '...1344310001331',
+    '...1322133332221',
+    '...121013443101',
+    '....12212332121',
+    '....13213343131',
+    '....1210122101',
+    '.....123133121',
+    '.....12112211',
+    '......011011',
+  ]);
 }

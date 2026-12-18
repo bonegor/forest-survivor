@@ -358,7 +358,9 @@ test('sunk in quicksand he is drawn lower, his feet cut, so they stay at the san
     ({ ctx, calls } = recorder());
     g.drawHero(ctx, g.cam);
     const img = sunk[6], drawn = calls.find((c) => c[0] === 'drawImage' && c[1] === img);
-    assert.deepEqual(drawn.slice(2), [0, 0, img.width, img.height - QUICKSAND.sink, sunk[0], sunk[1], sunk[2], sunk[3] - cut], 'his feet cut');
+    const sole = whole[4].box[3], height = Math.round(sole * S) - cut;
+    assert.deepEqual(drawn.slice(2), [0, 0, img.width, height / S, sunk[0], sunk[1], sunk[2], height], 'cut from the soles through the padding');
+    assert.equal(drawn[7] + drawn[9], whole[1] + Math.round(sole * S), 'the surface stays at the dry boots');
     const swirl = new Set(SPR.fx_quicksand.frames.map((f) => f.c));
     assert.ok(calls.some((c) => c[0] === 'drawImage' && swirl.has(c[1])), 'the swirl he wades in');
     assert.ok(!calls.some((c) => c[0] === 'ellipse'), 'no clock: it never holds him (29 October 2026)');

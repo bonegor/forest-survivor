@@ -26,7 +26,7 @@ function collapse(make, t) {
   // swinging the boots up into the air or pivoting on the extended hand.
   // As the shoulders roll onto their side, the nearer shoulder obscures
   // its twin. This keeps the breastplate from standing on edge.
-  const roll = 1 - (a.id === 'knight' ? .45 : a.hero.wings ? .28 : .20) * tipping;
+  const roll = 1 - (a.id === 'knight' ? .5 : a.id === 'witchhunter' ? .31 : a.id === 'marksman' || a.hero.wings ? .28 : .20) * tipping;
   const turned = empty();
   paint(turned, body, pivot, [X, Y - 24], tilt, 1, roll);
   const floor = Math.max(11 - 5 * folding, bounds(turned).y1 - (Y - 24));
@@ -50,14 +50,14 @@ function collapse(make, t) {
 function looseGear(a) {
   const { hero, id } = a;
   const pieces = [];
-  function part(draw, rotation, landing, contact = .72, width = 1) {
+  function part(draw, rotation, landing, contact = .72, width = 1, height = 1) {
     const pen = sheet(hero.colors);
     draw(pen);
     const buf = pen.finish();
     const box = bounds(buf);
     const pivot = [(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2];
     const ground = Y - (id === 'seraph' || id === 'archer' ? 1 : 0);
-    pieces.push({ buf, pivot, rotation, landing, contact, width, ground });
+    pieces.push({ buf, pivot, rotation, landing, contact, width, height, ground });
   }
   if (hero.kit === 'whip') {
     part(p => p.stamp(5, -23, ['..bbb', '.btyyb', 'btYFFym', 'btydyym', '.BdBeE', '..bmm']), 338, 27, 1, .6);
@@ -84,22 +84,32 @@ function looseGear(a) {
       break;
     case 'staff': {
       const back = ['flame', 'sun'].includes(hero.focus);
-      const angle = { thornkeeper: 26, druid: 36, arcanist: -14, necromancer: 24, gravebinder: 46 }[id] ?? (back ? -82 : 82);
-      part(p => staff(p, a, back ? rear : front), angle, back ? -18 : 16);
+      // Catch the ferrule in the turf, out past the fallen hood. A
+      // different lean for each staff keeps the finial clear of the face.
+      const angle = { thornkeeper: 4, druid: 5, arcanist: -13, necromancer: 6, gravebinder: -8 }[id] ?? -21;
+      const place = back ? -23 : id === 'gravebinder' ? 26 : 27;
+      part(p => staff(p, a, back ? rear : front), angle, place, .72, 1, id === 'gravebinder' ? .74 : 1);
       if (hero.focus === 'sun') part(p => magic(p, a, front), -88, -14, .94);
       break;
     }
-    case 'bow': part(p => bow(p, a, front, rear), id === 'archer' ? 26 : 57, 22); break;
-    case 'bolts': part(p => crossbow(p, a, rear, front), id === 'boltguard' ? 86 : 11, 18); break;
+    case 'bow':
+      // Resting stance after the loose arrow has gone. No drawn
+      // string without fingers and no spare arrow stuck in the body.
+      part(p => bow(p, { ...a, flight: 1 }, front, rear), 25, 26);
+      break;
+    case 'bolts':
+      part(p => crossbow(p, { ...a, flight: 1, hit: 1 }, rear, front), id === 'boltguard' ? 84 : id === 'marksman' ? -23 : -12,
+        id === 'witchhunter' ? -18 : id === 'boltguard' ? 27 : 23, .92, id === 'marksman' ? .86 : 1);
+      break;
   }
   return pieces;
 }
 
 function drawGear(out, pieces, u) {
-  for (const { buf, pivot, rotation, landing, contact, width, ground } of pieces) {
+  for (const { buf, pivot, rotation, landing, contact, width, height, ground } of pieces) {
     const t = Math.min(1, u / contact), tilt = rotation * t;
     const turned = empty();
-    paint(turned, buf, pivot, [X, H / 2], tilt, 1, mix(1, width, t));
+    paint(turned, buf, pivot, [X, H / 2], tilt, mix(1, height, t), mix(1, width, t));
     const floor = ground - bounds(turned).y1;
     const y = Math.min(floor, mix(pivot[1] - H / 2, floor, t * t));
     const x = mix(pivot[0] - X, landing, t);
@@ -129,12 +139,11 @@ export function falling(original, make) {
   const poses = Array.from({ length: 37 }, (_, i) => [release * i / 37]);
   const { id } = make();
   const brace = id === 'berserker' || id === 'eanasir';
-  // The long staff and Isolde's crossbow pass over the centre of the
-  // torso. Let the spirit appear at the clear shoulder in these poses.
-  const offsetX = id === 'mage' ? 5 : id === 'marksman' ? -4 : 1;
+  // Set the spirit just over the exposed shoulder as the body settles.
+  const offsetX = id === 'marksman' ? -4 : 1;
   return {
     anchorY: Y, outline: false, cues, remainsAt,
-    wisp: walkOff ? stoneSpirit(wisp, make) : { ...wisp, offsetX, offsetY: -8 },
+    wisp: walkOff ? stoneSpirit(wisp, make) : { ...wisp, offsetX, offsetY: id === 'gravebinder' ? -12 : -8 },
     frameAt(seconds) {
       const t = walkOff && seconds >= release ? release + Math.max(0, seconds - release - .2) * .62 : seconds;
       return fallFrameAt(poses, t, release);

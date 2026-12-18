@@ -5,6 +5,8 @@ import { WALK_ART_MOVE } from '../data/difficulty.js';
 import { HEROES } from '../data/heroes.js';
 import { clamp } from '../engine/util.js';
 
+export const VERTICAL_AIM = Math.cos(Math.PI / 8);
+
 // Player advances by seven steps per base-speed second and placeHero (hero-stage.js)
 // samples the walk at 1.4 poses per step. Match the sheet's fps at the speed it was drawn for.
 export function normalWalkRate(id, fps) {
@@ -35,10 +37,18 @@ export function heroAttackPose(g, spr, step) {
   // Older optional sheets without a moving clip retain their ordinary gait.
   if (striding && !spr.attackWalk && !spr.floating) return null;
   if (k < 0 || k >= spr.attack.length) return null;
-  const face = faceAlong(p.face, Math.cos(ang), Math.sin(ang));
+  const dy = Math.sin(ang);
+  const face = faceAlong(p.face, Math.cos(ang), dy);
   if (face !== p.face) return null;
   const index = striding && spr.attackWalk ? spr.attackWalk[k][step % spr.walk.length] : spr.attack[k];
-  const drawing = p.shieldBash ? spr.bashFrames?.[index] ?? index : index;
+  let drawing = p.shieldBash ? spr.bashFrames?.[index] ?? index : index;
+  const angled = spr.aimFrames?.[drawing];
+  if (angled && Math.abs(dy) > Math.sin(Math.PI / 8)) {
+    // The flip already takes care of left and right. Subdivide each
+    // half-circle into up, up-diagonal, level, down-diagonal and down.
+    const vertical = Math.abs(dy) > VERTICAL_AIM;
+    drawing = angled[dy < 0 ? (vertical ? 0 : 1) : (vertical ? 3 : 2)];
+  }
   return { frame: spr.frames[drawing], flip: p.face < 0 };
 }
 

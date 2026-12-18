@@ -488,7 +488,7 @@ export const KINDS = {
       // Drawn and struck with at a quarter over the outlined 14x5 sprite (17.5x6.25 px, the hit
       // 8.75 px either side of its centre and 3.75 to either side of its line): still short of
       // her bow, about 21 px tip to tip.
-      const arrow = (a) => {
+      const arrow = (a, radial = false) => {
         // The shaft leaves the forward bow hand, not the middle of her torso.
         // Its 8.75px half-length starts ahead of her rather than across her
         // back. Never move the muzzle through a nearby crypt wall.
@@ -496,14 +496,14 @@ export const KINDS = {
         if (!g.world.lineOfSight(m.x, m.y, x, y)) return;
         spawnProjectile(g, {
           kind: 'arrow', sprite: 'arrow', x, y, z: p.id === 'archer' ? 19 : 7, ang: a, speed: 270 * w.s.speed, life: 1.2, r: 3.75, scale: 1.25,
-          forwardFrom: [p.x, p.y],
+          forwardFrom: [p.x, p.y], radial,
           farshot: g.activeCryptArm?.() === 'rimewake',
           dmg: w.s.dmg, pierce: w.s.pierce, kb: w.s.kb, w, trail: w.evolved ? PC.c : PC.G,
         });
       };
       arrow(ang);
       if (w.s.ring && i === 0 && w.volley % 3 === 0) {
-        for (let k = 0; k < 10; k++) arrow((k / 10) * TAU + rand(-0.05, 0.05));
+        for (let k = 0; k < 10; k++) arrow((k / 10) * TAU + rand(-0.05, 0.05), true);
       }
       weaponSfx(w, 'arrow', { pitch: rand(0.9, 1.15), pan: Math.cos(ang) * 0.3 });
     },

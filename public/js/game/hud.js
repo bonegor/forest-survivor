@@ -773,8 +773,12 @@ export class Hud {
     this.drawRingWarnings(ctx, W, H, t);
     this.drawUltDim(ctx, W, H);
     this.layoutBanners(W, H); // shared by the stall label, boss bar, crypt and arrival
-    this.drawNames(ctx, W, H);
-    drawStallLabel(ctx, this, W, H); // Nanni's name over his stall (game/loot)
+    // A fallen hero lies across the old upright label exclusion. Leave
+    // the collapse, dropped gear and rising soul clear of enemy labels.
+    if (!p.dead) {
+      this.drawNames(ctx, W, H);
+      drawStallLabel(ctx, this, W, H);
+    }
     this.drawLetterbox(ctx, W, H);
     this.drawArrivalEdge(ctx, W, H); // the edge a boss comes in by, inside the bars
     this.drawXp(ctx, W, p, dt);

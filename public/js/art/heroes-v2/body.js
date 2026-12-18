@@ -1,258 +1,218 @@
-// The inside of the coat and the two tassets overlap the hips. The belt,
-// collar and near pauldron turn with the shoulders instead of the legs.
-export function torso({ stamp, line }, a) {
-  const { x, y, hero, swing, phase, base } = a;
-  const sway = Math.round(swing), chest = x - sway;
-  if (hero.dress === 'stone') return;
-  if (hero.dress === 'robe') {
-    // The hem drags behind the hips, while the collar and sash follow
-    // the chest. Draw folds as one piece so no gaps open at full stride.
-    const inset = a.id === 'gravebinder' || a.id === 'necromancer';
-    const robe = [
-      '..122233211223211',
-      '..123332211223221',
-      '..1233222111223211',
-      '.12332212112223321',
-      '.12322212221122321',
-      '.132221122217722211',
-      '1232221122178672221',
-      '12221112216667622211',
-      '22211122166898662221',
-      '12122277767787677776',
-      '18777656665555566665',
-    ];
-    for (let i = 0; i < robe.length; i++) {
-      const wind = a.walking ? Math.round((3 + Math.sin(phase - 2)) * i / 10) : 0;
-      // A robe folds under the hips on landing. A flared hem would
-      // become the lowest point on the side and prop the body up.
-      const shift = -Math.round((a.tipping || 0) * i * .16);
-      const ox = -9 - wind + shift, row = base - 13 + i;
-      stamp(ox, row, [robe[i]]);
-      if (!inset) line(ox + 12, row, ox + 12, row, i === 9 ? '9' : i < 10 ? '8' : '6');
-    }
-  } else if (!hero.floating) {
-    stamp(-6 - sway, base - 12, [
-      '.122231122321',
-      '.122231122321',
-      '1232311122321',
-      '123211.1223321',
-      '12211...11221',
-      '111.......11',
+// The collar travels with the head, the waist with the pelvis. A one-pixel
+// overlap lets a breath lift the collar without disconnecting the belt.
+const cuirass = [
+  '..KnNNnnnKnnK',
+  '.KngggNgNnnNNnK',
+  'nNGggggGNggggNn',
+  'ngGwwGGggGGGgNn',
+  'nNGGGGggGGGggNn',
+  '.nNgggNgGGgNnnK',
+  '..nNNnNgGgNnnK',
+  '..KnnnNgNnnnK',
+  '...nggggNNnnK',
+  '...nNNNNnnnK',
+  '...KnggNNnnK',
+  '....KnnnnnK',
+];
+
+const breast = {
+  footman: [
+    '.mbbmmbbbbbm',
+    'mbBBbbbbbbbm',
+    'bBtBBBBBBbbbm',
+    'bBBBBBBBBbbbm',
+    '.bBBBBBbbbbb',
+    '.mbbbbbbbbbm',
+    '..mbbbbmbbm',
+    '..mmmmmmbbm',
+    '...bbbbbmm',
+  ],
+  templar: [
+    'HCCzzzCCCCCH',
+    '.DzzzzzTCCCH',
+    '.DCzzRRzTCC',
+    '.DCzZrrzTCC',
+    '.DCrrrrrrCC',
+    '..CzZrrzTC',
+    '..CzzRRzTC',
+    '..CzzRRzTC',
+    '..DCzRRTCD',
+  ],
+  praetorian: [
+    '5B7888888866',
+    '.5779TTy87766',
+    '.6788y7877766',
+    '.6778Yy77766',
+    '.66789876665',
+    '..567876665',
+    '..677887766',
+    '...5666665',
+    '...6788876',
+  ],
+};
+
+// A cloth surcoat or a lit upper rim, set off from the sword in front.
+function armour({ stamp }, x, y, { id, hero }) {
+  stamp(x - 7, y - 22, cuirass);
+  if (breast[id]) stamp(x - 5, y - 21, breast[id]);
+  if (hero.helm === 'visor') {
+    stamp(x - 5, y - 22, ['nKKKKKKKKKKKn', '.nngNNnnNNgn', '..nNGGGGGgn', '...KnNggnK', '.....KnnK']);
+  } else if (hero.gilded) {
+    stamp(x - 4, y - 21, [
+      '62.......26', '688.....886', '.6898789876', '..667Y8766', '...67876', '....686',
+    ]);
+  } else if (hero.helm !== 'crest') {
+    stamp(x - 4, y - 22, [
+      '11........1', '123333222221', '.12233332211', '..112222211', '...0178700', '.....76',
     ]);
   }
-  if (hero.dress === 'plate') {
-    // A projecting breastplate with a bright keel and two overlapping
-    // belly lames. The far side drops into the shadow of the shield.
-    stamp(chest - 7, y - 22, [
-      '..KKnnNNNNnnnK',
-      '.nNggNnnKnnnNgN',
-      '.gGGGGggNGGGGggn',
-      '.NgGGGwwGGwwGgNn',
-      '.nNGGGGGGwwGgNNn',
-      '..ngGGggGGggNnn',
-      '..nNNgggGGgNnnK',
-      '..KnnnNNggNnnK',
-      '...NGgNNNNngNK',
-      '...nNNgggggNnK',
-      '...KnnNNNNNnK',
-      '....NNngggNn',
+}
+
+// The overlap between the lapels and the scarf is always dark. In
+// particular Lyra needs a clean gap below the chin and under her braid.
+const jerkin = [
+  '..0001111110',
+  '.123333222221',
+  '.233333332221',
+  '1233322332221',
+  '1233222222211',
+  '.122211222211',
+  '.11221122211',
+  '..1221222110',
+  '..1232222110',
+  '..1222221110',
+  '...11111110',
+];
+function leather({ stamp }, x, y, { hero, id }) {
+  stamp(x - 6, y - 21, jerkin);
+  stamp(x - 4, y - 20, [
+    'mBBb', '.bBBbm', '..btBbm', '...bBBbm', '....bDCbm',
+    '.....HDbm', '......bBBm', '.......mbBm', '........mbm',
+  ]);
+  if (hero.brim) {
+    stamp(x - 6, y - 22, [
+      '.21.......3', '2332.....32', '13333223321', '01233332211',
+      '.011212211', '..01m11221', '...mBBm21', '....mBBm',
     ]);
-    if (hero.helm === 'barrel') {
-      stamp(chest - 4, y - 20, [
-        'bBtBbbbbtb',
-        'bBbbmmmbbBb',
-        'mBbbbbmbbBb',
-        '.BtbBbmbBbm',
-        '.bBbtBbBbm',
-        '.bmbBbtbbm',
-        '.bbmmbtBbm',
-        '..bmmmbBtm',
-      ]);
-    } else if (hero.helm === 'cross') {
-      stamp(chest - 3, y - 21, ['CzzzzzCzzC', 'DCTzRRzzD', 'DCTzrrzzD', 'DTRrrrrRD', 'DDTzrrzzD', 'DCTzRRzzD', '.DCTRTzD', '.DCTRTzD']);
-      stamp(chest - 2, base - 12, ['DCCTTTCD', 'DCCCTTCD', 'DCCTTCD', 'DCTrrTD', 'HCrRrC', '.DTrCD', '.HCCD', '..HD']);
-    } else if (hero.helm === 'crest') {
-      stamp(chest - 4, y - 21, ['b788888876', 'bB77yy7776', '.bb7Y7y77b', '.bB7yYy77b', '.bB77Y77B', '.Bb67776b', '..bB77B6', '..bb76b6']);
-    } else if (hero.gilded) {
-      stamp(chest - 4, y - 20, ['78......89', '878....887', '6788..8876', '..678Y876', '...79z87', '....8Y7', '.....77', '.....76']);
-      stamp(chest, base - 12, ['677876', '612316', '612316', '612316', '.6886', '..66']);
-    } else if (hero.helm !== 'visor') {
-      stamp(chest - 3, y - 21, ['2222....12', '3333222212', '.22333332', '..677332', '...7822', '....2']);
-    } else {
-      stamp(chest - 3, y - 20, ['nNG.....GN', '.nNGwwwGN', '..KnNGGN', '....nGN', '.....g']);
-    }
-  } else if (hero.floating) {
-    stamp(chest - 7, y - 22, [
-      '..3321111111122',
-      '.223332111112332',
-      '2112223333333221',
-      '1111122222222111',
-      '1112211111112111',
-      '.11132222223321',
-      '.11112332233211',
-      '..111122332211',
-      '..112211221121',
-      '...1122221121',
-      '...111122221',
+    if (id === 'boltguard') stamp(x - 2, y - 19, ['nNggGGgNK', '.nNgGGgNK', '..nNNggNK', '..KnnnnK']);
+    else stamp(x, y - 20, ['m666666665', '.68777665', '..676655', '...555']);
+  } else if (id === 'archer') {
+    stamp(x - 6, y - 22, [
+      '.11.......1', '2332.....21', '12333322321', '.1123333211', '..00112211',
+      '....mmtbm', '.....bTCm', '......mm',
     ]);
-    stamp(chest - 3, y - 18, a.id === 'rogue' ?
-      ['8888877776', '.67788876', '...66676', '.....66'] :
-      ['gGg.....GN', '.NgGgggGN', '..nNgGgn', '...n7X7', '....67', '.....6']);
-    stamp(chest - 6, y - 13, [
-      '11nnnNNNnNNn', 'nnNNggNnN8GN', 'KNnKKKKnN7N', '.1112221nn',
-    ]);
-    return;
-  } else if (hero.dress === 'hide') {
-    stamp(chest - 6, y - 21, [
-      '..1111mm1111',
-      '.233322STTs21',
-      '2322221sTss12',
-      '2112221sssS12',
-      '.12b211SsS112',
-      '.122bB11S112',
-      '.1222bB21122',
-      '.12222bB2221',
-      '..11112bB11',
-      '..112211b21',
+    // Tanned leather side panels leave the sage-green inset visible.
+    stamp(x - 2, y - 18, ['b.....bm', 'tB...bBm', 'bBbm.mbBm', '.bBbm.bb', '..bbm.bb']);
+  } else {
+    stamp(x - 5, y - 22, ['65......65', '6776...675', '.788777875', '..6788876', '...56655', '....65']);
+  }
+}
+
+function hides({ stamp }, x, y, { hero, id }) {
+  stamp(x - 6, y - 21, [
+    '..122111111', '.23332221221', '2333222222221', '1222211222211',
+    '.12221122221', '.12221222221', '.12222222211', '..121222211',
+    '..111222211', '...1222111', '...1111110',
+  ]);
+  if (hero.fur) {
+    stamp(x - 4, y - 21, [
+      'nGzggmsTTsGg', 'ggGTGBsTTsGZ', 'gnGgsSsssBGn', '.nGBbsSsSBgn',
+      '..gBBbSSBmn', '..mBDBbBbm', '...mBBtbm', '....mBbm',
     ]);
   } else {
-    stamp(chest - 6, y - 21, [
-      '..1111kk111',
-      '.23332111121',
-      '233333221121',
-      '322233333321',
-      '211222222211',
-      '.11212221121',
-      '.12211211221',
-      '.12221122221',
-      '..122112221',
-      '..11222211',
+    stamp(x - 5, y - 21, [
+      '.12.....32', '2334...3321', '.2333233321', '..12333321', '..12212211',
+      '...11bBm', '....mBbBm', '.....mBbBm', '......mBbm',
     ]);
-    if (hero.dress === 'robe') {
-      stamp(chest - 4, y - 20, ['.88......8', '.678....87', '..678..87', '...67887', '....7X7', '.....8', '.....7', '.....7']);
+    if (id === 'thornkeeper') stamp(x - 3, y - 17, ['..DDmm..HH', '...DCCCDD', '....H8yD', '.....H6']);
+  }
+}
+
+// The two halves of the coat open over the leading knee. The tail
+// stays behind the legs, so sunlight can show between the boots.
+function skirts({ stamp }, a, waist) {
+  const { hero, id, base, swing } = a;
+  const near = Math.round(swing), y = base - 12;
+  if (hero.dress === 'plate') {
+    if (id === 'praetorian') {
+      stamp(waist - 7, y, [
+        '.bbbbbbbbbbbb', 'bBBmBbmBbmBbbm', 'bBBmBbmBbmBbbm',
+        'bBbmBbmBbmBbbm', 'mDmmDmmDmmDbm', '.m..m..m..m',
+      ]);
+    } else if (id === 'footman') {
+      stamp(waist - 7, y, [
+        '.mbbbbbbbbbb', '.bBBBbbbbbBbm', 'bBBBBbbmbbBbbm', 'bBbbbmmbbbBbbm',
+        'bbbbbmmmbbbbbm', 'mmbmm...mmmbm', '.Nm.......nK',
+      ]);
     } else {
-      line(chest - 3, y - 19, chest + 4, y - 13, 'b', 2);
-      line(chest - 3, y - 19, chest + 4, y - 13, 'B');
-      stamp(chest, y - 17, ['77', '87']);
+      stamp(waist - 7 + near, y, ['.nnNNnnnnnnnn', '.nNNgggNNNNnn', 'nNGGgNKnnNNNnn', 'nNggNK..KnnnnK', 'KnnnK....KKKK']);
+      if (id === 'templar') stamp(waist - 3, y, ['DDCCTTCD', 'DCCzTTC', 'DCzZzTC', 'DCzzCTC', 'HCCzTCD', '.DCzCC', '.HCCD', '..HD']);
+      else if (hero.gilded) stamp(waist - 1, y, ['677876', '622326', '621326', '621226', '678876', '.5665']);
+      else if (id !== 'knight') stamp(waist - 2, y, ['12231', '123321', '123321', '123221', '.1761', '..1']);
     }
-  }
-  if (hero.dress === 'robe') {
-    stamp(chest - 7, y - 22, [
-      '23.........32',
-      '2332.....23322',
-      '13333322333211',
-      '1188833333876',
-      '.16678888766',
-      '...1667X766',
-      '....16686',
+  } else {
+    stamp(waist - 6, y, [
+      '.12222222221', '1223332212221', '1233222111221',
+      '12222110111221', '011110..01111', '0010......00',
+    ]);
+    if (hero.brim) stamp(waist - 7 + near, y, [
+      '23321', '23221', '32211', '2211', '211', '11', '1',
     ]);
   }
-  if (hero.dress === 'coat') {
-    stamp(chest - 6, y - 22, [
-      '.311......3', '.2343....32', '11233323321', '22112233211', '2111bB2211', '.1121bB21',
-    ]);
+}
+
+// Two winding folds, a contrasting facing, then the split over the boot.
+// The shadow stays broad enough to read as cloth at one pixel per texel.
+const gown = [
+  '..1122332221112211', '..1223332221122221', '..1223322211122221',
+  '.112233221116722211', '.122332211167822211', '.122332211678782221',
+  '12233221167811282211', '12232211678211188211', '11222116782111167811',
+  '.6788877811...116876', '.56666661......11665',
+];
+function robes({ stamp }, x, y, a) {
+  const { base, walking, phase, id, tipping = 0 } = a;
+  for (let i = 0; i < gown.length; i++) {
+    const t = i / 10;
+    const wind = walking ? (3.4 + 1.4 * Math.sin(phase - 2*t)) * t : t * Math.sin(phase - 1);
+    const ox = Math.round(-9 + (1-t)*x*.4 - wind - tipping*t*2);
+    stamp(ox, base - 13 + i, [gown[i]]);
   }
-  if (hero.fur) {
-    stamp(chest - 4, y - 22, [
-      'NGGgSssTTTsGz', 'gzGZBsssTsSGG', 'nNGggBssTBbGN', '.ngGTbBsBbgN', '..bBssBmmbb', '...bBBtBbbb',
-    ]);
-  }
-  stamp(Math.round(chest / 2) - 5, y - 13, [
-    'mbbbbb7887bm',
-    'mmmbbb7667mm',
-    '.mmmm67776m',
+  stamp(x - 6, y - 22, jerkin);
+  stamp(x - 6, y - 22, [
+    '23.........32', '2332.....23322', '13333322333211',
+    '1188833333876', '.16678888766', '...1667X766', '....16686',
+    '.....1676', '.....1676', '.....166',
+  ]);
+  if (id === 'gravebinder') stamp(x - 1, y - 18, ['...86', '..8l76', '.7lXl76', '..676', '...6']);
+}
+
+function spirit({ stamp }, x, y, id) {
+  stamp(x - 7, y - 22, [
+    '..322111111122', '.223332111112332', '2112223333333221', '1111122222222111',
+    '1112211111112111', '.11122223333221', '.11112222222211', '..111122332211',
+    '..112211221121', '...1122221121', '...111122221',
+  ]);
+  stamp(x - 3, y - 18, id === 'rogue' ?
+    ['8888877776', '.67788876', '...66676', '.....66'] :
+    ['gGg.....GN', '.NgGgggGN', '..nNgGgn', '...n7X7', '....67', '.....6']);
+  stamp(x - 6, y - 13, [
+    '11nnnNNNnNNn', 'nnNNggNnN8GN', 'KNnKKKKnN7N', '.1112221nn',
   ]);
 }
 
-export function arm({ line, stamp }, a, hand, near) {
-  const { hero, x, y, arms } = a;
-  const plate = hero.dress === 'plate', bare = hero.fur;
-  const side = near ? -1 : 1;
-  const sx = x + side * (plate ? 5 : 4) - Math.round(arms), sy = y - 18;
-  const [hx, hy] = hand;
-  const elbow = [Math.round(sx * .66 + hx * .34 + side * 2), Math.round((sy + hy) / 2) + (hy < sy ? 3 : 1)];
-  const sleeve = bare ? 'S' : plate ? 'n' : '1';
-  const base = bare ? 's' : plate ? 'N' : '2';
-  line(sx, sy, ...elbow, 'k', 5);
-  line(...elbow, hx, hy, 'k', 5);
-  line(sx, sy, ...elbow, sleeve, 4);
-  line(sx, sy - 1, ...elbow, near ? base : sleeve, 2);
-  line(...elbow, hx, hy, plate ? 'n' : 'm', 3);
-  line(elbow[0], elbow[1] - 1, hx, hy - 1, plate ? 'g' : bare ? 'B' : 'b');
-  if (hero.floating) {
-    line(...elbow, hx, hy, 'K', 4);
-    line(elbow[0], elbow[1] - 1, hx, hy - 1, 'N', 2);
-    if (near) stamp(sx - 5, sy - 3, a.id === 'rogue' ?
-      ['...223333', '..23343222', '.332222211', '22111Nggn', '11NNggNn', '.nNKnnn'] :
-      ['.g...g', '.Gg.gGggNg', '.gGgNGGGGg', '..NgGggNNn', '.gGggNNnn', 'NgNNnn77', '.nn1176', '....66']);
-    return;
+export function torso(pen, a) {
+  const { x, y, hero, swing, base, id } = a;
+  const chest = x - Math.round(swing), waist = Math.round(x * .45);
+  if (hero.floating) return spirit(pen, chest, y, id);
+  if (hero.dress === 'robe') robes(pen, chest, y, a);
+  else {
+    skirts(pen, a, waist);
+    if (hero.dress === 'plate') armour(pen, chest, y, a);
+    else if (hero.dress === 'hide') hides(pen, chest, y, a);
+    else leather(pen, chest, y, a);
   }
-  if (!near) {
-    if (hero.kit === 'bow') line(sx + 1, sy + 1, hx - 1, hy, '7', 2);
-    return;
-  }
-  if (plate) {
-    // Break the forearm into a vambrace and a separate cuff. A heavy
-    // shadow below the pauldron keeps the hand apart from the blade.
-    line(...elbow, hx, hy, 'n', 4);
-    line(elbow[0] - 1, elbow[1], hx - 1, hy, 'g', 2);
-    line(elbow[0] - 1, elbow[1], hx - 1, hy, 'G');
-    stamp(sx - 5, sy - 4, [
-      '....nNNgNn',
-      '..ngGGwwGGn',
-      '.nGGwwGGGggN',
-      'nGGwwGGggNNn',
-      'gGGGGggNNnnK',
-      'NgngNNnnngnK',
-      'nNgggggNNnK',
-      '.KnNNNnnnK',
-      '...KKKnK',
-    ]);
-    if (hero.helm === 'barrel') stamp(sx - 4, sy, ['..BbbbbB', '.BbtBbbbtb', 'mBtbbbbbb', '.bmmmmbm']);
-    if (hero.gilded || hero.helm === 'crest') stamp(sx - 5, sy, ['8..89...87', '89zzY99877', '6778887776']);
-    if (hero.helm === 'open' || hero.helm === 'sallet') stamp(sx - 4, sy, ['3..78...32', '3328722221', '123333221', '.1222211']);
-  } else if (hero.dress === 'hide') {
-    stamp(sx - 4, sy - 3, hero.fur ? [
-      '...G..g',
-      '..GzGGGg',
-      '.GzGzZGGg',
-      'gGGZgZgZn',
-      '.gNgNgNNg',
-      'N.nN.nn',
-    ] : [
-      '...42.3',
-      '..33443',
-      '.34233332',
-      '233322322',
-      '32.21212',
-      '2.1..1',
-    ]);
-  } else {
-    stamp(sx - 3, sy - 2, ['..3332', '.344333', '23333221', '22222111', '.112211', '..111']);
-    if (hero.dress === 'robe') {
-      stamp(sx - 4, sy - 3, [
-        '...233332', '..33443322', '.873333222', '8767222211',
-        '68762211', '.56111',
-      ]);
-      if (a.id === 'gravebinder') stamp(sx - 6, sy - 4, [
-        '...NgN.g', '..NgnNgnN', '.gNNgNNnn', 'ngnnnnK77', 'nKKKn78l7', 'K.K..676', '.....65',
-      ]);
-      if (a.id === 'necromancer') stamp(sx - 5, sy - 6, ['7', '87...7', '786.78', '.77787', '.678876', '..56656']);
-    }
-    if (hero.quiver || hero.brim) {
-      stamp(sx - 4, sy - 2, [
-        '...BBttB', '..BttBBbb', '.bBBBBbbm', 'mbbbCbbmm', 'mmbbbmm',
-      ]);
-      if (hero.brim === 'wide') stamp(sx - 5, sy - 3, ['...NgGGg', '..NgGwwGN', '.nNGGGggN', 'NGgggNNnn', 'nNnNNnnn', '..gnnng']);
-      if (hero.quiver) stamp(sx - 4, sy - 3, ['.34323332', '23333211', '.112211', '...2']);
-    }
-  }
-}
-
-export function hand({ stamp }, [x, y], hero) {
-  const plate = hero.dress === 'plate';
-  stamp(x - 2, y - 2, plate ? ['.KnK', 'kgGgk', 'kNgNk', 'knNNk', '.kkk'] :
-    hero.dress === 'stone' ? ['.111', '12332', '13342', '12221', '.111'] :
-    hero.floating ? ['.kkk', 'knNgk', 'kKNnk', 'kKnnk', '.kkk'] :
-      ['.mmm', 'mSttm', 'mBSsm', 'mbBBm', '.mmm']);
+  const steel = hero.helm === 'visor';
+  const belt = steel ? ['KKnnnnnNNnKK', 'nnNNnnGggNnn', 'KKnnnnNnnKKK'] :
+    ['mbbbbbbmDCCDbm', 'mmbbBbbmDHHDbm', '.mmmmmmmHDDHm'];
+  pen.stamp(waist - 6, base - 13, belt);
 }

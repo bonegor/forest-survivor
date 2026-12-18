@@ -157,6 +157,8 @@ export const PICKUP_ART = {
 
 export const PROJECTILE_ART = {
   arrow: { emissive: '', frames: [['ww........g.', 'rbBBBBBBBBGw', 'ww........g.']] },
+  // Skeleton Archer. The wide barbs and lit shaft also read without the red halo.
+  crypt_arrow: { frames: [['rrx....xioy.', '.xrriYYffzww', 'rrx....xioy.']] },
   wayline_anchor: { frames: [['.DD......Z..', 'CBBb....Zgg.', '.bCBbBBBBgGX', '.CD......Zg.', '..........Z.']] },
   meridian_crystal: { frames: [['..CC..', '..DC..', '.jpXj.', 'jXPjjp', '.Pjjp.', '..jp..', '..p...']] },
   astral_crystal: { frames: [['..CCC..', '.C.D.C.', 'C.jwP.C', 'CjXjjpC', '.CPjpC.', '..CjC..', '...p...']] },
@@ -203,7 +205,9 @@ export const PROJECTILE_ART = {
   },
   flask: { emissive: 'oyY', frames: [['.bB..', '..G..', '.GGG.', 'GoyoG', 'GyYyG', 'GoyoG', '.GGG.']] },
   blueflask: { emissive: 'cUw', frames: [['.bB..', '..G..', '.GGG.', 'GUcUG', 'GcwcG', 'GUcUG', '.GGG.']] },
-  darkbolt: { emissive: 'Piw', outline: false, frames: [['..PP..', '.PiiP.', 'Piwwip', 'Piwwip', '.PiiP.', '..PP..'].map((r) => r.replace(/p/g, 'P'))] },
+  // A dark edge separates two overlapping orbs even where their light adds up.
+  // Keep the luminous centre square so a bolt never reads as a healing cross.
+  darkbolt: { emissive: 'ixw', outline: false, frames: [['..qq..', '.qixq.', 'qiwwxq', 'qxwwxq', '.qxxq.', '..qq..']] },
   // The Bone King's thrown bone, drawn near its own size (15 x 6): knobbed ends, a grey
   // underside, embers smouldering at the knobs so it reads as his.
   bone: {

@@ -80,9 +80,17 @@ try {
       if (review.screens[1].preview.game.player.id !== id) issues.push(id + ' selection');
       images.selection = canvas.toDataURL();
       review.pick(id, 'fall', 'desert');
-      review.advance(80);
+      const drawn = new Set(), fallen = review.game.drawFallen;
+      review.game.drawFallen = function (ctx, cam) {
+        const sheet = SPR[id];
+        if (ctx.canvas === canvas && this.deathT >= this.deathTiming.flash) drawn.add(sheet.fall.frameAt(this.deathT));
+        return fallen.call(this, ctx, cam);
+      };
+      review.advance(51);
+      review.advance(29);
       images.fall = canvas.toDataURL();
-      if (review.game.state !== 'dying') issues.push(id + ' defeat');
+      if (review.game.state !== 'dying' || !review.game.player.dead || review.game.player.hp || drawn.size < 2)
+        issues.push(id + ' defeat did not draw the fall');
       return { report, images, issues };
     }, id);
     mkdirSync(root + '/' + id);

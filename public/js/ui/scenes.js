@@ -459,6 +459,21 @@ export function heroCrop(spr) {
   return out;
 }
 
+// Gear and tall hats can extend past a landscape. Use the space above
+// its skyline before shrinking a pixel. Fit the union of all idle poses
+// once so a breathing hero stays anchored at the same spot.
+export function sceneHero(ctx, spr, frame, cx, top, bottom, feet, scale = 1, shadow = false) {
+  const crop = heroCrop(spr);
+  const size = Math.min(scale / (spr.hires || 1), SCENE.w * scale / crop.w, (bottom - top) / crop.h);
+  const w = Math.round(crop.w * size), h = Math.round(crop.h * size);
+  const base = Math.min(bottom, Math.max(top + h, feet));
+  if (shadow) {
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillRect(cx - 10 * scale, Math.min(bottom - 3 * scale, base - 2 * scale), 20 * scale, 3 * scale);
+  }
+  ctx.drawImage(frame.c, crop.x, crop.y, crop.w, crop.h, cx - (w >> 1), base - h, w, h);
+}
+
 // Mix two '#rrggbb' colours into a third: t = 0 gives a, 1 gives b.
 export function mix(a, b, t) {
   const A = unpack(hexPack(a)), B = unpack(hexPack(b));

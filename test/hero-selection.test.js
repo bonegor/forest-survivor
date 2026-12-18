@@ -9,7 +9,9 @@ import { input } from '../public/js/engine/input.js';
 import { view } from '../public/js/engine/view.js';
 import { UI } from '../public/js/ui/ui.js';
 import { HEROES, HERO_ORDER } from '../public/js/data/heroes.js';
-import { defaultProfile } from '../public/js/shared/profile.js';
+import { defaultProfile, heroUnlockTime } from '../public/js/shared/profile.js';
+import { heroCrop } from '../public/js/ui/scenes.js';
+import { codexIcon } from '../public/js/ui/ladder.js';
 import { textCanvas, wrapText } from '../public/js/engine/font.js';
 
 const ctx = document.createElement('canvas').getContext('2d');
@@ -24,6 +26,59 @@ function openRoster(heroes = ['knight'], selected = heroes[0]) {
 }
 
 const rosterRows = ui => ui.items.filter(item => item.id.startsWith('h_'));
+
+test('every idle keeps both eyes at native resolution in narrow and wide rosters and the Codex', () => {
+  const { screen } = openRoster(HERO_ORDER);
+  for (const id of HERO_ORDER) {
+    const spr = SPR[HEROES[id].sprite], { cx, eyes } = spr.portrait, crop = heroCrop(spr);
+    const rec = Object.create(ctx), cells = new Set(crop.list.map(f => f.c));
+    let image;
+    rec.drawImage = (source, ...args) => { if (cells.has(source)) image = args; };
+    for (const w of [68, 128]) {
+      let first;
+      for (let i = 0; i < crop.list.length; i++) {
+        screen.t = (i + .1) / SPR[id + '_pose'].fps;
+        image = null;
+        screen.rosterRow(rec, 10, 5, w, id, !!(i % 2));
+        assert.ok(image, id);
+        const [sx, sy, sw, sh, dx, dy, dw, dh] = image;
+        assert.deepEqual([sw, sh], [dw, dh], id);
+        assert.ok(sx <= cx - 7 && sx + sw >= cx + 7, id);
+        assert.ok(sy <= eyes - 6 && sy + sh > eyes + 5, id);
+        assert.ok(dx >= 12 && dx + dw < 10 + w * .36 + 2 && dy > 5 && dy + dh < 39, id);
+        assert.ok(image.every(Number.isInteger), id);
+        first ??= image;
+        assert.deepEqual(image, first, id + ' palette frame should stay still');
+      }
+    }
+    image = null;
+    codexIcon(rec, { id, type: 'ult', open: true }, 50, 20);
+    assert.deepEqual(image, [cx - 8, eyes - 9, 16, 16, 50, 20, 16, 16], id);
+  }
+});
+
+test('each recruit fits below the name and above the unlock time for the full idle', () => {
+  const { screen } = openRoster();
+  const layout = { roster: { x: 15, y: 8, w: 108, h: 142 }, info: { y: 8, h: 260 } };
+  const top = 155, center = 69;
+  for (const id of HERO_ORDER.filter(id => heroUnlockTime(id) > 0)) {
+    const spr = SPR[HEROES[id].sprite], crop = heroCrop(spr);
+    const rec = Object.create(ctx), targets = new Set(crop.list.map(f => f.c));
+    const poses = [];
+    rec.drawImage = (source, ...args) => { if (targets.has(source)) poses.push(args); };
+    for (let i = 0; i < crop.list.length; i++) {
+      screen.t = (i + .1) / SPR[id + '_pose'].fps;
+      screen.drawRecruit(rec, layout, id);
+    }
+    assert.equal(poses.length, crop.list.length, id);
+    const [sx, sy, sw, sh, x, y, w, h] = poses[0];
+    assert.deepEqual([sx, sy, sw, sh], [crop.x, crop.y, crop.w, crop.h], id);
+    assert.equal(x + Math.floor(w / 2), center, id);
+    assert.ok(y >= top + 14 && y + h <= top + 63, id);
+    assert.ok(w > 0 && w <= sw && h > 0 && h <= sh, id);
+    for (const pose of poses) assert.deepEqual(pose, poses[0], id);
+  }
+});
 
 test('swiping the stats panel scrolls to the hero details and lifting over the stage never triggers an attack', () => {
   const { screen } = openRoster(), oldMouse = { ...input.mouse }, oldDevice = input.device;

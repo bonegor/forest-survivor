@@ -137,7 +137,10 @@ export function codexIcon(ctx, e, x, y, shut = !e.open) {
     if (spr) {
       const crop = heroCrop(spr), fr = crop.list[0];
       const density = spr.hires || 1;
-      const sx = Math.max(0, Math.round(crop.x + crop.w / 2 - 8 * density)), sy = Math.max(0, crop.y - density);
+      // A weapon can take up half the idle box. Centre the small icon
+      // on the eyes so a long staff or tall crest never hides the face.
+      const sx = Math.max(0, Math.round((spr.portrait?.cx ?? crop.x + crop.w / 2) - 8 * density));
+      const sy = spr.portrait ? spr.portrait.eyes - 9 : Math.max(0, crop.y - density);
       const w = Math.min(16 * density, fr.w - sx), h = Math.min(16 * density, fr.h - sy);
       ctx.drawImage(fr.c, sx, sy, w, h, x + Math.floor((16 - w / density) / 2), y, w / density, h / density);
     }
