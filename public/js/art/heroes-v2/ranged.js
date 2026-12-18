@@ -167,18 +167,19 @@ export function staff(pen, a, [x, y]) {
   const { line, stamp, dot } = pen;
   const { hero, wave, hit, walking } = a;
   const { focus } = hero;
-  const back = focus === 'sun' || focus === 'flame';
+  const arcane = focus === 'sun' || focus === 'flame';
   const iron = focus === 'crook' || focus === 'skull';
   // With the fist at its midpoint, the visible shaft is always one
   // rigid line. The ribbon, leaves and cap use that same axis.
-  // As the far boot plants, tip a forward staff upright for a beat.
-  // This lifts its ferrule outside the moving toe without bending it.
-  const rock = walking ? wave - (back ? 0 : Math.round(2.25 * Math.max(0, -a.swing))) : 0;
-  const dx = back ? -5 + rock - Math.round(2 * hit) :
-    3 + rock + Math.round((focus === 'crook' ? 1 : 4) * hit);
+  // The head of the staff always leads its ferrule, even as the arm
+  // swings back to clear a passing toe.
+  const rock = walking ? wave - Math.round(2 * Math.max(0, -a.swing)) : 0;
+  const lean = arcane ? 5 : focus === 'crook' ? 3 : 4;
+  const dx = Math.max(2, lean + rock + Math.round((focus === 'crook' || arcane ? 1 : 4) * hit));
   const rise = Math.round(Math.sqrt(14 ** 2 - dx ** 2));
-  const cx = x + dx, fy = y + rise, fx = x - dx;
+  const cx = x + dx;
   const along = u => [x + Math.round(u * dx / rise), y - u];
+  const [fx, fy] = along(-rise);
   line(fx, fy, cx, y - rise, 'k', 3);
   line(fx, fy, cx, y - rise, iron ? 'N' : 'B', 2);
   line(fx, fy, cx, y - rise, iron ? 'n' : 'b');
@@ -214,7 +215,7 @@ export function magic(pen, a, [x, y]) {
   if (hero.focus === 'sun') {
     pendulum(pen, x + 1, y, a);
   } else if (hero.focus === 'flame') {
-    fire(pen, x + 1, y - 3 + wave, phase + 1);
+    fire(pen, x + 1, y - 4, phase + 1);
   } else if (hit > 0) {
     pen.stamp(x - 2, y - 7 + wave, hero.focus === 'briar' ?
       ['..y', '.yYy', 'yYzYy', '.yYy', '..y'] : ['..l', '.lXl', 'lXXXl', '.lXl', '..l']);

@@ -10,13 +10,14 @@ function crook(a, sx, sy, hx, hy, near) {
   }
   if (!a.falling && near) {
     if (hero.kit === 'blade') {
-      const wind = prep && a.flight === -1 && hero.guard < -1;
       const push = a.bash ? 0 : hit;
-      if (hero.guard < -1 && !wind && push < .2) return [sx - 5, sy + 8];
-      return [sx - 4 - Math.round(prep * 2 - push * 8), sy + 7];
+      // A low guard tucks the elbow against the breastplate. Let it
+      // travel with the hand as the blade extends beyond the shield.
+      return [sx - (hero.highGuard ? 3 : 4) + Math.round(push * 7 - prep * 2), sy + 7];
     }
     if (hero.kit === 'knives') return [sx - 3, sy + 5 - Math.round(3 * hit)];
     if (hero.kit === 'axes') return [sx - 3, sy + 6 - Math.round(3 * hit)];
+    if (hero.focus === 'flame') return [sx + 1, sy + 5 - Math.round(hit)];
     if (hero.kit === 'staff') return [sx - 4, sy + 6 - Math.round(hit * 3)];
     if (hero.kit === 'bow') {
       // The elbow comes level as the string hand draws to the chin.
@@ -27,6 +28,7 @@ function crook(a, sx, sy, hx, hy, near) {
   }
   if (!a.falling && !near) {
     if (hero.kit === 'knives' || hero.kit === 'axes') return [sx + 4 + Math.round(2 * hit), sy + 5 - Math.round(4 * hit + 2 * prep)];
+    if (hero.focus === 'flame') return [sx + 6, sy + 8 - Math.round(1.5 * hit)];
     if (hero.kit === 'staff') return [sx + 6, sy + 3 - Math.round(hit * 3 + prep)];
     if (hero.kit === 'bow') return [hx - 6, hy + 1 - Math.round(hit + prep)];
     if (hero.kit === 'bolts') return [hx - 4, hy + 2];
@@ -98,8 +100,11 @@ export function arm(pen, a, [hx, hy], near) {
   if (near) pauldron(pen, a, sx, sy);
 
   const robe = hero.dress === 'robe';
-  const edge = metal ? 'K' : robe ? '1' : 'm', middle = metal ? 'N' : robe ? '2' : 'b';
-  const high = metal ? 'g' : robe ? '3' : 'B';
+  // Keep the staff sleeve in shade beneath the flame-bearing arm.
+  const behind = !near && hero.focus === 'flame';
+  const edge = metal ? 'K' : robe ? '1' : 'm';
+  const middle = metal ? 'N' : behind ? 'n' : robe ? '2' : 'b';
+  const high = metal ? 'g' : behind ? '2' : robe ? '3' : 'B';
   // Keep the outside keyline below the elbow and a single lit edge.
   line(ex, ey, hx, hy, 'k', 5);
   line(ex, ey, hx, hy, edge, 4);
@@ -127,7 +132,9 @@ export function arm(pen, a, [hx, hy], near) {
 export function hand({ stamp }, [x, y], a, near, dropped) {
   const { hero, flight, hit, id } = a;
   if (hero.dress === 'plate') {
-    stamp(x - 3, y - 3, ['..kkk', '.kNGGk', 'kNgGNNk', 'knNNnNk', '.KnNnK', '..kKK']);
+    stamp(x - 3, y - 3, hero.highGuard && near && !dropped ?
+      ['..kkkk', '.kNgGk', 'kNwGNnk', 'knNNgKk', 'kkKnNnk', '.kKKKk', '..kkk'] :
+      ['..kkk', '.kNGGk', 'kNgGNNk', 'knNNnNk', '.KnNnK', '..kKK']);
   } else if (hero.floating) {
     stamp(x - 2, y - 2, ['.kkk', 'kNg8k', 'nNggn', 'kKnKk', '.kkk']);
   } else if (hero.kit === 'axes') {
@@ -140,11 +147,11 @@ export function hand({ stamp }, [x, y], a, near, dropped) {
     stamp(x - 2, y - 2, near ?
       ['.mmmmm', 'mBStSB', 'mbBBtm', 'mbBBb', '.mmm'] :
       ['.m.mm', 'bStSt', 'bBSBm', 'mbBbm', '.mmm']);
-  } else if (!dropped && hero.kit === 'staff' && near !== ['sun', 'flame'].includes(hero.focus)) {
+  } else if (!dropped && hero.kit === 'staff' && near) {
     const bone = id === 'necromancer';
     stamp(x - 2, y - 2, bone ?
       ['...Z', 'g.zgg', 'nGNgN', '.nNg', '..K'] :
-      hit || !near ? ['....t', '.B.ts', 'mBSsb', '.bBb', '..m'] :
+      hit || hero.focus === 'flame' ? ['....t', '.B.ts', 'mBSsb', '.bBb', '..m'] :
         ['.mmm', 'mBBtb', 'mbBBm', 'mmbm', '.mm']);
   } else {
     stamp(x - 2, y - 2, id === 'necromancer' ?

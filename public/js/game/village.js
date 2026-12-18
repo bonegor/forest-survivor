@@ -96,8 +96,8 @@ const PEOPLE = [
 ];
 // Each pair faces the fire at this radius and row. The last pairs gather
 // below it so staves and drawn bows stay clear of both gate approaches.
-const SEATS = [[50, 248], [38, 204], [33, 294], [101, 246], [90, 201], [151, 196],
-  [90, 295], [154, 246], [143, 294], [81, 343], [28, 341]];
+const SEATS = [[50, 248], [39, 204], [37, 294], [101, 246], [90, 201], [151, 196],
+  [90, 295], [154, 246], [143, 294], [85, 343], [31, 341]];
 const ZONES = [
   { id: 'nanni', x: 128, y: 120, r: 24, label: 'NANNI · TRADE', verb: 'TALK' },
   { id: 'kessa', x: 416, y: 120, r: 24, label: 'KESSA · GAMBLE', verb: 'TALK' },

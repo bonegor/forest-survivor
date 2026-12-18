@@ -15,10 +15,10 @@ const faces = {
     '23210m@%$@@!BSSSBm',
     '2210m$$@@!BssssSSm',
     '1210m$@!BSSssTTsSm',
-    '1760@$!BmmssTTssbm',
-    '.696@$!SmkkSTskmSm',
-    '.167@$!zXukTTszkSm',
-    '.110@$!szUkTTszuSm',
+    '1760@$!BmmssTsmmbm',
+    '.696@$!mkkSTTmkkSm',
+    '.167@$!zUkTTszUkSm',
+    '.110@$!zuKTTszuKSm',
     '..10@$!BSSsTSsssBm',
     '...0!@!mSSssbbssm',
     '....6771mBSSssSm',
@@ -398,7 +398,9 @@ export function head(pen, a) {
     stamp(x - 2, y + shape.y + start - (up ? 1 : 0), up ? [...rows, skin] : [skin, ...rows]);
   }
   if (blink && id !== 'rogue' && id !== 'wraith' && id !== 'necromancer') {
-    stamp(x - 2, y - 28, ['SsssSTssS', 'SmmmTTsmm', 'BSssTTsss']);
+    stamp(x - 2, y - 28, id === 'archer'
+      ? ['SssSTssSS', 'mmmTTsmmm', 'BSsTTsSsS']
+      : ['SsssSTssS', 'SmmmTTsmm', 'BSssTTsss']);
   }
   const hatX = x - Math.round(3 * tipping);
   if (id === 'trailblazer') stamp(x - 17, y - 42 + wave, [

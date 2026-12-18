@@ -11,8 +11,8 @@ import { falling } from './fall.js';
 
 const list = (n, fn) => Array.from({ length: n }, (_, i) => fn(i));
 
-// Projectile kind and height of the shelf, rail or flame above the front
-// hand. The Ranger's level arrow already starts at her bow in weapons.js.
+// Projectile kind and height of the shelf, rail or flame above the
+// releasing hand. The Ranger's level arrow already starts at her bow in weapons.js.
 const releases = {
   archer: ['arrow', 0],
   trailblazer: ['waylineArrow', 3],
@@ -27,7 +27,7 @@ function shotOrigin(id, make, clip) {
   if (!releases[id]) return;
   const [kind, above] = releases[id];
   const height = options => {
-    const [, hand] = grips(make(options));
+    const hand = grips(make(options))[kind === 'fireball' ? 0 : 1];
     return above - hand[1];
   };
   const vertical = (aim, step) => {

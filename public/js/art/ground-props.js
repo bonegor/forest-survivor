@@ -408,8 +408,8 @@ export const HEARTH_PROPS = [
 // rooms keep a single object, on different sides of the room.
 export const ROOM_PROPS = {
   crypt: [[-37, 10, book], [24, -10, wax], [-40, -6, pages]],
-  catacombs: [[-37, 10, ribs], [23, -7, skull], [18, 17, splinters]],
+  catacombs: [[-37, 10, ribs], [26, -5, skull], [18, 17, splinters]],
   inferno: [[-40, 13, pennant], [12, 16, chain], [-40, -5, slag]],
-  tomb: [[-36, 8, jar], [-28, 19, shards], [21, -5, pages]],
-  icecave: [[-37, 10, ice], [24, -9, splinters], [-40, -7, scarf]],
+  tomb: [[-36, 8, jar], [-28, 19, shards], [21, -2, pages]],
+  icecave: [[-37, 10, ice], [25, -5, splinters], [-40, -4, scarf]],
 };

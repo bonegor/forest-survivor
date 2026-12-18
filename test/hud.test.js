@@ -796,9 +796,11 @@ test('the first upgrade tip fits beside the hero on phones and desktops, then yi
       assert.ok(r, 'upgrade tip visible at ' + W + '×' + H);
       const [x, y, w, h] = r;
       assert.ok(x >= 4 && x + w <= W - 4 && y + h < H / 2);
-      assert.ok(!hit(r, [W / 2 - 18 * z, H / 2 - 43 * z, 36 * z, 49 * z]), 'clear of hero');
+      const reach = Math.ceil(36 * z);
+      assert.ok(!hit(r, [Math.round(W / 2) - reach, H / 2 - 50 * z, 2 * reach, 56 * z]), 'clear of extended gear');
       assert.ok(x <= W / 2 + dx * z && x + w >= W / 2 + dx * z, 'over the chest');
     }
+    assert.equal(plate(36), undefined, 'the forward staff passes the label on approach');
     assert.equal(plate(5), undefined, 'walking over the lid');
   }
 }));

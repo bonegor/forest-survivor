@@ -176,28 +176,25 @@ export function shield({ stamp }, [x, y], hero, turned = false) {
   stamp(x - Math.floor(w / 2), y - Math.floor(pattern.length / 2), pattern);
 }
 
-// A high guard turns the point towards the viewer before the wrist
-// rolls level. The foreshortened blade passes clear of the face.
-export function swordPose(a) {
-  const { hero, bash, arms, prep, hit, follow, flight } = a;
-  const { guard, grip, liftHand, reach } = hero;
-  const high = guard < -1;
-  if (prep && !bash) {
-    // All anticipation is relative to release, so a hero's longer
-    // windup adds a heavier draw without slowing the final roll.
-    if (flight === -1) return { u: -8, v: -12, angle: high ? -.31 : guard + .22 * prep, length: 14 };
-    if (high && flight === -2) return { u: -17, v: -10, angle: -1, length: 12 };
-    if (high && flight === -3) return { u: -grip - 1, v: -15, angle: -1.55, length: 16 };
-  }
+// The elbow draws back on anticipation. Keep the point in front of
+// the knight even when his shield arm leads a bash.
+export function swordPose({ hero, bash, arms, prep, hit, follow }) {
+  const { guard, grip, liftHand, reach, highGuard } = hero;
   const push = bash ? 0 : hit;
-  const turn = high ? Math.min(1, push * 4) : push;
-  const through = high ? Math.sin(Math.PI * turn) : 0;
-  const swing = high ? Math.max(0, arms) : arms;
+  const tuck = bash ? hit : prep;
+  if (highGuard) {
+    return {
+      u: -grip - .6 * arms + (grip + 3) * push - 2 * tuck,
+      v: -liftHand - (16 - liftHand) * push + tuck,
+      angle: guard + (-.34 - guard) * push + .055 * tuck,
+      length: reach,
+    };
+  }
   return {
-    u: -grip - swing + (grip + 5) * push - 2 * prep - 4 * through,
-    v: -liftHand - (13 - liftHand) * push - 2 * prep + 2 * follow + 6 * through,
-    angle: bash ? guard + hit * .16 : guard * (1 - turn) + (high ? -.45 : .22) * prep + .13 * follow,
-    length: reach * (1 - through * .36) + (high ? 0 : push * 3),
+    u: -grip - arms + (grip + 5) * push * push - 3 * tuck,
+    v: -liftHand - (12 - liftHand) * push + tuck + follow,
+    angle: guard * (1 - Math.min(1, push * 4)) * (1 - .6 * tuck) + .05 * follow,
+    length: reach + 3 * push,
   };
 }
 
@@ -208,13 +205,16 @@ export function blade(pen, [x, y], angle, hero, length = 16) {
   const dx = Math.cos(angle), dy = Math.sin(angle);
   const gold = hero.gilded || hero.helm === 'crest', knife = hero.kit === 'knives';
   const at = (u, v = 0) => [x + u * dx - v * dy, y + u * dy + v * dx];
-  const guard = knife ? 3 : 4;
+  const guard = knife ? 3 : hero.highGuard ? 5 : 4;
   const light = gold ? '9' : knife ? '8' : 'G', mid = gold ? '7' : knife ? '6' : 'N', dark = gold ? '6' : 'n';
   // A dark wrapped grip between the glove, collar and distinct pommel.
-  const pommel = knife ? -3 : -5;
+  const pommel = knife ? -3 : hero.highGuard ? -6 : -5;
   line(...at(pommel), ...at(guard), 'k', 3);
   line(...at(pommel), ...at(guard), dark);
   const [px, py] = at(pommel);
+  if (hero.highGuard) {
+    pen.stamp(px - 2, py - 2, ['..kkk', '.kkkkk', 'kkkkkk', 'kkkkkk', '.kkkk', '..kk']);
+  }
   pen.stamp(px - 1, py - 1, knife ? ['.g', 'nN'] : gold ?
     ['.7Y7', '68z7', '6776', '.66'] :
     ['.ngn', 'nGGN', 'nNNn', '.Kn']);
@@ -222,38 +222,53 @@ export function blade(pen, [x, y], angle, hero, length = 16) {
 
   const left = Math.min(x, x + length * dx), top = Math.min(y, y + length * dy);
   const right = Math.max(x, x + length * dx), bottom = Math.max(y, y + length * dy);
-  const width = knife ? 1 : hero.shield === 'round' || hero.shield === 'tower' ? 1.70 : 1.5;
+  const width = knife ? 1 : hero.highGuard ? 1.8 : hero.shield === 'round' || hero.shield === 'tower' ? 1.70 : 1.5;
   const icy = hero.shield === 'kite' || knife;
-  const edge = knife && hero.leadKnife > 0 ? 'P' : 'X';
-  const bevel = knife && hero.leadKnife > 0 ? 'j' : 'M';
+  const [bevel, edge] = hero.bladeRamp ?? 'MX';
   for (let j = Math.floor(top) - 3; j <= bottom + 3; j++) {
     for (let i = Math.floor(left) - 3; i <= right + 3; i++) {
       const along = (i - x) * dx + (j - y) * dy;
       const across = (j - y) * dx - (i - x) * dy;
-      const radius = Math.min(width, (length + 1 - along) * .40);
-      if (along < guard || along > length + .65 || Math.abs(across) > radius + 1.08) continue;
-      const shine = along > length - 4 || along < guard + 4;
-      const c = across < -.25 ? (shine ? 'w' : icy ? edge : 'G') :
+      const radius = Math.min(width, .46 + (length - along) * (hero.highGuard ? .24 : .40));
+      // Ink only the part across the coat. The sprite outline supplies
+      // the outer edge, so the point tapers to a single lit pixel.
+      const border = hero.highGuard && along > 13 ? 0 : 1;
+      if (along < guard || along > length || Math.abs(across) > radius + border) continue;
+      const shine = along > length - 4 || along < guard + 4 || (hero.highGuard && along > 16 && along < 20);
+      const c = along > length - 1 ? 'w' : across < -.25 ? (shine ? 'w' : icy ? edge : 'G') :
         across < .4 ? (icy ? edge : 'g') : icy ? bevel : 'N';
       dot(i, j, Math.abs(across) > radius ? 'k' : c);
     }
   }
 
+  // Snap the last two facets together even on shallow diagonals.
+  line(...at(length - 1.5), ...at(length), 'w');
+
   // Swept quillons leave the index knuckle visible on the near side.
-  const span = knife ? 2 : 3;
-  const sweep = gold || hero.shield === 'kite' || knife ? 1 : 0;
+  const span = knife ? 2 : hero.highGuard ? 5 : 3;
+  const sweep = hero.highGuard ? -1 : gold || hero.shield === 'kite' || knife ? 1 : 0;
   const cross = [at(guard + sweep, -span), at(guard, -2), at(guard, 2), at(guard + sweep, span)];
   pen.path(cross, 'k', 3);
   pen.path(cross, mid, 2);
   pen.path(cross.slice(0, 3), light);
   dot(...cross[0], 'w');
   if (!knife) {
+    if (hero.highGuard) {
+      pen.path([at(guard - 1, -3), at(guard, 0), at(guard - 1, 3)], dark);
+      dot(...at(guard, -4), 'w');
+      dot(...at(guard, 4), light);
+    }
     dot(...cross[3], light);
     line(...at(guard, -1), ...at(guard, 1), dark, 2);
     dot(...at(guard, -1), light);
     const jewel = hero.shield === 'watch' ? 'l' : icy || hero.wings ? 'c' : gold ? 'r' : 'G';
     dot(...at(guard), jewel);
     dot(...at(guard + 1), light);
+    if (hero.highGuard) {
+      line(...at(guard, -1), ...at(guard + 2, -1), 'w');
+      line(...at(guard + 1), ...at(guard + 2), gold ? '8' : icy ? edge : 'G');
+      dot(...at(guard - 1, 0), mid);
+    }
   }
 }
 
@@ -272,6 +287,14 @@ const bit = [
   '.ngGG',
   '..KngG',
 ];
+
+// Carry the near axe low with its cutting edge forward. The lead
+// axe is cocked high for a downward cut. Both bits stay in front of
+// the knuckles even during anticipation and the return.
+export function axePose({ arms, prep, hit, follow }) {
+  return [2.78 - .10 * arms - .19 * prep + .14 * hit - .09 * follow,
+    .25 + .12 * arms - .14 * prep + 1.16 * hit + .41 * follow];
+}
 
 export function axe(pen, [x, y], angle, mirror) {
   const { line } = pen;

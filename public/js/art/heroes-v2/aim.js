@@ -28,9 +28,10 @@ export function aimHands(a, [rear, front]) {
 
   // A throwing knife needs clearance under the wrist. The Sorcerer's
   // open palm instead carries a flame above the fingers.
-  const knife = hero.kit === 'knives';
+  if (hero.focus === 'flame') return [[rear[0] - round(6 * d),
+    Math.min(-7, rear[1] + round(10 * d - 11 * u))], front];
   return [rear, [x + Math.max(round((front[0] - x) * c), u ? 13 : 7),
-    Math.min(knife ? -15 : -7, front[1] + round((knife ? 3 : 10) * d - 11 * u))]];
+    Math.min(-15, front[1] + round(3 * d - 11 * u))]];
 }
 
 export function raisedBow({ path, stamp, line }, a, front) {
@@ -68,7 +69,7 @@ export function verticalGrip(a, hands) {
     const { at, len } = rail(a, rear);
     return at(len, -2);
   }
-  if (a.hero.focus === 'flame') return [front[0] + 1, front[1] - 3 + a.wave];
+  if (a.hero.focus === 'flame') return [rear[0] + 1, rear[1] - 4];
   return front;
 }
 

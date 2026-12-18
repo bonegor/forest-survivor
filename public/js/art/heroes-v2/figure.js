@@ -4,7 +4,7 @@ import { head } from './faces.js';
 import { boots, mantle, mist } from './cloth.js';
 import { torso } from './body.js';
 import { arm, hand } from './arms.js';
-import { blade, shield, swordPose, axe } from './guard.js';
+import { blade, shield, swordPose, axe, axePose } from './guard.js';
 import { bow, crossbow, staff, magic } from './ranged.js';
 import { merchant } from './merchant.js';
 import { aimHands, raisedBow, raisedCrossbow } from './aim.js';
@@ -15,23 +15,24 @@ export function grips(a, guard) {
   const ready = bash ? 0 : hit, ram = bash ? hit : 0;
   switch (hero.kit) {
     case 'blade': {
-      // The shield turns away and rises to clear the sword. For a bash
-      // the shield arm extends instead, leaving the blade in reserve.
+      // Hold the lower edge steady beneath a long blade. Shorter
+      // blades come up from underneath as the shield turns away.
       const level = hero.shield === 'tower' ? -15 : -17;
       const wind = prep > 0 && a.flight === -1;
       const { u, v } = guard ?? swordPose(a);
-      const lift = hero.shield === 'tower' ? 24 : 23;
+      if (hero.highGuard) {
+        return [at(u, v), at(hero.brace + .45 * arms + ram * 4, -13 + Math.max(0, wave) + 2 * ready - ram * 2)];
+      }
+      const lift = 24;
       const raise = wind && !bash ? .5 : Math.min(1, 2 * ready);
       return [at(u, v), at(hero.brace + arms + ram * 4, level + wave * (1 - raise) - ram * 2 - (lift + level) * raise)];
     }
     case 'axes':
-      // Swing the lead axe past the shoulder. The second is held back
-      // as a counterweight, ready for the next chop.
-      return [at(-13 - arms - 2 * prep - hit, -12 + wave - 4 * prep - 4 * hit - 3 * follow),
+      return [at(-15 - arms - 2 * prep - hit, -17 + wave - 2 * prep - hit - 2 * follow),
         at(14 + arms + 2 * prep + 3 * hit, -16 - wave - 4 * prep - 3 * hit + 3 * follow)];
     case 'knives': {
       const royal = a.id === 'wraith';
-      return [at((royal ? -14 : -12) - 2 * arms - 2 * prep + 2 * hit, (royal ? -13 : -15) - wave - 2 * prep + 1.5 * hit - 2 * follow),
+      return [at(-11 - arms - 2 * prep + 2 * hit, (royal ? -12 : -13) - wave - prep + hit - 2 * follow),
         at(13 + arms - prep + 5 * hit, (royal ? -19 + 3 * hit : -16 - hit) + wave + (royal ? 3 : -2) * prep)];
     }
     case 'bow': {
@@ -56,13 +57,15 @@ export function grips(a, guard) {
       // pins this hand, the shoulders continue to breathe around it.
       const lift = a.walking ? 3 + Math.round(1.25 * Math.sin(a.phase)) : 0;
       const row = -16 - lift - Math.round(3 * prep + hit);
-      if (hero.focus === 'flame' || hero.focus === 'sun') {
-        const height = hero.focus === 'sun' ? 21 : 16;
-        return [[x - 16 - Math.round(arms), row], at(14 + arms + 4 * hit, -height + wave - 2 * prep - 3 * hit)];
-      }
+      const flame = hero.focus === 'flame';
+      const advance = flame ? 19 + 2 * hit : hero.focus === 'crook' ? 17 + hit : 18 + hit;
+      const staffHand = [x + Math.round(advance + .8 * Math.abs(arms)), row];
+      // The near hand carries the flame across the coat. Let the
+      // staff lead it by the same amount through a running cast.
+      if (flame) return [at(11 + hit, -16 + wave - 2 * prep - 3 * hit), staffHand];
+      if (hero.focus === 'sun') return [at(-14 - arms - 3 * hit, -20 + wave - 2 * prep - 3 * hit), staffHand];
       const palm = hero.focus === 'skull' ? 15 : hero.focus === 'briar' ? 13 : 12;
-      return [at(-10 - arms * 1.5 - 3 * hit, -palm + wave - (19 - palm) * hit - 2 * prep),
-        [x + 17 + Math.round(.8 * Math.abs(arms) + hit), row]];
+      return [at(-10 - arms * 1.5 - 3 * hit, -palm + wave - (19 - palm) * hit - 2 * prep), staffHand];
     }
   }
 }
@@ -103,15 +106,17 @@ export function paintHero(a, drop = false) {
         shield(pen, front, hero, !bash && hit > .1);
         blade(pen, rear, guard.angle, hero, guard.length);
         break;
-      case 'axes':
-        axe(pen, rear, -.51 - .17 * arms - .58 * prep + .24 * hit + .12 * follow, false);
-        axe(pen, front, .21 + .15 * arms - .33 * prep + 1.28 * hit + .54 * follow, true);
+      case 'axes': {
+        const [low, high] = axePose(a);
+        axe(pen, rear, low, false);
+        axe(pen, front, high, true);
         break;
+      }
       case 'knives': {
-        // Keep the near knife in reverse grip throughout the lunge.
-        // The lead knife thrusts from below or above, then sweeps past.
+        // The parrying knife stays across the belt as the lead hand
+        // extends to throw or thrust.
         const sweep = id === 'wraith' ? -1 : 1;
-        blade(pen, rear, hero.backKnife + .14 * arms + .32 * prep - .10 * hit, hero, 10);
+        blade(pen, rear, hero.backKnife + .10 * arms + .12 * prep - .1 * hit, hero, 14);
         blade(pen, front, a.pitch || hero.leadKnife * (1 - hit) + .13 * arms + .42 * follow * sweep, hero, 11);
         break;
       }
@@ -123,12 +128,10 @@ export function paintHero(a, drop = false) {
         if (a.pitch) raisedCrossbow(pen, a, rear);
         else crossbow(pen, a, rear, front);
         break;
-      case 'staff': {
-        const back = hero.focus === 'sun' || hero.focus === 'flame';
-        staff(pen, a, back ? rear : front);
-        magic(pen, a, back ? front : rear);
+      case 'staff':
+        staff(pen, a, front);
+        magic(pen, a, rear);
         break;
-      }
     }
   }
   // The draw-side cheek occludes the string, even at full extension.

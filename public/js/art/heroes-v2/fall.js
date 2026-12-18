@@ -6,7 +6,7 @@ import { appendDecay, easeBetween, fallFrameAt, mix, paint } from '../hero-fall.
 import { sheet, W, H, X, Y } from './ink.js';
 import { boots } from './cloth.js';
 import { grips, paintHero } from './figure.js';
-import { blade, shield, axe } from './guard.js';
+import { blade, shield, axe, axePose } from './guard.js';
 import { bow, crossbow, staff, magic } from './ranged.js';
 import { STEPS } from './motion.js';
 
@@ -71,25 +71,32 @@ function looseGear(a) {
     part(p => shield(p, front, hero), tower ? 3 : 90, reverse ? -22 : 22, 1, tower ? .6 : .62);
   }
   switch (hero.kit) {
-    case 'blade':
-      part(p => blade(p, rear, hero.guard, hero, hero.reach), -hero.guard * 180 / Math.PI, reverse ? 18 : -20);
+    case 'blade': {
+      // The long swords settle flat on the ground, foreshortened
+      // enough to leave the fallen shoulder free for the spirit.
+      const scale = hero.highGuard ? .79 : 1;
+      const place = reverse ? 19 : hero.highGuard ? -22 : -20;
+      part(p => blade(p, rear, hero.guard, hero, hero.reach), -hero.guard * 180 / Math.PI,
+        place, .72, scale, scale);
       break;
-    case 'axes':
-      part(p => axe(p, rear, -.51, false), -54, -16);
-      part(p => axe(p, front, .21, true), 66, 16, .91);
+    }
+    case 'axes': {
+      const [low, high] = axePose(a);
+      part(p => axe(p, rear, low, false), 108, -19);
+      part(p => axe(p, front, high, true), 66, 18, .91);
       break;
+    }
     case 'knives':
-      part(p => blade(p, rear, hero.backKnife, hero, 10), 180 - hero.backKnife * 180 / Math.PI, -24);
+      part(p => blade(p, rear, hero.backKnife, hero, 14), -hero.backKnife * 180 / Math.PI, -24);
       part(p => blade(p, front, hero.leadKnife, hero, 11), -hero.leadKnife * 180 / Math.PI, 24, .8);
       break;
     case 'staff': {
-      const back = ['flame', 'sun'].includes(hero.focus);
       // Catch the ferrule in the turf, out past the fallen hood. A
       // different lean for each staff keeps the finial clear of the face.
-      const angle = { thornkeeper: 4, druid: 5, arcanist: -13, necromancer: 6, gravebinder: -8 }[id] ?? -21;
-      const place = back ? -23 : id === 'gravebinder' ? 26 : 27;
-      part(p => staff(p, a, back ? rear : front), angle, place, .72, 1, id === 'gravebinder' ? .74 : 1);
-      if (hero.focus === 'sun') part(p => magic(p, a, front), -88, -14, .94);
+      const angle = { thornkeeper: 4, druid: 5, arcanist: -13, necromancer: 6, gravebinder: -8 }[id] ?? -7;
+      const place = id === 'gravebinder' ? 26 : 27;
+      part(p => staff(p, a, front), angle, place, .72, 1, id === 'gravebinder' ? .74 : 1);
+      if (hero.focus === 'sun') part(p => magic(p, a, rear), -88, -14, .94);
       break;
     }
     case 'bow':

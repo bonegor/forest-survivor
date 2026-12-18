@@ -106,7 +106,12 @@ test('the shields, bows, staffs and paired knives keep the landing attitude of t
   assert.ok(wingShield.x1 + 8 < haloSword.x0, 'the Seraph drops her two golden pieces on opposite sides');
   const knife = onSide('wraith', 0, 39), otherKnife = onSide('wraith', 40, 79);
   assert.ok(otherKnife.x0 - knife.x1 >= 25 && knife.height < 12 && otherKnife.height < 12);
-  assert.ok(bounds(gear('arcanist')).x1 < 40, 'the fire staff stands beyond his rear shoulder');
+  // The staff now starts in the leading hand. Its ferrule touches down
+  // on the same side, with the smaller focus falling behind the hero.
+  const sun = onSide('arcanist', 0, 39), staff = onSide('arcanist', 40, 79);
+  assert.ok(staff.x0 > 48 && staff.height > 2 * staff.width && sun.width > sun.height);
+  assert.equal(staff.y1, SPR.arcanist.fall.anchorY);
+  assert.ok(bounds(gear('mage')).x0 > 48, 'the Mage loses his flame and leaves the staff out front');
   assert.ok(bounds(gear('thornkeeper')).y0 < bounds(gear('gravebinder')).y0 - 5, 'the two staffs land at different angles');
   const marksman = onSide('marksman', 40, 79), boltguard = onSide('boltguard', 40, 79);
   assert.ok(marksman.width > marksman.height && boltguard.height > boltguard.width);

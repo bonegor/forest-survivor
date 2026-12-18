@@ -42,7 +42,9 @@ const inside = (r, x, y) => r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.
 // A strongbox by the camp on a save's first runs: the first champion's chest comes at 2:20
 // (spawner.js CHAMPION) and a new hero often falls before it, so without it a new save would not
 // see the chest screen.
-export const STRONGBOX = { runs: 3, dx: 36, dy: 0 };
+// Give the longest forward staff, the lid and the lesson's pointer
+// separate silhouettes on the first frame.
+export const STRONGBOX = { runs: 3, dx: 48, dy: 0 };
 
 export class GameScreen {
   enter(app) {

@@ -17,6 +17,21 @@ for (const id of HERO_ORDER) test(`${id} keeps eyes, cheeks and headgear clear o
     else head(pen, a);
     const face = pen.finish().d, dressed = sprite.drawFrame(frame).d;
     const origin = (Y + a.y) * W + X + a.x;
+    if (id === 'archer') {
+      // Read both three-pixel eye windows after the hood, string and
+      // bow have been drawn. The eyes move together on steep shots.
+      const pitch = Math.abs(a.pitch) > 1 ? Math.sign(a.pitch) : 0;
+      const brow = origin + (-28 + pitch) * W - 2;
+      for (let row = a.blink ? 1 : 0; row <= (a.blink ? 1 : 2); row++) {
+        const start = brow + row * W;
+        assert.deepEqual(dressed.slice(start, start + 3), dressed.slice(start + 6, start + 9),
+          'Ranger eyes in frame ' + frame);
+      }
+      if (!a.blink) {
+        assert.equal(dressed[brow + W], hero.colors.z);
+        assert.equal(dressed[brow + W + 2], hero.colors.k);
+      }
+    }
     // Follow the head as it leans and bobs. Leave the sides of the hood,
     // beard and chin free to overlap the collar, shoulders and bowstring.
     for (let y = -50; y <= -24; y++) {
