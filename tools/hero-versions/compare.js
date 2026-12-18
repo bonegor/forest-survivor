@@ -146,9 +146,14 @@ function draw(delta) {
       x = (game.player.x - game.cam.x) * game.cam.S;
       y = (game.player.y - game.cam.y) * game.cam.S;
     }
-    ctx.drawImage(ui, 0, 0, 960, 540);
+    // The selection screen paints the hero into the UI. In a fight, take
+    // the close-up before adding prompts wider than the crop (e.g. Shift).
+    const menu = action.value === 'menu';
+    if (menu) ctx.drawImage(ui, 0, 0, 960, 540);
     const crop = el(side + 'Detail').getContext('2d');
+    crop.clearRect(0, 0, 160, 160);
     crop.drawImage(canvas, Math.round(x) - 80, Math.round(y) - 120, 160, 160, 0, 0, 160, 160);
+    if (!menu) ctx.drawImage(ui, 0, 0, 960, 540);
     const s = SPR[hero.value];
     const player = action.value === 'menu' ? screens[version].preview.game.player : game.player;
     shown[version] = { sheet: s, frame: player._rect?.[4], flip: player._rect?.[5] };
