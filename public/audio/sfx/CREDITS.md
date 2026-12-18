@@ -1,10 +1,21 @@
 # Sound-effect credits
 
-Forest Survivor synthesises its effects in `js/engine/audio.js`, `js/engine/weapon-voices.js`
-and `js/engine/encounters.js`. The returning disc's whistle, turn and catch, the boss stings,
-the landscape calls and both brass catches on the crypt stairs are original synthesis.
-The weather, wet footsteps, some blows and the Sound Lab also use existing recordings.
-The credits and licences for those files follow.
+## Field recordings
+
+The default arsenal, impacts, ultimates, fusions, enemy attacks and a set of movement,
+reward and interface sounds use the four banks in `field/`. Forest Survivor blends
+individual recordings with original resonators, air, bass and spatial motion. Each
+sound was edited, retimed, filtered, mixed and mastered for its use in the game.
+
+- Joseph Sardin, [BigSoundBank](https://bigsoundbank.com/), 48 recordings under CC0 1.0.
+- Nicholas A. Judy, [The Designer's Choice](https://archive.org/details/Designers-Choice-Collection-Weapons),
+  41 recordings under CC0 1.0 across the collections in the source list.
+- [Source list with the original web pages, WAVs and checksums](https://github.com/bonegor/forest-survivor/blob/main/tools/foley/sources.json).
+- [CC0 1.0 dedication](library/CC0-1.0.txt).
+
+The game synthesises environmental calls, warning signals and additional effects.
+The procedural weapon presets are also available while the recordings load.
+The weather, older individual effects and optional Sound Lab recordings have their own credits below.
 
 - **CC0 1.0** (public domain, https://creativecommons.org/publicdomain/zero/1.0/) and **public
   domain** files ask for nothing; the credit is given gladly.
@@ -21,7 +32,7 @@ All CC0, by way of the free-game-sfx collection (https://github.com/JanTheLynx/f
 - **rain.ogg**: Stendhal's `rain_heavy`, by the Stendhal team, CC0 as above. Changes: made loop-ready (the last 2 s faded under the start), loudness levelled to about -20 LUFS, Ogg Vorbis 44.1 kHz stereo.
 - **step-wet-1.ogg … step-wet-6.ogg**: the two steps in each of `mud-steps-03`, `mud-steps-04` and `mud-steps-05` from the Fantasy Accessory SFX library by Jan Schupke ("Vehicle"), https://opengameart.org/content/fantasy-accessory-sfx-library, CC0. Changes: each step cut to its own 0.38 s file, mixed to mono, faded out, peaks levelled to -3 dBFS, Ogg Vorbis 44.1 kHz.
 
-## The weapons
+## Earlier individual weapon files
 
 Every weapon file was changed the same way: mixed to mono, leading silence trimmed, a 45 Hz
 high-pass, cut short with a faded tail, and levelled so all of them peak at the same short-term
@@ -44,6 +55,6 @@ loudness (peaks held at -1 dBFS), Ogg Vorbis 44.1 kHz.
 
 ## Weapon Sound Lab recordings
 
-The Throwing Axe uses **Knife Draw** from Lugaru HD by Wolfire Games. Whirlwind uses **Katana hit 1** from Teeworlds by Magnus Auvinen and contributors. Both ship as individual copies of the catalog recordings under [CC BY-SA 3.0](library/CC-BY-SA-3.0.txt).
+The optional catalogue includes **Knife Draw** from Lugaru HD by Wolfire Games and **Katana hit 1** from Teeworlds by Magnus Auvinen and contributors. Both ship as individual copies of the catalog recordings under [CC BY-SA 3.0](library/CC-BY-SA-3.0.txt).
 
 The [recording catalog](library/index.json) credits each included recording by title, creator, original source file and package, copyright, licence and prior changes. The sound chooser displays this credit with the selected recording. The banks contain the source archive's audio bytes. Playback trims leading silence, adjusts gain and fades long sounds after 1.2 seconds to fit the weapon's attacks. Each recording retains its individual licence. The [CC0](library/CC0-1.0.txt), [CC BY 3.0](library/CC-BY-3.0.txt), [CC BY-SA 3.0](library/CC-BY-SA-3.0.txt) and [CC BY-SA 4.0](library/CC-BY-SA-4.0.txt) texts accompany the recordings.

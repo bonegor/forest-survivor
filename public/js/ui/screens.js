@@ -2141,6 +2141,7 @@ export class OptionsScreen {
       this.dialog = new MenuDialog('Credits', [
         'Second Wind and Watchfire were written for Forest Survivor. Second Wind includes CC0 samples from Meta Steel Guitar, Versilian Studios and contributors.',
         'Additional CC0 music by nene, Juhani Junkala, cynicmusic, MintoDog, Umplix and Cal McEachern.',
+        'Field recordings by Joseph Sardin and Nicholas A. Judy (CC0).',
         'Sound effects: 0 A.D. by Wildfire Games, Flare, UFO: Alien Invasion, MegaGlest, Ardentryst, HyperRogue, Lugaru HD by Wolfire Games, Teeworlds by Magnus Auvinen and contributors (CC BY-SA); OpenClonk by K-Pone (CC BY); artisticdude, Ogrebane, Jan Schupke, Stendhal, Endless Sky, M.A.R.S. (CC0 / public domain)',
         'Art: drawn for the game, with CC0 packs by Foozle, Luis Zuno (ansimuz), 0x72, Pixel-Boy and AAA, ETTiNGRiNDER and the Dungeon Crawl Stone Soup artists; the Knight by Mattz Art; weapon effects from Sprite Fusion\'s pixel-art VFX by Hugo Duprez (MIT).',
         'UI: Foozle Lucifer RPG UI and Kenney Fantasy UI Borders (CC0).',

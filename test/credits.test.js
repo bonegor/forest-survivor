@@ -32,8 +32,9 @@ function creditLines() {
   return s.dialog.lines;
 }
 
-test('the Credits name the CC BY-SA recordings the Throwing Axe and Whirlwind play by default', () => {
+test('the Credits name the field recordists and both optional CC BY-SA axe clips', () => {
   const catalog = JSON.parse(readFileSync(new URL('../public/audio/sfx/library/index.json', import.meta.url), 'utf8'));
+  assert.ok(creditLines().some(line => /Joseph Sardin.*Nicholas A. Judy.*CC0/.test(line)));
   const sounds = creditLines().find((line) => line.startsWith('Sound effects:'));
   const bySa = sounds.slice(0, sounds.indexOf('(CC BY-SA)'));
   for (const file of Object.values(AXE_RECORDINGS)) {

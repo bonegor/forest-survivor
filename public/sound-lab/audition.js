@@ -1,4 +1,4 @@
-import { WEAPON_SOUND_STYLES, WEAPON_CHOICES_KEY, WEAPON_SOUND_MESSAGE, weaponSoundChoice, applyWeaponSoundChoice, resolveWeaponSound } from '../js/engine/weapon-sounds.js';
+import { WEAPON_SOUND_STYLES, WEAPON_CHOICES_KEY, WEAPON_SOUND_MESSAGE, weaponSoundChoice, applyWeaponSoundChoice } from '../js/engine/weapon-sounds.js';
 import { weaponRecordingCatalog } from '../js/engine/weapon-recordings.js';
 import { prepareWeaponAudio, setWeaponSoundAudition, setVolumes, stopMusic } from '../js/engine/audio.js';
 import { MAX_WEAPON_LEVEL, WEAPONS } from '../js/data/weapons.js';
@@ -29,7 +29,10 @@ for (const name of ['Shared weapons','Hero signatures','Cursed copper','Fusions'
   for (const w of PREVIEW_WEAPONS.filter(w => w.group === name)) group.append(new Option(w.name, w.id));
   $('weapon').append(group);
 }
-$('weapon').value = 'axe';
+const params = new URLSearchParams(location.search);
+const requested = params.get('weapon');
+$('weapon').value = PREVIEW_WEAPONS.some(w => w.id === requested) ? requested : 'axe';
+const initialVoice = id => params.get('listen') === 'field' ? 'current' : weaponSoundChoice(id);
 
 function stop(message = 'Preview stopped') {
   request++; running = false;
@@ -63,14 +66,8 @@ function recordingCredit(clip, label = '') {
 function credit() {
   const box = $('credit'); box.replaceChildren();
   if (selected === 'current') {
-    const w = weapon();
-    for (const form of new Set([w.id, ...w.forms])) {
-      const choice = resolveWeaponSound(selected, w.id, form);
-      const clip = library.get(choice.slice(5));
-      if (clip) box.append(recordingCredit(clip, form === w.id && w.group !== 'Fusions'
-        ? 'Levels 1–' + MAX_WEAPON_LEVEL : WEAPONS[form].name));
-    }
-    if (box.childElementCount) return;
+    box.textContent = style(selected).desc;
+    return;
   }
   const clip = library.get(selected?.slice(5));
   if (clip) box.append(recordingCredit(clip));
@@ -111,7 +108,7 @@ function levels() {
 }
 function showWeapon() {
   stop('Ready'); const w = weapon();
-  selected = weaponSoundChoice(w.id); $('search').value = ''; $('category').value = 'best';
+  selected = initialVoice(w.id); $('search').value = ''; $('category').value = 'best';
   suggestions = recommendedSounds(w, library.values());
   $('identity').textContent = w.owner ? w.owner + ' signature' : w.group;
   $('playing').textContent = w.name;
@@ -126,7 +123,7 @@ async function play(level, button) {
   try {
     const preview = makeWeaponPreview(w.id, level);
     stopMusic();
-    const voice = resolveWeaponSound(selected, w.id, preview.weapon.id);
+    const voice = selected;
     await prepareWeaponAudio(voice);
     if (token !== request) return;
     current = preview;
@@ -150,7 +147,11 @@ function frame(now) {
   last = now; requestAnimationFrame(frame);
 }
 
-$('weapon').onchange = showWeapon;
+$('weapon').onchange = () => {
+  params.set('weapon', $('weapon').value);
+  history.replaceState(null, '', '?' + params + location.hash);
+  showWeapon();
+};
 $('search').oninput = $('category').onchange = () => { stop('Ready'); sounds(); };
 $('recording').onchange = () => { stop('Ready'); selected = $('recording').value; credit(); saved(); };
 $('apply').onclick = () => {
@@ -177,7 +178,7 @@ window.addEventListener('storage', e => { if ([null, WEAPON_CHOICES_KEY].include
 showWeapon(); requestAnimationFrame(frame);
 weaponRecordingCatalog().then(entries => {
   library = entries; suggestions = recommendedSounds(weapon(), library.values());
-  if (!running && !requestPastInitialInteraction) selected = weaponSoundChoice(weapon().id);
+  if (!running && !requestPastInitialInteraction) selected = initialVoice(weapon().id);
   sounds();
 }).catch(() => saved('Recording library unavailable. The four game styles are ready to play.'));
 let requestPastInitialInteraction = false;

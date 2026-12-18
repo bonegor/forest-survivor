@@ -70,7 +70,7 @@ export class Weapon {
     this.g = g;
     this.id = id;
     this.baseId = id;
-    preloadWeaponChoice(this.soundId, id);
+    preloadWeaponChoice(this.soundId);
     this.fromGear = fromGear;
     this.def = WEAPONS[id];
     this.level = 1;
@@ -155,7 +155,7 @@ export class Weapon {
     const into = this.def.evo.random ? pick(this.def.evo.random) : this.def.evo.into;
     this.id = into;
     this.def = WEAPONS[into];
-    preloadWeaponChoice(this.soundId, into);
+    preloadWeaponChoice(this.soundId);
     this.level = MAX_WEAPON_LEVEL;
     if (this.fx) {
       this.fx.dead = true;
@@ -460,7 +460,7 @@ export const KINDS = {
           pierce: 999, kb: 1.2, w, type: 'holy',
         });
       }
-      weaponSfx(w, 'slash', { pitch: rand(1.05, 1.3) });
+      weaponSfx(w, 'slash', { pitch: rand(1.05, 1.3), followup: i > 0 });
     },
   },
 
@@ -505,7 +505,7 @@ export const KINDS = {
       if (w.s.ring && i === 0 && w.volley % 3 === 0) {
         for (let k = 0; k < 10; k++) arrow((k / 10) * TAU + rand(-0.05, 0.05), true);
       }
-      weaponSfx(w, 'arrow', { pitch: rand(0.9, 1.15), pan: Math.cos(ang) * 0.3 });
+      weaponSfx(w, 'arrow', { pitch: rand(0.9, 1.15), pan: Math.cos(ang) * 0.3, followup: i > 0 });
     },
   },
 
@@ -568,7 +568,7 @@ export const KINDS = {
         kind: 'axe', sprite: 'axe', x: p.x, y: p.y - 6, z: 0, vx: side * (20 + i * 14) + rand(-14, 14), vy: -225 - rand(0, 45),
         grav: 430, life: 2.1, r: 6 * w.s.area, dmg: w.s.dmg, pierce: w.s.pierce, kb: w.s.kb, w, spin: side * 14, scale: w.s.area,
       });
-      weaponSfx(w, 'axe', { pitch: rand(0.9, 1.1) });
+      weaponSfx(w, 'axe', { pitch: rand(0.9, 1.1), pan: side * .25, followup: i > 0 });
     },
   },
 
@@ -668,7 +668,7 @@ export const KINDS = {
       }
       g.particles.burst(e.x, e.y, 8, 10, [PC.c, PC.w, PC.U], 90, 0.35, 1, P.GLOW | P.FADE, { vz: 50 });
       g.light(e.x, e.y, 90, 'white', 0.9);
-      weaponSfx(w, 'zap', { pitch: rand(0.75, 0.95), pan: panOf(g, e.x) });
+      weaponSfx(w, 'zap', { pitch: rand(0.75, 0.95), pan: panOf(g, e.x), followup: w.struck.size > 1 });
     },
   },
 
@@ -737,7 +737,7 @@ export const KINDS = {
       if (i === 0) recordHeroAttack(w, radial ? p.aim : ang);
       const off = radial ? 0 : (i - (n - 1) / 2) * 3;
       shadowBlade(g, w, p.x - Math.sin(ang) * off, p.y - 1 + Math.cos(ang) * off, ang, w.s.dmg, 0.75);
-      if (i % 2 === 0) weaponSfx(w, 'dagger', { pitch: rand(0.9, 1.2) });
+      if (i % 2 === 0) weaponSfx(w, 'dagger', { pitch: rand(0.9, 1.2), followup: i > 0, pan: Math.cos(ang) * .22 });
     },
   },
 

@@ -473,7 +473,7 @@ export function weaponBuffer(ctx, id, form, cue, style = 'current', take = 0) {
   return voices.get(key);
 }
 
-export function playWeaponVoice(ctx, out, cue, style, opts, time, layered = false) {
+export function playWeaponVoice(ctx, out, cue, style, opts, time) {
   const id = opts.weaponId, form = opts.formId || id;
   const state = cache(ctx), key = form + '/' + cue;
   const take = state.next.get(key) || 0;
@@ -494,7 +494,7 @@ export function playWeaponVoice(ctx, out, cue, style, opts, time, layered = fals
     : tone * (1 + variance * 0.091 + pitch) / size;
   // As more attacks land together, leave headroom for the next one.
   state.pressure *= Math.exp(-Math.max(0, time - state.last) / 0.19);
-  const level = (layered ? 0.6 : 1) * (opts.pan ? 1.15 : 1) / Math.sqrt(1 + state.pressure * 0.29);
+  const level = (opts.pan ? 1.15 : 1) / Math.sqrt(1 + state.pressure * 0.29);
   state.pressure += opts.salvo ? 0.5 : 1;
   state.last = time;
   source.connect(gain);

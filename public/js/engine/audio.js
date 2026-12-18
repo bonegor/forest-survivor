@@ -11,9 +11,10 @@ import { elementMixer, recordingUrl } from './music-output.js';
 import { BattleScore, battleParts } from './battle-score.js';
 import { mulberry32 } from './util.js';
 import { bossEntryTime, recordingFor, MUSIC_TRACKS, DEFAULT_MUSIC, normalizeMusicTrack, normalizeMusicTracks, musicRoleForCue } from './combat-music.js';
-import { weaponSoundChoice, resolveWeaponSound, scheduleWeaponSound } from './weapon-sounds.js';
+import { weaponSoundChoice, scheduleWeaponSound } from './weapon-sounds.js';
 import { loadWeaponRecording, playWeaponRecording } from './weapon-recordings.js';
 import { playWeaponVoice } from './weapon-voices.js';
+import { prepareField, playField } from './foley.js';
 
 const MUSIC_DIR = 'audio/music/';
 // Recorded music is mastered loud; this keeps it level with the sound effects.
@@ -218,7 +219,8 @@ export function initAudio() {
     console.warn('No sound:', e?.message || e);
     return;
   }
-  A.samplesReady = loadSamples();
+  const portable = musicProbe()?.canPlayType?.('audio/ogg; codecs="vorbis"') === '';
+  A.samplesReady = Promise.all([prepareField(ctx, portable), loadSamples()]);
   if (A.songName && !A.preview && !A.startingPreview) startPiece(A.songName);
   listenForVisibility();
 }
@@ -226,7 +228,7 @@ export function initAudio() {
 // ------------------------------------------------------------- samples --
 
 // The recorded sounds (audio/sfx/, credited in its CREDITS.md): the weather's thunder and rain,
-// the hero's steps on wet ground, and the weapons' blows. Fetched and decoded once the sound
+// the hero's steps on wet ground. Fetched and decoded once the sound
 // starts; until a file is in, or if it never comes, its sound falls back to the synthesised one or
 // stays quiet.
 const SFX_DIR = 'audio/sfx/';
@@ -235,29 +237,8 @@ const SAMPLES = {
   bigthunder: ['thunder-1.ogg'],
   rain: ['rain.ogg'],
   wetstep: ['step-wet-1.ogg', 'step-wet-2.ogg', 'step-wet-3.ogg', 'step-wet-4.ogg', 'step-wet-5.ogg', 'step-wet-6.ogg'],
-  slash: ['sword-slash.ogg'],
-  hit: ['hit.ogg'],
-  crit: ['crit.ogg'],
-  arrow: ['bow.ogg'],
-  axe: ['axe-throw.ogg'],
-  dagger: ['dagger.ogg'],
-  fireball: ['fireball.ogg'],
-  explode: ['explosion.ogg'],
-  zap: ['lightning.ogg'],
-  flask: ['flask.ogg'],
-  shard: ['frost.ogg'],
-  blade: ['blades.ogg'],
-  whoosh: ['scythe.ogg'],
-  wood: ['wood-snap.ogg'],
 };
-// The sounds whose recording, once in, plays instead of their synthesised self (the weapons'). The
-// files are levelled alike (peak 100 ms loudness, K-weighted, at -16 dB) and play at RECORDED.vol,
-// the level they were auditioned at. A recording follows the game's pitch at RECORDED.pitch of its
-// spread, so a high or low call doesn't turn it into a chipmunk or a growl, and a bigger blast
-// (`size`) plays deeper.
-const RECORDED = { names: new Set(['slash', 'hit', 'crit', 'arrow', 'axe', 'dagger', 'fireball', 'explode', 'zap', 'flask', 'shard', 'blade', 'whoosh', 'wood']), vol: 0.55, pitch: 0.4 };
-// Leave space for the attack itself in a horde. Continuous weapon contact
-// voices have their own levels. Only the generic impact layer loses 4 dB.
+// The procedural impact fallback also leaves room for the release.
 const IMPACT_GAIN = 10 ** (-4 / 20);
 const BUFS = new Map(); // file -> AudioBuffer
 
@@ -288,8 +269,8 @@ export function setWeaponSoundAudition(style = null) {
   }
   A.voices.clear();
 }
-export function preloadWeaponChoice(id, formId) {
-  const choice = resolveWeaponSound(weaponSoundChoice(id), id, formId);
+export function preloadWeaponChoice(id) {
+  const choice = weaponSoundChoice(id);
   if (A.ctx && choice.startsWith('clip:')) loadWeaponRecording(A.ctx, choice.slice(5)).catch(() => {});
 }
 
@@ -297,7 +278,7 @@ export function preloadWeaponChoice(id, formId) {
 function sampleBuf(name) {
   const files = SAMPLES[name];
   if (!files) return null;
-  // The repeated hits, weapon releases and rain loop all have one file.
+  // The rain loop has one file.
   if (files.length === 1) return BUFS.get(files[0]);
   const bufs = files.map(f => BUFS.get(f)).filter(Boolean);
   return bufs.length ? bufs[Math.floor(timbre() * bufs.length)] : null;
@@ -1290,7 +1271,7 @@ export function stairSound(before, after, duration, direction) {
 // Several simultaneous impacts add energy even after each effect's own
 // voice limit. Track recent launches/deaths/hits, using the audio clock so
 // the result stays independent of frame rate. Leave isolated sounds alone.
-// Beyond three overlapping hits, ease down toward a 16 dB cut. In a
+// Beyond three overlapping hits, ease down toward a 14 dB cut. In a
 // full wave, the longer tails of repeated effects otherwise mask the song.
 // This sits after duckCombat: warnings and drops go straight to sfxBus.
 function levelCrowd(t) {
@@ -1300,13 +1281,13 @@ function levelCrowd(t) {
   A.lastTrim = t;
   const gain = A.crowd.gain;
   anchorGain(gain, t);
-  gain.setTargetAtTime(Math.max(.16, 3 / A.activity), t, .025);
+  gain.setTargetAtTime(Math.max(.19, 3 / A.activity), t, .025);
   gain.setTargetAtTime(1, t + .24, .18);
 }
 
 export function sfx(name, opts = {}) {
   if (!A.ctx || A.vol.sfx <= 0 || A.hushed) return;
-  if (A.weaponAudition !== null && !opts.weaponId) return;
+  if (A.weaponAudition !== null && !opts.weaponId && !(opts.formId && A.weaponAudition === 'current')) return;
   const fn = SFX[name] || (opts.weaponId && SFX[weaponFamily[name]]);
   if (!fn) return;
   const t = A.ctx.currentTime;
@@ -1314,7 +1295,7 @@ export function sfx(name, opts = {}) {
   if (lim) {
     // Reuse a short queue per sound. Release voices on the audio clock
     // even if the main thread is busy, without a timer on every hit.
-    const key = opts.weaponId ? opts.weaponId + '/' + name : name;
+    const key = opts.surface === 'shield' && !opts.weaponId ? 'blocked/' + name : opts.weaponId ? opts.weaponId + '/' + name : name;
     let v = A.voices.get(key);
     if (!v) {
       v = { last: -Infinity, next: 0, free: new Float64Array(lim[1]) };
@@ -1330,27 +1311,30 @@ export function sfx(name, opts = {}) {
     // Nested recipes (thaw, banish) follow the outer name's bus.
     BUS = opts.weaponId || COMBAT.has(name) ? A.combatBus : A.sfxBus;
     if (BUS === A.combatBus && A.weaponAudition === null) levelCrowd(t);
-    const rate = (1 + (o.p - 1) * RECORDED.pitch) / Math.pow(o.size, 0.25);
     // A cue that is not a weapon's keeps its own sound.
     const style = opts.weaponId ? A.weaponAudition ?? weaponSoundChoice(opts.weaponId) : 'current';
-    const choice = resolveWeaponSound(style, opts.weaponId, opts.formId);
-    if (choice.startsWith('clip:')) {
-      const loading = loadWeaponRecording(A.ctx, choice.slice(5));
+    if (style.startsWith('clip:')) {
+      const loading = loadWeaponRecording(A.ctx, style.slice(5));
       if (loading.ready) {
         // A custom recording is the complete throw, never replayed on the turn and catch.
         if (name === 'glaiveBack' || name === 'glaiveCatch') return;
-        playWeaponRecording(A.ctx, out(o.pan), loading.ready, t + 0.005, rate, style === 'current' ? 0.81 : 1);
-        if (style === 'current') playWeaponVoice(A.ctx, BUS, name, style, opts, t + 0.005, true);
+        const rate = (1 + (o.p - 1) * .4) / Math.pow(o.size, .25);
+        playWeaponRecording(A.ctx, out(o.pan), loading.ready, t + 0.005, rate);
         return;
       }
       loading.catch(() => {});
     }
-    if (opts.weaponId && opts.weaponSound !== false &&
-      playWeaponVoice(A.ctx, BUS, name, style.startsWith('clip:') ? 'current' : style, opts, t + 0.005)) return;
-    const family = opts.weaponId ? weaponFamily[name] || name : name;
-    const alternative = opts.weaponSound !== false && scheduleWeaponSound(A.ctx, BUS, family, choice, opts, t + 0.005);
-    const vol = name === 'hit' || name === 'crit' ? RECORDED.vol * IMPACT_GAIN : RECORDED.vol;
-    if (!alternative && !(RECORDED.names.has(name) && sample(t + 0.005, name, { vol, pan: o.pan, rate }))) fn(t + 0.005, o);
+    // A missed swing is only a release. Contacts are dispatched by hitEnemy,
+    // never queued ahead of a projectile or inferred from the attack timer.
+    const recorded = (style === 'current' || style.startsWith('clip:')) && opts.weaponSound !== false &&
+      playField(A.ctx, BUS, name, opts, t + .005, BUS === A.combatBus ? A.activity : 0);
+    if (!recorded) {
+      if (opts.weaponId && opts.weaponSound !== false &&
+        playWeaponVoice(A.ctx, BUS, name, style.startsWith('clip:') ? 'current' : style, opts, t + 0.005)) return;
+      const family = opts.weaponId ? weaponFamily[name] || name : name;
+      if (opts.weaponSound === false || !scheduleWeaponSound(A.ctx, BUS, family, style, opts, t + 0.005)) fn(t + 0.005, o);
+    }
+    if (opts.weaponId) return; // a weapon's rumble isn't a boss warning
     if (ducks(name, o.size)) duckMusic();
     // After the limits above: a cue its limit swallowed dips nothing.
     const cut = name === 'gear' ? (o.size >= GEAR_CUT.rarity ? GEAR_CUT.secs : 0) : CUTS[name];

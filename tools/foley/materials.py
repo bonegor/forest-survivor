@@ -1,0 +1,44 @@
+"""Hand-selected starts within field recordings. See sources.json for exact copies."""
+from session import takes
+
+SWING = [('s0128', .019), ('s1796', .227), ('s1801', .25), ('s1798', .14)]
+SWIPE = takes('Swooshes1', 1.31, 2.58, 5.17, 7.464) + takes('Swooshes6', 2.618, 6.14)
+WHISK = takes('Swooshes0', 0, 1.056, 2.461, 3.484) + takes('s0573', 1.35, 2.5)
+ROPE = takes('Swooshes7', 14.19, 14.39, 15.58, 15.795, 16)
+SHEAR = [('s0129', .117), ('Weapons2', 50.88), ('s2574', .042), ('s2581', .129)]
+CLASH = takes('Weapons0', .031, 2.118, 4.138, 11.421) + takes('Weapons2', 14.807, 16.666)
+PLATE = [('Metal28', .087), ('Metal32', .033), ('Metal34', .06), ('Metal35', .016)]
+FORGE = takes('s0706', 1.399, 3.859, 5.102, 9.085)
+LATCH = takes('Metal12', .049, 2.51, 4.416, 6.611, 8.788)
+CHAIN = takes('s0359', .117, .81, 1.173, 2.22) + takes('s0357', .002, .468)
+GRIP = takes('s0575', .061, .574, 1.183, 2.19, 3.967)
+CLOTH = takes('Swooshes8', .16, 1.775, 4.25, 7.8)
+LEATHER = [('s2465', .1), ('s2468', .083), ('s2463', .048)]
+CORD = takes('s0554', 10.822, 12.491, 17.34, 19.62)
+WOOD = takes('Wood17', .017, 1.325, 2.496, 3.357, 7.647)
+BRANCH = takes('Wood2', .128, 1.108, 2.422) + takes('Wood0', .075, 1.107)
+FOLIAGE = takes('s0137', 1.844, 5.24, 16.64, 28.53)
+SPLINTER = takes('s1299', .238, 1.118, 1.619, 2.76)
+RUBBLE = takes('Rocks0', 0, 2.7, 4.96, 7.19)
+STONE = takes('s0510', .36, 1.169, 2.065, 3.023)
+SLAP = [('s2460', .075), ('s2461', .06), ('s2463', .053)]
+THUD = takes('s0806', .078, 1.108, 2.168, 3.209, 4.4, 5.565)
+CRACK = takes('Gore2', .065, 2.365, 6.536, 9.891, 12.737)
+CUTTING = takes('Gore3', 1.015, 1.658, 4.89, 5.39, 12.606)
+SPLAT = takes('Gore1', .075, .481, 2.083, 4.108)
+PIERCE = takes('s0548', .131, .806, 1.604, 2.64, 3.635, 4.643)
+BUBBLE = takes('Water5', .28, 1.81, 3.479, 5.137)
+FIRE = takes('Fire0', 1, 1.692, 2.35, 15.886, 28.652)
+BURN = takes('s3322', 4.77, 7.25, 9.889, 13.865)
+SPARK = takes('Electricity0', 4.652, 6.508, 8.916, 14.939)
+ARC = takes('Electricity3', 2.454, 11.053, 36.131, 43.48)
+THUNDER = takes('s3114', .875, 1.157, 2.464, 3.16)
+FROST = takes('Ice0', .028, .396, .875, 1.41)
+SPLIT = takes('Ice1', .067, 1.666, 3.11, 5.599)
+BREAK = [('Glass0', .012), ('Glass1', .066), ('Glass2', .011)]
+CRYSTAL = takes('Glass4', 44.224, 50.066, 55.401, 57.23)
+CHIME = [('Bells56', .015), ('Bells45', 0), ('Bells56', .02)]
+BRONZE = takes('Bells53', .046, 1.637, 3.625)
+GLINT = takes('s2687', 51.74, 56.586, 97.236, 132.541)
+COINS = takes('s0193', .128, 2.226, 4.011, 7.47)
+SMALL = takes('Bells15', .015, 5.794, 10.748)

@@ -95,10 +95,14 @@ try {
           });
         }
       };
+      const { FIELD_CUES } = await import('/js/engine/foley-map.js');
+      const labels = new Map();
+      for (const [id, [, , ...cuts]] of Object.entries(FIELD_CUES))
+        for (let i = 0; i < cuts.length; i += 2) labels.set(cuts[i] + '/' + cuts[i + 1], id);
       const start = AudioBufferSourceNode.prototype.start;
       AudioBufferSourceNode.prototype.start = function (...args) {
         const result = start.apply(this, args);
-        events.push({ time: args[0], type: args.length > 1 ? 'clip' : this.buffer.sampleRate === 24000 ? 'voice' : 'other' });
+        events.push({ time: args[0], id: labels.get(Math.round(args[1] * 44100) + '/' + Math.round(args[2] * 44100)), type: args.length === 3 ? 'field' : args.length > 1 ? 'clip' : this.buffer.sampleRate === 24000 ? 'voice' : 'other' });
         return result;
       };
       const { mulberry32 } = await import('/js/engine/util.js');
@@ -127,7 +131,10 @@ try {
           clock = offset + frame / 60;
           game.update(1 / 60);
         }
-        rows.push({ key, offset, cues, first: events.length ? events[0].time - offset : null,
+        const layers = {};
+        for (const event of events) if (event.id) layers[event.id] = (layers[event.id] || 0) + 1;
+        rows.push({ key, offset, cues, layers, first: events.length ? events[0].time - offset : null,
+          recorded: events.filter(e => e.type === 'field').length,
           voices: events.filter(e => e.type === 'voice').length, clips: events.filter(e => e.type === 'clip').length });
       }
       const rendered = await ctx.startRendering(), channels = [0, 1].map(i => rendered.getChannelData(i));
@@ -180,12 +187,12 @@ try {
   write('levels.json', JSON.stringify(stats, null, 2));
   assert.deepEqual(errors, []);
   for (const row of stats) {
-    const { key, voices, clips, peak, max40, cues } = row;
+    const { key, voices, clips, recorded, peak, max40, cues } = row;
     assert.ok(cues && Number.isFinite(peak) && peak < 1, key);
     if (key === 'muted') assert.equal(peak, 0);
     else if (key.startsWith('saved/clip:')) assert.ok(clips > 0 && !voices, key);
-    else assert.ok(voices > 0 && max40 > 0.003, key);
-    if (key.startsWith('axe/')) assert.ok(clips > 0, key);
+    else if (/^saved\/(heavy|tempered|arcade)$/.test(key)) assert.ok(voices > 0 && max40 > 0.003, key);
+    else assert.ok(recorded > 0 && !clips && !voices && max40 > 0.003, key);
   }
   console.log('Checked', stats.length, 'cases. Highest peak', Math.max(...stats.map(row => row.peak)));
 } finally {

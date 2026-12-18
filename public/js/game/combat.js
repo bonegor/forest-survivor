@@ -14,6 +14,7 @@ import { killCredit } from '../shared/population.js';
 import { RARITIES, SLOT_NAMES, rollItem, lordDrop, itemName, cryptArmFor } from '../shared/items.js';
 import { PALETTE_CSS } from '../engine/sprites.js';
 import { sfx, weaponSfx, playMusic } from '../engine/audio.js';
+import { struckMaterial } from '../engine/foley.js';
 import { ARRIVAL } from './arrival.js';
 import { ultBlow } from './ultimate.js';
 import { rand, chance, TAU, clamp, weighted, mulberry32, hexToRgb, fmtTime } from '../engine/util.js';
@@ -126,7 +127,7 @@ export const Combat = {
       e.aware = true;
     }
     const p = this.player;
-    let d = dmg, crit = false, shatter = false, scald = false;
+    let d = dmg, crit = false, shatter = false, scald = false, blocked = false;
     // A blow already reckoned in full (o.raw: a Hex curse's payoff, Enemy.update, a share of blows
     // that each had the hero's strength, his crits and the foe's brand and stone in them) is dealt as
     // it is: put through all that again it would count twice.
@@ -169,6 +170,7 @@ export const Combat = {
         const kept = shieldTakes(e, o, p);
         d *= kept;
         if (kept < 1) {
+          blocked = true;
           braceShield(e, p);
           this.hints?.met('shieldbearer', e.x, e.y);
         }
@@ -246,9 +248,14 @@ export const Combat = {
     const lit = p.ember > 0 && !o.noCrit && !e.prop && Math.random() < p.ember;
     if (lit) e.addDot('fire', dmg * 0.25, 3, o.w);
     const pan = clamp((e.x - p.x) / 200, -1, 1);
-    // Fields, beams and falling stars deliver their sound on contact.
+    // Keep the pitch draw in its original place for seeded runs. A field
+    // voices its attack here. Other weapons have already played a release,
+    // so pass the firing form without replaying the player's chosen clip.
     const contactWeapon = CONTACT_SOUND_KINDS.has(o.w?.def?.kind) ? o.w : null;
-    weaponSfx(contactWeapon, crit ? 'crit' : 'hit', { pitch: crit ? rand(0.9, 1.1) : rand(0.8, 1.2), pan });
+    const pitch = crit ? rand(0.9, 1.1) : rand(0.8, 1.2);
+    if (!o.tick || contactWeapon) weaponSfx(contactWeapon, crit ? 'crit' : 'hit', {
+      pitch, pan, formId: o.w?.id, surface: struckMaterial(e, blocked), tick: o.tick,
+    });
     // A blow struck by hand in a crypt that lands: its weight (handLanded), once a press. feel first,
     // so the horde's blows elsewhere cost one test.
     const c = this.feel && this.inCrypt;

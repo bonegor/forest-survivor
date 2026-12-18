@@ -1,0 +1,625 @@
+{
+  "Bells15": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Bells",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Bells/BELLS/HANDBELL/BELLHand-Blue%20Snowball%20Microphone%2C%20CU_Elephant%20Claw%2C%20Single%20Hits%2C%20Some%20Quiet%20Chain%20Rattle_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "985671e2a2a10390f2652e08905c81f58fedd83890935af28de8786e23ee2e37",
+    "license": "CC0-1.0"
+  },
+  "Bells45": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Bells",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Bells/BELLS/HANDBELL/BELLHand-Samsung%20Galaxy%20Smartphone%2C%20CU_Glass%2C%20Ringing_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "b066bd4dd38751cef4066236721b1cd110ee901b0c23c6f32732c0e5fc301fae",
+    "license": "CC0-1.0"
+  },
+  "Bells46": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Bells",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Bells/BELLS/HANDBELL/BELLHand-Samsung%20Galaxy%20Smartphone%2C%20CU_Sleigh%20Bells%20Jingle%2C%20Single_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "6e221406695a35f5af71d900a244dddf088056fb743a47d76df2db0761d42978",
+    "license": "CC0-1.0"
+  },
+  "Bells53": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Bells",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Bells/BELLS/LARGE/BELLLrg-Samsung%20Galaxy%20Smartphone%2C%20CU_Rope%20Hung%20Bell%2C%20Ringing%2C%20X3_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "2ff33949a91c777192555018552744f916a39fcb820338a9710d8f6a3d5093fe",
+    "license": "CC0-1.0"
+  },
+  "Bells56": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Bells",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Bells/BELLS/MISC/BELLMisc-Blue%20Snowball%20Microphone%2C%20CU_Meditation%20Chime%2C%20Ring_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "11b1b4c625c7fd476c53190f348009cb2d764c56dfa43415c9a3b47407b15301",
+    "license": "CC0-1.0"
+  },
+  "Bells59": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Bells",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Bells/BELLS/MISC/BELLMisc-Samsung%20Galaxy%20Smartphone%2C%20CU_Ship%2C%20Ringing_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "d3332123adbbbb85cacac9ebbfc5015d70992f827c3f56e1d31ad0d00858a4f4",
+    "license": "CC0-1.0"
+  },
+  "Electricity0": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Electricity",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Electricity/ELECTRICITY/ARC/ELECArc-Samsung%20Galaxy%20Smartphone%2C%20CU_Tesla%20Coil%2C%20Sparking%2C%20Bursts_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "543f6837ae968f6dd2e5fbe5aa858db5835c3ff538e5d8940f8cf8f9ea78edc4",
+    "license": "CC0-1.0"
+  },
+  "Electricity3": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Electricity",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Electricity/ELECTRICITY/MISC/ELECMisc-MCU_Electrical%20Arcs%2C%20Sparks%2C%20Zaps_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "27a5e3827210d16d5fdfe9fbe6fbff661452030beecefc599a31af7038513fc0",
+    "license": "CC0-1.0"
+  },
+  "Explosions0": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Explosions",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Explosions/EXPLOSIONS/MISC/EXPLMisc-CU_Explosion_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "8f9760a0713f95c5a1d5d426a940aaa9acc0db4044aa6806be3bf01cb34d572c",
+    "license": "CC0-1.0"
+  },
+  "Fire0": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Fire",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Fire/FIRE/BURNING/FIREBurn-Samsung%20Galaxy%20Smartphone%2C%20CU_Campfire%20Crackling_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "c0246026399b513fab466e2f90752a8308ba7fabca2459ca85d9636db02b43a0",
+    "license": "CC0-1.0"
+  },
+  "Fire4": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Fire",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Fire/FIRE/IGNITE/FIREIgn-Samsung%20Galaxy%20Smartphone%2C%20CU_Match%20Strike_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "92f7e62e35bee93e1e13af3297c74d231808653660a3d383befdea259f90cb7c",
+    "license": "CC0-1.0"
+  },
+  "Fire6": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Fire",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Fire/FIRE/IGNITE/FIREIgn-Samsung%20Galaxy%20Smartphone_Gas%20Stove%2C%20Ignite_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "ed0aaca99f10ca258e74996ced8897f159b3b5a549754e4014572944d9fa4dca",
+    "license": "CC0-1.0"
+  },
+  "Glass0": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Glass",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Glass/GLASS/BREAK/GLASBrk-CU_Shotglass%20Break_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "6bc512ae4838b2d95c85a5f14a8d4a50faa52557d55b1f026b957194b4cdf30c",
+    "license": "CC0-1.0"
+  },
+  "Glass1": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Glass",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Glass/GLASS/BREAK/GLASBrk_Coca%20Cola%20Bottle%20Smash_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "37e022e6c96fd5f0e7e7b5f2bcef58a365c8a21daa09fddae9fe47689f1c3780",
+    "license": "CC0-1.0"
+  },
+  "Glass2": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Glass",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Glass/GLASS/BREAK/GLASBrk_Lightbulb%20Pop%2C%20Shatter%2C%20Simulated_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "72c9d1f9fd37470f408421defd11aa84550d0f5a9e8a0dbee92755c713ad6341",
+    "license": "CC0-1.0"
+  },
+  "Glass4": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Glass",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Glass/GLASS/IMPACT/GLASImpt-Samsung%20Galaxy%20Smartphone%2C%20CU_Vase%2C%20Dings_The%20Designer%27s%20Choice_GNRL3.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "d48422f87fae1d01af1c2f2705ac82ed84724cacd00b602b7794b5cd5041c2e8",
+    "license": "CC0-1.0"
+  },
+  "Gore1": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Gore",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Gore/GORE/BLOOD/GOREBlood_Water%20Bottle%20Spilling%20Hard%2C%20Bloody%2C%20Splash%2C%20Splat_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "3a2f9631b1e314b6a75fb795be2ef3f77500f9d8b383d9539e34d9f26d756c15",
+    "license": "CC0-1.0"
+  },
+  "Gore2": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Gore",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Gore/GORE/BONE/GOREBone-Blue%20Snowball%20Microphone%2C%20MCU_Breaking%20Bones%2C%20Simulated%20Using%20Celery%20Sticks_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "78ab61ceecefc10b2b42569ba509eefeaac3f48f353af7213f3bbf1fd704bf7e",
+    "license": "CC0-1.0"
+  },
+  "Gore3": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Gore",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Gore/GORE/BONE/GOREBone-Samsung%20Galaxy%20Smartphone%2C%20CU_Breaking%20Bones%2C%20Flesh%20Crunching_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "d2bcc796d1a6ed2594907980649894c00ae399d755f853132c632d0a53cf9ab0",
+    "license": "CC0-1.0"
+  },
+  "Ice0": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Ice",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Ice/ICE/BREAK/ICEBrk-Samsung%20Galaxy%20Smartphone%2C%20CU_Breaking%2C%20X2_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "03fc4f0cd90e644f11c995d1adc7caa6d8f42f6d784b3427a73d3c1a1ea740d1",
+    "license": "CC0-1.0"
+  },
+  "Ice1": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Ice",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Ice/ICE/FRICTION/ICEFric-Samsung%20Galaxy%20Smartphone%2C%20CU_Crackle%2C%20Creak_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "08d9b75320120edd2764a633b9d22856da29adbfaeccd08e6f3528422a138624",
+    "license": "CC0-1.0"
+  },
+  "Metal12": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Metal",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Metal/METAL/IMPACT/METLImpt-Blue%20Snowball%20Microphone%2C%20CU_Bolt%2C%20Drop_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "dacde69a56f516091dfebf5be455425b3f7165b77161b12c858c3448c66aaffe",
+    "license": "CC0-1.0"
+  },
+  "Metal28": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Metal",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Metal/METAL/IMPACT/METLImpt-Blue%20Snowball%20Microphone_Metal%2C%20Clang%2004_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "f9a65444791a063b6de34d5a764d58a251e8e835cc6c04fed183c46ffcf088ae",
+    "license": "CC0-1.0"
+  },
+  "Metal32": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Metal",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Metal/METAL/IMPACT/METLImpt-Blue%20Snowball%20Microphone_Metal%2C%20Clang%2C%20Thin%2001_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "a75892c095eadb990b9e433c9b70b495aad5a6d6a98ca59ea125cd733a6ec44e",
+    "license": "CC0-1.0"
+  },
+  "Metal34": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Metal",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Metal/METAL/IMPACT/METLImpt-Blue%20Snowball%20Microphone_Metal%2C%20Clang%2C%20Thin%2003_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "3e1d475f95199b1145e3a9adaa0c048e717349d695af97702313e502b67ce890",
+    "license": "CC0-1.0"
+  },
+  "Metal35": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Metal",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Metal/METAL/IMPACT/METLImpt-Blue%20Snowball%20Microphone_Metal%2C%20Clank%2C%20Thin_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "066155fe45ddddb0d49e8b342624570b730b11d258dec11704ea213aba8a38d6",
+    "license": "CC0-1.0"
+  },
+  "Metal60": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Metal",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Metal/METAL/MISC/METLMisc-Samsung%20Galaxy%20Smartphone%2C%20CU_Pizza%20Cutter%2C%20Shing_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "5b6ab45b0ba710579d90bd04c1283c7d290101c9c357c8fb17304bd7496a5b76",
+    "license": "CC0-1.0"
+  },
+  "Rocks0": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Rocks",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Rocks/ROCKS/CRASH%20%26%20DEBRIS/ROCKCrsh-Samsung%20Galaxy%20Smartphone%2C%20CU_Small%20Stones%2C%20Kicked%2C%20X4_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "df076e71d99b49d18370f90b962626cd4044752af11d6bed158cd2ae25dd0e13",
+    "license": "CC0-1.0"
+  },
+  "Swooshes0": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Swooshes",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Swooshes/SWOOSHES/SWISH/SWSH-Blue%20Snowball%20Microphone%2C%20CU_Stick%2C%20Small%2C%20Swishes%2C%20X4_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "82e725ae2ce04be187bfa202eb3a5c00bbe30507628edfda7b56c3ad733008d4",
+    "license": "CC0-1.0"
+  },
+  "Swooshes1": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Swooshes",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Swooshes/SWOOSHES/SWISH/SWSH-Blue%20Snowball%20Microphone%2C%20CU_Swishes%2C%20Big%2C%20Low_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "3dd7320dfc056a26457fe329038fd5dc4672ea7f0e7b1372c78972cead20f3f5",
+    "license": "CC0-1.0"
+  },
+  "Swooshes6": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Swooshes",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Swooshes/SWOOSHES/SWISH/SWSH-Blue%20Snowball%20Microphone%2C%20MCU_Swishes%2C%20Medium%20Low_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "7523f153a78fb947c4a1768adc1dbb1d51ecb0d494a3c8d5bacf5e63d9f9e34d",
+    "license": "CC0-1.0"
+  },
+  "Swooshes7": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Swooshes",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Swooshes/SWOOSHES/SWISH/SWSH-Samsung%20Galaxy%20Smartphone%2C%20CU_Rope%2C%20Twirling%20Swishes_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "118c172879dc0fe08deaf0a17033b0dc881fc20c15a1aeb9d0d24bf0cbc9d6e7",
+    "license": "CC0-1.0"
+  },
+  "Swooshes8": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Swooshes",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Swooshes/SWOOSHES/SWISH/SWSH-Samsung%20Galaxy%20Smartphone%2C%20MCU_Cloth%2C%20Swoosh_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "132eeb5ddd20458910552297f419b6625330d6127fd7fe8726f9dbd4b7234c53",
+    "license": "CC0-1.0"
+  },
+  "Water19": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Water",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Water/WATER/FIZZ/WATRFizz-Samsung%20Galaxy%20Smartphone%2C%20MCU_Antacid%2C%20Tablet%2C%20Drop%2C%20Fizz_The%20Designer%27s%20Choice_GNRL2.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "9dfa7e726082a248ff3871dd3223bd2bc74ffccf925599d5dd418085818bdefc",
+    "license": "CC0-1.0"
+  },
+  "Water5": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Water",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Water/WATER/BUBBLES/WATRBubl-Samsung%20Galaxy%20Smartphone_Bubble%2C%20Glugs%2C%20Multiple%2C%20Short%2001_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "1a9603f2a9c12087def77fe8725bc7b53cc38bcaaf2aba083c73dc6504833f2d",
+    "license": "CC0-1.0"
+  },
+  "Weapons0": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Weapons",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Weapons/WEAPONS/SWORD/WEAPSwrd-Samsung%20Galaxy%20Smartphone%2C%20CU_Sword%2C%20Hits_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "ba6e6300e68fcab36e36361e6129ba40010469ea70d3dce64881b36b77ef8140",
+    "license": "CC0-1.0"
+  },
+  "Weapons2": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Weapons",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Weapons/WEAPONS/SWORD/WEAPSwrd-Samsung%20Galaxy%20Smartphone_Sword%2C%20Hits%2C%20Scrapes%2C%20Shings_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "97b0a359cfad9a0b8d59a5894335e67683c77bb040afef4a5b90a6cf5b47890b",
+    "license": "CC0-1.0"
+  },
+  "Wood0": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Wood",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Wood/WOOD/BREAK/WOODBrk-Blue%20Snowball%20Microphone%2C%20CU_Branch%2C%20Snaps%2C%20Crackles_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "c8ff089236e93e46670ea4e2ae4716b73daadd4cd69c390908de02de5d794ee9",
+    "license": "CC0-1.0"
+  },
+  "Wood17": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Wood",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Wood/WOOD/IMPACT/WOODImpt-Samsung%20Galaxy%20Smartphone%2C%20CU_Board%20Hits_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "d1c0c86f24f99f9e40655d026511725a72c3f4ffe177d5769c8ebfeeb6b523b7",
+    "license": "CC0-1.0"
+  },
+  "Wood2": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Wood",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Wood/WOOD/BREAK/WOODBrk-Blue%20Snowball%20Microphone%2C%20CU_Stick%2C%20Small%2C%20Breaks%2C%20X3_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "5b322b632ab31f318a98a3f524c58ca85b7c1ed1960aebed0b81154eb1f15665",
+    "license": "CC0-1.0"
+  },
+  "Wood8": {
+    "url": "https://archive.org/details/Designers-Choice-Collection-Wood",
+    "wav": "https://archive.org/download/Designers-Choice-Collection-Wood/WOOD/IMPACT/WOODImpt-Blue%20Snowball%20Microphone%2C%20CU_Small%20Pile%20of%20Twigs%2C%20Drop%20to%20Floor_Nicholas%20Judy_TDC.wav",
+    "credit": "Nicholas A. Judy",
+    "sha256": "73debb60fe3edb863ace1ee10d1d69ca4f8c6c2d6e051144bb004b4fd769af94",
+    "license": "CC0-1.0"
+  },
+  "s0005": {
+    "url": "https://bigsoundbank.com/nail-and-hammer-1-s0005.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0005.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "50b65b95663a4a0bd29e8baf27df24fd88fc29f856d4e4f750eca98204b21038",
+    "license": "CC0-1.0"
+  },
+  "s0053": {
+    "url": "https://bigsoundbank.com/metal-box-lid-s0053.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0053.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "7220d8c1481f1ea895cb1c6724d4737b9d1c8adb0013f75468c10afd8d3848e9",
+    "license": "CC0-1.0"
+  },
+  "s0128": {
+    "url": "https://bigsoundbank.com/sword-through-the-air-s0128.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0128.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "be18d5c692d1e16f55197911203decfca9909445aeda771054bddda242ce7c8a",
+    "license": "CC0-1.0"
+  },
+  "s0129": {
+    "url": "https://bigsoundbank.com/sword-s0129.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0129.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "533373c707aa0f9f3c2559259552ce9a7f62094ba1700e2e150e7748813f6be6",
+    "license": "CC0-1.0"
+  },
+  "s0137": {
+    "url": "https://bigsoundbank.com/feet-in-leaves-s0137.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0137.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "80e56e24128744538e5c5ab2b9365d517e3a9c916f8ae8475276d35248334dff",
+    "license": "CC0-1.0"
+  },
+  "s0164": {
+    "url": "https://bigsoundbank.com/turned-page-s0164.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0164.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "bb3e704ba55c9b023b67df80013c498875cd55db61a0e16fd43f9fe259cca3ad",
+    "license": "CC0-1.0"
+  },
+  "s0193": {
+    "url": "https://bigsoundbank.com/coins-1-s0193.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0193.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "06924fa6ecb19a379dd0dcb27ae3804d3e5313ed37bd5c9f3a31944dd4ebb97e",
+    "license": "CC0-1.0"
+  },
+  "s0339": {
+    "url": "https://bigsoundbank.com/coin-in-cup-1-s0339.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0339.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "6a7f4f1acf7ee74d4a703ce7766c803c9fc554aefa9eee2893e3ed9309db17ff",
+    "license": "CC0-1.0"
+  },
+  "s0359": {
+    "url": "https://bigsoundbank.com/heavy-chain-s0359.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0359.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "48efcc0364bf98a47a622b7642254b3e885378f8a241b99885ba5781f3a6c41d",
+    "license": "CC0-1.0"
+  },
+  "s0362": {
+    "url": "https://bigsoundbank.com/great-page-that-turns-1-s0362.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0362.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "d214149f0098fa52f7b92ea9e578a030692fe9e932747152d7e7a81cde750113",
+    "license": "CC0-1.0"
+  },
+  "s0510": {
+    "url": "https://bigsoundbank.com/steps-on-gravels-s0510.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0510.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "346f52d1529a960a849d480aba5de9fb0819936aeb85238c58cdb90a504bdbb8",
+    "license": "CC0-1.0"
+  },
+  "s0514": {
+    "url": "https://bigsoundbank.com/footsteps-shoe-on-concrete-s0514.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0514.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "e424c7d07c7197f0d9aa5e3570de72d2572c1930984a92254013fa5e8fa76397",
+    "license": "CC0-1.0"
+  },
+  "s0548": {
+    "url": "https://bigsoundbank.com/an-arrow-on-a-target-s0548.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0548.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "fe7c1596c4c5763a75f7b3faa6cf8f7b2b28cfa65af7ed41e6ea7d503436d865",
+    "license": "CC0-1.0"
+  },
+  "s0549": {
+    "url": "https://bigsoundbank.com/archery-s0549.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0549.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "ff529bedf49025d21e48f06007e67a0cfc46acc4345abff32c7adad3806ca126",
+    "license": "CC0-1.0"
+  },
+  "s0554": {
+    "url": "https://bigsoundbank.com/rope-s0554.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0554.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "894291f9a17fd9cf9c4b598d9da088a754a9237beec54a95f14f68bd795b70e9",
+    "license": "CC0-1.0"
+  },
+  "s0573": {
+    "url": "https://bigsoundbank.com/whoosh-2-s0573.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0573.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "b18b4f6a630f4cc696a139a6fe44024c9d0056380b3fcb00869007326d24a201",
+    "license": "CC0-1.0"
+  },
+  "s0575": {
+    "url": "https://bigsoundbank.com/belt-buckle-s0575.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0575.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "f2cb81370e2336a27e9ae5b7c161c962c9a8135d4855f728e8124a4d18530a0e",
+    "license": "CC0-1.0"
+  },
+  "s0576": {
+    "url": "https://bigsoundbank.com/canvas-bag-on-floor-s0576.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0576.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "90ee960a18cc96ca29bc97ad9ca724fd81cb13189e3483e8b587a0a8e82ef8a9",
+    "license": "CC0-1.0"
+  },
+  "s0611": {
+    "url": "https://bigsoundbank.com/horse-gallop-s0611.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0611.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "3106aded6399330a3c0a6e0ce1e28e81b7e2406bf6b2985978dd2d4864c73a37",
+    "license": "CC0-1.0"
+  },
+  "s0648": {
+    "url": "https://bigsoundbank.com/champagne-cork-2-s0648.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0648.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "59176d6d503e2f0a0064ca8455f206821aa2c6f0047e0be5f3caa56f5d0fe81c",
+    "license": "CC0-1.0"
+  },
+  "s0706": {
+    "url": "https://bigsoundbank.com/ax-on-axe-wedge-s0706.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0706.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "364708f45f3d2f97aa772808171a22e206b3b7e99c66f66970dd24fd9c63fe96",
+    "license": "CC0-1.0"
+  },
+  "s0806": {
+    "url": "https://bigsoundbank.com/punches-3-s0806.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0806.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "a53cd267eb37b3b617f4ba14c932325534db310062a585ba159c59008528146a",
+    "license": "CC0-1.0"
+  },
+  "s0854": {
+    "url": "https://bigsoundbank.com/steps-in-the-short-grass-s0854.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0854.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "cc34d25dda9c0cba1cb881bba0ab837e3cdb12d0aef1fcbeeb51705af7d0353d",
+    "license": "CC0-1.0"
+  },
+  "s1299": {
+    "url": "https://bigsoundbank.com/broken-twigs-1-s1299.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/1299.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "642173b3ee69b4245ee592291edbbaa674fffb7bf092fecef6663750d0024970",
+    "license": "CC0-1.0"
+  },
+  "s1588": {
+    "url": "https://bigsoundbank.com/gavel-1-blow-s1588.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/1588.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "9664d87ee56d4371f751b9c0815901db24d94b1e83021ea008a25c0995a907e5",
+    "license": "CC0-1.0"
+  },
+  "s1787": {
+    "url": "https://bigsoundbank.com/flag-1-s1787.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/1787.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "8af23b255973d1a0156804accc37771668e0ecfc3d2b13571124dea62cd07366",
+    "license": "CC0-1.0"
+  },
+  "s1796": {
+    "url": "https://bigsoundbank.com/whoosh-4-s1796.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/1796.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "e0f841b5f734daccbab4def7103872399c9ab59e21efda705e5465047229e6b5",
+    "license": "CC0-1.0"
+  },
+  "s1798": {
+    "url": "https://bigsoundbank.com/whoosh-10-s1798.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/1798.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "4fe8240ba612cd613f04a646169198bb3c1458238237d4f4398a47e97c3c9bcb",
+    "license": "CC0-1.0"
+  },
+  "s1801": {
+    "url": "https://bigsoundbank.com/whoosh-8-s1801.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/1801.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "a7bb0997bf98a94073d39c8afea8ff8da04f86df2d683635c70d1c44826a2a98",
+    "license": "CC0-1.0"
+  },
+  "s2212": {
+    "url": "https://bigsoundbank.com/pages-that-turn-5-s2212.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/2212.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "24defd28f3166c0188708dfab4fcb0df01e8ef9e0c69ed02fed73b389223b049",
+    "license": "CC0-1.0"
+  },
+  "s2460": {
+    "url": "https://bigsoundbank.com/punch-5-s2460.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/2460.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "2c40a361dbaa2f01971448215df2e5ff2925d4b7ccfd8d390e5ed073610e3db3",
+    "license": "CC0-1.0"
+  },
+  "s2461": {
+    "url": "https://bigsoundbank.com/punch-6-s2461.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/2461.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "3ce4c0be524362ec90d6a5591dba940ed88c3b5e5f392f0783031246f48389dd",
+    "license": "CC0-1.0"
+  },
+  "s2463": {
+    "url": "https://bigsoundbank.com/punch-8-s2463.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/2463.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "338c14568c0e8e49a34f20c826d2260bce38c67b1bfbe74a4b73c68f07933c90",
+    "license": "CC0-1.0"
+  },
+  "s2465": {
+    "url": "https://bigsoundbank.com/punch-10-s2465.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/2465.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "049ce0074a7f779b5fbf9aad0389fcf7b7a84ca8551d12206c80a0de8a814d2f",
+    "license": "CC0-1.0"
+  },
+  "s2468": {
+    "url": "https://bigsoundbank.com/punch-13-s2468.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/2468.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "a7bcb01147d21adcd9efcea027f2cd25b5c1d4507a7b31295bd45c07b502d136",
+    "license": "CC0-1.0"
+  },
+  "s2574": {
+    "url": "https://bigsoundbank.com/knife-blade-1-s2574.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/2574.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "4675454cb6f0f784d58c981e03a77be99a0876ca6e82c75af14d5bc1e24c9da7",
+    "license": "CC0-1.0"
+  },
+  "s2581": {
+    "url": "https://bigsoundbank.com/knife-blade-8-s2581.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/2581.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "05a664a139d795c9c7560cf2cc4dca9bf1db91685579f41607dd86d3a9a27cf1",
+    "license": "CC0-1.0"
+  },
+  "s2687": {
+    "url": "https://bigsoundbank.com/cluster-chimes-1-s2687.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/2687.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "3a7a0f6160c005a683a65b2b77379a8edde78badabd2c558113a1d775f16ba96",
+    "license": "CC0-1.0"
+  },
+  "s2697": {
+    "url": "https://bigsoundbank.com/coin-spinning-on-a-table-1-s2697.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/2697.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "4ae36a2edc286a3882a4662ba21b6668fe2cb4f5a46d360071020c02fc7c7422",
+    "license": "CC0-1.0"
+  },
+  "s2949": {
+    "url": "https://bigsoundbank.com/whip-crack-1-s2949.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/2949.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "4f2b666177ad1024bb50228f0afd6f660e6e11de040c8cb181a769c2598f90a5",
+    "license": "CC0-1.0"
+  },
+  "s2950": {
+    "url": "https://bigsoundbank.com/whip-crack-2-s2950.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/2950.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "0917b1d14c42c7363b3c7a62511c4082f83086be44e58e2df1f1eb7378435e60",
+    "license": "CC0-1.0"
+  },
+  "s2961": {
+    "url": "https://bigsoundbank.com/complete-whip-1-s2961.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/2961.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "5632bcb45bfa0b7a7daa1d2c875321a6034d8f8670b6e8e69bb0ae725d3ade3e",
+    "license": "CC0-1.0"
+  },
+  "s3114": {
+    "url": "https://bigsoundbank.com/thunder-3-s3114.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/3114.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "448d45edf4022a0ac979a076e997321abcef3807cc8f41dcae2be2e317360255",
+    "license": "CC0-1.0"
+  },
+  "s3205": {
+    "url": "https://bigsoundbank.com/creaking-door-2-s3205.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/3205.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "864dd8c1b216639d334847ceabcd16264e1a6ecacf6cc2353a14d458878eda56",
+    "license": "CC0-1.0"
+  },
+  "s3322": {
+    "url": "https://bigsoundbank.com/fire-foley-s3322.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/3322.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "7c3e2c968bcf9199259462d027fd6f69fff310720de638705aca6b56de407a37",
+    "license": "CC0-1.0"
+  },
+  "s3363": {
+    "url": "https://bigsoundbank.com/steps-in-the-snow-3-s3363.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/3363.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "4e1ac25a697a1ea7ef913ab21fba280683ca36a82156c62576551819b7896275",
+    "license": "CC0-1.0"
+  },
+  "s3463": {
+    "url": "https://bigsoundbank.com/carrion-crow-3-s3463.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/3463.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "46bc06fea635eefeafe35751c175dea30b6cd47c03695bbf24b3ecd81cf8ea42",
+    "license": "CC0-1.0"
+  },
+  "s3589": {
+    "url": "https://bigsoundbank.com/anvil-1-s3589.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/3589.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "ebc51af2da517a3b3a2e21a7f7be1ce0c5942f3583a0a8702506af87d4ca10c0",
+    "license": "CC0-1.0"
+  }
+}

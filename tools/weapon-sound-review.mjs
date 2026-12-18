@@ -39,7 +39,7 @@ try {
   const libraryReady = tab => tab.waitForFunction(() => !!document.querySelector('#recording option[value^="clip:"]'));
   await libraryReady(page);
   assert.equal(await page.locator('#weapon option').count(), 60);
-  assert.match(await page.locator('#saved').innerText(), /In game · Current/);
+  assert.match(await page.locator('#saved').innerText(), /In game · Field recordings/);
   assert.equal(await page.locator('#studio').getAttribute('href'), 'field-studio/');
   await page.selectOption('#category', 'all');
   const catalogCount = JSON.parse(await readFile(resolve(root, 'audio/sfx/library/index.json'), 'utf8')).length;
@@ -101,9 +101,9 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'phone layout fits');
 
   const result = await page.evaluate(async () => {
-    const { scheduleWeaponSound, resolveWeaponSound, WEAPON_SOUND_STYLES, WEAPON_SOUND_NAMES } = await import('/js/engine/weapon-sounds.js');
+    const { scheduleWeaponSound, WEAPON_SOUND_STYLES, WEAPON_SOUND_NAMES } = await import('/js/engine/weapon-sounds.js');
     const { playWeaponVoice } = await import('/js/engine/weapon-voices.js');
-    const { loadWeaponRecording, playWeaponRecording } = await import('/js/engine/weapon-recordings.js');
+    const { prepareField, playField } = await import('/js/engine/foley.js');
     const { makeWeaponPreview, PREVIEW_SECONDS } = await import('/sound-lab/preview.js');
     const { setVolumes, stopMusic } = await import('/js/engine/audio.js');
     setVolumes(0, 0);
@@ -116,7 +116,7 @@ try {
       captures[level] = times;
     }
     stopMusic();
-    const metrics = [], clips = [], currentId = resolveWeaponSound('current', 'axe').slice(5);
+    const metrics = [], clips = [];
     const measure = buffer => {
       let peak = 0, sum = 0, finite = true, n = 0;
       for (let ch = 0; ch < buffer.numberOfChannels; ch++) for (const value of buffer.getChannelData(ch)) {
@@ -126,10 +126,11 @@ try {
     };
     for (const style of WEAPON_SOUND_STYLES) for (const level of [1, 8]) {
       const ctx = new OfflineAudioContext(1, 44100 * 9, 44100);
-      const current = style.id === 'current' ? await loadWeaponRecording(ctx, currentId) : null;
+      if (style.id === 'current') await prepareField(ctx);
       for (const when of captures[level]) {
-        if (current) playWeaponRecording(ctx, ctx.destination, current, when, 1, 0.81);
-        playWeaponVoice(ctx, ctx.destination, 'axe', style.id, { weaponId: 'axe' }, when, !!current);
+        if (style.id === 'current') {
+          if (!playField(ctx, ctx.destination, 'axe', { weaponId: 'axe' }, when)) throw Error('Missing axe recording');
+        } else playWeaponVoice(ctx, ctx.destination, 'axe', style.id, { weaponId: 'axe' }, when);
       }
       const buffer = await ctx.startRendering();
       metrics.push({ style: style.id, level, shots: captures[level].length, ...measure(buffer) });

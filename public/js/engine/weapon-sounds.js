@@ -8,7 +8,7 @@ export const WEAPON_SOUND_KEY = DEMO ? 'fs_demo_weapon_sound_style_v1' : 'fs_wea
 export const WEAPON_CHOICES_KEY = WEAPON_SOUND_KEY + '_weapons';
 try { globalThis.localStorage?.removeItem(WEAPON_SOUND_KEY); } catch {}
 export const WEAPON_SOUND_STYLES = Object.freeze([
-  { id: 'current', name: 'Current', desc: 'Original in-game recordings and synthesis.' },
+  { id: 'current', name: 'Field recordings', desc: 'Hear the release and the impact on the target. Each weapon has several takes.' },
   { id: 'tempered', name: 'Tempered', desc: 'Short air cuts, restrained steel and a clear attack.' },
   { id: 'heavy', name: 'Heavy', desc: 'Lower iron weight with a soft, compact impact.' },
   { id: 'arcade', name: 'Arcade', desc: 'Crisp synthetic strikes with a bright, playful edge.' },
@@ -25,14 +25,11 @@ function readChoices(value) {
 }
 try { choices = readChoices(globalThis.localStorage?.getItem(WEAPON_CHOICES_KEY)); } catch {}
 export const weaponSoundChoice = id => choices[id] || 'current';
+// Older saves can still select these two individual files in the Sound Lab.
 export const AXE_RECORDINGS = Object.freeze({
   axe: 'weapons-melee/lugaru/knifedraw.ogg',
   whirlwind: 'weapons-melee/teeworlds/wp-ninja-hit-01.ogg',
 });
-export function resolveWeaponSound(choice, weaponId, formId = weaponId) {
-  if (choice === 'current' && weaponId === 'axe' && Object.hasOwn(AXE_RECORDINGS, formId)) return 'clip:' + AXE_RECORDINGS[formId];
-  return choice;
-}
 export function applyWeaponSoundChoice(id, sound) {
   if (typeof id !== 'string' || !/^[a-z0-9_]+$/.test(id) || !validChoice(sound)) return false;
   try {
