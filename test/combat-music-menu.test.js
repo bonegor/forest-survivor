@@ -231,7 +231,7 @@ test('a save with only combatMusic keeps its chosen battle track, upgraded once,
   }
 });
 
-test('a returning player gets Second Wind once, and can still choose the classic recordings permanently', () => {
+test('a returning player gets Fang & Feather once, and can still choose the classic recordings permanently', () => {
   kept.clear(); cookies.clear();
   const old = { menu: 'menu-harp', battle: 'boss-battle-2', crypt: 'battle-theme-a', boss: 'epic-boss-battle' };
   assert.deepEqual(CLASSIC_MUSIC, old);
@@ -287,8 +287,8 @@ test('fresh settings use the new defaults without an unnecessary migration write
   assert.equal(writes.length, before);
 });
 
-test('Watchfire profiles move to Second Wind once, leaving pins, volume and progress untouched', () => {
-  for (const pinned of [{}, { battle: 'honey-thief' }, { menu: 'menu-harp', boss: 'steel-tread' }, CLASSIC_MUSIC]) {
+test('Watchfire profiles move to Fang & Feather once, leaving pins, volume and progress untouched', () => {
+  for (const pinned of [{}, { battle: 'bramble-jam' }, { menu: 'menu-harp', boss: 'steel-tread' }, CLASSIC_MUSIC]) {
     kept.clear(); cookies.clear();
     const settings = { music: 0, sfx: .28, prologueDone: true, musicDefaults: 'watchfire',
       musicTracks: { ...WATCHFIRE_MUSIC, ...pinned } };
@@ -302,7 +302,24 @@ test('Watchfire profiles move to Second Wind once, leaving pins, volume and prog
     assert.deepEqual(loadSettings(), loaded);
     assert.deepEqual(writes.slice(before), pinned === CLASSIC_MUSIC ? [] : ['fs_settings']);
     saveSettings({ ...loaded, musicTracks: WATCHFIRE_MUSIC });
-    assert.equal(persisted().musicDefaults, 'second-wind');
+    assert.equal(persisted().musicDefaults, 'fang-and-feather');
     assert.deepEqual(loadSettings().musicTracks, WATCHFIRE_MUSIC);
   }
+});
+
+test('retired pins follow their old destinations once, preserving other choices and volumes', () => {
+  kept.clear(); cookies.clear();
+  const settings = { music: .28, sfx: .67, prologueDone: true, musicDefaults: 'second-wind',
+    musicTracks: { menu: 'last-orders', battle: 'run-with-the-stag', boss: 'iron-wings', crypt: 'understone' } };
+  kept.set('fs_settings', encodeURIComponent(JSON.stringify(settings)));
+  const before = writes.length;
+  const loaded = loadSettings();
+  assert.deepEqual(loaded.musicTracks, { menu: 'fox-and-firkin', battle: 'outfox', boss: 'wingclap', crypt: 'understone' });
+  assert.equal(loaded.music, settings.music);
+  assert.equal(loaded.sfx, settings.sfx);
+  assert.equal(loaded.prologueDone, true);
+  assert.equal(persisted().musicDefaults, 'fang-and-feather');
+  assert.deepEqual(persisted().musicTracks, loaded.musicTracks);
+  assert.deepEqual(loadSettings(), loaded);
+  assert.deepEqual(writes.slice(before), ['fs_settings']);
 });

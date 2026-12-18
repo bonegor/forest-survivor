@@ -6,8 +6,9 @@ def strike(t, attack):
     if attack == 'cut':
         t.play(CUTTING, 0, -4, 1.14, .135)
         t.play(SHEAR, .005, -5, .47, .128, peak=.023)
-        t.play(SLAP, .002, -2, .65, .128)
-        t.thump(.004, -1, 202)
+        t.play(SLAP, .002, -3, .65, .128)
+        t.play(CLASH, .014, -4.5, .82, .206, lo=462, hi=8070, peak=.014)
+        t.thump(.004, 0, 202)
     elif attack == 'chop':
         t.play(FORGE, .002, -6, .39, .16, hi=5800)
         t.play(CRACK, .003, -3, .67, .151)
@@ -16,7 +17,8 @@ def strike(t, attack):
     elif attack == 'shaft':
         t.play(PIERCE, 0, 0, .92, .189)
         t.play(BRANCH, .009, -10, 1.33, .093)
-        t.modes(.01, -12, .131, 334, [1, 2.71, 5.37, 8.5], drop=.14)
+        t.modes(.01, -5, .18, 301, [1, 2.71, 5.37, 8.5], drop=.18)
+        t.thump(.008, -3, 167, .127)
     elif attack == 'pierce':
         t.play(PIERCE, .001, -1, 1.32, .109)
         t.play(CRACK, .004, -6, 1.19, .092)

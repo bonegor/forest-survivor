@@ -6,7 +6,7 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium, firefox, webkit } from 'playwright-core';
 import { createServer } from '../server.js';
-import { SECOND_WIND, WATCHFIRE_MUSIC, DEFAULT_MUSIC, CLASSIC_MUSIC } from '../public/js/engine/combat-music.js';
+import { FANG_AND_FEATHER, WATCHFIRE_MUSIC, DEFAULT_MUSIC, CLASSIC_MUSIC } from '../public/js/engine/combat-music.js';
 
 const opt = (key, fallback) => process.argv.find(arg => arg.startsWith('--' + key + '='))?.split('=')[1] || fallback;
 const engine = { chromium, firefox, webkit }[opt('engine', 'chromium')];
@@ -34,7 +34,7 @@ async function profile(width, height, touch) {
     const play = HTMLMediaElement.prototype.play;
     window.bossStarts = [];
     HTMLMediaElement.prototype.play = function (...args) {
-      if (!/\/(red-flag|iron-wings|skybreaker)\.(ogg|mp3)$/.test(new URL(this.src).pathname)) return play.apply(this, args);
+      if (!/\/(bull-rush|wingclap|sky-hunt)\.(ogg|mp3)$/.test(new URL(this.src).pathname)) return play.apply(this, args);
       // A second boss inside the previous fade can reuse a player that is
       // already playing. Its play promise resolves without another event.
       const requested = this.currentTime, reused = !this.paused;
@@ -108,10 +108,18 @@ async function profile(width, height, touch) {
     await audible('combat-' + boss);
     // Entering another floor can sweep up a chest. Finish its reward
     // normally before pausing, exactly as the player has to.
-    for (let n = 0; n < 4 && await page.evaluate(() => window.__fs.app.screen.game.state === 'chest'); n++) {
+    // Check and pause in one frame. A pickup can happen between two
+    // evaluate calls, especially with a touch profile on a busy GPU.
+    for (let n = 0; ; n++) {
+      const state = await page.evaluate(() => {
+        const { screen } = window.__fs.app;
+        return screen.pause() ? 'paused' : screen.game.state;
+      });
+      if (state === 'paused') break;
+      assert.equal(state, 'chest');
+      assert.ok(n < 4, 'could not collect the chest before pausing');
       await click('take');
     }
-    assert.ok(await page.evaluate(() => window.__fs.app.screen.pause()));
     await click('music');
     await item('soundtrack_by-boss');
     await page.waitForFunction(boss => window.music.musicPreview()?.recording === boss, boss);
@@ -124,7 +132,7 @@ async function profile(width, height, touch) {
     await audible('combat-' + boss);
   };
   try {
-    await audible('music-over-the-hill');
+    await audible('music-through-the-gate');
     const saved = () => page.evaluate(async () => (await import('/js/engine/storage.js')).loadSettings().musicTracks);
     assert.deepEqual(await saved(), DEFAULT_MUSIC);
     if (returning) assert.equal(await page.evaluate(() => window.__fs.app.settings.music), .37);
@@ -132,15 +140,15 @@ async function profile(width, height, touch) {
     await click('title_music');
     await item('soundtrack_by-place');
     await grab('title-music');
-    await click('soundtrack_last-orders');
+    await click('soundtrack_fox-and-firkin');
     await click('music_done');
-    await audible('music-last-orders');
+    await audible('music-fox-and-firkin');
     await click('title_music');
     await click('soundtrack_by-place');
     await click('music_done');
-    await audible('music-over-the-hill');
+    await audible('music-through-the-gate');
     const requests = fetched.length;
-    for (const { id } of SECOND_WIND) {
+    for (const { id } of FANG_AND_FEATHER) {
       await page.evaluate(id => window.music.previewMusicTrack(id), id);
       await page.waitForFunction(id => {
         const p = window.music.musicPreview();
@@ -148,14 +156,14 @@ async function profile(width, height, touch) {
       }, id, { timeout: 6500 });
     }
     await page.evaluate(() => window.music.stopMusicPreview());
-    assert.ok(fetched.slice(requests).every(path => path.includes('/previews/') || /over-the-hill\.(ogg|mp3)$/.test(path)));
-    await audible('music-over-the-hill');
-    const formats = () => [...new Set(fetched.filter(p => p.includes('/second-wind/')).map(p => p.split('.').at(-1)))];
+    assert.ok(fetched.slice(requests).every(path => path.includes('/previews/') || /through-the-gate\.(ogg|mp3)$/.test(path)));
+    await audible('music-through-the-gate');
+    const formats = () => [...new Set(fetched.filter(p => p.includes('/fang-and-feather/')).map(p => p.split('.').at(-1)))];
     assert.deepEqual(formats(), [portable ? 'mp3' : 'ogg']);
     console.log(width, formats()[0], 'all song previews played without fetching full battle recordings');
     await page.evaluate(() => window.__fs.app.go('options'));
     await click('o_tracks');
-    await grab('second-wind');
+    await grab('fang-and-feather');
     await click('music_score');
     await click('music_done');
     await audible('music-menu-harp');
@@ -172,10 +180,10 @@ async function profile(width, height, touch) {
     await click('music_score');
     assert.deepEqual(await saved(), DEFAULT_MUSIC);
     await click('music_done');
-    await audible('music-over-the-hill');
+    await audible('music-through-the-gate');
 
-    for (const [map, id] of Object.entries({ desert: 'copper-sun', frozen: 'whitewater', meadow: 'honey-thief',
-      forest: 'run-with-the-stag', hell: 'black-glass', dungeon: 'lock-and-key' })) {
+    for (const [map, id] of Object.entries({ desert: 'saltwind', frozen: 'diamond-dust', meadow: 'bramble-jam',
+      forest: 'outfox', hell: 'all-teeth', dungeon: 'bellwether' })) {
       await page.evaluate(map => {
         const { app } = window.__fs;
         app.choice = { hero: 'knight', mode: map === 'dungeon' ? 'dungeon' : 's15', diff: 'easy', map };
@@ -196,7 +204,7 @@ async function profile(width, height, touch) {
       assert.deepEqual(await saved(), DEFAULT_MUSIC);
       await grab(map + '-start');
       if (map === 'dungeon') {
-        for (const [index, track] of ['bone-parade', 'fire-below'].entries()) {
+        for (const [index, track] of ['underfoot', 'sulphur-road'].entries()) {
           await page.evaluate(floor => window.__fs.app.screen.game.enterFloor(floor), index + 2);
           await audible('combat-' + track);
           await grab(track);
@@ -206,25 +214,25 @@ async function profile(width, height, touch) {
           g.world.sealed = g.world.guardian.sealed = false;
           g.bossIntro(g.world.guardian);
         });
-        await entrance('skybreaker');
-        await previewBehindBoss('crypt', 'fire-below', 'skybreaker');
+        await entrance('sky-hunt');
+        await previewBehindBoss('crypt', 'sulphur-road', 'sky-hunt');
       } else if (map === 'forest') {
-        await page.evaluate(() => { window.music.musicState().tracks.get('combat-run-with-the-stag').el.currentTime = 23; });
-        for (const [index, boss] of ['red-flag', 'iron-wings', 'skybreaker'].entries()) {
+        await page.evaluate(() => { window.music.musicState().tracks.get('combat-outfox').el.currentTime = 23; });
+        for (const [index, boss] of ['bull-rush', 'wingclap', 'sky-hunt'].entries()) {
           await page.evaluate(i => {
             const g = window.__fs.app.screen.game;
             g.spawnBoss(g.map.bosses[i].id, g.player.x + 120, g.player.y);
           }, index);
           await entrance(boss);
           await grab(index ? 'boss-' + (index + 1) : 'boss');
-          if (!index) await previewBehindBoss('battle', 'run-with-the-stag', boss);
+          if (!index) await previewBehindBoss('battle', 'outfox', boss);
           await page.evaluate(() => {
             const g = window.__fs.app.screen.game;
             g.boss.dead = true;
             g.bossDefeated(g.boss);
           });
-          await audible('combat-run-with-the-stag');
-          assert.ok(await page.evaluate(() => window.music.musicState().tracks.get('combat-run-with-the-stag').el.currentTime >= 23));
+          await audible('combat-outfox');
+          assert.ok(await page.evaluate(() => window.music.musicState().tracks.get('combat-outfox').el.currentTime >= 23));
         }
       }
       if (map === 'desert' || map === 'hell') {
@@ -258,15 +266,15 @@ async function profile(width, height, touch) {
       console.log(width, map, 'preview and playback passed');
     }
     await page.evaluate(() => window.__fs.app.go('village'));
-    await audible('music-last-orders');
+    await audible('music-fox-and-firkin');
     await page.waitForTimeout(1400);
     const tracks = await page.evaluate(() => [...window.music.musicState().tracks]
       .filter(([, t]) => !t.el.paused).map(([id]) => id));
-    assert.deepEqual(tracks, ['music-last-orders']);
+    assert.deepEqual(tracks, ['music-fox-and-firkin']);
 
     // Test the loop points in camp so no encounter can interrupt the music.
     if (!touch) {
-      for (const { piece, seconds } of SECOND_WIND) {
+      for (const { piece, seconds } of FANG_AND_FEATHER) {
         await page.evaluate(id => window.music.playMusic(id, { fade: .08 }), piece);
         await audible(piece);
         const duration = await page.evaluate(id => {

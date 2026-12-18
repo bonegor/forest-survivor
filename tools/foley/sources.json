@@ -335,6 +335,13 @@
     "sha256": "06924fa6ecb19a379dd0dcb27ae3804d3e5313ed37bd5c9f3a31944dd4ebb97e",
     "license": "CC0-1.0"
   },
+  "s0218": {
+    "url": "https://bigsoundbank.com/heart-beat-s0218.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0218.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "e064066b51db7c96a02035f21d0447cab87e2135c5e718f3be9c894eaf5b5b4c",
+    "license": "CC0-1.0"
+  },
   "s0339": {
     "url": "https://bigsoundbank.com/coin-in-cup-1-s0339.html",
     "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0339.wav",
@@ -354,6 +361,20 @@
     "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0362.wav",
     "credit": "Joseph Sardin",
     "sha256": "d214149f0098fa52f7b92ea9e578a030692fe9e932747152d7e7a81cde750113",
+    "license": "CC0-1.0"
+  },
+  "s0436": {
+    "url": "https://bigsoundbank.com/cat-purr-s0436.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0436.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "d3946a69256661618c33200655e4eb710c5b065d34cbbe91f6a5a2adbc128a6b",
+    "license": "CC0-1.0"
+  },
+  "s0495": {
+    "url": "https://bigsoundbank.com/steps-in-the-mud-s0495.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/0495.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "1fc9a1686e1441cb17c317943208aba4fa2e084f6281b9759d2da64e6fe6de25",
     "license": "CC0-1.0"
   },
   "s0510": {
@@ -454,6 +475,13 @@
     "sha256": "642173b3ee69b4245ee592291edbbaa674fffb7bf092fecef6663750d0024970",
     "license": "CC0-1.0"
   },
+  "s1529": {
+    "url": "https://bigsoundbank.com/splash-small-1-s1529.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/1529.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "fd7504403d6c176b598c0023cb7f6e5dcbbf6176b5ad9742fece4ef07237244f",
+    "license": "CC0-1.0"
+  },
   "s1588": {
     "url": "https://bigsoundbank.com/gavel-1-blow-s1588.html",
     "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/1588.wav",
@@ -494,6 +522,13 @@
     "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/2212.wav",
     "credit": "Joseph Sardin",
     "sha256": "24defd28f3166c0188708dfab4fcb0df01e8ef9e0c69ed02fed73b389223b049",
+    "license": "CC0-1.0"
+  },
+  "s2355": {
+    "url": "https://bigsoundbank.com/grinding-metal-barrier-opening-1-s2355.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/2355.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "1d2e0b7eb4f6e29fcf6c372dd0fac56067f604fa02ad7ce1887652bdd7c61c1d",
     "license": "CC0-1.0"
   },
   "s2460": {
@@ -573,6 +608,13 @@
     "sha256": "0917b1d14c42c7363b3c7a62511c4082f83086be44e58e2df1f1eb7378435e60",
     "license": "CC0-1.0"
   },
+  "s2953": {
+    "url": "https://bigsoundbank.com/pack-of-dogs-s2953.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/2953.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "d13ddee82816052645dc79394f8c781834a271142539526fd94959bf3f7dd5c3",
+    "license": "CC0-1.0"
+  },
   "s2961": {
     "url": "https://bigsoundbank.com/complete-whip-1-s2961.html",
     "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/2961.wav",
@@ -592,6 +634,13 @@
     "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/3205.wav",
     "credit": "Joseph Sardin",
     "sha256": "864dd8c1b216639d334847ceabcd16264e1a6ecacf6cc2353a14d458878eda56",
+    "license": "CC0-1.0"
+  },
+  "s3263": {
+    "url": "https://bigsoundbank.com/bugle-awake-morning-call-s3263.html",
+    "wav": "https://bigsoundbank.com/UPLOAD/bwf-en/3263.wav",
+    "credit": "Joseph Sardin",
+    "sha256": "e61017cea225f7c4ea6c9ae7da4c0529d6ab26dc4022b83738b232b3b7f89ee9",
     "license": "CC0-1.0"
   },
   "s3322": {

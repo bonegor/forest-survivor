@@ -13,9 +13,14 @@ def cut_arc(t, scale=1, edge=-9, tail=.255, heft=-6, pick=0):
 
 def blade(t, form, up):
     if form == 'sword':
-        cut_arc(t, .84 if up else 1.02, -3, .252, -8)
-        t.play(CLASH, .037, -10, .48, .252, hi=6560, att=.007)
-        t.modes(.028, -14, .22, 1260, [1, 1.017, 2.71, 3.35, 4.12])
+        cut_arc(t, .78 if up else .97, -4, .264, -5)
+        # Air crosses the edge first. A short inharmonic shimmer remains
+        # after the wrist turns, even if the sword did not find a target.
+        t.play(WHISK, .012, -4, .67, .289, peak=.067)
+        t.play(CLASH, .041, -8, .51, .313, hi=7330, att=.013)
+        t.play(SHEAR, .066, -6, .61, .192, peak=.042, alt=1)
+        t.modes(.063, -9, .303, 1141, [1, 1.014, 2.61, 3.75, 4.12], rise=.019, drop=.024)
+        t.air(.006, -2., .193, 560, 113, .27, .49)
         if up:
             t.play(CHIME, .043, -10, .63, .31)
             t.air(.057, -6, .22, 200, 1540, .28)
@@ -98,13 +103,19 @@ def bow(t, form, up):
     bolt = form in ('crossbow', 'ratchet')
     d = dict(bow=1, crossbow=.79, ratchet=.68, split=1.13, wire=1.23)[form]
     k = (1, .96, 1.04, .98, 1.018)[t.n % 5] * d
-    t.play(('s0549', .107), 0, 0, k, .208, hi=12800)
+    t.play(('s0549', .107), 0, 0 if bolt else -3, k, .208, hi=12800)
     t.play(WOOD, .003, -6 if bolt else -15, k*1.3, .1, alt=1)
     t.play(WHISK, .009, -5, 1.09*k, .22, peak=.056)
     t.air(.007, -5, .201, 3670*k, 925, .29)
     # A short release, the bending limb and vibrating string all die in the hand.
-    t.modes(.005, -7 if bolt else -4, .152 if bolt else .322, 184*k,
-            [1, 2.013, 3.03, 4.07, 6.12, 9.16, 11.23, 16.37], drop=.34)
+    t.modes(.005, -7 if bolt else -1, .152 if bolt else .299, 207*k,
+            [1, 2.013, 3.03, 4.07, 6.12, 9.16, 11.23, 16.37], drop=.39)
+    if not bolt:
+        # The nock slips off the string, the limbs rebound and brace.
+        t.play(CORD, .011, -7, .69*k, .133, peak=.034)
+        t.modes(.014, -4, .219, 417*k, [1, 1.952, 2.993, 4.05, 5.153, 7.019], drop=.46, rise=.005)
+        t.play(WHISK, .043, -6, 1.17*k, .175, peak=.059, alt=2)
+        t.air(.028, -8, .162, 4210, 1530, .39, .09)
     if bolt:
         t.play(LATCH, .001, -1, .84 if form == 'crossbow' else .68, .132, hi=9050)
         t.thump(.004, -4, 208, .102)
@@ -222,8 +233,11 @@ def elements(t, form, up):
         if form == 'storm':
             t.play(BRANCH, 0, -3, .73, .167)
         else:
-            for i in range(1, 4 if up else 3):
-                t.play(ARC, i*.051, -1-1.6*i, .76+i*.159, .046, alt=i)
+            t.play(THUNDER, .015, -6, 1.16, .228, hi=3300)
+            for i, dt in enumerate((.018, .059, .1, .173, .212)[:5 if up else 4]):
+                t.play(ARC, dt, -1-1.33*i, .67+i*.204, .055, alt=i)
+                t.air(dt, -3-1.5*i, .057, 2100+415*i, 406, .12, .13)
+            t.modes(.026, -8, .24, 94, [1, 1.014, 2.99, 5.01, 7.1, 14.2, 22.1], drop=.27)
         if up:
             t.air(0, -6, .212, 2760, 290, .14)
     elif form == 'ice':

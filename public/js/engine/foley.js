@@ -1,6 +1,7 @@
 // Recorded performances are packed by material. Every strip has independent
 // codec fallback. An absent strip never delays a swing or the simulation.
 import { FIELD_BANKS, FIELD_CUES } from './foley-map.js';
+import { decodeSample, stripLead } from './sample-strip.js';
 import { mulberry32 } from './util.js';
 
 const RATE = 44100;
@@ -34,11 +35,12 @@ async function load(ctx, state, id, [frames, ogg, mp3], portable) {
       const response = await fetch(file);
       if (!response.ok) continue;
       const data = await response.arrayBuffer();
-      const buffer = await new Promise((ok, fail) => ctx.decodeAudioData(data, ok, fail));
+      const buffer = await decodeSample(ctx, data);
       // Media decodes at the hardware rate. A stale or incomplete strip can
       // otherwise play an entirely different effect at a valid offset.
-      if (buffer?.numberOfChannels !== 1 || Math.abs(buffer.duration - frames / RATE) > .005) continue;
-      state.buffers.set(id, buffer);
+      const lead = stripLead(buffer, frames, ext === 'mp3');
+      if (buffer?.numberOfChannels !== 1 || lead === null) continue;
+      state.buffers.set(id, { buffer, lead });
       return;
     } catch { /* try the other codec, then use the local procedural fallback */ }
   }
@@ -47,7 +49,7 @@ async function load(ctx, state, id, [frames, ogg, mp3], portable) {
 export function prepareField(ctx, portable = false) {
   if (!ctx?.decodeAudioData || typeof fetch !== 'function') return;
   if (banks.has(ctx)) return banks.get(ctx).ready;
-  const state = { buffers: new Map(), next: new Map(), rng: mulberry32(0xaf7124),
+  const state = { buffers: new Map(), next: new Map(), shot: new Map(), rng: mulberry32(0xaf7124),
     lastFusion: -Infinity, lastAccent: -Infinity, lastTarget: -Infinity, budget: new Map() };
   banks.set(ctx, state);
   // A 96/192 kHz output device mustn't multiply the memory used by 44.1 kHz mono strips.
@@ -75,6 +77,15 @@ const fields = new Set(['aura', 'sanctuary', 'lantern', 'beacon', 'miasma', 'pes
 const fusions = new Set(['steamvent', 'stormglaive', 'briarroad', 'maelstrom', 'stampede', 'hallowedaegis']);
 
 export function fieldKey(name, o = {}) {
+  // These actions share an older synthesizer recipe with an attack. They
+  // must never borrow a hero's attack recording or their weapon settings.
+  if (o.weaponSound === false) {
+    if (name === 'wood') return 'wood';
+    if (name === 'whoosh') return 'gust';
+    if (name === 'slash') return 'hostile-blade';
+    if (name === 'shard') return 'shards';
+    return null;
+  }
   const id = o.formId || o.weaponId;
   if (id && cue(id)) {
     if (name === 'explode') return 'blast-' + (bursts[id] || 'blast');
@@ -85,7 +96,13 @@ export function fieldKey(name, o = {}) {
   if (name === 'die' || name === 'goo') return 'death-' + (o.kind || (name === 'goo' ? 'goo' : 'blood'));
   if (name === 'villageStep') return o.kind === 'grass' ? 'foot-grass' : 'foot-path';
   if (name === 'gear') return ['tally', 'pick', 'revealnew', 'epic', 'legendary'][o.size ?? 1];
-  if (name === 'bell') return 'knell';
+  if (name === 'bell') return 'toll';
+  if (name === 'boss') return cue('herald-' + o.kind) ? 'herald-' + o.kind : 'herald-unknown';
+  if (name === 'warnpack' && o.kind === 'wolf') return 'wolfpack';
+  if (name === 'warnpack' && o.kind === 'hellhound') return 'hellhounds';
+  if (name === 'sunseal' && o.size === 2) return 'sunseal-two';
+  if (name === 'stair') return (o.size === 2) === (o.kind === 'exit') ? 'catch-high' : 'catch-low';
+  if (name === 'descend' && (o.kind === 'enter' || o.kind === 'exit')) return o.kind;
   if (name === 'hurt') return o.size >= 1.4 ? 'hurt-heavy' : 'hurt';
   if (name === 'ult') return 'ult-' + (o.kind || 'whirlwind');
   if (name === 'enemyshot') {
@@ -99,13 +116,13 @@ export function fieldKey(name, o = {}) {
 
 function start(ctx, state, bus, key, time, level, rate, pan, o) {
   const cut = cue(key);
-  const buffer = cut && state.buffers.get(cut[0]);
-  if (!buffer) return false;
+  const strip = cut && state.buffers.get(cut[0]);
+  if (!strip) return false;
   const count = (cut.length - 2) / 2;
   const index = state.next.get(key) || 0;
   state.next.set(key, (index + 1) % count);
   const source = ctx.createBufferSource(), gain = ctx.createGain();
-  source.buffer = buffer;
+  source.buffer = strip.buffer;
   source.playbackRate.value = rate;
   source.connect(gain);
   if (o?.salvo) {
@@ -117,18 +134,21 @@ function start(ctx, state, bus, key, time, level, rate, pan, o) {
     panner = ctx.createStereoPanner();
     panner.pan.setValueAtTime(o?.outward ? 0 : pan, time);
     if (o?.outward || o?.back) panner.pan.linearRampToValueAtTime(o.back ? 0 : pan, time + o.flight);
+    if (o?.approach) panner.pan.linearRampToValueAtTime(pan * .45, time + o.approach);
     gain.connect(panner);
     panner.connect(bus);
   } else gain.connect(bus);
   source.onended = () => { source.disconnect(); gain.disconnect(); panner?.disconnect(); };
   // Buffer offsets and durations are source seconds, independent of playbackRate.
-  source.start(time, cut[2 + 2 * index] / RATE, cut[3 + 2 * index] / RATE);
+  source.start(time, strip.lead + cut[2 + 2 * index] / RATE, cut[3 + 2 * index] / RATE);
   if (o?.salvo) source.stop(time + .18);
   return true;
 }
 
 const fixedPitch = new Set(['gem', 'gemrich', 'pick', 'tally', 'reveal', 'revealnew', 'ui', 'back', 'select', 'deny',
-  'buy', 'sell', 'ult', 'tierup', 'levelup', 'furyready', 'heal', 'enemyshot', 'charge', 'gear']);
+  'buy', 'sell', 'ult', 'tierup', 'levelup', 'furyready', 'heal', 'enemyshot', 'charge', 'gear',
+  'heartbeat', 'bossbeat', 'boss', 'warnswarm', 'warnpack', 'warnring', 'warnstand', 'champion', 'lordsting',
+  'sunrise', 'sunseal', 'suncrown', 'descend', 'stair', 'bell']);
 
 // Keep a release, a contact and a death from merging into a sustained rattle.
 // Each class gets its own slots, so a busy floor never eats a block or a catch.
@@ -143,7 +163,7 @@ export function playField(ctx, bus, name, o, time, activity = 0) {
   if (!state?.buffers.size) return false;
   const key = fieldKey(name, o);
   if (!state.buffers.has(cue(key)?.[0])) return false;
-  const pan = clamp(o.pan || 0, -1, 1);
+  let pan = clamp(o.pan || 0, -1, 1);
   const contact = name === 'hit' || name === 'crit';
   const pressure = clamp((activity - 3) / 10, 0, 1);
   const death = key.startsWith('death-');
@@ -164,13 +184,25 @@ export function playField(ctx, bus, name, o, time, activity = 0) {
   if (o.followup && !available(state, 'volley', time, .093 + .18 * pressure)) return true;
   const moving = name === 'glaive' || name === 'glaiveBack';
   const flight = o.flightTime || (name === 'glaive' ? .52 : .46);
-  const position = moving && { outward: name === 'glaive', back: name === 'glaiveBack', flight, salvo: o.salvo };
+  let position = moving && { outward: name === 'glaive', back: name === 'glaiveBack', flight, salvo: o.salvo };
   const heavy = name === 'explode' || name === 'hurt';
-  const speed = fixedPitch.has(name) ? (o.pitch || 1) :
+  let speed = fixedPitch.has(name) ? (o.pitch || 1) :
     name === 'glaiveBack' ? clamp(.46 / flight, .77, 1.6) :
     (1 + clamp(((o.pitch || 1) - 1) * .17, -.12, .12) + (state.rng() - .5) * .068) /
       (heavy ? Math.pow(o.size || 1, .2) : 1);
+  // Follow the warning arrow. A rising call means north in mono too.
+  if (o.from && (name === 'warnpack' || name === 'warnswarm')) {
+    const [x, y] = o.from, d = Math.hypot(x, y);
+    if (d) {
+      pan = .68 * x / d;
+      speed = 2 ** (-y / d / 4);
+      position = { approach: name === 'warnpack' ? .65 : .5 };
+    }
+  }
+  if (name === 'stair') pan = o.size === 2 ? .12 : -.12;
   let gain = pan ? 1.12 : 1;
+  if (name === 'boss' && o.size < 1) { speed = 1.19; gain *= .81; }
+  if (name === 'stair' && o.size === 2) gain *= 1.18;
   if (blocked) gain *= .57;
   else if (contact || death) gain *= 1 - .45 * pressure;
   if (name === 'chest' || name === 'chestlid') {
@@ -184,7 +216,15 @@ export function playField(ctx, bus, name, o, time, activity = 0) {
   // A close sword swing can deal damage in the same simulation step as
   // the release. Seat contact just after the leading air, never on a miss.
   if (contact && o.surface && ['cut', 'chop'].includes(cue(o.formId)?.[1])) time += .026;
+  // At point blank range a shaft can hit in the release frame. Give
+  // the string a transient of its own. Leave longer flights untouched.
+  if (key === 'strike-shaft') time = Math.max(time, (state.shot.get(o.formId) ?? -Infinity) + .048);
   if (!start(ctx, state, bus, key, time, gain, speed, pan, position)) return false;
+  if (cue(key)[1] === 'shaft') state.shot.set(key, time);
+  if (name === 'heartbeat') {
+    const urgency = clamp(o.size || 1, 1, 2);
+    start(ctx, state, bus, 'heart-answer', time + .18 / urgency, .96, 1, pan);
+  }
   if (contact && o.surface && !o.tick) {
     if ((!pulse && time - state.lastTarget > .073 + .143 * pressure) || blocked) {
       start(ctx, state, bus, 'target-' + o.surface, time + .003, 1, speed, pan);

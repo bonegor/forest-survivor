@@ -1002,7 +1002,8 @@ export function loadSettings() {
     // A filled slot used to be the default even if the player never opened
     // Music. Keep explicit pins, including someone who switched back to
     // Classic on Watchfire. The marker makes a later choice permanent.
-    let upgrade = !Object.hasOwn(saved, 'musicTracks');
+    // Resolve retired track IDs once. Keep custom pins and the four auto selectors.
+    let upgrade = !Object.hasOwn(saved, 'musicTracks') || saved.musicDefaults === 'second-wind';
     const unmarked = !Object.hasOwn(saved, 'musicDefaults');
     if ((unmarked || saved.musicDefaults === 'watchfire') && plainObject(saved.musicTracks)) {
       for (const [role, old] of Object.entries(WATCHFIRE_MUSIC)) {
@@ -1023,5 +1024,5 @@ export function loadSettings() {
 }
 
 export function saveSettings(s) {
-  saveBox.write(SETTINGS, encodeURIComponent(JSON.stringify({ ...s, musicDefaults: 'second-wind' })));
+  saveBox.write(SETTINGS, encodeURIComponent(JSON.stringify({ ...s, musicDefaults: 'fang-and-feather' })));
 }

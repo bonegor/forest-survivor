@@ -108,7 +108,7 @@ class Take:
         return self
 
     def play(self, sample, at=0, db=0, speed=1, dur=.22, *, lo=70, hi=13000,
-             att=.001, rel=None, reverse=False, alt=0, peak=None):
+             att=.001, rel=None, reverse=False, alt=0, peak=None, bend=1.):
         """One recording or a set of real alternate takes. Optionally align the swish crest."""
         if isinstance(sample, list):
             sample = sample[(self.n + alt) % len(sample)]
@@ -117,6 +117,12 @@ class Take:
         x = cut(name, start, dur, round(speed, 4))
         if reverse:
             x = x[::-1]
+        if bend != 1.:
+            # A change in playback rate over a stroke, e.g. the bore
+            # dropping in pitch as the air pressure falls in a horn.
+            i = np.arange(len(x))
+            u = i / len(x)
+            x = np.interp(i * (1 + (bend-1) * u * (.85-u*.28)), i, x, right=0.)
         if peak is not None:
             e = np.cumsum(np.pad(x*x, (1, 0)))
             w = frames(.018)
@@ -170,6 +176,18 @@ class Take:
         x *= amp(db) / level
         y = np.tanh(x / limit) * limit
         return fade(y, .0005, .014).astype('float32')
+
+    def space(self, length=.69, level=-10):
+        # A diffuse return for distant calls. Leave the attack and its
+        # direction clear, with the first reflection after 41 ms.
+        t = np.arange(frames(length))/RATE
+        ir = band(self.rng.normal(size=len(t)), 153, 3890)
+        ir *= np.exp(-5*t/length)
+        ir[t < .041] = 0
+        ir *= amp(level) / np.linalg.norm(ir)
+        tail = signal.fftconvolve(self.x[:self.end], ir)
+        self.end = min(len(tail), len(self.x))
+        self.x[:self.end] += tail[:self.end]
 
 
 def takes(name, *times):

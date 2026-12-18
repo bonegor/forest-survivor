@@ -9,7 +9,7 @@ import { button, dim, drawText, fitText, panel, textWidth } from './ui.js';
 
 const optionId = (id) => 'soundtrack_' + id;
 const roleId = (id) => 'music_role_' + id;
-export const MUSIC_HELP = 'Hear the third edition of {Second Wind}. The music builds as enemies close in.';
+export const MUSIC_HELP = 'Play {Fang & Feather}. The music builds as enemies close in.';
 const TAB_HELP = {
   menu: 'Choose what plays at the {title}, in camp and while picking a hero.',
   battle: 'Choose {By map} for a different theme in each land, or pick one tune for all five.',
@@ -18,7 +18,7 @@ const TAB_HELP = {
 };
 function scoreName(choices) {
   const matches = score => MUSIC_ROLES.every(({ id }) => (choices?.[id] ?? DEFAULT_MUSIC[id]) === score[id]);
-  return matches(DEFAULT_MUSIC) ? 'SECOND WIND' : matches(WATCHFIRE_MUSIC) ? 'WATCHFIRE'
+  return matches(DEFAULT_MUSIC) ? 'FANG & FEATHER' : matches(WATCHFIRE_MUSIC) ? 'WATCHFIRE'
     : matches(CLASSIC_MUSIC) ? 'CLASSIC' : 'CUSTOM';
 }
 
@@ -76,7 +76,7 @@ export function trackLength(track) {
 // both pickers. Otherwise the automatic wrap can leave "BPM" on its own.
 export function trackHelp(track, role) {
   if (track.place && track.bpm) {
-    return `{Second Wind} · ${track.place}\n${track.genre} · ${track.bpm} BPM · ${trackLength(track)}`;
+    return `{Fang & Feather} · ${track.place}\n${track.genre} · ${track.bpm} BPM · ${trackLength(track)}`;
   }
   if (role === 'boss' && track.id === 'crown-of-cinders') {
     return 'In Survival and Dungeon Run, each boss enters on a new phrase. The {last} gets a guitar solo.';
@@ -195,10 +195,8 @@ export class MusicMenu {
     const h = 92 + tabExtra + capacity * row;
     const x = Math.round((W - w) / 2), y = Math.round((H - h) / 2);
     const score = scoreName(app.settings.musicTracks);
-    const secondWind = score === 'SECOND WIND';
-    // Saved song names stay the same between arrangements. Identify
-    // the edition here, with a shorter heading on narrow screens.
-    const title = secondWind && w >= 204 ? 'SECOND WIND · THIRD EDITION' : 'MUSIC · ' + score;
+    const defaultScore = score === 'FANG & FEATHER';
+    const title = defaultScore ? 'FANG & FEATHER' : 'MUSIC · ' + score;
     panel(ctx, x, y, w, h, { title });
     const tabWidth = (w - 16) / columns;
     for (const [i, role] of MUSIC_ROLES.entries()) {
@@ -258,16 +256,16 @@ export class MusicMenu {
     const status = preview ? `${preview.playing ? '10s PREVIEW' : 'LOADING'} · ${excerpt?.name || 'MUSIC'}` : controls;
     drawText(ctx, fitText(status, w - 14), W / 2, footer + 18,
       { align: 'center', color: preview?.playing ? '#feae34' : '#8b9bb4' });
-    const showOlder = secondWind && !this.beforeScore && w >= 214;
+    const showOlder = defaultScore && !this.beforeScore && w >= 214;
     const actions = showOlder ? 204 : 154, left = Math.round((W - actions) / 2);
     if (button(ctx, ui, 'music_score', left, footer + 30, showOlder ? 60 : 90, 14,
-      this.beforeScore ? 'UNDO SCORE' : secondWind ? 'CLASSIC' : 'SECOND WIND', {
+      this.beforeScore ? 'UNDO SCORE' : defaultScore ? 'CLASSIC' : 'NEW SCORE', {
         help: this.beforeScore ? 'Restore the {four music choices} you had before switching.'
-          : secondWind ? 'Play the {classic} menu, battle, boss and crypt tracks. Undo here.'
-          : 'Play {Second Wind} on every tab. Each map, floor and boss gets its own song.',
-      })) this.switchScore(secondWind ? CLASSIC_MUSIC : DEFAULT_MUSIC);
+          : defaultScore ? 'Play the {classic} menu, battle, boss and crypt tracks. Undo here.'
+          : 'Play {Fang & Feather} on every tab. Each map, floor and boss gets its own song.',
+      })) this.switchScore(defaultScore ? CLASSIC_MUSIC : DEFAULT_MUSIC);
     if (showOlder && button(ctx, ui, 'music_watchfire', left + 65, footer + 30, 74, 14, 'WATCHFIRE', {
-      help: 'Play the previous score, {Watchfire}. Undo here.',
+      help: 'Play the earlier score, {Watchfire}. Undo here.',
     })) this.switchScore(WATCHFIRE_MUSIC);
     if (button(ctx, ui, 'music_done', left + actions - 60, footer + 30, 60, 14, 'DONE', { fallback: true })) return this.close();
     ui.end();

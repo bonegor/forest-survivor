@@ -7,13 +7,13 @@ reward and interface sounds use the four banks in `field/`. Forest Survivor blen
 individual recordings with original resonators, air, bass and spatial motion. Each
 sound was edited, retimed, filtered, mixed and mastered for its use in the game.
 
-- Joseph Sardin, [BigSoundBank](https://bigsoundbank.com/), 48 recordings under CC0 1.0.
+- Joseph Sardin, [BigSoundBank](https://bigsoundbank.com/), 55 recordings under CC0 1.0.
 - Nicholas A. Judy, [The Designer's Choice](https://archive.org/details/Designers-Choice-Collection-Weapons),
   41 recordings under CC0 1.0 across the collections in the source list.
 - [Source list with the original web pages, WAVs and checksums](https://github.com/bonegor/forest-survivor/blob/main/tools/foley/sources.json).
 - [CC0 1.0 dedication](library/CC0-1.0.txt).
 
-The game synthesises environmental calls, warning signals and additional effects.
+The signal horns use one isolated bugle note. The game synthesises environmental calls and additional effects.
 The procedural weapon presets are also available while the recordings load.
 The weather, older individual effects and optional Sound Lab recordings have their own credits below.
 
@@ -30,7 +30,7 @@ All CC0, by way of the free-game-sfx collection (https://github.com/JanTheLynx/f
 
 - **thunder-1.ogg … thunder-6.ogg**: Stendhal's weather sounds `thunder-04`, `thunder-01`, `thunder-02`, `thunder-03`, `thunder-06` and `thunder-08` (in that order), by the Stendhal team (https://stendhalgame.org/) from CC0 Freesound recordings, released CC0 (Stendhal's LICENSE-audio.txt). Changes: mixed to mono, leading silence trimmed, the tail faded, loudness levelled to about -18 LUFS (peaks held at -1 dBFS), Ogg Vorbis 44.1 kHz.
 - **rain.ogg**: Stendhal's `rain_heavy`, by the Stendhal team, CC0 as above. Changes: made loop-ready (the last 2 s faded under the start), loudness levelled to about -20 LUFS, Ogg Vorbis 44.1 kHz stereo.
-- **step-wet-1.ogg … step-wet-6.ogg**: the two steps in each of `mud-steps-03`, `mud-steps-04` and `mud-steps-05` from the Fantasy Accessory SFX library by Jan Schupke ("Vehicle"), https://opengameart.org/content/fantasy-accessory-sfx-library, CC0. Changes: each step cut to its own 0.38 s file, mixed to mono, faded out, peaks levelled to -3 dBFS, Ogg Vorbis 44.1 kHz.
+- **Earlier wet footsteps** (`step-wet-1.ogg` through `step-wet-6.ogg`). The previous set used the two steps in each of `mud-steps-03`, `mud-steps-04` and `mud-steps-05` from the Fantasy Accessory SFX library by Jan Schupke ("Vehicle"), https://opengameart.org/content/fantasy-accessory-sfx-library, CC0. Changes: each step cut to its own 0.38 s file, mixed to mono, faded out, peaks levelled to -3 dBFS, Ogg Vorbis 44.1 kHz.
 
 ## Earlier individual weapon files
 

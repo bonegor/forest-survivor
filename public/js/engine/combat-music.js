@@ -68,30 +68,53 @@ const FLOOR_THEME = Object.freeze({
 // page share this running order. The first boss includes optional crypt lords.
 function song(cue, place, id, name, genre, bpm, bars, start) {
   const role = musicRoleForCue(cue) || 'menu';
-  return Object.freeze({ ...theme(id, name, genre, bpm, bars, start, role === 'menu', 'second-wind'),
+  return Object.freeze({ ...theme(id, name, genre, bpm, bars, start, role === 'menu', 'fang-and-feather'),
     cue, place, role });
 }
-export const SECOND_WIND = Object.freeze([
-  song('title', 'Title', 'over-the-hill', 'Over the Hill', 'Acoustic folk', 112, 72, 24),
-  song('village', 'Camp', 'last-orders', 'Last Orders', 'Tavern reel', 126, 72, 16),
-  song('desert', 'The Sunscorch', 'copper-sun', 'Copper Sun', 'Breakbeat', 160, 112, 32),
-  song('frozen', 'The Frostfell', 'whitewater', 'Whitewater', 'Drum & bass', 175, 112, 24),
-  song('meadow', 'The Bloomvale', 'honey-thief', 'Honey Thief', 'Funk', 140, 88, 16),
-  song('forest', 'The Darkwood', 'run-with-the-stag', 'Run with the Stag', 'Folk rock', 144, 96, 24),
-  song('hell', 'The Abyss', 'black-glass', 'Black Glass', 'Metal', 168, 96, 32),
-  song('dungeon-crypt', 'Crypt', 'lock-and-key', 'Lock and Key', 'Baroque', 150, 88, 8),
-  song('dungeon-catacombs', 'Catacombs', 'bone-parade', 'Bone Parade', 'Swing', 144, 88, 16),
-  song('dungeon-inferno', 'Inferno', 'fire-below', 'Fire Below', 'Flamenco', 174, 96, 24),
-  song('boss', 'First boss', 'red-flag', 'Red Flag', 'Punk rock', 178, 96, 0),
-  song('boss-2', 'Second boss', 'iron-wings', 'Iron Wings', 'Orchestral', 162, 88, 0),
-  song('boss-3', 'Final boss', 'skybreaker', 'Skybreaker', 'Power metal', 180, 104, 0),
-  song('results', 'After a fall', 'the-long-road', 'The Long Road', 'Piano', 86, 40, 8),
-  song('victory', 'Victory', 'raise-the-colours', 'Raise the Colours', 'Fanfare', 132, 48, 0),
+export const FANG_AND_FEATHER = Object.freeze([
+  song('title', 'Title', 'through-the-gate', 'Through the Gate', 'Harp & piano', 108, 56, 16),
+  song('village', 'Camp', 'fox-and-firkin', 'Fox & Firkin', 'Tavern dance', 118, 64, 16),
+  song('desert', 'The Sunscorch', 'saltwind', 'Saltwind', 'Desert breaks', 156, 88, 24),
+  song('frozen', 'The Frostfell', 'diamond-dust', 'Diamond Dust', 'Drum & bass', 172, 96, 16),
+  song('meadow', 'The Bloomvale', 'bramble-jam', 'Bramble Jam', 'Funk', 146, 84, 24),
+  song('forest', 'The Darkwood', 'outfox', 'Outfox', 'Folk breaks', 164, 96, 24),
+  song('hell', 'The Abyss', 'all-teeth', 'All Teeth', 'Heavy rock', 158, 88, 16),
+  song('dungeon-crypt', 'Crypt', 'bellwether', 'Bellwether', 'Dark swing', 142, 80, 16),
+  song('dungeon-catacombs', 'Catacombs', 'underfoot', 'Underfoot', 'Hand drums', 152, 88, 16),
+  song('dungeon-inferno', 'Inferno', 'sulphur-road', 'Sulphur Road', 'Trance', 168, 96, 16),
+  song('boss', 'First boss', 'bull-rush', 'Bull Rush', 'Brass breaks', 174, 96, 0),
+  song('boss-2', 'Second boss', 'wingclap', 'Wingclap', 'Future bass', 150, 88, 0),
+  song('boss-3', 'Final boss', 'sky-hunt', 'Sky Hunt', 'Speed rock', 180, 104, 0),
+  song('results', 'After a fall', 'warm-ash', 'Warm Ash', 'Piano & harp', 81, 32, 8),
+  song('victory', 'Victory', 'gilded-leaves', 'Gilded Leaves', 'Fanfare', 128, 48, 0),
 ]);
-const byCue = new Map(SECOND_WIND.map(track => [track.cue, track]));
+const byCue = new Map(FANG_AND_FEATHER.map(track => [track.cue, track]));
+
+// Old saves and shared listening links may pin a retired track. Keep the
+// chosen destination and migrate just that song, preserving the other roles.
+const previousCues = new Map([
+  ['over-the-hill', 'title'],
+  ['last-orders', 'village'],
+  ['copper-sun', 'desert'],
+  ['whitewater', 'frozen'],
+  ['honey-thief', 'meadow'],
+  ['run-with-the-stag', 'forest'],
+  ['black-glass', 'hell'],
+  ['lock-and-key', 'dungeon-crypt'],
+  ['bone-parade', 'dungeon-catacombs'],
+  ['fire-below', 'dungeon-inferno'],
+  ['red-flag', 'boss'],
+  ['iron-wings', 'boss-2'],
+  ['skybreaker', 'boss-3'],
+  ['the-long-road', 'results'],
+  ['raise-the-colours', 'victory'],
+]);
+export function currentSongId(id) {
+  return byCue.get(previousCues.get(id))?.id ?? id;
+}
 
 export const MUSIC_TRACKS = Object.freeze([
-  ...SECOND_WIND,
+  ...FANG_AND_FEATHER,
   ...WATCHFIRE,
   curated('menu-harp', 'Style of Harp', 'Harp', 81.824989, ['menu']),
   curated('menu-guitar', 'A Small Fire Will Do', 'Guitar', 64, ['menu']),
@@ -108,14 +131,14 @@ const FLOORS = Object.freeze({ id: 'floor-themes', name: 'Watchfire', genre: 'By
   help: 'Music changes between the {crypt}, {catacombs} and {inferno}. Choose a song below to keep it on every floor.' });
 
 const AUTO = {
-  menu: { id: 'by-place', name: 'By place', genre: 'Second Wind', cue: 'title',
-    help: 'Play {Over the Hill} on the title screen and {Last Orders} in camp.' },
-  battle: { id: 'by-map', name: 'By map', genre: 'Second Wind', cue: 'desert',
-    help: 'Each map has a {Second Wind} theme. Drums join as the horde closes in.' },
-  boss: { id: 'by-boss', name: 'By boss', genre: 'Second Wind', cue: 'boss',
-    help: '{Red Flag}, {Iron Wings} and {Skybreaker} build as the boss loses health.' },
-  crypt: { id: 'by-floor', name: 'By floor', genre: 'Second Wind', cue: 'dungeon-crypt',
-    help: 'Play the {Second Wind} theme for each floor. A side crypt gets {Lock and Key}.' },
+  menu: { id: 'by-place', name: 'By place', genre: 'Fang & Feather', cue: 'title',
+    help: 'Play {Through the Gate} on the title screen and {Fox & Firkin} in camp.' },
+  battle: { id: 'by-map', name: 'By map', genre: 'Fang & Feather', cue: 'desert',
+    help: 'Each map has its own theme. Drums join as the horde closes in.' },
+  boss: { id: 'by-boss', name: 'By boss', genre: 'Fang & Feather', cue: 'boss',
+    help: '{Bull Rush}, {Wingclap} and {Sky Hunt} build as the boss loses health.' },
+  crypt: { id: 'by-floor', name: 'By floor', genre: 'Fang & Feather', cue: 'dungeon-crypt',
+    help: 'Music changes on each floor. A side crypt gets {Bellwether}.' },
 };
 const autoById = new Map(Object.entries(AUTO).map(([role, track]) => [track.id, role]));
 export const DEFAULT_MUSIC = Object.freeze(Object.fromEntries(MUSIC_ROLES.map(({ id }) => [id, AUTO[id].id])));
@@ -144,6 +167,7 @@ export function musicTracksForRole(role) {
 // Resolve only at playback or preview time. Saving a preview's resolved
 // track here would pin a location-aware choice to the previous level.
 export function recordingFor(id, cue, stage = 1) {
+  id = currentSongId(id);
   const role = autoById.get(id);
   if (role) {
     if (role === 'boss' && cue !== 'boss-2' && cue !== 'boss-3') {
@@ -158,6 +182,7 @@ export function recordingFor(id, cue, stage = 1) {
 }
 
 export function normalizeMusicTrack(id, role = 'battle') {
+  id = currentSongId(id);
   return musicTracksForRole(role).some(track => track.id === id) ? id : DEFAULT_MUSIC[role] || DEFAULT_MUSIC.battle;
 }
 

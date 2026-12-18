@@ -23,13 +23,29 @@ py -B tools/foley/printbank.py --fetch
 node --test test/foley.test.js test/weapon-sounds.test.js
 node tools/weapon-sound-review.mjs
 node tools/weapon-audio-proof.mjs
+node tools/field-check.mjs
+node tools/combat-mix-check.mjs
+node tools/combat-mix-check.mjs --warnings
 ```
 
-The last command exercises the game in Chromium. It writes the stereo
+`weapon-audio-proof.mjs` exercises the game in Chromium. It writes the stereo
 weapon reel, six-weapon stress test, recorded layer counts, peaks and
 timeline to `output/weapon-audio`. Use `--short` for the first 24 cases.
 To audition a specific default without modifying a player's choice,
 open `/sound-lab/?weapon=sword&listen=field` and choose a rank.
+
+`field-check.mjs` measures sound at the master output, checks real Ogg and MP3 decoding
+and verifies that a corrupt bank retries only that file. Use `--engine=firefox` for the
+second engine, `--dir=dist/itch` for the package, or `--live` for the public site. The
+live check leaves production responses alone and uses a disposable browser profile.
+
+`combat-mix-check.mjs` captures the game mixer at its normal music and effects volumes.
+The first 24 seconds give the sword, bow, axe, fireball, glaive and chain lightning four
+seconds each. Six weapons share the final eight seconds. `--warnings` plays the full
+crowd throughout, with enemy warnings, damage, an ultimate and boss cues. Use `--mp3`
+to check the portable files. Compare `effects.wav`, `music.wav` and the final `mix.wav`
+in `output/weapon-audio/ogg/` or the matching format and test directory. `report.json`
+records the timeline, sample rate, peaks and active fight instruments.
 
 ## Editing
 
@@ -38,6 +54,9 @@ open `/sound-lab/?weapon=sword&listen=field` and choose a rank.
 * `arsenal.py` handles releases, including separate outgoing, returning and
   catch phases. `impact.py` combines the weapon with what it strikes.
   `world.py` supplies enemies, interactions, rewards, fusions and ultimates.
+  `calls.py` adds warnings, boss arrivals, low health, stairs and movement.
+  Every horn uses an isolated note from a bugle. The game places the pack and
+  swarm calls at the warning arrow and moves them toward the player.
 * A miss plays the release. `Combat.hitEnemy` attaches the material after
   damage mitigation. Periodic damage does not repeat the swing. Weapons
   with no launch sound play on contact. One main voice per volley survives

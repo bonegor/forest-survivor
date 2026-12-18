@@ -40,8 +40,8 @@ Start with the Knight, Ranger and Sorcerer. Play Survival in the Sunscorch as of
 
 The game contains fantasy combat, flashing effects and camera movement. Options includes softer flashes, a camera shake switch and separate music and sound levels. The optional gamble in the village spends gold earned in play. There are no real-money purchases in the game.
 
-[Watch the trailer and find your hero’s build](https://gamevibe.si/guide/) · [Listen to Second Wind](https://gamevibe.si/soundtrack/)
+[Watch the trailer and find your hero’s build](https://gamevibe.si/guide/) · [Listen to Fang & Feather](https://gamevibe.si/soundtrack/)
 
 ## AI disclosure
 
-Generative AI assisted with programming, testing, writing, visual design, pixel art and composing and arranging the music. The trailer shows the game running with automated controls on a progressed save. It uses a special cut of the original instrumental track *Skybreaker*. Asset, instrument and sound credits accompany the game.
+Generative AI assisted with programming, testing, writing, visual design, pixel art and composing and arranging the music. The trailer shows the game running with automated controls on a progressed save. It uses a special cut of the original instrumental track *Sky Hunt*. Asset, instrument and sound credits accompany the game.

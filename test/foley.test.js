@@ -6,6 +6,27 @@ import { HEROES } from '../public/js/data/heroes.js';
 import { WEAPONS } from '../public/js/data/weapons.js';
 import { FIELD_BANKS, FIELD_CUES } from '../public/js/engine/foley-map.js';
 import { fieldKey, fieldReady, playField, prepareField, struckMaterial } from '../public/js/engine/foley.js';
+import { decodeSample, stripLead } from '../public/js/engine/sample-strip.js';
+
+test('a decoder failure rejects once when the browser reports it by callback and promise', async () => {
+  const error = new Error('truncated');
+  const ctx = { decodeAudioData(bytes, ok, fail) { fail(error); return Promise.reject(error); } };
+  await assert.rejects(decodeSample(ctx, new ArrayBuffer(16)), error);
+});
+
+test('padded MP3 strips compensate the lead at either device rate and reject stale assets', () => {
+  // Source and decoded lengths from a real Windows Firefox session.
+  for (const [frames, actual] of [[2890031, 2890991], [1958863, 1960175], [3921433, 3923183], [5120479, 5121263]]) {
+    for (const rate of [44100, 48000]) {
+      const buffer = { duration: Math.round(actual * rate / 44100) / rate };
+      assert.equal(stripLead(buffer, frames, true), 576 / 44100);
+      assert.equal(stripLead(buffer, frames, false), null);
+      assert.equal(stripLead({ duration: frames / 44100 }, frames, true), 0);
+      assert.equal(stripLead({ duration: buffer.duration + .001 }, frames, true), null);
+    }
+  }
+  assert.equal(stripLead({}, 2048, false), null);
+});
 
 test('every weapon, evolution and fusion has recorded alternates and every ultimate has a cue', () => {
   for (const [id, w] of Object.entries(WEAPONS)) {
@@ -116,6 +137,54 @@ test('misses have no body, real hits add material and critical detail, using no 
     play('hit', { formId: 'bow', surface: 'flesh' }, 6);
     assert.deepEqual(starts.slice(-2).map(x => x.key), ['strike-shaft', 'target-flesh']);
   } finally { Math.random = saved; }
+});
+
+test('a point blank arrow and a long flight each keep their own impact time', async t => {
+  const { ctx, starts, play } = setup(t);
+  await prepareField(ctx);
+  const shot = { weaponId: 'bow', formId: 'bow' };
+  const hit = { formId: 'bow', surface: 'bone' };
+  play('arrow', shot, 1);
+  play('hit', hit, 1.01);
+  play('arrow', shot, 2);
+  play('hit', hit, 2.19);
+  assert.deepEqual(starts.filter(s => s.key === 'strike-shaft').map(s => s.time), [1.048, 2.19]);
+  // The target responds only after the shaft lands.
+  assert.ok(starts[2].time > starts[1].time && starts[5].time > starts[4].time);
+});
+
+test('the first heartbeat shortens its answer as health falls, and stairs follow travel direction', async t => {
+  const { ctx, starts, play } = setup(t);
+  await prepareField(ctx);
+  play('heartbeat', { size: 1 }, 0);
+  play('heartbeat', { size: 2 }, 1);
+  assert.deepEqual(starts.filter(s => s.key === 'heart-answer').map(s => s.time), [.18, 1.09]);
+  for (const kind of ['enter', 'exit']) {
+    for (const size of [1, 2]) play('stair', { kind, size }, starts.length);
+  }
+  assert.deepEqual(starts.slice(4).map(s => s.key), ['catch-high', 'catch-low', 'catch-low', 'catch-high']);
+  const heralds = 'boneking butcher lich demonlord pharaoh frostgiant thornqueen pitlord'.split(' ');
+  assert.ok(heralds.every(kind => fieldKey('boss', { kind }) === 'herald-' + kind));
+  assert.equal(fieldKey('boss', { kind: 'new' }), 'herald-unknown');
+  assert.equal(fieldKey('slash', { weaponSound: false }), 'hostile-blade');
+  assert.equal(fieldKey('whoosh', { weaponSound: false }), 'gust');
+});
+
+test('warning calls match enemy and direction without crossing the player', async t => {
+  const { ctx, starts, play } = setup(t);
+  const pan = [];
+  ctx.createStereoPanner = () => ({ connect() {}, pan: {
+    setValueAtTime(p, t) { pan.push([p, t]); },
+    linearRampToValueAtTime(p, t) { pan.push([p, t]); },
+  } });
+  await prepareField(ctx);
+  play('warnpack', { kind: 'wolf', from: [-1, 0] }, 0);
+  play('warnpack', { kind: 'hellhound', from: [1, 0] }, 1);
+  play('warnpack', { kind: 'goblin', from: [0, -2] }, 2);
+  play('warnswarm', { from: [0, 3] }, 3);
+  assert.deepEqual(starts.map(s => s.key), ['wolfpack', 'hellhounds', 'warnpack', 'warnswarm']);
+  assert.deepEqual(pan, [[-.68, 0], [-.68 * .45, .65], [.68, 1], [.68 * .45, 1.65]]);
+  assert.ok(starts[2].rate > 1 && starts[3].rate < 1);
 });
 
 test('a barrage groups repeated notes while leaving room for blocks, damage and catches', async t => {

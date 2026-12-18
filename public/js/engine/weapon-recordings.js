@@ -44,8 +44,8 @@ async function fetchBytes(path) {
 }
 
 async function recordingBytes(id) {
-  // Default attacks also ship as small files so the first throw can load
-  // straight from its Ogg, before the player has ever opened the sound lab.
+  // Two earlier axe sounds are still available to players who pinned
+  // the individual files. The default attacks live in the field banks.
   if (standalone.has(id)) return fetchBytes(id);
   const clip = (await weaponRecordingCatalog()).get(id);
   if (!clip) throw new Error('This weapon recording is unavailable.');

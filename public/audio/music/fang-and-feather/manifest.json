@@ -1,0 +1,407 @@
+{
+  "through-the-gate": {
+    "id": "through-the-gate",
+    "title": "Through the Gate",
+    "key": "G major",
+    "bpm": 108,
+    "bars": 56,
+    "rate": 44100,
+    "preview_start": 35.55555555555556,
+    "audio": {
+      "bytes": 2265152,
+      "sha256": "bc1e6608300a0488f8d5acf14a496bd589c305d2b2856f457df577b88871e70c",
+      "samples": 5488000,
+      "lufs": -18.69,
+      "true_peak_db": -5.24,
+      "wrap_step": 0.006354,
+      "mono_db": -0.62,
+      "file": "through-the-gate.ogg"
+    },
+    "preview": {
+      "bytes": 185974,
+      "sha256": "873d1507a517ab363b96fc74eed8118b498ed09328edd0c687bd494431dae782",
+      "samples": 441000,
+      "lufs": -18.69,
+      "true_peak_db": -6.8,
+      "file": "through-the-gate-10s.ogg"
+    }
+  },
+  "fox-and-firkin": {
+    "id": "fox-and-firkin",
+    "title": "Fox & Firkin",
+    "key": "D Mixolydian",
+    "bpm": 118,
+    "bars": 64,
+    "rate": 44100,
+    "preview_start": 32.54237288135593,
+    "audio": {
+      "bytes": 2571162,
+      "sha256": "fe29b52b3211b41b8f849808c48a1281711f039950b2e4abcc9e7ba470e7cee7",
+      "samples": 5740475,
+      "lufs": -19.2,
+      "true_peak_db": -2.45,
+      "wrap_step": 0.010824,
+      "mono_db": -0.43,
+      "file": "fox-and-firkin.ogg"
+    },
+    "preview": {
+      "bytes": 197416,
+      "sha256": "f2bcaf7e5774158dd739e4bf5dea45f812e1d7c458b6dc14df990568da8866ba",
+      "samples": 441000,
+      "lufs": -19.2,
+      "true_peak_db": -6.66,
+      "file": "fox-and-firkin-10s.ogg"
+    }
+  },
+  "saltwind": {
+    "id": "saltwind",
+    "title": "Saltwind",
+    "key": "C# Phrygian dominant",
+    "bpm": 156,
+    "bars": 88,
+    "rate": 44100,
+    "preview_start": 36.92307692307692,
+    "audio": {
+      "bytes": 2696876,
+      "sha256": "877dfc14fbfba45ff60343e8f7c5c775f4871ae1286e9619a35ed296e289c337",
+      "samples": 5970462,
+      "lufs": -16.01,
+      "true_peak_db": -2.32,
+      "wrap_step": 0.018015,
+      "mono_db": -0.41,
+      "file": "saltwind.ogg"
+    },
+    "preview": {
+      "bytes": 203372,
+      "sha256": "54d736dd652834af822d434314503012ba93bf7659157be45728e1bdb6b1706a",
+      "samples": 441000,
+      "lufs": -16.01,
+      "true_peak_db": -3.53,
+      "file": "saltwind-10s.ogg"
+    }
+  },
+  "diamond-dust": {
+    "id": "diamond-dust",
+    "title": "Diamond Dust",
+    "key": "Bb minor",
+    "bpm": 172,
+    "bars": 96,
+    "rate": 44100,
+    "preview_start": 22.325581395348838,
+    "audio": {
+      "bytes": 2601470,
+      "sha256": "5b8d526748854b35dceed79102849d961fee1f342b0cc783ba53651b53256753",
+      "samples": 5907349,
+      "lufs": -16,
+      "true_peak_db": -3.2,
+      "wrap_step": 0.013999,
+      "mono_db": -0.39,
+      "file": "diamond-dust.ogg"
+    },
+    "preview": {
+      "bytes": 201455,
+      "sha256": "0f3c88f4056f04e6c3ad3a8355aa0b9d4dfc10ea93bc9b1fac236fcd3cb15626",
+      "samples": 441000,
+      "lufs": -16.01,
+      "true_peak_db": -4.63,
+      "file": "diamond-dust-10s.ogg"
+    }
+  },
+  "bramble-jam": {
+    "id": "bramble-jam",
+    "title": "Bramble Jam",
+    "key": "F# Dorian",
+    "bpm": 146,
+    "bars": 84,
+    "rate": 44100,
+    "preview_start": 39.45205479452055,
+    "audio": {
+      "bytes": 2689004,
+      "sha256": "e28e9bbecb94173e12272fb0fbde547d265c3c53a9564629ad31b633c9977af4",
+      "samples": 6089425,
+      "lufs": -16.01,
+      "true_peak_db": -2.33,
+      "wrap_step": 0.011422,
+      "mono_db": -0.24,
+      "file": "bramble-jam.ogg"
+    },
+    "preview": {
+      "bytes": 197205,
+      "sha256": "34589ce5ac2f9aa4239625a9eedeb614980503ad7a3c13ad1d0a25e5fdfd3993",
+      "samples": 441000,
+      "lufs": -16.01,
+      "true_peak_db": -3.87,
+      "file": "bramble-jam-10s.ogg"
+    }
+  },
+  "outfox": {
+    "id": "outfox",
+    "title": "Outfox",
+    "key": "D Dorian",
+    "bpm": 164,
+    "bars": 96,
+    "rate": 44100,
+    "preview_start": 35.1219512195122,
+    "audio": {
+      "bytes": 2706085,
+      "sha256": "c1ef1844d4f0426d948c3e9df4098b774291200562e3da7dc0adfd069bf46189",
+      "samples": 6195512,
+      "lufs": -16,
+      "true_peak_db": -2.12,
+      "wrap_step": 0.039954,
+      "mono_db": -0.32,
+      "file": "outfox.ogg"
+    },
+    "preview": {
+      "bytes": 190622,
+      "sha256": "c663cb39cb153ba208dad634ca71e6318bd66182ecbd9a0aa528a9301b36011d",
+      "samples": 441000,
+      "lufs": -16,
+      "true_peak_db": -3.37,
+      "file": "outfox-10s.ogg"
+    }
+  },
+  "all-teeth": {
+    "id": "all-teeth",
+    "title": "All Teeth",
+    "key": "E Phrygian",
+    "bpm": 158,
+    "bars": 88,
+    "rate": 44100,
+    "preview_start": 24.303797468354432,
+    "audio": {
+      "bytes": 2603703,
+      "sha256": "ed03ae76e044e458b33538d6fb82149d1dde01d058de8097830fd2e9928163fd",
+      "samples": 5894886,
+      "lufs": -16.03,
+      "true_peak_db": -2.55,
+      "wrap_step": 0.042434,
+      "mono_db": -0.31,
+      "file": "all-teeth.ogg"
+    },
+    "preview": {
+      "bytes": 200825,
+      "sha256": "2686f3c8aab76e0fd5b0b86f5d0a52bdfebf4da5601b899517da7a999571b9c2",
+      "samples": 441000,
+      "lufs": -16.03,
+      "true_peak_db": -4.46,
+      "file": "all-teeth-10s.ogg"
+    }
+  },
+  "bellwether": {
+    "id": "bellwether",
+    "title": "Bellwether",
+    "key": "G minor",
+    "bpm": 142,
+    "bars": 80,
+    "rate": 44100,
+    "preview_start": 27.04225352112676,
+    "audio": {
+      "bytes": 2761171,
+      "sha256": "cd5d39b4910f2a7f4e78cce0d3efbdb0b6631dee552000b27ad28c688da521dd",
+      "samples": 5962817,
+      "lufs": -16.01,
+      "true_peak_db": -2.7,
+      "wrap_step": 0.0556,
+      "mono_db": -0.38,
+      "file": "bellwether.ogg"
+    },
+    "preview": {
+      "bytes": 207370,
+      "sha256": "0b003f8ffe7de7e622e5555244315b832ccad13a7f6f1272ac82a10cd8330eab",
+      "samples": 441000,
+      "lufs": -16,
+      "true_peak_db": -4.47,
+      "file": "bellwether-10s.ogg"
+    }
+  },
+  "underfoot": {
+    "id": "underfoot",
+    "title": "Underfoot",
+    "key": "B minor",
+    "bpm": 152,
+    "bars": 88,
+    "rate": 44100,
+    "preview_start": 25.263157894736842,
+    "audio": {
+      "bytes": 2661044,
+      "sha256": "92e496daab11ed1f071f109e76f774f00c8a1ffb0125c5369663f9328a5669d5",
+      "samples": 6127579,
+      "lufs": -16.01,
+      "true_peak_db": -2.03,
+      "wrap_step": 0.021029,
+      "mono_db": -0.29,
+      "file": "underfoot.ogg"
+    },
+    "preview": {
+      "bytes": 196230,
+      "sha256": "bb0d7fca514250c8e9f05f9af76701daa8b310e03c9406ae42fac5b63e6dcd2f",
+      "samples": 441000,
+      "lufs": -16.04,
+      "true_peak_db": -2.26,
+      "file": "underfoot-10s.ogg"
+    }
+  },
+  "sulphur-road": {
+    "id": "sulphur-road",
+    "title": "Sulphur Road",
+    "key": "D minor",
+    "bpm": 168,
+    "bars": 96,
+    "rate": 44100,
+    "preview_start": 22.857142857142858,
+    "audio": {
+      "bytes": 2730618,
+      "sha256": "924b5f9b8d895f89b407160e1a8a2ac7cc89c94e6d2201db4a9f16e8bf6dec30",
+      "samples": 6048000,
+      "lufs": -16.03,
+      "true_peak_db": -2.89,
+      "wrap_step": 0.001913,
+      "mono_db": -0.31,
+      "file": "sulphur-road.ogg"
+    },
+    "preview": {
+      "bytes": 204274,
+      "sha256": "bbfe2fc43514193c0702abe31a49e56f79ba77dd94bbbd6823686b427ebc74c5",
+      "samples": 441000,
+      "lufs": -16.02,
+      "true_peak_db": -4.26,
+      "file": "sulphur-road-10s.ogg"
+    }
+  },
+  "bull-rush": {
+    "id": "bull-rush",
+    "title": "Bull Rush",
+    "key": "A minor",
+    "bpm": 174,
+    "bars": 96,
+    "rate": 44100,
+    "preview_start": 0,
+    "audio": {
+      "bytes": 2580312,
+      "sha256": "3d5df42a7eabe28e74cb06845c221213b654c55ca0eef91fc41aa135ba297c33",
+      "samples": 5839448,
+      "lufs": -16.03,
+      "true_peak_db": -2.47,
+      "wrap_step": 0.036306,
+      "mono_db": -0.32,
+      "file": "bull-rush.ogg"
+    },
+    "preview": {
+      "bytes": 198637,
+      "sha256": "0bd82062c1aede6896ed5d05483db8f67f0fdddc9d25f15729797f23d193e133",
+      "samples": 441000,
+      "lufs": -16.03,
+      "true_peak_db": -4.13,
+      "file": "bull-rush-10s.ogg"
+    }
+  },
+  "wingclap": {
+    "id": "wingclap",
+    "title": "Wingclap",
+    "key": "F minor",
+    "bpm": 150,
+    "bars": 88,
+    "rate": 44100,
+    "preview_start": 0,
+    "audio": {
+      "bytes": 2741113,
+      "sha256": "2356d86d8fd157f632d86a214ce326b731d6a49e75e4705df6a28e0f8f8a9aa1",
+      "samples": 6209280,
+      "lufs": -16.01,
+      "true_peak_db": -3.07,
+      "wrap_step": 0.01168,
+      "mono_db": -0.44,
+      "file": "wingclap.ogg"
+    },
+    "preview": {
+      "bytes": 203423,
+      "sha256": "2408d63e10f4191b2ce849c6d7fc1203ee4fedcf5f499f12c097d7acd96689c3",
+      "samples": 441000,
+      "lufs": -16.01,
+      "true_peak_db": -5.34,
+      "file": "wingclap-10s.ogg"
+    }
+  },
+  "sky-hunt": {
+    "id": "sky-hunt",
+    "title": "Sky Hunt",
+    "key": "C minor",
+    "bpm": 180,
+    "bars": 104,
+    "rate": 44100,
+    "preview_start": 0,
+    "audio": {
+      "bytes": 2707579,
+      "sha256": "e5ec54a804b2ad26e75c54bafb72f7c0954a5d9f064f49f3aa84056d74ceea47",
+      "samples": 6115200,
+      "lufs": -16.03,
+      "true_peak_db": -3.58,
+      "wrap_step": 0.014441,
+      "mono_db": -0.4,
+      "file": "sky-hunt.ogg"
+    },
+    "preview": {
+      "bytes": 203768,
+      "sha256": "a5d1e7fa631289f171fe7e30bd184d151f96b6a9d1f353c62cf1e2175b4aaaa8",
+      "samples": 441000,
+      "lufs": -16.03,
+      "true_peak_db": -4.89,
+      "file": "sky-hunt-10s.ogg"
+    }
+  },
+  "warm-ash": {
+    "id": "warm-ash",
+    "title": "Warm Ash",
+    "key": "E minor",
+    "bpm": 81,
+    "bars": 32,
+    "rate": 44100,
+    "preview_start": 23.703703703703702,
+    "audio": {
+      "bytes": 1625217,
+      "sha256": "0233c7db8298083fcd30ff4f1811f07788ec0865bdb953361ceeda1cfd755e25",
+      "samples": 4181333,
+      "lufs": -19.17,
+      "true_peak_db": -4.5,
+      "wrap_step": 0.000364,
+      "mono_db": -0.72,
+      "file": "warm-ash.ogg"
+    },
+    "preview": {
+      "bytes": 169447,
+      "sha256": "a79eeb7ba59829ab11fb9f3fbf5fc385f5b54e8d168aec7f3843f863762d0389",
+      "samples": 441000,
+      "lufs": -19.17,
+      "true_peak_db": -5.99,
+      "file": "warm-ash-10s.ogg"
+    }
+  },
+  "gilded-leaves": {
+    "id": "gilded-leaves",
+    "title": "Gilded Leaves",
+    "key": "G major",
+    "bpm": 128,
+    "bars": 48,
+    "rate": 44100,
+    "preview_start": 0,
+    "audio": {
+      "bytes": 1673490,
+      "sha256": "bb10953da64b5d789275c13f2b518c2138203a00bff37abb6c31a49dcc0c9a98",
+      "samples": 3969000,
+      "lufs": -17.5,
+      "true_peak_db": -2.41,
+      "wrap_step": 0.003414,
+      "mono_db": -0.59,
+      "file": "gilded-leaves.ogg"
+    },
+    "preview": {
+      "bytes": 193584,
+      "sha256": "a81a9276e19ff867fb53d77989d6aabcd79a06a4eb7c874695772b983eac03ac",
+      "samples": 441000,
+      "lufs": -17.51,
+      "true_peak_db": -6.46,
+      "file": "gilded-leaves-10s.ogg"
+    }
+  }
+}

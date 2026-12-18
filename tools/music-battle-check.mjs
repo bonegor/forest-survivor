@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { chromium, firefox, webkit } from 'playwright-core';
 import { createServer } from '../server.js';
-import { SECOND_WIND } from '../public/js/engine/combat-music.js';
+import { FANG_AND_FEATHER } from '../public/js/engine/combat-music.js';
 import { SCORE_VERSION } from '../public/js/engine/music-output.js';
 
 const opt = (key, fallback) => process.argv.find(arg => arg.startsWith('--' + key + '='))?.split('=')[1] || fallback;
@@ -13,7 +13,7 @@ assert.ok(engine?.launch, 'expected --engine=chromium, firefox or webkit');
 const server = createServer({ secret: 'local-fight-test', publicDir: resolve(opt('dir', 'public')) });
 const files = [], errors = [];
 server.on('request', req => {
-  if (req.url.includes('/second-wind/parts/')) files.push(req.url);
+  if (req.url.includes('/fang-and-feather/parts/')) files.push(req.url);
 });
 await new Promise(done => server.listen(0, '127.0.0.1', done));
 const url = 'http://127.0.0.1:' + server.address().port;
@@ -88,7 +88,7 @@ try {
     const prior = await starts();
     await page.keyboard.press('Escape');
     await live(prior);
-    await page.evaluate(() => music.previewMusicTrack('whitewater', 'desert'));
+    await page.evaluate(() => music.previewMusicTrack('diamond-dust', 'desert'));
     await page.waitForFunction(() => !!state().preview);
     await paused();
     const preview = await starts();
@@ -101,7 +101,7 @@ try {
     await live(muted);
     assert.equal(files.length, 1, 'pause, preview and mute retain the current parts');
 
-    for (const { id, cue, piece } of SECOND_WIND.filter(t => t.role !== 'menu')) {
+    for (const { id, cue, piece } of FANG_AND_FEATHER.filter(t => t.role !== 'menu')) {
       if (cue !== 'desert') {
         const count = await starts();
         await page.evaluate(cue => music.playMusic(cue), cue);
@@ -109,7 +109,7 @@ try {
         await live(count);
       }
       const delivered = new URL(files.at(-1), url);
-      assert.ok(delivered.pathname.endsWith('/second-wind/parts/' + id + '.' + ext), delivered.href);
+      assert.ok(delivered.pathname.endsWith('/fang-and-feather/parts/' + id + '.' + ext), delivered.href);
       assert.equal(delivered.searchParams.get('mix'), SCORE_VERSION);
       console.log(id, ext, 'playing with active parts');
     }

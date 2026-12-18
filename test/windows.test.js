@@ -40,7 +40,7 @@ test('the installed player finds both versions of each song, preview and fight p
   const root = fileURLToPath(new URL('../public/', import.meta.url));
   let count = 0;
   for (const name of files) {
-    if (!/^audio\/music\/(portable\/)?second-wind\/.+\.(ogg|mp3)$/.test(name)) continue;
+    if (!/^audio\/music\/(portable\/)?fang-and-feather\/.+\.(ogg|mp3)$/.test(name)) continue;
     const url = ORIGIN + 'audio/music/' + recordingUrl(name.slice('audio/music/'.length));
     assert.equal(assetURL(root, files, url), assetURL(root, files, ORIGIN + name), name);
     assert.equal(assetURL(root, files, url + '&extra=1'), null);
@@ -48,6 +48,22 @@ test('the installed player finds both versions of each song, preview and fight p
   }
   assert.equal(count, 2 * (15 + 15 + 11));
   assert.equal(assetURL(root, files, GAME + '?mix=' + SCORE_VERSION), null);
+});
+
+test('the installed player finds both codecs of the field recordings under their exact version tags', async () => {
+  const { FIELD_BANKS } = await import('../public/js/engine/foley-map.js');
+  const files = new Set(releaseFiles());
+  const root = fileURLToPath(new URL('../public/', import.meta.url));
+  for (const [bank, [, ogg, mp3]] of Object.entries(FIELD_BANKS)) {
+    for (const [ext, hash] of Object.entries({ ogg, mp3 })) {
+      const file = 'audio/sfx/field/' + bank + '.' + ext;
+      assert.ok(files.has(file), file);
+      const url = ORIGIN + file + '?v=' + hash;
+      assert.equal(assetURL(root, files, url), assetURL(root, files, ORIGIN + file));
+      assert.equal(assetURL(root, files, url + '&extra=1'), null);
+    }
+  }
+  assert.equal(assetURL(root, files, GAME + '?v=abcdef012345'), null);
 });
 
 test('native loader forwards byte ranges and restricts navigation for both pages', async () => {

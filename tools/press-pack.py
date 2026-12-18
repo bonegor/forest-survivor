@@ -112,7 +112,7 @@ def press():
             shutil.copyfile(p, KIT / name)
             files.append(name)
     for name in ('assets/ui/CREDITS.md', 'assets/art/VFX-CREDITS.md', 'assets/art/CREDITS.md',
-                 'assets/knight-plumed/LICENSE.txt', 'audio/music/second-wind/CREDITS.md'):
+                 'assets/knight-plumed/LICENSE.txt', 'audio/music/fang-and-feather/CREDITS.md'):
         check('Credits/' + name in files, name)
     archive = DIST / 'forest-survivor-press-kit.zip'
     with zipfile.ZipFile(archive, 'w') as z:

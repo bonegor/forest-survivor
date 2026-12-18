@@ -540,7 +540,7 @@ export class Game {
     // A batch's swarms each say which they are (data/waves.js batchEvents), "2 of 4".
     const which = ev.of > 1 ? `${ev.batch + 1} of ${ev.of}` : '';
     this.banner(title, [sub, which].filter(Boolean).join(' · '), '#e43b44', WARN.lead + 0.4);
-    sfx('warn' + ev.type, { from });
+    sfx('warn' + ev.type, { from, kind: ev.enemy });
     this.warnings.push({ ev, from, t: 0 });
   }
 

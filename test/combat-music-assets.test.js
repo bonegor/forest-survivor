@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LONG_COMBAT_TRACKS as COMBAT_MUSIC, MUSIC_TRACKS, DEFAULT_MUSIC, musicRoleForCue, recordingFor, WATCHFIRE, SECOND_WIND } from '../public/js/engine/combat-music.js';
+import { LONG_COMBAT_TRACKS as COMBAT_MUSIC, MUSIC_TRACKS, DEFAULT_MUSIC, musicRoleForCue, recordingFor, WATCHFIRE, FANG_AND_FEATHER } from '../public/js/engine/combat-music.js';
 import { musicFile } from '../public/js/engine/music-output.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -140,8 +140,8 @@ test('fallback cues match the four role defaults while results keeps its own mus
     assert.equal(playback[cue].gapless, true, cue);
     assert.equal(playback[cue].gain, playback[defaultTrack.piece].gain, cue);
   }
-  assert.deepEqual(playback.results, playback['music-the-long-road']);
-  assert.deepEqual(playback.victory, playback['music-raise-the-colours']);
+  assert.deepEqual(playback.results, playback['music-warm-ash']);
+  assert.deepEqual(playback.victory, playback['music-gilded-leaves']);
   assert.notEqual(playback.results.file, playback.victory.file);
 });
 
@@ -173,23 +173,23 @@ test('curated recordings and all seven preview clips ship with matching provenan
   }
 });
 
-test('all fifteen Second Wind destinations have distinct themes and no previous recording was reused', () => {
+test('all fifteen Fang & Feather destinations have distinct themes and no previous recording was reused', () => {
   const hashes = new Set(Object.values(json(join(music, 'watchfire/manifest.json'))).map(t => t.audio.sha256));
-  const masters = json(join(music, 'second-wind/manifest.json'));
-  assert.equal(new Set(SECOND_WIND.map(t => t.cue)).size, 15);
-  for (const track of SECOND_WIND) {
+  const masters = json(join(music, 'fang-and-feather/manifest.json'));
+  assert.equal(new Set(FANG_AND_FEATHER.map(t => t.cue)).size, 15);
+  for (const track of FANG_AND_FEATHER) {
     const { audio } = masters[track.id];
     assert.ok(!hashes.has(audio.sha256), track.id);
     hashes.add(audio.sha256);
     assert.deepEqual(playback[track.cue], playback[track.piece]);
     if (track.role !== 'menu') assert.ok(track.bpm >= 140 && track.seconds >= 120, track.id);
   }
-  for (const [i, id] of ['red-flag', 'iron-wings', 'skybreaker'].entries()) {
+  for (const [i, id] of ['bull-rush', 'wingclap', 'sky-hunt'].entries()) {
     assert.equal(recordingFor(DEFAULT_MUSIC.boss, 'boss', i + 1).id, id);
   }
 });
 
-for (const [name, songs, expected] of [['watchfire', WATCHFIRE, 12], ['second-wind', SECOND_WIND, 15]]) {
+for (const [name, songs, expected] of [['watchfire', WATCHFIRE, 12], ['fang-and-feather', FANG_AND_FEATHER, 15]]) {
   test(name + ' themes, editable scores and matched ten-second clips are intact', async () => {
     await verifyScore(name, songs, expected);
   });
@@ -212,7 +212,7 @@ async function verifyScore(name, songs, expected) {
     assert.ok(audio.bytes < 5 * 1024 * 1024 && preview.bytes < 330000);
     assert.ok(audio.wrap_step < .08 && audio.mono_db > -4);
     const level = { hearthward: -20, 'one-more-ember': -20, 'banners-at-dawn': -18,
-      'over-the-hill': -18.7, 'last-orders': -19.2, 'the-long-road': -19.2, 'raise-the-colours': -17.5 }[track.id] ?? -16;
+      'through-the-gate': -18.7, 'fox-and-firkin': -19.2, 'warm-ash': -19.2, 'gilded-leaves': -17.5 }[track.id] ?? -16;
     assert.ok(Math.abs(audio.lufs - level) < .6);
     for (const [file, info] of [[track.file, audio], [track.preview, preview]]) {
       assert.ok(file.endsWith('/' + info.file));

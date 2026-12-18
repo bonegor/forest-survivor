@@ -94,14 +94,13 @@ def bank(group, material, files, cues):
     files[group] = [cursor, copies['ogg'], copies['mp3']]
 
 
-def render(full=True):
+def render():
+    from world import scene
     OUT.mkdir(exist_ok=True, parents=True)
     DEST.mkdir(exist_ok=True, parents=True)
     groups = {k:{} for k in ('steel', 'impact', 'wild')}
     emit(groups)
-    if full:
-        from world import scene
-        groups['scene'] = scene()
+    groups['scene'] = scene()
     files, cues = {}, {}
     for group, material in groups.items():
         bank(group, material, files, cues)
@@ -119,8 +118,7 @@ def render(full=True):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--fetch', action='store_true')
-    parser.add_argument('--weapons-only', action='store_true')
     args = parser.parse_args()
     if args.fetch:
         fetch()
-    render(not args.weapons_only)
+    render()

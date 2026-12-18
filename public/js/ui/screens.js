@@ -2139,7 +2139,7 @@ export class OptionsScreen {
     if (button(ctx, ui, 'credits', ...layout.credits, 'CREDITS')) {
       this.dialogFrom = 'credits';
       this.dialog = new MenuDialog('Credits', [
-        'Second Wind and Watchfire were written for Forest Survivor. Second Wind includes CC0 samples from Meta Steel Guitar, Versilian Studios and contributors.',
+        'Fang & Feather and Watchfire were written for Forest Survivor. Fang & Feather uses CC0 recordings by Versilian Studios and contributors.',
         'Additional CC0 music by nene, Juhani Junkala, cynicmusic, MintoDog, Umplix and Cal McEachern.',
         'Field recordings by Joseph Sardin and Nicholas A. Judy (CC0).',
         'Sound effects: 0 A.D. by Wildfire Games, Flare, UFO: Alien Invasion, MegaGlest, Ardentryst, HyperRogue, Lugaru HD by Wolfire Games, Teeworlds by Magnus Auvinen and contributors (CC BY-SA); OpenClonk by K-Pone (CC BY); artisticdude, Ogrebane, Jan Schupke, Stendhal, Endless Sky, M.A.R.S. (CC0 / public domain)',

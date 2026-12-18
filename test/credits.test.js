@@ -49,8 +49,8 @@ test('the Credits name the field recordists and both optional CC BY-SA axe clips
 test('the Credits name no file of the repository, and say who made the art', () => {
   const lines = creditLines();
   for (const line of lines) assert.doesNotMatch(line, /CREDITS\.md|audio\/music\//, line);
-  const score = lines.find(line => line.includes('Second Wind'));
-  for (const source of ['Meta Steel Guitar', 'Versilian Studios']) assert.ok(score.includes(source), source);
+  const score = lines.find(line => line.includes('Fang & Feather'));
+  for (const source of ['CC0', 'Versilian Studios']) assert.ok(score.includes(source), source);
   const art = lines.find((line) => line.startsWith('Art:'));
   assert.ok(art, 'a line for the art');
   for (const who of ['Foozle', 'ansimuz', '0x72', 'Pixel-Boy', 'ETTiNGRiNDER', 'Dungeon Crawl Stone Soup', 'Mattz Art', 'Hugo Duprez']) assert.ok(art.includes(who), who);

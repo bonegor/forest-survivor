@@ -2,35 +2,39 @@
 
 A medieval horde survival game for the browser and Windows x64. Pick a hero, auto-attack your way through ever-growing hordes, level up into evolved weapons, **survive** on five maps, each opening the next (the Sunscorch's dunes and the snows of the Frostfell by day, then by night the Bloomvale in flower, the Darkwood and the fires of the Abyss), **delve three dungeon floors** to slay the Lord of Cinders, and see how long you last in **Unlimited Survival (Ranked)**.
 
-[Play Forest Survivor](https://gamevibe.si/) · [Watch the trailer and find your hero’s build](https://gamevibe.si/guide/) · [Listen to Second Wind](https://gamevibe.si/soundtrack/) · [Release kit](release/README.md)
+[Play Forest Survivor](https://gamevibe.si/) · [Watch the trailer and find your hero’s build](https://gamevibe.si/guide/) · [Listen to Fang & Feather](https://gamevibe.si/soundtrack/) · [Release kit](release/README.md)
 
 The game is plain ES modules with no runtime dependencies: pixel-art sprites authored as palette strings or baked sheets, procedurally painted ground, trees and dungeon tiles, a dynamic light map, and sound effects synthesized in `public/js/engine/audio.js` or recorded. Every third-party asset keeps its credits and licence beside it:
 
 - the menus' frames, buttons and title fonts (Foozle's Lucifer RPG UI and Kenney's Fantasy UI Borders, both CC0; the Pixtura12 and Jacquard blackletters by eishiya and Sarah Cadigan-Fried, SIL OFL), baked into `public/assets/ui/` by `tools/bake-ui.mjs` and `tools/bake-fonts.mjs`: `public/assets/ui/CREDITS.md`;
 - the weapon effect sprites in `public/assets/art/vfx.js`, baked by `tools/vfx/` from Sprite Fusion's pixel-art VFX (MIT, Copyright (c) 2026 Hugo Duprez): `public/assets/art/VFX-CREDITS.md`;
 - the CC0 bosses, shrines, landmarks and crypts baked by `tools/bake-art.mjs`: `public/assets/art/CREDITS.md`; the Plumed Knight: `public/assets/knight-plumed/LICENSE.txt`;
-- the [Second Wind soundtrack](public/audio/music/second-wind/CREDITS.md), fifteen original pieces with [editable MIDI and arrangement notes](tools/music/second-wind/README.md). [Music credits](public/audio/music/CREDITS.md) cover the earlier choices and [curated CC0 recordings](public/audio/music/curated/CREDITS.md). The playback list is `public/audio/music/tracks.json`.
-- the recorded weather and weapon sounds: `public/audio/sfx/CREDITS.md`.
+- the [Fang & Feather soundtrack](public/audio/music/fang-and-feather/CREDITS.md), fifteen original pieces with [editable MIDI and arrangement notes](tools/music/fang-and-feather/README.md). [Music credits](public/audio/music/CREDITS.md) cover the earlier choices and [curated CC0 recordings](public/audio/music/curated/CREDITS.md). The playback list is `public/audio/music/tracks.json`.
+- the [sound effects](public/audio/sfx/CREDITS.md) and [field recording tools](tools/foley/README.md).
+
+## Weapon sounds
+
+[Play the sword in the Sound Lab](https://gamevibe.si/sound-lab/?weapon=sword&listen=field) or choose **Options → Weapon Sounds**. Choose a rank to hear it against practice targets. **Apply** saves a sound for one weapon. The link opens **Field recordings** for comparison and leaves the saved choice alone.
+
+Listen for the bowstring and the arrow landing, or a glaive spinning out, passing back and catching in the hero’s hand. Each weapon and evolution has several takes. Its attack and the sound of contact are separate. A miss plays the attack alone. Armour, bone, wood and shields answer differently. See [the recording notes](tools/foley/README.md) to rebuild the banks or render a stereo reel.
 
 ## Music
 
-[**Play Second Wind**](https://gamevibe.si/soundtrack/) or open **Music** on the title screen, **Options → Choose Music** or **Pause → Music**. Choose **Full Album** on the website to hear whole songs without changing your game settings. The game uses ten-second previews while you browse.
+[**Play Fang & Feather**](https://gamevibe.si/soundtrack/?mix=fang-and-feather-1) or open **Music** on the title screen, **Options → Choose Music** or **Pause → Music**. Each of the 15 new songs has a ten-second preview in the game. The website plays full tracks without changing game settings.
 
-The third edition gives the title, camp and Darkwood a steel-string guitar. Listen for it handing the tune to the electric guitar at 0:40 in [Run with the Stag](https://gamevibe.si/soundtrack/?mix=second-wind-3#run-with-the-stag). All fifteen tracks have new arrangements or performances.
+Listen for the opening call from [Through the Gate](https://gamevibe.si/soundtrack/#through-the-gate) when it returns in a minor key in [Sky Hunt](https://gamevibe.si/soundtrack/#sky-hunt). In combat, percussion joins as the crowd closes in and other instruments answer the lead as a boss weakens. In [Outfox](https://gamevibe.si/soundtrack/?mix=fang-and-feather-1&t=35#outfox), switch between **Album**, **Skirmish** and **Horde** to compare the same passage. The extra instruments require Web Audio. Downloads contain the full stereo arrangement.
 
-In combat, percussion joins as the crowd closes in. Other instruments answer the lead as a boss weakens. In the [album player](https://gamevibe.si/soundtrack/#iron-wings), switch between **Album**, **Skirmish** and **Horde** to compare the same passage. The extra instruments require Web Audio. Downloads and other players get the complete album arrangement.
+**By place** plays Through the Gate in the menus and Fox & Firkin in camp. **By map** follows the landscape. **By floor** follows each Dungeon Run floor. **By boss** plays Bull Rush, Wingclap and Sky Hunt. The field song picks up where it left off after each fight. Warm Ash follows a fall. Gilded Leaves plays after a win.
 
-**By place** plays Over the Hill in the menus and Last Orders in the village. **By map** changes the battle song with the landscape. **By floor** follows each Dungeon Run floor. **By boss** plays Red Flag, Iron Wings and Skybreaker. The field song picks up where it left off after each fight. The two endings have separate music. Choose a single recording to keep that role the same across locations.
+New saves use **Fang & Feather**. Old Second Wind links and pins select the new song for the same destination. Earlier default slots move to the new score. Other selections and volume settings stay as they were. An old save without a defaults marker cannot distinguish an explicit selection of its original default from an automatic one.
 
-New saves use **Second Wind**. Earlier versions automatically saved four tracks, even when you never opened the picker. On the first load, each slot still set to its old default moves to Second Wind. Other selections and your volume settings stay as they were.
-
-Use **Second Wind** to switch every tab at once. **Classic** and **Watchfire** recall earlier settings. **Undo Score** restores the previous choices until you edit a slot or close the panel. An older save cannot distinguish a deliberate choice of the old default from an automatic one. If you prefer that track, select it again and the game will remember it.
+Use **New Score** to switch every tab to Fang & Feather. **Classic** and **Watchfire** recall earlier settings. **Undo Score** restores the previous choices until you edit a slot or close the panel. You can also choose an individual song for any tab.
 
 `node tools/music-flow-check.mjs` checks the previews, loop boundaries, map changes, boss return, dungeon floors, endings and saved choices in disposable local browser profiles. Use `--channel=msedge` for Edge, `--engine=firefox` or `--engine=webkit` with the corresponding Playwright browser, and `--dir=dist/itch` for a packaged full build.
 
 The player prefers Ogg Vorbis and can use MP3 copies of the same game mixes and previews. Only the supported format is requested. In a browser without Web Audio, direct playback is available when the browser supports volume control. In that case the game has music only.
 
-The [third edition review](reviews/2026-12-18-second-wind-3.md) covers the new weapon poses, Ranger’s face and band performances. The [second edition review](reviews/2026-12-18-second-wind-2.md) covers all 23 hero sheets and the in-game music layers. The [Second Wind review](reviews/2026-12-17-second-wind.md) covers the new score, three progressive gates, equipment, player progression and releases. The [Watchfire playtest](reviews/2026-12-16-watchfire.md) records the previous build. To repeat the full night, run `node tools/night-check.mjs` with Chrome installed. A scripted Knight plays a Normal Darkwood run in a disposable local profile and checks the payout after reload. Allow about eighteen minutes. Timings, music cues and the victory screen go to `tools/out/night`.
+The [Fang & Feather playtest](reviews/2026-12-18-fang-and-feather.md) covers the new soundtrack and recorded weapon sounds. The [third edition review](reviews/2026-12-18-second-wind-3.md) covers the weapon poses, Ranger’s face and previous score. The [second edition review](reviews/2026-12-18-second-wind-2.md) covers all 23 hero sheets and the in-game music layers. The [Second Wind review](reviews/2026-12-17-second-wind.md) covers the new score, three progressive gates, equipment, player progression and releases. The [Watchfire playtest](reviews/2026-12-16-watchfire.md) records the previous build. To repeat the full night, run `node tools/night-check.mjs` with Chrome installed. A scripted Knight plays a Normal Darkwood run in a disposable local profile and checks the payout after reload. Allow about eighteen minutes. Timings, music cues and the victory screen go to `tools/out/night`.
 
 ## Packages and testing
 

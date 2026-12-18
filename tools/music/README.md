@@ -1,4 +1,8 @@
-# Menu music: compose, build, render
+# Music for Forest Survivor
+
+The current soundtrack is [Fang & Feather](fang-and-feather/README.md). Its score files, editable MIDI, recording instructions and playback checks live together. See [the field recordings](../foley/README.md) for weapon and interaction effects.
+
+## Earlier menu music
 
 Guitar loops for the title screen and menus. Each tune is written as data, built into MIDI, then
 rendered into a seamless Ogg Vorbis loop in a few flavours for the audition page

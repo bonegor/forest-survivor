@@ -1,18 +1,18 @@
 # Music credits
 
-## Second Wind
+## Fang & Feather
 
-The [current score](second-wind/CREDITS.md) includes fifteen original instrumentals. [Play the album](https://gamevibe.si/soundtrack/) to hear all of them. The title screen plays Over the Hill, the village plays Last Orders and the first map opens with Copper Sun. Each Survival map, Dungeon Run floor and boss stage has its own theme. The Long Road plays after a fall and Raise the Colours after victory.
+[Listen to the album](https://gamevibe.si/soundtrack/?mix=fang-and-feather-1) or read the [track list and recording credits](fang-and-feather/CREDITS.md). Through the Gate opens the game, Fox & Firkin plays in camp and Saltwind opens the first map. Warm Ash follows a fall and Gilded Leaves celebrates victory.
 
-Choose **Music** on the title screen, **Options → Choose Music** or **Pause → Music** to change the score. **By place**, **By map**, **By boss** and **By floor** follow the game. The pre-run list edits the role used by the selected mode. Browsing plays a ten-second preview. On first load, slots with the previous automatic selections move to Second Wind. Other selections stay in place.
+Choose **Music** on the title screen, **Options → Choose Music** or **Pause → Music** to change the score. **By place**, **By map**, **By boss** and **By floor** follow the game. Each song has a ten-second preview. An earlier bookmark or a pinned Second Wind song selects the new music for that destination.
 
-The third edition opens on steel-string guitar and brings a new arrangement to every scene. Eleven fight songs have extra percussion and instrumental responses. On the [album page](https://gamevibe.si/soundtrack/#iron-wings), choose **Skirmish** or **Horde** in browsers with Web Audio to hear those parts. In the game the music follows the fight automatically.
+All eleven fight songs have extra percussion and instrumental phrases. On the [album page](https://gamevibe.si/soundtrack/#wingclap), select **Skirmish** or **Horde** in a browser with Web Audio to hear those parts. In the game the music follows the fight automatically.
 
 ## Watchfire
 
-The [previous score](watchfire/CREDITS.md) includes twelve pieces composed for Forest Survivor. The **Watchfire** button restores Hearthward, five map themes, Crown of Cinders and three dungeon themes. **Classic** restores the four older defaults. **Second Wind** switches all four tabs to the new score. **Undo Score** restores the previous choices while the panel is open.
+The [Watchfire score](watchfire/CREDITS.md) includes twelve pieces composed for Forest Survivor. The **Watchfire** button restores Hearthward, five map themes, Crown of Cinders and three dungeon themes. **Classic** restores the four older defaults. **New Score** switches all four tabs to the new score. **Undo Score** restores the previous choices while the panel is open.
 
-Browsers that support MP3 but cannot decode Ogg Vorbis request one corresponding file under `portable/`. The Second Wind and Watchfire versions use the same lossless game mixes and short excerpts as their Ogg counterparts. The seven CC0 selections use conversions of the credited recordings. The [compatibility manifest](portable/manifest.json) lists original and MP3 checksums and measured levels. The longer combat choices are already MP3.
+Browsers that support MP3 but cannot decode Ogg Vorbis request one corresponding file under `portable/`. The Fang & Feather and Watchfire versions use the same lossless game mixes and short excerpts as their Ogg counterparts. The seven CC0 selections use conversions of the credited recordings. The [compatibility manifest](portable/manifest.json) lists original and MP3 checksums and measured levels. The longer combat choices are already MP3.
 
 ## Earlier selections
 

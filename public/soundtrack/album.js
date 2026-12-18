@@ -1,6 +1,6 @@
-import { SECOND_WIND as album } from '../js/engine/combat-music.js?mix=second-wind-3';
-import { recordingUrl, SCORE_VERSION } from '../js/engine/music-output.js?mix=second-wind-3';
-import { fightMix } from './fight-mix.js?mix=second-wind-3';
+import { FANG_AND_FEATHER as album, currentSongId } from '../js/engine/combat-music.js?mix=fang-and-feather-1';
+import { recordingUrl, SCORE_VERSION } from '../js/engine/music-output.js?mix=fang-and-feather-1';
+import { fightMix } from './fight-mix.js?mix=fang-and-feather-1';
 
 const byId = id => document.getElementById(id);
 const audio = document.querySelector('audio');
@@ -46,7 +46,7 @@ const artwork = {
   boss: 'desert', 'boss-2': 'frozen', 'boss-3': 'hell', victory: 'meadow',
 };
 const path = file => '../audio/music/' + file;
-const indexFromLink = () => Math.max(0, album.findIndex(t => t.id === location.hash.slice(1)));
+const indexFromLink = () => Math.max(0, album.findIndex(t => t.id === currentSongId(location.hash.slice(1))));
 let index = 0;
 let source = '';
 let request = 0;
@@ -104,6 +104,7 @@ async function play() {
   }
   try {
     mix.resume();
+    if (audio.readyState >= HTMLMediaElement.HAVE_METADATA) applyCue();
     await audio.play();
   } catch (error) {
     if (ticket !== request || error.name === 'AbortError') return;
@@ -134,7 +135,7 @@ function select(i, start, { link = true, at = 0 } = {}) {
   rows[index].setAttribute('aria-current', 'true');
   byId('song').textContent = t.name;
   const note = {
-    title: 'Listen for the opening three notes again in Skybreaker.',
+    title: 'Listen for the opening three notes again in Sky Hunt.',
     village: 'Guitar and piano trade the tune over a plucked cello.',
     results: 'The cello answers a falling piano line.',
     victory: 'The title melody returns in the strings.',
@@ -148,7 +149,7 @@ function select(i, start, { link = true, at = 0 } = {}) {
   byId('cover').src = (artwork[t.cue] || 'forest') + '.png?mix=' + SCORE_VERSION;
   byId('mp3').href = path(recordingUrl('portable/' + t.file.replace(/\.ogg$/, '.mp3')));
   byId('mp3').download = two(index + 1) + ' - ' + t.name + '.mp3';
-  document.title = t.name + ' · Second Wind · Forest Survivor';
+  document.title = t.name + ' · Fang & Feather · Forest Survivor';
   pendingTime = at > 0 && at < t.seconds ? at : 0;
   if (link) {
     const url = new URL(location.href);
@@ -169,12 +170,16 @@ function select(i, start, { link = true, at = 0 } = {}) {
 
 audio.addEventListener('timeupdate', updateTime);
 // A timestamp or a scrub before Play cues the selected passage without
-// downloading the recording. Apply it when the browser knows the duration.
-audio.addEventListener('loadedmetadata', () => {
+// downloading the recording. Even with preload=none, WebKit can load
+// metadata from cache and round a paused MP3 seek to the previous frame.
+// Keep the exact cue visible and editable until the listener presses Play.
+function applyCue() {
+  if (!wantsPlay || pendingTime === null) return;
   if (pendingTime) audio.currentTime = pendingTime;
   pendingTime = null;
   updateTime();
-});
+}
+audio.addEventListener('loadedmetadata', applyCue);
 audio.addEventListener('play', () => {
   if (!audio.paused) wantsPlay = true;
   showState();
@@ -232,7 +237,11 @@ window.addEventListener('keydown', event => {
 // An old bookmark can carry an earlier mix tag. Keep the chosen
 // song and any other parameters when sharing the new recording.
 const landing = new URL(location.href);
-if (/^second-wind-\d+$/.test(landing.searchParams.get('mix')) && landing.searchParams.get('mix') !== SCORE_VERSION) {
+const previous = landing.hash.slice(1);
+const song = currentSongId(previous);
+const edition = landing.searchParams.get('mix');
+if (song !== previous || (/^(second-wind|fang-and-feather)-\d+$/.test(edition) && edition !== SCORE_VERSION)) {
+  landing.hash = song;
   landing.searchParams.set('mix', SCORE_VERSION);
   history.replaceState(history.state, '', landing);
 }

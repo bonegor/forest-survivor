@@ -1,0 +1,411 @@
+{
+  "black-glass.ogg": {
+    "bytes": 3511323,
+    "sha256": "42e6a82475cb852d5ad8abd5f5b4f6512ab9c3f037b8789ec27501c30f78bb27",
+    "samples": 6048000,
+    "lufs": -15.97,
+    "true_peak_db": -2.12,
+    "source_sha256": "f6bd851e4494c57f2b12e9985cb031d43987381ca974349bad935b6ff9d5a6ca"
+  },
+  "bone-parade.ogg": {
+    "bytes": 3800526,
+    "sha256": "d3759a47133078f75f93f382c5fe2229c8d15c814ffbf04cd6fdafee5c375208",
+    "samples": 6468000,
+    "lufs": -16.08,
+    "true_peak_db": -2.09,
+    "source_sha256": "0432b51048bfc0f23f82ef39a22980a75f356d2a0ce65d2017c3bdee6b0e1143"
+  },
+  "copper-sun.ogg": {
+    "bytes": 4305019,
+    "sha256": "cea6188a06d80ea46e886325a4b567a8bb6ed92c67a23d465ce63f875d9a55e0",
+    "samples": 7408800,
+    "lufs": -16.14,
+    "true_peak_db": -2.08,
+    "source_sha256": "d048f3687bf0c12691037ce32583cfc45c2e8d12368754b24dc7949ad6987b91"
+  },
+  "fire-below.ogg": {
+    "bytes": 3311896,
+    "sha256": "bce1b42ffee4e0397b125719dd85f0135347896b3d4c19236bb96097bbce3dd3",
+    "samples": 5839448,
+    "lufs": -15.99,
+    "true_peak_db": -2.22,
+    "source_sha256": "1ceccab3bc4c4e3e1a4be26a39d1e656ab1e389b65120ebebcae055c8dd9eb50"
+  },
+  "honey-thief.ogg": {
+    "bytes": 3843541,
+    "sha256": "4d0dfdc12971bd89088380b8dbf306e7f403087f210d99fd471c9a982000ad6c",
+    "samples": 6652800,
+    "lufs": -16.14,
+    "true_peak_db": -2.23,
+    "source_sha256": "5ebc5e73d18c0db7786a1a94c1f91b109aecd94dbafddede6c6e928a6f38afcc"
+  },
+  "iron-wings.ogg": {
+    "bytes": 3138982,
+    "sha256": "66722684240b2f94c3e720bc433056ccb1782d8987ecdfc8fcf3173dcba10024",
+    "samples": 5749333,
+    "lufs": -16,
+    "true_peak_db": -2.21,
+    "source_sha256": "b8fc06beaa40f1f7aa769daaa3c1b76649f798d6c731522a510b8cf87b076256"
+  },
+  "last-orders.ogg": {
+    "bytes": 3017083,
+    "sha256": "2b0720f3a932b21612f153001946ed1dcfe778d792dcf4e7bbfc272d56d95330",
+    "samples": 6048000,
+    "lufs": -19.17,
+    "true_peak_db": -2.36,
+    "source_sha256": "1474c9ad8f94e09f25d27483bea8d20d4d9ec35f5e4ee7a64f304f3b7374fc33"
+  },
+  "lock-and-key.ogg": {
+    "bytes": 3505952,
+    "sha256": "a83bf8ef8eec5a363346988a79b4fb8f8b41dbbe2ae28ce528c4525b280e7889",
+    "samples": 6209280,
+    "lufs": -16.12,
+    "true_peak_db": -2.2,
+    "source_sha256": "16ceca761748144b30b41b11cfa390bfee2469fd1711d31e38f97be71f63d1eb"
+  },
+  "over-the-hill.ogg": {
+    "bytes": 3450114,
+    "sha256": "230fe2d4cc55c8b4e7bd186cf39355dc298c6f85b7e3e1c77f54be920b0c78b4",
+    "samples": 6804000,
+    "lufs": -18.68,
+    "true_peak_db": -2.27,
+    "source_sha256": "dcfd3142a0b56020ec4fef888e6d3c8e2ecf92e0ea5911aff49f9ec357942422"
+  },
+  "previews/black-glass-10s.ogg": {
+    "bytes": 261699,
+    "sha256": "2a55c6ffa06ca05c448585044f095815fbfa62dc06a6139ef8640d7efba49bb6",
+    "samples": 441000,
+    "lufs": -15.79,
+    "true_peak_db": -4.57,
+    "source_sha256": "6292029a870be8a69634bb1342fdf0a5c904b30739c88c42dc8fb5688e171c37"
+  },
+  "previews/bone-parade-10s.ogg": {
+    "bytes": 258717,
+    "sha256": "5a21ae6c1b35865dcbddf04d882279ff8b9acba58a5d6c1c064bc1c51a7035f0",
+    "samples": 441000,
+    "lufs": -16,
+    "true_peak_db": -3.82,
+    "source_sha256": "a037d9e97a6df7b18056ad60809c7769465ddea77a98fc39a76de647f0f47ed8"
+  },
+  "previews/copper-sun-10s.ogg": {
+    "bytes": 257898,
+    "sha256": "34ea5844868d4198815cd0201f7547b1ccaed59958e0c10552c3a91d7c32951f",
+    "samples": 441000,
+    "lufs": -16,
+    "true_peak_db": -4.3,
+    "source_sha256": "8518d455f578ed84d9ff552bfaec651cd0b34e197c9e0f7d3e541a0426e361e9"
+  },
+  "previews/fire-below-10s.ogg": {
+    "bytes": 236714,
+    "sha256": "367575205107cac2b5a09e9630f57625d3902790c9d138789b9a62274c383206",
+    "samples": 441000,
+    "lufs": -15.99,
+    "true_peak_db": -2.86,
+    "source_sha256": "93c4d914d3ec738b9d00c0c10acbf3ce1d366d2eb1a5185818e7be417148a41f"
+  },
+  "previews/honey-thief-10s.ogg": {
+    "bytes": 262337,
+    "sha256": "7394e17fe6bcaefe840e08b85e55c20b96c5e8c49a4fa5bddc5951d47771368e",
+    "samples": 441000,
+    "lufs": -16,
+    "true_peak_db": -3.98,
+    "source_sha256": "5c936c06983ae648f3d44946e64c797aaefd3893412532508fcf27e3178a18e8"
+  },
+  "previews/iron-wings-10s.ogg": {
+    "bytes": 257022,
+    "sha256": "bf124c7c80842e3071c232cdaa4058f8adc1f1708d21263cc250effe2dbbd48a",
+    "samples": 441000,
+    "lufs": -15.81,
+    "true_peak_db": -2.17,
+    "source_sha256": "f1f561690c5abed772423e52f85b746d3f123fc17ccb5284eb0f2d64b5d0cec6"
+  },
+  "previews/last-orders-10s.ogg": {
+    "bytes": 240849,
+    "sha256": "b5fc3586c0aad027020e3be61d38c32c661c596e731e17d6eff67d324a8b32b8",
+    "samples": 441000,
+    "lufs": -19.2,
+    "true_peak_db": -5.73,
+    "source_sha256": "300a8dc107b8f6234c6f243e3b0cc10be1e3c23af248e299d462523930fee884"
+  },
+  "previews/lock-and-key-10s.ogg": {
+    "bytes": 250345,
+    "sha256": "7ebc8cad5529b8b3c6696a656bdbc566582e93c5a71ae0e6d1358cd1f352fae2",
+    "samples": 441000,
+    "lufs": -15.99,
+    "true_peak_db": -3.54,
+    "source_sha256": "4c6471e12e53fb6182be22a54bba9e4e9a1c1511190d47614fe57cf6b452b09d"
+  },
+  "previews/over-the-hill-10s.ogg": {
+    "bytes": 235907,
+    "sha256": "e93c4259d56b79533590f5da215e9a5f72e4e00ba8f5f1135983493992f7c144",
+    "samples": 441000,
+    "lufs": -18.7,
+    "true_peak_db": -5.71,
+    "source_sha256": "44c97567fd2f0099798096ff3fef18cc60f0c1feb522d89bedce845acfbb90dd"
+  },
+  "previews/raise-the-colours-10s.ogg": {
+    "bytes": 235470,
+    "sha256": "29bdc14e7645fef7a02968e19981ab75110709eb8431ab66c94608eaa02c6318",
+    "samples": 441000,
+    "lufs": -17.5,
+    "true_peak_db": -3.6,
+    "source_sha256": "1d7e6b663014927bb0f7627d4bde82a545b34c48187d4c1acdc9b870edc60239"
+  },
+  "previews/red-flag-10s.ogg": {
+    "bytes": 257433,
+    "sha256": "50cb8e7d1e000285f7702ad124919e1d35e040edde8033b6673a7de25e5fd3ac",
+    "samples": 441000,
+    "lufs": -15.7,
+    "true_peak_db": -4.24,
+    "source_sha256": "adebf49fd13f2be5946ed13015202730350d1efc26c8bbd5bec431d9640a25f6"
+  },
+  "previews/run-with-the-stag-10s.ogg": {
+    "bytes": 263493,
+    "sha256": "a3a0e4254f5f1478f04455c125311f95a638f3f6afdd301bd335ea83f723df71",
+    "samples": 441000,
+    "lufs": -16,
+    "true_peak_db": -3.83,
+    "source_sha256": "d32f5fe5ac843364412379a0f6a3a12f7538a0bc2f67591e792f1a33d1be97e4"
+  },
+  "previews/skybreaker-10s.ogg": {
+    "bytes": 248925,
+    "sha256": "f998ed278becb8a6616e0754917f5b7e1cb9499888acba575464aee179f41178",
+    "samples": 441000,
+    "lufs": -15.7,
+    "true_peak_db": -4.12,
+    "source_sha256": "25fd8fe9f84d0378a1c37c52be55da46b2c30aca64a58c77bfe6bc3b9590ee3f"
+  },
+  "previews/the-long-road-10s.ogg": {
+    "bytes": 233019,
+    "sha256": "f9c07b3b6d7be85c0de522f1931258232620825bd990e6222027e248769b8b8b",
+    "samples": 441000,
+    "lufs": -19.2,
+    "true_peak_db": -5.85,
+    "source_sha256": "1686bdabe86e0f48c79912c92d8493a8bb00945b6e6295f169025f7559a22712"
+  },
+  "previews/whitewater-10s.ogg": {
+    "bytes": 238960,
+    "sha256": "fc893365e53d02e6158193cc9679a06aa8c91dd6ec2ad189271f6088bf1bb2be",
+    "samples": 441000,
+    "lufs": -15.89,
+    "true_peak_db": -4.48,
+    "source_sha256": "52de521ac44d4fe7f9b88ece5b6d52cea8428c3b202af2a638440e66d83190fc"
+  },
+  "raise-the-colours.ogg": {
+    "bytes": 2194868,
+    "sha256": "64f1590ebb383fa1804442beab0e9fce860934327e4287f00ac2b15fc9e48c96",
+    "samples": 3848727,
+    "lufs": -17.48,
+    "true_peak_db": -2.47,
+    "source_sha256": "935eb3ff42d6c08cda79b1ca8b381221afe2bbb256e7fec8783f4fb84f150ae6"
+  },
+  "red-flag.ogg": {
+    "bytes": 3342852,
+    "sha256": "e912384f4965d1b9be480f2ce6aa547d412ae1194b9b41b9af745c2352508488",
+    "samples": 5708225,
+    "lufs": -15.67,
+    "true_peak_db": -2.21,
+    "source_sha256": "8945fba2414aff0f3ca5a2f26560e020162f5fcecbcec4ff9a0d7995efab28c1"
+  },
+  "run-with-the-stag.ogg": {
+    "bytes": 3868239,
+    "sha256": "4091fa10711576c503e3f1b9355370be10a2316eeac8caab570de2d8d1d5aa35",
+    "samples": 7056000,
+    "lufs": -16.01,
+    "true_peak_db": -2.23,
+    "source_sha256": "fe3ed4919fc976af47eb95a1646b4602b4136ae10110d6db3f16b1b9b45eacf0"
+  },
+  "skybreaker.ogg": {
+    "bytes": 3496063,
+    "sha256": "f19ae90e584011a67e894d7c277d231972ed4ef8c0597718d76ed98ce0e7218f",
+    "samples": 6115200,
+    "lufs": -15.72,
+    "true_peak_db": -2.26,
+    "source_sha256": "6da0ce575279e83722da6f92ea69af714eaa13991b17f1da15a69abf6f117630"
+  },
+  "the-long-road.ogg": {
+    "bytes": 2581188,
+    "sha256": "31be602a794fc1c497133d628ea4aac00b6becb7ebdf1c1068150ebc8edef02b",
+    "samples": 4922791,
+    "lufs": -19.17,
+    "true_peak_db": -4.56,
+    "source_sha256": "74eebb2694eff9abe791f6f2f7e51891b2d1549c3301b7384a13cf938fb868e4"
+  },
+  "whitewater.ogg": {
+    "bytes": 3736667,
+    "sha256": "49a4162012052fc9bf494107005ca1269b11a7498b613140cee93dbdd29da23d",
+    "samples": 6773760,
+    "lufs": -15.89,
+    "true_peak_db": -2.11,
+    "source_sha256": "dad347ccb9828a62e09d2097139ae76fa516b754e20d6764db75b14e6e6f5957"
+  },
+  "parts/copper-sun.ogg": {
+    "lufs": [
+      -22.8,
+      -22.78,
+      -22.82,
+      -22.62,
+      -23.92,
+      -23.91,
+      -23.98,
+      -23.89
+    ],
+    "peak": -8.0,
+    "sha256": "443cb2982694bd451991339c482b4d3f116d8802d53b892b6b569403188cefac",
+    "bytes": 232563,
+    "source_sha256": "a2f1fbdaf2803ef7216bd78d4c33d71c09971b7044c23c7761b8a8df2adcd5dc"
+  },
+  "parts/whitewater.ogg": {
+    "lufs": [
+      -22.65,
+      -22.58,
+      -22.62,
+      -22.32,
+      -23.81,
+      -23.79,
+      -23.82,
+      -23.81
+    ],
+    "peak": -7.02,
+    "sha256": "308319f2736c123517923d014cc950e8b9a7d30eb792fc64cfc714e8ff372ad0",
+    "bytes": 203036,
+    "source_sha256": "927f1b101928218982bc75457564e7fa779f7a0760bbefc10e6fe311656ffd7f"
+  },
+  "parts/honey-thief.ogg": {
+    "lufs": [
+      -23.55,
+      -23.21,
+      -23.11,
+      -22.73,
+      -23.88,
+      -23.86,
+      -23.89
+    ],
+    "peak": -6.29,
+    "sha256": "0a6971e5e7dd5724b4de524f719887fe9f86c9917f3f12b6d0bf6d8bc708a32e",
+    "bytes": 233723,
+    "source_sha256": "406345a90c30cf7dd38447e85fe0cd91630d51c8e97f957ab088da7001861166"
+  },
+  "parts/run-with-the-stag.ogg": {
+    "lufs": [
+      -24.4,
+      -24.7,
+      -24.37,
+      -22.45,
+      -24.05,
+      -23.93,
+      -23.96
+    ],
+    "peak": -9.12,
+    "sha256": "fd415cfce403ebe4483cae66de4703f8b7f5438d72132f66699e928c382417bc",
+    "bytes": 220655,
+    "source_sha256": "606df392faae3c0d6b4c1d53056bae9f8a41d5c04eba2507bcbefe8e4719e12e"
+  },
+  "parts/black-glass.ogg": {
+    "lufs": [
+      -22.81,
+      -22.79,
+      -22.87,
+      -22.6,
+      -23.98,
+      -24.02,
+      -24.03
+    ],
+    "peak": -8.03,
+    "sha256": "311d510c1ee001ae95ae32c9b4f481478275cad16b4e53ffe97f968a1cda8906",
+    "bytes": 195200,
+    "source_sha256": "695b17b227a7ffccd22ee6d4afef47c2af982588537aef319132f3d0b0e3a4de"
+  },
+  "parts/lock-and-key.ogg": {
+    "lufs": [
+      -22.85,
+      -22.98,
+      -22.85,
+      -22.7,
+      -23.85,
+      -23.88,
+      -23.85,
+      -23.9
+    ],
+    "peak": -7.45,
+    "sha256": "e732f2398c11993908c660c91d807d4d4dec39ddb8505cec28fee510572e7d80",
+    "bytes": 268857,
+    "source_sha256": "98a06e9017af360a4e14d2ec54e51533114e5618cab260218a9bd3f322c6d446"
+  },
+  "parts/bone-parade.ogg": {
+    "lufs": [
+      -23.31,
+      -23.14,
+      -23.09,
+      -22.83,
+      -23.94,
+      -23.96,
+      -23.93,
+      -23.96,
+      -23.92
+    ],
+    "peak": -6.84,
+    "sha256": "3009309f1ebb5e889274f89118012cb6a4217698da9bfac598c15476431ec22c",
+    "bytes": 265100,
+    "source_sha256": "49e3c5f82906e13f2ff542cbbe70c8d12f415b7f162436498eb106ec060da045"
+  },
+  "parts/fire-below.ogg": {
+    "lufs": [
+      -25.88,
+      -25.78,
+      -25.74,
+      -22.78,
+      -23.89,
+      -23.89
+    ],
+    "peak": -6.36,
+    "sha256": "a48c86151daaded19b05d86893be71f537cc27f8733e1af0060305671176b58c",
+    "bytes": 182165,
+    "source_sha256": "b6b969a4a46c0fb90bc8e5a163bdf0a649b88adf02400bd21807e72575e0e935"
+  },
+  "parts/red-flag.ogg": {
+    "lufs": [
+      -26.01,
+      -25.87,
+      -25.78,
+      -22.74,
+      -23.91,
+      -23.87
+    ],
+    "peak": -7.01,
+    "sha256": "4d0d79962a7f1d32b07942f5c8585c67b9455d481831b42850ee8abe68067e34",
+    "bytes": 169873,
+    "source_sha256": "1e284ef8f5483e525780aae608e3d814bd1bd271cce083053b1dd477ebedc275"
+  },
+  "parts/iron-wings.ogg": {
+    "lufs": [
+      -22.88,
+      -22.91,
+      -22.93,
+      -22.62,
+      -23.91,
+      -23.88,
+      -23.92
+    ],
+    "peak": -8.21,
+    "sha256": "68b1dc4a6e21050e68c37b547c9d1aedddb96b1f98068f65e130caf0b0d15389",
+    "bytes": 179770,
+    "source_sha256": "1283ac296530cadddc77cda5a7db8be25b7469fb417b4cdc78f388723f7876a8"
+  },
+  "parts/skybreaker.ogg": {
+    "lufs": [
+      -22.86,
+      -22.92,
+      -22.78,
+      -22.63,
+      -23.9,
+      -23.89,
+      -23.89,
+      -23.88
+    ],
+    "peak": -8.99,
+    "sha256": "4b860fb50b8764bd7602ac2048554280575a05b1874f1ebc697a9ee4b2b22a21",
+    "bytes": 228658,
+    "source_sha256": "bff25b37c04fc628e585ad581df0949a6f2de9eff0a2345eb3aa5f8f00757ad7"
+  }
+}

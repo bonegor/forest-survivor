@@ -2,18 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { SECOND_WIND } from '../public/js/engine/combat-music.js';
+import { FANG_AND_FEATHER } from '../public/js/engine/combat-music.js';
 import { BattleScore, battleParts, phrase, pressure } from '../public/js/engine/battle-score.js';
 import { BATTLE_PARTS } from '../public/js/engine/battle-parts.js';
 import { recordingUrl, SCORE_VERSION } from '../public/js/engine/music-output.js';
 
 const root = new URL('../public/audio/music/', import.meta.url);
-const assets = JSON.parse(readFileSync(new URL('second-wind/parts/manifest.json', root)));
-const theme = BATTLE_PARTS['copper-sun'];
+const assets = JSON.parse(readFileSync(new URL('fang-and-feather/parts/manifest.json', root)));
+const theme = BATTLE_PARTS['saltwind'];
+const barTime = 240 / theme.bpm;
 const crowd = { player: { x: 90, y: 30 }, enemies: Array.from({ length: 10 }, () => ({ x: 50, y: 50 })) };
 
 test('only the eleven fights have extra parts, with a matching beat grid and both codecs', () => {
-  const songs = SECOND_WIND.filter(song => song.role !== 'menu');
+  const songs = FANG_AND_FEATHER.filter(song => song.role !== 'menu');
   assert.equal(songs.length, 11);
   assert.deepEqual(Object.keys(assets), songs.map(song => song.id));
   assert.deepEqual(Object.keys(BATTLE_PARTS), Object.keys(assets));
@@ -31,7 +32,7 @@ test('only the eleven fights have extra parts, with a matching beat grid and bot
     for (const b of score.entries) assert.ok(b % 8 === 0 && score.grid[b/4]);
     for (const fmt of ['ogg','mp3']) {
       const probe = { canPlayType: type => type.includes(fmt === 'ogg' ? 'ogg' : 'mpeg') ? 'probably' : '' };
-      const path = recordingUrl('second-wind/parts/' + id + '.ogg', probe);
+      const path = recordingUrl('fang-and-feather/parts/' + id + '.ogg', probe);
       const url = new URL(path, root);
       assert.equal(url.searchParams.get('mix'), SCORE_VERSION);
       const data = readFileSync(url), info = record[fmt];
@@ -43,8 +44,8 @@ test('only the eleven fights have extra parts, with a matching beat grid and bot
     }
   }
   assert.equal(battleParts('watchfire/briarbound.ogg'), null);
-  assert.equal(battleParts('second-wind/last-orders.ogg'), null);
-  assert.equal(battleParts('second-wind/previews/copper-sun-10s.ogg'), null);
+  assert.equal(battleParts('fang-and-feather/fox-and-firkin.ogg'), null);
+  assert.equal(battleParts('fang-and-feather/previews/saltwind-10s.ogg'), null);
 });
 
 test('nearby threats and low boss health drive pressure, distant and dead enemies stay silent', () => {
@@ -106,6 +107,22 @@ function rig() {
 
 const response = () => ({ ok: true, arrayBuffer() { return new ArrayBuffer(16); } });
 
+test('padded MP3 parts strike at the same time and offset into the sound as Vorbis', async t => {
+  t.mock.method(globalThis, 'fetch', async () => response());
+  const { conductor, ctx, track, starts } = rig();
+  const frames = theme.stride * (1 + Math.max(...theme.grid));
+  ctx.decodeAudioData = async () => ({ duration: (frames + 623) / 44100 });
+  await conductor.load(track, theme, 'song.mp3?mix=test');
+  conductor.play(2, 1, 52);
+  ctx.decodeAudioData = async () => ({ duration: frames / 44100 });
+  await conductor.load(track, theme, 'song.ogg?mix=test');
+  conductor.play(2, 1, 52);
+  assert.equal(starts.length, 2);
+  assert.equal(starts[0].time, starts[1].time);
+  assert.equal(starts[0].duration, starts[1].duration);
+  assert.ok(Math.abs(starts[0].offset - starts[1].offset - 576 / 44100) < 1e-8);
+});
+
 test('a packet clock lagging by 40 ms still strikes the same downbeat', async t => {
   t.mock.method(globalThis, 'fetch', async () => response());
   const { conductor, tick, starts, track } = rig();
@@ -115,7 +132,7 @@ test('a packet clock lagging by 40 ms still strikes the same downbeat', async t 
     tick(time - (i % 4) * .013, crowd, time);
   }
   assert.equal(starts.length, 1);
-  assert.ok(Math.abs(starts[0].time + 15/theme.bpm - 51.5) < .001);
+  assert.ok(Math.abs(starts[0].time + 15/theme.bpm - (50 + barTime)) < .001);
   tick(34, crowd, 1.5);
   assert.equal(conductor.offsetCount, 0, 'a seek clears any estimate from the old timeline');
 });
@@ -125,16 +142,16 @@ test('a late frame trims the pickup only, each bar is scheduled once through the
   const { conductor, tick, starts, stops, track } = rig();
   await conductor.load(track, theme, 'song');
   assert.equal(conductor.status, 'ready');
-  // 160 bpm. At 1.5 s the first complete bar ends. Miss most of the pickup.
+  // Miss most of the pickup before the first full bar ends.
   for (let i = 0; i <= 12; i++) tick(i / 10);
-  tick(1.48);
-  tick(1.49);
-  tick(1.5);
+  tick(barTime - .02);
+  tick(barTime - .01);
+  tick(barTime);
   assert.equal(starts.length, 1);
   const first = starts[0], stride = theme.stride / 44100;
-  assert.ok(Math.abs(first.time + 15/theme.bpm - first.offset % stride - 51.5) < 1e-6);
+  assert.ok(Math.abs(first.time + 15/theme.bpm - first.offset % stride - (50 + barTime)) < 1e-6);
   assert.ok(first.duration < stride);
-  tick(1.51, crowd, 1.7);
+  tick(barTime + .01, crowd, barTime + .2);
   assert.equal(stops.length, 1, 'a stalled player stops pending notes');
   assert.equal(conductor.intensity, 0);
   conductor.stop(true);
@@ -165,7 +182,7 @@ test('a seamless media wrap preserves the downbeat, seeks cancel, an ultimate tr
   tick(.25, game); tick(.35, game);
   assert.equal(starts.length, 2);
   assert.equal(starts[1].offset, 3 * (theme.stride / 44100));
-  assert.equal(starts[1].time + 15/theme.bpm, 50.375);
+  assert.ok(Math.abs(starts[1].time + 15/theme.bpm - (50 + barTime / 4)) < 1e-6);
   tick(22, game, .45);
   assert.equal(stops.length, 2);
   assert.equal(conductor.voices.size, 0);

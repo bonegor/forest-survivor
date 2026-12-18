@@ -1,4 +1,4 @@
-"""Cut the store trailer on Skybreaker's downbeats. Requires FFmpeg with x264."""
+"""Cut the store trailer on Sky Hunt's downbeats. Requires FFmpeg with x264."""
 from pathlib import Path
 import json
 import shutil
@@ -35,7 +35,7 @@ def cut(source):
             states = dict(json.loads((clip / 'frames.json').read_text()))
             assert all(i in states for i in range(first, first + count)), name
     assert len(frames) == 46 * 60 and all(p.is_file() for p in frames)
-    track = source / 'skybreaker-trailer.wav'
+    track = source / 'sky-hunt-trailer.wav'
     assert track.is_file()
     out = OUT / 'forest-survivor.mp4'
     stills = OUT / 'screenshots'
@@ -53,7 +53,7 @@ def cut(source):
         '-c:v', 'libx264', '-preset', 'veryfast', '-threads', '6', '-crf', '15',
         '-vf', filters, '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
         '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart',
-        '-metadata', 'title=Forest Survivor', '-metadata', 'comment=Second Wind · Skybreaker (trailer edit)',
+        '-metadata', 'title=Forest Survivor', '-metadata', 'comment=Fang & Feather · Sky Hunt (trailer edit)',
         out,
     ]
     with subprocess.Popen(args, stdin=subprocess.PIPE) as encoder:

@@ -19,7 +19,7 @@ Fight for fifteen minutes, bring your spoils back to the fire and open a new roa
 | 0:35 | Cataclysm sends meteors across the desert. A red stripe warns of a charge in the Abyss. The Knight faces Grimgut in the Darkwood. |
 | 0:43 | Five heroes at a campfire under the title “Forest Survivor” and the address “gamevibe.si”. The music resolves and the image fades. |
 
-Music from [*Skybreaker*](https://gamevibe.si/soundtrack/#skybreaker), the final boss theme on *Second Wind*. The trailer has its own ending. Use the finished film with its soundtrack. Instrument and artwork credits are in the Credits folder of the press kit.
+Music from [*Sky Hunt*](https://gamevibe.si/soundtrack/#sky-hunt), the final boss theme on *Fang & Feather*. The trailer has its own ending. Use the finished film with its soundtrack. Instrument and artwork credits are in the Credits folder of the press kit.
 
 ## Screenshot descriptions
 

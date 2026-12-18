@@ -74,7 +74,14 @@ async function open(run) {
       const track = window.sound.musicState().tracks.get(key);
       return track?.playing && !track.el.paused && track.el.currentTime > .5 && !track.el.error && track.gain.gain.value > 0;
     }, name, { timeout: 24000 });
-    await active('music-over-the-hill');
+    await active('music-through-the-gate');
+    assert.ok(await page.evaluate(async () => {
+      const { fieldReady } = await import('./js/engine/foley.js');
+      const { tracks, piece } = window.sound.musicState();
+      await window.sound.prepareWeaponAudio('current');
+      return fieldReady(tracks.get(piece).gain.context);
+    }), 'all four versioned sound banks decoded through the desktop host');
+    console.log('Recorded weapon, impact and scene audio ready');
     await run(instance, page, active);
     assert.deepEqual(errors, []);
   } finally {
@@ -115,7 +122,7 @@ try {
     const click = await controls(page);
     await page.evaluate(async () => { window.store = (await import('./js/engine/storage.js')).store; });
     const range = await page.evaluate(async () => {
-      const response = await fetch('audio/music/second-wind/over-the-hill.ogg', { headers: { Range: 'bytes=400-527' } });
+      const response = await fetch('audio/music/fang-and-feather/through-the-gate.ogg', { headers: { Range: 'bytes=400-527' } });
       return [response.status, response.headers.get('content-type'), (await response.arrayBuffer()).byteLength];
     });
     assert.deepEqual(range, [206, 'audio/ogg', 128]);
@@ -137,15 +144,15 @@ try {
     console.log('Sound library and return OK');
     await click('back');
     await click('play');
-    await active('combat-copper-sun');
+    await active('combat-saltwind');
     // Resolve the extra recording through the installed app protocol.
     // The title can play even if a portable build lost its fight parts.
     await page.waitForFunction(() => window.sound.musicState().battle?.status === 'ready', null, { timeout: 12000 });
     const copied = await page.evaluate(() => {
-      const current = window.sound.musicState().tracks.get('combat-copper-sun');
+      const current = window.sound.musicState().tracks.get('combat-saltwind');
       return { file: current.parts, version: new URL(current.el.src).searchParams.get('mix') };
     });
-    assert.equal(copied.file, 'second-wind/parts/copper-sun.ogg');
+    assert.equal(copied.file, 'fang-and-feather/parts/saltwind.ogg');
     assert.equal(copied.version, SCORE_VERSION);
     console.log('Live Sunscorch music and fight parts OK');
     await instance.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
@@ -157,11 +164,11 @@ try {
     await click('quit');
     await click('quit');
     await page.waitForFunction(() => window.store.profile.runs === 1 && window.store.kept, null, { timeout: 24000 });
-    await active('music-over-the-hill');
+    await active('music-through-the-gate');
     console.log('Finished one run and banked its rewards');
   });
   const held = JSON.parse(decodeURIComponent(new SaveStore(progress).read(settings)));
-  assert.equal(held.musicDefaults, 'second-wind');
+  assert.equal(held.musicDefaults, 'fang-and-feather');
   assert.equal(held.music, .37);
   assert.equal(held.firstRunStarted, true);
   assert.ok(new SaveStore(progress).read(user));

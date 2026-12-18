@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs';
 import { chromium, firefox, webkit } from 'playwright-core';
 import { createServer } from '../server.js';
 import { SCORE_VERSION } from '../public/js/engine/music-output.js';
-import { SECOND_WIND } from '../public/js/engine/combat-music.js';
+import { FANG_AND_FEATHER } from '../public/js/engine/combat-music.js';
 
 const opt = (key, fallback) => process.argv.find(arg => arg.startsWith('--' + key + '='))?.split('=')[1] || fallback;
 const kind = opt('engine', 'chromium'), force = process.argv.includes('--mp3');
@@ -54,13 +54,13 @@ try {
     const song = document.querySelector('audio');
     return !song.paused && song.readyState >= 2 && song.currentTime > .15;
   });
-  await page.waitForFunction(() => document.querySelector('audio').src.includes('iron-wings'));
-  assert.equal(await list.count(), SECOND_WIND.length);
-  assert.equal(await name(), 'Iron Wings');
+  await page.waitForFunction(() => document.querySelector('audio').src.includes('wingclap'));
+  assert.equal(await list.count(), FANG_AND_FEATHER.length);
+  assert.equal(await name(), 'Wingclap');
   const landing = new URL(page.url());
   assert.equal(landing.searchParams.get('mix'), SCORE_VERSION);
   assert.equal(landing.searchParams.get('from'), 'bookmark');
-  assert.equal(landing.hash, '#iron-wings');
+  assert.equal(landing.hash, '#wingclap');
   for (const [width, height] of [[1440,900], [1366,768], [720,640], [390,844], [320,580], [1200,820]]) {
     await page.setViewportSize({ width, height });
     await page.evaluate(() => scrollTo(0, 0));
@@ -107,7 +107,7 @@ try {
   await page.click('#repeat');
   await page.click('#next');
   await wait();
-  assert.equal(await name(), 'Skybreaker');
+  assert.equal(await name(), 'Sky Hunt');
   if (adaptive) {
     const previous = await started();
     await buttons.nth(2).click();
@@ -115,7 +115,7 @@ try {
     assert.equal(parts.length, 2);
     await buttons.nth(0).click();
   }
-  for (const [i, t] of SECOND_WIND.entries()) {
+  for (const [i, t] of FANG_AND_FEATHER.entries()) {
     await list.nth(i).click();
     await wait();
     // Audio can start before the new landscape finishes downloading.
@@ -140,27 +140,27 @@ try {
   await page.click('#highlight');
   const atCue = () => page.waitForFunction(() => {
     const song = document.querySelector('audio');
-    return !song.paused && !song.seeking && song.currentTime > 36 && song.currentTime < 40;
+    return !song.paused && !song.seeking && song.currentTime > 35 && song.currentTime < 39;
   });
   await atCue();
-  assert.equal(await name(), 'Run with the Stag');
+  assert.equal(await name(), 'Outfox');
   const cue = new URL(page.url());
-  assert.equal(cue.searchParams.get('t'), '36');
+  assert.equal(cue.searchParams.get('t'), '35');
   assert.equal(cue.searchParams.get('from'), 'bookmark');
-  assert.equal(cue.hash, '#run-with-the-stag');
+  assert.equal(cue.hash, '#outfox');
   await page.click('#next');
   await wait();
   assert.equal(new URL(page.url()).searchParams.has('t'), false);
-  assert.equal(await name(), 'Black Glass');
+  assert.equal(await name(), 'All Teeth');
   assert.ok(await page.locator('audio').evaluate(el => el.currentTime < 5));
 
   const starts = await started();
   const downloads = songs.length;
   await page.goto(cue.href);
-  await page.waitForFunction(() => document.getElementById('elapsed').textContent === '0:36');
+  await page.waitForFunction(() => document.getElementById('elapsed').textContent === '0:35');
   const seek = page.locator('#seek');
   await seek.press('ArrowRight');
-  assert.ok(Number(await seek.inputValue()) > 36);
+  assert.ok(Number(await seek.inputValue()) > 35);
   assert.equal(songs.length, downloads, 'scrubbing before Play leaves playback unloaded');
   await page.click('#play');
   await atCue();
@@ -188,18 +188,18 @@ try {
     assert.equal((await simulateError('MEDIA_ERR_DECODE')).same, false);
     await wait();
     const after = await page.locator('audio').evaluate(a => ({ file: a.currentSrc, time: a.currentTime }));
-    assert.ok(after.file.endsWith('/run-with-the-stag.mp3?mix=' + SCORE_VERSION));
+    assert.ok(after.file.endsWith('/outfox.mp3?mix=' + SCORE_VERSION));
     assert.ok(after.time >= before - .1 && after.time < before + 3, 'format switch must keep the phrase');
     if (!live) {
       // Also fail before loadedmetadata with a real, undecodable response.
-      await page.route(/\/run-with-the-stag\.ogg\?/, route =>
+      await page.route(/\/outfox\.ogg\?/, route =>
         route.fulfill({ contentType: 'audio/ogg', body: 'invalid audio' }));
       await page.reload();
-      assert.equal(await page.locator('#elapsed').innerText(), '0:36');
-      assert.ok(await page.locator('audio').evaluate(a => a.paused && a.src.includes('run-with-the-stag.ogg')));
+      assert.equal(await page.locator('#elapsed').innerText(), '0:35');
+      assert.ok(await page.locator('audio').evaluate(a => a.paused && a.src.includes('outfox.ogg')));
       await page.click('#play');
       await atCue();
-      assert.ok(await page.locator('audio').evaluate(a => a.currentSrc.includes('run-with-the-stag.mp3')));
+      assert.ok(await page.locator('audio').evaluate(a => a.currentSrc.includes('outfox.mp3')));
     }
   }
   assert.deepEqual(errors, []);

@@ -1,6 +1,6 @@
 // Sound effects use Web Audio synthesis and short recordings. The music
 // player crossfades between recordings listed in audio/music/tracks.json.
-// Live fights can add the recorded parts in second-wind/parts/manifest.json.
+// Live fights can add the recorded parts in fang-and-feather/parts/manifest.json.
 // A piece is listed as its file, or as { "file": ..., "gain": ... } to play it louder or softer.
 // Each piece is one file the browser loops natively. A piece with no file is silent.
 
@@ -15,6 +15,7 @@ import { weaponSoundChoice, scheduleWeaponSound } from './weapon-sounds.js';
 import { loadWeaponRecording, playWeaponRecording } from './weapon-recordings.js';
 import { playWeaponVoice } from './weapon-voices.js';
 import { prepareField, playField } from './foley.js';
+import { decodeSample } from './sample-strip.js';
 
 const MUSIC_DIR = 'audio/music/';
 // Recorded music is mastered loud; this keeps it level with the sound effects.
@@ -227,8 +228,8 @@ export function initAudio() {
 
 // ------------------------------------------------------------- samples --
 
-// The recorded sounds (audio/sfx/, credited in its CREDITS.md): the weather's thunder and rain,
-// the hero's steps on wet ground. Fetched and decoded once the sound
+// The weather recordings (audio/sfx/, credited in its CREDITS.md).
+// Fetched and decoded once the sound
 // starts; until a file is in, or if it never comes, its sound falls back to the synthesised one or
 // stays quiet.
 const SFX_DIR = 'audio/sfx/';
@@ -236,7 +237,6 @@ const SAMPLES = {
   thunder: ['thunder-2.ogg', 'thunder-3.ogg', 'thunder-4.ogg', 'thunder-5.ogg', 'thunder-6.ogg'],
   bigthunder: ['thunder-1.ogg'],
   rain: ['rain.ogg'],
-  wetstep: ['step-wet-1.ogg', 'step-wet-2.ogg', 'step-wet-3.ogg', 'step-wet-4.ogg', 'step-wet-5.ogg', 'step-wet-6.ogg'],
 };
 // The procedural impact fallback also leaves room for the release.
 const IMPACT_GAIN = 10 ** (-4 / 20);
@@ -247,7 +247,7 @@ function loadSamples() {
   return Promise.all([...new Set(Object.values(SAMPLES).flat())].map(file =>
     fetch(SFX_DIR + file)
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(file))))
-      .then((data) => new Promise((ok, fail) => A.ctx.decodeAudioData(data, ok, fail)))
+      .then(data => decodeSample(A.ctx, data))
       .then((buf) => BUFS.set(file, buf))
       .catch(() => {})
   ));
@@ -482,12 +482,11 @@ const LIMITS = {
 // A night won's fanfare (dawn) strikes between a boss's fall and an evolution.
 const LEVEL = { evolve: 1.6, chest3: 0.72, record: 1.8, rumble: 0.55, warnswarm: 5.5, warnpack: 4, furyready: 1.4, dawn: 1.2 };
 
-// The recorded weather's levels (the files are levelled to about -18 LUFS, the rain -20, the steps
-// peaking at -3 dBFS). The opening clap's echo: a repeat every `delay` seconds, each `feedback`
+// The recorded weather's levels (the files are levelled to about -18 LUFS, the rain -20).
+// The opening clap's echo: a repeat every `delay` seconds, each `feedback`
 // as loud as the last and darker (`lp`), all of them `wet` under the clap.
 const THUNDER = { vol: 0.5, big: 0.6, echo: { delay: 0.42, feedback: 0.42, lp: 1400, wet: 0.55 } };
 const RAIN_LEVEL = 0.4;
-const WET_STEP = 0.15;
 
 // Each ultimate's chord in its launch (SFX.ult): the four notes, their wave and pace, at the
 // launch's level. The Whirlwind's stands in for a kind with none of its own.
@@ -979,7 +978,7 @@ const SFX = {
     if (!sample(t, 'bigthunder', { vol: THUNDER.big, pan: o.pan, echo: THUNDER.echo })) SFX.thunder(t, o);
   },
   // A step on wet ground (game/player.js, while it rains): a squelch in the mud.
-  wetstep: (t) => sample(t, 'wetstep', { vol: WET_STEP, rate: 0.9 + timbre() * 0.2 }),
+  wetstep: (t) => noise(t, { filter: 'bandpass', f0: 670, f1: 1650, q: .68, dur: .138, vol: .064 }),
   // A crypt's lord waking: a short sting, two low stabs.
   lordsting: (t) => {
     tone(t, { type: 'sawtooth', f0: 147, dur: 0.18, vol: 0.12, lp: 1200 });
@@ -1326,7 +1325,7 @@ export function sfx(name, opts = {}) {
     }
     // A missed swing is only a release. Contacts are dispatched by hitEnemy,
     // never queued ahead of a projectile or inferred from the attack timer.
-    const recorded = (style === 'current' || style.startsWith('clip:')) && opts.weaponSound !== false &&
+    const recorded = (style === 'current' || style.startsWith('clip:')) &&
       playField(A.ctx, BUS, name, opts, t + .005, BUS === A.combatBus ? A.activity : 0);
     if (!recorded) {
       if (opts.weaponId && opts.weaponSound !== false &&
@@ -1689,7 +1688,7 @@ function track(name) {
   el.loop = true;
   const { gain } = connectMusic(el, 0);
   const score = battleParts(file);
-  const parts = score && file.replace('second-wind/', 'second-wind/parts/');
+  const parts = score && file.replace('fang-and-feather/', 'fang-and-feather/parts/');
   t = { el, gain, level, score, parts, entries: 0, playing: false, fadeTimer: 0, pendingStart: null, retryTimer: 0, retries: 0, resumeAt: null };
   el.addEventListener('playing', () => {
     if (!t.playing) { el.pause(); return; }
@@ -1729,7 +1728,9 @@ function track(name) {
     // WebKit's Windows media player can rewind a loop and pause without
     // firing ended. Only recover a rewind from the final beat. Ignore a
     // user pause elsewhere, a hidden tab or a track on its way out.
-    const atStart = () => el.currentTime <= .05;
+    // MP3 frames and queued media events can put the paused playhead
+    // several frames past zero (observed at 70 ms on the last boss).
+    const atStart = () => el.currentTime <= .2;
     let lastBeat = false;
     el.addEventListener('timeupdate', () => {
       // WebKit can report zero a frame before pause. Remember the final

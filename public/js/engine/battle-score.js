@@ -1,13 +1,14 @@
 // The recording is the clock. Each answer has a place in its harmony.
 // Never let a free-running beat timer drift away from an HTML media player.
 import { BATTLE_PARTS } from './battle-parts.js';
+import { stripLead } from './sample-strip.js';
 
 const RATE = 44100;
 const LOOK_AHEAD = .21;
 const FIRST = 0, SECOND = 1, TURN = 2, STING = 3;
 
 export function battleParts(file) {
-  const match = /^second-wind\/([a-z-]+)\.ogg$/.exec(file);
+  const match = /^fang-and-feather\/([a-z-]+)\.ogg$/.exec(file);
   return match && Object.hasOwn(BATTLE_PARTS, match[1]) ? BATTLE_PARTS[match[1]] : null;
 }
 
@@ -50,6 +51,7 @@ export function phrase(score, bar, intensity, pass) {
 export class BattleScore {
   constructor(ctx) {
     this.ctx = ctx;
+    this.lead = 0;
     this.voices = new Set();
     this.starts = 0;
     this.offsets = new Float64Array(10);
@@ -82,8 +84,9 @@ export class BattleScore {
       if (request.signal.aborted) return;
       // Reject stale strips and misplaced codec fallbacks. The decoder
       // may resample to the hardware rate, so compare durations in seconds.
-      const duration = (Math.max(...score.grid) + 1) * score.stride / RATE;
-      if (!Number.isFinite(buffer?.duration) || Math.abs(buffer.duration - duration) > .005) throw new Error('Wrong battle parts');
+      const frames = (Math.max(...score.grid) + 1) * score.stride;
+      this.lead = stripLead(buffer, frames, /\.mp3(?:\?|$)/.test(url));
+      if (this.lead === null) throw new Error('Wrong battle parts');
       this.buffer = buffer;
       this.status = 'ready';
     } catch {
@@ -136,7 +139,7 @@ export class BattleScore {
       this.voices.delete(voice);
     };
     try {
-      source.start(when, slot * stride + skip, stride - skip);
+      source.start(when, this.lead + slot * stride + skip, stride - skip);
       this.starts++;
     } catch {
       // A context can be closed while the music element is still playing.

@@ -1,6 +1,6 @@
 # Forest Survivor · Release kit
 
-[Play](https://gamevibe.si/) · [Trailer and guide](https://gamevibe.si/guide/) · [Original soundtrack](https://gamevibe.si/soundtrack/) · [Store copy](store-copy.md) · [Music and hero review](../reviews/2026-12-18-second-wind-3.md) · [Playtest report](../reviews/2026-12-17-second-wind.md)
+[Play](https://gamevibe.si/) · [Trailer and guide](https://gamevibe.si/guide/) · [Original soundtrack](https://gamevibe.si/soundtrack/) · [Store copy](store-copy.md) · [Music and combat audio](../reviews/2026-12-18-fang-and-feather.md) · [Hero review](../reviews/2026-12-18-second-wind-3.md) · [Playtest report](../reviews/2026-12-17-second-wind.md)
 
 ## Choose what to publish
 
@@ -30,7 +30,7 @@ Use the [store copy](store-copy.md) as a draft. The trailer and screenshots show
 
 The new score uses original melodies and arrangements. Its 15 songs and the trailer have no vocals or samples of commercial songs. The finished tracks use synthesis, individual notes and drum hits from [VSCO Community](https://versilian-studios.com/vsco-community/), [VCSL](https://versilian-studios.com/vcsl/) and [Meta Steel Guitar](https://github.com/facebookincubator/Meta-open-sound/tree/514c926efecdb3c7812bf00eedf8e5c8d61dd681/systems/instruments/meta-steel-guitar), all CC0, and separately licensed virtual instruments. The licences apply to different materials. Do not mark the entire game or soundtrack CC0.
 
-- [Second Wind credits](../public/audio/music/second-wind/CREDITS.md) list the instruments. The [Shreddage 3.5 Stratus FREE manual, pp. 39–40](https://www.impactsoundworks.com/manuals/Shreddage%203.5%20Stratus%20FREE%20Manual.pdf#page=39), [Native Instruments sound licence](https://www.native-instruments.com/pages/end-user-license-agreement) and [Cakewalk instrument licence, §4](https://store.steampowered.com//eula/606290_eula_0) distinguish music production from redistribution of instrument content. Distribute the mixes. Keep the instrument software, presets, isolated performances and unprocessed samples out of the release.
+- [Fang & Feather credits](../public/audio/music/fang-and-feather/CREDITS.md) list the new music and its individual instrument recordings. The [sound credits](../public/audio/sfx/CREDITS.md) cover the field recordings, weather and selectable clips. Keep the credits and licence files bundled with each release.
 - [Other music](../public/audio/music/CREDITS.md) includes the earlier score, seven [curated CC0 tracks](../public/audio/music/curated/CREDITS.md) and the [long combat choices](../public/audio/music/combat/README.md). Two older country tracks now have newly rendered steel guitar parts using MuseScore_General. Leave the prior mixes out of new packages. This avoids an ambiguity over distributing the original instrument sounds inside software under [Ample Sound §6(d)](https://www.amplesound.net/en/EULA-Ample.pdf#page=6).
 - Preserve the [effects and source credits](../public/audio/sfx/CREDITS.md), including the licences and adaptation details for the CC BY and CC BY-SA recordings. The trailer contains music only.
 - Keep the [art notices](../public/assets/art/CREDITS.md), [visual effect notices](../public/assets/art/VFX-CREDITS.md), [font and UI licences](../public/assets/ui/CREDITS.md), [Knight licence](../public/assets/knight-plumed/LICENSE.txt), and Electron and Chromium notices with the game. The Windows ZIP includes a readable Credits folder.
@@ -51,6 +51,9 @@ node tools/village-flow-check.mjs --dir=dist/itch
 node tools/village-flow-check.mjs --demo --dir=dist/itch-demo
 node tools/music-flow-check.mjs --dir=dist/itch --channel=chrome
 node tools/music-battle-check.mjs --dir=dist/itch
+node tools/field-check.mjs --dir=dist/itch
+node tools/combat-mix-check.mjs --dir=dist/itch --warnings
+node tools/weapon-audio-proof.mjs
 node tools/album-check.mjs
 node tools/hero-versions/check.mjs
 node tools/guide-flow-check.mjs
@@ -66,21 +69,21 @@ Add `--product-url=https://...` to the HTML demo build only after a real store p
 
 The source of the captures is a local game with the full roster, purchased Armory ranks, ordinary health, no invulnerability and the default V2 sheets. An automated player supplies movement. The recorder advances real game logic to each scene and renders every presentation frame of the selected shot. Each location and timestamp is in [press-clips.mjs](../tools/press-clips.mjs).
 
-Use Chrome and FFmpeg with x264. The music step needs the [studio prerequisites and lossless Skybreaker master](../tools/music/second-wind/README.md). The commands below use the ignored working directory `output/trailer/`. Use an empty folder for a new shoot. The recorder skips clips with a completed frame log. Allow several GB of temporary space.
+Use Chrome and FFmpeg with x264. The music step needs the [studio prerequisites and lossless Sky Hunt master](../tools/music/fang-and-feather/README.md). The commands below use the ignored working directory `output/trailer/`. Use an empty folder for a new shoot. The recorder skips clips with a completed frame log. Allow several GB of temporary space.
 
 ```powershell
 node tools/press-art.mjs --frames=output/trailer/end
 node tools/press-clips.mjs
-python -B tools/music/second-wind/trailer.py
+python -B tools/music/fang-and-feather/trailer.py
 python -B tools/press-cut.py
 ```
 
-[The edit](../tools/press-cut.py) uses 80 frames per bar at 180 BPM. A 32-bar cut leads into [a new orchestral cadence](../tools/music/second-wind/trailer.py). The master contains 2,760 frames in 46 seconds at 1920 × 1080 and 60 fps. Watch each cut after a gameplay change. A different drop or level-up can change a shot.
+[The edit](../tools/press-cut.py) uses 80 frames per bar at 180 BPM. A 32-bar cut leads into [the brass and harp cadence](../tools/music/fang-and-feather/trailer.py). The master contains 2,760 frames in 46 seconds at 1920 × 1080 and 60 fps. For a soundtrack change alone, run `python -B tools/music/fang-and-feather/trailer.py --remux public/guide/forest-survivor.mp4 dist/press-kit/forest-survivor.mp4` to replace the audio and verify the original video streams by hash. Watch each cut after a gameplay change. A different drop or level-up can change a shot.
 
 The website streams a smaller copy on demand. After checking the master, generate the guide copy and copy the matching village frame.
 
 ```powershell
-ffmpeg -i dist/press-kit/forest-survivor.mp4 -i output/trailer/skybreaker-trailer.wav -map 0:v:0 -map 1:a:0 -vf "scale=960:540:flags=area,format=yuv420p" -c:v libx264 -preset slow -threads 6 -crf 21 -maxrate 6200k -bufsize 7500k -g 120 -c:a aac -b:a 192k -movflags +faststart public/guide/forest-survivor.mp4
+ffmpeg -i dist/press-kit/forest-survivor.mp4 -i output/trailer/sky-hunt-trailer.wav -map 0:v:0 -map 1:a:0 -vf "scale=960:540:flags=area,format=yuv420p" -c:v libx264 -preset slow -threads 6 -crf 21 -maxrate 6200k -bufsize 7500k -g 120 -c:a aac -b:a 192k -movflags +faststart public/guide/forest-survivor.mp4
 Copy-Item -LiteralPath dist/press-kit/screenshots/02-camp.png -Destination public/guide/village.png
 node tools/guide-flow-check.mjs
 ```

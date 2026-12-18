@@ -5,7 +5,7 @@ import { MusicMenu, trackHelp, trackLength } from '../public/js/ui/music-menu.js
 import { OptionsScreen, TitleScreen } from '../public/js/ui/screens.js';
 import { PauseOverlay } from '../public/js/ui/gamescreen.js';
 import { Game } from '../public/js/game/game.js';
-import { MUSIC_ROLES, SECOND_WIND, CLASSIC_MUSIC, WATCHFIRE_MUSIC, DEFAULT_MUSIC, musicTracksForRole, recordingFor } from '../public/js/engine/combat-music.js';
+import { MUSIC_ROLES, FANG_AND_FEATHER, CLASSIC_MUSIC, WATCHFIRE_MUSIC, DEFAULT_MUSIC, musicTracksForRole, recordingFor } from '../public/js/engine/combat-music.js';
 import { SCORE_VERSION } from '../public/js/engine/music-output.js';
 import { loadSettings } from '../public/js/engine/storage.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
@@ -280,15 +280,15 @@ test('the two music pickers show the same rounded lengths as the score book and 
 });
 
 test('each new song has a two-line tip with its place, style, tempo and actual running time', () => {
-  for (const track of SECOND_WIND) {
+  for (const track of FANG_AND_FEATHER) {
     const lines = wrapText(trackHelp(track), 196);
-    assert.deepEqual(lines, [`{Second Wind} · ${track.place}`, `${track.genre} · ${track.bpm} BPM · ${trackLength(track)}`]);
+    assert.deepEqual(lines, [`{Fang & Feather} · ${track.place}`, `${track.genre} · ${track.bpm} BPM · ${trackLength(track)}`]);
   }
   const a = app(), menu = new MusicMenu(a, audio()), h = harness(menu.draw.bind(menu));
   menu.setRole('boss');
   h.frame();
-  const tip = showTrack(a, h, 'skybreaker', musicTracksForRole('boss')).help;
-  assert.equal(tip, '{Second Wind} · Final boss\nPower metal · 180 BPM · 2:19');
+  const tip = showTrack(a, h, 'sky-hunt', musicTracksForRole('boss')).help;
+  assert.equal(tip, '{Fang & Feather} · Final boss\nSpeed rock · 180 BPM · 2:19');
 });
 
 test('automatic previews follow the paused map or floor even while the boss music is playing', () => {
@@ -330,7 +330,7 @@ test('switching to the new score preserves a way back to all four saved choices'
   assert.equal(a.ui.focusId, 'soundtrack_boss-battle-2');
 });
 
-test('a player can keep Classic across a restart and change back to Second Wind', () => {
+test('a player can keep Classic across a restart and change back to Fang & Feather', () => {
   reset();
   for (const [from, to] of [[DEFAULT_MUSIC, CLASSIC_MUSIC], [CLASSIC_MUSIC, DEFAULT_MUSIC]]) {
     const a = app(), sound = audio();
@@ -387,9 +387,9 @@ test('Full album opens the previewed song without changing settings', () => {
   const opened = [], prior = globalThis.window;
   try {
     globalThis.window = { open: (...args) => opened.push(args) };
-    menu.preview('iron-wings');
+    menu.preview('wingclap');
     h.click(item(a, 'music_album'));
-    assert.deepEqual(opened, [['soundtrack/?mix=' + SCORE_VERSION + '#iron-wings', '_blank', 'noopener,noreferrer']]);
+    assert.deepEqual(opened, [['soundtrack/?mix=' + SCORE_VERSION + '#wingclap', '_blank', 'noopener,noreferrer']]);
     assert.deepEqual(loadSettings().musicTracks, DEFAULT_MUSIC);
   } finally {
     if (prior === undefined) delete globalThis.window;

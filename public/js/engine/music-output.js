@@ -1,17 +1,17 @@
 // Choose the playable copy before assigning src. No download probe and no
 // change to the recording id saved in Options.
 export function musicFile(file, probe) {
-  if (/^(second-wind|watchfire|curated)\/.+\.ogg$/.test(file) && probe?.canPlayType?.('audio/ogg; codecs="vorbis"') === '' &&
+  if (/^(fang-and-feather|watchfire|curated)\/.+\.ogg$/.test(file) && probe?.canPlayType?.('audio/ogg; codecs="vorbis"') === '' &&
       probe.canPlayType('audio/mpeg')) return 'portable/' + file.slice(0, -4) + '.mp3';
   return file;
 }
 
 // Keep saved ids and relative asset paths stable when a mix is replaced.
 // The game, previews, extra fight parts and album use the same revision.
-export const SCORE_VERSION = 'second-wind-3';
+export const SCORE_VERSION = 'fang-and-feather-1';
 export function recordingUrl(file, probe) {
   const path = musicFile(file, probe);
-  return /^(portable\/)?second-wind\//.test(path) ? path + '?mix=' + SCORE_VERSION : path;
+  return /^(portable\/)?fang-and-feather\//.test(path) ? path + '?mix=' + SCORE_VERSION : path;
 }
 
 // Some embedded players can play recordings but have no Web Audio API.

@@ -1,5 +1,6 @@
 """Weapons, human movement and rewards use the same physical set of props."""
 from session import Take
+from calls import add_calls
 from materials import *
 
 PAPER = [('s0164', .074), ('s0362', .067), ('s2212', .027)]
@@ -295,4 +296,5 @@ def scene():
     add(MOVES, 1, ultimate, 'ult-')
     add(MARRIAGES, 2, fusion, 'fusion-')
     add(MOTIFS, 1, motif)
+    add_calls(add)
     return cues
