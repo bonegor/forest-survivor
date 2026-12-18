@@ -1,6 +1,6 @@
 # Forest Survivor · Release kit
 
-[Play](https://gamevibe.si/) · [Trailer and guide](https://gamevibe.si/guide/) · [Original soundtrack](https://gamevibe.si/soundtrack/) · [Store copy](store-copy.md) · [Playtest report](../reviews/2026-12-17-second-wind.md)
+[Play](https://gamevibe.si/) · [Trailer and guide](https://gamevibe.si/guide/) · [Original soundtrack](https://gamevibe.si/soundtrack/) · [Store copy](store-copy.md) · [Music and hero review](../reviews/2026-12-18-second-wind-2.md) · [Playtest report](../reviews/2026-12-17-second-wind.md)
 
 ## Choose what to publish
 
@@ -15,7 +15,7 @@ The full game is already available in a browser. The clearest paid offer is the 
 | `forest-survivor-press-kit.zip` | Cover art, campaign stills, trailer, captions, copy and credits. For the publisher. |
 | `*.zip.sha256` | SHA-256 for the corresponding ZIP. Recalculate after any signing or repackaging. |
 
-For a paid Windows listing, choose **Downloadable** and attach the full Windows ZIP as the paid file. Mark the demo as free. A browser listing uses donations under [itch.io’s HTML5 policy](https://itch.io/docs/creators/html5). The two browser packages each have 640 files and about 494.3 MB of extracted contents. The build enforces a 500,000,000-byte limit. Keep the promotional video, store kit and other media outside these packages. The similarly sized demo shares the data and audio, then limits the playable content. It is a trial and offers no copy protection.
+For a paid Windows listing, choose **Downloadable** and attach the full Windows ZIP as the paid file. Mark the demo as free. A browser listing uses donations under [itch.io’s HTML5 policy](https://itch.io/docs/creators/html5). The two browser packages each have 667 files and about 499.3 MB of extracted contents. The build enforces a 500,000,000-byte limit. Keep the promotional video, store kit and other media outside these packages. The similarly sized demo shares the data and audio, then limits the playable content. It is a trial and offers no copy protection.
 
 Use the [store copy](store-copy.md) as a draft. The trailer and screenshots show a progressed save. Mention fantasy combat, flashing effects, optional gambling with in-game gold, the single-player personal records and the lack of mid-run resumption. Include the AI disclosure in the store’s own fields as well as the description. [itch.io’s quality guidelines](https://itch.io/docs/creators/quality-guidelines) describe those fields. Complete any local age and content questionnaires with the actual game in hand.
 
@@ -50,6 +50,9 @@ node tools/flow-check.mjs --dir=dist/itch
 node tools/village-flow-check.mjs --dir=dist/itch
 node tools/village-flow-check.mjs --demo --dir=dist/itch-demo
 node tools/music-flow-check.mjs --dir=dist/itch --channel=chrome
+node tools/music-battle-check.mjs --dir=dist/itch
+node tools/album-check.mjs
+node tools/hero-versions/check.mjs
 node tools/guide-flow-check.mjs
 npm run windows
 npm run windows:check -- --archive

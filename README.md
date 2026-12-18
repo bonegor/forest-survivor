@@ -16,6 +16,8 @@ The game is plain ES modules with no runtime dependencies: pixel-art sprites aut
 
 [**Play Second Wind**](https://gamevibe.si/soundtrack/) or open **Music** on the title screen, **Options → Choose Music** or **Pause → Music**. Choose **Full Album** on the website to hear whole songs without changing your game settings. The game uses ten-second previews while you browse.
 
+The second edition adds percussion as a crowd closes in and instrumental replies as a boss weakens. In the [album player](https://gamevibe.si/soundtrack/#iron-wings), switch between **Album**, **Skirmish** and **Horde** to compare the same passage. The extra instruments require Web Audio. Downloads and other players get the complete album arrangement.
+
 **By place** plays Over the Hill in the menus and Last Orders in the village. **By map** changes the battle song with the landscape. **By floor** follows each Dungeon Run floor. **By boss** plays Red Flag, Iron Wings and Skybreaker. The field song picks up where it left off after each fight. The two endings have separate music. Choose a single recording to keep that role the same across locations.
 
 New saves use **Second Wind**. Earlier versions automatically saved four tracks, even when you never opened the picker. On the first load, each slot still set to its old default moves to Second Wind. Other selections and your volume settings stay as they were.
@@ -26,7 +28,7 @@ Use **Second Wind** to switch every tab at once. **Classic** and **Watchfire** r
 
 The player prefers Ogg Vorbis and can use MP3 copies of the same game mixes and previews. Only the supported format is requested. In a browser without Web Audio, direct playback is available when the browser supports volume control. In that case the game has music only.
 
-The [Second Wind review](reviews/2026-12-17-second-wind.md) covers the new score, three progressive gates, equipment, player progression and releases. The [Watchfire playtest](reviews/2026-12-16-watchfire.md) records the previous build. To repeat the full night, run `node tools/night-check.mjs` with Chrome installed. A scripted Knight plays a Normal Darkwood run in a disposable local profile and checks the payout after reload. Allow about eighteen minutes. Timings, music cues and the victory screen go to `tools/out/night`.
+The [second edition review](reviews/2026-12-18-second-wind-2.md) covers the 23 hero sheets, ranged poses, new arrangements and in-game layers. The [Second Wind review](reviews/2026-12-17-second-wind.md) covers the new score, three progressive gates, equipment, player progression and releases. The [Watchfire playtest](reviews/2026-12-16-watchfire.md) records the previous build. To repeat the full night, run `node tools/night-check.mjs` with Chrome installed. A scripted Knight plays a Normal Darkwood run in a disposable local profile and checks the payout after reload. Allow about eighteen minutes. Timings, music cues and the victory screen go to `tools/out/night`.
 
 ## Packages and testing
 
@@ -403,9 +405,9 @@ reviews/                   design and code review notes
 
 V2 is the default for all 23 heroes. Append `?heroes=v1` to the game URL to use the original sprites for one tab. Remove the flag to return to V2. Neither choice changes the save.
 
-Run `node tools/hero-versions/serve.mjs` and open [the side-by-side preview](http://127.0.0.1:3019/). It uses the game's renderer and a temporary unlocked roster. Step through idles, walks, field combat, crypt strikes, hero selection and falls. With Chrome and the development dependencies installed, `node tools/hero-versions/check.mjs` exercises both sets and writes captures to `output/hero-versions/`.
+Run `node tools/hero-versions/serve.mjs` and open [the side-by-side preview](http://127.0.0.1:3019/). It uses the game's renderer and a temporary unlocked roster. Step through idles, walks, field combat, crypt strikes, hero selection and falls. **Eight directions** puts the hero in a clear crypt room and moves a target through all eight bearings. The Ranger, Trailblazer, Witch Hunter, Marksman, Boltguard, Sorcerer and Shadow adjust their release to the target’s height. With Chrome and the development dependencies installed, `node tools/hero-versions/check.mjs` exercises both sets and writes captures to `output/hero-versions/`.
 
-The [Watchfire playtest](reviews/2026-12-16-watchfire.md) shows the latest hero changes, camp, menu help and score, with measured results. The [earlier gameplay review](reviews/2026-12-15-gameplay.md) covers progression and the original V1 to V2 comparison.
+The [second edition review](reviews/2026-12-18-second-wind-2.md) covers the revised heroes and fight music. The [Watchfire playtest](reviews/2026-12-16-watchfire.md) covers the prior hero designs, camp, menu help and score. The [earlier gameplay review](reviews/2026-12-15-gameplay.md) covers progression and the original V1 to V2 comparison.
 
 ### Sprite Lab
 
