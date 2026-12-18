@@ -96,7 +96,9 @@ main { display: grid; grid-template-columns: minmax(0, 40fr) minmax(0, 56fr); ga
 .credits { cursor: pointer; font-size: 12px; padding: 6px 2px }
 details { font-size: 14px; color: var(--dim) }
 details p { margin: 8px 0 }
-details a { text-decoration: underline; text-underline-offset: 3px }
+details a, .note a { text-decoration: underline; text-underline-offset: 3px }
+#highlight { color: var(--gold) }
+#highlight:hover { color: var(--light) }
 #volume-control:not([hidden]) { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 16px; font: 13px var(--mono); color: var(--dim) }
 #volume { width: 120px; height: 24px; cursor: pointer; accent-color: var(--gold); margin: 0 }
 @media (min-width: 711px) and (max-height: 870px) {

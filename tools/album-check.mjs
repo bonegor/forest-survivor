@@ -44,7 +44,9 @@ try {
       };
     }
   }, force);
-  await page.goto(url + '#iron-wings');
+  // A bookmark to an earlier mix must resolve to the current take
+  // while keeping the requested song and any unrelated parameters.
+  await page.goto(url + '?mix=second-wind-2&from=bookmark#iron-wings');
   const list = page.locator('#list button');
   const name = () => page.locator('#song').innerText();
   const started = () => page.evaluate(() => window.started);
@@ -55,6 +57,10 @@ try {
   await page.waitForFunction(() => document.querySelector('audio').src.includes('iron-wings'));
   assert.equal(await list.count(), SECOND_WIND.length);
   assert.equal(await name(), 'Iron Wings');
+  const landing = new URL(page.url());
+  assert.equal(landing.searchParams.get('mix'), SCORE_VERSION);
+  assert.equal(landing.searchParams.get('from'), 'bookmark');
+  assert.equal(landing.hash, '#iron-wings');
   for (const [width, height] of [[1440,900], [1366,768], [720,640], [390,844], [320,580], [1200,820]]) {
     await page.setViewportSize({ width, height });
     await page.evaluate(() => scrollTo(0, 0));
@@ -125,8 +131,38 @@ try {
   }
   assert.ok([...parts, ...songs].every(s => s.endsWith('?mix=' + SCORE_VERSION)));
   assert.equal(parts.length, adaptive ? 2 : 0);
+
+  // The cue after the tracklist works in the current player or as a
+  // bookmark. Another selection clears the cue without losing the mix.
+  await page.click('#highlight');
+  const atCue = () => page.waitForFunction(() => {
+    const song = document.querySelector('audio');
+    return !song.paused && !song.seeking && song.currentTime > 36 && song.currentTime < 40;
+  });
+  await atCue();
+  assert.equal(await name(), 'Run with the Stag');
+  const cue = new URL(page.url());
+  assert.equal(cue.searchParams.get('t'), '36');
+  assert.equal(cue.searchParams.get('from'), 'bookmark');
+  assert.equal(cue.hash, '#run-with-the-stag');
+  await page.click('#next');
+  await wait();
+  assert.equal(new URL(page.url()).searchParams.has('t'), false);
+  assert.equal(await name(), 'Black Glass');
+  assert.ok(await page.locator('audio').evaluate(el => el.currentTime < 5));
+
+  const starts = await started();
+  const downloads = songs.length;
+  await page.goto(cue.href);
+  await page.waitForFunction(() => document.getElementById('elapsed').textContent === '0:36');
+  const seek = page.locator('#seek');
+  await seek.press('ArrowRight');
+  assert.ok(Number(await seek.inputValue()) > 36);
+  assert.equal(songs.length, downloads, 'scrubbing before Play leaves playback unloaded');
+  await page.click('#play');
+  await atCue();
   assert.deepEqual(errors, []);
-  console.log('Album passed', { adaptive, parts: parts.length, starts: await started() });
+  console.log('Album passed', { adaptive, parts: parts.length, starts, cue: await name() });
 } finally {
   await browser?.close();
   server?.close();

@@ -1,18 +1,19 @@
 """Bloomvale — bass fills, a clipped electric guitar and a horn line in conversation."""
-from score import Score
+from score import Score, Chord
 
 S = Score('Honey Thief', 140, 'A Dorian', 1624, 16, room=1.1, delay=.5)
-S.add('Yellow', 'brass', db=-3.9, pan=-.09, hall=.29, echo=.12, group='Melody')
+S.add('Yellow', 'brass', db=-4.53, pan=-.135, hall=.27, echo=.062, group='Melody')
 S.add('Bees', 'flute', db=-4.5, pan=.12, hall=.37, echo=.12, group='Melody')
-S.add('Queen', 'spark', db=-5.4, pan=.06, hall=.17, echo=.21, group='Melody')
-S.add('Nectar', 'wood', db=-4.5, pan=-.17, hall=.25, echo=.13, group='Melody')
+S.add('Queen', 'piano', db=-3.27, pan=.09, hall=.24, echo=.097, group='Melody')
+S.add('Nectar', 'wood', db=-4.14, pan=-.2, hall=.227, echo=.09, group='Melody')
 S.add('Drone', 'bass', db=-.3, duck=2.7)
-S.add('Pocket', 'clean_gtr', db=-7.6, pan=.32, hall=.15, echo=.08)
+S.add('Pocket', 'clean_gtr', db=-7.9, pan=.39, hall=.16, echo=.03)
 S.add('Punch', 'stab', db=-8, pan=.28, hall=.27)
 S.add('Bop', 'punch', db=-6, pan=-.26, hall=.25)
 S.add('Fuzz', 'round', db=-4, duck=3.6)
-S.add('kit', 'drums', db=-3.8, hall=.17)
-S.add('piano', db=-6.1, pan=-.26, hall=.24)
+S.add('kit', 'drums', db=-2.44, hall=.16)
+S.add('piano', 'key', db=-6.64, pan=-.33, hall=.21)
+S.add('kick', db=-2.3)
 S.add('snap', db=-6.2)
 S.add('clap', db=-10, pan=-.16)
 S.add('shaker', db=-15, pan=-.32)
@@ -61,7 +62,7 @@ def play(name, prog, mode, shift=0):
         if mode!='garden':
             S.kit(b, 'kick', 'X...x...x...x...' if big else 'x....+x.x..x..+.', 110)
             S.kit(b, 'snare', '....X..g....X.g.' if i%2 else '....X.......X...', 112)
-            S.kit(b, 'chh','xoXgxoXgxoXgxoXg' if big else 'x+Xox+Xo', 89)
+            S.kit(b, 'chh', ('XoX+Xo.gXoX+Xo.g' if i%2 else 'Xo.gXoX+Xo.gXoX+') if big else ('XoX.XoX.' if i%2 else 'X.XoX.Xo'), 91)
             S.kit(b, 'ohh', [6,14] if i%2 else [2,10], 90)
             S.hits('kick', b, [0,4,8,12] if big else [0,6,8,11],106,33)
             S.hits('snap',b,[4,12],103,56)
@@ -73,13 +74,38 @@ def play(name, prog, mode, shift=0):
                 if b:
                     S.hits('sweep',b-1,[8],96,78,length=8.5)
             if i in (3,7):
-                for j, tom in enumerate(('snare','tom_hi','tom_mid','tom_floor')):
-                    S.kit(b,tom,[12.55+j*.91],103+j*4)
-            S.low('Drone',b,c,GROOVES[(i+shift)%4],106,lo=28,gate=.76)
+                S.rest('kit', b, start=12)
+                S.rest('kick', b, start=12)
+                if i == 7:
+                    for j, tom in enumerate(('snare','tom_hi','tom_mid','tom_floor')):
+                        S.kit(b,tom,[12.07+j*.97],108+j*2)
+                else:
+                    S.kit(b,'snare',[12.1],114)
+                    S.kit(b,'kick',[13],108)
+                    if b%16==3:
+                        S.kit(b,'snare',[14.93],55)
+            # Walk to the next root. A major seventh wants its leading
+            # tone, while half-diminished chords keep the flattened fifth.
+            bass = []
+            for t, length, *attrs in GROOVES[(i+shift)%4]:
+                interval = attrs[0] if attrs else 0
+                if interval == 10:
+                    interval = c.steps[3] if len(c.steps)>3 else 9
+                elif interval == 7:
+                    interval = c.steps[2]
+                elif interval == 6:
+                    next_bass = Chord(prog.split()[(i+1)%8]).bass()
+                    interval = (next_bass-1 if next_bass>28 else next_bass+1) - c.bass()
+                bass.append((t,length,interval))
+            S.low('Drone',b,c,bass,106,lo=28,gate=.82)
             if big:
                 S.low('Fuzz',b,c,[(0,3),(6,1),(8,3),(12,2)],95)
             for k,t in enumerate((2,5,7,10,14) if i%2 else (1,3,6,9,13)):
-                S.strum('Pocket', b, t, 1.15 if k!=2 else 1.9, c.voice(56)[-3:], 92 + (9 if k==2 else 0), spread=.049,gate=.78)
+                notes = c.voice(56)[-3:]
+                if k%2:
+                    notes = notes[::-1]
+                S.strum('Pocket', b, t, (.91,1.08,1.9,.98,1.19)[k], notes,
+                        (92,75,105,90,81)[k], spread=.055 if k%2 else .081,gate=.76)
             if mode != 'hive':
                 S.strum('piano',b,0,4,c.voice(53),94,spread=.08)
                 S.strum('piano',b,7,3.8,c.voice(61),91,spread=.08)
@@ -183,10 +209,39 @@ S.rest('Fuzz',76,2)
 S.rest('Yellow',75,start=4)
 S.rest('Yellow',77,start=8)
 S.rest('Nectar',84,2)
-S.pocket(('Punch','Bop','Yellow'),-6)
+# Answer the trumpet with a tumbling keyboard pickup, leaving a
+# full beat clear before the next brass hit. No doubled attack.
+S.answers('Yellow',0,"""
+-:1 E5!:3 C5:3 A4:4 -:5 | F#5:3 D5:1 E5:3 -:9 |
+-:2 B4:4 D5:3 -:7 | C5:4 -:12 |
+E5:3 G5:1 A5:3 -:9 | D5:4 F#5:3 -:9 |
+B4:3 D5:1 F#5:4 -:8 | B4:4 G#4:4 -:8
+""",106,gate=.89)
+S.line('Queen',0,"""
+-:8 C5:3 E5:1 G5:3 -:1 | -:7 D4:1 F#4:3 A4:1 D5:3 -:1 |
+G4:2 B4:3 -:4 G4:1 B4 D5 F#5 | -:8 E4:3 -:1 G4 C5 |
+-:8 A4:3 E5:1 C5:4 | -:8 F#4:4 A4 D5 |
+-:8 F#4:3 B4:1 D5:4 | -:8 E4:3 -:1 E5 D5
+""",97)
+S.rest('Bop',5,2)
+S.rest('Punch',7)
+S.rest('Queen',20)
+S.rest('Yellow',44,2)
+S.rest('Bees',54,2)
+S.rest('Yellow',62)
+S.rest('Bees',77)
+S.rest('Fuzz',79,start=8)
+S.phrase('Yellow',lag=-6,connected=.91)
+S.phrase('Bees',stress=(-2,3,2,-1),lag=2)
+S.phrase('Queen',breath=2,lag=5,connected=.96)
+S.pocket(('Punch','Bop'),-6)
+S.pocket(('Pocket',),-4,9,grid=1)
+S.pocket(('Drone',),4,6,grid=1)
 S.pocket(('clap','snap'), 10)
 S.pocket(('Nectar','piano','shaker'),6,10,grid=1)
 S.shape(-.3,-1.15,.45,-.58,-2.35,.2,-1,.6,-1.35,1.1,-.45)
 S.shape(-.3,-.25,0,.7,-.85,0,0,-.3,0,.35,-.3,group='Bass')
-S.shape(0.5, 4.35, 3.8, 1.3, -0.25, 0, 4, 0.85, 3.1, 0.38, 4.23, group='Melody')
+S.shape(1.72,6.3,6.52,1.58,-.25,2.38,6.11,1.27,7.96,1.18,5.5,group='Melody')
+S.shape(-.55,-1.05,-.8,0,0,-.8,-1.15,-.38,-2.36,-.67,-.63,group='Guitars')
+S.shape(0,-.76,-.28,0,0,-.59,-.41,0,-1.63,0,-.4,group='Drums')
 S.mix={'Melody':1.68,'Guitars':2.65,'Harmony':-.7,'Bass':-.1}

@@ -8,7 +8,7 @@ export function musicFile(file, probe) {
 
 // Keep saved ids and relative asset paths stable when a mix is replaced.
 // The game, previews, extra fight parts and album use the same revision.
-export const SCORE_VERSION = 'second-wind-2';
+export const SCORE_VERSION = 'second-wind-3';
 export function recordingUrl(file, probe) {
   const path = musicFile(file, probe);
   return /^(portable\/)?second-wind\//.test(path) ? path + '?mix=' + SCORE_VERSION : path;

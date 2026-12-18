@@ -49,6 +49,10 @@ def perform(part, midi, velocity, duration, count, rng):
     # note. A truncated 110 ms sustain can otherwise be mostly breath.
     short = {'horn':'call', 'brass':'stab', 'bone':'punch', 'strings':'bows',
              'viola':'middle', 'cello':'low', 'fiddle':'chop', 'whistle':'tongue'}
+    # The flute staccatos start at concert A4. Below that, keep the
+    # low flute's natural attack. Slower notes have time to bloom.
+    if part == 'flute' and midi >= 69 and duration < .147:
+        part = 'pipe'
     if part in short and duration < (.16 if part in STRINGS else .18):
         part = short[part]
     patches = orchestra()[part]

@@ -6,7 +6,7 @@ The [current score](second-wind/CREDITS.md) includes fifteen original instrument
 
 Choose **Music** on the title screen, **Options → Choose Music** or **Pause → Music** to change the score. **By place**, **By map**, **By boss** and **By floor** follow the game. The pre-run list edits the role used by the selected mode. Browsing plays a ten-second preview. On first load, slots with the previous automatic selections move to Second Wind. Other selections stay in place.
 
-The second edition adds percussion and short instrumental responses to eleven fight songs. On the [album page](https://gamevibe.si/soundtrack/#iron-wings), choose **Skirmish** or **Horde** in browsers with Web Audio to hear those parts. In the game the music follows the fight automatically.
+The third edition opens on steel-string guitar and brings a new arrangement to every scene. Eleven fight songs have extra percussion and instrumental responses. On the [album page](https://gamevibe.si/soundtrack/#iron-wings), choose **Skirmish** or **Horde** in browsers with Web Audio to hear those parts. In the game the music follows the fight automatically.
 
 ## Watchfire
 

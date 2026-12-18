@@ -1,6 +1,6 @@
-import { SECOND_WIND as album } from '../js/engine/combat-music.js';
-import { recordingUrl, SCORE_VERSION } from '../js/engine/music-output.js?mix=second-wind-2';
-import { fightMix } from './fight-mix.js';
+import { SECOND_WIND as album } from '../js/engine/combat-music.js?mix=second-wind-3';
+import { recordingUrl, SCORE_VERSION } from '../js/engine/music-output.js?mix=second-wind-3';
+import { fightMix } from './fight-mix.js?mix=second-wind-3';
 
 const byId = id => document.getElementById(id);
 const audio = document.querySelector('audio');
@@ -50,6 +50,7 @@ const indexFromLink = () => Math.max(0, album.findIndex(t => t.id === location.h
 let index = 0;
 let source = '';
 let request = 0;
+let pendingTime = 0;
 
 byId('total').textContent = album.length + ' songs · ' + clock(Math.round(album.reduce((n, t) => n + t.seconds, 0)));
 const rows = album.map((t, i) => {
@@ -69,7 +70,7 @@ const rows = album.map((t, i) => {
 });
 
 function updateTime() {
-  const t = audio.currentTime || 0;
+  const t = pendingTime ?? audio.currentTime;
   seek.value = t;
   seek.style.setProperty('--played', (100 * t / seek.max) + '%');
   seek.setAttribute('aria-valuetext', clock(t) + ' of ' + byId('length').textContent);
@@ -113,7 +114,7 @@ function toggle() {
   }
 }
 
-function select(i, start, link = true) {
+function select(i, start, { link = true, at = 0 } = {}) {
   request++;
   rows[index].removeAttribute('aria-current');
   rows[index].removeAttribute('aria-label');
@@ -122,8 +123,8 @@ function select(i, start, link = true) {
   rows[index].setAttribute('aria-current', 'true');
   byId('song').textContent = t.name;
   const note = {
-    title: 'The horn call returns in the last boss fight.',
-    village: 'Fiddle and flute trade a tavern reel.',
+    title: 'Listen for the opening three notes again in Skybreaker.',
+    village: 'Guitar and piano trade the tune over a plucked cello.',
     results: 'The cello answers a falling piano line.',
     victory: 'The title melody returns in the strings.',
   }[t.cue];
@@ -137,20 +138,33 @@ function select(i, start, link = true) {
   byId('mp3').href = path(recordingUrl('portable/' + t.file.replace(/\.ogg$/, '.mp3')));
   byId('mp3').download = two(index + 1) + ' - ' + t.name + '.mp3';
   document.title = t.name + ' · Second Wind · Forest Survivor';
-  if (link) history.replaceState(null, '', '#' + t.id);
+  pendingTime = at > 0 && at < t.seconds ? at : 0;
+  if (link) {
+    const url = new URL(location.href);
+    url.hash = t.id;
+    if (pendingTime) url.searchParams.set('t', pendingTime);
+    else url.searchParams.delete('t');
+    history.replaceState(history.state, '', url);
+  }
   audio.pause();
   mix.select(t.file);
   source = path(recordingUrl(t.file, audio));
   audio.src = source;
   seek.max = t.seconds;
-  seek.disabled = true;
+  seek.disabled = false;
   showState();
   updateTime();
   if (start) play();
 }
 
 audio.addEventListener('timeupdate', updateTime);
-audio.addEventListener('loadedmetadata', () => { seek.disabled = false; });
+// A timestamp or a scrub before Play cues the selected passage without
+// downloading the recording. Apply it when the browser knows the duration.
+audio.addEventListener('loadedmetadata', () => {
+  if (pendingTime) audio.currentTime = pendingTime;
+  pendingTime = null;
+  updateTime();
+});
 audio.addEventListener('play', showState);
 audio.addEventListener('pause', showState);
 audio.addEventListener('playing', () => { byId('message').textContent = ''; });
@@ -165,7 +179,11 @@ audio.addEventListener('ended', () => {
   if (index + 1 < album.length) select(index + 1, true);
   else showState();
 });
-seek.addEventListener('input', () => { audio.currentTime = Number(seek.value); updateTime(); });
+seek.addEventListener('input', () => {
+  if (pendingTime !== null) pendingTime = Number(seek.value);
+  else audio.currentTime = Number(seek.value);
+  updateTime();
+});
 byId('play').addEventListener('click', toggle);
 byId('prev').addEventListener('click', () => select(index - 1, true));
 byId('next').addEventListener('click', () => select(index + 1, true));
@@ -173,11 +191,26 @@ byId('repeat').addEventListener('click', event => {
   audio.loop = !audio.loop;
   event.currentTarget.setAttribute('aria-pressed', String(audio.loop));
 });
-window.addEventListener('hashchange', () => select(indexFromLink(), !audio.paused, false));
+window.addEventListener('hashchange', () => select(indexFromLink(), !audio.paused));
+byId('highlight').addEventListener('click', event => {
+  if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  const url = new URL(event.currentTarget.href);
+  const i = album.findIndex(t => t.id === url.hash.slice(1));
+  if (i < 0) return;
+  event.preventDefault();
+  select(i, true, { at: Number(url.searchParams.get('t')) });
+});
 window.addEventListener('keydown', event => {
   if (event.code === 'Space' && !event.repeat && event.target === document.body) {
     event.preventDefault();
     toggle();
   }
 });
-select(indexFromLink(), false, false);
+// An old bookmark can carry an earlier mix tag. Keep the chosen
+// song and any other parameters when sharing the new recording.
+const landing = new URL(location.href);
+if (/^second-wind-\d+$/.test(landing.searchParams.get('mix')) && landing.searchParams.get('mix') !== SCORE_VERSION) {
+  landing.searchParams.set('mix', SCORE_VERSION);
+  history.replaceState(history.state, '', landing);
+}
+select(indexFromLink(), false, { link: false, at: Number(landing.searchParams.get('t')) });

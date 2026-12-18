@@ -4,16 +4,20 @@ from score import Score
 S = Score('Fire Below', 174, 'F Phrygian dominant', 964, 24, game=-16, room=1.38)
 S.add('Spur', 'zither', db=-2.7, pan=.12, hall=.28, echo=.14, group='Melody')
 S.add('Sparks', 'piano', db=-3.9, pan=-.18, hall=.32, group='Melody')
-S.add('Dervish', 'fiddle', db=-3.8, pan=.06, hall=.35, echo=.13, group='Melody')
+S.add('Dervish', 'fiddle', db=-4.15, pan=.11, hall=.31, echo=.085, group='Melody')
 S.add('Coal', 'cello', db=-3.5, pan=-.15, group='Melody')
-S.add('Steam','sail', db=-4.8, pan=.09, hall=.35, echo=.21, group='Melody')
-S.add('Strings','zither',db=-6,pan=-.3,hall=.3,echo=.1)
-S.add('Torch','wire',db=-9,pan=.32,hall=.3,echo=.16,duck=2)
+S.add('Steam','flute', db=-3.35, pan=.09, hall=.39, echo=.118, group='Melody')
+S.add('Strings','bend',db=-6.93,pan=-.33,hall=.26,echo=.061)
+S.add('Torch','wire',db=-10.3,pan=.37,hall=.24,echo=.126,duck=2)
 S.add('ka',db=-12,pan=.16)
 S.add('tek',db=-9,pan=-.24,hall=.34)
-S.add('clap',db=-8,pan=.17,hall=.38)
-S.add('round',db=-1.9,duck=3.9)
-S.add('snap',db=-5.4)
+S.add('clap',db=-10.83,pan=.17,hall=.38)
+S.add('round','bass',db=-1.49,duck=1.77)
+S.add('kick',db=-2.1)
+S.add('Frame','frame',db=-7.55,pan=.24,hall=.22)
+S.add('doum',db=-7.37,pan=-.14,hall=.27)
+S.add('kit','drums',db=-4.92,hall=.18)
+S.add('snap',db=-6.91)
 S.add('floor',db=-6)
 S.add('drum',db=-5.9,pan=-.19)
 S.add('hat',db=-15)
@@ -64,10 +68,26 @@ def dance(label, kind, harmony, line, *parts):
             S.hits('tek',b,[3,7,12,14],101)
         S.hits('drum',b,[0,6,12] if not race else [0,8],104)
         S.hits('clap',b,[4,7,10,12] if bare else [4,12],109)
-        S.hits('shaker',b,'X+o+x+o+X+o+x+o+',91)
+        if i!=7 and not bare:
+            S.hits('shaker',b,'X+o+x+o+X+o+x+o+' if i%2 else 'X+x+Xox+',87)
+        if i%4 != 3 and not bare:
+            S.hits('Frame',b,'X..+.gX..x..X.o.' if i%2 else 'X..+..X..o..X...',101)
+        if not bare or i>3:
+            S.hits('doum',b,[0,6,12] if i%2 else [0,6,9,12],101)
+        if race:
+            S.kit(b, 'kick', [0,4,8,12] if i!=7 else [0,4], 110)
+            S.kit(b, 'snare', [4,12] if i!=7 else [4], 114)
+            S.kit(b, 'ride', 'XoX+XoX+' if i!=7 else 'XoX+....', 91)
+            if i==7 and b!=47:
+                for j, drum in enumerate(('snare','kick','tom_hi','snare','tom_mid','tom_floor')):
+                    S.kit(b,drum,[10+j],(106,99,113,91,104,116)[j])
         if kind in ('answer','duel','solo','stomp'):
             for t in (0,6,12) if not bare else (0,3,6,10,12):
-                S.strum('Strings',b,t,2.1,c.voice(54),101 if t%6==0 else 89,spread=.18,gate=.76)
+                strings = c.voice(54)
+                if (b+t//3)%2:
+                    strings = strings[::-1]
+                S.strum('Strings',b,t,2.31,strings,99 if t%6==0 else 82,
+                        spread=.12 if t else .195,gate=.83)
         if bare:
             S.note('felt',b,0,13,c.bass(),95)
             S.pulse('harp',b,c,'0.123..2',95,47)
@@ -177,7 +197,39 @@ S.rest('Spur',92,2)
 S.rest('Steam',94,2)
 S.pocket(('clap','ka'),10)
 S.pocket(('tek','Strings'),-5)
-S.pocket(('Dervish','Coal'),-9)
+# Leave a hole for the hand drum on the way into the held flute
+# notes. The second player carries the high run over a lower ostinato.
+S.rest('drum',3,start=8)
+S.rest('snap',3,start=8)
+S.rest('clap',3,start=8)
+S.rest('kick',3,start=8)
+S.rest('Strings',3,start=8)
+S.rest('Frame',9)
+S.rest('Spur',15,start=9)
+S.rest('Steam',30,start=12)
+S.rest('Sparks',69,2)
+S.rest('Spur',89)
+S.rest('Torch',92,2)
+S.rest('doum',47,start=8)
+S.rest('clap',95,start=8)
+S.rest('kit',95,start=10)
+S.answers('Steam',24,"""
+F5!:7 C5:1 Db5:4 Ab5:3 -:1 | G5:5 Ab5:1 Eb5:4 C5:4 - |
+Db5:3 F5:1 Bb5:6 -:3 F5:3 | A5:6 Gb5 F5:4 -:4
+""",105,gate=.982)
+S.answers('Steam',88,"""
+Ab5:6 F5:2 Db5:6 - | C5:5 Eb5:1 Ab5:6 -:4 |
+F5:6 Db5:1 Bb4:1 F5:5 Db5:1 C5 | A4:4 C5:4 F5:4 -:4
+""",103,gate=.986)
+S.line('Coal',32, """
+F3:6 Ab3:2 Db4:5 -:3 | C4:4 Eb4:2 C4:2 Ab3:4 Eb3:4 |
+F3:4 Bb3:4 Db4:3 C4:1 Bb3:4 | A3:4 C4:3 Gb3:1 F3:5 -:3
+""",102)
+S.phrase('Dervish','Coal',stress=(-2,1,3,-4),lag=-9)
+S.phrase('Steam',stress=(4,-2,2,-3),lag=-7)
+S.phrase('Spur',lag=2,connected=.94)
+S.pocket(('Frame',),-7,6,grid=1)
+S.pocket(('doum','round'),3,3,grid=1)
 S.shape(-.5,-1.3,-.25,.25,.58,.2,-3.3,-.9,.45,-1.35,.27,1.15)
 S.shape(-.2,-.55,-.25,.25,.1,.25,-2.5,-.4,.15,-.7,.1,.3,group='Drums')
 S.shape(-0.1, 1.55, 1.82, 0.55, 0.42, 1.23, -0.5, 0.35, 1.4, 0.15, 1.15, 1.5, group='Melody')

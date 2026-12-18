@@ -46,11 +46,11 @@ PARTS = {
         ('x..g..X...xX..X+', '....X..o.X..x...'),
         ('..2.3..4..2..1..', '3..2..4..2.1..0.')),
     'run-with-the-stag': (
-        'drum', 'jingle', 'chop', 55, (24,56),
-        ('X..x.+X.x..+', '..oX.g..xX.o'),
-        ('x.+X..X.ox..', 'X.o..x+.oX.x'),
-        ('X..+..X.xxX.', '..oX..+..X+x'),
-        ('3..2.12..0..', '..230.2342..')),
+        'drum', 'jingle', 'pizz', 55, (24,56),
+        ('X..x.+X.x..+', '...X.g...x..'),
+        ('x.+X..X.ox..', '..o..x...X..'),
+        ('X..+..X.xxX.', '..oX..+..X.x'),
+        ('3..2.1...0..', '..230.2..2..')),
     'black-glass': (
         'floor', 'snare', 'punch', 39, (32,72),
         ('X..+..X....x..x.', '....g...X..o..+.'),
@@ -82,7 +82,7 @@ PARTS = {
         ('....X..g..oxXxX.', '....x..+X..x....'),
         ('0.0...2.3..2....', '.230.2.0')),
     'iron-wings': (
-        'kettle', 'march', 'call', 43, (24,64),
+        'kettle', 'march', 'call', 38, (24,64),
         ('X..+..X.x..+', '..+Xgo..oX..'),
         ('X....xx..X..', 'g..X.ox..Xgx'),
         ('X..x..X.xx..', '..oX..g.xXXx'),
@@ -143,10 +143,11 @@ def render(score, slug):
         wave = .46*np.tanh(wave/.46)
         return wave
 
-    # The claps on these two songs share a register with the melody.
-    # Give the lead space even under constant pressure.
-    rhythm = -25.5 if slug in ('fire-below', 'red-flag') else -22.5
-    sounds = [cue([(low, left, 1, -.12, -.003, None), (high, right, .78, .16, .006, None)], rhythm)
+    # Keep the metallic offbeats behind the guitar under a full horde.
+    # Leave space for the snare when extra claps join the band.
+    rhythm = {'fire-below':-25.5, 'red-flag':-25.5, 'run-with-the-stag':-24.25}.get(slug, -22.5)
+    upper = .49 if high == 'jingle' else .78
+    sounds = [cue([(low, left, 1, -.12, -.003, None), (high, right, upper, .16, .006, None)], rhythm)
               for left, right in (a, b, fill)]
     # An unpitched, single-beat response to an ultimate.
     sounds.append(cue([(low, 'X.x.............', 1, 0, 0, None),

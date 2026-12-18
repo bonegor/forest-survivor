@@ -72,7 +72,7 @@ function song(cue, place, id, name, genre, bpm, bars, start) {
     cue, place, role });
 }
 export const SECOND_WIND = Object.freeze([
-  song('title', 'Title', 'over-the-hill', 'Over the Hill', 'Orchestral', 112, 72, 24),
+  song('title', 'Title', 'over-the-hill', 'Over the Hill', 'Acoustic folk', 112, 72, 24),
   song('village', 'Camp', 'last-orders', 'Last Orders', 'Tavern reel', 126, 72, 16),
   song('desert', 'The Sunscorch', 'copper-sun', 'Copper Sun', 'Breakbeat', 160, 112, 32),
   song('frozen', 'The Frostfell', 'whitewater', 'Whitewater', 'Drum & bass', 175, 112, 24),

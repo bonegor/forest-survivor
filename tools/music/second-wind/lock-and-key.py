@@ -2,19 +2,22 @@
 from score import Score
 
 S = Score('Lock and Key', 150, 'D minor', 57, 8, room=1.77)
-S.add('Key','harpsi',db=-3.6,pan=-.12,hall=.3,echo=.12,group='Melody')
+S.add('Key','harpsi',db=-3.51,pan=-.21,hall=.259,echo=.078,group='Melody')
 S.add('Lock','pizz',db=-5,pan=.21,hall=.35,group='Melody')
 S.add('Gate','strings',db=-3.8,pan=-.16,hall=.41,group='Melody')
 S.add('Glass','ice',db=-9,pan=.17,hall=.41,echo=.16,group='Melody')
-S.add('Torch','reed',db=-4.5,pan=.14,echo=.13,group='Melody')
+S.add('Torch','reed',db=-4.93,pan=.13,echo=.081,group='Melody')
 S.add('Answer','viola',db=-5.4,pan=.24,hall=.34)
-S.add('Footsteps','plunk',db=-4.7,pan=-.13,hall=.26)
-S.add('Tick','stick',db=-12.3,pan=.22,hall=.41)
-S.add('floor',db=-6.1,pan=-.18)
+S.add('Footsteps','plunk',db=-3.45,pan=-.13,hall=.24)
+S.add('Tick','stick',db=-13.6,pan=.27,hall=.32)
+S.add('floor',db=-7.65,pan=-.22)
+S.add('Latch','cello',db=-4.18,pan=.18,hall=.36,group='Melody')
+S.add('Door','frame',db=-6.3,pan=.11,hall=.24)
+S.add('kick',db=-1.52)
 S.add('march',db=-8.2,pan=.13)
 S.add('pluck',db=-1.3,duck=2.7)
-S.add('vault',db=-8.4,pan=-.25,hall=.22,echo=.18)
-S.add('snap',db=-5.6)
+S.add('vault',db=-10.64,pan=-.25,hall=.22,echo=.18)
+S.add('snap',db=-6.88)
 S.add('hat',db=-16.4)
 
 THEME = """
@@ -57,7 +60,11 @@ def room(label, changes, kind, tune, *parts):
             S.drums(b,'x..+..x..+x.....' if i%2 else 'X..x..x.x..x..+.',
                     '....X..g....X.g.' if full else '........X.....g.', 'x+Xox+Xo',110,tone=29)
             S.hits('march',b,'....x......gx.gg' if full else '...+....x.......',97)
-            S.hits('floor',b,[3,10] if i%2 else [6,14],93,46)
+            if i%4 in (0,3):
+                S.hits('floor',b,[3,10] if i%2 else [6,14],93,46)
+            if i != 7:
+                S.hits('Door', b, ('X..o..x.X..+..o.', 'X.....o.x.o...+.',
+                                  'X..+.g..X.....x.', 'X.x...+.X..g....')[i%4],104 if full else 89)
             if i%4==3:
                 S.fill(b,12,roll='sg23' if i==7 else 'sk.g')
             if i==7:
@@ -152,7 +159,44 @@ S.rest('Key',75,3)
 S.rest('Lock',80,3)
 S.rest('Key',83,2)
 S.rest('Lock',85,2)
-S.pocket(('Gate','Answer'),-11)
+# Stop the harpsichord just long enough for a low imitation of
+# the four-note turn. Bring the answer back on the second manual.
+S.rest('Key',2)
+S.rest('Key',6,start=6)
+S.rest('Glass',11,start=8)
+S.rest('Gate',10,start=6)
+S.rest('Gate',32,2)
+S.rest('Key',48,start=8)
+S.rest('Glass',47,start=12)
+S.rest('Gate',75,start=8)
+S.rest('middle',74,2)
+S.rest('vault',72,3)
+S.rest('Tick',86)
+S.rest('march',87,start=10)
+S.rest('snap',87,start=10)
+S.rest('hat',87,start=10)
+S.line('Latch',1,"""
+-:8 E3:3 G3:1 A3 C#4 | D4:4 A3 F3 D3:5 -:3 |
+G3:4 D4:3 Bb3:1 G3:4 -:4 | -:16 | -:16 |
+A3:4 D4:3 E4:1 F4:5 D4:3 | C#4:4 A3:4 E3:6 -
+""",103,gate=.943)
+S.line('Latch',32,'D3:4 A3:4 F3:4 A3:4 | E3:4 A3:4 C#4:6 -',106)
+S.line('Latch',42,"""
+G3:4 D4:3 Bb3:1 G3:4 D3:4 | E3:5 A3:1 C#4:4 A3:4 - |
+D3:4 F3:3 G3:1 A3:6 - | Bb3:3 D4:1 G3:6 D3:5 -:1
+""",94)
+S.line('Latch',72,"""
+D3:4 - A3 D4:3 C#4:1 A3 F3 | E3:6 G3:2 A3:3 B3:1 C#4:4 |
+D4:4 F4:4 E4:6 D4 | Bb3:4 G3:6 D3:4 -
+""",107)
+S.answers('Torch',48,'D5:7 -:1 A4:6 - | C#5:6 E5 A4:5 -:3',99)
+S.answers('Gate',8,'D5!:5 E5:1 F5 A5:3 G5:1 F5:4 | E5:5 C#5:1 A4 C#5:6 -',107)
+S.rest('Lock',81,start=8)
+S.phrase('Gate','Latch',lag=-10)
+S.phrase('Torch',stress=(-2,1,3,-4),lag=-8,connected=.97)
+S.phrase('Key',breath=2,lag=2,connected=.958)
+S.pocket(('Door',),8,5,grid=1)
+S.pocket(('Answer',),-11)
 S.pocket(('Lock','Tick'),4)
 S.pocket(('middle','march'),-4)
 S.shape(-.5,.4,-1.2,.15,.45,-2.6,-.9,.45,.2,1.05,-.35)

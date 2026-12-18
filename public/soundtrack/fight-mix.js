@@ -2,7 +2,7 @@
 // game's recorded parts without interrupting playback or the download.
 // Leave the element's output alone, even if a decoder cannot play a part.
 import { BattleScore, battleParts } from '../js/engine/battle-score.js';
-import { recordingUrl } from '../js/engine/music-output.js?mix=second-wind-2';
+import { recordingUrl } from '../js/engine/music-output.js?mix=second-wind-3';
 
 export function fightMix(audio, root) {
   const Audio = window.AudioContext || window.webkitAudioContext;

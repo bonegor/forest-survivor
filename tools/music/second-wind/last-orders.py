@@ -1,22 +1,18 @@
-"""Village — the fiddler and the flautist take turns on a swung tavern tune."""
-from score import Chord, Score
+"""Village. Guitar and plucked cello under a swung tune for two friends."""
+from band import Band
+from score import Chord
 
-S = Score('Last Orders', 126, 'G major', 331, 16, room=1.09, mix=-15, game=-19.2, delay=1/3)
-S.add('Piper', 'flute', db=-3.6, pan=.12, hall=.33, echo=.12, group='Melody')
-S.add('Fiddler', 'fiddle', db=-4, pan=-.16, hall=.36, echo=.12, group='Melody')
-S.add('Cup', 'wood', db=-5.6, pan=.18, echo=.04, group='Melody')
-S.add('Kitchen', 'piano', db=-5.4, pan=-.14, hall=.25, group='Melody')
-S.add('Stool', 'plunk', db=-1.85, pan=-.035, hall=.19)
-S.add('Embers', 'harp', db=-6.4, pan=.27, echo=.075)
-S.add('Table', 'drum', db=-6.1, pan=.10, hall=.24)
-S.add('jingle', db=-17, pan=.30, hall=.26)
-S.add('clap',db=-11.5,pan=.08,hall=.35)
-S.add('Boots', 'frame', db=-8.2, pan=-.17, hall=.27)
-S.add('Clink', 'chime', db=-13, pan=.24, hall=.36)
-S.add('round', db=-4, duck=0)
-S.add('brass', db=-9, pan=-.23, hall=.34, group='Melody')
+S = Band('Last Orders', 126, 'G major', 331, 16, room=1.09, mix=-15, game=-19.2, delay=1/3)
+S.add('Traveller', 'acoustic', db=-2.43, pan=-.14, hall=.25, echo=.05, group='Melody')
+S.add('Kitchen', 'piano', db=-2.3, pan=.17, hall=.23, echo=.027, group='Melody')
+S.add('Stool', 'plunk', db=-2.7, pan=-.035, hall=.23, group='Bass')
+S.add('Fireside', 'viola', db=-7.55, pan=-.21, hall=.34)
+S.add('Table', 'drum', db=-5.4, pan=.08, hall=.19)
+S.add('Step', 'frame', db=-8, pan=-.16, hall=.26)
+S.add('Hands', 'clap', db=-13.85, pan=.11, hall=.25)
+S.add('Bells', 'jingle', db=-16.3, pan=-.33, hall=.23)
+S.add('Wood', 'stick', db=-11.4, pan=.14, hall=.17)
 
-# A short fall on the off-beat. The band leaves space for the foot taps.
 SONG = """
 B4:2 D5 G5:4 - D5 B4:2 | C5:2 B4 A4:3 G4:2 E4 D4:3 |
 G4:2 D4 G4:2 A4 B4:2 D5 E5:2 G5 | F#5:6 -:3 A4 B4 |
@@ -45,113 +41,133 @@ HOME = 'G Am7 G/B D7 C G D7 G'
 JIG = 'G D C G C G/B D G'
 LIGHTS = 'Em G Am7 Em C G D7 D'
 
-
-def play(label, seq, strength, loud=False):
-    a = S.cursor
-    for b, i, c in S.block(label, seq):
-        v = strength
-        S.low('Stool', b, c, [(0,3.8),(8,3.8,7),(14.67,1.3,12)] if i%2 else [(0,5),(8,5,7)], v, lo=36)
-        if strength>82:
-            S.low('round', b, c, [(0,4),(8,3.5,7)], v-7)
-        for t in (4,12):
-            S.strum('Embers', b, t, 3.8, c.voice(56), v-6, spread=.195)
-            if loud or i%2==0:
-                S.note('pizz', b, t+.09, 2, c.voice(57)[:2], v-10)
-            if loud:
-                S.hits('clap', b, [t], v-5)
-        if i%2:
-            S.pulse('Embers', b, c, '..23.4..2.31', v-8, lo=49, gate=2.3)
-        S.hits('Table', b, 'X..+.gX..+..' if loud else 'X.....+.....', v)
-        S.hits('Boots', b, '...x....gX..' if i%2 else '...x.....x..', v-2)
-        if loud or i>=4:
-            S.hits('jingle', b, 'x.gx.+x.gx.+', v-2)
-        if i==7:
-            S.hits('stick', b, [8, 10.67, 12, 14.67], v+5)
-            if loud:
-                S.pulse('Cup', b, c, '......234532', v, 49)
-        if i in (0,4):
-            S.note('Clink', b, 0, 5, c.root(78), v-11)
-        if loud:
-            S.note('viola', b, 0, 14, c.voice(51)[1], v-13)
-    return a
+FRETS = {
+    'G': (43,50,55,59,62,67), 'Am7': (45,52,55,60,64), 'G/B': (47,50,55,59,62,67),
+    'C': (48,52,55,60,64), 'D7': (50,57,60,66), 'D': (50,57,62,66), 'Em': (40,47,52,55,59,64),
+}
+# The second time around, break the phrase across two short pickups
+# and a rest. The piano keeps the guitar's falling offbeat response.
+AGAIN = """
+G4:2 B4 D5:2 G5 B5:2 A5 G5/:2 D5 | C5:3 E5:2 C5 A4:2 G4 E4:3 |
+G4:2 B4 D5:3 B4:2 D5 E5:2 G5 | A5/:3 F#5:2 D5 C5:3 - D5 E5 |
+G5:2 E5 C5~:2 D5 E5:2 G5 A5:2 E5 | D5:2 B4 G4:2 B4 D5:2 B4 G4:2 E4 |
+D4:2 G4 A4:2 C5 A4:2 F#4 D4 E4 F#4 | G4:3 B4:2 A4 G4/:3 -:3
+"""
+CHART = (
+    ('Pull up a chair', HOME, SONG, 1),
+    ('The piper', JIG, FANCY, 2),
+    ('Boots on oak', HOME, AGAIN, 3),
+    ('A familiar face', LIGHTS, SIDE, 1),
+    ('Window seat', LIGHTS, SIDE, 0),
+    ('The wager', JIG, FANCY, 3),
+    ('An empty cup', HOME, BACK, 0),
+    ('Last orders', HOME, SONG, 3),
+    ('One more dance', JIG, FANCY, 2),
+)
+P = S.stroke
 
 
-a = play('Pull up a chair', HOME, 93)
-S.line('Kitchen', a, SONG, 105, size=12, gate=1.32)
-S.line('Cup', a, SONG, 90, size=12, gate=1.29)
-a = play('The piper', JIG, 96)
-S.line('Piper', a, FANCY, 102, size=12)
-S.line('Kitchen', a, BACK, 91, size=12, gate=1.22)
-a = play('Boots on oak', HOME, 104, True)
-S.line('Fiddler', a, SONG, 107, size=12)
-S.line('Piper', a, SONG, 76, size=12, octave=1, lag=.07)
-S.line('Kitchen', a, BACK, 85, size=12)
-a = play('A familiar face', LIGHTS, 83)
-S.line('Cup', a, SIDE, 98, size=12)
-S.line('Kitchen', a, SIDE, 101, size=12, gate=1.45)
-a = play('Window seat', LIGHTS, 91)
-S.line('Piper', a, SIDE, 95, size=12)
-S.line('Fiddler', a+4, SIDE.split('|',4)[-1], 91, size=12)
-a = play('The wager', JIG, 101, True)
-S.line('Fiddler', a, FANCY, 106, size=12)
-S.line('Cup', a, FANCY, 92, size=12)
-S.line('brass', a, BACK, 85, size=12)
-a = play('An empty cup', HOME, 75)
-S.line('Kitchen', a, BACK, 93, size=12, octave=1)
-S.line('Cup', a+4, SONG.split('|',4)[-1], 82, size=12)
-a = play('Last orders', HOME, 106, True)
-S.line('Fiddler', a, SONG, 108, size=12)
-S.line('Piper', a, SONG, 93, size=12)
-S.line('brass', a, BACK, 90, size=12)
-a = play('One more dance', JIG, 96)
-S.line('Piper', a, FANCY, 94, size=12)
-S.line('Kitchen', a, FANCY, 87, size=12, gate=1.24)
-# The fiddler on the left tunes up in fifths under the piano, and
-# steals the tune for the second half of the first eight. The marimba
-# is the dry wooden answer on the right, no sustained octave double.
-S.add('Bench', 'chop', db=-6.2, pan=-.27, hall=.18)
-S.add('Friend', 'viola', db=-6.9, pan=-.22, hall=.33, group='Melody')
-S.answers('Cup',0,"""
--:6 D5:2 B4 G4:2 - | -:6 E4:2 G4 A4:3 |
--:6 D4:2 G4 B4:3 | A4:3 -:3 A4 D5 F#5 A5:3 |
--:12 | -:6 G4:2 A4 B4:3 | F#4:3 -:3 A4:3 F#4:3 | G4:3 -:9
-""",87,size=12)
-S.line('Bench', 0, 'G3:2 -:4 D4:2 -:4 | A3:2 -:4 E4:2 -:4 | B3:2 -:4 D4:2 -:4 | D4:2 -:4 A4:2 -:4',84,size=12,octave=1,gate=.62)
-S.rest('Kitchen',4,3)
-S.line('Fiddler',4,SONG.split('|',4)[-1],97,size=12)
-# A plucked bass walks into the next chord on upbeats.
-for start in (0,16,48,56):
-    S.answers('Stool', start+2,'B2:3 -:3 D3:2 B2 C3:2 C#3 | D3:4 -:2 A2:3 B2 C3 D3',98,size=12,gate=.84)
-    S.answers('Stool', start+6,'D3:4 -:2 A2:2 C3 B2:2 A2 | G2:6 -:3 D3 E3 F#3',98,size=12,gate=.83)
-for start in (8,16,40,56):
-    for i in (0,1,2,4,5,6):
-        S.pulse('Bench', start+i, Chord(S.changes[start+i]), '...10....21.', 91, 56, gate=.80)
-S.rest('Piper',16,4)
-S.rest('Fiddler',20,2)
-S.rest('Cup',24,3)
-S.rest('Kitchen',28,3)
-S.rest('Piper',36,2)
-S.rest('Cup',40,4)
-S.rest('Fiddler',44,2)
-S.rest('brass',40,2)
-S.rest('Piper',56,2)
-S.rest('Fiddler',58,2)
-S.rest('brass',60,2)
-S.answers('Kitchen',64,"""
-G3:6 -:3 D4:3 | F#3:3 A3:3 D4:3 F#4:3 |
-E4:4 -:2 G4:3 C5:3 | B4:6 -:3 G4 A4 B4 |
-C5:3 B4:3 G4:3 E4:3 | D4:3 G4:3 B4:3 D5:3 |
-F#4:6 -:3 D5:3 | G4:3 B4:3 -:3 D4 E4 F#4
-""",91,size=12,gate=1.18)
-S.line('Friend',24,"""
-B3:4 G3:2 E3:6 | G3:4 B3:2 D4:3 -:3 |
-C4:4 B3:2 A3:6 | G3:6 -:6 |
-G3:3 E3:3 C4:6 | B3:3 D4:3 G3:6 |
-A3:3 D4:3 C4:3 A3:3 | F#3:6 -:6
-""",88,size=12)
-S.pocket(('clap','Boots'), 11, 3, 4/3)
-S.pocket(('Fiddler','Bench'), -5)
-S.pocket(('Cup','Kitchen','Embers'), 3, 8, 4/3)
-S.shape(-.65, 0, .4, -.4, -.3, .45, -.8, .7, -.5)
-S.shape(0, -0.25, 0.3, -0.88, -0.36, 0, -0.1, -0.12, -0.75, group='Melody')
-S.mix = {'Melody': 1.48, 'Drums': -1.8, 'Bass':.3}
+def frets(b, i, chord, level, top):
+    keys = FRETS[chord.name]
+    if top:
+        # Keep the inner voice below the travelling note. Drop the
+        # thumb out for the high answer on the turn.
+        for t, note, force in ((0,0,81),(3,1,69),(6,0,73),(9,1,64)):
+            if (i == 7 and t > 3) or (i%2 and t == 9) or (note and b in (0,32,49,71)):
+                continue
+            # Let the melody take the string when it crosses the thumb.
+            at = b*16 + t*4/3
+            if any(key == keys[note] and start - .7 < at < start + duration
+                   for start, duration, key, *_ in S.tracks['Traveller']['notes'][-14:]):
+                continue
+            pitch = 55 if b == 13 and t == 6 else keys[note]
+            P('Traveller', b, t, 3.48 if note else 5.79, pitch, force, -11 if not note else 9)
+        return
+    if level == 0:
+        for j,t in enumerate((0,2,3,5,6,9)):
+            if b in (48,49) and j > 1:
+                return
+            P('Traveller', b, t, (6.2,3.8,2.1,2.2,5.25,2.72)[j],
+              keys[(0,1,-1,-2,1,-3)[j]], (74,61,65,57,71,68)[j], 4)
+        return
+    S.brush('Traveller', b, 0, keys[:3], 78 + 2*level, 2.45)
+    S.brush('Traveller', b, 3, keys[-4:], 84 + 2*level, 1.17 if i%2 else 1.84)
+    if i == 7:
+        return
+    if i in (0,2,6):
+        S.brush('Traveller', b, 5, keys[-2:], 59, .7, True)
+    S.brush('Traveller', b, 6, keys[:3], 75, 2.33)
+    S.brush('Traveller', b, 9, keys[1:], 82 + 3*level, 1.27)
+    if i in (1,5):
+        S.brush('Traveller', b, 11, keys[-2:], 64, .79, True)
+
+
+def friends(b, i, chord, level, top):
+    root = chord.bass(36)
+    fifth = root+7 if chord.name != 'G/B' else 50
+    if b not in (0,1,32,48):
+        P('Stool', b, 0, 3.3, root, 83 + 4*level, -10)
+        if i != 7:
+            P('Stool', b, 6, 2.43 if i%2 else 3.6, fifth if i%4 != 2 else root+12, 78+4*level, -12)
+        if level >= 2 and i in (1, 3, 5):
+            next_bass = Chord(S.changes[(b+1)%72]).bass(36)
+            P('Stool', b, 9.08, 1.87, root+12, 73, -4)
+            P('Stool', b, 11, .83, next_bass+1 if next_bass < root else next_bass-1, 67, -16)
+    if top and b > 1 and (level > 0 or i in (2,4,6)):
+        dyad = chord.nearest(S.last, 53, 71)
+        S.last = dyad
+        for t in ((3,9) if i not in (3,7) else (3,)):
+            if not level and t == 3:
+                continue
+            P('Kitchen', b, t, 1.48 if t == 3 else 1.82, dyad[1:], 55 + 6*level, 15, noise=9)
+    if b//8 in (2,3,6,7) and i not in (0,3,7):
+        P('Fireside', b, 0, 8.86 if i%2 else 11.46,
+          chord.root(48) if i != 6 else chord.root(48)+7, 64+3*level, -36)
+    if b == 0 or level == 0 and i != 7:
+        return
+    for t in (0,6):
+        if i == 7 and t:
+            continue
+        P('Table', b, t, 1.15, 60, (88 if t == 0 else 76) + 6*level, -3)
+    if i == 7:
+        if b not in (23,31,47,71):
+            for t, key, v in ((6,61,80),(8,62,66),(9,60,103),(11,61,63)):
+                P('Step', b, t, .85, key, v, 4)
+        return
+    for t in (3,9):
+        P('Step', b, t, .93, 60, 82 + 5*level + (i%2)*2, 8)
+        if level == 3 and b not in (18,44,57,60):
+            P('Hands', b, t, 1.5, 60, 92 if t == 9 else 75, 24, noise=8)
+    if level >= 2:
+        for t in (2, 5, 8, 11):
+            if t == 8 and i%2 == 0:
+                continue
+            P('Bells', b, t, .77, 60, 72 if t != 11 else 88, 8)
+        if i in (1,3,5):
+            P('Wood', b, 4.94, .8, 60, 57, -3)
+            P('Wood', b, 10.91, .86, 59, 61, 8)
+
+
+for label, harmony, _, _ in CHART:
+    S.block(label, harmony)
+S.last = None
+for bar, name in enumerate(S.changes):
+    section, i = divmod(bar,8)
+    _, _, tune, level = CHART[section]
+    chord = Chord(name)
+    guitar = section in (0,3,5,8) and i < 4 or section in (1,2,4,7) and i >= 4
+    line = tune.strip().split('|')[i]
+    if guitar:
+        S.sing('Traveller',bar,line,77+level*3,acoustic=True,lag=5,octave=-1)
+    else:
+        S.sing('Kitchen',bar,line,74+level*4,lag=8,octave=1 if section==6 else 0)
+    frets(bar,i,chord,level,guitar)
+    friends(bar,i,chord,level,guitar)
+# Let the piano's melody come through before a soft viola answers.
+for bar, pitch, pulses in ((33,'D4',8.4),(34,'C4',10.6),(35,'B3',9.4),(37,'D4',8.1),(38,'C4',10.8)):
+    P('Fireside',bar,0,pulses,pitch,56,-27)
+S.damp()
+S.shape(-.65,.24,.63,-.6,-.6,.34,-1.27,.55,-.35)
+S.shape(-.17,-.55,1.14,.15,.24,-.05,.75,.4,-.45,group='Melody')
+S.shape(0,0,0,0,1.1,0,0,0,0,group='Bass')
+S.mix = {'Drums':-.6, 'Harmony':-.3, 'Bass':1.68}

@@ -1,21 +1,23 @@
 """Abyss — a low G riff with breaks for the drums and a wide half-time chorus."""
-from score import Score, Chord
+from band import Band
+from score import Chord
 
-S = Score('Black Glass', 168, 'G minor', 528, 32, room=1.28, game=-15.8, mix=-11.8)
-S.add('Basalt', 'metal_rhythm', db=-3.4, duck=1.5)
-S.add('Blade', 'glide', db=-3.5, pan=.06, hall=.26, echo=.15, group='Melody')
-S.add('Silver', 'strings', db=-3.4, pan=-.13, hall=.37, group='Melody')
-S.add('Ash', 'horn', db=-4.5, pan=.14, group='Melody')
-S.add('Iron', 'punch', db=-6, pan=.21, hall=.26)
+S = Band('Black Glass', 168, 'G minor', 528, 32, room=1.28, game=-15.8, mix=-11.8)
+S.pulses = 16
+S.add('Basalt', 'metal_rhythm', db=-3.3, pan=-.16, duck=1.23)
+S.add('Blade', 'rock_lead', amp='rock', db=-2.69, pan=.115, hall=.224, echo=.133, group='Melody')
+S.add('Silver', 'strings', db=-3.95, pan=-.255, hall=.37, group='Melody')
+S.add('Ash', 'horn', db=-4.7, pan=.22, group='Melody')
+S.add('Iron', 'punch', db=-7.45, pan=.254, hall=.26)
 S.add('Night', 'piano', db=-4.9, pan=-.11, echo=.23, group='Melody')
-S.add('kit','drums',db=-2.3,hall=.14)
-S.add('kick', db=-2)
-S.add('growl', db=-2, duck=3.1)
+S.add('kit','drums',db=-1.17,hall=.175)
+S.add('kick', db=-3.72)
+S.add('growl', 'bass', db=-1.95, duck=1.73)
 S.add('felt', db=-3)
 S.add('anvil', db=-14, pan=.32, echo=.165)
 S.add('snare', db=-7.6, pan=.17)
 S.add('Drift','aura',db=-7.4,duck=4)
-S.add('Lens','spark',db=-7.3,pan=.24,hall=.31,echo=.18)
+S.add('Lens','spark',db=-9.44,pan=.24,hall=.31,echo=.18)
 
 CUT = """
 G4:2 G4:1 Ab4:1 G4:2 -:1 D5:3 C5:2 Bb4 G4 | Ab4:3 G4:1 F4:2 Eb4 C5:3 Bb4:1 Ab4 G4 |
@@ -82,7 +84,7 @@ def forge(label, kind, harmony, tune, *parts):
                 S.rhythm('Basalt',b,c,pattern,113)
             for t,ln,mute in pattern:
                 if not mute:
-                    S.note('Iron',b,t,2.1,c.root(38),104)
+                    S.note('Iron',b,t,1.96,c.root(39),104)
             if chorus or kind=='solo':
                 S.pulse('Lens',b,c,'0.243.25.234.25.',92,50)
         if chorus:
@@ -97,35 +99,43 @@ def forge(label, kind, harmony, tune, *parts):
                  'X..x..x...x.x.x.' if half else 'Xxx.X.xxXxx.x.xx')
         if kind=='verse':
             kicks='X..x....X.xx....'
-        S.kit(b, 'kick',kicks,112)
+        S.kit(b, 'kick',kicks,111 if i%2 else 108)
         S.kit(b,'snare', '........X......g' if half else '....X.......X..g',116)
-        S.kit(b,'ride' if chorus or kind=='solo' else 'chh','XoX+XoX+',103)
+        S.kit(b,'ride' if chorus or kind=='solo' else 'chh', ('XoX+XoX+', 'X+XoXgXo', 'XoX+XgXo', 'XoX+X...')[i%4],101)
         S.hits('kick',b,[0,3,6,12] if kind=='heavy' else [0,6,8,11],106,31)
         S.hits('snare',b,[8] if half else [4,12],110)
         if i%4==0:
             S.kit(b,'china' if kind=='heavy' else 'crash',[0],117)
         if i%4==3:
-            for j,dr in enumerate(('snare','tom_hi','snare','tom_mid','tom_low','tom_floor')):
-                S.kit(b,dr,[10+j],98+j*4)
+            S.rest('kit', b, start=10)
+            S.rest('snare', b, start=10)
+            S.rest('kick', b, start=10)
+            turns = (('snare',None,'tom_hi','kick','tom_low','tom_floor'),
+                     ('snare','snare','kick','kick','tom_mid','tom_floor'),
+                     ('tom_hi','tom_mid','snare',None,'kick','snare'),
+                     ('snare','tom_hi','kick','tom_mid','tom_low','tom_floor'))
+            for j,dr in enumerate(turns[(b//4)%4]):
+                if dr and (b not in (15,39,71) or j<3):
+                    S.kit(b,dr,[10+j],(112,91,108,96,109,117)[j])
     for part,level,octave in parts:
         S.line(part,a,tune,level,octave=octave)
 
 
-forge('Broken gate','riff',A,CUT,('Blade',108,0),('Ash',102,-1))
+forge('Broken gate','riff',A,CUT,('Blade',108,-1),('Ash',102,-2))
 forge('Through the smoke','verse',A,MIRROR,('Silver',106,-1),('Night',104,0))
-forge('Red light','riff',A,CUT,('Silver',108,0),('Ash',107,-1))
+forge('Red light','riff',A,CUT,('Silver',108,0),('Ash',107,-2))
 forge('First flight','flight',B,SHINE,('Silver',110,0),('Blade',106,-1))
-forge('Black Glass','reprise',B,SHINE,('Blade',110,0),('Ash',109,-1))
-forge('Fracture','heavy',A,CUT,('Ash',112,0),('Silver',102,-1))
+forge('Black Glass','reprise',B,SHINE,('Blade',110,-1),('Ash',109,-2))
+forge('Fracture','heavy',A,CUT,('Ash',112,-2),('Silver',102,-1))
 forge('Afterimage','dark',A,MIRROR,('Night',103,0))
 forge('Molten rock','verse',A,MIRROR,('Silver',105,0),('Blade',94,-1))
-forge('Splinters','solo',A,SHARDS,('Blade',110,0),('Night',98,-1))
+forge('Splinters','solo',A,SHARDS,('Blade',110,-1),('Night',98,-1))
 forge('Under pressure','heavy',A,CUT,('Blade',105,-1),('Silver',111,0))
-forge('Skyline','flight',B,SHINE,('Ash',107,-1),('Silver',110,0))
-forge('Escape','reprise',B,SHINE,('Blade',111,0),('Silver',109,0),('Ash',112,-1))
+forge('Skyline','flight',B,SHINE,('Ash',107,-2),('Silver',110,0))
+forge('Escape','reprise',B,SHINE,('Blade',111,-1),('Silver',109,0),('Ash',112,-2))
 # The darker second guitar enters in fragments of CUT. In the solo
-# the first half is picked, the synth finishes the line a register up.
-S.add('Flint','metal_lead',amp='metal',db=-3.3,pan=-.085,hall=.17,echo=.13,group='Melody')
+# the left player takes the first half and the right takes the second.
+S.add('Flint','metal_lead',amp='metal',db=-3.74,pan=-.235,hall=.175,echo=.125,group='Melody')
 S.rest('Ash',0,2)
 S.rest('Blade',2,2)
 S.rest('Ash',4,2)
@@ -145,7 +155,7 @@ Bb3:6 A3:2 G3:6 D3 | G3:6 D4:2 F4:4 D4:4 |
 Eb4:8 D4:4 Bb3:4 | C4:7 A3:1 F3:8 | G3:4 C4:4 Eb4:6 C4 | A3:6 F#3:2 D3:4 -:4
 """
 for bar in (24,80,88):
-    S.answers('Ash',bar,BRASS,109)
+    S.answers('Ash',bar,BRASS,106,octave=-1)
     S.rest('Lens',bar,4)
 S.rest('Blade',24,6)
 S.rest('Blade',34,2)
@@ -173,10 +183,39 @@ S.rest('growl',79,start=8)
 S.rest('Blade',88,4)
 S.rest('Silver',92,2)
 S.rest('Ash',94,2)
-S.pocket(('Silver','Ash'),-12)
+# Leave room for the guitar bend in the last beat of each call.
+S.answers('Blade',0,"""
+G3!:2 G3:1 Ab3:1 G3:2 -:1 D4:4 C4:1 Bb3 G3 | Ab3:4 G3:1 F3:1 Eb3 C4:4 Bb3 Ab3 |
+-:16 | -:16 | G3!:2 Bb3:1 C4:1 D4:4 G4:6 - | Eb4:6 D4:1 C4:1 Bb3:3 G3:1 C4:4 |
+F4:6 Eb4 D4:3 C4:1 Eb4 F4 | F#4:5 D4:1 A3:4 - G3:3 -:1
+""",108,gate=.975)
+S.rest('Silver',10,2)
+S.line('Silver',10,'D4:4 -:2 Bb3 G3:4 Bb3:4 | F#4:4 A4:2 G4 F#4:6 -',103)
+S.answers('Ash',2,'G2:4 D3:4 G3:6 - | D3:8 A3:3 F#3:1 D3:4',109)
+S.answers('Ash',40,'G2:4 D3:4 G3:6 - | Ab3:3 G3:1 F3:2 Eb3 C4:3 Bb3:1 Ab3 G3',109)
+S.rest('Blade',36,2)
+S.rest('Flint',67,start=12)
+S.rest('Blade',71,start=12)
+S.rest('Lens',68,2)
+S.rest('kick',71,start=10)
+S.rest('Iron',71,start=10)
+S.rest('kit',71,start=10)
+S.rest('snare',71,start=10)
+S.rest('Silver',76,2)
+S.rest('Blade',94,2)
+# In the second chorus let the guitar climb over the falling string line.
+S.answers('Blade',92,"""
+G3:3 Bb3:1 Eb4:6 F4:2 G4:4 | A4:7 G4:1 F4:4 C4:4 |
+G4:6 Eb4:2 C4:3 Bb3:1 C4:4 | D4:6 F#4 A4:4 -:4
+""",111)
+S.phrase('Silver','Ash',lag=-11)
+S.phrase('Blade',stress=(4,-3,1,-1),lag=-3,connected=.97)
+S.phrase('Flint',stress=(1,3,-2,0),lag=5,connected=.964)
+S.damp('Blade','Flint','growl')
+S.pocket(('growl',),4,2)
 S.pocket(('snare',),8)
 S.pocket(('Lens',),6,4)
 S.shape(-.4,-1.7,-.3,0,.7,-.25,-2.4,-1,.45,-.35,.35,1.15)
 S.shape(-.5,-1,-.3,-1,.3,0,-1,-.9,.45,0,-.55,.55,group='Drums')
-S.shape(3.7, 0.7, -0.58, 0.4, -0.17, 2.4, 0.15, 1.4, -0.22, 0.55, 0.3, 0.2, group='Melody')
+S.shape(.94, .7, -.5, .4, -.17, 4.26, .15, 1.4, -.22, .55, 1.24, .2, group='Melody')
 S.mix = {'Melody': 2.15, 'Guitars':.6, 'Bass':-.8, 'Harmony':-.62, 'Room':-.15}

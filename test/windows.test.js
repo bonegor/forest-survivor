@@ -8,7 +8,7 @@ import { SaveStore, MAX_VALUE_BYTES } from '../desktop/save-store.cjs';
 import { assetHandler, assetURL, ORIGIN, GAME, LAB } from '../desktop/host.cjs';
 import { windowsPaths } from '../tools/build-windows.mjs';
 import { releaseFiles } from '../tools/build-itch.mjs';
-import { recordingUrl } from '../public/js/engine/music-output.js';
+import { recordingUrl, SCORE_VERSION } from '../public/js/engine/music-output.js';
 import * as P from '../public/js/shared/profile.js';
 
 function directory(t) {
@@ -47,7 +47,7 @@ test('the installed player finds both versions of each song, preview and fight p
     count++;
   }
   assert.equal(count, 2 * (15 + 15 + 11));
-  assert.equal(assetURL(root, files, GAME + '?mix=second-wind-2'), null);
+  assert.equal(assetURL(root, files, GAME + '?mix=' + SCORE_VERSION), null);
 });
 
 test('native loader forwards byte ranges and restricts navigation for both pages', async () => {

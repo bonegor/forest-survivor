@@ -66,7 +66,35 @@ def drum(sound, midi, duration, count, rng):
     return np.column_stack((y, y))
 
 
+def glacier(f, duration, rng):
+    """Frostfell lead. Keep the centre solid and let the upper strings
+    of the chord spread. The bright attack closes into a rounder vowel.
+    """
+    t = np.arange(round((duration + .235) * RATE)) / RATE
+    drift = rng.uniform(.68, 1.18)
+    flex = np.sin(TAU*(4.7 + .28*drift)*t) * np.clip((t-.19)*5, 0, 1)
+    p = f * (t - .00032*(1-np.exp(-47*t)) + .00019*flex)
+    voices = []
+    centre = -.51*np.sin(TAU*p) - .26*np.sin(np.pi*p)
+    for side in (-1, 1):
+        pool = np.zeros_like(p)
+        for cents, weight in ((2.5,.57), (-6,.48), (11.4,.4), (-15.7,.29)):
+            waver = .046*np.sin(TAU * drift * t + rng.uniform(0, TAU))
+            phase = p * 2**(side * cents / 1200) + waver + rng.uniform(-.17,.17)
+            pool += weight * saw(phase)
+        # Keep the air high on the first pick. Let it fall away quickly
+        # while the body holds through the backbeat.
+        bright = filter_sound(pool, 5900)
+        warm = filter_sound(pool, min(3150,1150+1.6*f))
+        splash = .72*np.exp(-t*9) + .11*np.sin(9*t)
+        voice = np.tanh(.94*(centre + warm + (bright-warm)*splash))
+        voices.append(voice * (.89+.11*np.exp(-t*11)))
+    return np.column_stack(voices) * gate(t, .012, duration, .235)[:, None]
+
+
 def tone(kind, f, duration, rng):
+    if kind == 'glacier':
+        return glacier(f, duration, rng)
     pad = kind in ('aura', 'dust')
     low = kind in BASSES
     rel = .086 if low else .72 if pad else .37 if kind in ('ice', 'key', 'wire') else .141

@@ -6,9 +6,9 @@ The score has fifteen original instrumental pieces. The eleven fight songs run f
 
 Bar numbers here start at one. Each written bar has four beats. The folk and swing parts subdivide the beat in three. The scores use zero-based section offsets internally. The MIDI files open in Sonar or another sequencer. To edit there, assign instruments to the named parts. For exact articulations, use the Python arrangements.
 
-## Second edition
+## Third edition
 
-The melodies and song IDs carry over. The new arrangements leave space for the instruments to answer one another. For example, listen for the flute after the brass in Iron Wings, the break in the rhythm section under the cello and piano, then the return to galloping triplets. The staccato rhythm guitars and the singing upper guitar on Skybreaker have separate amplification, with vibrato on the held notes.
+All fifteen songs keep their themes, game IDs and tempos. The first three scenes introduce the sound of the band. Listen for the picked steel strings at the title, the handoff to the piano in camp and the đàn tranh answering the first jump in Copper Sun. Run with the Stag brings in a second guitarist at the first chorus. In the last fight, the two rhythm guitars play different parts on the left and right while the lead holds the opening notes of the title tune.
 
 [The album player](https://gamevibe.si/soundtrack/#iron-wings) starts with the full recording. On browsers with Web Audio, try **Skirmish** for added percussion or **Horde** for the loudest fight, including the pitched answers. The next entrance follows the bar line. During a written break the band stays out. The MP3 download is always the album arrangement.
 
@@ -23,7 +23,7 @@ The melodies and song IDs carry over. The new arrangements leave space for the i
 
 **Title** · 112 BPM · D major · 2:34 · [Arrangement](over-the-hill.py) · [MIDI](midi/over-the-hill.mid)
 
-A French horn calls across the strings in twelve-eight. Flute and piano carry the answer, and the opening D–A–B returns in the last boss fight and the endings.
+A steel-string guitar plays D–A–B over a rolling twelve-eight pulse. Piano, cello and low horn take turns answering it. Listen for those first three notes again in Skybreaker and the two endings.
 
 1–8 The first ridge · 9–16 Pine needles · 17–24 A road opens · 25–32 Beyond the pines · 33–40 The old watch · 41–48 Open air · 49–56 Step by step · 57–64 Over the Hill · 65–72 The distant call.
 
@@ -31,7 +31,7 @@ A French horn calls across the strings in twelve-eight. Flute and piano carry th
 
 **Camp** · 126 BPM · G major · 2:17 · [Arrangement](last-orders.py) · [MIDI](midi/last-orders.mid)
 
-Fiddle and flute trade a swung tavern tune. Plucked cello keeps the floor moving under marimba and piano, then trumpet joins the last dance.
+Piano and acoustic guitar trade a swung tavern tune over plucked cello. In Window seat the players quiet down to hear the viola, then the hand drums and claps bring everyone back for The wager.
 
 1–8 Pull up a chair · 9–16 The piper · 17–24 Boots on oak · 25–32 A familiar face · 33–40 Window seat · 41–48 The wager · 49–56 An empty cup · 57–64 Last orders · 65–72 One more dance.
 
@@ -39,7 +39,7 @@ Fiddle and flute trade a swung tavern tune. Plucked cello keeps the floor moving
 
 **The Sunscorch** · 160 BPM · F# minor · 2:48 · [Arrangement](copper-sun.py) · [MIDI](midi/copper-sun.mid)
 
-Bowed strings take the first leap. A bright Vietnamese đàn tranh and a solo fiddle interrupt one another above a broken beat, frame drums and darbuka.
+The first leap passes from steel strings to a Vietnamese đàn tranh. A solo fiddle and bowed strings take over above a broken beat, frame drums and darbuka.
 
 1–8 The leap · 9–16 Market · 17–24 Windcatchers · 25–32 The climb · 33–40 Copper Sun · 41–48 The answer · 49–56 The chase · 57–64 The well · 65–72 Sunset · 73–80 Rooftops · 81–88 Signal fires · 89–96 On the ridge · 97–104 No looking back · 105–112 Racing the light.
 
@@ -47,7 +47,7 @@ Bowed strings take the first leap. A bright Vietnamese đàn tranh and a solo fi
 
 **The Frostfell** · 175 BPM · E minor · 2:34 · [Arrangement](whitewater.py) · [MIDI](midi/whitewater.mid)
 
-Piano and glassy keys tumble into a drum and bass break. The low synth holds long notes under the fast drums so the bowed octaves can carry the chorus.
+Piano and glassy keys tumble into a drum and bass break. A flute answers short phrases from the strings. A wide synth with a bright attack carries the chorus.
 
 1–8 The edge · 9–16 Into the current · 17–24 Spray · 25–32 Whitewater · 33–40 Ice floes · 41–48 Beneath the ice · 49–56 A still lake · 57–64 Daybreak · 65–72 Headlong · 73–80 Under the bridge · 81–88 The falls · 89–96 Updraft · 97–104 Aurora · 105–112 The far bank.
 
@@ -63,15 +63,15 @@ A syncopated electric bass and short clean guitar strokes leave room for a trump
 
 **The Darkwood** · 144 BPM · B minor · 2:40 · [Arrangement](run-with-the-stag.py) · [MIDI](midi/run-with-the-stag.mid)
 
-The fiddle and flute lead a twelve-eight chase. Electric rhythm guitar and drums push the reel forward. The harp and horn take the quieter turns.
+A flatpicked reel in twelve-eight opens on steel strings. The electric guitar takes the lead at 0:40. After a sparse bridge the parts trade shorter phrases and the drums build to Open country.
 
-1–8 The first leap · 9–16 Out of sight · 17–24 The chase · 25–32 Run with the Stag · 33–40 The stream · 41–48 Broken trail · 49–56 Through the trees · 57–64 The stag turns · 65–72 Steeper ground · 73–80 The horn sounds · 81–88 Open country · 89–96 Out of reach.
+1–8 The first leap · 9–16 Out of sight · 17–24 The chase · 25–32 Run with the Stag · 33–40 The stream · 41–48 Broken trail · 49–56 Through the trees · 57–64 The stag turns · 65–72 Steeper ground · 73–80 The last climb · 81–88 Open country · 89–96 Out of reach.
 
 ## 07 · [Black Glass](https://gamevibe.si/soundtrack/#black-glass)
 
 **The Abyss** · 168 BPM · G minor · 2:17 · [Arrangement](black-glass.py) · [MIDI](midi/black-glass.mid)
 
-Muted guitar hits turn into open chords. A horn and a sliding lead climb above half-time drums, then piano takes over at the break.
+Muted guitar hits turn into open chords. Two lead guitarists split the solo. Low horn answers the riff above half-time drums, and the piano takes over at the break.
 
 1–8 Broken gate · 9–16 Through the smoke · 17–24 Red light · 25–32 First flight · 33–40 Black Glass · 41–48 Fracture · 49–56 Afterimage · 57–64 Molten rock · 65–72 Splinters · 73–80 Under pressure · 81–88 Skyline · 89–96 Escape.
 
@@ -87,7 +87,7 @@ A harpsichord sets out the subject. Short plucked violin notes follow it, then t
 
 **Catacombs** · 144 BPM · C minor · 2:27 · [Arrangement](bone-parade.py) · [MIDI](midi/bone-parade.mid)
 
-Trumpet and trombone march in swing time. Oboe and marimba slip into the gaps, then the percussion thins for the quieter passages.
+A low trombone and a high piano answer set the march swinging. Oboe and marimba slip into the gaps, then the percussion thins for the quieter passages.
 
 1–8 Rattle · 9–16 Bend in the hall · 17–24 Bone Parade · 25–32 Spinning hats · 33–40 Empty chairs · 41–48 Brass neck · 49–56 Shoulder to shoulder · 57–64 A debt · 65–72 A favour · 73–80 An encore · 81–88 Hat in hand.
 
@@ -95,7 +95,7 @@ Trumpet and trombone march in swing time. Oboe and marimba slip into the gaps, t
 
 **Inferno** · 174 BPM · F Phrygian dominant · 2:12 · [Arrangement](fire-below.py) · [MIDI](midi/fire-below.mid)
 
-A 3+3+2 hand-drum pattern and claps set up a dance. Zither, fiddle, cello and piano trade the lead before the beat straightens for the refrain.
+A 3+3+2 hand-drum pattern and claps set up a dance. Zither, fiddle, cello and piano trade the lead before the flute enters and the beat straightens for the refrain.
 
 1–8 Red steps · 9–16 Partner · 17–24 Heel and toe · 25–32 Into the ring · 33–40 Fire Below · 41–48 Double time · 49–56 The duel · 57–64 Updraft · 65–72 A thousand sparks · 73–80 The circle closes · 81–88 Fever · 89–96 The last leap.
 
@@ -111,7 +111,7 @@ A repeated two-note call lands immediately. Two electric guitars, trumpet, elect
 
 **Second boss** · 162 BPM · D minor · 2:10 · [Arrangement](iron-wings.py) · [MIDI](midi/iron-wings.mid)
 
-French horn and trumpet dive in triplets. Strings chase them across a straight break with piano, drums and timpani. The tune stretches over the half notes of the refrain.
+Trumpet opens over a piano triplet. Low horn and strings answer, and the acoustic guitar and drum kit alternate between galloping triplets and straight eighths.
 
 1–8 Dive · 9–16 Crosswind · 17–24 Second pass · 25–32 Iron Wings · 33–40 The sun at our back · 41–48 Through the clouds · 49–56 Eye of the storm · 57–64 Escape velocity · 65–72 Glory · 73–80 One last climb · 81–88 Airborne.
 
@@ -119,7 +119,7 @@ French horn and trumpet dive in triplets. Strings chase them across a straight b
 
 **Final boss** · 180 BPM · B minor to D major · 2:19 · [Arrangement](skybreaker.py) · [MIDI](midi/skybreaker.mid)
 
-The horn call from Over the Hill returns in B minor over two electric guitars. The strings lift it into D major. After a flute interlude, piano adds a counterline above the last refrain.
+A lead guitar plays the call from Over the Hill in B minor over two rhythm guitars. The strings lift it into D major. After a flute interlude, piano adds a counterline above the last refrain.
 
 1–8 Skybreaker · 9–16 Running on air · 17–24 Eclipse · 25–32 The last sunrise · 33–40 Lifting the veil · 41–48 The edge · 49–56 Far from home · 57–64 Black horizon · 65–72 Freefall · 73–80 Charge · 81–88 Daylight · 89–96 To the summit · 97–104 Last stand.
 
@@ -135,22 +135,23 @@ A falling piano figure leaves room for cello to answer. Harp and flute pick up t
 
 **Victory** · 132 BPM · D major · 1:27 · [Arrangement](raise-the-colours.py) · [MIDI](midi/raise-the-colours.mid)
 
-Trumpet and horn start on a D major fanfare. Rolling snares and timpani carry a quickstep, the strings pick up the title call and the last phrase lands on D.
+The trumpet sustains a D major fanfare over a piano pickup. Snares and timpani carry a quickstep, the strings pick up the title call and the last phrase lands on D.
 
 1–8 Raise the Colours · 9–16 Through the gates · 17–24 A fine day · 25–32 Flowers in the road · 33–40 Home again · 41–48 For the village.
 
 ## Rebuilding the music
 
-Use the Windows Music Studio setup with Python, NumPy, SciPy, DawDreamer, FFmpeg and the [instruments listed in the credits](../../../public/audio/music/second-wind/CREDITS.md). The studio scripts supply songkit, common, render, check and mix. Set `MUSIC_STUDIO_SKILL` to the folder containing their `scripts` directory and `MUSIC_STUDIO_HOME` to your studio folder if you keep them outside the defaults in [score.py](score.py). The game, tests and album player work from the committed recordings without studio software.
+Use the Windows Music Studio setup with Python, NumPy, SciPy, DawDreamer, FFmpeg and the [instruments listed in the credits](../../../public/audio/music/second-wind/CREDITS.md). The studio scripts supply songkit, common, render, check and mix. Set `MUSIC_STUDIO_SKILL` to the folder containing their `scripts` directory and `MUSIC_STUDIO_HOME` to your studio folder if you keep them outside the defaults in [score.py](score.py). The game, tests and album player work from the committed recordings without studio software. [steel.py](steel.py) plays the steel-string parts using [Meta Steel Guitar](https://github.com/facebookincubator/Meta-open-sound/tree/514c926efecdb3c7812bf00eedf8e5c8d61dd681/systems/instruments/meta-steel-guitar). It assigns each chord to actual strings and frets, damps notes when a string is picked again and uses the softer takes for lighter strokes. The free instruments and their sound libraries remain separate installations.
 
-From the repository root, cache and verify the CC0 takes, then measure their pitch and attacks. This takes roughly 1.5 GB before rendering. Dry stems and session exports require additional space.
+From the repository root, cache and verify the CC0 takes, then measure their pitch and attacks. Allow about 2.2 GB for the samples, including the 663 MB [steel-string archive](https://github.com/facebookincubator/Meta-open-sound/releases/tag/meta-steel-guitar-v1.0.0). Dry stems and session exports require additional space.
 
 ```powershell
 py -B tools/music/second-wind/fetch.py
+py -B tools/music/second-wind/steel.py
 py -B tools/music/second-wind/players.py
 ```
 
-[score.py](score.py) handles the bar notation, chord voicings, dynamics and articulation. [orchestra.py](orchestra.py) selects and tunes takes. [synth.py](synth.py) builds the synths and electronic percussion. [build.py](build.py) exports performance data and MIDI, renders the studio instruments and caches the other dry parts. Use a song’s filename without the extension as its id.
+[score.py](score.py) handles the bar notation, chord voicings, dynamics and articulation. [band.py](band.py) adds picked strings, alternating strums and timing shared across a four-bar phrase. [orchestra.py](orchestra.py) selects and tunes takes. [synth.py](synth.py) builds the synths and electronic percussion. [build.py](build.py) exports performance data and MIDI, renders the studio instruments and caches the other dry parts. Use a song’s filename without the extension as its id.
 
 ```powershell
 py -B tools/music/second-wind/build.py copper-sun --score-only

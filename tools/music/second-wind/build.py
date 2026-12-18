@@ -19,6 +19,7 @@ from common import write_wav_float
 import orchestra
 from players import RATE
 import synth
+import steel
 
 PIECES = (
     'over-the-hill', 'last-orders', 'copper-sun', 'whitewater', 'honey-thief',
@@ -43,7 +44,7 @@ def session(slug):
     folder.mkdir(parents=True, exist_ok=True)
     export = folder / 'export'
     versioned(HERE / (slug + '.py'), folder / 'song.py')
-    for shared in ('score', 'players', 'synth', 'orchestra', 'fetch'):
+    for shared in ('score', 'players', 'synth', 'orchestra', 'fetch', 'band', 'steel'):
         versioned(HERE / (shared + '.py'), folder / (shared + '.py'))
     score = runpy.run_path(str(HERE / (slug + '.py')))['S']
     # Preserve the final written bar even with a long rest before the repeat.
@@ -66,12 +67,13 @@ def session(slug):
 
 def dry(export, song):
     studio_tracks = [p['name'] for p in song['tracks']
-                     if p['sound'] not in SECTIONS.keys() | UNPITCHED.keys() | DIGITAL]
+                     if p['sound'] not in SECTIONS.keys() | UNPITCHED.keys() | DIGITAL | {'acoustic'}]
     if studio_tracks:
         subprocess.run([sys.executable, str(KIT/'render.py'), str(export), '--tracks', ','.join(studio_tracks)],
                        check=True)
     keyboard = hashlib.sha256((HERE/'synth.py').read_bytes()).digest()
     players = hashlib.sha256((HERE/'players.py').read_bytes() + (HERE/'orchestra.py').read_bytes()).digest()
+    strings = hashlib.sha256((HERE/'steel.py').read_bytes() + (HERE/'players.py').read_bytes()).digest()
     for part in song['tracks']:
         name, timbre = part['name'], part['sound']
         if name in studio_tracks:
@@ -80,7 +82,8 @@ def dry(export, song):
         stamp = dest.with_suffix('.sha256')
         digital = timbre in DIGITAL
         data = [part['notes'], timbre, song['seed'], song['length_sec']]
-        digest = hashlib.sha256(json.dumps(data).encode() + (keyboard if digital else players)).hexdigest()
+        player = strings if timbre == 'acoustic' else keyboard if digital else players
+        digest = hashlib.sha256(json.dumps(data).encode() + player).hexdigest()
         if dest.exists() and stamp.exists() and stamp.read_text() == digest:
             continue
         start = time.monotonic()
@@ -88,17 +91,20 @@ def dry(export, song):
         rng = np.random.default_rng(song['seed'] + zlib.crc32(name.encode()))
         counts = Counter()
         buffer = np.zeros((frames + 3*RATE, 2), dtype='f')
-        for at, duration, key, vel, _ in part['notes']:
+        if timbre == 'acoustic':
+            steel.render(part['notes'], buffer, rng)
+        else:
             play = synth.render if digital else orchestra.perform
-            take, offset = play(timbre, key, vel, duration, counts[key], rng)
-            counts[key] += 1
-            index = round(at * RATE) - offset
-            if index < 0:
-                buffer[index+frames:frames] += take[:-index]
-                take = take[-index:]
-                index = 0
-            limit = min(len(take), len(buffer)-index)
-            buffer[index:index+limit] += take[:limit]
+            for at, duration, key, vel, _ in part['notes']:
+                take, offset = play(timbre, key, vel, duration, counts[key], rng)
+                counts[key] += 1
+                index = round(at * RATE) - offset
+                if index < 0:
+                    buffer[index+frames:frames] += take[:-index]
+                    take = take[-index:]
+                    index = 0
+                limit = min(len(take), len(buffer)-index)
+                buffer[index:index+limit] += take[:limit]
         peak = np.max(abs(buffer))
         if not 1e-4 < peak < 6 or not np.isfinite(buffer).all():
             raise ValueError(f'{name}: suspicious peak {peak:.4f}')

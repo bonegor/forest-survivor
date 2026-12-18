@@ -102,7 +102,7 @@ PATCH = {
     'sail': (-6, 0, .23, .16, 1.8), 'glide': (-6, 0, .27, .15, 1.5),
     'kit': (-5, 0, .13, 0, 0), 'guitar': (-6, 0, .13, 0, 1.1),
 }
-DIGITAL = PERC | BASSES | {'key', 'wire', 'ice', 'sail', 'dust', 'aura', 'glide', 'spark', 'ocarina', 'vault'}
+DIGITAL = PERC | BASSES | {'key', 'wire', 'ice', 'sail', 'dust', 'aura', 'glide', 'glacier', 'spark', 'ocarina', 'vault'}
 
 
 class Score(Song):
@@ -124,6 +124,9 @@ class Score(Song):
         elif timbre in ('metal_rhythm', 'rock_rhythm', 'clean_gtr', 'metal_lead', 'rock_lead', 'clean_echo'):
             cfg, role = 'guitar', 'rhythm'
             ks, limits = SHREDDAGE_KS, SHREDDAGE_RANGE
+        elif timbre == 'acoustic':
+            # Six steel strings, from open low E to high E at fret 20.
+            cfg, role, limits = 'guitar', 'acoustic', (40, 84)
         elif timbre in PERC | UNPITCHED.keys():
             role = 'drums'
         elif timbre in BASSES or timbre == 'bass':
@@ -133,7 +136,7 @@ class Score(Song):
         elif timbre not in DIGITAL | SECTIONS.keys():
             raise ValueError(timbre)
         if amp is not None:
-            if cfg != 'guitar' or amp not in ('crunch', 'rock', 'metal'):
+            if role != 'rhythm' or amp not in ('crunch', 'rock', 'metal'):
                 raise ValueError(f'Unsupported amplifier {amp} for {timbre}')
             self.amps[track] = amp
         if track in self.parts:
@@ -141,7 +144,7 @@ class Score(Song):
         patch = PATCH.get(cfg, (-2, 0, 0, 0, 4) if role == 'bass' else
                           (-9, .06, .23, 0, 0) if role == 'drums' else (-7, 0, .32, .085, 1.1))
         self.parts[track] = tuple(x if x is not None else p for x, p in zip((db, pan, hall, echo, duck), patch))
-        self.groups[track] = group or dict(drums='Drums', bass='Bass', keys='Harmony', rhythm='Guitars')[role]
+        self.groups[track] = group or dict(drums='Drums', bass='Bass', keys='Harmony', rhythm='Guitars', acoustic='Guitars')[role]
         channel = 9 if role == 'drums' else [n for n in range(16) if n != 9][len(self.tracks) % 15]
         return self.add_track(track, timbre, role, channel=channel, keyswitches=ks, prange=limits)
 
@@ -266,3 +269,32 @@ class Score(Song):
             if i not in omit:
                 self.note(part, start+i, 0, 16, notes, vel + (3 if i % 4 == 0 else -2 if i % 2 else 0),
                           gate=gate, hum=6)
+
+    def phrase(self, *parts, stress=(2, -2, 4, -4), breath=4, lag=0, connected=.986):
+        """Shape a solo in groups of bars. Lift on short repeated notes, join steps
+        under the same bow or breath, bring out longer notes and leave the
+        end of a phrase clear for the reply. Positions are in sixteenths.
+        """
+        for part in parts:
+            notes = sorted(self.tracks[part]['notes'])
+            for k, note in enumerate(notes):
+                start, length, pitch, velocity, _ = note
+                bar = int((start+.32)//16)
+                slot = bar % breath
+                next_note = notes[k+1] if k+1 < len(notes) else None
+                duration = (next_note[0] - start) if next_note else float('inf')
+                join = abs(duration-length) < .32 + .11*length
+                end = slot == breath-1 and start + length >= (bar+1)*16-.95
+                step = join and 0 < abs(next_note[2] - pitch) <= 3
+                pickup = length < 1.5
+                accent = -9 if pickup else 4 if length >= 4.5 else -3
+                if join:
+                    # Tongue separated notes and repeated pitches. Do not
+                    # overlap repeated notes in the exported MIDI file.
+                    gate = connected if step and not end else .81 if end else .905
+                    note[1] = max(.24, duration * (gate + self.rng.uniform(-.041, .005)))
+                elif length > 2:
+                    note[1] *= self.rng.uniform(.87, .987)
+                delay = lag + (6 if end else -5 if pickup else 0)
+                note[0] = max(0., start + delay / (1000 * self.s16))
+                note[3] = min(125, max(28, velocity + stress[slot % len(stress)] + accent))

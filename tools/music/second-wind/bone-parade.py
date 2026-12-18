@@ -2,17 +2,18 @@
 from score import Score
 
 S = Score('Bone Parade', 144, 'C minor', 499, 16, room=1.28, delay=2/3)
-S.add('Bugle','brass',db=-3.6,pan=.07,hall=.3,echo=.13,group='Melody')
+S.add('Bugle','brass',db=-4.53,pan=.1,hall=.29,echo=.082,group='Melody')
 S.add('Sly','reed',db=-4.6,pan=-.11,hall=.31,echo=.10,group='Melody')
 S.add('Rat','wood',db=-4.6,pan=.17,hall=.33,echo=.115,group='Melody')
-S.add('Grin','bone',db=-3,pan=-.2,hall=.32,group='Melody')
-S.add('Chin','punch',db=-6,pan=.21)
-S.add('Boot','plunk',db=-3.7,pan=.02)
+S.add('Grin','bone',db=-3.42,pan=-.2,hall=.28,group='Melody')
+S.add('Ivory','piano',db=-2.83,pan=.12,hall=.21,echo=.056,group='Melody')
+S.add('Chin','punch',db=-7.65,pan=.25)
+S.add('Boot','plunk',db=-2.6,pan=.04)
 S.add('Skulls','stick',db=-13.6,pan=-.22,echo=.145)
 S.add('Shoulders','stab',db=-7.6,pan=.28,hall=.28)
-S.add('Deep','round',db=-1,duck=2.1)
+S.add('Deep','round',db=-1.85,duck=1.89)
 S.add('march',db=-6.7,pan=.14)
-S.add('kit','drums',db=-3.8,hall=.21)
+S.add('kit','drums',db=-3.32,hall=.177)
 S.add('chime',db=-14.4)
 
 # Twelve triplet positions. The three off-beat notes lead to the first
@@ -54,9 +55,9 @@ def band(label, changes, gait, line, *voices):
             S.note('Deep',b,t,3.5,c.bass()+(0 if t==0 else 7),102)
             if not mute:
                 S.note('Deep',b,t+6.66,1.3,c.bass()+12,88)
-                S.note('Chin',b,t,2.4,root,103)
+                S.note('Chin',b,t,2.1,root,99 if t==0 else 91)
         for t in (4,12):
-            S.strum('piano',b,t,3.65,c.voice(54),93,spread=.14)
+            S.strum('piano',b,t,3.22 if t==4 else 2.45,c.voice(54),94 if t==4 else 87,spread=.09)
             if not mute:
                 S.note('Shoulders',b,t,1.95,c.voice(56)[:2],93)
         S.hits('Skulls',b,'..x..+..X..o' if i%2 else 'X..g.xX..g.+',96,60+2*(i%2))
@@ -71,17 +72,20 @@ def band(label, changes, gait, line, *voices):
             S.pulse('harp',b,c,'.23.42.23.42',90,50,gate=1.38)
         else:
             S.kit(b, 'kick', 'X.g..xX..g.x' if i%2 else 'X..+.gX.x..o',111)
-            S.kit(b, 'snare','...X..o..X.g',108)
-            S.kit(b, 'ride' if party else 'chh','X.gx.+X.gx.+',93)
+            S.kit(b, 'snare','...X..o..X..' if i%4==3 else '...X..o..X.g' if i%2 else '...X.g...X..',108)
+            S.kit(b, 'ride' if party else 'chh',('X.gx.+X.gx.+','X.+x.gX.+X.g','X.gx..X.ox.+','X.xX.+X..x..')[i%4],94)
             S.hits('kick',b,[0,8] if i%2 else [0,8,10.66],110,32)
             S.hits('march',b,'...X.g...Xgg' if i%2 else '...X.....X..',103)
             if i%4==3:
-                S.kit(b,'tom_hi',[10.66],101)
-                S.kit(b,'tom_floor',[14.66],114)
+                S.rest('kit',b,start=10.4)
+                S.kit(b,'tom_hi' if i == 7 else 'snare',[10.66],94)
+                S.kit(b,'kick',[12.03],108)
+                if i==7:
+                    S.kit(b,'tom_floor',[14.66],114)
             if i==7:
                 S.hits('frame',b,'......x+xxXX',104)
     for player,vel,octave in voices:
-        S.line(player,a,line,vel,octave=octave,size=12,gate=1.28 if player=='Rat' else .87)
+        S.line(player,a,line,vel,octave=octave - (player=='Grin'),size=12,gate=1.28 if player=='Rat' else .92)
 
 
 band('Rattle', A, 'march', MARCH, ('Grin',108,-1), ('Rat',106,0))
@@ -116,7 +120,7 @@ C4:4 -:2 Eb4:2 F4 G4:3 | Eb4:6 C4:3 -:3 |
 A3:3 C4:2 Eb4 F4:3 -:3 | D4:2 B3 G3:4 -:2 D4 F4 G4 |
 Eb4:5 D4 C4:3 -:3 | C4:6 Eb4:3 C4:3 |
 Ab3:3 C4:3 D4:2 Eb4 F4:2 D4 | Eb4:6 C4:3 -:3
-""",108,size=12)
+""",108,size=12,octave=-1)
 S.rest('Bugle',18,1)
 S.rest('low',16,3)
 S.rest('Bugle',24,2)
@@ -156,7 +160,48 @@ S.rest('Shoulders',86,2)
 # Withhold the beat for the solo pickup at the loop point.
 for part in ('kit','kick','march','Skulls','Chin','frame'):
     S.rest(part,87,start=12)
-S.pocket(('Grin','Chin'),12,grid=4/3)
+# The trombonist plays below the band. Let the piano's high hand
+# trip over the backbeat, then leave the answer to the marimba.
+S.answers('Grin',0,"""
+-:2 G2 C3:3 Eb3:3 -:3 | Ab2:5 C3 Eb3:3 -:3 |
+-:12 | -:12 | C3:3 Eb3:3 G3:4 -:2 | Ab3:3 Eb3 C3:4 -:4 |
+-:12 | C3:6 -:3 G2 F#2 G2
+""",106,size=12)
+S.rest('piano',0,2)
+S.rest('piano',4,2)
+S.rest('Chin',0,3)
+S.rest('Chin',4,2)
+S.rest('Shoulders',4,2)
+S.rest('Bugle',16,start=6)
+S.rest('Bugle',19,start=6)
+S.rest('Bugle',22)
+S.rest('Grin',20)
+S.rest('Sly',28,start=8)
+S.rest('Rat',39,start=6)
+S.rest('Chin',64,2)
+S.rest('Grin',72,2)
+S.rest('Bugle',74,2)
+S.rest('Sly',79)
+S.line('Ivory',0,"""
+-:4 G4 C5 Eb5:2 G5 F5 Eb5 C5 | Ab4:4 -:2 Eb5 G5 Ab5:2 G5 Eb5 |
+-:12 | -:8 G4 B4 D5 B4 |
+Eb4:2 G4 C5:3 Eb5:3 D5 C5 G4 | Ab4:4 - C5 Eb5:2 G5 Ab5:2 G5 |
+-:12 | -:9 G4 F#4 G4
+""",101,size=12)
+S.line('Ivory',16,"""
+-:6 G5:2 F5 Eb5 D5 C5 | -:8 C5 Eb5:2 C5 |
+F4:3 A4:2 C5 Eb5:3 -:3 | -:6 D5:2 B4 G4:2 F4
+""",100,size=12)
+S.line('Ivory',40,"""
+G4:2 Bb4 C5:2 Eb5 G5:3 -:3 | D5:2 F5 Ab5 F5:2 D5 Bb4:3 -:2 |
+C5:3 - G4 Bb4 C5:3 -:3 | -:3 Eb4:2 C4 Ab3:3 -:3
+""",104,size=12)
+S.line('Ivory',74,'C5:2 D5 Eb5:3 G5:3 -:3 | Ab5:2 G5 Eb5:3 C5:3 -:3',99,size=12)
+S.phrase('Bugle','Sly',stress=(4,-3,1,-2),lag=-8,connected=.95)
+S.phrase('Grin',stress=(-2,1,3,-4),lag=7,connected=.98)
+S.phrase('Ivory',breath=2,lag=5,connected=.98)
+S.pocket(('Boot',),-3,3,grid=4/3)
+S.pocket(('Chin',),9,grid=4/3)
 S.pocket(('Skulls','Rat'),-6,grid=4/3)
 S.pocket(('piano','clap'),8,grid=4/3)
 S.shape(-.3,-1.2,.45,.05,-2.05,-.6,.62,-2.15,.22,1,-.38)

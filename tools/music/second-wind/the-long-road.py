@@ -2,12 +2,12 @@
 from score import Score
 
 S = Score('The Long Road', 86, 'B minor', 581, 8, room=2.24, mix=-15.8, game=-19.2, delay=1)
-S.add('Hope','piano',db=-1,pan=.03,hall=.4,echo=.095,group='Melody')
-S.add('Woodsmoke','cello',db=-3.3,pan=.15,hall=.44,group='Melody')
+S.add('Hope','piano',db=-1,pan=.06,hall=.34,echo=.066,group='Melody')
+S.add('Woodsmoke','cello',db=-3.1,pan=.18,hall=.405,group='Melody')
 S.add('Cloud','flute',db=-4.5,pan=-.12,hall=.52,echo=.21,group='Melody')
 S.add('Edge','strings',db=-5,pan=-.13,hall=.48,group='Melody')
-S.add('Dusk','piano',db=-4.8,pan=-.11,hall=.37)
-S.add('Horizon','aura',db=-7.6,pan=.04,hall=.38)
+S.add('Dusk','piano',db=-5.11,pan=-.1,hall=.31)
+S.add('Horizon','aura',db=-9.5,pan=.04,hall=.38)
 S.add('harp',db=-6,pan=.32,hall=.47,echo=.12)
 S.add('chime',db=-12.6,pan=.18,hall=.5)
 S.add('viola',db=-8.2,pan=-.24,hall=.47)
@@ -103,7 +103,44 @@ S.rest('shaker',31)
 S.rest('Horizon',36,4)
 S.rest('Dusk',36,2,start=8)
 S.rest('Dusk',39,start=2)
-S.pocket(('Dusk',),12,8)
-S.pocket(('Edge','Woodsmoke'),-11)
+# The two hands part on the first beat and reach the next bar
+# together. A line of low fifths leads out of the piano introduction.
+S.rest('Dusk',0,4)
+S.rest('harp',0,3)
+S.rest('Woodsmoke',8,3)
+S.line('Dusk',0,"""
+B2:4 F#3:3 A3:1 D4:6 - | G2:6 D3:2 F#3:4 B3:4 |
+D3:4 A3:4 E4:5 A3:1 F#3 | A2:6 E3:2 A3:4 -:4
+""",74,hum=7,gate=1.28)
+S.line('Woodsmoke',4,"""
+-:8 F#3:6 E3 | E3:6 B2 G3:6 - |
+A3:5 F#3:1 D3:4 F#3:4 E3 | E3:5 C#3:1 A2:6 -:4 |
+D4:7 B3:1 F#3:4 A3 B3 | E4:4 D4:4 B3:5 -:3 |
+F#3:6 A3 D4:4 F#4:4
+""",87)
+S.rest('Hope',10)
+S.rest('Horizon',8,2)
+S.rest('viola',16,2)
+S.rest('Cloud',17,start=8)
+S.rest('shaker',29)
+S.rest('harp',30,2)
+S.rest('Horizon',31)
+S.rest('Horizon',32,2)
+S.rest('Hope',38,2)
+S.line('Hope',38,'A4:4 D5:4 B4:5 A4:1 F#4 | E4:4 C#4:4 -:8',78,gate=1.19,hum=10)
+S.phrase('Edge','Woodsmoke',stress=(-2,1,3,-4),lag=-14,connected=1)
+S.phrase('Cloud',lag=-9)
+S.pocket(('Dusk',),-7,5)
+# Follow one shared breath through each group of four bars, with
+# a wider ritardando at the last light. All parts return to the
+# written clock before the loop wraps.
+SWELL = (0,32,49,34,10,7,9,0,-13,-23,-29,-24,-17,-5,9,21,0)
+for part in S.tracks.values():
+    for note in part['notes']:
+        beat = note[0] / 4 % 16
+        i = int(beat)
+        shift = SWELL[i] + (SWELL[i+1] - SWELL[i]) * (beat-i)
+        weight = 1.42 if note[0] >= 36*16 else .37 if 16*16 <= note[0] < 32*16 else 1
+        note[0] = max(0, note[0] + weight * shift / (1000*S.s16))
 S.shape(-.55,-.25,.25,1.08,-1.23)
 S.mix={'Melody':1.68,'Harmony':-.3,'Room':.25}

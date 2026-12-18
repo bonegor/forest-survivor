@@ -166,11 +166,17 @@ def cabinet(wave, metal, rhythm=False):
     return (1-drive_mix) * source + drive_mix * driven / loud_part(driven)
 
 
-def channel(sound, strip, wave, duck):
+def channel(sound, strip, wave, duck, group=None):
     gain, pan, send, echo, depth = strip
     if sound in BASSES or sound in ('kick','bass','boom'):
         lo, hi = 31, 12000 if sound=='kick' else 5400
         wave[:] = wave.mean(axis=0)
+    elif sound == 'plunk' and group == 'Bass':
+        # The plucked cello replaces the bass in camp and at victory.
+        # Keep its low C, which the midrange accompaniment filter cuts.
+        lo, hi = 52, 14000
+    elif sound == 'acoustic':
+        lo, hi = 72, 15200
     elif sound in ('shaker', 'hat', 'wash', 'crash', 'tamb','jingle'):
         lo, hi = 590, 16500
     elif sound in ('cello', 'low', 'timpani', 'floor', 'bone', 'drum', 'doum', 'drums', 'punch'):
@@ -178,6 +184,18 @@ def channel(sound, strip, wave, duck):
     else:
         lo, hi = 109, 15750
     wave = filter_band(wave, lo, hi)
+    if sound == 'acoustic':
+        # The close mic catches a lot of pick. Bring up the body of
+        # the instrument beneath it. The two early reflections give
+        # the dry guitar some width and cancel in a mono fold-down.
+        wave = bell(wave, 172, .73, 3.28)
+        wave = bell(wave, 2460, .74, -2.45)
+        wave = bell(wave, 4820, .9, -3.1)
+        wave = bell(wave, 9350, .92, -1.5)
+        mid = filter_band(wave.mean(axis=0, keepdims=True), 140, 7400)[0]
+        side = .207 * np.roll(mid, 349) - .166 * np.roll(mid, 613)
+        wave[0] += side
+        wave[1] -= side
     if sound in ('sail', 'spark', 'glide', 'fiddle', 'brass', 'whistle', 'strings'):
         wave = bell(wave, 3200, 1.18, -2.7)
     if sound in ('brass','horn','stab','call','bone','punch'):
@@ -227,7 +245,7 @@ def mix(export, song, session):
             if not rhythm:
                 fret(dry, tr['notes'], metal)
             dry = cabinet(dry, metal, rhythm)
-        wave = channel(tr['sound'], tr['strip'], dry, duck)
+        wave = channel(tr['sound'], tr['strip'], dry, duck, group)
         if group in curves:
             wave *= curves[group]
         if group not in buses:

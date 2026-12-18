@@ -2,19 +2,19 @@
 from score import Score
 
 S = Score('Whitewater', 175, 'E minor', 212, 24, room=1.89, game=-15.9)
-S.add('Drop', 'piano', db=-2.3, pan=-.09, hall=.41, echo=.14, group='Melody')
+S.add('Drop', 'piano', db=-2.14, pan=-.08, hall=.32, echo=.112, group='Melody')
 S.add('Ripple', 'ice', db=-7, pan=.12, hall=.31, echo=.28, group='Melody')
-S.add('Slide', 'glide', db=-4, group='Melody', echo=.13, duck=2.2)
-S.add('North', 'strings', db=-4, group='Melody', pan=-.14, hall=.41)
+S.add('Slide', 'glacier', db=-4.14, group='Melody', hall=.27, echo=.165, duck=1.69)
+S.add('North', 'strings', db=-4.03, group='Melody', pan=-.21, hall=.41)
 S.add('Ice', 'chime', db=-12.5, pan=.15, hall=.47)
 S.add('Lights', 'dust', db=-7, pan=.17, hall=.3, duck=6)
 S.add('Cloud', 'aura', db=-8, duck=6.4)
 S.add('Lake', 'drive', db=-1.1, duck=5.1)
 S.add('River', 'growl', db=-1.7, duck=5.4)
 S.add('Snow', 'key', db=-6.5, pan=-.22, echo=.22)
-S.add('kit', 'drums', db=-7.6, hall=.1)
-S.add('break', db=-3.4, hall=.16)
-S.add('hat', db=-15.2, pan=-.21, hall=.11)
+S.add('kit', 'drums', db=-4, hall=.127)
+S.add('break', db=-4.7, hall=.16)
+S.add('hat', db=-17, pan=-.24, hall=.09)
 
 PIANO = """
 E5:3 G5:1 B5:4 -:1 A5:3 G5 E5 | C5:3 B4:1 A4:4 -:2 C5 B4 A4 |
@@ -66,9 +66,13 @@ def burst(label, changes, kind):
         S.drums(b,BREAKS[i%4] if kind!='rise' else 'X..+..x..x..x...',
                 '....X..g....X.g.' if i%2 else '....X...g...X..o', 'XoX+XgXoXoX+XgXo', 114,kind='break',tone=29)
         S.kit(b, 'snare', [4,12] if i!=7 else [4],109)
-        S.kit(b, 'chh' if not peak else 'ride','xoX+X+Xo',88)
-        S.kit(b, 'ohh',[6] if i%2 else [14],90)
-        S.kit(b, 'kick',[0,10],115)
+        S.kit(b, 'chh' if not peak else 'ride','X+X.X+xo' if i%2 else 'X+x+Xox.',92)
+        S.kit(b, 'ohh',[6] if i%2 else [14],95)
+        S.kit(b, 'kick',([0,10],[0,6,11],[0,9,10],[0,3,11])[i%4],112)
+        if i in (0,2,5):
+            S.kit(b,'snare',[7.16],56)
+        if i%4==0 and peak:
+            S.kit(b,'crash2',[0],106)
         if i%2:
             S.hits('snap',b,[5.5,7.5,13.5],82,51)
         if peak:
@@ -83,15 +87,23 @@ def burst(label, changes, kind):
             S.note('Lights',b,t,3.8,c.voice(57),103 if peak else 86)
         S.pulse('Snow',b,c,'.243.2.3' if i%2==0 else '.235.43.',94,55,gate=1.3)
         if kind in ('race','high','rise'):
-            S.pulse('bows',b,c,'02352.3.' if i%2 else '0.323.4.',92,50)
+            S.pulse('middle',b,c,'02352.3.' if i%2 else '0.323.4.',91,50)
             S.note('viola',b,0,16,c.voice(53)[1],100)
         if i in (0,4):
             S.note('Ice',b,0,7,c.root(81),102)
         if kind=='rise' and i>=4:
             S.hits('march',b,'X.+.x.+.X.x.xxxx' if i==7 else 'X.+.x.+.x.+.x.+.',68+i*4)
         if i==7:
+            S.rest('kit', b, start=8)
+            if peak:
+                S.rest('clap',b,start=8)
             S.fill(b,8,kind='break',roll='k.gsSgkS' if peak else 'sgS..gS.')
+            for t,drum in ((8,'kick'),(10,'snare'),(11,'kick'),(12,'snare'),(14,'tom_hi'),(15,'tom_mid')):
+                if peak or t<14:
+                    S.kit(b,drum,[t],96 if t%2 else 109)
         elif i==3:
+            S.rest('kit',b,start=12)
+            S.kit(b,'snare',[12],112)
             S.fill(b,12,kind='break',roll='Sg.k')
     return start
 
@@ -194,9 +206,40 @@ S.rest('Lights',104,6)
 S.rest('North',108,4)
 S.rest('Cloud',111)
 S.pocket(('break','snap'), 4, 5, grid=1)
-S.pocket(('North','Undertow'), -9)
+# The flute plays across the spaces in the break. Air and piano
+# lead the first ice floe, with the wider synth saved for the drop.
+S.add('Stream', 'flute', db=-4.81, pan=.17, hall=.39, echo=.149, group='Melody')
+S.rest('North',24,2)
+S.rest('Slide',26)
+S.rest('North',38)
+S.rest('River',39,start=8)
+S.rest('Lights',39,start=8)
+S.rest('Lights',64,2)
+S.rest('North',66,2)
+S.rest('Slide',68,2)
+S.rest('Ripple',79)
+S.rest('Slide',91)
+S.rest('North',98,2)
+S.line('Stream',25,"""
+-:10 E5:4 G5 | B5:5 A5:1 G5:4 F#5:2 E5:4 | D5:8 -:8
+""",102)
+S.line('Stream',38,'E5:4 G5:4 B5:4 A5 G5 | F#5:6 D5 -:8',103)
+S.line('Stream',48,"""
+-:16 | -:8 B4:4 G4 A4 |
+E5:7 D5:1 C5:3 B4:1 A4:4 | B4:8 -:4 B4 D5 |
+E5:4 G5:7 E5:1 B4:4 | D5:4 F#5:6 A5:2 D5:4 |
+C5:4 B4:2 A4:6 -:4 | B4:6 -:10
+""",94)
+S.line('Stream',64,"""
+-:6 E5 G5:4 B5:4 | A5:5 G5:1 E5 C5:6 - |
+B4:7 E5:1 G5:4 F#5 E5 | D5:4 A5:6 F#5:2 -:4
+""",101)
+S.phrase('North','Undertow',lag=-10)
+S.phrase('Stream',stress=(-2,1,3,-4),lag=-8)
+S.phrase('Slide',stress=(4,0,2,-3),lag=-5,connected=.99)
+S.phrase('Ripple',breath=2,lag=5,connected=.96)
 S.pocket(('Drop',), 3)
 S.shape(-.2,-1.7,-.6,.4,.7,-.5,-3.3,-1.7,.45,-.5,-.4,.85,1.15,-.3)
 S.shape(-.4,.2,.1,.6,-.2,0,-1.4,-.9,.7,-.3,.25,.25,.1,.1,group='Drums')
-S.shape(0.4, 0, 1.25, 2.4, 0.5, 0.5, -0.4, -0.25, 1.9, 0.15, 4.2, 0.65, 0.6, 1.6, group='Melody')
+S.shape(0.4, 0, 1.25, 3.03, .94, .5, -1.6, -.25, 2.72, .15, 5.95, 2.03, 1.57, 1.6, group='Melody')
 S.mix = {'Melody': 1.85, 'Room': -.86, 'Bass': -.45, 'Harmony': -.4}
