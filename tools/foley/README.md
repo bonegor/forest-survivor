@@ -23,6 +23,7 @@ py -B tools/foley/printbank.py --fetch
 node --test test/foley.test.js test/weapon-sounds.test.js
 node tools/weapon-sound-review.mjs
 node tools/weapon-audio-proof.mjs
+node tools/impact-check.mjs
 node tools/field-check.mjs
 node tools/combat-mix-check.mjs
 node tools/combat-mix-check.mjs --warnings
@@ -33,6 +34,14 @@ weapon reel, six-weapon stress test, recorded layer counts, peaks and
 timeline to `output/weapon-audio`. Use `--short` for the first 24 cases.
 To audition a specific default without modifying a player's choice,
 open `/sound-lab/?weapon=sword&listen=field` and choose a rank.
+
+Use `impact-check.mjs` to compare misses and hits at a fixed volume. The 18-second
+`output/weapon-audio/contacts.wav` opens with two empty swings. Then come flesh,
+bone, slime, plate, shield, stone, wood, ghost and ice. At 0:10 a bow misses,
+hits at point blank range, then shoots to the right and left. Two axe strikes and
+a critical sword hit finish the reel. The check compares attack and tail levels
+after the game compressor. It also checks each layer against its expected timing.
+See `contacts.json` for the actual cues and levels.
 
 `field-check.mjs` measures sound at the master output, checks real Ogg and MP3 decoding
 and verifies that a corrupt bank retries only that file. Use `--engine=firefox` for the

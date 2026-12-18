@@ -4,11 +4,13 @@ from materials import *
 
 def strike(t, attack):
     if attack == 'cut':
-        t.play(CUTTING, 0, -4, 1.14, .135)
-        t.play(SHEAR, .005, -5, .47, .128, peak=.023)
-        t.play(SLAP, .002, -3, .65, .128)
-        t.play(CLASH, .014, -4.5, .82, .206, lo=462, hi=8070, peak=.014)
-        t.thump(.004, 0, 202)
+        # The edge makes a short nick on contact. Leave the low note and
+        # the longer resonance to what the player actually struck.
+        t.play(SHEAR, .005, -1.5, .54, .138, peak=.015, lo=1310, hi=9800)
+        t.play(SLAP, .001, -1.5, .73, .087, peak=.005)
+        t.play(CLASH, .012, -5.7, .74, .235, lo=1030, hi=8070, peak=.016, att=.004)
+        t.modes(.009, -6.3, .192, 1293, [1, 1.02, 2.97, 3.65], drop=.018, rise=.002)
+        t.thump(.004, 0, 241, .088)
     elif attack == 'chop':
         t.play(FORGE, .002, -6, .39, .16, hi=5800)
         t.play(CRACK, .003, -3, .67, .151)
@@ -58,43 +60,59 @@ def strike(t, attack):
         t.thump(.002, -1, 161, .14)
     else:
         raise ValueError(attack)
-    return t.finish(-23.6 if attack == 'critical' else -24.8, .039)
+    return t.finish(-22.8 if attack == 'critical' else -23.7 if attack == 'cut' else -24.8, .039)
 
 
 def surface(t, kind):
     if kind == 'flesh':
-        t.play(THUD, .001, -2, .86, .105)
-        t.play(CUTTING, .008, -3, .81, .131)
+        t.play(THUD, 0, -1, .78, .137, peak=.006)
+        t.play(CUTTING, .005, -3, .91, .158, peak=.013)
+        t.play(SPLAT, .018, -6, .77, .135, peak=.018)
+        t.thump(.002, -2, 138, .137)
     elif kind == 'bone':
-        t.play(CRACK, 0, 0, .85, .126)
-        t.play(WOOD, .003, -4, 1.26, .086)
-        t.play(BRANCH, .041, -5, 1.24, .085, alt=1)
+        # A hard first crack, then two smaller pieces rattling away.
+        t.play(CRACK, 0, -1, .78, .137, peak=.009)
+        t.play(WOOD, .003, -2, 1.37, .112, peak=.009)
+        t.modes(.003, -3, .091, 691, [1,1.722,2.52,4.81], drop=.016)
+        t.play(BRANCH, .054, -3, 1.08, .097, peak=.007, alt=1)
+        t.play(WOOD, .116, -10, 1.53, .096, peak=.006, alt=2)
     elif kind == 'stone':
-        t.play(('s0005', 3.37), 0, 0, .59, .119)
-        t.play(RUBBLE, .01, -6, .83, .167)
+        t.play(('s0005', 3.37), 0, 0, .59, .119, peak=.01)
+        t.play(STONE, .013, -2, .85, .19, peak=.025)
+        t.play(RUBBLE, .034, -5, .96, .258, peak=.023)
+        t.thump(.003, -4, 154, .145)
     elif kind == 'shield':
-        t.play(PLATE, .001, -1, .7, .282)
-        t.play(CLASH, .008, -6, .59, .211)
-        t.play(CHAIN, .042, -11, .65, .113)
-        t.thump(.004, -1, 186, .205)
+        t.play(PLATE, .001, -1, .64, .354, peak=.008)
+        t.play(CLASH, .008, -6, .58, .291, peak=.011)
+        t.play(CHAIN, .061, -7, .53, .187, peak=.02)
+        t.thump(.004, -1, 168, .18)
+        t.modes(.003, -3, .387, 345, [1, 1.779, 2.671, 4.115, 6.622], drop=.022)
     elif kind == 'plate':
-        t.play(CLASH, 0, 0, .38, .234, hi=7100)
-        t.play(PLATE, .004, -4, 1.18, .122)
+        t.play(CLASH, 0, -1, .91, .316, hi=9300, peak=.009)
+        t.play(PLATE, .006, -2, 1.12, .231, peak=.012)
+        t.play(CHAIN, .06, -6, .97, .175, peak=.029)
+        t.modes(.002, -4, .267, 1218, [1, 1.013, 2.15, 2.891, 4.19])
     elif kind == 'slime':
-        t.play(SPLAT, .001, -2, .88, .161)
-        t.play(BUBBLE, .003, -2, 1.22, .165)
+        t.play(SPLAT, 0, -1, .84, .194, peak=.014)
+        t.play(BUBBLE, .018, 0, 1.15, .252, peak=.07, bend=.54)
+        t.play(BUBBLE, .083, -8, 1.92, .181, peak=.071, alt=1, bend=1.44)
     elif kind == 'shell':
-        t.play(SPLIT, 0, 0, .82, .155)
-        t.play(CRYSTAL, .005, -7, .89, .155)
+        t.play(SPLIT, 0, 0, .77, .219, peak=.021)
+        t.play(CRYSTAL, .013, -6, .81, .177, peak=.018)
+        t.play(FROST, .037, -4, 1.36, .213, peak=.081)
+        t.play(CRYSTAL, .092, -9, 1.26, .176, peak=.021, alt=2)
     elif kind == 'bark':
-        t.play(WOOD, 0, -2, .7, .165)
-        t.play(BRANCH, .009, -3, .92, .157)
+        t.play(WOOD, 0, 0, .75, .225, peak=.006)
+        t.play(BRANCH, .008, -5, .76, .129, peak=.007)
+        t.modes(.004, -3, .13, 253, [1,2.95,4.02,7.27], drop=.055)
+        t.play(BRANCH, .078, -8, 1.35, .117, peak=.012, alt=2)
     elif kind == 'ghost':
-        t.play(CLOTH, 0, 0, .7, .17, reverse=True, peak=.039)
-        t.play(CHIME, 0, -8, .43, .211)
+        t.play(CLOTH, 0, -1, .67, .27, reverse=True, peak=.065)
+        t.air(.006, 0, .246, 357, 2700, .29, .175)
+        t.play(CHIME, .025, -8, .36, .337, reverse=True, peak=.118, att=.054)
     else:
         raise ValueError(kind)
-    return t.finish(-22.8 if kind == 'shield' else -26.4 if kind == 'plate' else -28, .04)
+    return t.finish(-20.9 if kind == 'shield' else -22.4 if kind == 'plate' else -21.7, .055)
 
 
 def blast(t, kind):

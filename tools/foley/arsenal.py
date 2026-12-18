@@ -13,17 +13,21 @@ def cut_arc(t, scale=1, edge=-9, tail=.255, heft=-6, pick=0):
 
 def blade(t, form, up):
     if form == 'sword':
-        cut_arc(t, .78 if up else .97, -4, .264, -5)
-        # Air crosses the edge first. A short inharmonic shimmer remains
-        # after the wrist turns, even if the sword did not find a target.
-        t.play(WHISK, .012, -4, .67, .289, peak=.067)
-        t.play(CLASH, .041, -8, .51, .313, hi=7330, att=.013)
-        t.play(SHEAR, .066, -6, .61, .192, peak=.042, alt=1)
-        t.modes(.063, -9, .303, 1141, [1, 1.014, 2.61, 3.75, 4.12], rise=.019, drop=.024)
-        t.air(.006, -2., .193, 560, 113, .27, .49)
+        # The blade moves through open air. A thin oscillating edge trails
+        # the hand. Contact, ring and crunch belong to the collision.
+        tempo = (1, .95, 1.06, .975, 1.055)[t.n % 5] * (.82 if up else 1)
+        t.play(GRIP, 0, -17, .86*tempo, .07, hi=3900, att=.004, peak=.015)
+        t.play(SWING, .002, 0, 1.05*tempo, .247, lo=87, att=.009, peak=.037, bend=.75)
+        t.play(SWIPE, .005, -4.5, .76*tempo, .231, lo=62, att=.012, peak=.041, bend=.71)
+        t.play(WHISK, .012, -5, .89*tempo, .232, peak=.042, att=.007, bend=.79)
+        t.play(SHEAR, .012, -10.6, .78*tempo, .172, lo=1900, hi=7600,
+               peak=.029, att=.011, bend=.78)
+        t.air(.003, -3, .159, 4485*tempo, 751*tempo, .23, .42)
+        t.air(.004, -4, .154, 531*tempo, 131*tempo, .27, .54)
+        t.modes(.028, -15.5, .187, 1422, [1, 1.014, 2.61, 3.75, 4.12], rise=.02, drop=.092)
         if up:
-            t.play(CHIME, .043, -10, .63, .31)
-            t.air(.057, -6, .22, 200, 1540, .28)
+            t.play(CHIME, .026, -12, .81, .34, reverse=True, peak=.12, att=.033)
+            t.air(.048, -6, .22, 200, 1540, .28)
     elif form == 'chop':
         t.play(GRIP, 0, -6, .71, .12)
         cut_arc(t, .75, -16, .21, -1)
@@ -358,6 +362,6 @@ def release(t, family, evolved, phase='out'):
         spell(t, family, up)
     contact = family in ('mist', 'aura', 'lantern', 'star', 'crown', 'furnace')
     light = family in ('coin', 'penny', 'knife', 'wisp', 'hail', 'spikes', 'crow')
-    level = -25 if contact else -22 if light else -20.2
+    level = -22.3 if family == 'sword' else -25 if contact else -22 if light else -20.2
     tail = .028 if phase == 'catch' else .19 if family in ('pillar', 'vortex', 'bell', 'horn') else .078
     return t.finish(level + (.55 if up else 0), tail)
