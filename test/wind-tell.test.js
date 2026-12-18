@@ -8,6 +8,7 @@ import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
 import { WIND_FLASH, WIND_LEAN, FLASH_HIT_SOFT } from '../public/js/game/enemies.js';
 import { glow } from '../public/js/game/fxsprites.js';
+import { SHOT_LOOK } from '../public/js/game/projectiles.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
 
 function game(settings = {}) {
@@ -85,14 +86,19 @@ test('a frameless caster gathers its bolt at its hand as it winds up; one with a
     return out;
   };
   const cultist = foe(g, 'cultist'), wind = cultist.def.shot.wind;
+  const tint = SHOT_LOOK[cultist.def.shot.kind].glow;
+  assert.ok(tint, 'windup uses the light of the incoming bolt');
   cultist.state = 'move';
-  assert.deepEqual(sizes(cultist, '#b55088'), [], 'none while it walks');
+  assert.deepEqual(sizes(cultist, tint), [], 'none while it walks');
   cultist.state = 'wind';
   cultist.stateT = wind * 0.9;
-  const early = sizes(cultist, '#b55088');
+  const early = sizes(cultist, tint);
   cultist.stateT = wind * 0.1;
-  const late = sizes(cultist, '#b55088');
+  const late = sizes(cultist, tint);
   assert.equal(early.length, 1);
+  assert.equal(late.length, 1);
+  cultist.freezeT = 1;
+  assert.deepEqual(sizes(cultist, tint), [], 'freeze interrupts the warning');
   assert.ok(late[0] > early[0], `it swells as the shot nears (${early[0].toFixed(1)} -> ${late[0].toFixed(1)})`);
   // Each in its own bolt's colour.
   const witch = foe(g, 'frostwitch');
