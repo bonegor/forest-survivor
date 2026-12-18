@@ -7,6 +7,14 @@ strip name and an optional impact family. The remaining pairs give a
 region's start and duration in source frames. The loader selects one
 codec per strip and validates its decoded duration before playing it.
 
+On players without Web Audio, [field-output.js](../../public/js/engine/field-output.js)
+plays one MP3 per cue on demand. These contain the first take from each strip.
+Complete files let an effect stop at the right moment on slower devices, even
+when the next frame is late. The player shares the collision and scheduling
+logic with the full mixer, with up to eight active voices and twenty cached players.
+This path needs adjustable media volume. It has no stereo positioning, alternate
+takes or custom presets. A refused Web Audio context stays silent.
+
 ## Build
 
 Run these commands from the repository root with Python 3.12, NumPy,
@@ -25,6 +33,7 @@ node tools/weapon-sound-review.mjs
 node tools/weapon-audio-proof.mjs
 node tools/impact-check.mjs
 node tools/field-check.mjs
+node tools/field-check.mjs --engine=webkit
 node tools/combat-mix-check.mjs
 node tools/combat-mix-check.mjs --warnings
 ```
@@ -45,7 +54,8 @@ See `contacts.json` for the actual cues and levels.
 
 `field-check.mjs` measures sound at the master output, checks real Ogg and MP3 decoding
 and verifies that a corrupt bank retries only that file. Use `--engine=firefox` for the
-second engine, `--dir=dist/itch` for the package, or `--live` for the public site. The
+second engine, `--engine=webkit` for the Windows media player, `--dir=dist/itch`
+for the package, or `--live` for the public site. The
 live check leaves production responses alone and uses a disposable browser profile.
 
 `combat-mix-check.mjs` captures the game mixer at its normal music and effects volumes.

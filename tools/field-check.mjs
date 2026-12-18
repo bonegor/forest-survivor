@@ -1,5 +1,5 @@
 // Check the public Sound Lab in a fresh browser, including real decoder fallback.
-// node tools/field-check.mjs [--live] [--dir=dist/itch] [--engine=firefox]
+// node tools/field-check.mjs [--live] [--dir=dist/itch] [--engine=firefox|webkit]
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { chromium, firefox, webkit } from 'playwright-core';
@@ -16,6 +16,26 @@ const localKey = 'fs_weapon_sound_style_v1_weapons';
 const saved = JSON.stringify({ sword: 'heavy' });
 let browser;
 
+async function phonePreview(page) {
+  const first = page.locator('#levels button').first();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForSelector('.workbench > .practice:first-child');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  assert.ok(await first.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+  await page.selectOption('#weapon', 'axe');
+  assert.match(await page.innerText('#playing'), /Axe.*Field recordings/i);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.click('#hear');
+  await page.waitForFunction(() => window.notes.includes('axe') && parseInt(document.querySelector('#stats').textContent) > 0);
+  assert.ok(await first.evaluate(el => document.activeElement === el && el.getBoundingClientRect().bottom <= innerHeight));
+  await page.setViewportSize({ width: 1240, height: 900 });
+  await page.waitForSelector('.workbench > .practice:last-child');
+  assert.ok(await first.evaluate(el => document.activeElement === el));
+  await page.click('#stop');
+  await page.selectOption('#weapon', 'sword');
+  assert.match(await page.innerText('#saved'), /Heavy/);
+}
+
 async function audition(mode) {
   const page = await browser.newPage({ viewport: { width: 1240, height: 900 },
     storageState: { cookies: [], origins: [{ origin, localStorage: [{ name: localKey, value: saved }] }] } });
@@ -30,11 +50,30 @@ async function audition(mode) {
     await page.route(/\/field\/steel\.ogg\?/, r => r.fulfill({ contentType: 'audio/ogg', body: 'truncated' }));
   }
   await page.addInitScript(({ mode, cues }) => {
+    if (mode === 'elements') {
+      Object.defineProperty(window, 'AudioContext', { value: undefined });
+      Object.defineProperty(window, 'webkitAudioContext', { value: undefined });
+    }
     const original = HTMLMediaElement.prototype.canPlayType;
     if (mode === 'portable') HTMLMediaElement.prototype.canPlayType = function (mime) {
       return mime.includes('ogg') ? '' : original.call(this, mime);
     };
     const clips = new Map(), notes = window.notes = [];
+    if (!window.AudioContext && !window.webkitAudioContext) {
+      const play = HTMLMediaElement.prototype.play;
+      window.elements = new Set();
+      HTMLMediaElement.prototype.play = function (...args) {
+        if (this.src.includes('/field/direct/')) {
+          window.elements.add(this);
+          this.addEventListener('playing', () => {
+            if (this.volume > 0 && !this.muted && this.duration > 0)
+              notes.push(new URL(this.src).pathname.split('/').pop().slice(0, -4));
+          }, { once: true });
+        }
+        return play.apply(this, args);
+      };
+      return;
+    }
     for (const [key, [, , ...cuts]] of Object.entries(cues)) {
       for (let i = 0; i < cuts.length; i += 2) clips.set(cuts[i] + '/' + cuts[i+1], key);
     }
@@ -71,6 +110,21 @@ async function audition(mode) {
     assert.match(await page.innerText('#saved'), /Heavy/);
     const portable = await page.evaluate(() => new Audio().canPlayType('audio/ogg; codecs="vorbis"') === '');
     await page.locator('#levels button').first().click();
+    if (await page.evaluate(() => !!window.elements)) {
+      await page.waitForFunction(() => ['sword','strike-cut','target-bone'].every(id => window.notes.includes(id)),
+        null, { timeout: live ? 30000 : 13000 });
+      await page.locator('#levels button').last().click();
+      await page.waitForFunction(() => window.notes.includes('excalibur'));
+      await page.click('#stop');
+      if (mode === 'default') await phonePreview(page);
+      await page.waitForTimeout(300);
+      assert.ok(await page.evaluate(() => [...window.elements].every(el => el.paused || el.ended)));
+      assert.equal(await page.evaluate(k => localStorage.getItem(k), localKey), saved);
+      assert.deepEqual(errors, []);
+      assert.ok(!requests.some(r => /^(steel|impact|wild|scene)\./.test(r)));
+      console.log(kind, 'element playback', await page.evaluate(() => window.notes));
+      return 'elements';
+    }
     await page.waitForFunction(() => window.notes.includes('sword') && window.notes.includes('strike-cut') && window.peak > .01,
       null, { timeout: live ? 30000 : 13000 });
     const data = await page.evaluate(async () => {
@@ -83,6 +137,7 @@ async function audition(mode) {
     if (mode === 'corrupt' && !portable) expected.push('steel.mp3?v=' + FIELD_BANKS.steel[2]);
     assert.deepEqual(requests.sort(), expected.sort());
     await page.click('#stop');
+    if (mode === 'default') await phonePreview(page);
     assert.equal(await page.evaluate(k => localStorage.getItem(k), localKey), saved);
     assert.deepEqual(errors, []);
     console.log(kind, mode, requests.length, 'files', data);
@@ -97,9 +152,13 @@ async function audition(mode) {
 
 try {
   browser = await engine.launch(engine === chromium ? { channel: opt('channel', 'chrome') } : {});
-  await audition('default');
-  await audition('portable');
-  if (!live) await audition('corrupt');
+  if (await audition('default') !== 'elements') {
+    await audition('portable');
+    if (!live) {
+      await audition('corrupt');
+      await audition('elements');
+    }
+  }
 } finally {
   await browser?.close();
   if (server) server.close();

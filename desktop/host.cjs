@@ -14,7 +14,7 @@ function assetURL(root, names, url) {
   // saves. Match the packed recording, still requiring an exact file name.
   const name = url.slice(ORIGIN.length).replace(
     /^(audio\/music\/(?:portable\/)?fang-and-feather\/(?:previews\/|parts\/)?[a-z0-9-]+\.(?:ogg|mp3))\?mix=[a-z0-9-]+$/, '$1').replace(
-    /^(audio\/sfx\/field\/[a-z]+\.(?:ogg|mp3))\?v=[0-9a-f]{12}$/, '$1');
+    /^(audio\/sfx\/field\/(?:[a-z]+\.(?:ogg|mp3)|direct\/[a-zA-Z0-9_-]+\.mp3))\?v=[0-9a-f]{12}$/, '$1');
   return names.has(name) ? pathToFileURL(join(root, name)).href : null;
 }
 

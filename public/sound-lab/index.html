@@ -7,7 +7,7 @@
 </head>
 <body><main>
   <header><nav><a id="game" href="index.html">Forest Survivor</a><a id="studio" href="field-studio/" hidden>Field Studio</a></nav>
-    <h1>Weapon sounds</h1><p>Choose a weapon and listen to its attacks. Apply a sound to use it for that weapon in the game.</p></header>
+    <h1>Weapon sounds</h1><p>Choose a weapon and play a rank to hear it. Only Apply changes your saved sound.</p></header>
   <section class="desk" aria-label="Weapon sound controls">
     <div class="weapon-choice"><label for="weapon">Weapon</label><select id="weapon"></select><p id="identity"></p></div>
     <div class="volume-choice"><label for="volume">Preview volume <output id="volume-value">55%</output></label>
@@ -19,7 +19,12 @@
       <label>Show <select id="category"><option value="best">Suggested for this weapon</option><option value="all">All sounds</option><option value="styles">Game styles</option><option value="weapons-melee">Melee</option><option value="weapons-ranged">Ranged</option><option value="magic">Magic</option><option value="impacts">Impacts</option><option value="explosions">Explosions</option><option value="foley">Bells, coins and other foley</option></select></label></div>
       <label class="record-label" for="recording">Sound <span id="count"></span></label>
       <select id="recording" size="7" aria-label="Choose a weapon sound"></select>
-      <div id="credit"></div><button id="apply" type="button">Apply to weapon</button><p role="status" id="saved"></p>
+      <div id="credit"></div>
+      <div class="library-actions">
+        <button id="hear" type="button">▶ Preview</button>
+        <button id="apply" type="button" title="Save this sound for the selected weapon in the game.">Apply to weapon</button>
+      </div>
+      <p role="status" id="saved"></p>
     </section>
     <section class="practice"><h2>Practice field</h2><p id="playing"></p>
       <canvas id="arena" width="560" height="292" aria-label="Live practice with the selected weapon and training targets"></canvas>

@@ -16,7 +16,7 @@ export function recordingUrl(file, probe) {
 
 // Some embedded players can play recordings but have no Web Audio API.
 // Share the normal transport, loop, preview and fade timings. Only the
-// output stage differs. No synthesized effects or sample bank in this case.
+// output stage differs. field-output.js supplies complete clips on this path.
 export function elementMixer(probe, initial, now = () => performance.now() / 1000) {
   // A player with fixed volume could turn a saved mute into full volume.
   if (!probe?.canPlayType || !('volume' in probe)) return null;

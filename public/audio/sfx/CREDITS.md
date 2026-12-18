@@ -13,6 +13,9 @@ sound was edited, retimed, filtered, mixed and mastered for its use in the game.
 - [Source list with the original web pages, WAVs and checksums](https://github.com/bonegor/forest-survivor/blob/main/tools/foley/sources.json).
 - [CC0 1.0 dedication](library/CC0-1.0.txt).
 
+The files in `field/direct/` contain one take of each of the same cues for players
+without Web Audio. They use the recordings and licences listed above.
+
 The signal horns use one isolated bugle note. The game synthesises environmental calls and additional effects.
 The procedural weapon presets are also available while the recordings load.
 The weather, older individual effects and optional Sound Lab recordings have their own credits below.

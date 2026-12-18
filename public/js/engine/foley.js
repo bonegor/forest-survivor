@@ -46,11 +46,15 @@ async function load(ctx, state, id, [frames, ogg, mp3], portable) {
   }
 }
 
+function performanceState() {
+  return { buffers: new Map(), next: new Map(), shot: new Map(), rng: mulberry32(0xaf7124),
+    lastFusion: -Infinity, lastAccent: -Infinity, lastTarget: -Infinity, budget: new Map() };
+}
+
 export function prepareField(ctx, portable = false) {
   if (!ctx?.decodeAudioData || typeof fetch !== 'function') return;
   if (banks.has(ctx)) return banks.get(ctx).ready;
-  const state = { buffers: new Map(), next: new Map(), shot: new Map(), rng: mulberry32(0xaf7124),
-    lastFusion: -Infinity, lastAccent: -Infinity, lastTarget: -Infinity, budget: new Map() };
+  const state = performanceState();
   banks.set(ctx, state);
   // A 96/192 kHz output device mustn't multiply the memory used by 44.1 kHz mono strips.
   let decoder = ctx;
@@ -116,6 +120,7 @@ export function fieldKey(name, o = {}) {
 
 function start(ctx, state, bus, key, time, level, rate, pan, o) {
   const cut = cue(key);
+  if (state.emit) return !!cut && state.emit(key, time, level, rate, o);
   const strip = cut && state.buffers.get(cut[0]);
   if (!strip) return false;
   const count = (cut.length - 2) / 2;
@@ -161,8 +166,20 @@ function available(state, slot, time, interval) {
 export function playField(ctx, bus, name, o, time, activity = 0) {
   const state = banks.get(ctx);
   if (!state?.buffers.size) return false;
+  return schedule(ctx, state, bus, name, o, time, activity);
+}
+
+// Element-only players share the attack, collision and warning rules. They
+// play one complete clip per note and never seek within a longer strip.
+export function fieldSequence(emit) {
+  const state = performanceState();
+  state.emit = emit;
+  return (name, o, time, activity) => schedule(null, state, null, name, o, time, activity);
+}
+
+function schedule(ctx, state, bus, name, o, time, activity) {
   const key = fieldKey(name, o);
-  if (!state.buffers.has(cue(key)?.[0])) return false;
+  if (!cue(key) || (!state.emit && !state.buffers.has(cue(key)[0]))) return false;
   let pan = clamp(o.pan || 0, -1, 1);
   const contact = name === 'hit' || name === 'crit';
   const pressure = clamp((activity - 3) / 10, 0, 1);

@@ -1,14 +1,16 @@
 // Start the public game from a fresh profile. Observe its own audio buses,
 // then open a retired bookmark in a separate page without saving new settings.
-// node tools/audio-smoke.mjs [--live] [--mp3]
+// node tools/audio-smoke.mjs [--live] [--mp3] [--engine=webkit]
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright-core';
+import { chromium, webkit, firefox } from 'playwright-core';
 import { createServer } from '../server.js';
 import { FIELD_BANKS, FIELD_CUES } from '../public/js/engine/foley-map.js';
 import { SCORE_VERSION } from '../public/js/engine/music-output.js';
 
 const live = process.argv.includes('--live'), portable = process.argv.includes('--mp3');
-const ext = portable ? 'mp3' : 'ogg';
+const kind = process.argv.find(s => s.startsWith('--engine='))?.split('=')[1] || 'chromium';
+const engine = { chromium, webkit, firefox }[kind];
+let ext;
 const server = !live && createServer({ secret: 'isolated-audio-test' });
 if (server) await new Promise(ok => server.listen(0, '127.0.0.1', ok));
 const origin = live ? 'https://gamevibe.si' : 'http://127.0.0.1:' + server.address().port;
@@ -16,7 +18,7 @@ const errors = [], files = new Set();
 let browser;
 
 async function fresh() {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
   page.setDefaultTimeout(45000);
   page.on('pageerror', e => errors.push(e.message));
   page.on('response', r => {
@@ -47,6 +49,22 @@ async function game() {
       return begin.apply(this, args);
     };
     const clips = new Map(), played = window.played = [];
+    if (!window.AudioContext && !window.webkitAudioContext) {
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function (...args) {
+        this.addEventListener('playing', () => {
+          if (!this.muted && this.duration > 0) {
+            const path = new URL(this.src).pathname;
+            if (this.volume > 0 && path.includes('/field/direct/')) played.push(path.split('/').pop().slice(0, -4));
+            // Music can dispatch playing at zero volume during its fade in.
+            // The active track check below waits for audible gain.
+            else if (path.includes('/audio/music/')) played.push(path.split('/').pop());
+          }
+        }, { once: true });
+        return play.apply(this, args);
+      };
+      return;
+    }
     for (const [id, [, , ...cuts]] of Object.entries(cues)) {
       for (let i = 0; i < cuts.length; i += 2) clips.set(cuts[i] + '/' + cuts[i+1], id);
     }
@@ -63,17 +81,21 @@ async function game() {
     const m = window.sound.musicState();
     const track = m.tracks.get(key);
     return m.piece === key && track?.playing && !track.el.paused && track.el.currentTime > .5 &&
-      !track.el.error && track.gain.gain.value > 0;
+      !track.el.error && track.gain.gain.value > 0 && track.el.volume > 0 && !track.el.muted;
   }, name);
   try {
+    const direct = await page.evaluate(() => !window.AudioContext && !window.webkitAudioContext);
+    ext = await page.evaluate(() => new Audio().canPlayType('audio/ogg; codecs="vorbis"') ? 'ogg' : 'mp3');
     await page.keyboard.press('Enter');
     await active('music-through-the-gate');
-    await page.waitForFunction(() => {
-      const { tracks, piece } = window.sound.musicState();
-      return window.foley.fieldReady(tracks.get(piece).gain.context);
-    });
-    for (const [key, hashes] of Object.entries(FIELD_BANKS)) {
-      assert.ok(files.has('/audio/sfx/field/' + key + '.' + ext + '?v=' + hashes[portable ? 2 : 1]), key);
+    if (!direct) {
+      await page.waitForFunction(() => {
+        const { tracks, piece } = window.sound.musicState();
+        return window.foley.fieldReady(tracks.get(piece).gain.context);
+      });
+      for (const [key, hashes] of Object.entries(FIELD_BANKS)) {
+        assert.ok(files.has('/audio/sfx/field/' + key + '.' + ext + '?v=' + hashes[ext === 'mp3' ? 2 : 1]), key);
+      }
     }
     await page.waitForFunction(() => window.layout?.lockT === 0 &&
       window.layout.items.some(i => i.id === 'play' && !i.disabled));
@@ -85,19 +107,27 @@ async function game() {
     });
     await page.mouse.click(x, y);
     await active('combat-saltwind');
-    await page.waitForFunction(() => window.sound.musicState().battle?.status === 'ready');
-    await page.waitForFunction(() => ['sword','strike-cut'].every(key => window.played.includes(key)));
+    if (!direct) await page.waitForFunction(() => window.sound.musicState().battle?.status === 'ready');
+    // At software-rendered frame rates it can take a minute for the first
+    // enemy to reach the player. Wait for a real collision without skipping.
+    await page.waitForFunction(() => ['sword','strike-cut'].every(key => window.played.includes(key)) &&
+      window.played.some(id => id.startsWith('target-')), null, { timeout: 120000 });
     const online = await page.evaluate(() => ({
       piece: window.sound.musicState().piece, seconds: window.sound.musicState().tracks.get('combat-saltwind').el.currentTime,
       cues: [...new Set(window.played)],
     }));
-    for (const f of ['through-the-gate', 'saltwind', 'parts/saltwind']) {
-      const file = '/audio/music/' + (portable ? 'portable/' : '') + 'fang-and-feather/' + f + '.' + ext + '?mix=' + SCORE_VERSION;
-      assert.ok(files.has(file), file);
+    if (direct) {
+      for (const f of ['through-the-gate', 'saltwind']) assert.ok(online.cues.includes(f + '.' + ext));
+    } else {
+      assert.ok(![...files].some(v => v.includes('/field/direct/')));
+      for (const f of ['through-the-gate', 'saltwind', 'parts/saltwind']) {
+        const file = '/audio/music/' + (ext === 'mp3' ? 'portable/' : '') + 'fang-and-feather/' + f + '.' + ext + '?mix=' + SCORE_VERSION;
+        assert.ok(files.has(file), file);
+      }
     }
     assert.ok(online.cues.some(v => v.startsWith('target-')));
     assert.ok(![...files].some(v => v.includes('/second-wind/')));
-    console.log(origin, ext, 'fresh start, four banks, game music and contact', online);
+    console.log(origin, kind, ext, direct ? 'media elements' : 'four banks', 'fresh start, game music and contact', online);
   } catch (e) {
     console.error(errors, [...files].filter(s => /field|music/.test(s)), await page.evaluate(() => ({
       music: window.sound.musicState().piece, controls: window.layout?.items.map(i => i.id), cues: window.played.slice(-20),
@@ -125,7 +155,7 @@ async function bookmark() {
 }
 
 try {
-  browser = await chromium.launch({ channel: 'chrome' });
+  browser = await engine.launch(engine === chromium ? { channel: 'chrome' } : {});
   await game();
   await bookmark();
   assert.deepEqual(errors, []);

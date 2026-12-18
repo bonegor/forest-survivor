@@ -32,7 +32,26 @@ for (const name of ['Shared weapons','Hero signatures','Cursed copper','Fusions'
 const params = new URLSearchParams(location.search);
 const requested = params.get('weapon');
 $('weapon').value = PREVIEW_WEAPONS.some(w => w.id === requested) ? requested : 'axe';
-const initialVoice = id => params.get('listen') === 'field' ? 'current' : weaponSoundChoice(id);
+const direct = !window.AudioContext && !window.webkitAudioContext;
+const initialVoice = id => direct || params.get('listen') === 'field' ? 'current' : weaponSoundChoice(id);
+// Keep the tab order and the controls on screen in the same order. On a
+// phone the player should be able to listen before browsing the catalogue.
+const narrow = matchMedia('(max-width:720px)');
+const practice = document.querySelector('.practice'), hear = $('hear');
+function placePractice() {
+  const bench = practice.parentNode, focus = document.activeElement;
+  if (narrow.matches === (bench.firstElementChild === practice)) return;
+  if (narrow.matches) bench.prepend(practice);
+  else bench.append(practice);
+  if (practice.contains(focus)) focus.focus({ preventScroll: true });
+}
+placePractice();
+narrow.addEventListener?.('change', placePractice);
+if (direct) {
+  document.querySelector('.filters').hidden = true;
+  $('recording').size = 1;
+  $('recording').disabled = true;
+}
 
 function stop(message = 'Preview stopped') {
   request++; running = false;
@@ -41,8 +60,9 @@ function stop(message = 'Preview stopped') {
   $('timer').textContent = message;
 }
 function saved(message) {
-  $('saved').textContent = message || 'In game · ' + title(weaponSoundChoice(weapon().id));
+  $('saved').textContent = message || (direct ? 'Saved choice · ' : 'In game · ') + title(weaponSoundChoice(weapon().id));
   $('apply').disabled = !selected;
+  if (hear) hear.disabled = !selected;
   $('apply').textContent = 'Apply to ' + weapon().name;
 }
 function recordingCredit(clip, label = '') {
@@ -65,8 +85,11 @@ function recordingCredit(clip, label = '') {
 }
 function credit() {
   const box = $('credit'); box.replaceChildren();
+  if (!running) $('playing').textContent = [weapon().name, selected && title(selected)].filter(Boolean).join(' · ');
   if (selected === 'current') {
-    box.textContent = style(selected).desc;
+    box.textContent = direct
+      ? 'This player uses one recorded take per sound. Other styles need Web Audio. Your saved choices are kept.'
+      : style(selected).desc;
     return;
   }
   const clip = library.get(selected?.slice(5));
@@ -78,6 +101,7 @@ function sounds() {
   const list = $('recording'), options = [];
   const matches = text => !query || text.toLowerCase().includes(query);
   if (['best','styles','all'].includes(category)) for (const s of WEAPON_SOUND_STYLES) {
+    if (direct && s.id !== 'current') continue;
     if (matches(s.name + ' ' + s.desc)) options.push(new Option(s.name,s.id));
   }
   // Searching the suggested view searches the entire library, including a recording from another family.
@@ -103,6 +127,7 @@ function levels() {
   for (const id of w.forms) states.push([id, w.group === 'Fusions' ? 'Play fusion' : 'Evolved · ' + WEAPONS[id].name]);
   for (const [level, label] of states) {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = '▶ ' + label; b.dataset.level = level;
+    b.title = 'Play this attack for eight seconds without saving your choice.';
     b.onclick = () => play(level, b); element.append(b);
   }
 }
@@ -111,7 +136,6 @@ function showWeapon() {
   selected = initialVoice(w.id); $('search').value = ''; $('category').value = 'best';
   suggestions = recommendedSounds(w, library.values());
   $('identity').textContent = w.owner ? w.owner + ' signature' : w.group;
-  $('playing').textContent = w.name;
   $('stats').textContent = 'Choose a rank to start the eight-second audition.';
   levels(); sounds();
   current = makeWeaponPreview(w.id, w.group === 'Fusions' ? w.id : 1); stopMusic(); current.game.draw(ctx);
@@ -124,7 +148,7 @@ async function play(level, button) {
     const preview = makeWeaponPreview(w.id, level);
     stopMusic();
     const voice = selected;
-    await prepareWeaponAudio(voice);
+    await prepareWeaponAudio(voice, preview.weapon.id);
     if (token !== request) return;
     current = preview;
     cues = 0;
@@ -154,6 +178,13 @@ $('weapon').onchange = () => {
 };
 $('search').oninput = $('category').onchange = () => { stop('Ready'); sounds(); };
 $('recording').onchange = () => { stop('Ready'); selected = $('recording').value; credit(); saved(); };
+hear?.addEventListener('click', () => {
+  const button = $('levels').firstElementChild;
+  if (!button || button.disabled) return;
+  button.click();
+  practice.scrollIntoView({ block: 'center' });
+  button.focus({ preventScroll: true });
+});
 $('apply').onclick = () => {
   const id = weapon().id, ok = applyWeaponSoundChoice(id, selected), game = openGame(), what = title(selected) + ' for ' + weapon().name;
   // The game that opened this page is told as well (weapon-sounds.js): on itch.io it plays in a
@@ -176,7 +207,7 @@ $('volume').oninput = () => { $('volume-value').textContent = $('volume').value 
 document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
 window.addEventListener('storage', e => { if ([null, WEAPON_CHOICES_KEY].includes(e.key)) saved(); });
 showWeapon(); requestAnimationFrame(frame);
-weaponRecordingCatalog().then(entries => {
+if (!direct) weaponRecordingCatalog().then(entries => {
   library = entries; suggestions = recommendedSounds(weapon(), library.values());
   if (!running && !requestPastInitialInteraction) selected = initialVoice(weapon().id);
   sounds();

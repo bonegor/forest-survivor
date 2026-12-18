@@ -15,6 +15,7 @@ import { weaponSoundChoice, scheduleWeaponSound } from './weapon-sounds.js';
 import { loadWeaponRecording, playWeaponRecording } from './weapon-recordings.js';
 import { playWeaponVoice } from './weapon-voices.js';
 import { prepareField, playField } from './foley.js';
+import { elementEffects } from './field-output.js';
 import { decodeSample } from './sample-strip.js';
 
 const MUSIC_DIR = 'audio/music/';
@@ -55,6 +56,7 @@ export const GEAR_CUT = { rarity: 2, secs: 0.6 };
 const A = {
   ctx: null,
   direct: null, // HTML audio output only where Web Audio is absent
+  effects: null, // bounded MP3 voices alongside direct music
   master: null,
   sfxBus: null,
   combatBus: null, // the fight's own sounds, into sfxBus: what duckCombat lowers
@@ -172,6 +174,7 @@ export function initAudio() {
     if (typeof Audio !== 'function') return;
     A.direct = elementMixer(musicProbe(), A.vol.music);
     if (!A.direct) return;
+    A.effects = elementEffects(musicProbe(), A.vol.sfx, A.direct.now);
     if (A.songName && !A.startingPreview) startPiece(A.songName);
     listenForVisibility();
     return;
@@ -255,8 +258,12 @@ function loadSamples() {
 
 // The audition page waits for the current recordings, then compares alternatives
 // through the same live effects bus. Merely previewing never saves a preference.
-export async function prepareWeaponAudio(choice) {
+export async function prepareWeaponAudio(choice, form) {
   initAudio();
+  if (A.effects && choice === 'current') {
+    A.effects.preload(form, true);
+    return;
+  }
   if (!A.ctx) throw new Error('Audio is unavailable in this browser.');
   await Promise.all([A.samplesReady, choice?.startsWith('clip:') && loadWeaponRecording(A.ctx, choice.slice(5))]);
 }
@@ -270,6 +277,7 @@ export function setWeaponSoundAudition(style = null) {
   A.voices.clear();
 }
 export function preloadWeaponChoice(id) {
+  if (A.effects && A.vol.sfx) A.effects.preload(id);
   const choice = weaponSoundChoice(id);
   if (A.ctx && choice.startsWith('clip:')) loadWeaponRecording(A.ctx, choice.slice(5)).catch(() => {});
 }
@@ -331,6 +339,7 @@ export function setVolumes(music, sfx) {
 }
 
 function applyVolumes(initial = false) {
+  A.effects?.setVolume(A.vol.sfx);
   if (A.direct) return A.direct.setVolume(A.vol.music);
   if (!A.ctx) return;
   const t = A.ctx.currentTime;
@@ -1276,7 +1285,7 @@ export function stairSound(before, after, duration, direction) {
 function levelCrowd(t) {
   A.activity = A.activity * Math.exp((A.lastImpact - t) / .32) + 1;
   A.lastImpact = t;
-  if (A.activity <= 3 || t - A.lastTrim < .032) return;
+  if (!A.crowd || A.activity <= 3 || t - A.lastTrim < .032) return;
   A.lastTrim = t;
   const gain = A.crowd.gain;
   anchorGain(gain, t);
@@ -1285,11 +1294,11 @@ function levelCrowd(t) {
 }
 
 export function sfx(name, opts = {}) {
-  if (!A.ctx || A.vol.sfx <= 0 || A.hushed) return;
+  if ((!A.ctx && !A.effects) || A.vol.sfx <= 0 || A.hushed) return;
   if (A.weaponAudition !== null && !opts.weaponId && !(opts.formId && A.weaponAudition === 'current')) return;
   const fn = SFX[name] || (opts.weaponId && SFX[weaponFamily[name]]);
   if (!fn) return;
-  const t = A.ctx.currentTime;
+  const t = musicTime();
   const lim = (opts.weaponId && weaponLimits[name]) || LIMITS[name];
   if (lim) {
     // Reuse a short queue per sound. Release voices on the audio clock
@@ -1304,6 +1313,12 @@ export function sfx(name, opts = {}) {
     v.last = t;
     v.free[v.next] = t + 0.16;
     v.next = (v.next + 1) % lim[1];
+  }
+  if (A.effects) {
+    const combat = (opts.weaponId || COMBAT.has(name)) && A.weaponAudition === null;
+    if (combat) levelCrowd(t);
+    A.effects.play(name, opts, t, combat ? A.activity : 0);
+    return;
   }
   try {
     const o = { p: opts.pitch ?? 1, pan: opts.pan ?? 0, size: opts.size ?? 1, kind: opts.kind, from: opts.from };
@@ -1762,6 +1777,7 @@ function restartLoop(t) {
 // merely unfocused (an alt-tab) keeps its music under the PAUSED panel.
 function hush() {
   if (!musicReady()) return;
+  A.effects?.stopAll();
   A.direct?.setHidden(true);
   A.hushed = true;
   A.battle?.stop();

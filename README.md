@@ -16,6 +16,8 @@ The game is plain ES modules with no runtime dependencies: pixel-art sprites aut
 
 [Play the sword in the Sound Lab](https://gamevibe.si/sound-lab/?weapon=sword&listen=field) or choose **Options → Weapon Sounds**. Choose a rank to hear it against practice targets. **Apply** saves a sound for one weapon. The link opens **Field recordings** for comparison and leaves the saved choice alone.
 
+Players without Web Audio can use a short MP3 for each cue if their browser supports adjustable audio volume. This mode plays one take per sound and keeps your saved choices for a browser that supports the full mix.
+
 Listen for the bowstring and the arrow landing, or a glaive spinning out, passing back and catching in the hero’s hand. Each weapon and evolution has several takes. Its attack and the sound of contact are separate. A miss plays the attack alone. Armour, bone, wood and shields answer differently. See [the recording notes](tools/foley/README.md) to rebuild the banks or render a stereo reel.
 
 ## Music
