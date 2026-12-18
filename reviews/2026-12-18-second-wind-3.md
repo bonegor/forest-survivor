@@ -43,7 +43,9 @@ A [scripted Knight](../tools/night-check.mjs) completed the full 15 minutes on N
 
 Chrome at 1920 × 1080 on this Radeon laptop recorded 63,271 active frame intervals. The median was 13.6 ms, the 95th percentile 21.9 ms and the 99th percentile 27.5 ms. Two exceeded 90 ms, including 252 ms on the first frame. Busy scenes can miss 60 fps.
 
-The Music screen also passed a separate selection check. Previewing Iron Wings in **Boss** left **By boss** selected. **Full Album** opened Iron Wings in the third edition.
+The Music screen passed a separate selection check. Previewing Iron Wings in **Boss** left **By boss** selected. **Full Album** opened Iron Wings in the third edition.
+
+The live Firefox test caught an unnecessary request when leaving a song. Firefox delivered a cancellation before the old album page closed. The player tried to recover by starting an MP3. The [album checks](../tools/album-check.mjs) now cover cancellation, pausing and genuine failure separately. With an unreadable Ogg file, Chrome and Firefox switched to the MP3 and kept the 0:36 cue.
 
 ## Crowd and effects tests
 

@@ -15,7 +15,7 @@ function listen() {
   if (channel || !window.BroadcastChannel) return;
   try {
     channel = new BroadcastChannel('fs-soundtrack');
-    channel.onmessage = () => { request++; audio.pause(); };
+    channel.onmessage = pause;
   } catch { /* Isolated browser contexts can still play the album. */ }
 }
 function disconnect() {
@@ -51,6 +51,7 @@ let index = 0;
 let source = '';
 let request = 0;
 let pendingTime = 0;
+let wantsPlay = false;
 
 byId('total').textContent = album.length + ' songs · ' + clock(Math.round(album.reduce((n, t) => n + t.seconds, 0)));
 const rows = album.map((t, i) => {
@@ -78,7 +79,7 @@ function updateTime() {
 }
 
 function showState() {
-  const playing = !audio.paused && !audio.ended;
+  const playing = !audio.paused && !audio.ended && !audio.error;
   document.body.classList.toggle('playing', playing);
   const label = playing ? 'Pause' : 'Play';
   byId('play').setAttribute('aria-label', label);
@@ -87,6 +88,7 @@ function showState() {
 }
 
 function failed() {
+  wantsPlay = false;
   byId('message').textContent = 'Couldn’t load the song. Press play to retry or use the MP3 download.';
   showState();
 }
@@ -94,28 +96,37 @@ function failed() {
 // A single element owns the queue. No audio download on page load or focus.
 async function play() {
   const ticket = ++request;
+  wantsPlay = true;
   byId('message').textContent = '';
-  if (audio.error) audio.load();
+  if (audio.error) {
+    pendingTime ??= audio.currentTime;
+    audio.load();
+  }
   try {
     mix.resume();
     await audio.play();
   } catch (error) {
     if (ticket !== request || error.name === 'AbortError') return;
-    if (error.name === 'NotAllowedError') byId('message').textContent = 'Press play to continue.';
-    else failed();
+    if (error.name === 'NotAllowedError') {
+      wantsPlay = false;
+      byId('message').textContent = 'Press play to continue.';
+    } else if (!audio.error) failed(); // Media errors have their own recovery below.
   }
+}
+
+function pause() {
+  request++;
+  wantsPlay = false;
+  audio.pause();
 }
 
 function toggle() {
-  if (audio.paused) play();
-  else {
-    request++;
-    audio.pause();
-  }
+  if (audio.paused || audio.error) play();
+  else pause();
 }
 
 function select(i, start, { link = true, at = 0 } = {}) {
-  request++;
+  pause();
   rows[index].removeAttribute('aria-current');
   rows[index].removeAttribute('aria-label');
   index = (i + album.length) % album.length;
@@ -146,7 +157,6 @@ function select(i, start, { link = true, at = 0 } = {}) {
     else url.searchParams.delete('t');
     history.replaceState(history.state, '', url);
   }
-  audio.pause();
   mix.select(t.file);
   source = path(recordingUrl(t.file, audio));
   audio.src = source;
@@ -165,11 +175,24 @@ audio.addEventListener('loadedmetadata', () => {
   pendingTime = null;
   updateTime();
 });
-audio.addEventListener('play', showState);
-audio.addEventListener('pause', showState);
+audio.addEventListener('play', () => {
+  if (!audio.paused) wantsPlay = true;
+  showState();
+});
+audio.addEventListener('pause', () => {
+  // A media key can pause the player outside the page controls. An
+  // automatic pause on a decoder error still needs format recovery.
+  if (audio.paused && !audio.error && !audio.ended) wantsPlay = false;
+  showState();
+});
 audio.addEventListener('playing', () => { byId('message').textContent = ''; });
 audio.addEventListener('error', () => {
-  if (source.split('?')[0].endsWith('.ogg') && audio.error && audio.canPlayType('audio/mpeg')) {
+  // Firefox reports MEDIA_ERR_ABORTED while navigating away, before pagehide.
+  // Never start another download for a canceled stream or a paused song.
+  const error = audio.error;
+  if (!error || error.code === MediaError.MEDIA_ERR_ABORTED || !wantsPlay) return;
+  pendingTime ??= audio.currentTime;
+  if (source.split('?')[0].endsWith('.ogg') && audio.canPlayType('audio/mpeg')) {
     source = byId('mp3').href;
     audio.src = source;
     play();
@@ -177,10 +200,10 @@ audio.addEventListener('error', () => {
 });
 audio.addEventListener('ended', () => {
   if (index + 1 < album.length) select(index + 1, true);
-  else showState();
+  else { wantsPlay = false; showState(); }
 });
 seek.addEventListener('input', () => {
-  if (pendingTime !== null) pendingTime = Number(seek.value);
+  if (pendingTime !== null || audio.error) pendingTime = Number(seek.value);
   else audio.currentTime = Number(seek.value);
   updateTime();
 });

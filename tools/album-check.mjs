@@ -118,6 +118,8 @@ try {
   for (const [i, t] of SECOND_WIND.entries()) {
     await list.nth(i).click();
     await wait();
+    // Audio can start before the new landscape finishes downloading.
+    await page.waitForFunction(() => document.getElementById('cover').complete);
     const s = await page.evaluate(() => ({
       src: document.querySelector('audio').src, dl: document.querySelector('#mp3').href,
       duration: document.querySelector('audio').duration, img: document.querySelector('#cover').naturalWidth,
@@ -125,7 +127,8 @@ try {
     assert.equal(await name(), t.name);
     assert.ok(s.dl.endsWith('/' + t.id + '.mp3?mix=' + SCORE_VERSION), t.name);
     assert.ok(s.src.endsWith('?mix=' + SCORE_VERSION) && (!force || s.src === s.dl), t.name);
-    assert.ok(s.img > 0 && Math.abs(t.seconds - s.duration) < .15, t.name);
+    assert.ok(s.img > 0, t.name + ' cover');
+    assert.ok(Math.abs(t.seconds - s.duration) < .15, t.name + ' duration ' + s.duration);
     assert.equal(await page.isVisible('#mix'), adaptive && t.role !== 'menu');
     console.log(t.name, s.duration.toFixed(2), 'seconds');
   }
@@ -161,6 +164,44 @@ try {
   assert.equal(songs.length, downloads, 'scrubbing before Play leaves playback unloaded');
   await page.click('#play');
   await atCue();
+
+  // An aborted request during navigation can fire error before pagehide.
+  // Simulate that event, then a late network error after an explicit pause.
+  // Neither should select another file. Exercise real playback through the
+  // alternate decoder if a playing Ogg actually fails midway through.
+  const simulateError = code => page.evaluate(code => {
+    const song = document.querySelector('audio'), src = song.src;
+    const err = { code: MediaError[code] };
+    Object.defineProperty(song, 'error', { configurable: true, get: () => song.src === src ? err : null });
+    try { song.dispatchEvent(new Event('error')); }
+    finally { delete song.error; }
+    return { same: song.src === src, paused: song.paused, message: document.getElementById('message').textContent };
+  }, code);
+  assert.deepEqual(await simulateError('MEDIA_ERR_ABORTED'), { same: true, paused: false, message: '' });
+  await page.click('#play');
+  assert.deepEqual(await simulateError('MEDIA_ERR_NETWORK'), { same: true, paused: true, message: '' });
+  const alternate = await page.locator('audio').evaluate(a => /\.ogg\?/.test(a.src) && !!a.canPlayType('audio/mpeg'));
+  if (alternate) {
+    await page.click('#play');
+    await wait();
+    const before = await page.locator('audio').evaluate(a => a.currentTime);
+    assert.equal((await simulateError('MEDIA_ERR_DECODE')).same, false);
+    await wait();
+    const after = await page.locator('audio').evaluate(a => ({ file: a.currentSrc, time: a.currentTime }));
+    assert.ok(after.file.endsWith('/run-with-the-stag.mp3?mix=' + SCORE_VERSION));
+    assert.ok(after.time >= before - .1 && after.time < before + 3, 'format switch must keep the phrase');
+    if (!live) {
+      // Also fail before loadedmetadata with a real, undecodable response.
+      await page.route(/\/run-with-the-stag\.ogg\?/, route =>
+        route.fulfill({ contentType: 'audio/ogg', body: 'invalid audio' }));
+      await page.reload();
+      assert.equal(await page.locator('#elapsed').innerText(), '0:36');
+      assert.ok(await page.locator('audio').evaluate(a => a.paused && a.src.includes('run-with-the-stag.ogg')));
+      await page.click('#play');
+      await atCue();
+      assert.ok(await page.locator('audio').evaluate(a => a.currentSrc.includes('run-with-the-stag.mp3')));
+    }
+  }
   assert.deepEqual(errors, []);
   console.log('Album passed', { adaptive, parts: parts.length, starts, cue: await name() });
 } finally {
