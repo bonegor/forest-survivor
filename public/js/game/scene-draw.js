@@ -3,7 +3,7 @@
 // effects over them.
 
 import { MAX_WEAPONS } from '../data/weapons.js';
-import { SPR, TINTS, idleFrame, buildSprite } from '../engine/sprites.js';
+import { SPR, heroSprite, TINTS, idleFrame, buildSprite } from '../engine/sprites.js';
 import { drawDawnLight } from './dawn-fx.js';
 import { rand, TAU, clamp, ease, makeCanvas } from '../engine/util.js';
 import { QUICKSAND, LOW_HEALTH, lowHealthAlpha } from './player.js';
@@ -16,7 +16,7 @@ import { dayLightShare } from './lighting.js';
 import { SHRINE_COLORS } from './hud.js';
 import { shadowSprite, glow, vignette, groundRing } from './fxsprites.js';
 import { FLASH_SOFT, FURY_READY, HERO_MARK, CRYPT_PUSH } from './tuning.js';
-import { placeHero, drawCrowdRim, drawHeroFigure, drawHeroEmissive, drawBashLight } from './hero-stage.js';
+import { placeHero, drawCrowdRim, drawHeroFigure, drawHeroEmissive, drawWildSpores, drawBashLight } from './hero-stage.js';
 import { watchbladeBashReady } from '../expansion/weapons/sentinel.js';
 
 // Protection halves damage. A small buckler catches the blow on that side,
@@ -30,7 +30,7 @@ function drawGuard(ctx, c, p, age, soft) {
   const S = c.S, t = age / 0.5;
   // Keep it beside the resting figure through steps and turns. Cap the
   // offset at one ring width so a long bow cannot push it into the crowd.
-  const spr = SPR[p.hero.sprite], rest = idleFrame(spr, 0);
+  const spr = heroSprite(p), rest = idleFrame(spr, 0);
   const radius = Math.max(rest.w / 2 - rest.box[0], rest.box[2] - rest.w / 2) / spr.hires;
   const reach = Math.min(HERO_MARK.rx * 2, radius + f.width / 2 + 1) + (soft ? 0 : 4 * (1 - t) ** 3);
   const x = Math.round((p.x - c.x) * S) + p.guardSide * reach * S;
@@ -623,7 +623,7 @@ export const SceneDraw = {
     ctx.fillStyle = '#05040a';
     ctx.fillRect(0, 0, c.pxW, c.pxH);
     ctx.globalAlpha = 1;
-    const spr = SPR[p.hero.sprite], flash = t < D.flash;
+    const spr = heroSprite(p), flash = t < D.flash;
     let fr = idleFrame(spr, 0);
     if (spr.fall) {
       // Freeze the pose that actually took the hit, then play the fall once and hold it.
@@ -670,6 +670,8 @@ export const SceneDraw = {
     if (p.held || p.sink > 0) this.drawHold(ctx, c);
     drawHeroFigure(ctx, p);
     drawHeroEmissive(ctx, p);
+    const cap = p.buffs?.get('wildcap');
+    if (cap) drawWildSpores(ctx, p, cap, this.settings.softFlash);
     if (p.hero.id === 'sentinel') {
       const blade = this.mainWeapon();
       if (blade && watchbladeBashReady(blade)) drawBashLight(ctx, p, this.clock, this.settings.softFlash);

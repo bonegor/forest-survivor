@@ -16,7 +16,7 @@ Fight for fifteen minutes, bring your spoils back to the fire and open a new roa
 | 0:19 | The Sorcerer lights up a dungeon with fireballs. Gems line the stone corridors. |
 | 0:24 | The Ranger threads between the ice and the horde. A gold chest opens to reveal three upgrades. |
 | 0:29 | The Seraph casts Sanctum in the Bloomvale. The level-up screen highlights an extra rank of Lightning Strike. |
-| 0:35 | Cataclysm sends meteors across the desert. A red stripe warns of a charge in the Abyss. The Knight faces Grimgut in the Darkwood. |
+| 0:35 | The Sorcerer calls down meteors in his Wild Mushroom form. A red stripe warns of a charge in the Abyss. The Knight faces Grimgut in the Darkwood. |
 | 0:43 | Five heroes at a campfire under the title “Forest Survivor” and the address “gamevibe.si”. The music resolves and the image fades. |
 
 Music from [*Sky Hunt*](https://gamevibe.si/soundtrack/#sky-hunt), the final boss theme on *Fang & Feather*. The trailer has its own ending. Use the finished film with its soundtrack. Instrument and artwork credits are in the Credits folder of the press kit.
@@ -29,7 +29,7 @@ All ten PNGs show uncropped gameplay at 1920 × 1080. The number in each filenam
 | --- | --- |
 | 01 · Darkwood | A Knight surrounded by green slimes and skeletons faces Grimgut with five minutes left on the clock. |
 | 02 · Camp | Heroes stand around a fire inside the palisade. The paths lead east to Survival, north to Dungeon Run and west to Unlimited Survival. |
-| 03 · Sunscorch | Eldrin stands between circles of fire as Malgrath closes in across the dunes. |
+| 03 · Sunscorch | Eldrin wears his blue Wild Mushroom outfit amid circles of fire as Malgrath closes in across the dunes. |
 | 04 · Heroes | Lyra the Ranger is selected from a roster of 23. Her sheet shows the Hunting Bow and how to evolve it. |
 | 05 · Dungeon | Fireballs light a stone corridor while the Sorcerer collects blue gems. |
 | 06 · Treasure | A chest opens with the word “Hoard!” and grants three upgrades in the Frostfell. |

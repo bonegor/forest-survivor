@@ -1,6 +1,6 @@
 // The landed lash keeps its collision path in world space.
 import { weaponSfx } from '../engine/audio.js';
-import { SPR } from '../engine/sprites.js';
+import { heroSprite } from '../engine/sprites.js';
 import { reachesBody, reachesFeet } from './hitbox.js';
 import { recordHeroAttack } from './hero-animation.js';
 import { nearbyWeaponProp } from './weapon-targets.js';
@@ -64,7 +64,7 @@ export class MerchantLash {
 
   draw(ctx, cam) {
     const { S } = cam, fade = Math.max(0, 1 - this.t / DURATION);
-    const p = this.w.g.player, short = SPR[p.hero?.sprite]?.whipDrawReach;
+    const p = this.w.g.player, short = heroSprite(p)?.whipDrawReach;
     // In a crypt the hero's own lash frames (whipDrawReach) carry the complete loop on the moving
     // wrist. The open-field automatic weapon needs its own visual cue.
     if (short && this.w.g.inCrypt) return;

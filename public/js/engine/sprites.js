@@ -3,6 +3,7 @@
 // tints and pre-rotated copies.
 
 import { ART, resolveFrames } from '../art/defs.js';
+import { POLISHED_HERO_ART } from '../art/heroes-v1/index.js';
 import { V2_HERO_ART } from '../art/heroes-v2/index.js';
 import { PAL, packedPalette, OUTLINE } from '../art/palette.js';
 import * as px from './pixels.js';
@@ -195,6 +196,23 @@ export class Frame {
 
 export const SPR = {};
 
+// The Wild Mushroom is a property of the runner. A preview, a second game and
+// the heroes by the fire keep their normal sheets while that runner changes.
+const wildSheets = new Map();
+function heroSheet(player, name) {
+  if (!player?.buff?.('wildcap') || !V2_HERO_ART[name]) return SPR[name];
+  if (!wildSheets.has(name)) wildSheets.set(name, buildSprite(name, V2_HERO_ART[name]));
+  return wildSheets.get(name);
+}
+
+export function heroSprite(player) {
+  return heroSheet(player, player?.hero?.sprite);
+}
+
+export function heroPose(player) {
+  return heroSheet(player, player.hero.pose) || heroSprite(player);
+}
+
 // A tuned sprite's colours (def.palette, baked by tools/bake-tune.mjs into art/tuned.js): from a
 // palette key, or from a colour the art is drawn in itself ('#rrggbb', the heroes' sheets), to the
 // colour drawn instead. Keyed and given without alpha: a pixel keeps its own.
@@ -268,7 +286,8 @@ function buildFrames(def) {
   // Visiting a camp with every recruit should only draw the idle poses in view.
   if (def.drawFrame && !def.palette && !def.rim && def.outline === false) {
     const frames = new Array(def.frameCount);
-    const glow = def.emissive && new Set([...def.emissive].map(key => pal[key]));
+    const glow = def.emissive ? new Set([...def.emissive].map(key => pal[key])) :
+      def.glow?.length ? new Set(def.glow) : null;
     for (let i = 0; i < frames.length; ++i) {
       Object.defineProperty(frames, i, { configurable: true, enumerable: true, get() {
         const value = new Frame(def.drawFrame(i), glow);
@@ -344,7 +363,7 @@ function deferSprite(name, build) {
   } });
 }
 
-export function buildSprites(overrides = V2_HERO_ART) {
+export function buildSprites(overrides = POLISHED_HERO_ART) {
   for (const [name, def] of Object.entries({ ...ART, ...overrides })) {
     // Keep the limited particle palette in exactly the same order across heroes and maps.
     registerBurstColours(def);

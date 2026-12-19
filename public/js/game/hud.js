@@ -2,7 +2,7 @@
 
 import { drawText, textCanvas, textWidth, fitText, wrapText, GLYPH_H } from '../engine/font.js';
 import { logo, padlock } from '../ui/ui.js';
-import { SPR, buildSprite } from '../engine/sprites.js';
+import { SPR, heroPose, heroSprite, buildSprite } from '../engine/sprites.js';
 import { input, padKey } from '../engine/input.js';
 import { STAIR_CATCHES } from '../engine/encounters.js';
 import { fmtTime, fmtNum, clamp, makeCanvas, hexToRgb, TAU, ease } from '../engine/util.js';
@@ -1268,7 +1268,7 @@ export class Hud {
   drawUltBand(ctx, W, H) {
     const t = this.ultT(), T = ULT_LAUNCH;
     if (t == null || t >= T.dur) return;
-    const hero = this.g.player.hero, pose = SPR[hero.pose] || SPR[hero.sprite], pf = pose.frames[0].c;
+    const hero = this.g.player.hero, pose = heroPose(this.g.player), pf = pose.frames[0].c;
     // The pose a whole number of pixels to each of its own (at a fraction some rows and columns come
     // out a pixel wider than the rest), as near the band's own height as that allows, by the rows
     // that are really there (solidRows); the band as tall as it must be to hold him under its top,
@@ -2046,7 +2046,7 @@ export class Hud {
   // Draw over the HUD so a rising wisp can cross the top edge.
   drawDepartingSoul(ctx) {
     const g = this.g, p = g.player, c = g.cam;
-    const wisp = SPR[p.hero.sprite]?.fall?.wisp;
+    const wisp = heroSprite(p)?.fall?.wisp;
     if (!wisp) return;
     const age = g.deathT - wisp.release;
     if (age < 0 || age >= g.soulDuration(wisp)) return;
@@ -2096,7 +2096,7 @@ export class Hud {
     const s = c.width * 2 <= W - 16 ? 2 : 1;
     ctx.globalAlpha = clamp((g.deathT - g.deathTiming.name) / 0.5, 0, 1);
     // Leave the spirit's path above the fallen hero clear.
-    const y = H * (SPR[g.player.hero.sprite]?.fall?.wisp ? 0.63 : 0.3);
+    const y = H * (heroSprite(g.player)?.fall?.wisp ? 0.63 : 0.3);
     ctx.drawImage(c, Math.round(W / 2 - (c.width * s) / 2), Math.round(y), c.width * s, c.height * s);
     ctx.globalAlpha = 1;
   }

@@ -5,7 +5,7 @@
 import { isCopper } from '../data/copper.js';
 import { FLOORS, minuteOf } from '../data/waves.js';
 import { rarityOdds, canEquipItem, cryptArmFor } from '../shared/items.js';
-import { SPR } from '../engine/sprites.js';
+import { heroSprite } from '../engine/sprites.js';
 import { sfx, playMusic } from '../engine/audio.js';
 import { LOCK_GAP } from './events.js';
 import { input, padKey } from '../engine/input.js';
@@ -189,7 +189,7 @@ export const Worlds = {
     // including after the leading disc becomes a continuous halo or orbit.
     if (w && isCopper(w)) {
       if (p.dead || this.clock < (this.copperStrikeReadyAt || 0)) return false;
-      const delay = strikeClip(SPR[p.hero.sprite])?.delay ?? 0;
+      const delay = strikeClip(heroSprite(p))?.delay ?? 0;
       p.strike(p.aim, this.clock);
       this.copperStrikeReadyAt = this.clock + 0.5;
       this.boxBlowAt = this.clock + delay;
@@ -199,7 +199,7 @@ export const Worlds = {
     // Finish a pending release before accepting another press or held input.
     if (!w || w.cd > 0 || w.handAt != null || p.dead) return false;
     const { target, angle } = this.strikeAim(w);
-    const delay = strikeClip(SPR[p.hero.sprite])?.delay ?? 0;
+    const delay = strikeClip(heroSprite(p))?.delay ?? 0;
     p.strike(angle, this.clock, watchbladeBashReady(w));
     w.strike(angle, delay, target);
     this.boxBlowAt = this.clock + delay;

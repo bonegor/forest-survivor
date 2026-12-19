@@ -5,7 +5,7 @@ import { lastMoments } from '../shared/history.js';
 import { HEROES } from '../data/heroes.js';
 import { isCursedCopper } from '../data/copper.js';
 import { RANKS, heroUnlockTime, countedKills } from '../shared/profile.js';
-import { SPR } from '../engine/sprites.js';
+import { heroSprite } from '../engine/sprites.js';
 import { sfx, playMusic, stopMusic } from '../engine/audio.js';
 import { DAWN_BURN, dawnFront } from './dawn-fx.js';
 import { RECORDS, RECORD_GRACE, LOCK_KIND, LOCK_GAP } from './events.js';
@@ -55,7 +55,7 @@ export const RunEnd = {
   },
 
   get deathTiming() {
-    const fall = SPR[this.player.hero.sprite]?.fall, soul = fall?.wisp;
+    const fall = heroSprite(this.player)?.fall, soul = fall?.wisp;
     if (soul?.walkOff) {
       return { ...DEATH, end: Math.max(fall.remainsAt ?? DEATH.end, soul.release + this.soulDuration(soul)) + .18 };
     }
@@ -77,7 +77,7 @@ export const RunEnd = {
     const p = this.player;
     this.particles.burst(p.x, p.y - 8, 6, 60, [PC.r, PC.R, PC.x, PC.w], 120, 1.4, 1, P.GROUND | P.FADE, { vz: 120, grav: 250 });
     // Keep the glowing flecks clear of Aldric's bowed helmet during the kneel.
-    if (!SPR[p.hero.sprite]?.fall) this.particles.burst(p.x, p.y - 8, 6, 20, [PC.w, PC.G], 40, 2, 2, P.GLOW | P.FADE, { vz: 50, drag: 1 });
+    if (!heroSprite(p)?.fall) this.particles.burst(p.x, p.y - 8, 6, 20, [PC.w, PC.G], 40, 2, 2, P.GLOW | P.FADE, { vz: 50, drag: 1 });
     this.shake(1);
     // Silence at the blow; the lament plays with the results (ResultsOverlay).
     stopMusic();
@@ -88,7 +88,7 @@ export const RunEnd = {
     const p = this.player;
     const before = this.deathT;
     this.deathT += rdt;
-    for (const cue of SPR[p.hero.sprite]?.fall?.cues ?? []) {
+    for (const cue of heroSprite(p)?.fall?.cues ?? []) {
       if (before < cue.time && this.deathT >= cue.time) sfx(cue.sound);
     }
     if (this.deathT > this.deathTiming.end) this.finish(false);

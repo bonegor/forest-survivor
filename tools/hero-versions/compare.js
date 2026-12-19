@@ -1,5 +1,6 @@
 import { buildSprites, buildSprite, SPR } from '/js/engine/sprites.js';
 import { ART } from '/js/art/defs.js';
+import { POLISHED_HERO_ART } from '/js/art/heroes-v1/index.js';
 import { V2_HERO_ART } from '/js/art/heroes-v2/index.js';
 import { Game } from '/js/game/game.js';
 import { HERO_ORDER, HEROES } from '/js/data/heroes.js';
@@ -14,7 +15,17 @@ import { MenuScene } from '/js/ui/background.js';
 const el = id => document.getElementById(id);
 const { hero, action, area } = Object.fromEntries(['hero', 'action', 'area'].map(k => [k, el(k)]));
 const sides = ['old', 'current'], shown = [];
-const sets = [ART, V2_HERO_ART], caches = [{}, {}];
+const sets = [ART, POLISHED_HERO_ART], caches = [{}, {}];
+const compare = el('compare');
+function setPair() {
+  const wild = compare.value === 'wild';
+  sets[0] = wild ? POLISHED_HERO_ART : ART;
+  sets[1] = wild ? V2_HERO_ART : POLISHED_HERO_ART;
+  caches[0] = {};
+  caches[1] = {};
+  el('oldTitle').textContent = wild ? 'Restored V1 · Default' : 'Original V1';
+  el('currentTitle').textContent = wild ? 'Wild Mushroom · V2' : 'Restored V1 · Default';
+}
 const profile = { ...defaultProfile(), heroes: [...HERO_ORDER] };
 const settings = { diff: 'easy', numbers: false, softFlash: true };
 const dt = 1 / 60;
@@ -28,11 +39,12 @@ for (const side of sides) {
 }
 for (const id of HERO_ORDER) hero.add(new Option(HEROES[id].title, id));
 const query = new URLSearchParams(location.search);
-for (const select of [hero, action, area]) {
+for (const select of [hero, action, area, compare]) {
   const name = query.get(select.id);
   if ([...select.options].some(o => o.value === name)) select.value = name;
 }
-buildSprites(V2_HERO_ART);
+setPair();
+buildSprites();
 function use(version) {
   const ids = action.value === 'menu' ? HERO_ORDER : [hero.value];
   for (const id of ids) for (const key of [id, id + '_pose']) {
@@ -182,6 +194,7 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 for (const select of [hero, action, area]) select.onchange = () => { pause(false); reset(); };
+compare.onchange = () => { setPair(); reset(); };
 el('pause').onclick = () => pause(!paused);
 if (el('speed')) el('speed').onchange = () => { speed = Number(el('speed').value); };
 el('step').onclick = () => { pause(true); advance(); };
@@ -196,7 +209,7 @@ addEventListener('blur', () => input.held.clear());
 reset();
 window.review = {
   pick, pause, advance, shown, get game() { return game; }, get screens() { return screens; },
-  // A local comparison can also load an earlier pass of the V2 sheets.
+  // An earlier artwork pass can also be loaded as the reference.
   reference(sheets = ART) {
     sets[0] = sheets;
     caches[0] = {};

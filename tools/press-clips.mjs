@@ -1,4 +1,4 @@
-// Capture the real HUD, world and V2 artwork on an isolated, progressed
+// Capture the real HUD, world and default outfits on an isolated, progressed
 // save. The same bot supplies movement both before and during each clip.
 // See release/README.md. Recheck every cut after changing balance or AI.
 import assert from 'node:assert/strict';
@@ -26,7 +26,7 @@ const shots = {
   dungeon: ['crypt', 103, 214], crypt: ['crypt', 251.4, 237],
   frost: ['ice', 229.6, 200], glacier: ['ice', 272.4, 200],
   bloom: ['meadow', 273.25, 340], desert: ['dune', 278.75, 235],
-  dusk: ['hell', 284, 190], wave: ['forest', 580.88, 183],
+  dusk: ['hell', 284, 190], wave: ['forest', 581.8, 183],
 };
 
 const server = createServer({ secret: 'isolated-local-gameplay-capture' });

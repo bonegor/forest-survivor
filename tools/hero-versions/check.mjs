@@ -16,7 +16,7 @@ const write = (file, url) => writeFileSync(root + '/' + file + '.png', Buffer.fr
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 940 } });
   page.on('pageerror', e => failures.push(e.stack));
-  await page.goto('http://127.0.0.1:' + server.address().port);
+  await page.goto('http://127.0.0.1:' + server.address().port + (process.argv.includes('--wild') ? '/?compare=wild' : '/'));
   await page.waitForFunction(() => window.review);
   await page.evaluate(() => review.pause(true));
   for (const id of HERO_ORDER) {
@@ -30,7 +30,7 @@ try {
       const rest = strip.cloneNode();
       const quiet = rest.getContext('2d');
       for (const [mode, area, ticks] of [
-        ['idle', 'forest', 155], ['right', 'desert', 96], ['left', 'desert', 75], ['diagonal', 'forest', 75],
+        ['idle', 'forest', 255], ['right', 'desert', 96], ['left', 'desert', 75], ['diagonal', 'forest', 75],
         ['combat', 'forest', 60], ['combat', 'crypt', 85], ['striking', 'crypt', 100],
       ]) {
         review.pick(id, mode, area);
@@ -38,6 +38,7 @@ try {
         const idle = s.idle.map(i => s.frames[i]), walk = s.walk.map(i => s.frames[i]);
         const seen = new Set(), attacks = new Set(), facing = new Set();
         const original = review.shown[0].sheet;
+        const expected = mode === 'idle' ? idle.length : walk.length;
         const cycle = (mode === 'idle' ? original.idle : original.walk).map(i => original.frames[i]);
         const before = new Set();
         for (let t = 0; t < ticks; t++) {
@@ -60,16 +61,16 @@ try {
           }
           if (t === 24 || (area === 'crypt' && attacks.size === 1)) images[mode + '-' + area] = canvas.toDataURL();
           if (mode === 'right' && t % 2 === 0) images['motion-' + t / 2] = detail.toDataURL();
-          if (!['right', 'combat', 'striking'].includes(mode) && seen.size === 16 && before.size === cycle.length) break;
+          if (!['right', 'combat', 'striking'].includes(mode) && seen.size === expected && before.size === cycle.length) break;
         }
         const label = mode + '-' + area;
         report[label] = [seen.size, attacks.size];
         if (mode === 'combat' || mode === 'striking') {
           if (!!attacks.size !== (area === 'crypt')) issues.push(id + ' ' + label + ' strike selection');
         } else {
-          report['v1-' + label] = [before.size, cycle.length];
-          if (before.size !== cycle.length || original === s) issues.push(id + ' v1 ' + label + ' saw ' + before.size + ' of ' + cycle.length);
-          if (seen.size !== 16) issues.push(id + ' ' + label + ' saw ' + seen.size + ' poses');
+          report['reference-' + label] = [before.size, cycle.length];
+          if (before.size !== cycle.length || original === s) issues.push(id + ' reference ' + label + ' saw ' + before.size + ' of ' + cycle.length);
+          if (seen.size !== expected) issues.push(id + ' ' + label + ' saw ' + seen.size + ' of ' + expected + ' poses');
           if (mode !== 'idle' && (facing.size !== 1 || !facing.has(mode === 'left'))) issues.push(id + ' ' + mode + ' facing');
         }
       }

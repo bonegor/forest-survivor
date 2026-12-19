@@ -3,7 +3,7 @@
 // (fitCam). The run draws him so (Game.placePlayer, Game.drawHero), and so do the menus that show him
 // outside a run, on a HeroStage: the few things of a game his Player and his drawing read, no more.
 
-import { SPR, TINTS, walkFrame, idleFrame } from '../engine/sprites.js';
+import { heroSprite, TINTS, walkFrame, idleFrame } from '../engine/sprites.js';
 import { outline, pack, rimRing } from '../engine/pixels.js';
 import { view } from '../engine/view.js';
 import { oathFlags } from '../data/oaths.js';
@@ -22,7 +22,7 @@ import { HERO_BLINK } from './tuning.js';
 export function placeHero(g, c) {
   const p = g.player;
   const S = c.S;
-  const spr = SPR[p.hero.sprite];
+  const spr = heroSprite(p);
   const moving = p.walking;
   const frozen = !!p.held && p.held.kind === 'frost', still = frozen || !!p.slide;
   // Walk cycles step a little faster so planted feet slide less against the ground.
@@ -101,6 +101,40 @@ export function drawHeroEmissive(ctx, p) {
   if (fr.em) heroImage(ctx, r[5] ? fr.emf : fr.em, r);
 }
 
+// A brief pair of trails rises at the change and falls just before it
+// wears off. Read the pickup clock so pausing and refreshing are exact.
+// Draw on the flanks, leaving the face and both hands in view.
+export function drawWildSpores(ctx, p, cap, soft) {
+  const age = cap.max - cap.t;
+  if (age >= .6 && cap.t >= .8) return;
+  const u = age < .6 ? age / .6 : 1 - cap.t / .8;
+  const [left, top, width, height, fr, , , alpha, , visible] = p._rect;
+  const scale = height / fr.h;
+  const foot = Math.min(visible, heroSprite(p).anchorY * scale);
+  const x = left + width / 2, y = top + foot;
+  const unit = Math.max(1, Math.round(scale));
+  const pairs = soft ? 3 : 5;
+  const previousAlpha = ctx.globalAlpha, previousFill = ctx.fillStyle;
+  for (let i = 0; i < pairs; i++) {
+    const k = (u - i * .06) / (1 - (pairs - 1) * .06);
+    if (k <= 0 || k >= 1) continue;
+    const rise = age < .6 ? k : 1 - k;
+    const spread = 12 + 9 * Math.sin(Math.PI * rise) + (i % 3) * 2;
+    const yy = Math.round(y - (3 + 35 * rise) * scale);
+    ctx.globalAlpha = Math.sin(k * Math.PI) * alpha * (soft ? .58 : .96);
+    for (const sign of [-1, 1]) {
+      const xx = Math.round(x + sign * spread * scale);
+      ctx.fillStyle = i % 2 ? '#f7974e' : '#c783df';
+      ctx.fillRect(xx - unit, yy, 3 * unit, unit);
+      ctx.fillRect(xx, yy - unit, unit, 3 * unit);
+      ctx.fillStyle = '#fff6cf';
+      ctx.fillRect(xx, yy, unit, unit);
+    }
+  }
+  ctx.globalAlpha = previousAlpha;
+  ctx.fillStyle = previousFill;
+}
+
 // Charged Watchblade. The world effects go behind the hero, so this
 // light belongs on the visible shield itself, after its emissive paint.
 // Use the actual frame and flip (which include the attack and the hop).
@@ -108,7 +142,7 @@ export function drawBashLight(ctx, p, clock, softFlash) {
   const [left, top, width, height, fr, flip] = p._rect;
   const pin = fr.buf.bashLight;
   const x = pin ? pin[0] : fr.w / 2 + 8;
-  const y = pin ? pin[1] : SPR[p.hero.sprite].anchorY - 16;
+  const y = pin ? pin[1] : heroSprite(p).anchorY - 16;
   const cx = Math.round(left + (flip ? fr.w - x - .5 : x + .5) * width / fr.w);
   const cy = Math.round(top + (y + .5) * height / fr.h);
   const unit = Math.max(1, Math.round(width / fr.w));

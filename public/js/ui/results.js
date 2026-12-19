@@ -4,7 +4,7 @@
 import { input, padKey } from '../engine/input.js';
 import { DEMO } from '../engine/build.js';
 import { sfx, playMusic } from '../engine/audio.js';
-import { SPR } from '../engine/sprites.js';
+import { SPR, heroPose } from '../engine/sprites.js';
 import { saveSettings, seenBox } from '../engine/storage.js';
 import { stripMarkup } from '../engine/font.js';
 import { fmtTime, fmtClock, fmtNum, clamp, ease, TAU } from '../engine/util.js';
@@ -589,7 +589,7 @@ export class ResultsOverlay {
   // A won night's hero on the stage beside the panel (its left edge m), his final look at a whole
   // scale where the margin holds him (none on a narrow screen), coming in with the rows.
   stage(ctx, m, y, cap) {
-    const h = this.g.player.hero, pose = SPR[h.pose] || SPR[h.sprite];
+    const pose = heroPose(this.g.player);
     const pf = pose.frames[pose.fps ? Math.floor(this.t * pose.fps) % pose.frames.length : 0].c;
     const ps = pf.width * 2 + 6 <= m ? 2 : pf.width + 6 <= m ? 1 : 0;
     if (!ps) return;

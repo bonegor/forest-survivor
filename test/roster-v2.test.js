@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import '../tools/headless.mjs';
+import { POLISHED_HERO_ART } from '../public/js/art/heroes-v1/index.js';
 import { ART } from '../public/js/art/defs.js';
 import { V2_HERO_ART, gameHeroArt } from '../public/js/art/heroes-v2/index.js';
 import { pose } from '../public/js/art/heroes-v2/motion.js';
@@ -13,38 +14,52 @@ import { showcaseBounds } from '../public/js/ui/hero-showcase.js';
 
 const hash = f => createHash('sha256').update(f.buf.d).digest('hex');
 
-test('V2 is the default in game and tools, and V1 is still selectable per tab', () => {
-  assert.equal(gameHeroArt(), V2_HERO_ART);
-  assert.equal(SPR.eanasir.whipDrawReach, 28);
+test('polished V1 is the default and both archived looks remain selectable per tab', () => {
+  assert.equal(gameHeroArt(), POLISHED_HERO_ART);
   assert.equal(gameHeroArt('?heroes=v2'), V2_HERO_ART);
-  assert.equal(gameHeroArt('?heroes=unknown'), V2_HERO_ART);
+  assert.equal(gameHeroArt('?heroes=unknown'), POLISHED_HERO_ART);
   assert.deepEqual(Object.keys(COSTUMES), HERO_ORDER);
   buildSprites();
   const colors = new Map(HERO_ORDER.map(id => [id, hash(SPR[id].frames[SPR[id].idle[0]])]));
   assert.equal(new Set(colors.values()).size, HERO_ORDER.length);
+  buildSprites(gameHeroArt('?heroes=v2'));
+  assert.equal(SPR.eanasir.whipDrawReach, 28);
+  const wild = new Map(HERO_ORDER.map(id => [id, hash(SPR[id].frames[SPR[id].idle[0]])]));
+  assert.equal(new Set(wild.values()).size, HERO_ORDER.length);
+  for (const [id, digest] of wild) assert.notEqual(digest, colors.get(id), id);
   buildSprites(gameHeroArt('?heroes=v1'));
   for (const id of HERO_ORDER) {
     const s = SPR[id];
     assert.deepEqual(s.idle, ART[id].idle);
     assert.notEqual(hash(s.frames[s.idle[0]]), colors.get(id), id);
+    assert.notEqual(hash(s.frames[s.idle[0]]), wild.get(id), id);
   }
   buildSprites(gameHeroArt(''));
   for (const [id, digest] of colors) assert.equal(hash(SPR[id].frames[SPR[id].idle[0]]), digest);
 });
 
 test('the hero list, fire and selection stage leave the moving combat clips unallocated', () => {
-  buildSprites();
-  for (const id of HERO_ORDER) {
-    const s = SPR[id];
-    const pending = () => !!Object.getOwnPropertyDescriptor(s.frames, s.attackWalk.at(-1).at(-1)).get;
-    assert.ok(pending(), id);
-    assert.ok(SPR[id + '_pose'].frames.length > 1);
-    showcaseBounds(s);
-    assert.ok(pending(), id);
+  for (const look of [POLISHED_HERO_ART, V2_HERO_ART]) {
+    buildSprites(look);
+    for (const id of HERO_ORDER) {
+      const s = SPR[id];
+      const shown = new Set([...s.idle, ...s.walk, ...s.attack]);
+      const hidden = [...s.attackWalk.flat(), ...Object.values(s.aimFrames || {}).flat()].find(i => !shown.has(i));
+      if (hidden == null) {
+        assert.ok(s.floating, id + ' has no separate walking release');
+        continue;
+      }
+      const pending = () => !!Object.getOwnPropertyDescriptor(s.frames, hidden).get;
+      assert.ok(pending(), id);
+      assert.ok(SPR[id + '_pose'].frames.length > 1);
+      showcaseBounds(s);
+      assert.ok(pending(), id);
+    }
   }
 });
 
-test('every idle, walk, strike and moving strike has native padding, ground contact or a hover gap', () => {
+test('every V2 idle, walk, strike and moving strike has native padding, ground contact or a hover gap', () => {
+  buildSprites(V2_HERO_ART);
   for (const id of HERO_ORDER) {
     const s = SPR[id], source = ART[id];
     assert.deepEqual(strikeClip(s), strikeClip(source), id);
@@ -90,7 +105,8 @@ test('every idle, walk, strike and moving strike has native padding, ground cont
   }
 });
 
-test('each planted boot matches ground travel and the return crosses the loop seam', () => {
+test('each V2 planted boot matches ground travel and the return crosses the loop seam', () => {
+  buildSprites(V2_HERO_ART);
   for (const [id, hero] of Object.entries(COSTUMES)) {
     if (hero.floating) continue;
     const steps = SPR[id].walk.map((_, step) => pose(id, hero, ART[id], { step }));

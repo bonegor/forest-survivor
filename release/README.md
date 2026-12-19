@@ -67,7 +67,7 @@ Add `--product-url=https://...` to the HTML demo build only after a real store p
 
 ## Refresh the store media
 
-The source of the captures is a local game with the full roster, purchased Armory ranks, ordinary health, no invulnerability and the default V2 sheets. An automated player supplies movement. The recorder advances real game logic to each scene and renders every presentation frame of the selected shot. Each location and timestamp is in [press-clips.mjs](../tools/press-clips.mjs).
+The source of the captures is a local game with the full roster, purchased Armory ranks, ordinary health, no invulnerability and the restored V1 sheets. A Wild Mushroom brings out a hero's V2 outfit for 20 seconds of play. An automated player supplies movement. The recorder advances real game logic to each scene and renders every presentation frame of the selected shot. Each location and timestamp is in [press-clips.mjs](../tools/press-clips.mjs).
 
 Use Chrome and FFmpeg with x264. The music step needs the [studio prerequisites and lossless Sky Hunt master](../tools/music/fang-and-feather/README.md). The commands below use the ignored working directory `output/trailer/`. Use an empty folder for a new shoot. The recorder skips clips with a completed frame log. Allow several GB of temporary space.
 

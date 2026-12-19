@@ -144,9 +144,11 @@ export const PROP_LOOT = [
 // stronger sting, a taller beam and its name over where it lands (Numbers.text, 1.6 s), which shows
 // a Cursed Skull for what it is before he walks onto it. Presentation only.
 export const BOX_FIND = [null, { sound: 'find', beam: 0.4, h: 70, tag: false }, { sound: 'treasure', beam: 0.6, h: 110, tag: true }];
+const WILDCAP_SECONDS = 20;
+
 // The timed finds (Game.takePowerUp): [name, what it does, colour, seconds].
 export const POWER_UPS = {
-  wildcap: ['Wild Mushroom', 'Double damage and +30% speed for 10s', '#e43b44', 10],
+  wildcap: ['Wild Mushroom', `New form · 2× damage · +30% speed · ${WILDCAP_SECONDS}s`, '#e43b44', WILDCAP_SECONDS],
   ward: ['Ward Bubble', 'Nothing can touch you for 5s', '#2ce8f5', 5],
   mirror: ['Mirror Shard', 'Every weapon strikes once more for 10s', '#8fb8ff', 10],
 };

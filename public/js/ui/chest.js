@@ -3,7 +3,7 @@
 // (ui/gamescreen.js).
 import { input } from '../engine/input.js';
 import { sfx } from '../engine/audio.js';
-import { SPR, loopFrame } from '../engine/sprites.js';
+import { SPR, heroPose, loopFrame } from '../engine/sprites.js';
 import { clamp, ease, rand, TAU, makeCanvas, ctx2d } from '../engine/util.js';
 import { FLASH_SOFT } from '../game/tuning.js';
 import { tierOf, chestFrame, chestOpenFrame, chestTease, revealOrder, chestSlots, chestTop, slotLevels, chestTimeline, CHEST_TIME, CEREMONY, evolvedFrom, evolveLines, iconColor } from '../game/chests.js';
@@ -530,7 +530,7 @@ export class ChestOverlay {
       ctx.drawImage(c, Math.round(cx - (c.width * k2) / 2), cy - 52, c.width * k2, c.height * k2);
     } else if (this.signature) {
       // The hero beside his own weapon, and the word.
-      const pose = SPR[this.g.player.hero.pose] || SPR[this.g.player.hero.sprite];
+      const pose = heroPose(this.g.player);
       // At twice his size, every hero alike: a whole scale, as 64 px over his height (1.39-1.94
       // for most) would draw some of his rows one pixel tall and others two. His feet kept clear of the
       // weapon's name under him (at cy + 40), a tall pose standing higher. He breathes: his pose's

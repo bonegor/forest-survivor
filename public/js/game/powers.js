@@ -14,8 +14,8 @@ import { Minion } from './minions.js';
 import { MAX_SKULLS, MOMENT, POWER_UPS } from './tuning.js';
 
 export const Powers = {
-  // A Wild Mushroom (double damage, +30% speed, 10 s), a Ward Bubble (untouchable, 5 s) or a
-  // Mirror Shard (every weapon one more shot, 10 s): a buff on the hero (Player.buffs).
+  // The Wild Mushroom's appearance, speed and damage all use this same
+  // refreshable gameplay clock. Menus and pauses stop it together.
   takePowerUp(kind) {
     const p = this.player;
     const [title, sub, col, t] = POWER_UPS[kind];

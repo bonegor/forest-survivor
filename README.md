@@ -411,9 +411,21 @@ reviews/                   design and code review notes
 
 ### Comparing hero sprites
 
-V2 is the default for all 23 heroes. Append `?heroes=v1` to the game URL to use the original sprites for one tab. Remove the flag to return to V2. Neither choice changes the save.
+The game starts with the restored V1 outfits for all 23 heroes. A Wild Mushroom changes the active hero to their V2 outfit for 20 seconds of play. It doubles damage and adds 30% movement speed. Another mushroom refreshes the same timer. The portraits and field animation switch back together. The choice of art never changes the save.
 
-Run `node tools/hero-versions/serve.mjs` and open [the side-by-side preview](http://127.0.0.1:3019/). It uses the game's renderer and a temporary unlocked roster. Step through idles, walks, field combat, crypt strikes, hero selection and falls. **Eight directions** puts the hero in a clear crypt room and moves a target through all eight bearings. The Ranger, Trailblazer, Witch Hunter, Marksman, Boltguard, Sorcerer and Shadow adjust their release to the target’s height. With Chrome and the development dependencies installed, `node tools/hero-versions/check.mjs` exercises both sets and writes captures to `output/hero-versions/`.
+Use [the default game](https://gamevibe.si/), [the untouched originals](https://gamevibe.si/?heroes=v1) or [a V2 preview](https://gamevibe.si/?heroes=v2) to compare a full run. Each link applies just to that tab.
+
+For a closer look, run `node tools/hero-versions/serve.mjs` and open [original and restored](http://127.0.0.1:3019/) or [restored and mushroom](http://127.0.0.1:3019/?compare=wild). The preview uses the game's renderer and a temporary unlocked roster. Step through idles, walks, field combat, crypt strikes, hero selection and falls. **Eight directions** lets you check the angle of a bow, crossbow, thrown blade or spell as its target circles the hero.
+
+The original sheets supply the timing, stride and fall cues. Edit the native pixel recipes in `tools/hero-restoration/`, then run `node tools/hero-restoration/bake.mjs` to update the packed atlas. Use `--check` to verify it. Chrome and the development dependencies are required for these browser checks.
+
+```sh
+node tools/hero-versions/check.mjs
+node tools/hero-versions/check.mjs --wild
+node tools/hero-versions/wild-check.mjs
+```
+
+The first two write roster comparisons to `output/hero-versions/`. The third collects a mushroom in the field and tests both transitions, pausing and the HUD timer. Pass `firefox` or `webkit` to run it with those Playwright browsers installed.
 
 The [third edition review](reviews/2026-12-18-second-wind-3.md) covers forward guards, new performances and the latest playtest. The [Watchfire playtest](reviews/2026-12-16-watchfire.md) covers the prior hero designs, camp, menu help and score. The [earlier gameplay review](reviews/2026-12-15-gameplay.md) covers progression and the original V1 to V2 comparison.
 

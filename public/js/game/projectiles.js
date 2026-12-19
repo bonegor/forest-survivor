@@ -1,6 +1,6 @@
 // Player projectiles and enemy missiles.
 
-import { SPR } from '../engine/sprites.js';
+import { SPR, heroSprite } from '../engine/sprites.js';
 import { beginTrail, recordTrail, drawReturnTrail } from './return-trail.js';
 import { weaponSfx } from '../engine/audio.js';
 import { rand, TAU, lerp, clamp } from '../engine/util.js';
@@ -143,7 +143,7 @@ export class Projectile {
     // volley or a splinter shed on impact doesn't leave this grip.
     this.launchShift = this.launchLift = 0;
     const p = g.player;
-    const origin = !g.headless && this.w && SPR[p?.hero?.sprite]?.shotOrigin;
+    const origin = !g.headless && this.w && heroSprite(p)?.shotOrigin;
     if (origin && origin.kind === this.kind && g.mainWeapon?.() === this.w && !o.radial) {
       const sink = Math.round(p.sink || 0);
       this.launchLift = (g.inCrypt ? origin.strike : origin.ready) - this.z - sink;

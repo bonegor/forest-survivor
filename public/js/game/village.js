@@ -94,10 +94,11 @@ const PEOPLE = [
   { id: 'nanni', n: 'v_nanni', x: 128, y: 87, face: 1, drawn: 1, phase: 0 },
   { id: 'kessa', n: 'v_kessa', x: 416, y: 89, face: -1, drawn: -1, phase: 1.3 },
 ];
-// Each pair faces the fire at this radius and row. The last pairs gather
-// below it so staves and drawn bows stay clear of both gate approaches.
-const SEATS = [[50, 248], [39, 204], [37, 294], [101, 246], [90, 201], [151, 196],
-  [90, 295], [154, 246], [143, 294], [85, 343], [31, 341]];
+// Each pair faces the fire at this radius and row. Leave room above
+// both middle pairs for the merchant's full 46-pixel idle silhouette,
+// even when he arrives before the other recruits.
+const SEATS = [[50, 251], [39, 204], [37, 297], [101, 248], [90, 201], [151, 196],
+  [90, 297], [154, 246], [143, 294], [85, 345], [31, 345]];
 const ZONES = [
   { id: 'nanni', x: 128, y: 120, r: 24, label: 'NANNI · TRADE', verb: 'TALK' },
   { id: 'kessa', x: 416, y: 120, r: 24, label: 'KESSA · GAMBLE', verb: 'TALK' },
