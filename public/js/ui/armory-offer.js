@@ -1,5 +1,7 @@
 // One list of recommendations for the debrief, market and forge.
 import { UPGRADES, upgradeCost, upgradeOpen, metaBonuses } from '../shared/profile.js';
+import { SLOTS, SLOT_NAMES, wearRefusal } from '../shared/items.js';
+import { villageShelf } from '../shared/trade.js';
 import { fmtNum } from '../engine/util.js';
 import { HEROES } from '../data/heroes.js';
 import { GOOD_COPPER_ID, WHIP_ID } from '../data/copper.js';
@@ -15,8 +17,8 @@ const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 const ARMORY_ORDER = ['arsenal', 'vitality', 'might', 'armor', 'reroll', 'swiftness', 'reliquary', 'recovery', 'haste', 'reach', 'banish', 'wisdom', 'greed', 'magnet', 'fortune', 'endurance', 'velocity', 'revival', 'echo', 'phoenix'];
 export const WOUND_RANKS = { mobs: ['armor', 'vitality', 'recovery'], boss: ['swiftness', 'vitality'], shots: ['swiftness', 'vitality'] };
 
-// Elite and Ranked bring the whole opening pack in together. Project the
-// actual hero so a revive already supplied by equipment counts, too.
+// Project the actual hero before recommending a purchase for Elite or
+// Unlimited Survival. A revive supplied by equipment counts, too.
 export function elitePreparation(p, hero, oaths = []) {
   const player = new HeroStage(hero, p.gear?.[hero] || {}, metaBonuses(p)).player;
   const iron = oaths.includes('iron'), armor = iron ? 0 : player.armor, revives = player.revives;
@@ -30,7 +32,7 @@ export function elitePreparation(p, hero, oaths = []) {
     return !(iron && id === 'armor') && (p.up[id] || 0) < u.max && upgradeOpen(p, u);
   });
   const id = order.find(id => upgradeCost(id, p.up[id] || 0) <= p.gold) || order[0];
-  if (!id) return { order, armor, revives };
+  if (!id) return { order, armor, revives, gear: iron ? null : gearLine(p, hero) };
   const rank = p.up[id] || 0, cost = upgradeCost(id, rank);
   const name = UPGRADES.find(u => u.id === id).name + ' ' + ROMAN[rank];
   return { order, armor, revives, name, cost };
@@ -53,11 +55,30 @@ export function recommendedArmoryRank(p, res) {
   return near;
 }
 
-export function armoryLine(p, next = recommendedArmoryRank(p)) {
+// Fill a vacant slot without replacing a piece. The stash is shared,
+// but a weapon for a different class is no help to this hero.
+function gearLine(p, hero) {
+  if (!HEROES[hero] || p.lastRun?.pending) return null;
+  const gear = p.gear?.[hero] || {};
+  const filled = SLOTS.filter(slot => gear[slot]).length;
+  if (filled === SLOTS.length) return null;
+  const fits = item => !gear[item.slot] && !wearRefusal(gear, item, hero);
+  const title = `Gear ${filled}/${SLOTS.length} · `;
+  const held = p.stash?.find(fits);
+  if (held) return title + SLOT_NAMES[held.slot] + ' ready in Inventory';
+  let best;
+  for (const w of villageShelf(p)) {
+    if (!w.sold && fits(w.item) && (!best || w.price < best.price)) best = w;
+  }
+  return best ? title + `${SLOT_NAMES[best.item.slot]} at Trade · ${fmtNum(best.price)} gold` : null;
+}
+
+export function armoryLine(p, next = recommendedArmoryRank(p), hero) {
   // The only remaining purchase may be disabled by this run's oath.
   if (!next && recommendedArmoryRank(p)?.id === 'armor') return 'Only Armor is for sale. The Oath of Iron blocks it.';
-  if (!next) return 'The Armory is complete';
-  if (next.cost > p.gold) return `+${fmtNum(next.cost - p.gold)} gold to ${next.name}`;
+  if (!next && !p.up.phoenix) return "Phoenix Heart · Evolve Knight's Longsword";
+  if (!next) return gearLine(p, hero) || 'The Armory is complete';
+  if (next.cost > p.gold) return `Need ${fmtNum(next.cost - p.gold)} more gold for ${next.name}`;
   return `${next.name} · ${fmtNum(next.cost)} gold · ${next.desc}`;
 }
 
@@ -84,7 +105,7 @@ export const RANK_USE = {
   haste: 'Shorten the wait between attacks.',
   reach: 'Catch more of a crowd in each sweep.',
   endurance: 'Keep lingering attacks active longer.',
-  velocity: 'Hit distant foes before they move.',
+  velocity: 'Speed up shots like arrows and fireballs.',
   echo: 'The benefit depends on your weapon.',
   armor: 'Soften repeated hits from a crowd.',
   vitality: 'Survive heavier hits from bosses.',

@@ -15,7 +15,7 @@ import { HEROES, HERO_ORDER } from '../data/heroes.js';
 import { trialScene, SCENE, challengeShield, heroCrop } from './scenes.js';
 import { MODES, NORMAL, VETERAN, ELITE, NIGHTMARE } from '../data/difficulty.js';
 import { MAPS, MAP_LADDER, FIRST_MAP, mapFor } from '../data/maps.js';
-import { UPGRADES, upgradeCost, upgradeOpen, totalWins, nextGoal, canPlay, rankTitle, modeUnlocked, wonElite, affordableRanks, mapOpen, mapWonOn, mapWins, FIRST_WIN, DIFFICULTIES } from '../shared/profile.js';
+import { UPGRADES, upgradeCost, upgradeOpen, totalWins, nextGoal, canPlay, rankTitle, modeUnlocked, wonElite, affordableRanks, mapOpen, mapWonOn, mapWins, FIRST_WIN, DIFF_GOLD, DIFFICULTIES } from '../shared/profile.js';
 import { PASSIVES } from '../data/passives.js';
 import { PROGRESS, needText } from '../shared/progress.js';
 import { panel, button, stepper, checkbox, checkboxWidth, logo, dim, drawText, drawRich, wrapText, textWidth, textCanvas, newDot, padlock, fitText } from './ui.js';
@@ -35,7 +35,8 @@ import { dailyKey, dailyNight, dailyDate, dailyLine, dailyOaths, dailyOpen } fro
 import { historyRow, loadHistory, saveHistory } from '../shared/history.js';
 import { MusicMenu, MUSIC_HELP, titleMusicButton, titleMusicLayout } from './music-menu.js';
 import { DEMO, PRODUCT_URL } from '../engine/build.js';
-import { DEMO_DETAILS } from '../shared/demo.js';
+import { downloadSave, pickSaveFile } from './save-file.js';
+import { DEMO_DETAILS, DEMO_HEROES, saveTransferNote } from '../shared/demo.js';
 
 // A row's least height in the Records' tables before they go to two columns: a line of text (font.js).
 const LINE_STEP = 10;
@@ -249,7 +250,9 @@ export class TitleScreen {
     const recruit = goal?.type === 'survive';
     const room = camp - top, meter = recruit && room >= items.length * 15 + 19;
     const reserve = meter ? 19 : below;
-    const pitch = clamp(Math.floor((room - reserve) / items.length), 15, H > W ? 30 : 23);
+    const touch = input.device === 'touch' || globalThis.navigator?.maxTouchPoints > 0;
+    const maxPitch = H > W ? (touch ? 40 : 30) : 23;
+    const pitch = clamp(Math.floor((room - reserve) / items.length), 15, maxPitch);
     const bw = H > W ? 152 : 134, gap = pitch >= 21 ? 4 : pitch >= 18 ? 3 : 2, bh = pitch - gap;
     let y = Math.round(Math.max(top, Math.min(H * 0.5 - items.length * pitch / 2 + 6, camp - reserve - items.length * pitch)));
     const musicCard = titleMusicLayout(W, top, y, bw, lw, y + (items.length - 1) * pitch, bh);
@@ -275,7 +278,7 @@ export class TitleScreen {
       // Today's Daily Night unplayed: a blue mark (the daily's colour) on the way in to it.
       if (id === this.dailyVia && this.marks.daily) newDot(ctx, bx + bw - 17, markY, '#8fb8ff');
       // The save's Journey on RECORDS, quiet, clear of its word (the daily's mark has the place first).
-      if (id === 'records' && !DEBUG && this.dailyVia !== 'records') {
+      if (id === 'records' && app.store.profile.runs > 0 && !DEBUG && this.dailyVia !== 'records') {
         const j = `${this.marks.journey}%`;
         if (bw / 2 + textWidth(label) / 2 + 4 <= bw - 10 - textWidth(j)) drawText(ctx, j, bx + bw - 10, y + Math.floor((bh - 8) / 2), { align: 'right', color: '#8b9bb4', outline: null });
       }
@@ -308,7 +311,9 @@ export class TitleScreen {
       const lines = y + 23 < floor ? wrapText(next, goalWidth).slice(0, 2) : [fitText(next, goalWidth)];
       lines.forEach((line, i) => drawText(ctx, line, W / 2, y + (meter ? 2 : 5) + i * 10, { align: 'center', color: '#fee761' }));
     }
-    if (titleMusicButton(ctx, app, musicCard)) {
+    // Picking a destination above can already have replaced app.ui.
+    // Never register the title's last button on the next screen.
+    if (app.ui === ui && titleMusicButton(ctx, app, musicCard)) {
       this.musicMenu = new MusicMenu(app);
       this.musicMenu.setRole('menu');
     }
@@ -448,7 +453,13 @@ export function saveWarning(app, w) {
     const forms = [`${NEWER}. ${fix}.`, `${NEWER_SHORT} · ${fix}`, `Newer save · ${fix}`];
     return forms.find((line) => textWidth(line) <= w) || fitText(forms[2], w);
   }
-  if (store.mode === 'local' && store.kept === false) return fitText(`This ${globalThis.forestDesktop ? 'PC' : 'browser'} could not save${saveFiles(app) ? ' · SAVE FILE in Options' : ' your progress'}`, w);
+  if (store.mode === 'local' && store.kept === false) {
+    const where = globalThis.forestDesktop ? 'PC' : 'browser';
+    const forms = saveFiles(app)
+      ? [`This ${where} could not save · SAVE FILE in Options`, 'Session only · Options → Save File', 'Save in Options', 'No autosave']
+      : [`This ${where} could not save your progress`, 'No autosave'];
+    return forms.find(line => textWidth(line) <= w) || fitText(forms.at(-1), w);
+  }
   return null;
 }
 
@@ -499,10 +510,20 @@ function mapTile(ctx, M, x, y, w, h, prof, open, on, focus) {
 // Keep the trial controls together on a tall device, with space for
 // fingers and the music picker. Short laptop views keep the tight rows.
 const trialInset = (W, H) => H > W ? clamp(Math.round((H - 335) * .34), 0, 130) : 0;
-const trialBack = (ctx, ui, W, H) => {
+// Keep Begin fixed across difficulty changes. Reserve enough space for the
+// longest Elite description, even when the current challenge has less text.
+function trialTap(W, H, ty, stack) {
+  const safe = view.safe, tall = H > W && H >= 355;
+  const beside = !tall && W - safe.left - safe.right >= 360;
+  const available = H - 7 - ty - (tall ? 71 : 60) - (stack ? 10 : 0) - (beside ? 0 : 7);
+  const count = 3 + Number(stack) + Number(!beside);
+  const h = Math.min(40, Math.round(40 * view.dpr / view.S), Math.floor(available / count));
+  return h >= (tall || stack ? 25 : 17) ? h : 0;
+}
+const trialBack = (ctx, ui, W, H, tap) => {
   const tall = H > W && H >= 355;
-  const h = tall ? 22 : 13;
-  return button(ctx, ui, 'back', 14, H - h - 7 - (tall ? view.safe.bottom : 0),
+  const h = Math.max(tall ? 22 : 13, tap);
+  return button(ctx, ui, 'back', 14 + view.safe.left, H - h - 7,
     tall ? 68 : 50, h, 'BACK', { fallback: true });
 };
 
@@ -510,6 +531,7 @@ export class ModeScreen {
   enter(app, params = {}) {
     this.app = app;
     this.t = 0;
+    this.touchLayout = input.device === 'touch' || globalThis.navigator?.maxTouchPoints > 0;
     this.musicPicker = new CombatMusicPicker();
     this.oathPicker = new OathPicker(); // Survival's oaths (data/oaths.js), beside the Nightmare box
     playMusic('title'); // as on the hero screen (HeroScreen.enter)
@@ -545,7 +567,7 @@ export class ModeScreen {
     settings.rankedNote = true;
     saveSettings(settings);
     this.dialog = new MenuDialog('Always Elite', [
-      'Unlimited Survival is always played on Elite. The horde closes in right away. There is no dawn.',
+      'Unlimited Survival is always played on Elite. Early gems give extra XP. The horde reaches full strength at 2:00. There is no dawn.',
       'Equip gear before you enter. At the Armory, Second Wind grants a revive and Echo strengthens your opening attacks.',
       wonElite(store.profile) ? 'Your best time with each hero is kept as a personal record.' : 'Try Elite in Survival first. Your Ranked time is a personal record.',
     ], [], { closeLabel: 'CONTINUE' });
@@ -562,6 +584,10 @@ export class ModeScreen {
     let map = shownMap(prof, app.choice.map);
     app.scene.draw(ctx, W, H, dt, { campfire: false, ...(app.choice.mode === 's15' && { biome: map }) });
     dim(ctx, W, H, 0.45);
+    // Keep the landscape artwork edge to edge. Size the controls to the
+    // narrower safe region while leaving them centered on that artwork.
+    H -= view.safe.bottom;
+    const usable = W - 2 * Math.max(view.safe.left, view.safe.right);
     const challenge = this.step === 'difficulty';
     const inset = trialInset(W, H);
     header(ctx, W, challenge ? 'Choose your Challenge' : this.gate ? 'Choose your Map' : 'Choose your Destination',
@@ -580,7 +606,7 @@ export class ModeScreen {
     ui.begin(dt);
     const hero = app.choice.hero;
     const modes = this.gate ? [] : Object.keys(MODES);
-    const cw = Math.min(110, Math.floor((W - 24) / Object.keys(MODES).length) - 6);
+    const cw = Math.min(110, Math.floor((usable - 24) / Object.keys(MODES).length) - 6);
     const total = modes.length * cw + (modes.length - 1) * 6;
     let x = Math.round(W / 2 - total / 2);
     const y = H < 230 ? 27 : 41 + inset + clamp(Math.floor((H - 290) / 6), 0, 35);
@@ -650,8 +676,8 @@ export class ModeScreen {
     let focusMap = null;
     const tileH = clamp(this.gate ? H - y - ch - 89 : H - 205, 30, SCENE.h + 16), row = mode === 's15' ? tileH + 8 : 0;
     if (row) {
-      const n = MAP_LADDER.length, gap = W < 270 ? 2 : 4, margin = W < 270 ? 6 : 12;
-      const bw = Math.min(65, Math.floor((W - 2 * margin - gap * (n - 1)) / n));
+      const n = MAP_LADDER.length, gap = usable < 270 ? 2 : 4, margin = usable < 270 ? 6 : 12;
+      const bw = Math.min(65, Math.floor((usable - 2 * margin - gap * (n - 1)) / n));
       const mx0 = Math.round(W / 2 - (n * bw + gap * (n - 1)) / 2), my = y + ch + 4;
       MAP_LADDER.forEach((M, i) => {
         const id = 'map_' + M.id, open = mapOpen(prof, M.id), on = map === M.id, mx = mx0 + i * (bw + gap);
@@ -668,7 +694,7 @@ export class ModeScreen {
       });
     }
     if (this.gate) this.survivalBriefing(ctx, W, y, ch, map);
-    const tw = Math.min(W - 20, 360);
+    const tw = Math.min(usable - 20, 360);
     // The focused trial's description, or what it takes to unlock it; under Survival the map's own
     // (data/maps.js desc), the one in focus on the row or else the one shown, or what opens a shut
     // one. Two lines kept for it, so nothing under it moves as the focus does; one where the map
@@ -689,14 +715,19 @@ export class ModeScreen {
     const nextY = Math.min(H - 45, y + ch + row + 48);
     // Once a run has been played the second step opens on BEGIN, the difficulty chosen lit above it (as
     // back from a run: enter's again); a new save's on the difficulties, to choose one first.
-    const nextW = H > W ? Math.min(210, W - 36) : 128;
-    if (button(ctx, ui, 'next', Math.round((W - nextW) / 2), nextY, nextW, H > W ? 24 : 16, 'NEXT · CHALLENGE', { color: '#fee761', on: true }) || (goOn && !this.dialog)) {
+    const nextW = H > W ? Math.min(210, usable - 36) : 128;
+    const nextX = Math.round((W - nextW) / 2);
+    const beside = nextX >= 70 + view.safe.left;
+    const space = H - nextY - 7;
+    const fit = beside ? space : Math.floor((space - 7) / 2);
+    const tap = this.touchLayout && fit >= 24 ? Math.min(fit, 40, Math.round(40 * view.dpr / view.S)) : 0;
+    if (button(ctx, ui, 'next', nextX, nextY, nextW, Math.max(H > W ? 24 : 16, tap), 'NEXT · CHALLENGE', { color: '#fee761', on: true }) || (goOn && !this.dialog)) {
       this.step = 'difficulty';
       ui.focus(mode === 'ranked' || prof.runs > 0 ? 'begin' : 'd_' + app.choice.diff);
       ui.lock(0.2);
     }
     // Back to the village, standing just inside its gate, where the way to this screen is.
-    if (trialBack(ctx, ui, W, H)) app.go('village', { atGate: true });
+    if (trialBack(ctx, ui, W, H, tap)) app.go('village', { atGate: true });
     keysHint(ctx, W, H);
     // Keep horizontal movement within the mode or map row.
     const items = ui.items;
@@ -709,7 +740,7 @@ export class ModeScreen {
   // to explain what a win earns here, even before a new player's first win.
   survivalBriefing(ctx, W, y, h, map) {
     const { store, choice } = this.app, p = store.profile, land = MAPS[map];
-    const w = Math.min(340, W - 20), x = Math.round((W - w) / 2);
+    const w = Math.min(340, W - 20 - 2 * Math.max(view.safe.left, view.safe.right)), x = Math.round((W - w) / 2);
     const next = MAP_LADDER[MAP_LADDER.indexOf(land) + 1];
     const reward = !DEMO && !modeUnlocked(p, 'dungeon') ? 'Win to open the north gate to Dungeon Run'
       : next && !DEMO && !mapOpen(p, next.id) ? 'Win here to open ' + next.name
@@ -732,14 +763,14 @@ export class ModeScreen {
     if (this.prep?.hero !== hero || this.prep.p !== p || this.prep.iron !== iron) {
       this.prep = { hero, p, iron, ...elitePreparation(p, hero, oaths) };
     }
-    const { armor, revives, name, cost } = this.prep;
+    const { armor, revives, name, cost, gear } = this.prep;
     const start = `Start with ${armor} armor · ${revives} revive${revives === 1 ? '' : 's'}`;
     const price = !name ? '' : cost > p.gold ? `Need ${fmtNum(cost - p.gold)} more gold` : `${fmtNum(cost)} gold`;
-    const line = name ? `Armory · ${name} · ${price}` : start;
-    const lines = ranked ? ['The horde closes in immediately', start, ...(name ? [line] : [])] : [line];
+    const line = name ? `Armory · ${name} · ${price}` : gear;
+    const lines = ranked ? ['Bonus XP · Full horde at 2:00', start, ...(line ? [line] : [])] : [line || start];
     const shown = lines.map(t => fitText(t, width - 8));
     wordsPlate(ctx, W, y, shown);
-    shown.forEach((text, i) => drawText(ctx, text, W / 2, y + 2 + i * 9, { align: 'center', color: name && i === shown.length - 1 ? '#fee761' : '#c0cbdc' }));
+    shown.forEach((text, i) => drawText(ctx, text, W / 2, y + 2 + i * 9, { align: 'center', color: line && i === shown.length - 1 ? '#fee761' : '#c0cbdc' }));
   }
 
   drawDifficulty(ctx, W, H, dt, map) {
@@ -753,7 +784,8 @@ export class ModeScreen {
     // The oaths' list, open, holds the screen as the music's does (OathPicker).
     const oathWasOpen = this.oathPicker.open && mode === 's15';
     if (oathWasOpen) ui.lockT = Infinity;
-    const width = Math.min(360, W - 28), x = Math.round((W - width) / 2);
+    const usable = W - 2 * Math.max(view.safe.left, view.safe.right);
+    const width = Math.min(360, usable - 28), x = Math.round((W - width) / 2);
     const extra = H < 230 ? -14 : clamp(Math.floor((H - 290) / 6), 0, 35);
     const summaryY = compact ? 25 : 44 + extra + inset;
     panel(ctx, x, summaryY, width, compact ? 25 : 36, { rivets: false, fill: '#15131f' });
@@ -784,7 +816,9 @@ export class ModeScreen {
     }
     const diffs = [NORMAL, VETERAN, ELITE];
     const ty = compact ? clamp(H - 110, 61, 80) : 96 + extra + Math.max(0, extra) + inset;
-    const diffH = tall ? 25 : 17, modifierH = tall ? 22 : 13;
+    const stack = W < 334 && H >= 300;
+    const tap = this.touchLayout ? trialTap(W, H, ty, stack) : 0;
+    const diffH = Math.max(tall ? 25 : 17, tap), modifierH = Math.max(tall ? 22 : 13, tap);
     const modifierY = ty + diffH + (compact ? 3 : 7);
     const descriptionY = modifierY + modifierH + (compact ? 2 : 4);
     if (mode === 'ranked') {
@@ -806,17 +840,20 @@ export class ModeScreen {
         if (activated) ui.focus('begin');
       });
       const elite = app.choice.diff === ELITE.id, nightmare = elite && app.choice.nightmare === true;
-      const label = elite || W < 240 ? NIGHTMARE.name.toUpperCase() : `${NIGHTMARE.name.toUpperCase()} · ELITE ONLY`;
+      const label = elite || usable < 240 ? NIGHTMARE.name.toUpperCase() : `${NIGHTMARE.name.toUpperCase()} · ELITE ONLY`;
       const boxW = checkboxWidth(label), oathW = 76;
       const centred = Math.round((W - boxW) / 2);
-      const boxX = mode === 's15' ? Math.min(centred, W - 6 - oathW - 8 - boxW) : centred;
+      const boxX = mode === 's15' ? Math.min(centred, W - view.safe.right - 6 - oathW - 8 - boxW) : centred;
       if (checkbox(ctx, ui, 'nightmare', boxX, modifierY, label, nightmare, { color: '#f6757a',
         disabled: !elite, h: modifierH, help: 'Choose Elite to enable Nightmare. ' + NIGHTMARE.desc })) {
         app.choice.nightmare = app.settings.nightmare = !nightmare;saveSettings(app.settings);
       }
       if (mode === 's15') this.oathPicker.draw(ctx, ui, boxX + boxW + 8, modifierY, oathW, app.choice.oaths || [], modifierH);
       const d = diffs.find(d => d.id === app.choice.diff) || NORMAL;
-      const lines = wrapText(d.desc, width - 8);
+      const detail = mode === 'dungeon' && elite && !nightmare
+        ? `Floor 1 starts with bonus XP. Full horde at 2:00. Foes hit twice as hard. Gold x${DIFF_GOLD.hard}.`
+        : d.desc;
+      const lines = wrapText(detail, width - 8);
       const n = compact && elite ? 2 : 3;
       if (lines.length > n) lines.splice(n - 1, Infinity, fitText(lines.slice(n - 1).join(' '), width - 8));
       wordsPlate(ctx, W, descriptionY, lines);
@@ -828,13 +865,20 @@ export class ModeScreen {
         drawText(ctx, line, W / 2, prepY + 2, { align: 'center', color: '#f6757a' });
       } else if (elite) this.drawPreparation(ctx, W, width, prepY, false);
     }
-    const stack = W < 334 && H >= 300;
-    const controlsY = Math.min(H - 38, ty + (tall ? 118 : 90)), musicW = Math.min(210, W - (stack ? 36 : 140));
-    const musicX = Math.round((W - musicW - (stack ? 0 : 108)) / 2), beginX = stack ? musicX : musicX + musicW + 8;
+    const controlsY = Math.min(tap ? H : H - 38, ty + diffH + modifierH + (tall ? 71 : 60));
+    const musicH = Math.max(stack ? 22 : 16, tap), beginH = Math.max(stack ? 24 : 16, tap);
+    // When Back shares the last row, leave a gap even beside a phone notch.
+    const beside = tap && !tall && W - view.safe.left - view.safe.right >= 360;
+    const left = beside ? 70 + view.safe.left : 0;
+    const room = beside ? W - view.safe.right - left - 118 : usable - (stack ? 36 : 140);
+    const musicW = Math.min(210, room);
+    const centered = Math.round((W - musicW - (stack ? 0 : 108)) / 2);
+    const musicX = beside ? clamp(centered, left, left + room - musicW) : centered;
+    const beginX = stack ? musicX : musicX + musicW + 8;
     const musicRole = mode === 'dungeon' ? 'crypt' : 'battle';
     const cue = mode === 'dungeon' ? 'dungeon-crypt' : mapFor(mode, map).music;
-    this.musicPicker.draw(ctx, ui, { x: musicX, y: controlsY, w: musicW, h: stack ? 22 : 16 }, app.settings.musicTracks?.[musicRole], musicRole, cue);
-    if (button(ctx, ui, 'begin', beginX, controlsY + (stack ? 32 : 0), stack ? musicW : 100, stack ? 24 : 16, 'BEGIN', { color: '#fee761', on: true })) {
+    this.musicPicker.draw(ctx, ui, { x: musicX, y: controlsY, w: musicW, h: musicH }, app.settings.musicTracks?.[musicRole], musicRole, cue);
+    if (button(ctx, ui, 'begin', beginX, controlsY + (stack ? musicH + 10 : 0), stack ? musicW : 100, beginH, 'BEGIN', { color: '#fee761', on: true })) {
       if (mode === 's15' && (app.choice.map ?? 'forest') !== map) app.choice.map = map;
       app.startRun();
     }
@@ -844,7 +888,7 @@ export class ModeScreen {
       ui.focus(this.destinationFocus());
       ui.lock(.2);
     };
-    if (trialBack(ctx, ui, W, H)) back();
+    if (trialBack(ctx, ui, W, H, tap)) back();
     keysHint(ctx, W, H);
     if (oathWasOpen) {
       ui.lockT = musicLock;ui.focusId = musicFocus;ui.focusSource = musicSource;
@@ -932,6 +976,7 @@ export class ArmoryScreen {
   // land or a trial, so the trial screen starts at its destinations). Either way BACK returns to
   // the village.
   enter(app, { focus, afterRun = false, from = null, again } = {}) {
+    this.touchLayout = input.device === 'touch' || globalThis.navigator?.maxTouchPoints > 0;
     this.afterRun = afterRun;
     this.fromVillage = from === 'village';
     this.again = again === undefined ? afterRun : again === true;
@@ -991,8 +1036,10 @@ export class ArmoryScreen {
     const owned = UPGRADES.reduce((n, u) => n + Math.min(p.up[u.id] || 0, u.max), 0);
     const subtitle = p.effort < grantAt ? `All heroes · ${PROGRESS.armoryGrant} gold at ${grantAt} kills · ${Math.floor(p.effort)}/${grantAt}` : `Permanent · all heroes · ${owned}/${ALL_RANKS} ranks`;
     drawText(ctx, subtitle, W / 2, 26, { align: 'center', color: p.effort < grantAt ? '#fee761' : '#8b9bb4' });
-    const layout = armoryLayout(W, H);
-    const { portrait, ids, rows, x, top, listW, height, step, detailX, detailY, detailW, detailH } = layout;
+    const tap = this.touchLayout ? Math.min(40, Math.round(40 * view.dpr / view.S)) : 0;
+    const safe = this.touchLayout ? view.safe : {};
+    const layout = armoryLayout(W, H, tap, safe);
+    const { portrait, ids, rows, x, top, listW, height, step, detailX, detailY, detailW, detailH, footerH, footerY, buyH } = layout;
     if (this.width !== W || this.height !== H) {
       this.width = W;this.height = H;this.drag = null;this.seen = null;this.scroll = 0;
     }
@@ -1021,7 +1068,7 @@ export class ArmoryScreen {
     rows.forEach((row, r) => {
       const cy = top + r * step - this.scroll;
       if (row.head) {
-        const hw = textWidth(row.head), hy = cy + (portrait ? Math.floor(step / 2) - 2 : 9);
+        const hw = textWidth(row.head), hy = cy + Math.floor(step / 2) - 2;
         drawText(ctx, row.head, x + 4, hy, { color: '#8b9bb4' });
         ctx.fillStyle = '#3a4466';ctx.fillRect(x + 8 + hw, hy + 4, listW - 12 - hw, 1);
         return;
@@ -1046,7 +1093,7 @@ export class ArmoryScreen {
         const price = armoryRowPrice(p, id), wide = cellW >= 157;
         const count = portrait || wide || (!price && open), n = `${rank}/${u.max}`;
         // Two lines on the phone keep price and rank visible together.
-        const nameX = cx + icon + 6, nameY = cy + (portrait ? Math.floor((cellH - 19) / 2) : 6);
+        const nameX = cx + icon + 6, nameY = cy + Math.floor((cellH - (portrait ? 19 : 8)) / 2);
         const statsY = nameY + (portrait ? 11 : 0);
         const right = portrait ? nameX + 10 + (price ? textWidth(String(price.cost)) : 0) : wide ? edge - 31 : edge;
         let left = count && !wide ? edge - textWidth(n) : right;
@@ -1071,7 +1118,6 @@ export class ArmoryScreen {
     }
     const selected = UPGRADES.find(u => u.id === this.selected), rank = p.up[selected.id] || 0, open = upgradeOpen(p, selected), maxed = rank >= selected.max;
     const cost = upgradeCost(selected.id, rank);
-    const buyH = portrait ? clamp(Math.round(H / 22), 25, 38) : 16;
     const buyY = detailY + detailH - buyH - 8;
     panel(ctx, detailX, detailY, detailW, detailH, { rivets: false, fill: '#15131f' });
     // As the Codex's panel tells of its entry: the upgrade's icon three times over at its left
@@ -1087,7 +1133,7 @@ export class ArmoryScreen {
     dy += 17;
     for (const [text, color] of [[selected.desc, '#c0cbdc'], [`Rank ${rank}/${selected.max}`, '#ead4aa'], currentLine(this.bought, selected.id, upgradeEffect(p, selected.id)), [!open ? shortNeed(needText(PROGRESS.locks.find(l => l.id === selected.lock))) : maxed ? 'Fully upgraded' : `Next: ${upgradeEffect({ ...p, up: { ...p.up, [selected.id]: rank + 1 } }, selected.id)}`, maxed ? '#9ee562' : '#feae34']]) {
       for (const line of wrapText(text, tw)) { if (dy < buyY - 13) drawText(ctx, line, tx, dy, { color });dy += 9; }
-      dy += portrait ? 4 : 7;
+      dy += portrait || (tap && detailH < 174) ? 4 : 7;
     }
     // Individual starting values can differ from a rank's nominal increase.
     // Rebuild only on selection or a store response, never per animation frame.
@@ -1122,7 +1168,7 @@ export class ArmoryScreen {
         : cost > p.gold ? `Earn {${cost - p.gold} more gold} in a run or sell spare gear in the village.`
           : `Spend {${cost} gold} for one rank of ${selected.name}. Every hero gets the bonus.`;
     if (button(ctx, ui, 'buy_upgrade', detailX + 8, buyY, detailW - 16, buyH, fitText(buyLabel, detailW - 23), { color: '#fee761', disabled: !canBuy, help: buyHelp })) this.buy(selected);
-    if (!portrait && detailY + detailH + 20 < H - 34) {
+    if (!portrait && detailY + detailH + 20 < footerY - 14) {
       const hint = input.device === 'touch' || input.device === 'mouse' ? 'Choose a rank, then BUY' : input.device === 'pad' ? `${padKey('A')} buys one rank` : 'ENTER buys one rank';
       wrapText(hint, detailW - 16).forEach((line, i) => drawText(ctx, line, detailX + detailW / 2, detailY + detailH + 9 + i * 9, { align: 'center', color: '#8b9bb4' }));
     }
@@ -1134,12 +1180,11 @@ export class ArmoryScreen {
     this.seen = ui.focusId;
     const toVillage = this.afterRun || this.fromVillage;
     const backW = portrait ? Math.floor((listW - 6) * .54) : toVillage ? 102 : 50;
-    const footerH = portrait ? 29 : 13, footerY = H - footerH - 7;
-    if (button(ctx, ui, 'back', portrait ? x : 14, footerY, backW, footerH, toVillage ? 'RETURN TO VILLAGE' : 'BACK', { fallback: true, disabled: this.busy })) return this.exit();
+    if (button(ctx, ui, 'back', portrait ? x : 14 + (safe.left || 0), footerY, backW, footerH, toVillage ? 'RETURN TO VILLAGE' : 'BACK', { fallback: true, disabled: this.busy })) return this.exit();
     // The keys, between BACK and REFUND ALL where both leave them room (the debug build's MAX ALL stands there).
     if (!DEBUG && !portrait && W >= 400) keysHint(ctx, W, H, 'ARROWS move · ENTER buy · ESC back');
     if (this.message) drawText(ctx, this.message, W / 2, footerY - 10, { align: 'center', color: '#f6757a' });
-    if (button(ctx, ui, DEBUG ? 'clearall' : 'refund', portrait ? x + backW + 6 : W - 98, footerY, portrait ? listW - backW - 6 : 90, footerH, DEBUG ? 'CLEAR ALL' : 'REFUND ALL', {
+    if (button(ctx, ui, DEBUG ? 'clearall' : 'refund', portrait ? x + backW + 6 : W - 98 - (safe.right || 0), footerY, portrait ? listW - backW - 6 : 90, footerH, DEBUG ? 'CLEAR ALL' : 'REFUND ALL', {
       disabled: this.busy || !Object.values(p.up).some(Boolean),
       help: DEBUG ? null : 'Review a refund of {all ranks}. Confirming returns your gold and removes the bonuses for every hero.',
     })) {
@@ -1821,49 +1866,6 @@ export class RecordsScreen {
 // Use the same portable file on the desktop and in the browser so players can
 // take an existing profile with them. A server keeps its own authoritative save.
 const saveFiles = (app) => app.store.mode === 'local' && typeof app.store.exportSave === 'function';
-const SAVE_FILE_MOST = 1 << 20; // bytes: a file larger is no save
-const saveFileName = () => `forest-survivor-save-${new Date().toISOString().slice(0, 10)}.txt`;
-
-// The save's text as a file in the downloads; false where the browser has no way to.
-function downloadSave(text, name) {
-  try {
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-    const a = document.createElement('a');
-    Object.assign(a, { href: url, download: name });
-    a.style.display = 'none';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-// The text of a file the player picks: null for none picked (or no picker), '' for one too large.
-function pickSaveFile() {
-  return new Promise((resolve) => {
-    try {
-      const el = document.createElement('input');
-      el.type = 'file';
-      el.accept = '.txt,text/plain';
-      el.style.display = 'none';
-      const done = (v) => { el.remove(); resolve(v); };
-      el.addEventListener('change', () => {
-        const f = el.files?.[0];
-        if (!f) done(null);
-        else if (f.size > SAVE_FILE_MOST) done('');
-        else f.text().then(done, () => done(''));
-      });
-      el.addEventListener('cancel', () => done(null));
-      document.body.appendChild(el);
-      el.click();
-    } catch {
-      resolve(null);
-    }
-  });
-}
 
 // A mouse and keyboard share a page. PlayStation shows its own button names.
 const controlsDevice = () => input.device === 'mouse' ? 'kb' : input.device === 'pad' && input.pad.ps ? 'ps' : input.device;
@@ -1932,8 +1934,8 @@ export class OptionsScreen {
 
   // SAVE TO FILE: the save as a text file in the downloads.
   exportSave() {
-    const text = this.app.store.exportSave(), name = saveFileName();
-    if (text && downloadSave(text, name)) this.say('Save file', [
+    const name = downloadSave(this.app.store);
+    if (name) this.say('Save file', [
       globalThis.forestDesktop ? 'Choose where to save your copy.' : `Your save is downloading as ${name}.`,
       'Use LOAD FROM FILE in Options to bring it back or move to another device.',
     ]);
@@ -1958,9 +1960,13 @@ export class OptionsScreen {
       return this.say('Load from file', [why]);
     }
     this.incoming = prof;
+    const source = store.saveFileEdition?.(text);
+    const warning = saveTransferNote(source, store.profile.heroes, prof.heroes);
+    const total = DEMO ? DEMO_HEROES.length : HERO_ORDER.length;
     this.say('Load this save?', [
-      { text: `${fmtNum(prof.gold)} gold · ${prof.heroes.length}/${HERO_ORDER.length} heroes · ${fmtNum(prof.runs)} run${prof.runs === 1 ? '' : 's'}`, color: '#fee761' },
-      'This replaces your gold, heroes, equipment, upgrades and records. Recent run history clears. Save your profile to a file first to keep a copy.',
+      { text: `${fmtNum(prof.gold)} gold · ${prof.heroes.length}/${total} heroes · ${fmtNum(prof.runs)} run${prof.runs === 1 ? '' : 's'}`, color: '#fee761' },
+      ...(warning ? [{ text: warning, color: '#ffb56e' }] : []),
+      'Loading replaces your progress and clears recent run history. Save a copy first to keep your current adventure.',
     ], [{ id: 'load', label: 'LOAD THIS SAVE', color: '#f6757a' }], 'o_savefile', 'close');
   }
 
@@ -1978,7 +1984,7 @@ export class OptionsScreen {
         ? 'The save could not be written to disk. Keep the file and load it again next time.'
         : 'This browser could not keep the save, so it lasts until this tab closes. Keep the file, and load it again next time.']);
       else if (kept) this.say('Save loaded', ['Your adventure is ready.']);
-      else this.say('Load from file', ['Storage could not keep the imported save. Your previous adventure is still available.']);
+      else this.say('Load from file', [app.store.newerSave ? app.store.unsavedChange : 'Storage could not keep the imported save. Your previous adventure is still available.']);
     }, () => { if (visit === this.visit) this.say('Load from file', ['The save could not be loaded.']); });
   }
 
@@ -2012,7 +2018,7 @@ export class OptionsScreen {
       if (action === 'reset') {
         const visit = this.visit;
         app.store.reset().then(() => forgetSave(app), () => {
-          if (visit === this.visit) this.say('Erase save', ['Your adventure could not be erased. Please try again.'], [], 'o_reset');
+          if (visit === this.visit) this.say('Erase save', [app.store.newerSave ? app.store.unsavedChange : 'Your adventure could not be erased. Please try again.'], [], 'o_reset');
         });
       }
       if (action === 'export') this.exportSave();
@@ -2117,9 +2123,13 @@ export class OptionsScreen {
       // the save to a file or reads one back.
       const files = saveFiles(app), rw = files ? w - half - 4 : w;
       if (files && button(ctx, ui, 'o_savefile', x, y, half, h, 'SAVE FILE')) {
-        this.say('Save file', [globalThis.forestDesktop
-          ? 'Progress saves automatically on this PC. Export a copy to take it elsewhere, or load a save from the browser game.'
-          : 'Your progress lives in this browser alone. Keep a copy in a file, to bring it back after the browser\'s data is cleared or to play on in another browser.'],
+        const location = globalThis.forestDesktop ? 'PC' : 'browser';
+        const note = app.store.newerSave
+          ? 'A newer version wrote this save. You can export the original file. Update the game to continue.'
+          : app.store.kept === false
+          ? `This ${location} could not save your progress. Save to a file before you leave or reload. Load that file next time to continue.`
+          : `This ${location} saves your progress automatically. Save a copy to a file to back it up or play on another device.`;
+        this.say('Save file', [note],
           [{ id: 'export', label: 'SAVE TO FILE' }, { id: 'import', label: 'LOAD FROM FILE' }]);
       }
       if (button(ctx, ui, 'o_reset', x + w - rw, y, rw, h, 'RESET PROGRESS', { color: '#f6757a' })) {
@@ -2139,8 +2149,10 @@ export class OptionsScreen {
     if (button(ctx, ui, 'credits', ...layout.credits, 'CREDITS')) {
       this.dialogFrom = 'credits';
       this.dialog = new MenuDialog('Credits', [
-        'Fang & Feather and Watchfire were written for Forest Survivor. Fang & Feather uses CC0 recordings by Versilian Studios and contributors.',
-        'Additional CC0 music by nene, Juhani Junkala, cynicmusic, MintoDog, Umplix and Cal McEachern.',
+        ...(DEMO ? ['Fang & Feather was written for Forest Survivor. It uses CC0 recordings by Versilian Studios and contributors.'] : [
+          'Fang & Feather and Watchfire were written for Forest Survivor. Fang & Feather uses CC0 recordings by Versilian Studios and contributors.',
+          'Additional CC0 music by nene, Juhani Junkala, cynicmusic, MintoDog, Umplix and Cal McEachern.',
+        ]),
         'Field recordings by Joseph Sardin and Nicholas A. Judy (CC0).',
         'Sound effects: 0 A.D. by Wildfire Games, Flare, UFO: Alien Invasion, MegaGlest, Ardentryst, HyperRogue, Lugaru HD by Wolfire Games, Teeworlds by Magnus Auvinen and contributors (CC BY-SA); OpenClonk by K-Pone (CC BY); artisticdude, Ogrebane, Jan Schupke, Stendhal, Endless Sky, M.A.R.S. (CC0 / public domain)',
         'Art: drawn for the game, with CC0 packs by Foozle, Luis Zuno (ansimuz), 0x72, Pixel-Boy and AAA, ETTiNGRiNDER and the Dungeon Crawl Stone Soup artists; the Knight by Mattz Art; weapon effects from Sprite Fusion\'s pixel-art VFX by Hugo Duprez (MIT).',

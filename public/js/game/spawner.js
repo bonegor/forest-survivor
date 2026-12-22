@@ -13,6 +13,14 @@ import { steadyRate, minuteMore, lateMore, nightmareMore, NIGHTMARE_DOUBLE_AT } 
 import { PACE_OF } from './enemies.js';
 import { CHAMPION_RATE } from '../data/difficulty.js';
 
+// Give a fresh build time to find its route in Unlimited Survival and on
+// Elite's first dungeon floor. Nightmare always uses the full horde. Pay
+// more per early gem so the thinner stream doesn't starve the first build.
+const gradualStart = g => g.mode === 'ranked' ||
+  (g.mode === 'dungeon' && g.floor === 1 && g.diff.id === 'hard' && !g.nightmare);
+const openingShare = g => gradualStart(g) && g.time < 120
+  ? 1 / 8 + 7 / 8 * (g.time / 120) ** 3 : 1;
+
 // The monsters that shoot (Cultists) or lunge (Dire Wolves, Orc Brutes, Hellhounds), of which
 // Normal sends a third as many (difficulty.js few).
 export const isFew = (type) => !!(ENEMIES[type]?.shot || ENEMIES[type]?.charge);
@@ -249,7 +257,7 @@ export class Spawner {
   // Cursed Skulls on top, whole (runMore). Unbent, Veteran would ask 115 a second at 10:00 and
   // Elite 330 at 15:00, far past any hero's killing, and the cap would hold the field full all night.
   rate(phase) {
-    return steadyRate(phase, this.g.diff, this.g.mode) * runMore(this.g);
+    return steadyRate(phase, this.g.diff, this.g.mode) * runMore(this.g) * openingShare(this.g);
   }
 
   // The rate right now: rate, and more while a wave is on (waveAt, on the waves' own clock).
@@ -263,6 +271,7 @@ export class Spawner {
   // Used by the live spawner and the pressure calculator, including floors that start late.
   initialOwed(phase) {
     const g = this.g, nightmare = g.nightmare ? nightmareMore(g.time) : 1;
+    if (gradualStart(g)) return 0;
     return this.rate(phase) * (g.diff.headStart ?? (phase < 1 ? HORDE_RATE.head : HORDE_RATE.headLate)) / nightmare;
   }
 
@@ -304,7 +313,7 @@ export class Spawner {
     // HORDE_RATE). Due monsters gather in owed, fractions too; each
     // whole one comes at a spawn point at the screen's edge (a kind that comes in a group with the
     // rest of it, data/enemies.js group: a Goblin with two more, all three counted). The night's or
-    // floor's first comes with the difficulty's headStart seconds' worth (zero on Normal), or
+    // floor's first comes with the difficulty's headStart seconds' worth (zero on Normal or a gradual start), or
     // HORDE_RATE.head / .headLate by default. Its experience is its map's: more where fewer come
     // (data/maps.js foe xp).
     if (this.acc > 0) this.acc -= dt;
@@ -320,7 +329,8 @@ export class Spawner {
       // what is sent).
       const full = g.enemies.length - g.propCount >= HORDE_CAP.most - R.room;
       if (full && this.shown() >= R.thin) this.owed = Math.min(this.owed, 0);
-      const st = this.owed >= 1 ? { ...this.stats(phase), steady: true, room: full, xpMul: g.map.foe.xp } : null;
+      const st = this.owed >= 1 ? { ...this.stats(phase), steady: true, room: full,
+        xpMul: g.map.foe.xp * Math.min(3, 1 / openingShare(g)) } : null;
       // perFrame a 60th of a second, so the frame rate doesn't set the stream: 6 at 60 Hz, 3 at
       // 144 Hz (2.5 rounded), 12 at the game's slowest step (1/30 s).
       const most = Math.max(1, Math.round(R.perFrame * Math.min(dt, 1 / 30) * 60));

@@ -30,6 +30,21 @@ for (let direction = 0; direction < 8; direction++) test(`bow release ${directio
   assert.ok(foes[1].hp < before[1], 'forward foe still receives the normal arrow hit');
 });
 
+test('the first arrow sweep catches a touching Slimelet in all eight directions', () => {
+  for (let i = 0; i < 8; i++) {
+    const g = game(), p = g.player, w = p.weapons[0], a = i * Math.PI / 4;
+    p.aim = a;
+    const foe = g.spawnEnemy('slimelet', p.x, p.y, { instant: true, always: true, hpMul: 100 });
+    foe.x += Math.cos(a) * (p.r + foe.r);
+    foe.y += Math.sin(a) * (p.r + foe.r);
+    g.grid.rebuild(g.enemies, p.x, p.y);
+    const before = foe.hp;
+    w.cd = 0; w.update(0);
+    g.projectiles[0].update(1 / 60);
+    assert.ok(foe.hp < before, 'point blank at ' + i + '/8');
+  }
+});
+
 test('a forward bow muzzle cannot hop through the adjoining crypt wall', () => {
   const g = game(), p = g.player, w = p.weapons[0];
   g.inCrypt = { key: 'review', hp: p.hp, minute: 0, depth: 1 };

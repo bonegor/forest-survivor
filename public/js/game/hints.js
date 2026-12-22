@@ -44,6 +44,7 @@ const TOLD = {
 };
 const COLOR = '#8fb8ff';
 const DUR = 4.5;
+const DOUBLE_CUT = 'Face left or right. You slash ahead, then behind.';
 
 // What each says, for the device: [title, line under it].
 function words(id, g, firstChoice) {
@@ -148,6 +149,16 @@ export class Hints {
     }
     // Not while a warning, the ultimate's cut-in or a boss's card has the screen: they wait.
     if (g.state !== 'play' || g.inCrypt || g.hintsHeld) return;
+    // Opening the strongbox can add a backswing before this tip appears
+    // or while it's on screen. Allow time to read the new direction.
+    if (this.aim && this.aim[1] !== DOUBLE_CUT && g.player.id === 'knight' && g.player.weapons[0]?.s.amount > 1) {
+      this.aim[1] = DOUBLE_CUT;
+      const tip = this.out.get('aim');
+      if (tip) {
+        tip.sub = DOUBLE_CUT;
+        tip.t = 0;
+      }
+    }
     // Retreating with the bow sends every arrow away from the pack. Show how
     // to turn and hold aim before the first wave closes on a new Ranger.
     if (this.aim && g.player.id === 'archer' && g.clock > 1) this.say('aim');

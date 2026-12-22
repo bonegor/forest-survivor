@@ -7,8 +7,8 @@ export function idlePose(sprite) {
     fps: sprite.idleRate * 1.6, hires: sprite.hires || 1, outline: false,
     gen() {
       if (poses) return poses;
-      const frames = sprite.gen();
-      const idle = sprite.idle.map(i => frames[i]);
+      const frames = sprite.gen.frame ? null : sprite.gen();
+      const idle = sprite.idle.map(i => frames ? frames[i] : sprite.gen.frame(i));
       const boxes = idle.map(bounds);
       const left = Math.min(...boxes.map(b => b.x0)), top = Math.min(...boxes.map(b => b.y0));
       const w = Math.max(...boxes.map(b => b.x1)) - left + 1;

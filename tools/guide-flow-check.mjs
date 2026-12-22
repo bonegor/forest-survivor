@@ -71,6 +71,7 @@ try {
       assert.ok(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth), h.id);
     }
     await page.selectOption('#picker', 'eanasir');
+    assert.equal(await page.locator('#recipes .condition').last().textContent(), 'Evolve Whip this run.');
     await page.locator('summary').last().click();
     assert.equal(await page.locator('details[open] strong').textContent(), heroes.at(-1).recipes.at(-1).evolution);
     await shot('merchant');
@@ -89,6 +90,12 @@ try {
         assert.ok(Math.abs(shape[0] / shape[1] - 16 / 9) < .01);
         assert.equal(shape[3], url + 'forest-survivor.mp4');
         assert.ok(Math.abs(shape[2] - 46) < .1);
+        await video.evaluate(v => { v.textTracks[0].mode = 'hidden'; });
+        await page.waitForFunction(() => document.querySelector('video').textTracks[0]?.cues?.length === 14);
+        const timed = await video.evaluate(v => Array.from(v.textTracks[0].cues, c => [c.startTime, c.endTime]));
+        assert.equal(timed[0][0], 0);
+        assert.equal(timed.at(-1)[1], 46);
+        assert.ok(timed.every(([a, b], i) => a < b && (!i || a === timed[i - 1][1])));
         await video.evaluate(v => { v.currentTime = 43; });
         await page.waitForFunction(() => document.querySelector('video').currentTime > 43.5);
         await page.waitForFunction(() => document.querySelector('video').ended);

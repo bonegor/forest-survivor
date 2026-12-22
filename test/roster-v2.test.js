@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import '../tools/headless.mjs';
 import { POLISHED_HERO_ART } from '../public/js/art/heroes-v1/index.js';
 import { ART } from '../public/js/art/defs.js';
-import { V2_HERO_ART, gameHeroArt } from '../public/js/art/heroes-v2/index.js';
+import { V2_HERO_ART } from '../public/js/art/heroes-v2/index.js';
 import { pose } from '../public/js/art/heroes-v2/motion.js';
 import { COSTUMES } from '../public/js/art/heroes-v2/costumes.js';
 import { HERO_ORDER } from '../public/js/data/heroes.js';
@@ -14,37 +14,34 @@ import { showcaseBounds } from '../public/js/ui/hero-showcase.js';
 
 const hash = f => createHash('sha256').update(f.buf.d).digest('hex');
 
-test('polished V1 is the default and both archived looks remain selectable per tab', () => {
-  assert.equal(gameHeroArt(), POLISHED_HERO_ART);
-  assert.equal(gameHeroArt('?heroes=v2'), V2_HERO_ART);
-  assert.equal(gameHeroArt('?heroes=unknown'), POLISHED_HERO_ART);
+test('only the original V1 sheets load by default, even after an art comparison', () => {
   assert.deepEqual(Object.keys(COSTUMES), HERO_ORDER);
   buildSprites();
   const colors = new Map(HERO_ORDER.map(id => [id, hash(SPR[id].frames[SPR[id].idle[0]])]));
   assert.equal(new Set(colors.values()).size, HERO_ORDER.length);
-  buildSprites(gameHeroArt('?heroes=v2'));
+  buildSprites(V2_HERO_ART);
   assert.equal(SPR.eanasir.whipDrawReach, 28);
   const wild = new Map(HERO_ORDER.map(id => [id, hash(SPR[id].frames[SPR[id].idle[0]])]));
   assert.equal(new Set(wild.values()).size, HERO_ORDER.length);
   for (const [id, digest] of wild) assert.notEqual(digest, colors.get(id), id);
-  buildSprites(gameHeroArt('?heroes=v1'));
+  buildSprites(POLISHED_HERO_ART);
   for (const id of HERO_ORDER) {
     const s = SPR[id];
     assert.deepEqual(s.idle, ART[id].idle);
     assert.notEqual(hash(s.frames[s.idle[0]]), colors.get(id), id);
     assert.notEqual(hash(s.frames[s.idle[0]]), wild.get(id), id);
   }
-  buildSprites(gameHeroArt(''));
+  buildSprites();
   for (const [id, digest] of colors) assert.equal(hash(SPR[id].frames[SPR[id].idle[0]]), digest);
 });
 
-test('the hero list, fire and selection stage leave the moving combat clips unallocated', () => {
-  for (const look of [POLISHED_HERO_ART, V2_HERO_ART]) {
+test('the original and archived sheets leave the moving combat clips unallocated', () => {
+  for (const look of [undefined, POLISHED_HERO_ART, V2_HERO_ART]) {
     buildSprites(look);
     for (const id of HERO_ORDER) {
       const s = SPR[id];
       const shown = new Set([...s.idle, ...s.walk, ...s.attack]);
-      const hidden = [...s.attackWalk.flat(), ...Object.values(s.aimFrames || {}).flat()].find(i => !shown.has(i));
+      const hidden = [...(s.attackWalk?.flat() || []), ...Object.values(s.aimFrames || {}).flat()].find(i => !shown.has(i));
       if (hidden == null) {
         assert.ok(s.floating, id + ' has no separate walking release');
         continue;

@@ -10,7 +10,7 @@ import { QUICKSAND, LOW_HEALTH, lowHealthAlpha } from './player.js';
 import { drawNightEdge } from './enemies.js';
 import { frontRanks, sortRanks } from './crowd-depth.js';
 import { maskHorde, maskBosses, keepHorde, putHorde, maskFromLayer, maskRole, beginShots, putShots } from './horde-over.js';
-import { gpuBatch, MASK_SHOW, MASK_SKIP } from '../engine/glbatch.js';
+import { gpuBatch, canTryCanvas, MASK_SHOW, MASK_SKIP } from '../engine/glbatch.js';
 import { PC, P } from './particles.js';
 import { dayLightShare } from './lighting.js';
 import { SHRINE_COLORS } from './hud.js';
@@ -162,6 +162,41 @@ export function onScreen(c, x, y, m) {
   return x > c.x - m && x < c.x + c.W + m && y > c.y - m && y < c.y + c.H + m * 1.5;
 }
 
+// Some browsers pay for copying each WebGL pass back into the 2D
+// canvas. Measure actual draws, never a slow update, a hidden tab or the
+// refresh rate. Reuse the artwork-scale path even on an empty field if
+// full-size compositing alone repeatedly costs most of a 30 Hz frame.
+function drawTimed(g, ctx, canShrink) {
+  const pace = g.fieldPace;
+  const start = performance.now();
+  g.drawField(ctx);
+  const elapsed = performance.now() - start;
+  if (canShrink) {
+    pace.slow = elapsed >= 25 ? pace.slow + 1 : 0;
+  } else if (!pace.decided) {
+    // At native scale, compare a short stretch of ordinary frames with
+    // the same renderer's Canvas path. Require a clear, sustained win
+    // before keeping it. No double drawing and no switch on a fast GPU.
+    if (pace.canvas) {
+      if (elapsed < pace.best * .8) pace.wins++;
+      if (++pace.tried >= 6) {
+        pace.canvas = pace.wins >= 4;
+        pace.decided = true;
+      }
+    } else if (elapsed < 20) {
+      pace.late = 0;
+      pace.best = Infinity;
+    } else {
+      pace.best = Math.min(pace.best, elapsed);
+      if (++pace.late === 4) {
+        pace.canvas = canTryCanvas();
+        pace.decided = !pace.canvas;
+      }
+    }
+  }
+  return elapsed;
+}
+
 export const SceneDraw = {
   // The world's drifting overlay (the forest's fog) and the weather over it (draw).
   drawSkies(ctx, c) {
@@ -182,7 +217,7 @@ export const SceneDraw = {
   // or ghostly one still lets them shine through. Pickups stay visible at their feet. The hero,
   // drawn last over it all, cuts nothing; his own glow goes with him (drawHero).
   drawUnlit(ctx, c, list, tops, p) {
-    const gpu = gpuBatch();
+    const gpu = this.fieldPace?.canvas ? null : gpuBatch();
     const l = gpu ? gpu.begin(c.pxW, c.pxH) : screenLayer(0, c);
     unlitCells(c);
     const S = c.S;
@@ -251,20 +286,23 @@ export const SceneDraw = {
     // A full loadout in the open can keep hundreds of particles in
     // flight even between salvos. A short lull must not flip the scale.
     const loaded = !this.inCrypt && this.player?.weapons?.length >= MAX_WEAPONS;
-    const quiet = !loaded && this.enemies.length < 400 && drops < 120 && fx < 24;
-    if (quiet || c.S < 2 || !Number.isInteger(c.S) || !c.pxW || !c.pxH) {
-      this.crowdedFrames = 0;
-      return this.drawField(ctx);
+    const canShrink = c.S >= 2 && Number.isInteger(c.S) && c.pxW > 0 && c.pxH > 0;
+    let pace = this.fieldPace;
+    if (!pace || pace.w !== c.pxW || pace.h !== c.pxH || pace.scale !== c.S) {
+      const resize = !!pace;
+      pace = this.fieldPace = { w: c.pxW, h: c.pxH, scale: c.S, slow: 0, canvas: false,
+        decided: false, late: 0, tried: 0, wins: 0, best: Infinity };
+      if (resize) this.crowdedFrames = 0;
     }
+    const quiet = !loaded && this.enemies.length < 400 && drops < 120 && fx < 24;
+    if (!canShrink) this.crowdedFrames = 0;
+    else if (pace.slow >= 6) this.crowdedFrames = 6;
+    else if (quiet) this.crowdedFrames = 0;
     if ((this.crowdedFrames || 0) < 6) {
       const volley = loaded && (fx >= 16 || this.particles?.n >= 500);
-      if (!volley && this.enemies.length < 700 && drops < 256 && fx < 64) {
-        this.crowdedFrames = 0;
-        return this.drawField(ctx);
-      }
-      const start = performance.now();
-      this.drawField(ctx);
-      this.crowdedFrames = performance.now() - start > 15 ? (this.crowdedFrames || 0) + 1 : 0;
+      const heavy = canShrink && !quiet && (volley || this.enemies.length >= 700 || drops >= 256 || fx >= 64);
+      const elapsed = drawTimed(this, ctx, canShrink);
+      this.crowdedFrames = heavy && elapsed > 15 ? (this.crowdedFrames || 0) + 1 : 0;
       return;
     }
     const scale = c.S, width = c.pxW, height = c.pxH;
@@ -275,7 +313,7 @@ export const SceneDraw = {
       c.S = 1;
       c.pxW = w;
       c.pxH = h;
-      this.drawField(crowded.getContext('2d'));
+      drawTimed(this, crowded.getContext('2d'), false);
     } finally {
       c.S = scale;
       c.pxW = width;
@@ -334,7 +372,7 @@ export const SceneDraw = {
     this.drawDeathFx(ctx, c, 'drawGround');
     // Ground loot and shadows share a batch. Both go under the actors
     // and stay out of the weapon mask. There can be hundreds of gems.
-    const gpu = gpuBatch();
+    const gpu = this.fieldPace?.canvas ? null : gpuBatch();
     const sctx = gpu ? gpu.begin(c.pxW, c.pxH) : ctx;
     if (gpu) gpu.mask = MASK_SKIP;
     for (const pk of this.pickups) pk.draw(sctx, c);

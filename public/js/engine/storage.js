@@ -523,6 +523,13 @@ export const store = {
     this.kept = false;
   },
 
+  // A second tab can update the save while confirmation is open. The
+  // storage event may still be queued when we acquire the profile lock.
+  protectNewer(raw = saveBox.read(LOCAL_PROFILE)) {
+    if (!this.newerSave && raw && P.fromNewerBuild(P.decodeState(raw.trim()))) this.markNewer();
+    return this.newerSave;
+  },
+
   // Whether the browser keeps a save the size of the one in hand with a kilobyte to grow on
   // (keepsSave), checked when the game loads and after an erase. Where it keeps none, kept is false
   // from the start: the title says so before a run is lost to it, and the session's changes are
@@ -546,7 +553,7 @@ export const store = {
   // server's cookie does (server.js profileCookie), and the run's report in the outbox tells it
   // whole until the reveal (pendingReveal).
   saveLocal() {
-    if (this.newerSave) {
+    if (this.protectNewer()) {
       this.kept = false;
       return;
     }
@@ -870,13 +877,20 @@ export const store = {
   },
 
   // Save files (Options, SAVE TO FILE and LOAD FROM FILE), to back the save up or move it to
-  // another browser. Local mode only. The save as this browser keeps it (as saveLocal writes it), for
-  // a download, a newer build's as it is; null where the server keeps it.
+  // another browser. Only exports need the edition label. Older games ignore
+  // that extra field and older files still load. Leave future versions intact.
   exportSave() {
     if (this.mode !== 'local') return null;
+    this.reload(); // A newer build could have saved in a different tab.
     if (this.newerSave) return saveBox.read(LOCAL_PROFILE);
-    this.reload();
-    return P.encodeState(P.packProfile(this.profile));
+    const packed = P.packProfile(this.profile);
+    const file = P.encodeState({ ...packed, edition: DEMO ? 'demo' : 'full' });
+    return file.length <= P.MAX_STATE ? file : P.encodeState(packed);
+  },
+
+  saveFileEdition(text) {
+    const edition = P.decodeState(text?.trim())?.edition;
+    return edition === 'demo' || edition === 'full' ? edition : null;
   },
 
   // A file's text as a save, read as the browser's own is at init (openSave): the profile it holds,
@@ -902,7 +916,7 @@ export const store = {
       const replacement = P.sanitizeProfile(profile);
       if (DEBUG) unlockEverything(replacement);
       const kept = this.replaceLocal(P.encodeState(P.packProfile(replacement)));
-      if (!kept && REPORTS.some((key) => savedReport(key))) return false;
+      if (!kept && (this.newerSave || REPORTS.some((key) => savedReport(key)))) return false;
       this.profile = replacement;
       this.kept = kept;
       this.finishReplacement();
@@ -914,6 +928,7 @@ export const store = {
   // and every report are put back as they were, for the next launch.
   replaceLocal(raw) {
     const previous = saveBox.read(LOCAL_PROFILE);
+    if (this.protectNewer(previous)) return false;
     const reports = REPORTS.map((key) => saveBox.read(key));
     if (saveBox.write(LOCAL_PROFILE, raw) === false || saveBox.read(LOCAL_PROFILE) !== raw) return false;
     const reads = (key, value) => (value == null ? saveBox.read(key) == null : saveBox.read(key) === value);
@@ -939,9 +954,8 @@ export const store = {
         this.profile = P.sanitizeProfile(data.profile);
         for (const key of REPORTS) saveBox.write(key, null);
       } else {
-        if (this.newerSave) throw new Error(this.unsavedChange);
         if (!this.replaceLocal(null)) {
-          throw new Error('The saved adventure could not be erased. Try again.');
+          throw new Error(this.newerSave ? this.unsavedChange : 'The saved adventure could not be erased. Try again.');
         }
         this.profile = P.defaultProfile();
         if (DEBUG) unlockEverything(this.profile);

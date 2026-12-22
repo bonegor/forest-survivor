@@ -62,6 +62,33 @@ test('every save is written with the save version, and a higher one is a newer b
   for (const raw of [p, { ...p, v: 4 }, { ...p, v: 'x' }, null, 'x']) assert.equal(P.fromNewerBuild(raw), false);
 });
 
+test('export preserves a newer save even if the other tab wrote it just before the click', async t => {
+  fresh(t);
+  const s = await tab();
+  assert.ok(s.kept && !s.newerSave);
+  const newer = newerSave();
+  disk.set('fs_lprofile', newer);
+  assert.equal(s.exportSave(), newer);
+  assert.equal(s.newerSave, true);
+});
+
+for (const action of ['import', 'reset', 'write']) {
+  test(`a new-version save arriving before the ${action} is confirmed cannot be replaced`, async t => {
+    fresh(t);
+    const s = await tab(), before = s.profile, newer = newerSave();
+    assert.ok(s.kept && !s.newerSave);
+    disk.set('fs_lprofile', newer); // the other tab's storage event has not arrived
+    const saved = new Map(disk);
+    if (action === 'reset') await assert.rejects(() => s.reset(), /newer version/);
+    else if (action === 'write') s.saveLocal();
+    else assert.equal(await s.importSave({ ...P.defaultProfile(), gold: 123 }), false);
+    assert.deepEqual(disk, saved);
+    assert.equal(s.profile, before);
+    assert.ok(s.newerSave && !s.kept);
+    assert.equal(s.exportSave(), newer);
+  });
+}
+
 test('a save a newer build wrote is never read in nor written over, and a run waits for the reload', async (t) => {
   fresh(t);
   const newer = newerSave();

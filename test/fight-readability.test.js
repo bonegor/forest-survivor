@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { seededGame } from './helpers/game.js';
 import { SceneDraw } from '../public/js/game/scene-draw.js';
+import { useBatch } from '../public/js/engine/glbatch.js';
 import { Lantern } from '../public/js/game/weapons-light.js';
 import { Slash } from '../public/js/game/effects.js';
 import { spawnProjectile } from '../public/js/game/projectiles.js';
@@ -50,6 +51,51 @@ test('Excalibur keeps the full-sized strike and fades out its halo with the last
   assert.equal(sample(wave).alpha, soft.alpha / 2);
   assert.deepEqual([slash.R, slash.dmg, wave.r, wave.dmg, wave.pierce], [89, 60, 33, 36, 999]);
 }, { seed: 3112 }));
+
+function quietField(t) {
+  let now = 0, cost = 0, scale;
+  t.mock.method(performance, 'now', () => now);
+  const ctx = { drawImage() {} };
+  const cam = { x: 7, y: 29, S: 2, pxW: 960, pxH: 540 };
+  const game = {
+    cam, syncCam() {}, enemies: [], drawField() { scale = cam.S; now += cost; },
+  };
+  return { game, frame(ms) {
+    cost = ms;
+    const before = { ...cam };
+    SceneDraw.draw.call(game, ctx);
+    assert.deepEqual(cam, before, 'no change to camera, zoom, HUD space or aim coordinates');
+    return scale;
+  } };
+}
+
+test('even a quiet field can switch to integer art scale after sustained slow draws', t => {
+  const { game, frame } = quietField(t);
+  for (let i = 0; i < 5; i++) assert.equal(frame(50), 2);
+  assert.equal(frame(6), 2, 'a brief stall never triggers the switch');
+  for (let i = 0; i < 6; i++) assert.equal(frame(35), 2);
+  for (let i = 0; i < 30; i++) assert.equal(frame(6), 1, 'no oscillation between scales');
+  game.cam.pxW = 740;
+  assert.equal(frame(4), 2, 'resizing re-evaluates the new surface');
+  game.cam.S = 1.5;
+  for (let i = 0; i < 20; i++) assert.equal(frame(42), 1.5, 'never change fractional zoom');
+});
+
+test('the field keeps Canvas only after beating slow WebGL draws on at least four of six frames', t => {
+  useBatch({});
+  t.after(() => useBatch(null));
+  for (const wins of [1, 3, 4, 6]) {
+    const { game, frame } = quietField(t);
+    game.cam.S = 1;
+    for (let i = 0; i < 20; i++) frame(14);
+    assert.equal(game.fieldPace.canvas, false, 'fast GPU stays on');
+    for (let i = 0; i < 4; i++) frame(30);
+    assert.equal(game.fieldPace.canvas, true, 'time the fallback');
+    for (let i = 0; i < 6; i++) frame(i < wins ? 18 : 26);
+    for (let i = 0; i < 14; i++) frame(60);
+    assert.equal(game.fieldPace.canvas, wins >= 4, 'one decision per surface');
+  }
+});
 
 test('only sustained slow drawing switches a field of drops or effects to art resolution', t => {
   let now = 0, cost = 18, drawn = 0;

@@ -77,6 +77,37 @@ function fresh(g) {
   g.hints.mark('move');
 }
 
+test('the first Longsword tip follows a second slash gained before or during the banner', () => {
+  for (const before of [true, false]) game((g, p) => {
+    fresh(g);
+    g.time = 5;
+    g.addWeapon('sword', before ? 2 : 1);
+    const sword = p.weapons[0];
+    g.hints.aim = [sword.def.name, p.hero.targeting];
+    g.hints.update();
+    const tip = g.hints.out.get('aim');
+    assert.ok(tip);
+    if (!before) {
+      assert.equal(tip.sub, p.hero.targeting);
+      tip.t = tip.dur - 0.1;
+      sword.level++;
+      sword.recompute();
+      g.hints.update();
+    }
+    assert.equal(sword.s.amount, 2);
+    assert.match(tip.sub, /left or right.*ahead.*behind/i);
+    assert.equal(tip.t, 0, 'time to read the new line');
+    assert.deepEqual(told(g), ['Longsword']);
+    for (const [w, h] of [[240, 426], [433, 240]]) {
+      const row = g.hud.layoutBanners(w, h).find(r => r.b === tip);
+      assert.equal(row.lines.join(' '), tip.sub);
+    }
+    tip.t = 1;
+    g.hints.update();
+    assert.equal(tip.t, 1, 'the changed tip counts down normally');
+  }, { map: 'desert' });
+});
+
 test('an evolution explains the champion drop, clears on pickup and waits behind pending rewards', () =>
   game((g) => {
     g.spawner.spawnElite(2);

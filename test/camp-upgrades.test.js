@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { HERO_ORDER } from '../public/js/data/heroes.js';
+import { villageShelf } from '../public/js/shared/trade.js';
 import { VillageTrade } from '../public/js/ui/village-trade.js';
 import { armoryLine, elitePreparation, rankPreview, recommendedArmoryRank } from '../public/js/ui/armory-offer.js';
 import { woundLines } from '../public/js/ui/results.js';
-import { buyUpgrade, refundUpgrades, defaultProfile, UPGRADES, upgradeCost } from '../public/js/shared/profile.js';
+import { buyUpgrade, refundUpgrades, openEverything, villageTrade, defaultProfile, UPGRADES, upgradeCost } from '../public/js/shared/profile.js';
 
 function merchant(suggested, funds = 500) {
   const store = {
@@ -92,6 +93,52 @@ test('Iron keeps Armor out of preparation, injury tips and post-run spending adv
   const pick = recommendedArmoryRank(nearly, fall);
   assert.equal(pick, null, 'only a blocked rank and locked relic remain');
   assert.match(armoryLine(nearly, pick), /Iron/);
+});
+
+test('the last locked rank still gives its unlock condition after all available purchases', () => {
+  const p = defaultProfile();
+  p.up = Object.fromEntries(UPGRADES.filter(u => !u.lock).map(u => [u.id, u.max]));
+  assert.equal(recommendedArmoryRank(p), null);
+  assert.match(armoryLine(p, null, 'knight'), /Phoenix Heart.*Evolve Knight's Longsword/);
+  openEverything(p);
+  delete p.up.phoenix;
+  assert.equal(recommendedArmoryRank(p).id, 'phoenix');
+  assert.match(armoryLine(p), /gold for Phoenix Heart/);
+});
+
+test('with ranks bought, Elite and results point to a wearable empty slot at the real price', () => {
+  const p = openEverything(defaultProfile());
+  p.up = Object.fromEntries(UPGRADES.map(u => [u.id, u.max]));
+  p.heroes.push('archer');
+  p.runs = 24;
+  p.best.time = 900;
+  p.gold = 500;
+  const shelf = villageShelf(p);
+  const gloves = shelf.find(w => w.item.slot === 'gloves');
+  const offer = armoryLine(p, null, 'knight');
+  assert.equal(offer, `Gear 0/8 · Gloves at Trade · ${gloves.price} gold`);
+  assert.equal(elitePreparation(p, 'knight').gear, offer);
+  assert.equal(elitePreparation(p, 'knight', ['iron']).gear, null);
+  const r = villageTrade(p, { action: 'buy', hero: 'knight', cell: gloves.kind,
+    expected: gloves.item, expectedCost: gloves.price, expectedGearRev: 0, to: 'wear' });
+  assert.ok(r.ok);
+  const owned = r.profile;
+  const next = armoryLine(owned, null, 'knight');
+  assert.match(next, /^Gear 1\/8/);
+  assert.equal(villageShelf(owned).find(w => w.kind === gloves.kind).sold, true);
+  assert.doesNotMatch(armoryLine(owned, null, 'archer'), /Gloves/, 'the Knight owns that pair');
+  assert.doesNotMatch(next, /Gloves/);
+  // A bow won't fit this hero. A usable piece in the stash saves a purchase.
+  const bow = shelf.find(w => w.item.weaponType === 'ranged').item;
+  const boots = shelf.find(w => w.item.slot === 'boots').item;
+  owned.stash.push(bow);
+  assert.equal(armoryLine(owned, null, 'knight'), next);
+  owned.stash.push(boots);
+  assert.equal(armoryLine(owned, null, 'knight'), 'Gear 1/8 · Boots ready in Inventory');
+  assert.equal(armoryLine(owned, null, 'archer'), 'Gear 0/8 · Weapon ready in Inventory');
+  owned.stash = [];
+  for (const { item } of shelf) if (item !== bow) owned.gear.knight[item.slot] = item;
+  assert.equal(armoryLine(owned, null, 'knight'), 'The Armory is complete');
 });
 
 test('the market flags lost stats and treats a shorter cooldown as an improvement', () => {

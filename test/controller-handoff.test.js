@@ -30,6 +30,51 @@ function poll() {
   input.update();
 }
 
+test('background buttons cannot resume a run, including controls held across a focus change', (t) => {
+  let focused = true;
+  const previous = document.hasFocus;
+  document.hasFocus = () => focused;
+  t.after(() => {
+    if (previous) document.hasFocus = previous;
+    else delete document.hasFocus;
+  });
+  const a = pad(0), b = pad(1, 'DualSense');
+  pads = [a, b];
+  poll();
+  focused = false;
+  a.buttons[0].pressed = true;
+  a.axes[0] = 1;
+  poll();
+  assert.equal(input.anyKey, false);
+  assert.equal(input.down('confirm'), false);
+  assert.equal(input.axis().x, 0);
+  assert.equal(input.device, 'kb');
+  // A second pad presses Start while the browser suspends the frame loop.
+  b.buttons[9].pressed = true;
+  focused = true;
+  poll();
+  poll();
+  assert.equal(input.pressed('confirm'), false);
+  assert.equal(input.down('pause'), false);
+  assert.equal(input.axis().x, 0);
+  a.buttons[1].pressed = true;
+  poll();
+  assert.ok(input.pressed('back'), 'a held button does not block the rest of the pad');
+  assert.equal(input.down('confirm'), false);
+  a.buttons[0].pressed = b.buttons[9].pressed = false;
+  a.axes[0] = 0;
+  poll();
+  a.buttons[0].pressed = true;
+  a.axes[0] = 1;
+  poll();
+  assert.ok(input.pressed('confirm'));
+  assert.equal(input.axis().x, 1);
+  b.buttons[9].pressed = true;
+  poll();
+  assert.ok(input.pressed('pause'));
+  assert.equal(input.pad.index, 1);
+});
+
 test('the last deliberate input wins across controllers, including a spare in a lower slot', () => {
   const xbox = pad(0), ps = pad(2, 'DualSense');
   pads = [xbox, null, ps];

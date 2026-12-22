@@ -4,7 +4,7 @@ import '../tools/headless.mjs';
 import { input } from '../public/js/engine/input.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { Game } from '../public/js/game/game.js';
-import { BoneKingSweepWarning } from '../public/js/game/boneking-sweep-fx.js';
+import { BoneKingSweepWarning, BoneKingNovaWarning } from '../public/js/game/boneking-sweep-fx.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
 
 const STEP = 1 / 60;
@@ -70,7 +70,45 @@ function throughWarning(g, king, p, hits, warning, dt = STEP) {
   assert.equal(king.pose, 'sweep');
   assert.equal(king.frameIndex(), SWEEP_FRAME, 'the impact pose shows on the release tick');
   assert.equal(g.eshots.length, 5, 'the original fan releases all five bones on the same tick');
+  checkLanes(g, warning, 5, 115);
   return start;
+}
+
+function checkLanes(g, warning, count, speed) {
+  const { paths, oy } = warning.flight;
+  assert.equal(paths.length, count);
+  assert.equal(g.eshots.length, count);
+  for (const [i, shot] of g.eshots.entries()) {
+    const { dx, dy, ang } = paths[i];
+    assert.equal(shot.ang, ang);
+    assert.ok(Math.abs(shot.x0 - warning.o.x) < 1e-6);
+    assert.ok(Math.abs(shot.y0 - shot.z - warning.o.y - oy) < 1e-6);
+    assert.ok(Math.abs(shot.vx - speed * dx) < 1e-6);
+    assert.ok(Math.abs(shot.vy - speed * dy) < 1e-6);
+  }
+}
+
+for (const [health, count] of [[0.8, 11], [0.4, 15]]) {
+  test(`Ossarian's blast fires along all ${count} marked lanes even through a phase change`, () => {
+    arena((g, king, p) => {
+      p.devGod = true;
+      king.cdT = 0;
+      king.cd3 = 99;
+      advance(g, 1);
+      const warning = g.effects.find(fx => fx instanceof BoneKingNovaWarning);
+      assert.equal(warning.flight.paths.length, count);
+      assert.equal(warning.o.r, 64);
+      const angles = warning.flight.paths.map(path => path.ang);
+      king.hp = king.maxHp * 0.4;
+      advance(g, 20);
+      assert.equal(king.phase, 1);
+      assert.equal(g.eshots.length, 0);
+      assert.deepEqual(warning.flight.paths.map(path => path.ang), angles);
+      for (let i = 0; i < 80 && !g.eshots.length; i++) advance(g, 1);
+      assert.ok(!g.effects.includes(warning));
+      checkLanes(g, warning, count, 85);
+    }, { health });
+  });
 }
 
 for (const health of [1, 0.5]) {

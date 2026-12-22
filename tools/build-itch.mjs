@@ -2,7 +2,9 @@
 // Builds the release of the game for itch.io: a copy of public/ with only what a player needs, its
 // engine/build.js switched to RELEASE (no debug address, no developer panel, never asks for the
 // game's server; the save in the browser's storage), zipped to upload as an HTML game.
-//   node tools/build-itch.mjs [--demo [--product-url=URL]] [--out=dist/itch] [--zip=dist/forest-survivor-itch.zip] [--no-zip] [--noindex] [--music-from=DIR]
+//   npm run itch -- [--demo [--product-url=URL]] [--out=dist/itch] [--zip=dist/forest-survivor-itch.zip] [--no-zip] [--noindex] [--music-from=DIR]
+// --bundle (npm run itch) combines the browser modules into a few requests.
+// The offline shell and the Pages preview use the dependency-free source layout.
 // --noindex marks the page for search engines to leave out: the unlisted copy on gamevibe.si
 // that the Pages workflow builds, to play what ships before it is uploaded.
 // --music-from=DIR (with --no-zip only) leaves audio/music/ out of the copy and points its
@@ -20,14 +22,16 @@
 // Every module the game or the auditions import must be in the copy, or the build fails
 // (checkImports).
 import { readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync, statSync, lstatSync, existsSync } from 'node:fs';
-import { resolve, join, dirname, relative, isAbsolute, parse, posix } from 'node:path';
+import { createHash } from 'node:crypto';
+import { resolve, join, basename, dirname, relative, isAbsolute, parse, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import zlib from 'node:zlib';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
-const LEAVE_OUT = ['js/dev/', 'js/bots/'];
+// The alternate outfits are retained for the local art comparison tool only.
+const LEAVE_OUT = ['js/dev/', 'js/bots/', 'js/art/heroes-v1/', 'js/art/heroes-v2/'];
 // Modules no page of the release imports: the hero table with every approved sheet, which the
 // Field Studio and the tools pose from (the game's own is art/field-heroes.js GAME_HERO_ART).
 const UNUSED = ['js/art/heroes.js'];
@@ -128,14 +132,14 @@ export function releaseFiles(pub = PUBLIC) {
 
 // The modules the release's pages import (ENTRIES), and theirs, all the way down (static imports
 // only: the developer panel and the bots come by import(), only where a release never goes).
-function checkImports(out) {
+function checkImports(entries) {
+  const source = new Map(entries.map(({ name, data }) => [name, data]));
   const seen = new Set();
   const visit = (file) => {
     if (seen.has(file)) return;
     seen.add(file);
-    const abs = join(out, file);
-    if (!existsSync(abs)) throw new Error(`the release leaves out ${file}, which the game imports`);
-    const src = readFileSync(abs, 'utf8');
+    if (!source.has(file)) throw new Error(`the release leaves out ${file}, which the game imports`);
+    const src = source.get(file).toString('utf8');
     for (const m of src.matchAll(/^\s*(?:import|export)\s(?:[^'"`;]*?\sfrom\s*)?['"](\.{1,2}\/[^'"]+)['"]/gm)) {
       visit(posix.normalize(posix.join(posix.dirname(file), m[1])));
     }
@@ -162,17 +166,48 @@ function sharedMusicDir(value, zip) {
   return value;
 }
 
-export function buildItch({ demo = false, productUrl, out, zip, noindex = false, musicFrom, pub = PUBLIC, outputRoot } = {}) {
+// The demo keeps the whole 15-song score, including previews, fight layers
+// and MP3 fallbacks. Older optional albums account for most of a full ZIP.
+function demoMusicFile(path) {
+  return ['tracks.json', 'CREDITS.md', 'portable/manifest.json'].includes(path) ||
+    /^(?:(?:portable\/)?fang-and-feather|licences)\//.test(path);
+}
+
+function demoMusicData(path, data) {
+  if (path === 'tracks.json' || path === 'portable/manifest.json') {
+    const tracks = Object.entries(JSON.parse(data)).filter(([key, track]) => {
+      const file = path === 'tracks.json' ? track.file || track : key;
+      return file.startsWith('fang-and-feather/');
+    });
+    return Buffer.from(JSON.stringify(Object.fromEntries(tracks), null, 2) + '\n');
+  }
+  if (path === 'CREDITS.md') {
+    const [current] = data.toString('utf8').split(/^## Watchfire\r?$/m);
+    return Buffer.from(current.trimEnd() + '\n');
+  }
+  return data;
+}
+
+function prepare({ demo = false, productUrl, out, zip, noindex = false, musicFrom, pub = PUBLIC, outputRoot } = {}) {
   const destination = demoProductUrl(productUrl, demo);
   const musicDir = sharedMusicDir(musicFrom, zip);
   out = checkBuildDestination(out ?? join(ROOT, demo ? 'dist/itch-demo' : 'dist/itch'), { pub, outputRoot });
   zip = zip === null ? null : checkBuildDestination(zip ?? join(ROOT, demo ? 'dist/forest-survivor-demo-itch.zip' : 'dist/forest-survivor-itch.zip'), { pub, outputRoot });
+  if (zip) {
+    const checksum = checkBuildDestination(zip + '.sha256', { pub, outputRoot });
+    for (const file of [zip, checksum]) {
+      if (!relative(out, file) || below(out, file) || below(file, out) || (existsSync(file) && !statSync(file).isFile())) {
+        throw new Error('Choose an archive and checksum outside the extracted game directory');
+      }
+    }
+  }
   // releaseFiles checks every listed piece of music is there even when the copy leaves them out.
-  const files = releaseFiles(pub).filter((f) => !musicDir || !f.startsWith(MUSIC));
-  let bytes = 0;
+  const files = releaseFiles(pub).filter(f => !f.startsWith(MUSIC) ||
+    (!musicDir && (!demo || demoMusicFile(f.slice(MUSIC.length)))));
   const entries = [];
   for (const f of files) {
     let data = readFileSync(join(pub, f));
+    if (demo && f.startsWith(MUSIC)) data = demoMusicData(f.slice(MUSIC.length), data);
     if (f === 'js/engine/build.js') {
       const src = data.toString('utf8');
       if (!/^export const RELEASE = false;$/m.test(src)) throw new Error('js/engine/build.js has no "export const RELEASE = false;" to switch');
@@ -196,31 +231,97 @@ export function buildItch({ demo = false, productUrl, out, zip, noindex = false,
       data = Buffer.from(data.toString('utf8').replace('<meta charset="utf-8">', '<meta charset="utf-8">\n  <meta name="robots" content="noindex">'));
     }
     if (f === 'index.html' && demo) data = Buffer.from(data.toString('utf8').replace('<title>Forest Survivor</title>', '<title>Forest Survivor Demo</title>'));
-    if (data.length > ITCH_FILE_BYTES) throw new Error(`${f} is over itch.io's 200 MB a file`);
-    bytes += data.length;
     entries.push({ name: f, data });
   }
   const manifest = releaseManifest({ demo });
   const manifestData = Buffer.from(JSON.stringify(manifest, null, 2) + '\n');
   entries.push({ name: 'release-manifest.json', data: manifestData });
-  bytes += manifestData.length;
+  return { entries, out, zip, musicDir, manifest, modules: checkImports(entries) };
+}
+
+// itch hosts each project in its own directory. Every path must work
+// relative to index.html, on case-sensitive hosts and after ZIP extraction.
+export function checkWebFiles(entries) {
+  const names = new Set();
+  let bytes = 0;
+  for (const { name, data } of entries) {
+    if (!name || Buffer.byteLength(name) > 240 || name.includes('\\') || name.includes(':') ||
+        name.split('/').some(part => !part || part === '.' || part === '..')) throw new Error('Invalid itch.io path: ' + name);
+    if (names.has(name.toLowerCase())) throw new Error('Duplicate itch.io path: ' + name);
+    names.add(name.toLowerCase());
+    if (data.length > ITCH_FILE_BYTES) throw new Error(`${name} is over itch.io's 200 MB a file`);
+    bytes += data.length;
+  }
+  if (!entries.some(e => e.name === 'index.html')) throw new Error('Missing root index.html');
   if (entries.length > ITCH_FILES) throw new Error(`${entries.length} files: itch.io takes at most ${ITCH_FILES}`);
   if (bytes > ITCH_BYTES) throw new Error(`${(bytes / 1e6).toFixed(1)} MB: itch.io takes at most 500 MB`);
+  return bytes;
+}
+
+function writeBuild({ entries, out, zip, musicDir, manifest, modules }) {
+  const bytes = checkWebFiles(entries);
   // All source reads/transformations and size checks succeed before replacing the previous build.
   rmSync(out, { recursive: true, force: true });
   for (const { name, data } of entries) {
     mkdirSync(dirname(join(out, name)), { recursive: true });
     writeFileSync(join(out, name), data);
   }
-  const modules = checkImports(out);
   let zipBytes = 0;
   if (zip) {
     const z = zipFiles(entries);
     mkdirSync(dirname(zip), { recursive: true });
     writeFileSync(zip, z);
+    const digest = createHash('sha256').update(z).digest('hex');
+    writeFileSync(zip + '.sha256', digest + '  ' + basename(zip) + '\n');
     zipBytes = z.length;
   }
   return { files: entries.length, bytes, modules, zipBytes, out, zip, musicFrom: musicDir || null, manifest };
+}
+
+export function buildItch(options) {
+  return writeBuild(prepare(options));
+}
+
+// Build from the transformed release inputs in memory. esbuild never
+// resolves an import by reaching back into a developer's public/ folder.
+export async function buildWeb(options) {
+  const { build } = await import('esbuild');
+  const prepared = prepare(options);
+  const modules = new Map(), files = [];
+  for (const entry of prepared.entries) {
+    if (entry.name.endsWith('.js') && entry.name !== 'js/boot-guard.js') modules.set(entry.name, entry.data);
+    else files.push(entry);
+  }
+  const outdir = prepared.out;
+  // Keep the module paths used by local release checks. These entries
+  // share code and state with the game, including its save and audio buses.
+  const entryPoints = [...ENTRIES, 'js/engine/build.js', 'js/engine/util.js', 'js/engine/audio.js',
+    'js/engine/storage.js', 'js/shared/profile.js', 'js/shared/items.js', 'js/shared/spoils.js',
+    'js/engine/foley.js', 'js/engine/foley-map.js', 'js/engine/sprites.js', 'sound-lab/preview.js'];
+  const result = await build({
+    entryPoints: Object.fromEntries(entryPoints.map(name => [name.slice(0, -3), name])),
+    platform: 'browser', format: 'esm', target: 'es2022', charset: 'utf8', bundle: true, splitting: true,
+    minify: true, keepNames: true, dropLabels: ['DEV_ONLY'], metafile: true, write: false, outdir, chunkNames: 'js/engine/part-[hash]',
+    plugins: [{ name: 'release-files', setup(api) {
+      api.onResolve({ filter: /.*/ }, ({ path, importer }) => {
+        const key = posix.join(posix.dirname(importer), path);
+        if (!modules.has(key)) throw new Error('Missing release input ' + key);
+        return { path: key, namespace: 'release' };
+      });
+      api.onLoad({ filter: /.*/, namespace: 'release' }, ({ path }) => ({ contents: modules.get(path), loader: 'js' }));
+    } }],
+  });
+  for (const [file, info] of Object.entries(result.metafile.outputs)) {
+    for (const imp of info.imports) if (imp.external) throw new Error(file + ' needs external code ' + imp.path);
+  }
+  for (const { path, contents } of result.outputFiles) {
+    const name = relative(outdir, path).replaceAll('\\', '/');
+    const data = Buffer.from(contents);
+    // Audio recordings are resolved from ../../audio relative to their JS module.
+    if (data.includes('import.meta.url') && !name.startsWith('js/engine/')) throw new Error('Invalid audio base: ' + name);
+    files.push({ name, data });
+  }
+  return writeBuild({ ...prepared, entries: files });
 }
 
 // ---------------------------------------------------------------- zip --
@@ -293,7 +394,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const a = args.find((x) => x.startsWith(`--${k}=`));
     return a ? a.slice(k.length + 3) : d;
   };
-  const r = buildItch({
+  const make = args.includes('--bundle') ? buildWeb : buildItch;
+  const r = await make({
     demo: args.includes('--demo'),
     productUrl: opt('product-url', args.includes('--product-url') ? '' : undefined),
     out: opt('out') === undefined ? undefined : resolve(opt('out')),

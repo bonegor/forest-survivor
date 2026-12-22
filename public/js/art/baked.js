@@ -1,24 +1,61 @@
 // Sprites baked by tools/bake-art.mjs from the Creative Commons library (public/assets/art):
 // their frames packed as palette indices, read back here as pixel buffers.
 
+// The renderer asks for single cells. Art tools can still call gen() for the
+// complete sheet. Keep this on gen itself so that a replacement generator
+// cannot inherit the original's single-frame decoder through a spread.
+export function frameSource(count, decode) {
+  const cells = new Array(count);
+  let all;
+  const gen = () => (all ??= Array.from({ length: count }, (_, i) => gen.frame(i)));
+  gen.frame = i => (cells[i] ??= decode(i));
+  gen.frameCount = count;
+  return gen;
+}
+
+export function readFrame(sprite, i) {
+  return sprite.gen.frame ? sprite.gen.frame(i) : sprite.gen()[i];
+}
+
 // Each 16-bit span stores its distance from the last span, length and palette indices.
-export function deltaBuffers({ w, h, palette, frames }) {
-  const previous = new Uint32Array(w * h).fill(palette[0]);
-  return frames.map(encoded => {
-    const bytes = atob(encoded);
-    const word = i => bytes.charCodeAt(i) | bytes.charCodeAt(i + 1) << 8;
-    let pos = 0;
-    for (let i = 0; i < bytes.length;) {
-      pos += word(i);
-      const end = pos + word(i + 2);
-      i += 4;
-      while (pos < end) {
-        previous[pos++] = palette[word(i)];
-        i += 2;
-      }
+function applyDelta(pixels, encoded, palette) {
+  const bytes = atob(encoded);
+  const word = i => bytes.charCodeAt(i) | bytes.charCodeAt(i + 1) << 8;
+  let pos = 0;
+  for (let i = 0; i < bytes.length;) {
+    pos += word(i);
+    const end = pos + word(i + 2);
+    i += 4;
+    while (pos < end) {
+      pixels[pos++] = palette[word(i)];
+      i += 2;
     }
-    return { w, h, d: previous.slice() };
+  }
+}
+
+// A camp only needs the breathing loop. Decode forwards as needed, retaining
+// a checkpoint every 16 frames for out-of-order strikes. The renderer can
+// snap export alpha on its copy without changing any future deltas.
+export function deltaSource({ w, h, palette, frames }) {
+  const checkpoints = [];
+  let pixels, next = 0;
+  return frameSource(frames.length, index => {
+    if (!pixels) pixels = new Uint32Array(w * h).fill(palette[0]);
+    if (index < next) {
+      next = index - index % 16;
+      if (next) pixels.set(checkpoints[next / 16]);
+      else pixels.fill(palette[0]);
+    }
+    while (next <= index) {
+      applyDelta(pixels, frames[next++], palette);
+      if (next % 16 === 0) checkpoints[next / 16] ??= pixels.slice();
+    }
+    return { w, h, d: pixels.slice() };
   });
+}
+
+export function deltaBuffers(sheet) {
+  return deltaSource(sheet)();
 }
 
 // One frame packed as palette indices, [x, y, w, h, encoded] (w x h pixels whose top left is (x, y)),

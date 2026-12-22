@@ -29,11 +29,25 @@ export function demoChoiceFor(choice = {}, demo = DEMO) {
 
 export const demoChoice = (choice = {}) => demoChoiceFor(choice, DEMO);
 
+// Older files have no edition label. Warn before a full save can be
+// re-exported from the demo, and before replacing any unlocked roster.
+export function saveTransferNote(source, current, incoming) {
+  if (DEMO && source !== 'demo') {
+    return 'A copy saved here keeps only the three demo heroes and the Sunscorch. Keep the original file for the full game.';
+  }
+  const missing = current.filter(id => !incoming.includes(id)).length;
+  if (missing) {
+    return `${missing} of your ${current.length} heroes ${missing === 1 ? 'is' : 'are'} missing from this file.`;
+  }
+  return !DEMO && source === 'demo' ? 'This brings your demo progress into the full game.' : '';
+}
+
 export const DEMO_DETAILS = Object.freeze([
-  'Play the Knight, Ranger and Sorcerer in the Sunscorch. Replay as often as you like.',
-  'Explore optional crypts, fight their lords by hand, and keep the gear you find in one inventory your heroes share. Trade it in the village, and spend earned gold on permanent upgrades.',
-  'Evolve a weapon by learning all its ranks, carrying its matching relic, and opening a chest. Each demo hero can find their matching relic from the start.',
-  'The full game adds more heroes, four more Survival lands, a three-floor Dungeon Run and endless Ranked runs with personal bests.',
-  // Its saves are its own, so the player is told before moving up.
-  'Demo progress stays in the demo: the full game starts its own save.',
+  'Start as the {Knight}. After one run, try the Ranger and Sorcerer. Replay the Sunscorch as often as you like.',
+  'Trade gear in the village. Spend gold on {permanent upgrades} for all heroes. Fight crypt lords by hand.',
+  'Raise the {Longsword} to rank 8. Carry the {Gauntlets of Might} and open a chest to forge Excalibur.',
+  // Separate automatic saves. A deliberate file transfer can carry progress over.
+  'A demo win opens the {Frostfell and Dungeon Run} when you load it in the full game.',
+  'Use {Options → Save File} in both editions. Export from the demo, then load in the full game. Loading replaces your current adventure.',
+  'The full game has 23 heroes, five lands, a three-floor dungeon and Unlimited Survival with personal bests.',
 ]);

@@ -1,6 +1,7 @@
 import { packedPalette } from './palette.js';
 import { cloneBuf } from '../engine/pixels.js';
 import { idlePose } from './idle-pose.js';
+import { frameSource, readFrame } from './baked.js';
 
 const cloth = packedPalette();
 
@@ -59,16 +60,11 @@ function fitHood(frame, drawing) {
 // The Trailblazer's sprite `trail` (her approved sheet, approved-heroes.js) with the hood fitted
 // over every frame, as `art`, and its menu pose, as `pose`. The frames are hooded on first use.
 export function hoodedTrail(trail) {
-  let world;
+  const draws = new Set([...trail.attack, ...trail.attackWalk.flat()]);
   const art = {
     ...trail,
-    gen() {
-      if (!world) {
-        const draws = new Set([...trail.attack, ...trail.attackWalk.flat()]);
-        world = trail.gen().map((frame, i) => fitHood(frame, draws.has(i)));
-      }
-      return world;
-    },
+    gen: frameSource(trail.gen.frameCount ?? trail.gen().length,
+      i => fitHood(readFrame(trail, i), draws.has(i))),
   };
   return { art, pose: idlePose(art) };
 }

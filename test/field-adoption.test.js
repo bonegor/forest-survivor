@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FIELD_HERO_PICKS } from '../public/js/art/field-picks.js';
-import { ART, DRAWN } from '../public/js/art/defs.js';
+import { ART, DRAWN, GAME_ART } from '../public/js/art/defs.js';
 import { HERO_ART } from '../public/js/art/heroes.js';
 import { GAME_HERO_ART, SHEET_HEROES, decodedSheets, pickedLook, sheetOf } from '../public/js/art/field-heroes.js';
 import { SHEET_HEADER } from '../public/js/art/approved-heroes.js';
@@ -56,6 +56,28 @@ test('the game draws its adopted hero sheets with only the selected travelling l
       if (!legs) assert.equal(ART[id], HERO_ART[id], id);
       assert.equal(ART[id + '_pose'], HERO_ART[id + '_pose'], id + ' pose');
     }
+  }
+});
+
+test('only the Footman needs strike registration, and the original boots stay planted', () => {
+  const source = buildSprite('footman', ART.footman);
+  const result = buildSprite('footman', GAME_ART.footman);
+  const planted = new Set(source.attack);
+  const travelling = new Set(source.attackWalk.flat());
+  for (const [i, frame] of source.frames.entries()) {
+    const actual = result.frames[i], { w, d } = frame.buf;
+    if (!planted.has(i) && !travelling.has(i)) {
+      assert.deepEqual(actual.buf.d, d, 'unchanged guard and gait ' + i);
+      continue;
+    }
+    assert.equal(actual.box[3], source.anchorY, 'foot line ' + i);
+    const stride = travelling.has(i);
+    const end = stride ? (source.anchorY - 8) * w : d.length;
+    const dy = stride ? 3 : source.anchorY - frame.box[3];
+    const start = dy * w + 5;
+    assert.deepEqual(actual.buf.d.slice(start, end), d.slice(0, end - start), 'original steel ' + i);
+    assert.deepEqual(actual.buf.d.slice(end), d.slice(end), 'unchanged stride ' + i);
+    assert.ok(!actual.buf.d.subarray(0, start).some(Boolean));
   }
 });
 

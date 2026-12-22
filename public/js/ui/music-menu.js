@@ -1,5 +1,5 @@
 import { input, padKey } from '../engine/input.js';
-import { RELEASE } from '../engine/build.js';
+import { DEMO, RELEASE } from '../engine/build.js';
 import { SCORE_VERSION } from '../engine/music-output.js';
 import { fmtClock } from '../engine/util.js';
 import { CLASSIC_MUSIC, WATCHFIRE_MUSIC, DEFAULT_MUSIC, MUSIC_ROLES, normalizeMusicTracks, normalizeMusicTrack, musicTracksForRole, recordingFor } from '../engine/combat-music.js';
@@ -12,9 +12,9 @@ const roleId = (id) => 'music_role_' + id;
 export const MUSIC_HELP = 'Play {Fang & Feather}. The music builds as enemies close in.';
 const TAB_HELP = {
   menu: 'Choose what plays at the {title}, in camp and while picking a hero.',
-  battle: 'Choose {By map} for a different theme in each land, or pick one tune for all five.',
+  battle: DEMO ? 'Choose {By map} for Saltwind or pick any battle song.' : 'Choose {By map} for a different theme in each land, or pick one tune for all five.',
   boss: 'Choose {By boss} for three different fights, or pick one tune for all bosses.',
-  crypt: 'Choose {By floor} for the three {dungeon} themes. A side crypt uses the first one.',
+  crypt: DEMO ? 'Choose {By floor} for Bellwether or pick any crypt song.' : 'Choose {By floor} for the three {dungeon} themes. A side crypt uses the first one.',
 };
 function scoreName(choices) {
   const matches = score => MUSIC_ROLES.every(({ id }) => (choices?.[id] ?? DEFAULT_MUSIC[id]) === score[id]);
@@ -90,6 +90,8 @@ export function trackHelp(track, role) {
 export class MusicMenu {
   constructor(app, audio = {}) {
     this.app = app;
+    // Keep the entire picker stationary when a player swaps between touch and keys.
+    this.touchLayout = input.device === 'touch' || globalThis.navigator?.maxTouchPoints > 0;
     this.audio = { preview: previewMusicTrack, stop: stopMusicPreview,
       state: musicPreview, choose: setMusicTrack, ...audio };
     this.role = 'battle';
@@ -169,8 +171,13 @@ export class MusicMenu {
     }
     const tracks = musicTracksForRole(this.role), selected = this.selected();
     const w = Math.min(340, W - 20), columns = w < 220 ? 2 : MUSIC_ROLES.length;
-    const tabExtra = (Math.ceil(MUSIC_ROLES.length / columns) - 1) * 16;
-    const row = 16, capacity = Math.max(1, Math.min(tracks.length, Math.floor((H - 110 - tabExtra) / row)));
+    const row = this.touchLayout ? Math.min(34, Math.max(16, 2 * Math.floor(H / 30))) : 16;
+    const pad = row - 16, tabExtra = Math.ceil(MUSIC_ROLES.length / columns) * row - 16;
+    const albumPad = RELEASE ? 0 : pad, listTop = 42 + tabExtra + albumPad;
+    // Leave room for both page buttons and the bottom actions. Reclaim
+    // the pager row when the last song fits without it.
+    const available = H - listTop - 52 - pad;
+    const capacity = tracks.length * row <= available ? tracks.length : Math.max(1, Math.floor(available / row) - 1);
     const pages = Math.ceil(tracks.length / capacity);
     const selectedIndex = Math.max(0, tracks.findIndex((track) => track.id === selected));
     const focusedIndex = tracks.findIndex((track) => ui.focusId === optionId(track.id));
@@ -192,7 +199,8 @@ export class MusicMenu {
       }
     }
     const visible = tracks.slice(this.page * capacity, (this.page + 1) * capacity);
-    const h = 92 + tabExtra + capacity * row;
+    const pager = pages > 1 ? row : 0;
+    const h = listTop + capacity * row + pager + 34 + pad;
     const x = Math.round((W - w) / 2), y = Math.round((H - h) / 2);
     const score = scoreName(app.settings.musicTracks);
     const defaultScore = score === 'FANG & FEATHER';
@@ -200,7 +208,7 @@ export class MusicMenu {
     panel(ctx, x, y, w, h, { title });
     const tabWidth = (w - 16) / columns;
     for (const [i, role] of MUSIC_ROLES.entries()) {
-      if (button(ctx, ui, roleId(role.id), x + 8 + (i % columns) * tabWidth, y + 10 + Math.floor(i / columns) * 16, tabWidth - 2, 14,
+      if (button(ctx, ui, roleId(role.id), x + 8 + (i % columns) * tabWidth, y + 10 + Math.floor(i / columns) * row, tabWidth - 2, row - 2,
         fitText(role.name, tabWidth - 8), { on: role.id === this.role, help: TAB_HELP[role.id] })) {
         this.setRole(role.id); ui.end(); return null;
       }
@@ -216,8 +224,8 @@ export class MusicMenu {
     // have only the in-game player and never send a player off-site.
     const albumWidth = w < 214 ? 49 : 79;
     drawText(ctx, fitText(label, w - (RELEASE ? 16 : albumWidth + 24)), RELEASE ? W / 2 : x + 12,
-      y + 29 + tabExtra, { align: RELEASE ? 'center' : 'left', color: '#c0cbdc' });
-    if (!RELEASE && button(ctx, ui, 'music_album', x + w - albumWidth - 8, y + 26 + tabExtra, albumWidth, 13,
+      y + 29 + tabExtra + albumPad / 2, { align: RELEASE ? 'center' : 'left', color: '#c0cbdc' });
+    if (!RELEASE && button(ctx, ui, 'music_album', x + w - albumWidth - 8, y + 26 + tabExtra, albumWidth, 13 + albumPad,
       w < 214 ? 'ALBUM' : 'FULL ALBUM', {
         color: '#fee761', pointer: false, fallback: true, help: 'Hear all 15 songs and try the {fight mixes} in a new tab. Your settings stay here.',
       })) {
@@ -225,7 +233,7 @@ export class MusicMenu {
       window.open('soundtrack/?mix=' + SCORE_VERSION + (song?.cue ? '#' + song.id : ''), '_blank', 'noopener,noreferrer');
     }
     for (let i = 0; i < visible.length; i++) {
-      const track = visible[i], id = optionId(track.id), ry = y + 42 + tabExtra + i * row;
+      const track = visible[i], id = optionId(track.id), ry = y + listTop + i * row;
       const help = trackHelp(track, this.role);
       const hit = ui.item(id, x + 8, ry, w - 16, row, { group: 'soundtracks', home: track.id === selected, help });
       const focused = ui.focused(id), active = track.id === selected;
@@ -234,10 +242,10 @@ export class MusicMenu {
         ctx.fillRect(x + 8, ry, w - 16, row - 1);
       }
       const tag = w < 250 ? trackLength(track) : track.place || track.genre || trackLength(track);
-      drawText(ctx, active ? '>' : ' ', x + 12, ry + 4, { color: '#fee761' });
-      drawText(ctx, fitText(track.name, w - textWidth(tag) - 47), x + 23, ry + 4,
+      drawText(ctx, active ? '>' : ' ', x + 12, ry + 4 + pad / 2, { color: '#fee761' });
+      drawText(ctx, fitText(track.name, w - textWidth(tag) - 47), x + 23, ry + 4 + pad / 2,
         { color: focused ? '#ffffff' : active ? '#fee761' : '#c0cbdc' });
-      drawText(ctx, tag, x + w - 13, ry + 4, { align: 'right', color: '#8b9bb4' });
+      drawText(ctx, tag, x + w - 13, ry + 4 + pad / 2, { align: 'right', color: '#8b9bb4' });
       if (hit) {
         this.beforeScore = null;
         this.preview(track.id);
@@ -246,28 +254,31 @@ export class MusicMenu {
         saveSettings(app.settings);
       }
     }
-    const footer = y + 42 + tabExtra + capacity * row + 3;
+    const footer = y + listTop + capacity * row + 3;
     if (pages > 1) {
-      if (button(ctx, ui, 'music_prev', x + 8, footer, 48, 14, 'PREV', { disabled: this.page === 0 })) this.movePage(-1, tracks, capacity, pages);
-      drawText(ctx, `${this.page + 1} / ${pages}`, W / 2, footer + 3, { align: 'center', color: '#8b9bb4' });
-      if (button(ctx, ui, 'music_next', x + w - 56, footer, 48, 14, 'NEXT', { disabled: this.page === pages - 1 })) this.movePage(1, tracks, capacity, pages);
+      if (button(ctx, ui, 'music_prev', x + 8, footer, 48, row - 2, 'PREV', { disabled: this.page === 0 })) this.movePage(-1, tracks, capacity, pages);
+      drawText(ctx, `${this.page + 1} / ${pages}`, W / 2, footer + 3 + pad / 2, { align: 'center', color: '#8b9bb4' });
+      if (button(ctx, ui, 'music_next', x + w - 56, footer, 48, row - 2, 'NEXT', { disabled: this.page === pages - 1 })) this.movePage(1, tracks, capacity, pages);
     }
     const controls = input.device === 'touch' ? 'TAP A TRACK TO CHOOSE' : input.device === 'pad' ? `${padKey('A')} CHOOSE · ${padKey('B')} BACK` : 'ENTER CHOOSE · ESC BACK';
     const status = preview ? `${preview.playing ? '10s PREVIEW' : 'LOADING'} · ${excerpt?.name || 'MUSIC'}` : controls;
-    drawText(ctx, fitText(status, w - 14), W / 2, footer + 18,
+    drawText(ctx, fitText(status, w - 14), W / 2, footer + pager + 2,
       { align: 'center', color: preview?.playing ? '#feae34' : '#8b9bb4' });
-    const showOlder = defaultScore && !this.beforeScore && w >= 214;
-    const actions = showOlder ? 204 : 154, left = Math.round((W - actions) / 2);
-    if (button(ctx, ui, 'music_score', left, footer + 30, showOlder ? 60 : 90, 14,
-      this.beforeScore ? 'UNDO SCORE' : defaultScore ? 'CLASSIC' : 'NEW SCORE', {
+    const showScore = !DEMO || !defaultScore || this.beforeScore;
+    const showOlder = !DEMO && defaultScore && !this.beforeScore && w >= 214;
+    // Reserve the same row width even when a preset appears or goes away.
+    // A quick tap on Done after choosing a track must never hit Reset All.
+    const actions = !DEMO && w >= 214 ? 204 : 154, left = Math.round((W - actions) / 2);
+    if (showScore && button(ctx, ui, 'music_score', left, footer + pager + 14, showOlder ? 60 : 90, row - 2,
+      this.beforeScore ? 'UNDO SCORE' : defaultScore ? 'CLASSIC' : DEMO ? 'RESET ALL' : 'NEW SCORE', {
         help: this.beforeScore ? 'Restore the {four music choices} you had before switching.'
           : defaultScore ? 'Play the {classic} menu, battle, boss and crypt tracks. Undo here.'
-          : 'Play {Fang & Feather} on every tab. Each map, floor and boss gets its own song.',
+          : 'Restore the music for each place and boss on all four tabs.',
       })) this.switchScore(defaultScore ? CLASSIC_MUSIC : DEFAULT_MUSIC);
-    if (showOlder && button(ctx, ui, 'music_watchfire', left + 65, footer + 30, 74, 14, 'WATCHFIRE', {
+    if (showOlder && button(ctx, ui, 'music_watchfire', left + 65, footer + pager + 14, 74, row - 2, 'WATCHFIRE', {
       help: 'Play the earlier score, {Watchfire}. Undo here.',
     })) this.switchScore(WATCHFIRE_MUSIC);
-    if (button(ctx, ui, 'music_done', left + actions - 60, footer + 30, 60, 14, 'DONE', { fallback: true })) return this.close();
+    if (button(ctx, ui, 'music_done', left + actions - 60, footer + pager + 14, 60, row - 2, 'DONE', { fallback: true })) return this.close();
     ui.end();
     const focused = tracks.find((track) => ui.focusId === optionId(track.id));
     if (focused && focused.id !== this.previewed) this.preview(focused.id);

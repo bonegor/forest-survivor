@@ -1,5 +1,5 @@
 // Real media + Web Audio on a disposable, offline save. Run with
-// node tools/music-battle-check.mjs [--engine=webkit|firefox] [--mp3]
+// node tools/music-battle-check.mjs [--dir=dist/itch-demo] [--engine=webkit|firefox] [--mp3]
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { chromium, firefox, webkit } from 'playwright-core';
@@ -35,7 +35,8 @@ try {
   await page.goto(url);
   await page.waitForFunction(() => window.__fs?.app?.screenName === 'title');
   await page.keyboard.press('Enter');
-  const { mp3, adaptive } = await page.evaluate(async () => {
+  const { mp3, adaptive, demo } = await page.evaluate(async () => {
+    const { DEMO } = await import('/js/engine/build.js');
     window.music = await import('/js/engine/audio.js');
     window.state = music.musicState;
     const { app } = window.__fs;
@@ -53,7 +54,7 @@ try {
     for (let i = 0; i < 20; i++) {
       g.spawnEnemy('bat', g.player.x + Math.cos(i * .314) * 92, g.player.y + Math.sin(i * .314) * 92, { instant: true, aware: true });
     }
-    return { mp3: !new Audio().canPlayType('audio/ogg; codecs="vorbis"'),
+    return { demo: DEMO, mp3: !new Audio().canPlayType('audio/ogg; codecs="vorbis"'),
       adaptive: !!(window.AudioContext || window.webkitAudioContext) };
   });
   const ext = mp3 ? 'mp3' : 'ogg';
@@ -114,10 +115,21 @@ try {
       console.log(id, ext, 'playing with active parts');
     }
     assert.equal(files.length, 11);
+    const previous = await starts();
     await page.evaluate(() => {
       music.setMusicTrack('battle', 'briarbound');
       music.playMusic('forest');
     });
+    if (demo) {
+      // A returning player's old selection may name a song outside this edition.
+      // Keep playing the new forest theme, including the adaptive instruments.
+      const forest = FANG_AND_FEATHER.find(t => t.cue === 'forest');
+      await page.waitForFunction(id => state().piece === id && state().tracks.get(id)?.el.currentTime > .25, forest.piece);
+      await live(previous);
+      assert.deepEqual(errors, []);
+      console.log('Demo battle playback passed. Legacy selection resolved to', forest.id);
+      return;
+    }
     await page.waitForFunction(() => {
       const { piece, tracks, battle } = state();
       return battle.status === 'idle' && !battle.voices && tracks.get(piece)?.el.currentTime > .25;

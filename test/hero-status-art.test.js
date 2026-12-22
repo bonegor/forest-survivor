@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { V2_HERO_ART } from '../public/js/art/heroes-v2/index.js';
-import { ART } from '../public/js/art/defs.js';
+import { POLISHED_HERO_ART } from '../public/js/art/heroes-v1/index.js';
 import { HERO_ORDER } from '../public/js/data/heroes.js';
 import { buildSprite, SPR } from '../public/js/engine/sprites.js';
 import { Game } from '../public/js/game/game.js';
@@ -59,7 +59,7 @@ for (const version of ['original', 'restored', 'v2']) test(version + ' keeps the
   for (const id of HERO_ORDER) {
     const original = SPR[id];
     try {
-      if (version === 'original') SPR[id] = buildSprite(id, ART[id]);
+      if (version === 'restored') SPR[id] = buildSprite(id, POLISHED_HERO_ART[id]);
       if (version === 'v2') SPR[id] = buildSprite(id, V2_HERO_ART[id]);
       const g = new Game({ hero: id, mode: 's15', meta, headless: true, settings: { softFlash: true }, crypts: false });
       const p = g.player, body = [p.x, p.y, p.r];

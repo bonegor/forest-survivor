@@ -1,6 +1,7 @@
 // What a pick would do for this build. Only public information belongs here:
 // use the card's disclosed completion and Game.evoState, never an unseen recipe.
-import { displacedPartner, relicNeed } from './build-guide.js';
+import { displacedPartner, relicNeed, returnHint } from './build-guide.js';
+import { isStarter } from '../data/heroes.js';
 import { MAX_WEAPON_LEVEL } from '../data/weapons.js';
 import { REACT, REACT_WORD, reactionOf } from '../data/reactions.js';
 import { RIME } from '../game/player.js';
@@ -30,10 +31,12 @@ export function cardPreview(g, c, info, completes) {
     if (!weapon) return null;
     return { text: `Raise ${weapon} to rank ${MAX_WEAPON_LEVEL}, then open a chest`, color: '#fee761' };
   }
-  if (c.type === 'weapon' && c.id === p.hero.weapon) {
+  if (c.type === 'weapon' && isStarter(p.hero, c.id)) {
     const s = g.evoState(c.id);
+    const wait = s?.state === 'open' && returnHint(g, s.relic);
+    if (wait) return { text: wait, color: '#feae34' };
     if (s?.state === 'open') return { text: `Rank ${MAX_WEAPON_LEVEL} + ${info.hint.name} + chest to evolve`, color: '#fee761' };
-    if (s?.state === 'locked') return { text: `Unlock ${info.hint.name} · ${relicNeed(s.relic)}`, color: '#feae34' };
+    if (s?.state === 'locked') return { text: `Unlock ${info.hint.name} · ${relicNeed(s.relic, p.id)}`, color: '#feae34' };
   }
   return null;
 }

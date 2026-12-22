@@ -47,6 +47,7 @@ const MIME = {
   '.opus': 'audio/ogg',
   '.m4a': 'audio/mp4',
   '.mp4': 'video/mp4',
+  '.vtt': 'text/vtt; charset=utf-8',
   '.wav': 'audio/wav',
   '.flac': 'audio/flac',
 };

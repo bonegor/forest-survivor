@@ -1,4 +1,5 @@
 import test, { describe, before, after } from 'node:test';
+import { POLISHED_HERO_ART } from '../public/js/art/heroes-v1/index.js';
 import { V2_HERO_ART } from '../public/js/art/heroes-v2/index.js';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
@@ -9,8 +10,8 @@ import { heroAttackPose, strikeClip } from '../public/js/game/hero-animation.js'
 import { releaseProjectile, spawnProjectile } from '../public/js/game/projectiles.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
 
-for (const wild of [false, true]) describe(wild ? 'Mushroom V2' : 'Restored V1', () => {
-  before(() => buildSprites(wild ? V2_HERO_ART : undefined));
+for (const wild of [false, true]) describe(wild ? 'Archived V2' : 'Archived redraw', () => {
+  before(() => buildSprites(wild ? V2_HERO_ART : POLISHED_HERO_ART));
   after(() => buildSprites());
 
   // Original collision height, drawn height in the field and during a hand strike.

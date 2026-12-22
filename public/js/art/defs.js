@@ -18,6 +18,7 @@
 //   burst: false            // never dies in a burst: its palette's colours stay off the particle list
 // }
 
+import { withHeroFraming } from './hero-framing.js';
 import { GAME_HERO_ART } from './field-heroes.js';
 import { withWalkingLegs } from './walking-legs.js';
 import { MONSTER_ART } from './monsters.js';
@@ -55,6 +56,7 @@ export const DRAWN = { ...withWalkingLegs(GAME_HERO_ART), ...MONSTER_ART, ...PRE
   // swirls (art/terrain.js)
   ...TERRAIN_ART, ...EXPEDITION_ART, ...COPPER_ART };
 export const ART = withTunes(DRAWN, TUNED);
+export const GAME_ART = withHeroFraming(ART);
 
 // Art with colour tunes (tuned.js, by tools/bake-tune.mjs) laid over it: a sprite's palette
 // override and its rim. A new table; the art files themselves stay as drawn.

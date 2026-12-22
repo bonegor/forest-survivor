@@ -676,9 +676,12 @@ export const longestRun = (p) => Math.max(0, ...Object.values(p.bt || {}));
 //     (applyRun) and so it is the next run that must last it;
 //   { type: 'survivalHard', hero: null, unlocks: 'dungeon' }: a night won with any hero;
 //   { type: 'dungeon', hero, unlocks: the next of LADDER or 'ranked' }: the Dungeon beaten with him;
-//   { type: 'elite' }: a night won on Elite. The demo's is { type: 'demo', complete }.
+//   { type: 'elite' }: a night won on Elite. The demo's is { type: 'demo', cleared, complete }.
 export function nextGoal(p) {
-  if (DEMO) return { type: 'demo', complete: DEMO_HEROES.every(h => hasFeat(p, h, FEAT.survivalHard)) };
+  if (DEMO) {
+    const cleared = DEMO_HEROES.filter(h => hasFeat(p, h, FEAT.survivalHard)).length;
+    return { type: 'demo', cleared, complete: cleared === DEMO_HEROES.length };
+  }
   const next = nextHeroUnlock(p);
   // hero: null, for a run with any hero brings the next in (applyRun).
   const survive = next && { type: 'survive', hero: null, unlocks: next, minutes: heroUnlockTime(next) / 60, ...(longestRun(p) >= heroUnlockTime(next) && { met: true }) };

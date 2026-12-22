@@ -148,7 +148,7 @@ const WILDCAP_SECONDS = 20;
 
 // The timed finds (Game.takePowerUp): [name, what it does, colour, seconds].
 export const POWER_UPS = {
-  wildcap: ['Wild Mushroom', `New form · 2× damage · +30% speed · ${WILDCAP_SECONDS}s`, '#e43b44', WILDCAP_SECONDS],
+  wildcap: ['Wild Mushroom', `2× damage · +30% speed · ${WILDCAP_SECONDS}s`, '#e43b44', WILDCAP_SECONDS],
   ward: ['Ward Bubble', 'Nothing can touch you for 5s', '#2ce8f5', 5],
   mirror: ['Mirror Shard', 'Every weapon strikes once more for 10s', '#8fb8ff', 10],
 };

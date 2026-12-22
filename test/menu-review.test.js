@@ -526,3 +526,37 @@ test('Options: SAVE FILE in local mode only, beside RESET PROGRESS and clear of 
     assert.ok(!a.ui.items.some((i) => i.id === 'o_savefile'), 'not where the server keeps the save');
   }
 });
+
+test('landscape Armory keeps the purchased rank, Buy, Back and Refund apart inside the safe area', async () => {
+  const { S, dpr, safe } = view, device = input.device, mouse = { ...input.mouse };
+  input.device = 'touch';
+  try {
+    for (const [w, h, scale, ratio, inset] of [[568, 320, 2, 2, 0], [633, 293, 4, 3, 32], [480, 240, 3, 2, 0]]) {
+      Object.assign(view, { S: scale, dpr: ratio, safe: { left: inset, right: inset, bottom: inset / 2 } });
+      const a = app({ ...defaultProfile(), gold: 1000, up: { might: 1 } }), calls = [];
+      a.store.buy = async (id, rank) => { calls.push([id, rank]);return true; };
+      const screen = new ArmoryScreen();
+      screen.enter(a, { from: 'village' });
+      const show = () => draw(screen, a, w, h);
+      const item = id => a.ui.items.find(it => it.id === id);
+      show();
+      const rank = item('u_might'), buy = item('buy_upgrade'), refund = item('refund'), back = item('back');
+      for (const it of [rank, buy, refund, back]) {
+        assert.ok(it.h * scale / ratio >= 38, `${w} ${it.id} ${it.h}`);
+        assert.ok(it.x >= inset && it.x + it.w <= w - inset && it.y + it.h <= h - inset / 2);
+      }
+      assert.ok(buy.y + buy.h + 12 < refund.y);
+      assert.ok(back.x + back.w < refund.x && rank.x + rank.w < buy.x);
+      Object.assign(input.mouse, { x: rank.x + rank.w / 2, y: rank.y + rank.h / 2, down: true, moved: true });
+      show();
+      Object.assign(input.mouse, { x: buy.x + buy.w / 2, y: buy.y + buy.h / 2, moved: true });
+      show();
+      Object.assign(input.mouse, { down: false, clicked: true });show();
+      await Promise.resolve();
+      assert.deepEqual(calls, [], 'dragging onto Buy must never buy');
+      input.mouse.clicked = true;show();
+      await Promise.resolve();
+      assert.deepEqual(calls, [['might', 1]]);
+    }
+  } finally { Object.assign(view, { S, dpr, safe }); input.device = device; Object.assign(input.mouse, mouse); }
+});

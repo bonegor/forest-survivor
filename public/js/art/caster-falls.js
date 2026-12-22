@@ -1,3 +1,4 @@
+import { readFrame } from './baked.js';
 import { armFromSheet } from './fall-limbs.js';
 import { fromRows } from '../engine/pixels.js';
 import {
@@ -293,7 +294,7 @@ export function casterFall(id, sprite, bookFromGuard = tome, staffLanding) {
     cues: [{ time: SOUL_RELEASE, sound: 'souldepart' }],
     gen() {
       if (frames) return frames;
-      const standing = sprite.gen()[sprite.idle[0]];
+      const standing = readFrame(sprite, sprite.idle[0]);
       const ground = sprite.anchorY - 1;
       const parts = separate(id, standing, rig, bookFromGuard);
       frames = poses.map(([time], index) => index ? drawFall(standing, parts, rig, keys, time, ground) : standing);

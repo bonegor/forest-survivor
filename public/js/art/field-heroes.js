@@ -8,7 +8,7 @@
 // art for the Field Studio and the tools.
 import baked from '../../assets/field-heroes/index.js';
 import { APPROVED_HERO_ART, approvedSprite } from './approved-heroes.js';
-import { deltaBuffers } from './baked.js';
+import { deltaSource } from './baked.js';
 import { casterFall } from './caster-falls.js';
 import { EANASIR_HERO_ART } from './eanasir.js';
 import { idlePose } from './idle-pose.js';
@@ -75,8 +75,7 @@ export const OWN_HERO_ART = {
 };
 
 function bakedOver(def, sheet) {
-  let frames;
-  return { ...def, gen: () => (frames ??= deltaBuffers(sheet)) };
+  return { ...def, gen: deltaSource(sheet) };
 }
 
 // Hero `id` in an adopted Field Studio look, from its baked sheet (tools/bake-field-picks.mjs

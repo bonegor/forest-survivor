@@ -4,6 +4,7 @@ import '../tools/headless.mjs';
 import { SpoilsReveal, SpoilsScreen } from '../public/js/ui/reward-reels.js';
 import { UI } from '../public/js/ui/ui.js';
 import { input } from '../public/js/engine/input.js';
+import { view } from '../public/js/engine/view.js';
 import { mulberry32 } from '../public/js/engine/util.js';
 import { rollItem, itemPrice, LEGENDARY } from '../public/js/shared/items.js';
 import { applyRun, defaultProfile, resolveSpoil, MAX_STASH, manageInventory } from '../public/js/shared/profile.js';
@@ -53,6 +54,57 @@ function separated(ui, W, H) {
     }
   }
 }
+
+test('touch loot keeps the last page stable and gives sell, review and keep separate finger targets', async () => {
+  const { S, dpr } = view, previous = input.device;
+  input.device = 'touch';
+  try {
+    for (const [W, H, scale, ratio] of [[320, 568, 2, 2], [293, 633, 4, 3], [240, 494, 3, 2], [633, 293, 4, 3], [568, 320, 2, 2]]) {
+      view.S = scale;
+      view.dpr = ratio;
+      const r = review(11, W, H);
+      r.reveal.onJourney = () => {};
+      const check = () => {
+        r.draw();
+        separated(r.ui, W, H);
+        for (const b of r.ui.items) {
+          assert.ok(b.h * scale / ratio >= 38, `${W}×${H}: ${b.id} has a comfortable height`);
+        }
+      };
+      check();
+      const footer = () => r.ui.items.filter(b => b.id.startsWith('finds_')).map(b => [b.id, b.x, b.y, b.w, b.h]);
+      const first = footer();
+      for (let i = 0; i < 10 && !r.ui.items.some(b => b.id === 'find_10'); i++) {
+        await r.press('finds_next');
+        check();
+        assert.deepEqual(footer(), first, 'the next tap still lands on the same button');
+      }
+      await r.press('find_10');
+      check();
+      assert.equal(r.reveal.claim, 10);
+      await r.press('claim_back');
+      check();
+      assert.equal(r.ui.focusId, 'find_10');
+      assert.equal(r.store.calls.length, 0);
+    }
+  } finally {
+    view.S = S;
+    view.dpr = dpr;
+    input.device = previous;
+  }
+});
+
+test('returning from comparison after a resize shows the page with the reviewed find', () => {
+  const r = review(11, 580, 216);
+  r.draw();
+  r.reveal.openClaim(9);
+  r.reveal.openOverview('find_9');
+  r.reveal.draw(ctx, 293, 633, 1);
+  assert.equal(r.ui.focusId, 'find_9');
+  assert.ok(r.ui.items.some(b => b.id === 'find_9'));
+  assert.ok(r.reveal.overviewPage > 0);
+  assert.equal(r.store.calls.length, 0);
+});
 
 test('gear decisions remain separated and on screen from short-wide to narrow-portrait layouts', async () => {
   for (const [W, H] of sizes) {

@@ -1,22 +1,46 @@
 // The same learned rank and slot checks drive the level cards and the pause
 // panel. A bonus rank from a piece of equipment cannot skip the final card.
+import { startWeapons } from '../data/heroes.js';
+import { GOOD_COPPER_ID, WHIP_ID } from '../data/copper.js';
 import { PASSIVES } from '../data/passives.js';
 import { WEAPONS, MAX_WEAPON_LEVEL } from '../data/weapons.js';
 import { PROGRESS, needText } from '../shared/progress.js';
 
-export function relicNeed(id) {
+// The Merchant unlocks the Heart afresh in each run, regardless of the
+// Knight's discovery or the shared Armory purchase.
+export function runRequirement(id, heroId) {
+  return heroId === 'eanasir' && id === 'phoenix' ? `Evolve ${WEAPONS[WHIP_ID].name} this run` : '';
+}
+
+export function relicNeed(id, heroId) {
+  const local = runRequirement(id, heroId);
+  if (local) return local;
   const lock = PROGRESS.locks.find(x => x.type === 'relic' && x.id === id);
   return lock ? needText(lock) : '';
 }
 
+export function returnHint(g, id) {
+  const wait = g.relicDelay(id);
+  return wait ? `${PASSIVES[id].name} returns in ${wait} level${wait === 1 ? '' : 's'}` : '';
+}
+
 export function starterRecipe(hero, open, player) {
-  const relic = WEAPONS[hero.weapon].evo?.with;
-  if (!relic) return [];
-  const name = PASSIVES[relic].name;
-  const lines = [`Evolve · Rank ${MAX_WEAPON_LEVEL} + ${name} + chest`];
-  if (player?.gearRanks.passives.has(relic)) lines.push(`${name} supplied by gear`);
-  else if (!open.relics.includes(relic)) lines.push(`Unlock ${name} · ${relicNeed(relic)}`);
-  return lines;
+  const weapons = startWeapons(hero), lines = [], notes = [];
+  if (weapons.length > 1) lines.push(`Evolve · Rank ${MAX_WEAPON_LEVEL} + relic + chest`);
+  for (const id of weapons) {
+    const weapon = WEAPONS[id], relic = weapon.evo?.with;
+    if (!relic) continue;
+    const name = PASSIVES[relic].name;
+    // The full name already appears above the recipe. Keep the two
+    // halves of the pair together even on a narrow phone.
+    const label = id === GOOD_COPPER_ID ? 'Medium Copper' : weapon.name;
+    lines.push(weapons.length > 1 ? `${label} + ${name}` : `Evolve · Rank ${MAX_WEAPON_LEVEL} + ${name} + chest`);
+    const local = runRequirement(relic, hero.id);
+    if (player?.gearRanks.passives.has(relic)) notes.push(`${name} supplied by gear`);
+    else if (local) notes.push(`${local} to find it.`);
+    else if (!open.relics.includes(relic)) notes.push(`Unlock ${name} · ${relicNeed(relic)}`);
+  }
+  return lines.concat(notes);
 }
 
 // Warn on the card itself, including on touch where the first tap commits.
@@ -27,7 +51,10 @@ export function displacedPartner(g, card) {
     if (w.evolved || !w.def.evo || (w.level < MAX_WEAPON_LEVEL && g.banished.has('weapon:' + w.id))) continue;
     if (PASSIVES[card.id].evolvesAny && !w.def.evo.onlyPartner) continue;
     const state = g.evoState(w.id);
-    if (state?.state === 'open' && state.relic !== card.id) return { weapon: w.def, relic: PASSIVES[state.relic] };
+    const eventual = state?.state === 'locked' && runRequirement(state.relic, p.id);
+    if ((state?.state === 'open' || eventual) && state.relic !== card.id) {
+      return { weapon: w.def, relic: PASSIVES[state.relic] };
+    }
   }
   return null;
 }
@@ -91,11 +118,13 @@ export function buildPlan(g) {
         text = `${partner} held · Keep ranking up`;
         color = '#9ee562';
       } else if (match.state === 'open') {
-        text = 'Take ' + partner;
+        text = returnHint(g, match.relic) || 'Take ' + partner;
         color = '#fee761';
+      } else if (match.state === 'locked') {
+        text = `${partner} · ${relicNeed(match.relic, p.id)}`;
+        color = '#feae34';
       } else {
-        const reason = match.state === 'full' ? 'No relic slot left'
-          : match.state === 'locked' ? 'Unlock · ' + relicNeed(match.relic) : 'Banished this run';
+        const reason = match.state === 'full' ? 'No relic slot left' : 'Banished this run';
         text = `${partner} · ${reason}`;
         color = '#f6757a';
       }

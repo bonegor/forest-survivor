@@ -475,7 +475,7 @@ test('the results tell what the gold buys at the Armory', () => {
   p.gold = 0;
   // Every first rank at half price (shared/progress.js firstRank). With nothing in reach, the
   // nearest of the first five in the Armory's order (recommendedArmoryRank), not the cheapest of all.
-  assert.equal(armoryLine(p), '+75 gold to Might I', 'the nearest of the starter ranks, and how far it is');
+  assert.equal(armoryLine(p), 'Need 75 more gold for Might I', 'the nearest of the starter ranks, and how far it is');
   p.gold = 50;
   assert.equal(armoryLine(p), 'Magnetism I · 50 gold · +20% pickup range', 'all the gold buys, so named');
   p.up.magnet = 1;
@@ -507,7 +507,7 @@ test("after a fall the Armory line names the fall's own rank, the one its tip na
   p.gold = 65;
   assert.equal(armoryLine(p, recommendedArmoryRank(p, horde)), 'Recovery I · 60 gold · +0.1 health per second');
   p.gold = 20;
-  assert.equal(armoryLine(p, recommendedArmoryRank(p, horde)), '+40 gold to Recovery I', 'nothing in reach: the nearest, of its own first');
+  assert.equal(armoryLine(p, recommendedArmoryRank(p, horde)), 'Need 40 more gold for Recovery I', 'nothing in reach: the nearest, of its own first');
   // Every rank the line names is one the horde's tip names, wherever the gold buys one of them.
   for (const id of WOUND_RANKS.mobs) assert.match(WOUND_TIPS.mobs, new RegExp(UPGRADES.find((u) => u.id === id).name));
   // Nothing left to buy.

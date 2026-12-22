@@ -2,7 +2,7 @@
 // relics, fusions and evolutions, and the cards a level-up offers, drawn, banished, rerolled and taken.
 
 import { fusionOf, fusionWith, infuseOf } from '../data/fusions.js';
-import { weaponsFor } from '../data/heroes.js';
+import { isStarter, weaponsFor } from '../data/heroes.js';
 import { WEAPONS, MAX_WEAPON_LEVEL, MAX_WEAPONS, RANDOM_EVOLUTION } from '../data/weapons.js';
 import { COPPER_IDS, WHIP_ID, isCopper, isCursedCopper } from '../data/copper.js';
 import { PASSIVES, PASSIVE_IDS, FILLERS, FILLER_IDS, FILLER_ROOM, BLESSING, OVERCHARGE } from '../data/passives.js';
@@ -302,7 +302,7 @@ export const Deck = {
   },
 
   partnerVisible(id) {
-    return id === this.player.hero.weapon || this.evoKnown(id);
+    return isStarter(this.player.hero, id) || this.evoKnown(id);
   },
 
   // What a weapon's evolution waits on, as the cards and the pause screen tell it, or null for
@@ -321,6 +321,13 @@ export const Deck = {
     return { relic: r, state };
   },
 
+  // Levels left after a revival consumes a relic. The pause panel and
+  // level cards count down from the same clock as the offer itself.
+  relicDelay(id) {
+    if (this.phoenixLostAt == null || !PASSIVES[id].again) return 0;
+    return Math.max(0, this.phoenixLostAt + PASSIVES[id].again - this.player.level);
+  },
+
   // Whether a relic he doesn't hold may be offered. The Phoenix Heart (afterSignature) only once
   // one of the hero's own signature weapons has evolved, and, if one was spent this run, not
   // until `again` levels after.
@@ -330,7 +337,7 @@ export const Deck = {
     if (p.ultLocked && Object.keys(r.stat).every((k) => k === 'battleFury')) return false;
     if (!r.afterSignature) return true;
     const ready = p.id === 'eanasir' ? this.merchantWhipEvolved() : this.signatureEvolved() || p.weapons.some(isCursedCopper);
-    return ready && (this.phoenixLostAt == null || p.level - this.phoenixLostAt >= (r.again || 0));
+    return ready && !this.relicDelay(id);
   },
 
   // Whether Ea-nasir's whip has evolved: his Phoenix Heart waits on it alone, not on the copper

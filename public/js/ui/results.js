@@ -2,6 +2,7 @@
 // a cascade, then what it opened and what comes next; a new hero's card and the spoils follow. It
 // sends the run's report to the store (submit). GameScreen and the pause open it.
 import { input, padKey } from '../engine/input.js';
+import { downloadSave } from './save-file.js';
 import { DEMO } from '../engine/build.js';
 import { sfx, playMusic } from '../engine/audio.js';
 import { SPR, heroPose } from '../engine/sprites.js';
@@ -47,20 +48,20 @@ export const TALLY = { rows: 0.6, row: 0.16, weapon: 0.08, gap: 0.3, goldMin: 1.
 // the gold lands, or at the next press once the ring is out, so the total is read before they come.
 export const PAYOUT = { slam: 0.25, pop: 0.12, ring: 0.5, coins: 12, every: 0.09, reveal: 1.6 };
 const RAIN_X = [0.03, 0.97, 0.09, 0.91, 0.14, 0.86, 0.06, 0.94, 0.3, 0.7, 0.11, 0.89, 0.5, 0.02];
-// When the next goal is a time to survive (the next recruit's minutes, with any hero: shared/profile.js
-// nextGoal), the results' NEXT line is this run's distance from it, as a bar: '04:31 of 05:00 with
-// the Knight · 29 s from the Ranger'. This run's time, the real distance only; a run that made it has
-// its unlock told above and the goal has moved on. Null for any other goal. Its text the longest of
-// three forms that fits w: the hero played goes first, the bar telling it, then the times; the hero
-// the goal opens stays.
-//   { k: this run's share of the goal, need: its seconds, text }
+// The bar measures this attempt. State the single-run target first so the
+// gap never reads like time that can be banked across several attempts.
 export function heroGoalBar(goal, res, w = Infinity) {
   if (goal?.type !== 'survive') return null;
   const need = goal.minutes * 60, left = need - res.time;
   if (left <= 0) return null;
-  const gap = `${left < 60 ? `${left} s` : fmtTime(left)} from the ${HEROES[goal.unlocks].title}`, times = `${fmtTime(res.time)} of ${fmtTime(need)}`;
-  const forms = [`${times} with the ${HEROES[res.hero].title} · ${gap}`, `${times} · ${gap}`, gap];
-  return { k: clamp(res.time / need, 0, 1), need, text: forms.find((f) => textWidth(f) <= w) || forms[2] };
+  const name = HEROES[goal.unlocks].title, target = fmtClock(need);
+  const action = `Survive ${target}`, recruit = `to recruit the ${name}`;
+  const run = goal.met ? 'in your next run' : 'in one run';
+  const gap = left < 60 ? `${Math.ceil(left)} s` : fmtClock(Math.ceil(left));
+  const full = `${action} ${run} ${recruit}`;
+  const forms = [res.time > 0 ? `${full} · ${gap} short` : full, full, `${action} ${recruit}`,
+    `${action} for the ${name}`, `${name} · ${action}`, `${target} for ${name}`];
+  return { k: clamp(res.time / need, 0, 1), need, text: forms.find(f => textWidth(f) <= w) || forms.at(-1) };
 }
 
 // The results' gold as a short cascade: the gold found counts up, then a beat apart each step is
@@ -92,6 +93,11 @@ export function goldSteps(r, span) {
 // fourth form is the numbers alone after the word Gold, so a first win's long sum is read whole;
 // where not even that fits, the third, cut.
 export function goldParts(r, gold, time, plan, w) {
+  // A short run can pay for time alone. Keep the two tally beats and
+  // explain the payment without asking a player to multiply zero.
+  if (!gold && r.wage > 0 && plan.stamps.length === 1 && plan.stamps[0].key === 'wage') {
+    return ['Survival pay', ` for ${fmtTime(time)}`];
+  }
   // The rate as it reads (× 2.4, × 0.825), not as the float it is kept in (2.4000000000000004):
   // each is a difficulty's rate times its oaths' (1 + 0.1 a heat), three decimals at most. What is
   // paid is still the kept rate's (runReward), which the receipt's check matches as it is.
@@ -183,12 +189,12 @@ export function nextLine(goal, w) {
   return fitText(forms.find((f) => textWidth(f) <= w) || forms.at(-1), w);
 }
 
-// The locks nearest to opening, as lines under the gold: 'NEXT: Frost Nova · Survive 3:00 in a run
+// The locks nearest to opening, as lines under the gold: 'Frost Nova · Survive 3:00 in a run
 // — 2:14 best', all in the longest form that fits every one of them, cut to fit at the last.
 function nearLines(list, w) {
   const forms = list.map((e) => {
     const name = codexName(e), rec = codexRecord(e), tail = rec ? ` — ${rec}` : '';
-    return [`NEXT: ${name} · ${e.need}${tail}`, `${name} · ${e.need}${tail}`, `${name}: ${e.need}`];
+    return [`${name} · ${e.need}${tail}`, `${name} · ${e.need}`, `${name} ${e.need}`];
   });
   let k = 0;
   while (k < 2 && forms.some((f) => textWidth(f[k]) > w)) k++;
@@ -217,11 +223,15 @@ export function woundLines(res, w = Infinity) {
   const line = () => 'Wounds: ' + top.join(' · ');
   while (top.length > 1 && textWidth(line()) > w) top.pop();
   const worst = worstWound(res);
-  const tip = worst === 'mobs' && res.oaths?.includes('iron')
+  // Backpedalling with a bow aims every volley away from the pack.
+  // Teach the timing on early falls. Keep the specific oath advice.
+  const bow = worst === 'mobs' && res.hero === 'archer' && res.time < 120 && !res.oaths?.includes('iron');
+  const tip = bow ? 'Turn toward the pack as the gold bar fills, then dodge.'
+    : worst === 'mobs' && res.oaths?.includes('iron')
     ? 'Under the Oath of Iron, try Vitality and Recovery.' : WOUND_TIPS[worst];
   return [
     [line(), '#c0cbdc'],
-    [textWidth(tip) <= w ? tip : SHORT_TIPS[worst], '#8b9bb4'],
+    [textWidth(tip) <= w ? tip : bow ? 'Turn to fire, then dodge.' : SHORT_TIPS[worst], '#8b9bb4'],
   ];
 }
 
@@ -364,6 +374,7 @@ export function recordResults(gs, res) {
 
 export class ResultsOverlay {
   constructor(gs) {
+    this.touchLayout = input.device === 'touch' || globalThis.navigator?.maxTouchPoints > 0;
     this.gs = gs;
     this.g = gs.game;
     this.t = 0;
@@ -416,13 +427,17 @@ export class ResultsOverlay {
     // it banks, where some was spent at Nanni's stall. The record keeps what was found
     // (shared/profile.js applyRun), so the row and its NEW BEST read that figure too.
     const found = Math.max(res.gold, res.picked ?? res.gold);
-    const rows = [[ranked ? 'Survived' : 'Time', fmtTime(res.time), res.mode === 's15' && res.time > (b.s15 || 0)]];
+    // Entering and immediately leaving a run should not announce records
+    // for the starting floor, level or a clock that barely started.
+    const played = res.victory || res.died || res.level > 1 || res.kills > 0 || found > 0;
+    const timeBest = res.mode === 's15' && played && Math.floor(res.time) > (b.s15 || 0);
+    const rows = [[ranked ? 'Survived' : 'Time', fmtTime(res.time), timeBest]];
     if (ranked) rows.push(['Rank', rankTitle(res.time), false]);
     // A won Dungeon Run counts as its fourth floor, as the save keeps it (applyRun best.dungeon) and
     // the Records say Conquered; its row is 'Dungeon', as 'Floor reached' would run into the word.
-    if (res.mode === 'dungeon') rows.push(res.victory ? ['Dungeon', 'Conquered', 4 > (b.dungeon || 0)] : ['Floor reached', String(res.floor), res.floor > (b.dungeon || 0)]);
+    if (res.mode === 'dungeon') rows.push(res.victory ? ['Dungeon', 'Conquered', 4 > (b.dungeon || 0)] : ['Floor reached', String(res.floor), res.floor > (b.dungeon || 1)]);
     rows.push(
-      ['Level', String(res.level), res.level > (b.level || 0)],
+      ['Level', String(res.level), res.level > (b.level || 1)],
       ['Kills', fmtNum(res.kills), res.kills > (b.kills || 0)],
       ['Bosses slain', String(st.bosses), st.bosses > (b.bosses || 0)],
       ['Gold found', fmtNum(found), found > (b.gold || 0)],
@@ -762,7 +777,10 @@ export class ResultsOverlay {
     // cut the last line's descenders.
     const unlocked = saved ? this.reward.unlocked || [] : [];
     const near = saved ? (this.near ??= nearestLocks(this.gs.app.store.profile, 2)) : [];
-    const cap = H - 28 - panelTop, rowStep = H < 182 ? 9 : 10;
+    const buttonH = this.touchLayout && H >= 380 ? Math.min(32, Math.floor(H / 18)) : 14;
+    const session = saved && this.reward.volatile && typeof app.store.exportSave === 'function';
+    const extraRow = session && H >= 380 ? buttonH + 6 : 0;
+    const cap = H - 14 - buttonH - extraRow - panelTop, rowStep = H < 182 ? 9 : 10;
     let shownW = nw; // the weapons' lines (weaponLines): fewer than the weapons where they give way
     // The rows that give way do so for this frame only: taken from the full tally each frame, so a
     // window made taller again shows them again.
@@ -957,7 +975,9 @@ export class ResultsOverlay {
       }
       // The formula, built as its stamps land: laid out as its whole line, so nothing moves; the
       // newest part gold for a moment.
-      const w = pw - 12, parts = goldParts(r, gold, res.time, plan, w), n = this.landed ? parts.length : 1 + this.stamped;
+      const w = pw - 12, parts = total || gold ? goldParts(r, gold, res.time, plan, w)
+        : ['Collect coins and survive longer'];
+      const n = this.landed ? parts.length : 1 + this.stamped;
       const line = parts.join(''), fresh = n > 1 && this.stampAt != null && this.t - this.stampAt < 0.4;
       if (textWidth(line) > w) drawText(ctx, fitText(parts.slice(0, n).join(''), w), W / 2, gy, { align: 'center', color: '#8b9bb4' });
       else {
@@ -967,7 +987,7 @@ export class ResultsOverlay {
       }
       // The total flashes white as a stamp lands (held gold with FLASHES: SOFT).
       const hot = !this.g.settings?.softFlash && this.stampAt != null && this.t - this.stampAt < 0.12;
-      const c = textCanvas(`+${fmtNum(Math.floor(this.shown))} GOLD`, hot ? ['#ffffff', '#ffffff', '#fee761'] : ['#fff3a8', '#fee761', '#feae34'], '#181425');
+      const c = textCanvas(total ? `+${fmtNum(Math.floor(this.shown))} GOLD` : 'NO GOLD BANKED', hot ? ['#ffffff', '#ffffff', '#fee761'] : ['#fff3a8', '#fee761', '#feae34'], '#181425');
       // And pops to three times as it lands (PAYOUT.pop), where the panel is wide enough.
       const big = this.landedAt != null && this.t - this.landedAt < PAYOUT.pop && c.width * 3 <= pw - 8 ? 3 : 2;
       ctx.drawImage(c, Math.round(W / 2 - (c.width * big) / 2), gy + 9 - Math.round((c.height * (big - 2)) / 2), c.width * big, c.height * big);
@@ -979,6 +999,7 @@ export class ResultsOverlay {
       this.pickFor = this.reward;
       this.pickProf = prof;
       this.pick = recommendedArmoryRank(prof, res);
+      this.advice = armoryLine(prof, this.pick, res.oaths?.includes('iron') ? null : res.hero);
     }
     const armoryRank = this.landed && this.reward ? this.pick : null;
     if (this.landed && this.reward) {
@@ -997,12 +1018,15 @@ export class ResultsOverlay {
         }
         drawText(ctx, text, bx + bw + 4, ny, { color: '#feae34' });
       } else drawText(ctx, nextLine(goal, pw - 12), W / 2, ny, { align: 'center', color: '#feae34' });
-      drawText(ctx, fitText(this.reward.volatile ? 'Progress kept for this session only' : armoryLine(prof, armoryRank), pw - 12), W / 2, y + ph - 14, { align: 'center', color: '#c0cbdc' });
+      if (!session || extraRow) {
+        const advice = this.reward.volatile ? 'Session only · Load your file in Options next time' : this.advice;
+        drawText(ctx, fitText(advice, pw - 12), W / 2, y + ph - 14, { align: 'center', color: this.reward.volatile ? '#feae34' : '#c0cbdc' });
+      }
     }
     this.burst(ctx, W / 2, gy + 18);
     ui.begin(dt);
     if (unsaved && this.reward.down && button(ctx, ui, 'resubmit', Math.round(W / 2 - 50), gy + 10, 100, 13, 'SAVE AGAIN')) this.submit();
-    const by = Math.min(H - 20, y + ph + 6);
+    const by = Math.min(H - 6 - buttonH - extraRow, y + ph + 6);
     const beforeSpoils = this.landed && !this.reveal && !!this.gs.runId && app.store.pendingReveal?.id === this.gs.runId;
     const showJourney = !!this.journeyBefore && !unsaved;
     const bw = showJourney ? Math.min(110, Math.floor((W - 28) / 3)) : 100;
@@ -1012,17 +1036,28 @@ export class ResultsOverlay {
     const beforeCards = this.landed && this.unlockReveal === undefined && !unsaved && unlockCards(this.reward?.unlocks).length > 0;
     // Return to this hero or spend the spoils. Before the tally lands, a press only reveals it.
     const home = this.landed ? (showJourney && bw < 108 ? 'VILLAGE' : 'RETURN TO VILLAGE') : (bw < 85 ? 'RESULTS' : 'SHOW RESULTS');
-    if (button(ctx, ui, 'camp', firstX, by, bw, 14, home, { color: this.landed ? '#fee761' : '#8b9bb4', disabled: beforeSpoils })) {
+    if (button(ctx, ui, 'camp', firstX, by, bw, buttonH, home, { color: this.landed ? '#fee761' : '#8b9bb4', disabled: beforeSpoils })) {
       if (this.landed && !beforeCards) this.home(res.hero);
       else if (!this.landed) this.skip();
     }
-    if (button(ctx, ui, 'upgrades', nextX, by, bw, 14, 'UPGRADES', { disabled: !this.landed || !this.reward || unsaved || beforeSpoils, help: 'Spend gold on lasting upgrades for {every hero}.' }) && !beforeCards) {
+    if (button(ctx, ui, 'upgrades', nextX, by, bw, buttonH, 'UPGRADES', { disabled: !this.landed || !this.reward || unsaved || beforeSpoils, help: 'Spend gold on lasting upgrades for {every hero}.' }) && !beforeCards) {
       app.choice.hero = res.hero;
       app.go('armory', { afterRun: true, again: !this.opened, focus: armoryRank?.id });
     }
     if (showJourney) {
       const label = this.journey && this.landed && bw >= 86 ? `JOURNEY ${this.journey.after.pct}%` : 'JOURNEY';
-      if (button(ctx, ui, 'journey', nextX + bw + 6, by, bw, 14, label, { disabled: !this.landed || !this.journey, color: '#9ee562', help: 'See what this run unlocked and choose what to work toward next.' })) this.showJourney('journey');
+      if (button(ctx, ui, 'journey', nextX + bw + 6, by, bw, buttonH, label, { disabled: !this.landed || !this.journey, color: '#9ee562', help: 'See what this run unlocked and choose what to work toward next.' })) this.showJourney('journey');
+    }
+    if (session && this.landed) {
+      const label = this.exportStatus || (extraRow ? 'SAVE TO FILE' : 'SESSION ONLY · SAVE TO FILE');
+      const width = Math.min(180, pw - 12);
+      if (button(ctx, ui, 'save_result', Math.round((W - width) / 2), extraRow ? by + buttonH + 6 : y + ph - 16,
+        width, extraRow ? buttonH : 12, fitText(label, width - 10), {
+          color: '#feae34', disabled: beforeSpoils,
+          help: 'This device could not save. Keep a file before you leave. Load it in {Options} next time.',
+        })) {
+        this.exportStatus = downloadSave(app.store) ? 'CHECK DOWNLOADS · SAVE AGAIN' : 'EXPORT FAILED · RETRY';
+      }
     }
     ui.end();
     return null;

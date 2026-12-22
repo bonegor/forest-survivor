@@ -14,7 +14,7 @@ import { rand, TAU, pick } from '../engine/util.js';
 import { EnemyShot, SHOT_LOOK } from './projectiles.js';
 import { Telegraph, Explosion, Ring } from './effects.js';
 import { boneKingSweep, sweepHitsPlayer } from './boneking-sweep.js';
-import { BoneKingSweepWarning } from './boneking-sweep-fx.js';
+import { BoneKingSweepWarning, BoneKingNovaWarning } from './boneking-sweep-fx.js';
 import { PC, P } from './particles.js';
 import { faceAttack } from './facing.js';
 import { foeName, shotName, bossOf } from './names.js';
@@ -111,9 +111,10 @@ function blast(g, x, y, r, dmg, style, by, boss = null) {
 
 // A shot leaves the boss's chest (10 px up, as much higher as he is drawn bigger: the Lich), or
 // opts.out px out from it along its own line.
+const muzzleY = e => -10 * e.scale;
 function shoot(g, e, ang, kind, speed, dmg, opts) {
   const out = (opts && opts.out) || 0;
-  g.eshots.push(new EnemyShot(g, e.x + Math.cos(ang) * out, e.y - 10 * e.scale + Math.sin(ang) * out, ang, speed, dmg * g.dmgScale * g.bossPower, kind, { ...opts, by: shotName(e, kind), boss: bossOf(e) }));
+  g.eshots.push(new EnemyShot(g, e.x + Math.cos(ang) * out, e.y + muzzleY(e) + Math.sin(ang) * out, ang, speed, dmg * g.dmgScale * g.bossPower, kind, { ...opts, by: shotName(e, kind), boss: bossOf(e) }));
 }
 
 // A ring's and a fan's shots know the turn from one to the next (gap), so each is drawn no wider
@@ -168,9 +169,30 @@ function casting(e, dt) {
   return true;
 }
 
+// Lock the directions at the start of the cast. The wind-up and the
+// release read the same list even if a hit starts a new boss phase.
+function boneFlight(e, angles, gap, out) {
+  const paths = angles.map(ang => ({ ang, dx: Math.cos(ang), dy: Math.sin(ang) }));
+  const options = { gap, out, z: 8 };
+  return {
+    paths, oy: muzzleY(e) - options.z,
+    release(speed, dmg) {
+      for (const path of paths) shoot(e.g, e, path.ang, 'bone', speed, dmg, options);
+      sfx('enemyshot', { kind: 'bone' });
+    },
+  };
+}
+
+function radialBones(e) {
+  const n = e.phase ? 15 : 11, offset = rand(TAU);
+  const angles = Array.from({ length: n }, (_, i) => offset + (i / n) * TAU);
+  return boneFlight(e, angles, TAU / n, e.phase ? 25 : 19);
+}
+
 function warnBoneKingSweep(e) {
   const g = e.g, p = g.player;
   const aim = angP(e);
+  const flight = boneFlight(e, Array.from({ length: 5 }, (_, i) => aim + (i - 2) * 0.22), 0.22, 0);
   const face = faceAttack(e.face, false, p.x - e.x, p.y - e.y);
   const area = boneKingSweep(e.x, e.y, face, e.drawScale);
   const recovery = (e.spr.poses.volley.length - 3) / e.spr.poseFps;
@@ -179,14 +201,14 @@ function warnBoneKingSweep(e) {
   e.face = face;
   cast(e, wind + recovery, 'sweepWind');
   g.effects.push(new BoneKingSweepWarning(g, {
-    area,
+    area, flight,
     dur: wind,
     follow: e,
     active: () => e.state === 'cast' && e.pose === 'sweepWind' && e.face === face &&
       !e.sleeping && !e.dormant && e.lullT <= 0 && e.fearT <= 0 && e.confuseT <= 0,
     onDone(points) {
       cast(e, recovery, 'sweep');
-      fan(g, e, 5, 0.22, 'bone', 115, 12, { aim });
+      flight.release(115, 12);
       if (sweepHitsPlayer(points, p)) {
         p.hurt(bossDamage(g, BONE_KING_SWEEP_DAMAGE), null, `${foeName(e)}'s sword sweep`, bossOf(e), 'warned');
       }
@@ -202,7 +224,7 @@ function warnBoneKingSweep(e) {
 // falls, and nothing flies (Telegraph follow); n is the phase's as the lanes rose, so a phase
 // changing mid-wind looses no more bolts than were shown.
 function warnFan(e, n, spread, kind, speed, dmg, rest) {
-  const g = e.g, id = e.id, aim = angP(e), oy = -10 * e.scale, k = warnSlow(g), wind = FAN.wind * k;
+  const g = e.g, id = e.id, aim = angP(e), oy = muzzleY(e), k = warnSlow(g), wind = FAN.wind * k;
   const w = 2 * ((SHOT_LOOK[kind]?.r ?? 3) + g.player.r);
   cast(e, wind + rest, 'fanWind', FAN.wind, k);
   for (let i = 0; i < n; i++) {
@@ -268,16 +290,19 @@ export const BOSS_AI = {
       const k = warnSlow(g);
       cast(e, 1.15 + (k - 1) * 1, 'nova', 1, k);
       const R = 64, id = e.id;
-      g.effects.push(new Telegraph(g, {
+      const flight = e.type === 'boneking' ? radialBones(e) : null;
+      const power = {
         shape: 'circle', x: e.x, y: e.y, r: R, dur: 1 * k, follow: e,
         onDone: () => {
           if (!still(e, id)) return;
           blast(g, e.x, e.y, R, 24, e.def.blast ?? 'dark', foeName(e), bossOf(e));
           // Each bone sets off out along its own line, about 10 px from the next (19 px round
           // him, 25 for the ring of 15), so the ring never stacks on one point.
-          ring(g, e, e.phase ? 15 : 11, e.def.bolt ?? 'bone', 85, 11, rand(TAU), { out: e.phase ? 25 : 19 });
+          if (flight) flight.release(85, 11);
+          else ring(g, e, e.phase ? 15 : 11, e.def.bolt ?? 'bone', 85, 11, rand(TAU), { out: e.phase ? 25 : 19 });
         },
-      }));
+      };
+      g.effects.push(flight ? new BoneKingNovaWarning(g, power, flight) : new Telegraph(g, power));
       return [0, 0, 0];
     }
     if (e.cd2 <= 0 && distance <= ENGAGE_RANGE) {

@@ -22,7 +22,8 @@ test('the public field guide matches every starter recipe and the recruitment or
   assert.deepEqual([knight.weapon, knight.rank, knight.partner, knight.evolution],
     ['Longsword', 8, 'Gauntlets of Might', 'Excalibur']);
   assert.equal(data.find(h => h.id === 'necromancer').recipes.length, 2);
-  assert.equal(data.at(-1).recipes[1].buy, true);
+  const heart = data.at(-1).recipes[1];
+  assert.deepEqual([heart.partner, heart.need, heart.buy], ['Phoenix Heart', 'Evolve Whip this run', false]);
   assert.deepEqual([PROGRESS.ultTime, upgradeCost('might', 0), upgradeCost('armor', 0)], [120, 75, 125]);
 });
 

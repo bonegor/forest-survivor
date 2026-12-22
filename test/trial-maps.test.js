@@ -454,3 +454,44 @@ test('switching Oath of Iron refreshes the upgrade suggestion before starting an
   const west = trialScreen(p, { oaths: ['iron'] }, { rankedNote: true }, { gate: 'west' });
   assert.equal(west.s.prep.armor, armor);
 });
+
+test('phone challenge controls use spare space without moving Begin between difficulties or covering Back', () => {
+  const { S, dpr, safe } = view, device = input.device;
+  input.device = 'touch';
+  try {
+    const p = unlockEverything(defaultProfile());
+    for (const [w, h, scale, ratio, notch, bar] of [[568, 320, 2, 2, 0, 0], [633, 293, 4, 3, 32, 16],
+      [293, 633, 4, 3, 0, 26], [320, 568, 2, 2, 0, 0], [240, 494, 3, 2, 0, 20], [480, 240, 3, 2, 20, 0],
+      [383, 240, 2, 1.5, 33, 15], [240, 327, 2, 1.5, 0, 26], [319, 225, 2, 1.25, 28, 13]]) {
+      Object.assign(view, { S: scale, dpr: ratio, safe: { left: notch, right: notch, bottom: bar } });
+      for (const gate of ['east', 'north', 'west']) {
+        const { s, app } = trialScreen(p, {}, { rankedNote: true }, { gate });
+        let begin;
+        for (const step of gate === 'east' ? ['destination', 'difficulty'] : ['difficulty']) {
+          s.step = step;
+          for (const diff of ['easy', 'medium', 'hard']) {
+            app.choice.diff = diff;
+            frame(s, w, h);
+            const items = app.ui.items;
+            for (const [i, a] of items.entries()) {
+              const note = `${w} x ${h} ${gate} ${step} ${diff} ${a.id}`;
+              assert.ok(a.x >= notch && a.y >= 0 && a.x + a.w <= w - notch && a.y + a.h <= h - bar, note);
+              if (w >= 420 || h >= 480) {
+                assert.ok(a.h * scale / ratio >= (h <= 240 ? 36 : 38), note + ' height ' + a.h);
+              }
+              for (const b of items.slice(i + 1)) {
+                assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y,
+                  note + ' clear of ' + b.id);
+              }
+            }
+            if (step === 'difficulty') {
+              const b = item(app, 'begin'), rect = [b.x, b.y, b.w, b.h];
+              begin ??= rect;
+              assert.deepEqual(rect, begin);
+            }
+          }
+        }
+      }
+    }
+  } finally { Object.assign(view, { S, dpr, safe }); input.device = device; }
+});

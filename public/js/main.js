@@ -3,7 +3,6 @@
 import { initView, view, presentUI } from './engine/view.js';
 import { initInput, input } from './engine/input.js';
 import { buildSprites } from './engine/sprites.js';
-import { gameHeroArt } from './art/heroes-v2/index.js';
 import { warmGpu } from './engine/warm.js';
 import { warmBatch } from './engine/glbatch.js';
 import { store, loadSettings, saveSettings, DEBUG, onThisMachine } from './engine/storage.js';
@@ -180,9 +179,12 @@ let last = performance.now();
 let fps = 60, fpsAcc = 0, fpsFrames = 0;
 
 function loop(now) {
-  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+  // Limit simulation catch-up. The FPS readout needs the real interval,
+  // otherwise even a machine drawing six frames a second reports 20.
+  const elapsed = Math.max(0, (now - last) / 1000);
+  const dt = Math.min(0.05, elapsed);
   last = now;
-  fpsAcc += dt;
+  fpsAcc += elapsed;
   fpsFrames++;
   if (fpsAcc >= 0.5) {
     fps = Math.round(fpsFrames / fpsAcc);
@@ -240,7 +242,7 @@ async function boot() {
   initInput(canvas);
   warmGpu(view); // first: the GPU builds its shaders while the torches are lit, not in the run (engine/warm.js)
   warmBatch(view.pxW, view.pxH); // and the horde's batch, where the GPU draws it (engine/glbatch.js)
-  buildSprites(gameHeroArt(location.search));
+  buildSprites();
   try {
     await store.init();
   } catch (e) {
@@ -284,63 +286,69 @@ async function boot() {
     throw e;
   }
   document.getElementById('loading')?.remove();
-  // Not scrolled into view: a portal page that starts the game on load stays where its reader is.
-  canvas.focus({ preventScroll: true });
+  // A store embed takes focus on a click or tap. Focusing on load would
+  // steal the creator page's keyboard and can violate the frame policy.
+  if (window.top === window) canvas.focus({ preventScroll: true });
   requestAnimationFrame(loop);
-  // Developer panel: loaded on demand with ` (or straight away with ?dev, for its DEV button),
-  // where developer mode is on (the server's --dev or DEV_KEY, or the static game on this
-  // machine), and at the debug address wherever it is served, GitHub Pages too, its DEV button
-  // there from the start (a phone has no `). The debug game keeps a save of its own, a client
-  // save (storage.js DEBUG), so what the panel does there never reaches a player's. A release
-  // (engine/build.js RELEASE) has no panel: the zip leaves it out.
-  let devPanel = null;
-  const openDev = async () => {
-    if (RELEASE) return null;
-    if (!devPanel && !DEBUG && !(await store.devStatus()).enabled) return null;
-    devPanel = devPanel || (await import('./dev/panel.js')).createDevPanel(app);
-    return devPanel;
-  };
-  window.addEventListener('keydown', (e) => {
-    if (e.code !== 'Backquote' || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '')) return;
-    e.preventDefault();
-    openDev().then((p) => p?.toggle());
-  });
-  if (DEBUG || new URLSearchParams(location.search).has('dev')) openDev();
-}
-
-// Hooks for automated play-testing (tools/balance.mjs, play.mjs, watch.mjs, flow-check.mjs):
-// fast-forward the current run with a bot from js/bots/, loaded on first use.
-//   __fs.sim(seconds, { bot: 'autopilot' | 'kite:r=40' | false, pick: 'build', random, hz: 30 })
-// Only where the game is opened on this machine (engine/storage.js onThisMachine), as the tools
-// open it, a release build included: never on a published copy (GitHub Pages, itch.io).
-const drivers = new WeakMap();
-async function sim(seconds, opts = {}) {
-  const { Driver } = await import('./bots/driver.js');
-  const g = app.screen.game;
-  const bot = opts.bot === false ? 'idle:ult=0' : opts.bot || 'autopilot';
-  const pick = opts.pick || (opts.random ? 'random' : 'build');
-  const hz = opts.hz || 30;
-  // One driver per run and bot, so a strategy remembers between calls.
-  const key = `${bot}|${pick}|${hz}`;
-  let run = drivers.get(g);
-  if (!run || run.key !== key) {
-    if (run) run.d.detach();
-    run = { key, d: new Driver(g, { bot, pick, hz }) };
-    drivers.set(g, run);
+  // The web packager drops both DEV_ONLY blocks, including dynamic imports.
+  DEV_ONLY: if (!RELEASE) {
+    // Developer panel: loaded on demand with ` (or straight away with ?dev, for its DEV button),
+    // where developer mode is on (the server's --dev or DEV_KEY, or the static game on this
+    // machine), and at the debug address wherever it is served, GitHub Pages too, its DEV button
+    // there from the start (a phone has no `). The debug game keeps a save of its own, a client
+    // save (storage.js DEBUG), so what the panel does there never reaches a player's. A release
+    // (engine/build.js RELEASE) has no panel: the zip leaves it out.
+    let devPanel = null;
+    const openDev = async () => {
+      if (!devPanel && !DEBUG && !(await store.devStatus()).enabled) return null;
+      devPanel = devPanel || (await import('./dev/panel.js')).createDevPanel(app);
+      return devPanel;
+    };
+    window.addEventListener('keydown', (e) => {
+      if (e.code !== 'Backquote' || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '')) return;
+      e.preventDefault();
+      openDev().then((p) => p?.toggle());
+    });
+    if (DEBUG || new URLSearchParams(location.search).has('dev')) openDev();
   }
-  const t0 = performance.now();
-  let steps = 0;
-  while (steps < seconds * hz && run.d.step()) steps++;
-  const p = g.player;
-  return {
-    stats: g.stats,
-    time: Math.round(g.time), state: g.state, victory: !!(g.result && g.result.victory), level: p.level, hp: Math.round(p.hp), maxHp: p.maxHp, kills: g.kills, gold: g.gold,
-    enemies: g.enemies.length, floor: g.floor, phase: +g.phase.toFixed(2),
-    weapons: p.weapons.map((w) => `${w.id}:${w.level}`).join(' '), passives: [...p.passives].map(([k, v]) => `${k}:${v}`).join(' '),
-    msPerStep: +((performance.now() - t0) / Math.max(1, steps)).toFixed(2), boss: g.boss ? g.boss.type + ' ' + Math.round(g.boss.hp) : null,
-  };
 }
 
-if (onThisMachine()) window.__fs = { app, view, input, saveSettings, sim };
+if (onThisMachine()) window.__fs = { app, view, input, saveSettings };
+
+DEV_ONLY: if (!RELEASE && onThisMachine()) {
+  // Hooks for automated play-testing (tools/balance.mjs, play.mjs, watch.mjs, flow-check.mjs):
+  // fast-forward the current run with a bot from js/bots/, loaded on first use.
+  //   __fs.sim(seconds, { bot: 'autopilot' | 'kite:r=40' | false, pick: 'build', random, hz: 30 })
+  // Only where the game is opened on this machine (engine/storage.js onThisMachine).
+  // Local release tests can inspect the app, but the release has no simulation code.
+  const drivers = new WeakMap();
+  async function sim(seconds, opts = {}) {
+    const { Driver } = await import('./bots/driver.js');
+    const g = app.screen.game;
+    const bot = opts.bot === false ? 'idle:ult=0' : opts.bot || 'autopilot';
+    const pick = opts.pick || (opts.random ? 'random' : 'build');
+    const hz = opts.hz || 30;
+    // One driver per run and bot, so a strategy remembers between calls.
+    const key = `${bot}|${pick}|${hz}`;
+    let run = drivers.get(g);
+    if (!run || run.key !== key) {
+      if (run) run.d.detach();
+      run = { key, d: new Driver(g, { bot, pick, hz }) };
+      drivers.set(g, run);
+    }
+    const t0 = performance.now();
+    let steps = 0;
+    while (steps < seconds * hz && run.d.step()) steps++;
+    const p = g.player;
+    return {
+      stats: g.stats,
+      time: Math.round(g.time), state: g.state, victory: !!(g.result && g.result.victory), level: p.level, hp: Math.round(p.hp), maxHp: p.maxHp, kills: g.kills, gold: g.gold,
+      enemies: g.enemies.length, floor: g.floor, phase: +g.phase.toFixed(2),
+      weapons: p.weapons.map((w) => `${w.id}:${w.level}`).join(' '), passives: [...p.passives].map(([k, v]) => `${k}:${v}`).join(' '),
+      msPerStep: +((performance.now() - t0) / Math.max(1, steps)).toFixed(2), boss: g.boss ? g.boss.type + ' ' + Math.round(g.boss.hp) : null,
+    };
+  }
+  window.__fs.sim = sim;
+}
 
 boot();

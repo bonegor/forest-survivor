@@ -1,47 +1,48 @@
 # Forest Survivor
 
-**One road out of camp. Fifteen minutes to get back.**
+**One Knight. One gate. Fifteen minutes.**
 
-A sword, an empty camp and a horde between you and the next sunrise. Fight through five lands, recruit 23 heroes and bring back enough gold to give everyone a fighting chance.
+Your first sword swing catches the enemies in front of you. The trouble is right behind you. Take a second rank of Longsword and the Knight swings both ways. Now you can double back for the gems.
 
-## A night in the Sunscorch
+Forest Survivor is a single-player horde survival game about building a party, one run at a time. Fight across five lands, recruit 23 heroes and bring your finds back to the fire.
 
-Your Knight swings automatically. Turn into a pack to cut a path, then double back for the gems. A second slash can cover your retreat. A pair of gauntlets and a well-timed chest can change your sword into something else entirely.
+## Make the next run yours
 
-Every level gives you a choice. Leave a slot open for the relic that completes your build, or take the weapon that gets you through the next wave. Follow a pink arch to raid a crypt. When the clock stops, take the fight into your own hands.
+- **Fight your way.** Hold a line with the Ranger, call down meteors as the Sorcerer or draw a pack across the Trailblazer’s tripwires.
+- **Plan a build.** Take a weapon to rank 8, carry its matching relic and open a chest to evolve it. Try the Longsword with the Gauntlets of Might.
+- **Break away from the horde.** Slip through a pink arch into a side crypt. The clock stops. Take manual control of your attacks and hunt the lord guarding the treasure.
+- **Bring something home.** Hand a shield to a new recruit or spend gold on an Armory rank that helps everyone.
 
-Whatever happens, head back to the fire. Give the shield you found to another hero. Spend gold at the Armory to make the whole camp stronger. See who’s taken a seat since you left.
+## Three roads from the fire
 
-## Find your way out of camp
+Start at the east gate. Survive 15 minutes and defeat the final boss to open **Dungeon Run** in the north. Defeat three guardians on three floors. Clear the dungeon with each founding hero in turn to open **Unlimited Survival** in the west.
 
-- **Survival** starts at the east gate. Last 15 minutes and defeat the final boss. Win to open the next land, from the dunes of the Sunscorch to the fires of the Abyss.
-- **Dungeon Run** opens to the north after your first Survival win. Hunt three guardians across three floors. Clear it with each of the five founding heroes to open the last road.
-- **Unlimited Survival** lies beyond the west gate. Fight on Elite until the horde catches you. Each hero keeps a personal best.
-
-## Pick a different fight
-
-Hold a line with the Ranger. Send a pack through your own poison trail as the Necromancer. Turn a corner and draw pursuers across the Trailblazer’s tripwires. Every hero has a starting weapon, a signature evolution and an ultimate to unlock.
-
-A 15-song original score follows you from the campfire to the last boss. Try a new build on the Daily Night or take an oath for more gold.
-
-**Single player · Keyboard and mouse · Gamepad · Touch in the web edition**
-
-## Windows download
-
-Play offline on Windows x64, with a separate local profile, a backup of your previous save and no sign-in. Extract the whole ZIP and open **Forest Survivor.exe**. This build is unsigned. Windows may show an unknown publisher warning.
-
-The full game is also [playable in a browser](https://gamevibe.si/). Move progress manually from **Options → Save File**. Export your current profile before replacing it. An active run cannot be resumed after you close the game. Use **Pause → Quit Run** and finish collecting your rewards to leave early.
+There’s no dawn out west. Fight on Elite and beat your own best time with each hero. For a different challenge, try the Daily Night or take an oath for more gold.
 
 ## Free demo
 
-Start with the Knight, Ranger and Sorcerer. Play Survival in the Sunscorch as often as you like. Visit the village, search crypts, collect gear and evolve your weapons. The demo has its own save. The other four lands, remaining heroes, Daily Night, Dungeon Run and Unlimited Survival are in the full edition.
+Begin as the Knight. After your first run, try the Ranger and Sorcerer. Replay the Sunscorch as often as you like, visit the village, raid crypts and evolve weapons. The demo includes all 15 songs from the original **Fang & Feather** score.
+
+Use **Options → Save File** to export your demo progress and load it in the full game. Win in the Sunscorch with any hero and that save opens the Frostfell and Dungeon Run. Loading a file replaces your current adventure. Keep a backup first.
+
+## Windows download
+
+The [full browser game](https://gamevibe.si/) is free. The Windows x64 download lets you play offline in a standalone window, with a local profile and a backup of your previous save. No sign-in required.
+
+Extract the entire ZIP into its own folder and open **Forest Survivor.exe** or **Forest Survivor Demo.exe**. The Windows builds are unsigned. Windows may show an unknown publisher warning.
 
 ## Before playing
 
-The game contains fantasy combat, flashing effects and camera movement. Options includes softer flashes, a camera shake switch and separate music and sound levels. The optional gamble in the village spends gold earned in play. There are no real-money purchases in the game.
+Move with **WASD**, the arrow keys or the left stick. On a touchscreen, drag to move. Your hero attacks automatically in the open. Circle back for the gems enemies drop and pick an upgrade when you level up.
+
+Inside a side crypt, hold **X** or **Shift** to attack. On a controller, hold either bumper. On touchscreens, hold a second finger down.
+
+To leave early, choose **Pause → Quit Run** and wait for the results. Closing the game ends the run. There is no mid-run resume.
+
+Expect fantasy combat, flashing effects and camera movement. Options includes softer flashes, a screen shake switch and separate music and sound levels. The optional gamble in the village spends gold earned in play. There are no in-game purchases with real money.
 
 [Watch the trailer and find your hero’s build](https://gamevibe.si/guide/) · [Listen to Fang & Feather](https://gamevibe.si/soundtrack/)
 
 ## AI disclosure
 
-Generative AI assisted with programming, testing, writing, visual design, pixel art and composing and arranging the music. The trailer shows the game running with automated controls on a progressed save. It uses a special cut of the original instrumental track *Sky Hunt*. Asset, instrument and sound credits accompany the game.
+Generative AI assisted with programming, testing, writing, visual design, pixel art and composing and arranging the music. The trailer shows the game running with automated controls on a progressed save. It features a special cut of the original instrumental track *Sky Hunt*. Credits for the artwork, instruments and sounds accompany the game.

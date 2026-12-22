@@ -1,7 +1,7 @@
 // Refuse a real dependency while loading the game. Failures are local to
 // this test server. No user profile, internet or artificial game state.
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium, firefox, webkit } from 'playwright-core';
 import { createServer } from '../server.js';
@@ -10,14 +10,18 @@ const opt = (k, fallback) => process.argv.find(s => s.startsWith('--' + k + '=')
 const engine = { chromium, firefox, webkit }[opt('engine', 'chromium')];
 const out = opt('out', 'tools/out/boot');
 mkdirSync(out, { recursive: true });
-const server = createServer({ secret: 'isolated-local-boot', publicDir: resolve(opt('dir', 'public')) });
+const publicDir = resolve(opt('dir', 'public'));
+const main = readFileSync(join(publicDir, 'js/main.js'), 'utf8');
+const dependency = main.match(/from\s*['"](\.\/engine\/part-[\w-]+\.js)['"]/)?.[1];
+const target = dependency ? new URL(dependency, 'http://localhost/js/main.js').pathname : '/js/ui/village-gates.js';
+const server = createServer({ secret: 'isolated-local-boot', publicDir });
 const serve = server.listeners('request');
 server.removeAllListeners('request');
 let fault, failures, visits;
 server.on('request', (req, res) => {
   const path = new URL(req.url, 'http://localhost').pathname;
   if (path === '/') visits++;
-  if (fault && path === '/js/ui/village-gates.js') {
+  if (fault && path === target) {
     failures++;
     res.setHeader('Cache-Control', fault === 'version' ? 'public, max-age=600' : 'no-store');
     if (fault === 'version') {

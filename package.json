@@ -9,7 +9,7 @@
     "dev": "node --watch server.js --dev",
     "lab": "node gms/3001/serve.mjs",
     "bots": "node tools/bots.mjs",
-    "itch": "node tools/build-itch.mjs",
+    "itch": "node tools/build-itch.mjs --bundle",
     "windows": "node tools/build-windows.mjs",
     "windows:check": "node desktop/check.mjs",
     "test": "node --test \"test/*.test.js\""
@@ -20,6 +20,7 @@
   "devDependencies": {
     "@electron/packager": "20.3.0",
     "electron": "45.3.1",
+    "esbuild": "0.28.2",
     "playwright-core": "1.65.0"
   }
 }

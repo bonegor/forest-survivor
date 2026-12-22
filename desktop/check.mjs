@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream, mkdirSync, mkdtempSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { _electron } from 'playwright-core';
 import { windowsPaths } from '../tools/build-windows.mjs';
 import { SCORE_VERSION } from '../public/js/engine/music-output.js';
@@ -14,10 +14,13 @@ import { SaveStore } from './save-store.cjs';
 
 const demo = process.argv.includes('--demo');
 const archive = process.argv.includes('--archive');
+const demoSave = process.argv.find(arg => arg.startsWith('--demo-save='))?.slice('--demo-save='.length);
+if (demo && demoSave) throw Error('Use --demo-save with the full edition to exercise the handoff.');
 const { title, directory, zip } = windowsPaths(demo);
 const test = mkdtempSync(join(tmpdir(), 'Forest Survivor – QA '));
 const unpack = join(test, 'Extracted');
-const exe = join(archive ? join(unpack, title) : directory, title + '.exe');
+const root = archive ? unpack : directory;
+const exe = join(root, title + '.exe');
 const profile = join(test, title);
 const progress = join(profile, 'Progress');
 const settings = demo ? 'fs_demo_settings' : 'fs_settings';
@@ -30,7 +33,9 @@ async function extract() {
   assert.equal(readFileSync(zip + '.sha256', 'utf8').trim(), digest.digest('hex') + '  ' + basename(zip));
   mkdirSync(unpack);
   const names = execFileSync('tar.exe', ['-tf', zip], { windowsHide: true, encoding: 'utf8' }).trim().split(/\r?\n/);
-  assert.ok(names.every(name => name.startsWith(title + '/') && !name.includes('..') && !/[\\:]/.test(name)));
+  assert.ok(names.includes('.itch.toml') && names.includes(title + '.exe') && names.includes('resources/app.asar'));
+  assert.ok(names.every(name => name && !name.startsWith('/') && !name.includes('..') && !/[\\:]/.test(name)));
+  assert.equal(new Set(names.map(n => n.toLowerCase())).size, names.length);
   execFileSync('tar.exe', ['-xf', zip, '-C', unpack], { windowsHide: true });
   console.log('Verified checksum and extracted', basename(zip));
 }
@@ -114,6 +119,8 @@ async function controls(page) {
 try {
   if (archive) await extract();
   assert.ok(existsSync(exe), 'Build with npm run windows first.');
+  assert.equal(readFileSync(join(root, '.itch.toml'), 'utf8').trim(),
+    '[[actions]]\nname = "play"\npath = "' + basename(exe) + '"', 'itch app launches this edition');
   new SaveStore(progress).write(settings, encodeURIComponent(JSON.stringify({
     musicDefaults: 'watchfire', musicTracks: { menu: 'hearthward', battle: 'map-themes', boss: 'crown-of-cinders', crypt: 'floor-themes' },
     music: .37, sfx: .35,
@@ -212,6 +219,29 @@ try {
     assert.equal(saved.read(user), updated);
     assert.equal(saved.read(demo ? 'fs_lprofile' : 'fs_demo_profile'), null);
     console.log('Portable save exported, imported and written to disk');
+    if (demoSave) {
+      // The untouched browser export from tools/itch-flow-check.mjs. Use
+      // the actual file picker and verify both disk snapshots after import.
+      const source = resolve(demoSave), text = readFileSync(source, 'utf8');
+      const incoming = await page.evaluate(async file => {
+        if (window.store.saveFileEdition(file) !== 'demo') throw Error('Expected a demo save');
+        const P = await import('./js/shared/profile.js');
+        return P.encodeState(P.packProfile(window.store.readSaveFile(file)));
+      }, text);
+      await click('detail_close');
+      await click('o_savefile');
+      const select = page.waitForEvent('filechooser', { timeout: 10000 });
+      await click('detail_import');
+      await (await select).setFiles(source);
+      await click('detail_load');
+      await page.waitForFunction(() => window.store.profile.heroes.includes('archer') && window.store.kept);
+      assert.deepEqual(await page.evaluate(() => window.store.profile.heroes), ['knight', 'archer', 'mage']);
+      const restored = new SaveStore(progress);
+      assert.equal(restored.read(user), incoming);
+      assert.equal(JSON.parse(readFileSync(restored.backup, 'utf8')).values[user], updated);
+      assert.equal(readFileSync(source, 'utf8'), text);
+      console.log('Browser demo save imported with all three heroes and original file intact');
+    }
   });
 } finally {
   // Windows may keep the freshly launched Electron executable mapped

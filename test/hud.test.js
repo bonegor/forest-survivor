@@ -529,6 +529,33 @@ test('boss health and plain name follow the visible boss instead of the top of t
   assert.equal(calls.length, 0, 'offscreen bosses have no persistent screen bar');
 }));
 
+test('the boss bar, including wide speech, leaves the hero clear in close combat', () => game((g, p) => {
+  const b = g.spawnBoss('boneking', p.x, p.y);
+  b.introT = 10;
+  b.slamAt = 0;
+  const { ctx } = recorder();
+  const z = g.cam.S / view.S, hx = (p.x - g.cam.x) * z, hy = (p.y - g.cam.y) * z;
+  for (const [dx, dy] of [[5, 58], [12, 77], [70, 68], [-70, 68]]) {
+    b.x = p.x + dx;
+    b.y = p.y + dy;
+    for (const speech of [null, { text: 'THE CROWN DOES NOT FALL!' }]) {
+      b.speech = speech;
+      for (const banner of [null, { x0: 80, x1: 400, top: 42, bottom: 95 }]) {
+        g.hud.bannerSpan = banner;
+        g.hud.drawBoss(ctx, 480, 1 / 60, 270);
+        g.hud.drawSpeech(ctx, 480, 270);
+        assert.equal(g.hud.barE, b);
+        const [x, y, w, h] = g.hud.barBox;
+        assert.ok(y >= g.hud.topLines() && y + h < 270);
+        assert.ok(x + w <= hx - 20 * z || x >= hx + 20 * z ||
+          y + h <= hy - 36 * z || y >= hy + 12 * z, 'plume to HP bar stays visible');
+        if (banner) assert.ok(y + h <= banner.top || y >= banner.bottom);
+        if (b.speech) assert.ok(w >= textWidth(b.speech.text) + 8);
+      }
+    }
+  }
+}));
+
 // The 22 November 2026 likeability review (BS-4): a gold mark through a boss's bar where his change
 // of phase lies, gone once it has come; none for a lord.
 test("a boss's bar marks where his phase changes in gold, until it has", () => game((g, p) => {

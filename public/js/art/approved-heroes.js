@@ -1,6 +1,6 @@
 import sheets from '../../assets/heroes-approved/game.js';
 import { normalWalkRate } from '../game/hero-animation.js';
-import { indexedBuffer } from './baked.js';
+import { indexedBuffer, frameSource } from './baked.js';
 
 // The header fields of a packed sheet that approvedSprite reads: all it needs but the pixels.
 export const SHEET_HEADER = ['anchorY', 'hires', 'idle', 'walk', 'attack', 'attackRelease', 'attackFps',
@@ -26,9 +26,9 @@ export function approvedArt(sheets) {
   const art = {};
   for (const [id, data] of Object.entries(sheets)) {
     const { w, h, idle, idleFps } = data;
-    let worldFrames, portraitFrames;
+    let portraitFrames;
     art[id] = {
-      gen: () => (worldFrames ??= data.frames.map(frame => indexedBuffer(data, frame, { x: 0, y: 0, w, h }))),
+      gen: frameSource(data.frames.length, i => indexedBuffer(data, data.frames[i], { x: 0, y: 0, w, h })),
       ...approvedSprite(id, data),
     };
     const standing = idle.map(i => data.frames[i]);

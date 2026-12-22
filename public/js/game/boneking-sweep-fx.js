@@ -1,3 +1,4 @@
+import { buildSprite } from '../engine/sprites.js';
 import { Telegraph } from './effects.js';
 
 const WARNING = '#e43b44';
@@ -67,8 +68,47 @@ function paintRows(ctx, cam, rows, dx, dy, color, alpha) {
   ctx.restore();
 }
 
+// Amber fletching previews the outgoing shots above the floor. The
+// red mark remains the exact ground attack. Both share the same wind-up.
+let arrow;
+function boneArrows(fx, ctx, cam, radial) {
+  const flight = fx.flight;
+  if (!flight) return;
+  arrow ??= buildSprite('bone_warning', { burst: false, frames: [[
+    '.....r....',
+    '.....or...',
+    '.....Yor..',
+    '..royYYor.',
+    'ryYwwwwwYr',
+    '..royYYor.',
+    '.....Yor..',
+    '.....or...',
+    '.....r....',
+  ]] }).frames[0];
+  const S = cam.S, progress = fx.t / fx.o.dur;
+  const distance = radial ? 38 + 18 * progress : 54 + 43 * progress;
+  const ox = fx.o.x - cam.x, oy = fx.o.y + flight.oy - cam.y;
+  for (const { dx, dy, ang } of flight.paths) {
+    const img = arrow.rotated(ang, 32);
+    ctx.drawImage(img, Math.round((ox + dx * distance - img.width / 2) * S),
+      Math.round((oy + dy * distance - img.height / 2) * S), img.width * S, img.height * S);
+  }
+}
+
+export class BoneKingNovaWarning extends Telegraph {
+  constructor(g, o, flight) {
+    super(g, o);
+    this.flight = flight;
+  }
+
+  drawThreat(ctx, cam) {
+    super.drawThreat(ctx, cam);
+    boneArrows(this, ctx, cam, true);
+  }
+}
+
 export class BoneKingSweepWarning extends Telegraph {
-  constructor(g, { area, dur, follow, onDone, active }) {
+  constructor(g, { area, dur, follow, onDone, active, flight }) {
     const x = follow?.x ?? 0;
     const y = follow?.y ?? 0;
     super(g, { x, y, dur, follow });
@@ -76,6 +116,7 @@ export class BoneKingSweepWarning extends Telegraph {
     this.originY = y;
     this.startLife = follow?.life ?? 0;
     this.active = active;
+    this.flight = flight;
     this.footprint = rasterize(area.map(([px, py]) => [px - x, py - y]));
     if (onDone) {
       this.o.onDone = () => {
@@ -102,5 +143,6 @@ export class BoneKingSweepWarning extends Telegraph {
   drawThreat(ctx, cam) {
     const alpha = this.g.settings.softFlash ? 0.9 : 0.83 + 0.14 * Math.sin(this.t * 20);
     paintRows(ctx, cam, this.footprint.edge, this.o.x, this.o.y, WARNING_EDGE, alpha);
+    boneArrows(this, ctx, cam, false);
   }
 }

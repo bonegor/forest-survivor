@@ -9,6 +9,8 @@ import subprocess
 import sys
 import zipfile
 
+from itch_kit import build_launch, descriptions
+
 DIST = Path('dist')
 KIT = DIST / 'press-kit'
 ART = {
@@ -70,8 +72,11 @@ def verify_builds():
         checksum(archive, write=True)
         windows = DIST / (prefix + 'windows-x64.zip')
         checksum(windows)
-        with zipfile.ZipFile(windows) as z:
-            check(z.testzip() is None, windows)
+        title = 'Forest Survivor Demo' if demo else 'Forest Survivor'
+        playable = DIST / title
+        contents = [p.relative_to(playable).as_posix() for p in playable.rglob('*') if p.is_file()]
+        check({'.itch.toml', title + '.exe', 'resources/app.asar'} <= set(contents), windows)
+        verify(windows, playable, contents)
 
 
 def press():
@@ -95,9 +100,18 @@ def press():
     check(a['codec_name'] == 'aac' and a['channels'] == 2, video)
     check(all(abs(float(s['duration']) - 46) < .024 for s in streams), video)
 
-    files = [*images, video]
+    subtitles = 'forest-survivor.vtt'
+    source = Path('public/guide') / subtitles
+    cues = source.read_text(encoding='utf-8')
+    check(cues.startswith('WEBVTT') and '00:00:46.000' in cues and cues.count('-->') == 14, subtitles)
+    shutil.copyfile(source, KIT / subtitles)
+    files = [*images, video, subtitles]
     for name in ('captions.md', 'store-copy.md'):
         shutil.copyfile(Path('release') / name, KIT / name)
+        files.append(name)
+    for edition, html in descriptions().items():
+        name = f'listing-{edition}.html'
+        (KIT / name).write_text(html, encoding='utf-8', newline='\n')
         files.append(name)
     # Copy only the text notices shipped in the full web build. Keep their
     # paths intact and leave all game assets, saves and editor files out.
@@ -118,7 +132,7 @@ def press():
     with zipfile.ZipFile(archive, 'w') as z:
         for name in sorted(files):
             info = zipfile.ZipInfo(name)
-            if name.endswith(('.md', '.txt', '.json')):
+            if name.endswith(('.md', '.txt', '.json', '.vtt', '.html')):
                 info.compress_type = zipfile.ZIP_DEFLATED
             with (KIT / name).open('rb') as f, z.open(info, 'w') as target:
                 shutil.copyfileobj(f, target)
@@ -130,3 +144,4 @@ if __name__ == '__main__':
     press()
     if '--verify-builds' in sys.argv:
         verify_builds()
+        build_launch(DIST, sha)

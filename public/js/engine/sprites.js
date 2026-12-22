@@ -2,9 +2,7 @@
 // needs at runtime: mirrored, white hit-flash, unlit "emissive" masks,
 // tints and pre-rotated copies.
 
-import { ART, resolveFrames } from '../art/defs.js';
-import { POLISHED_HERO_ART } from '../art/heroes-v1/index.js';
-import { V2_HERO_ART } from '../art/heroes-v2/index.js';
+import { GAME_ART, resolveFrames } from '../art/defs.js';
 import { PAL, packedPalette, OUTLINE } from '../art/palette.js';
 import * as px from './pixels.js';
 import { pixelImage, TAU } from './util.js';
@@ -196,21 +194,13 @@ export class Frame {
 
 export const SPR = {};
 
-// The Wild Mushroom is a property of the runner. A preview, a second game and
-// the heroes by the fire keep their normal sheets while that runner changes.
-const wildSheets = new Map();
-function heroSheet(player, name) {
-  if (!player?.buff?.('wildcap') || !V2_HERO_ART[name]) return SPR[name];
-  if (!wildSheets.has(name)) wildSheets.set(name, buildSprite(name, V2_HERO_ART[name]));
-  return wildSheets.get(name);
-}
-
+// All game views share the original sheets, including during temporary buffs.
 export function heroSprite(player) {
-  return heroSheet(player, player?.hero?.sprite);
+  return SPR[player?.hero?.sprite];
 }
 
 export function heroPose(player) {
-  return heroSheet(player, player.hero.pose) || heroSprite(player);
+  return SPR[player.hero.pose] || heroSprite(player);
 }
 
 // A tuned sprite's colours (def.palette, baked by tools/bake-tune.mjs into art/tuned.js): from a
@@ -284,17 +274,21 @@ export function spriteBuffers(def) {
 function buildFrames(def) {
   // Native procedural sheets can have hundreds of attack × stride combinations.
   // Visiting a camp with every recruit should only draw the idle poses in view.
-  if (def.drawFrame && !def.palette && !def.rim && def.outline === false) {
-    const frames = new Array(def.frameCount);
+  if ((def.drawFrame || def.gen?.frame) && !def.palette && !def.rim && def.outline === false) {
+    const frames = new Array(def.frameCount ?? def.gen.frameCount);
     const glow = def.emissive ? new Set([...def.emissive].map(key => pal[key])) :
       def.glow?.length ? new Set(def.glow) : null;
     for (let i = 0; i < frames.length; ++i) {
       Object.defineProperty(frames, i, { configurable: true, enumerable: true, get() {
-        const value = new Frame(def.drawFrame(i), glow);
+        const buf = def.drawFrame ? def.drawFrame(i) : px.snapAlpha(def.gen.frame(i));
+        const value = new Frame(buf, glow);
         Object.defineProperty(frames, i, { value, enumerable: true, configurable: true, writable: true });
         return value;
       } });
     }
+    // Falls are posed from the original guard even if the hero dies
+    // mid-stride. Normalise its edge alpha before a rig reads the source.
+    if (!def.drawFrame && def.idle) for (const i of def.idle) void frames[i];
     return { frames, anchorY: def.anchorY };
   }
   const { frames, emissive, anchorY } = spriteBuffers(def);
@@ -363,8 +357,8 @@ function deferSprite(name, build) {
   } });
 }
 
-export function buildSprites(overrides = POLISHED_HERO_ART) {
-  for (const [name, def] of Object.entries({ ...ART, ...overrides })) {
+export function buildSprites(overrides = {}) {
+  for (const [name, def] of Object.entries({ ...GAME_ART, ...overrides })) {
     // Keep the limited particle palette in exactly the same order across heroes and maps.
     registerBurstColours(def);
     deferSprite(name, () => buildSprite(name, def));

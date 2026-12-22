@@ -18,8 +18,8 @@ footer{border-top:1px solid #303952;margin-top:20px;padding:14px 0}output{color:
 <header><h1>Forest Survivor · Hero comparison</h1>
 <nav>
 <select id="compare" aria-label="Compare costumes">
-<option value="restored">Original and restored</option>
-<option value="wild">Restored and mushroom</option>
+<option value="restored">Redraw and original</option>
+<option value="wild">V2 and original</option>
 </select>
 <select id="hero" aria-label="Hero"></select>
 <select id="action" aria-label="Action">
@@ -34,10 +34,10 @@ footer{border-top:1px solid #303952;margin-top:20px;padding:14px 0}output{color:
 <button id="pause">Pause</button><button id="step">Step</button><button id="reset">Reset</button></nav>
 </header>
 <main>
-<article><h2 id="oldTitle">Original V1</h2><canvas id="old"></canvas><section><canvas id="oldDetail"></canvas><p id="oldNote"></p></section></article>
-<article><h2 id="currentTitle">Restored V1 · Default</h2><canvas id="current"></canvas><section><canvas id="currentDetail"></canvas><p id="currentNote"></p></section></article>
+<article><h2 id="oldTitle">Archive · Redraw</h2><canvas id="old"></canvas><section><canvas id="oldDetail"></canvas><p id="oldNote"></p></section></article>
+<article><h2 id="currentTitle">Original V1 · In game</h2><canvas id="current"></canvas><section><canvas id="currentDetail"></canvas><p id="currentNote"></p></section></article>
 </main>
 <footer><output id="status"></output><span>Take control with WASD or arrows. Hold X in a crypt to strike.</span>
-<small>Heroes attack automatically in the field. Choose Crypt to see a manual strike. The Wild Mushroom grants the V2 costume for 20 seconds in a run. This comparison holds each costume for as long as you like and uses a temporary roster.</small></footer>
+<small>Heroes attack automatically in the field. Choose Crypt to see a manual strike. The right side shows the original in-game artwork. The left side shows an archived experiment. The comparison uses a temporary roster.</small></footer>
 <script type="module" src="/compare.js"></script>
 </html>

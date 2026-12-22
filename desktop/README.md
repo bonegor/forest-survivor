@@ -13,7 +13,7 @@ npm run windows
 npm run windows:check -- --archive
 ```
 
-The playable folder is `dist/Forest Survivor/`. Distribute `dist/forest-survivor-windows-x64.zip` and provide its companion `.zip.sha256`. To see the hash independently, run `Get-FileHash -Algorithm SHA256 .\dist\forest-survivor-windows-x64.zip`.
+The playable folder is `dist/Forest Survivor/`. Distribute `dist/forest-survivor-windows-x64.zip` and provide its companion `.zip.sha256`. Both Windows ZIPs have the [itch.io app manifest](https://itch.io/docs/itch/integrating/manifest.html) and executable at the archive root. Extract each one to its own empty folder. To see the hash independently, run `Get-FileHash -Algorithm SHA256 .\dist\forest-survivor-windows-x64.zip`.
 
 For the free demo, use the same commands with the demo flag.
 
@@ -27,6 +27,8 @@ This produces `dist/Forest Survivor Demo/` and `dist/forest-survivor-demo-window
 For a faster local check, `npm run windows -- --no-zip` updates **only the playable folder**. Test this folder with `npm run windows:check`. The previous ZIP and hash stay unchanged. Close any running copy before rebuilding. Generated packages live under `dist/` outside version control.
 
 The archive check verifies the hash, extracts the download, and launches the actual packaged executable twice with a temporary Windows profile. It checks release mode, isolation from Node, score migration, song playback and seeking, the sound library, cancelling window close during a run, banking progress, and exporting and importing a portable save. It runs with hidden windows and muted output. It does not evaluate speaker quality, controller feel or the install experience on another PC.
+
+The [release checklist](../release/README.md) generates a real demo save in a cross-site browser frame. Pass that file to the full edition with `npm run windows:check -- --archive --demo-save=tools/out/demo-handoff/profile.txt` to verify the transfer. Each Windows folder includes an `.itch.toml` launch action. Check the packaged folder with `butler validate "dist/Forest Survivor"` or `butler validate "dist/Forest Survivor Demo"`.
 
 ## Progress and updates
 

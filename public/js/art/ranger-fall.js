@@ -1,3 +1,4 @@
+import { readFrame } from './baked.js';
 import { fromRows } from '../engine/pixels.js';
 import { packedPalette } from './palette.js';
 import { SOUL_RELEASE, appendDecay, blank, cut, departingSoul, fallFrameAt, paint, segment, turn } from './hero-fall.js';
@@ -115,7 +116,7 @@ export function rangerFall(ranger) {
     cues: [{ time: SOUL_RELEASE, sound: 'souldepart' }],
     gen() {
       if (frames) return frames;
-      const standing = ranger.gen()[ranger.idle[0]];
+      const standing = readFrame(ranger, ranger.idle[0]);
       const parts = separateBody(standing);
       frames = poses.map((pose, i) => i ? fallPose(standing, parts, pose) : standing);
       const remains = blank(standing.w, standing.h);

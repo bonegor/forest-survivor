@@ -194,6 +194,53 @@ test('a Dungeon guardian felled deep in a wall leaves its loot and its stairs on
   assert.ok(w.free(w.stairs.x, w.stairs.y) && heroWalk(w, p)[s] >= 0, 'on open floor the hero can walk to');
 }, 'dungeon'));
 
+test('Dungeon Run lights a continuous route around walls to the next floor', () => {
+  for (const seed of [231, 737, 4242]) gameCase(g => {
+    const w = g.world, p = g.player, { cx, cy } = w.guardRoom;
+    w.openStairs((cx + 0.5) * T, (cy + 0.5) * T);
+    const stairs = w.stairs;
+    assert.equal(w.exit, null, 'the crypt entrance remains independent');
+    assert.ok(w.way.path.length > 3);
+    assert.deepEqual(w.marker(), [stairs.x, stairs.y, '#63c74d', 'stairs']);
+    for (const start of [w.start, w.way.path[2]]) {
+      p.x = start.x;
+      p.y = start.y;
+      w.updateWay(1 / 60);
+      const path = w.way.path;
+      assert.ok(Math.hypot(path[0].x - p.x, path[0].y - p.y) < 12);
+      assert.ok(Math.hypot(path.at(-1).x - stairs.x, path.at(-1).y - stairs.y) < 12);
+      for (const [i, pt] of path.entries()) {
+        assert.ok(w.free(pt.x, pt.y) && w.seenAt(pt.x, pt.y), 'every light is visible and on open floor');
+        if (!i) continue;
+        const prev = path[i - 1];
+        assert.ok(pt.d > prev.d && pt.d - prev.d <= Math.SQRT2 * T + 1e-6);
+        assert.ok(w.free(prev.x, pt.y) && w.free(pt.x, prev.y), 'no corner cuts through solid walls');
+      }
+    }
+  }, 'dungeon', seed);
+});
+
+test('stairs that open under the hero explain how to arm them and wait for a return', () => gameCase(g => {
+  const w = g.world, p = g.player, { cx, cy } = w.startRoom;
+  let prompt;
+  g.banner = (_, text) => { prompt = text; };
+  p.x = (cx + 0.5) * T;
+  p.y = (cy + 0.5) * T;
+  w.openStairs(p.x, p.y);
+  assert.match(prompt, /step off and back/i);
+  let entries = 0;
+  g.descend = () => entries++;
+  w.update(1 / 60);
+  assert.equal(entries, 0);
+  assert.equal(w.stairs.armed, false);
+  p.y += T;
+  w.update(1 / 60);
+  assert.equal(w.stairs.armed, true);
+  p.y -= T;
+  w.update(1 / 60);
+  assert.equal(entries, 1);
+}, 'dungeon'));
+
 // A Dungeon Run floor's horde comes straight through the walls (steer and tooFar read no flow field
 // there): no flow field is laid, only the ring of tiles it comes in by.
 test('a Dungeon Run floor lays no flow field, only its spawn ring', () => gameCase((g) => {

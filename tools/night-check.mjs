@@ -2,7 +2,7 @@
 // CPU profiling or screenshots during combat. Allow about 20 minutes.
 // node tools/night-check.mjs [--channel=chrome] [--seed=3111] [--dir=public] [--out=tools/out/night]
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 import { createServer } from '../server.js';
@@ -10,17 +10,21 @@ import { createServer } from '../server.js';
 const opt = (k, fallback) => process.argv.find(arg => arg.startsWith('--' + k + '='))?.slice(k.length + 3) || fallback;
 const out = resolve(opt('out', 'tools/out/night')), seed = Number(opt('seed', 3111));
 mkdirSync(out, { recursive: true });
-const server = createServer({ secret: 'private-night-test', publicDir: resolve(opt('dir', 'public')) });
+const root = resolve(opt('dir', 'public'));
+const manifest = resolve(root, 'release-manifest.json');
+const demo = existsSync(manifest) && JSON.parse(readFileSync(manifest, 'utf8')).edition === 'demo';
+const bundled = !existsSync(resolve(root, 'js/engine/glbatch.js'));
+const server = createServer({ secret: 'private-night-test', publicDir: root });
 await new Promise(done => server.listen(0, '127.0.0.1', done));
 
 // Executed in the page. Steer through the same game screen and reward overlays as a player.
 // The strategy sees one new position per frame. A seed fixes the rolls, not the frame rate.
-async function play(seed) {
+async function play({ seed, demo, bundled }) {
   const { app, input } = window.__fs;
   const { Driver } = await import('/js/bots/driver.js');
   const { mulberry32 } = await import('/js/engine/util.js');
   const { musicState } = await import('/js/engine/audio.js');
-  const { gpuWhy } = await import('/js/engine/glbatch.js');
+  const gpuWhy = bundled ? () => 'bundled' : (await import('/js/engine/glbatch.js')).gpuWhy;
   const P = await import('/js/shared/profile.js');
   app.store.mode = 'local';
   const p = app.store.profile;
@@ -32,7 +36,7 @@ async function play(seed) {
   app.store.reload();
   const balance = () => ({ runs: app.store.profile.runs, gold: app.store.profile.gold });
   const initial = balance();
-  app.choice = { hero: 'knight', map: 'forest', mode: 's15', diff: 'easy', nightmare: false, oaths: [] };
+  app.choice = { hero: 'knight', map: demo ? 'desert' : 'forest', mode: 's15', diff: 'easy', nightmare: false, oaths: [] };
   Math.random = mulberry32(seed);
   app.startRun();
   const screen = app.screen, g = screen.game, frame = screen.frame.bind(screen), pl = g.player;
@@ -158,7 +162,26 @@ try {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   // The distributor omits the test driver. Supply only those modules in this browser,
   // leaving the packaged game, its loader and its saves untouched on disk.
-  if (!existsSync(resolve(opt('dir', 'public'), 'js/bots/driver.js'))) {
+  if (bundled) {
+    // Serve a test-only controller to this tab. The scoring logic needs the
+    // real tile size and potion rule, but none of the renderer or hero sheets.
+    const { build } = await import('esbuild');
+    const { TILE } = await import('../public/js/game/dungeon.js');
+    const { leaveMedicine } = await import('../public/js/game/pickups.js');
+    const parts = {
+      '../engine/input.js': 'export const input = window.__fs.input;',
+      '../game/dungeon.js': 'export const TILE = ' + TILE,
+      '../game/pickups.js': 'export const leaveMedicine = ' + leaveMedicine,
+    };
+    const driver = await build({
+      entryPoints: ['public/js/bots/driver.js'], write: false, format: 'esm', bundle: true,
+      plugins: [{ name: 'night', setup(api) {
+        api.onResolve({ filter: /./ }, ({ path }) => Object.hasOwn(parts, path) ? { path, namespace: 'night' } : undefined);
+        api.onLoad({ filter: /./, namespace: 'night' }, ({ path }) => ({ contents: parts[path] }));
+      } }],
+    });
+    await page.route('**/js/bots/driver.js', route => route.fulfill({ contentType: 'text/javascript', body: driver.outputFiles[0].text }));
+  } else if (!existsSync(resolve(root, 'js/bots/driver.js'))) {
     await page.route(/\/js\/bots\/[\w-]+\.js$/, route => {
       const file = new URL(route.request().url()).pathname.split('/').pop();
       return route.fulfill({ path: resolve('public/js/bots', file), contentType: 'text/javascript' });
@@ -172,7 +195,7 @@ try {
   await page.waitForFunction(() => window.__fs?.app.screenName === 'title');
   await page.keyboard.press('Enter');
   await page.waitForTimeout(600);
-  await page.evaluate(play, seed);
+  await page.evaluate(play, { seed, bundled, demo });
   let last = 0, active = 0, split = 0, state;
   do {
     // Poll sparsely during play, then catch the settled results between
@@ -203,7 +226,7 @@ try {
   const changes = r.events.filter(([type]) => type === 'song').map(e => e[3]);
   const bosses = ['combat-bull-rush', 'combat-wingclap', 'combat-sky-hunt'];
   assert.deepEqual(changes.filter(id => bosses.includes(id)), bosses);
-  assert.ok(changes.includes('combat-outfox'));
+  assert.ok(changes.includes(demo ? 'combat-saltwind' : 'combat-outfox'));
   console.log('Songs in order', changes, 'longest gap (s)', r.longestGap);
   assert.ok(r.events.some(([type, , , id]) => type === 'song' && id === 'victory'));
   console.log('Victory verified after reload', r.reloaded, 'active frame ms (p50, p95, p99, max)', r.ms);

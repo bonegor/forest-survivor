@@ -1,20 +1,25 @@
 // Real browser collection flow against a running server, using disposable cookies.
-// node tools/loot-flow-check.mjs [http://localhost:3000]
+// node tools/loot-flow-check.mjs [http://localhost:3000 | --dir=dist/itch] [--out=...]
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { createServer } from '../server.js';
 import { chromium } from 'playwright-core';
 
-const out = 'tools/out/loot-flow';
+const opt = k => process.argv.find(s => s.startsWith('--' + k + '='))?.slice(k.length + 3);
+const out = opt('out') || 'tools/out/loot-flow';
 mkdirSync(out, { recursive: true });
 const executablePath = process.env.CHROME_PATH || [process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean)
   .flatMap(root => ['Google/Chrome/Application/chrome.exe', 'Microsoft/Edge/Application/msedge.exe'].map(file => join(root, file))).find(existsSync);
 const browser = await chromium.launch({ executablePath });
 const errors = [];
+const server = opt('dir') && createServer({ secret: 'local-loot-test', publicDir: resolve(opt('dir')) });
 try {
+  if (server) await new Promise(ready => server.listen(0, '127.0.0.1', ready));
   const page = await browser.newPage({ viewport: { width: 1568, height: 699 } });
   page.on('pageerror', e => errors.push(e.message));
-  await page.goto(process.argv[2] || 'http://localhost:3000');
+  await page.goto(server ? 'http://127.0.0.1:' + server.address().port :
+    process.argv.slice(2).find(arg => !arg.startsWith('--')) || 'http://localhost:3000');
   await page.waitForFunction(() => window.__fs?.app.screenName === 'title');
   await page.locator('#game').click();
   const settle = () => page.waitForFunction(() => window.__fs.app.ui.lockT === 0);
@@ -120,4 +125,5 @@ try {
   console.log(`Screenshots: ${out}`);
 } finally {
   await browser.close();
+  server?.close();
 }

@@ -20,21 +20,31 @@ function makeRows(cols) {
 }
 const list = makeRows(1), pairs = makeRows(2);
 
-export function armoryLayout(W, H) {
-  const portrait = H >= 400 && H > W * 1.15;
+export function armoryLayout(W, H, tap = 0, safe = {}) {
+  const available = W - (safe.left || 0) - (safe.right || 0);
+  H -= safe.bottom || 0;
+  const portrait = H >= 400 && H > available * 1.15;
   const rows = portrait ? pairs : list;
-  const width = Math.min(W - (portrait ? 16 : 24), 540), x = Math.round((W - width) / 2);
+  const width = Math.min(available - (portrait ? 16 : 24), 540);
+  const x = (safe.left || 0) + Math.round((available - width) / 2);
   const listW = portrait ? width : Math.min(190, Math.floor(width * .46));
   const top = portrait ? 38 : 43, detailX = portrait ? x : x + listW + 10;
   const detailW = portrait ? width : width - listW - 10;
-  const reserved = portrait ? clamp(Math.round(H / 4), 159, 196) : 0;
   // Leave the Buy and Back buttons in place when scrolling or buying.
-  const space = H - top - (portrait ? reserved + 54 : 34);
-  const step = portrait ? clamp(Math.floor(space / rows.length), 29, 50) : 22;
+  // Reserve the bottom strip first so a side-on phone has room for a
+  // deliberate Buy, separated from Refund, and a visible rank preview.
+  const footerH = portrait ? Math.max(29, tap) : clamp(tap, 13, Math.max(13, H - 202));
+  const footerY = H - footerH - 7;
+  const reserved = portrait ? clamp(Math.round(H / 4), 159, 196) : 0;
+  const space = footerY - top - (portrait ? reserved + 18 : 14);
+  const step = portrait ? clamp(Math.floor(space / rows.length), 29, 50)
+    : clamp(tap + 2, 22, Math.max(22, Math.floor(space / 4)));
   const height = Math.floor(space / step) * step;
-  const detailH = portrait ? reserved : Math.min(height, detailW < 150 ? 218 : 184);
-  const detailY = portrait ? H - 48 - detailH : top;
-  return { portrait, ids, rows, x, top, listW, height, step, detailX, detailY, detailW, detailH };
+  const cap = detailW < 150 ? 218 : 184;
+  const detailH = portrait ? reserved : tap ? Math.min(space, cap + Math.max(0, tap - 16)) : Math.min(height, cap);
+  const detailY = portrait ? footerY - 12 - detailH : top;
+  const buyH = Math.max(portrait ? clamp(Math.round(H / 22), 25, 38) : 16, Math.min(tap, detailH - 118));
+  return { portrait, ids, rows, x, top, listW, height, step, detailX, detailY, detailW, detailH, footerH, footerY, buyH };
 }
 
 // Move within a group or to the same column in the next group. A short

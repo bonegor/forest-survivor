@@ -406,3 +406,45 @@ test('Journey offers the selected hero’s web guide without changing roster, ge
     else globalThis.window = original;
   }
 });
+
+test('on a phone the hero actions clear the scroll areas and use the width under the stage', () => {
+  const { S, dpr } = view, device = input.device;
+  input.device = 'touch';
+  try {
+    const { screen, ui } = openRoster(HERO_ORDER);
+    for (const [w, h, scale, ratio] of [[293, 633, 4, 3], [320, 568, 2, 2], [240, 494, 3, 2],
+      [568, 320, 2, 2], [633, 293, 4, 3], [480, 240, 3, 2]]) {
+      Object.assign(view, { S: scale, dpr: ratio });
+      screen.draw(ctx, w, h, .3);
+      const L = screen.layout;
+      const bottom = Math.max(L.info.y + L.info.h, L.roster.y + L.roster.h);
+      const actions = ['back', 'equipment', 'journey', 'hero_continue'].map(id => ui.items.find(i => i.id === id));
+      for (const [i, a] of actions.entries()) {
+        assert.ok(a && a.h * scale / ratio >= 38, `${w}×${h} ${a?.id}`);
+        assert.ok(a.y > bottom && a.x >= 0 && a.x + a.w <= w && a.y + a.h <= h);
+        for (const b of actions.slice(0, i)) {
+          assert.ok(a.x > b.x + b.w || b.y > a.y + a.h, 'separate targets');
+        }
+      }
+      if (L.portrait) {
+        assert.deepEqual(L.stage, heroSelectionLayout(w, h).stage);
+        assert.equal(actions[2].x + actions[2].w, L.x + L.width);
+      }
+    }
+  } finally { Object.assign(view, { S, dpr }); input.device = device; }
+});
+
+test('the hero buttons stay out of the side notch and home bar, and health recovery keeps its units', () => {
+  for (const [w, h, safe] of [[633, 293, { left: 44, right: 33, bottom: 16 }], [293, 633, { bottom: 26 }]]) {
+    const L = heroSelectionLayout(w, h, 23, 30, safe);
+    assert.ok(L.back[0] >= (safe.left || 0));
+    assert.ok(L.play.x + L.play.w <= w - (safe.right || 0));
+    assert.ok(L.journey[1] + L.journey[3] <= h - safe.bottom);
+    assert.ok(L.play.y + L.play.h <= h - safe.bottom);
+  }
+  const { screen } = openRoster(HERO_ORDER);
+  const images = [];
+  const rec = new Proxy(ctx, { get: (t, key) => key === 'drawImage' ? image => images.push(image) : t[key] });
+  screen.draw(rec, 293, 633, .1);
+  assert.ok(images.includes(textCanvas('Regen 0.3 HP/s', '#c0cbdc')));
+});

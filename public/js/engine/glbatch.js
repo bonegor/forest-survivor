@@ -618,6 +618,8 @@ export function gpuBatch() {
   return batch.lost ? null : batch;
 }
 export const gpuWhy = () => (gpuBatch(), why);
+// A developer who explicitly requests the GPU should always keep it.
+export const canTryCanvas = () => !!gpuBatch() && asked() !== '1';
 
 // At boot (main.js, beside engine/warm.js): the batch made, its canvas the screen's size, and one
 // pass of each kind drawn and laid on a scratch canvas (a picture, a cut, a soft cut, a smoothed

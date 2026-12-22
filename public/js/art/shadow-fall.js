@@ -1,3 +1,4 @@
+import { readFrame } from './baked.js';
 import { fromRows } from '../engine/pixels.js';
 import { SOUL_RELEASE, appendDecay, blank, cut, fallFrameAt, paint, sinkingSoul } from './hero-fall.js';
 import { packedPalette } from './palette.js';
@@ -95,7 +96,7 @@ export function shadowFall(sprite) {
     cues: [{ time: SOUL_RELEASE, sound: 'souldepart' }],
     gen() {
       if (frames) return frames;
-      const standing = sprite.gen()[sprite.idle[0]];
+      const standing = readFrame(sprite, sprite.idle[0]);
       const parts = splitCloak(standing);
       frames = poses.map((_, index) => index ? drawPose(standing, parts, index) : standing);
       const remains = blank(standing.w, standing.h);

@@ -1,6 +1,5 @@
 // A night sworn under oaths names them as it starts, beside the map's own banner, with the gold they
-// raise; a Daily Night names its day (Game's constructor). A night under none, Ranked and the Dungeon
-// Run open as ever.
+// raise; a Daily Night names its day (Game's constructor). Unlimited Survival shows the time to full strength.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
@@ -39,9 +38,9 @@ test('more than three oaths are counted, not named', () => {
   assert.deepEqual(b[1], { title: 'Oaths sworn · heat 6', sub: '4 oaths · gold +60%' });
 });
 
-test('a night under none, and Ranked, open as ever', () => {
+test('an ordinary night has one banner and Unlimited Survival explains the opening without taking oaths', () => {
   assert.equal(opening({}).length, 1);
   const ranked = opening({ mode: 'ranked', oaths: ['iron'] });
   assert.equal(ranked.length, 1);
-  assert.equal(ranked[0].title, 'The Endless Night');
+  assert.deepEqual(ranked[0], { title: 'Unlimited Survival', sub: 'Collect gems early. Full horde at 2:00.' });
 });

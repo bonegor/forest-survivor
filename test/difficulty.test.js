@@ -9,10 +9,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
-import { Spawner, isFew, WAVE, waveAt, PACK_LEAST } from '../public/js/game/spawner.js';
+import { Spawner, runMore, isFew, WAVE, waveAt, PACK_LEAST } from '../public/js/game/spawner.js';
 import { armored, BASE_SPEED } from '../public/js/game/player.js';
 import { NORMAL, VETERAN, ELITE, GAME_SPEED, HARDER, FOE_SPEED, CHAMPION_RATE, DIFFS, moveFor } from '../public/js/data/difficulty.js';
-import { minuteMore, CROWD, VETERAN_CROWD, ELITE_CROWD } from '../public/js/shared/population.js';
+import { steadyRate, minuteMore, CROWD, VETERAN_CROWD, ELITE_CROWD } from '../public/js/shared/population.js';
 import { monsterHp, nightHpScale, hpScale } from '../public/js/data/waves.js';
 import { ENEMIES, CRYPT_LORD } from '../public/js/data/enemies.js';
 import { MAPS } from '../public/js/data/maps.js';
@@ -451,7 +451,9 @@ test('Nightmare doubles steady spawns and timed groups at 1:00 in Survival and D
     for (const [time, doubling] of [[59.99, 1], [60, 2]]) {
       for (const g of [night, elite, normal, plain]) g.time = time;
       const label = `${mode} at ${time}s`;
-      const rate = elite.spawner.waveRate(elite.phase) * 3 * doubling;
+      // Nightmare multiplies the full Elite budget, even in the first two
+      // minutes that get a gradual start on the ordinary Elite dungeon.
+      const rate = steadyRate(night.phase, ELITE, mode) * runMore(elite) * waveAt(elite.spawner.waveClock) * 3 * doubling;
       const s = night.spawner;
       assert.ok(Math.abs(s.waveRate(night.phase) - rate) < 1e-10, label);
       assert.equal(normal.spawner.waveRate(normal.phase), plain.spawner.waveRate(plain.phase), label);
@@ -558,6 +560,53 @@ test('the horde pays its map\'s experience on every difficulty; champions, crypt
   // Fired at 9½ minutes: Normal's wolves, an eighth of Veteran's third, were round(2.47) = 2.
   const n = game({ diff: 'easy' });
   assert.equal(asks(n, () => n.spawner.fire({ type: 'pack', enemy: 'wolf', count: 8 }, 13.3)).length, PACK_LEAST);
+});
+
+test('only the first Elite dungeon floor opens gradually and pays extra XP for its steady stream', () => {
+  for (const [diff, nightmare, floor, gradual] of [
+    ['easy', false, 1, false], ['medium', false, 1, false], ['hard', true, 1, false],
+    ['hard', false, 1, true], ['hard', false, 2, false], ['hard', false, 3, false],
+  ]) {
+    const g = game({ mode: 'dungeon', diff, nightmare });
+    if (floor > 1) g.enterFloor(floor);
+    const sp = g.spawner;
+    sp.acc = 0;
+    sp.pickType = () => 'rat';
+    g.world.spawnPoint = () => ({ x: 0, y: 0 });
+    assert.equal(sp.initialOwed(g.phase) === 0, gradual || diff === 'easy');
+    for (const t of [0, 60, 120, 150]) {
+      g.time = t;
+      const share = gradual ? 0.125 + 0.875 * Math.min(1, t / 120) ** 3 : 1;
+      const full = steadyRate(g.phase, g.diff, 'dungeon') * runMore(g);
+      assert.ok(Math.abs(sp.rate(g.phase) - full * share) < 1e-10);
+      sp.owed = 1;
+      const rat = asks(g, () => sp.update(1 / 60)).find(spawn => spawn.steady);
+      assert.equal(rat.xpMul, g.map.foe.xp * Math.min(3, 1 / share));
+    }
+  }
+});
+
+test('Unlimited Survival builds to the full Elite stream over two minutes without an opening backlog', () => {
+  const endless = game({ mode: 'ranked', diff: 'easy' });
+  const elite = game({ mode: 's15', map: 'forest', diff: 'hard' });
+  const sp = endless.spawner;
+  assert.equal(endless.diff, ELITE);
+  assert.equal(sp.initialOwed(0), 0);
+  assert.ok(elite.spawner.initialOwed(0) > 0);
+  sp.acc = 0;
+  sp.pickType = () => 'rat';
+  endless.world.spawnPoint = () => ({ x: 0, y: 0 });
+  for (const t of [0, 15, 60, 90, 119.99, 120, 600]) {
+    endless.time = elite.time = t;
+    const phase = endless.phase, share = 0.125 + 0.875 * Math.min(1, t / 120) ** 3;
+    const full = elite.spawner.rate(phase);
+    assert.ok(Math.abs(sp.rate(phase) - full * share) < 1e-10);
+    assert.equal(sp.stats(phase).hpMul, elite.spawner.stats(phase).hpMul);
+    sp.owed = 1;
+    const rat = asks(endless, () => sp.update(1 / 60)).find(spawn => spawn.steady);
+    assert.equal(rat.xpMul, endless.map.foe.xp * Math.min(3, 1 / share));
+    assert.ok(sp.rate(phase) * rat.xpMul <= full * endless.map.foe.xp + 1e-9);
+  }
 });
 
 test('Ranked\'s monsters follow the night\'s health to dawn, then grow on from there', () => {

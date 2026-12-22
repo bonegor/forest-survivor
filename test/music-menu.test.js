@@ -347,6 +347,23 @@ test('a player can keep Classic across a restart and change back to Fang & Feath
   }
 });
 
+test('choosing a song never moves Done underneath a different button', () => {
+  for (const [w, h] of [[480, 270], [180, 320], [260, 554]]) {
+    reset(w, h);
+    const a = app(), menu = new MusicMenu(a, audio()), view = harness(menu.draw.bind(menu), w, h);
+    menu.setRole('menu');
+    view.frame();
+    const done = { ...item(a, 'music_done') };
+    view.click(showTrack(a, view, 'fox-and-firkin', musicTracksForRole('menu')));
+    view.frame();
+    const after = item(a, 'music_done');
+    assert.deepEqual([after.x, after.y], [done.x, done.y]);
+    assert.ok(!overlaps(done, item(a, 'music_score')));
+    assert.equal(view.click(done), 'close');
+    assert.equal(loadSettings().musicTracks.menu, 'fox-and-firkin');
+  }
+});
+
 test('the earlier Watchfire preset can still be selected and undone', () => {
   reset();
   const a = app(), sound = audio(), menu = new MusicMenu(a, sound), h = harness(menu.draw.bind(menu));

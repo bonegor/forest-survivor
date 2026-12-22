@@ -293,24 +293,24 @@ test('a tap just beside a small button presses it on the next frame, once; a mou
   }
 });
 
-test('the pause on a touch screen: its four buttons 17 high at a 24 pitch, in the panel; a tap in a gap resumes', () => {
+test('touch pause keeps the controls on screen, enlarges them on tall displays and honors the tap margin on short ones', () => {
   const device = input.device;
   try {
-    for (const [W, H] of [[480, 270], [293, 633], [633, 293]]) {
+    for (const [W, H, height] of [[480, 270, 17], [293, 633, 31], [633, 293, 17], [252, 480, 23], [390, 740, 31]]) {
       Object.assign(view, { W, H, pxW: W, pxH: H });
       run((gs, g) => {
         input.device = 'touch';
         gs.pause(true);
         for (let f = 0; f < 30; f++) frame(gs);
         const [resume, music, opts, quit] = ['resume', 'music', 'opts', 'quit'].map((id) => gs.app.ui.items.find((i) => i.id === id));
-        for (const b of [resume, music, opts, quit]) assert.equal(b.h, 17, `${W}x${H}: ${b.id} 17 high`);
-        assert.deepEqual([music.y - resume.y, opts.y - music.y, quit.y - opts.y], [24, 24, 24]);
+        for (const b of [resume, music, opts, quit]) assert.equal(b.h, height, `${W}x${H}: ${b.id} size`);
+        assert.deepEqual([music.y - resume.y, opts.y - music.y, quit.y - opts.y], Array(3).fill(height + 7));
         assert.ok(quit.y + quit.h <= H - 7, `${W}x${H}: QUIT on the screen`);
-        Object.assign(input.mouse, { x: resume.x + 20, y: resume.y + resume.h + 3, clicked: true });
+        Object.assign(input.mouse, { x: resume.x + 20, y: resume.y + resume.h + (height < 24 ? 3 : -1), clicked: true });
         input.device = 'touch';
         frame(gs);
         frame(gs);
-        assert.equal(g.state, 'play', `${W}x${H}: the tap in the gap under RESUME resumed`);
+        assert.equal(g.state, 'play', `${W}x${H}: the tap near the bottom of RESUME resumed`);
       });
     }
     Object.assign(view, { W: 480, H: 270, pxW: 480, pxH: 270 });

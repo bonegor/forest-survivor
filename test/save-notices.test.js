@@ -27,6 +27,12 @@ test("the title's footer says a newer build's save needs a reload, or in server 
     assert.match(line, /newer.*Reload the page/i, `${w}: ${line}`);
   }
   assert.equal(saveWarning(local({ kept: false }), 368), 'This browser could not save · SAVE FILE in Options', 'a refused write, as before');
+  for (const w of [128, 180, 240]) {
+    const notice = saveWarning(local({ kept: false }), w);
+    assert.ok(textWidth(notice) <= w);
+    assert.match(notice, /Options/);
+    assert.doesNotMatch(notice, /\.\.\./);
+  }
   assert.equal(saveWarning(local({}), 368), null, 'nothing while the save is kept');
   assert.equal(saveWarning({ store: { mode: 'server', kept: false, newerSave: false } }, 368), null, "the server's refusals are said where they happen");
 });
@@ -43,6 +49,23 @@ test('LOAD FROM FILE says a newer build wrote the save, not that it is no save a
   o.offerSave(P.encodeState(P.packProfile({ ...P.defaultProfile(), gold: 55 })));
   assert.equal(o.dialog.title, 'Load this save?');
   assert.equal(o.incoming.gold, 55);
+});
+
+test('the import preview warns when any of the current heroes would be lost, including on legacy files', () => {
+  const app = { ui: new UI(), store: Object.create(store), settings: {}, applySettings() {} };
+  const full = P.defaultProfile();
+  full.heroes = P.HERO_ORDER.slice(0, 21);
+  app.store.profile = full;
+  const screen = new OptionsScreen();
+  screen.enter(app);
+  const partial = { ...P.defaultProfile(), heroes: ['knight', 'archer', 'mage'] };
+  for (const edition of ['demo', 'full', undefined]) {
+    screen.offerSave(P.encodeState({ ...P.packProfile(partial), edition }));
+    assert.match(screen.dialog.lines[1].text, /18 of your 21 heroes are missing/);
+    assert.equal(app.store.profile.heroes.length, 21);
+  }
+  screen.offerSave(P.encodeState(P.packProfile(full)));
+  assert.equal(screen.dialog.lines.length, 2);
 });
 
 test("a run kept to save again is told in the store's words on the results and the spoils screen", () => {

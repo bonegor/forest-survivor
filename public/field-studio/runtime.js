@@ -2,6 +2,7 @@ import { ART } from '../js/art/defs.js';
 import { HERO_ART } from '../js/art/heroes.js';
 import { FIELD_HERO_PICKS } from '../js/art/field-picks.js';
 import { SPR, Frame, buildSprite } from '../js/engine/sprites.js';
+import { snapAlpha } from '../js/engine/pixels.js';
 import { HEROES } from '../js/data/heroes.js';
 import { aldricStrikeVariant, trimmedStrikeTiming } from './art/aldric-strike-variants.js';
 import { heroVariantFrame, heroVariantFallFrame, heroVariantWispFrame, proposalSoulOrigin } from './art/hero-variants.js';
@@ -55,6 +56,9 @@ export function proposalSprite(id, look, source) {
       ...trimmedStrikeTiming(source, timing.strikeSkip), strikeSkip: timing.strikeSkip,
     });
   }
+  // A proposal can borrow a sword or a sleeve from another pose via gen().
+  // Prepare the full source here in the studio, as the original bake did.
+  if (look === 'refined') HERO_ART[id].gen().forEach(snapAlpha);
   const idle = look === 'refined' ? source.frames[source.idle[0]].buf : undefined;
   const extras = look === 'refined' ? refinedStrikeExtras(id, source) : [];
   const result = dressFrames(source, id, look, heroVariantFrame, idle, extras);

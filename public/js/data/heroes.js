@@ -41,7 +41,7 @@ export const HEROES = {
     // the Armory's Recovery too and puts him well ahead of the roster on Veteran and Elite. Without
     // the Armory he regenerates 0.3 a second.
     stats: { maxHp: 85, armor: 1, speed: 1.067, regen: 0.2, regenMul: 1.5 },
-    perk: 'Bulwark: +1 armor, regenerates, every regeneration +50%',
+    perk: 'Bulwark: +1 armor, passive healing and +50% to all regeneration',
     ult: 'whirlwind',
     ultName: 'Whirlwind',
     ultDesc: 'Spin for 3.5s, shredding nearby foes and halving melee and area damage.',
@@ -55,7 +55,7 @@ export const HEROES = {
     pose: 'archer_pose',
     weapon: 'bow',
     unique: ['bow'],
-    targeting: 'Turn toward foes to shoot. Stop to hold your aim.',
+    targeting: 'Face foes as the gold bar fills. Stop to hold your aim.',
     color: '#63c74d',
     // Eagle Eye: she strikes 20% faster and 20% harder. Faster is how often her weapons strike
     // (every cooldown divided by 1.2), not her pace, which the thief is measured against; harder is
@@ -185,7 +185,9 @@ export const HEROES = {
     color: '#e43b44',
     // Bloodrage: the lower her health, the harder and faster she strikes, up to rage.might more
     // damage and rage.haste faster weapons at none left (Player.rage).
-    stats: { maxHp: 40, speed: 1.15, rage: { might: 0.3, haste: 0.15 } },
+    // At 40 HP a newly recruited Ylva lost 13 of 48 nights before 5:40.
+    // Give her room for a low-health leap. See the itch launch review.
+    stats: { maxHp: 65, speed: 1.15, rage: { might: 0.3, haste: 0.15 } },
     perk: 'Bloodrage: up to +30% damage & +15% attack speed as health falls, +15% speed',
     ult: 'frenzy',
     ultName: 'Red Frenzy',
@@ -214,8 +216,7 @@ export const HEROES = {
     id: 'eanasir', short: 'Ea-nasir', name: 'Ea-nāṣir', title: 'Copper Merchant',
     sprite: 'eanasir', pose: 'eanasir_pose', weapon: WHIP_ID,
     unique: [WHIP_ID, GOOD_COPPER_ID], start: [WHIP_ID, GOOD_COPPER_ID], color: '#c28569',
-    targeting: 'Whip seals a foe. Your next copper disc hits it 50% harder',
-    startDesc: 'Whip + Medium Quality Copper. Evolve Whip with Gauntlets of Might to open Phoenix Heart; the Heart forges rank-8 copper into High Quality Copper (not for sale). Evolutions require a chest.',
+    targeting: 'Whip marks a foe. Next disc hits 50% harder.',
     stats: { maxHp: 100, armor: 1, greed: 1.25 },
     perk: 'Private stock: +25% gold; never encounters himself',
     ult: 'liquidation', ultName: 'Liquidation',
@@ -234,6 +235,7 @@ for (const recruit of RECRUITS) {
 
 // The weapons a hero starts a run with, each at level 1.
 export const startWeapons = (hero) => hero.start || [hero.weapon];
+export const isStarter = (hero, id) => hero.start ? hero.start.includes(id) : hero.weapon === id;
 
 // Every weapon that is no hero's signature (evolutions aside): any hero may find these.
 export const SHARED_WEAPONS = Object.keys(WEAPONS).filter((id) => !WEAPONS[id].evolved && !WEAPONS[id].special && !Object.values(HEROES).some((h) => h.unique.includes(id)));

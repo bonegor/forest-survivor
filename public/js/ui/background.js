@@ -9,6 +9,7 @@
 // one, or with 'forest' (the title, every other menu), it is the Darkwood, the title's campfire
 // and all.
 
+import { DEMO } from '../engine/build.js';
 import { SPR, idleFrame, buildSprite } from '../engine/sprites.js';
 import { makeCanvas, mulberry32, clamp, rand, TAU, hexToRgb } from '../engine/util.js';
 import { BAYER } from '../game/topology/pixel.js';
@@ -19,7 +20,12 @@ import { fireRing } from './title-art.js';
 // back to front: the Shadow straight behind the flames, near enough that their tips lick up in
 // front of his hem (further back he would hang over the fire, in its sparks), the Sorcerer and
 // Necromancer beyond it either side, the Knight and Ranger on this side.
-const CAMP = [
+// The demo's three playable heroes have their own smaller ring.
+const CAMP = DEMO ? [
+  ['mage', -22, -18],
+  ['knight', -57, 6],
+  ['archer', 50, 2],
+] : [
   ['rogue', 0, -20],
   ['mage', -48, -16],
   ['necromancer', 48, -16],

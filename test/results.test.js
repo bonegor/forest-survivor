@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { GameScreen, woundLines, worstWound, WOUND_TIPS, heroGoalBar, goldSteps, goldParts, PAYOUT, TALLY } from '../public/js/ui/gamescreen.js';
-import { blowsLine, nextLine, runHighlight } from '../public/js/ui/results.js';
+import { blowsLine, nextLine, runHighlight, ResultsOverlay } from '../public/js/ui/results.js';
 import { unlockText } from '../public/js/ui/ladder.js';
 import { UI } from '../public/js/ui/ui.js';
 import { view } from '../public/js/engine/view.js';
@@ -101,6 +101,37 @@ function click(gs, id) {
   Object.assign(input.mouse, { x: it.x + 2, y: it.y + 2, clicked: true });
   frame(gs);
 }
+
+test('early Ranger falls explain how to turn and fire without hiding oath or boss advice', () => {
+  const stats = { wounds: { Rat: 10 }, fromBoss: 0, fromMobs: 10, fromShots: 0, damageTaken: 10 };
+  const res = { hero: 'archer', died: true, time: 55, stats };
+  assert.match(woundLines(res)[1][0], /gold bar fills/);
+  const short = woundLines(res, 150)[1][0];
+  assert.ok(textWidth(short) <= 150 && short.includes('dodge'));
+  assert.match(woundLines({ ...res, oaths: ['iron'] })[1][0], /Oath of Iron/);
+  assert.equal(woundLines({ ...res, time: 125 })[1][0], WOUND_TIPS.mobs);
+  assert.equal(woundLines({ ...res, stats: { ...stats, fromMobs: 0, fromBoss: 10 } })[1][0], WOUND_TIPS.boss);
+});
+
+test('a fresh save celebrates actual progress past the starting level and floor', () => {
+  const best = changes => {
+    const res = { mode: 's15', time: 0.3, level: 1, floor: 1, gold: 0, kills: 0,
+      stats: { bosses: 0, damage: 0 }, ...changes };
+    return ResultsOverlay.prototype.tally.call({ res, before: {} }).filter(r => r[2]).map(r => r[0]);
+  };
+  assert.deepEqual(best({}), []);
+  assert.deepEqual(best({ time: 2 }), [], 'opening the menu and leaving earns no record fanfare');
+  assert.deepEqual(best({ time: 2, died: true }), ['Time']);
+  assert.deepEqual(best({ mode: 'dungeon' }), []);
+  assert.deepEqual(best({ level: 2, time: 10, kills: 2 }), ['Time', 'Level', 'Kills']);
+  assert.deepEqual(best({ mode: 'dungeon', floor: 2 }), ['Floor reached']);
+});
+
+test('a time-only payout explains how the player earned the gold', () => {
+  const reward = { gold: 0, collected: 0, multiplier: .75, wage: 1, total: 1 };
+  const plan = goldSteps(reward, 1);
+  assert.deepEqual(goldParts(reward, 0, 2, plan, 260), ['Survival pay', ' for 00:02']);
+});
 
 test('page close protects only a won field or a fall, leaves the run untouched and banks at most once', () => {
   for (const phase of ['dying', 'dawn', 'cleared', 'paused']) {
@@ -694,19 +725,20 @@ test("a boss's every blow is one line of the wounds, and counts as a boss's", ()
 test("the results' NEXT line is this run's distance to the next recruit's time", () => {
   const goal = { type: 'survive', hero: null, unlocks: 'archer', minutes: 5 };
   const bar = heroGoalBar(goal, { hero: 'knight', time: 271 });
-  assert.equal(bar.text, '04:31 of 05:00 with the Knight · 29 s from the Ranger');
+  assert.equal(bar.text, 'Survive 5:00 in one run to recruit the Ranger · 29 s short');
   assert.ok(Math.abs(bar.k - 271 / 300) < 1e-9);
-  assert.match(heroGoalBar(goal, { hero: 'knight', time: 100 }).text, /03:20 from the Ranger$/, 'a minute or more told as a time');
+  assert.match(heroGoalBar(goal, { hero: 'knight', time: 100 }).text, /3:20 short$/, 'a minute or more told as a time');
   assert.equal(heroGoalBar(goal, { hero: 'knight', time: 300 }), null, 'made it');
   assert.equal(heroGoalBar({ type: 'dungeon', hero: 'knight', unlocks: 'archer' }, { hero: 'knight', time: 271 }), null, 'another goal');
-  // Every hero's run has the bar, with the hero played named.
-  assert.equal(heroGoalBar({ ...goal, unlocks: 'mage' }, { hero: 'archer', time: 271 }).text, '04:31 of 05:00 with the Ranger · 29 s from the Sorcerer');
-  // Its words in the longest form that fits the room: the hero played goes first, then the times;
-  // the hero the goal opens stays.
+  // The requirement is the same regardless of whom the player picks.
+  assert.equal(heroGoalBar({ ...goal, unlocks: 'mage' }, { hero: 'archer', time: 271 }).text, 'Survive 5:00 in one run to recruit the Sorcerer · 29 s short');
+  assert.equal(heroGoalBar(goal, { time: 0 }).text, 'Survive 5:00 in one run to recruit the Ranger');
+  assert.match(heroGoalBar({ ...goal, met: true }, { time: 299.8 }).text, /in your next run to recruit the Ranger · 1 s short$/);
+  // Narrow forms must keep both the time and the recruit.
   const run = { hero: 'knight', time: 271 };
   assert.equal(heroGoalBar(goal, run, textWidth(bar.text)).text, bar.text, 'the whole where it fits');
-  assert.equal(heroGoalBar(goal, run, textWidth(bar.text) - 1).text, '04:31 of 05:00 · 29 s from the Ranger');
-  assert.equal(heroGoalBar(goal, run, 100).text, '29 s from the Ranger');
+  assert.equal(heroGoalBar(goal, run, textWidth(bar.text) - 1).text, 'Survive 5:00 in one run to recruit the Ranger');
+  assert.equal(heroGoalBar(goal, run, 100).text, 'Ranger · Survive 5:00');
 });
 
 // The review's C11 (28 October 2026): the gold found counts up, then each step of the formula is

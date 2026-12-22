@@ -383,7 +383,7 @@ export class Dungeon {
     this.toldStrike = false;
     this.sealed = !crypt;
     this.exit = null;
-    this.way = null; // a crypt's lit way out, once its last lord has fallen: { path: [{ x, y, d }], at, t }
+    this.way = null; // route to the next floor or out of a cleared crypt: { path: [{ x, y, d }], at, t }
     this.huntT = 0;
     this.traps = []; // a crypt's spike plates (TRAP, layTraps): { x, y, off }, a tile's top-left corner
     this.trapT = 0;
@@ -1380,7 +1380,12 @@ export class Dungeon {
       best = [Math.floor(f.x / T), Math.floor(f.y / T)];
     }
     this.stairs = { x: best[0] * T + T / 2, y: best[1] * T + 2, t: 0, armed: false };
-    this.g.banner('The way down is open', 'Find the stairs', '#63c74d', 2.5);
+    // The guardian can die across a wall. A straight pointer can lead into
+    // a dead end, so mark a walkable route on the floor and on the map.
+    this.way = { path: [], at: -1, t: 0 };
+    this.updateWay(0);
+    const underfoot = onStairs(this.g.player, this.stairs);
+    this.g.banner('The way down is open', underfoot ? 'Step off and back to descend' : 'Follow the green lights to the stairs', '#63c74d', 2.8);
   }
 
   // fn(e) for each of a crypt's lords still standing: looked for among the foes, as a fallen one
@@ -1603,7 +1608,8 @@ export class Dungeon {
     const tx = Math.floor(p.x / T), ty = Math.floor(p.y / T), at = ty * W + tx;
     if (at !== w.at && this.tile(tx, ty) === FLOOR) {
       w.at = at;
-      const to = Math.floor(this.exit.y / T) * W + Math.floor(this.exit.x / T);
+      const goal = this.stairs || this.exit;
+      const to = Math.floor(goal.y / T) * W + Math.floor(goal.x / T);
       const tiles = findPath(W, this.H, (x, y) => this.blocked(x, y), at, to);
       if (tiles) {
         let d = 0, last = null;
@@ -1613,7 +1619,7 @@ export class Dungeon {
           pt.d = d;
           return (last = pt);
         });
-        // The moonlight shows the way through the dark: what it runs along is seen.
+        // The lit route and the wall faces just above it pierce the fog.
         for (const i of tiles) {
           if (!this.seen[i]) this.fogDirty = true;
           this.seen[i] = 1;
@@ -1621,7 +1627,9 @@ export class Dungeon {
         }
       }
     }
-    // Motes drift along it, up toward the stairs.
+    // Only the crypt escape has drifting motes. Dungeon runs keep their
+    // original particle count and random sequence as hordes still spawn.
+    if (this.stairs) return;
     const path = w.path;
     if (path.length > 1 && dt > 0 && Math.random() < Math.min(1, path.length / 12) * 60 * dt) {
       const k = Math.floor(Math.random() * (path.length - 1)), a = path[k], b = path[k + 1];
@@ -2004,12 +2012,12 @@ export class Dungeon {
     if (this.entrance) g.light(this.entrance.x, this.entrance.y + 6, (this.way ? 100 : 70) + 6 * Math.sin(t * 2), 'cyan', this.way ? 1 : 0.9);
     if (this.refuge && vis(this.refuge.x, this.refuge.y, 90)) g.light(this.refuge.x, this.refuge.y + 4, 78 + 7 * Math.sin(t * 2), 'cyan', 1);
     if (this.exit && this.exit.hole) g.light(this.exit.x, this.exit.y - 6, 100 + 6 * Math.sin(t * 2), 'cyan', 1);
-    // The lit way: a pool of moonlight on every step of it, swelling as a pulse runs through.
+    // Match the stair glow on the way down and the moonlight on the way out.
     if (this.way) {
       for (const pt of this.way.path) {
         if (!vis(pt.x, pt.y, 40)) continue;
         const k = this.wayGlow(pt);
-        g.light(pt.x, pt.y, 16 + 18 * k, 'moon', 0.35 + 0.55 * k);
+        g.light(pt.x, pt.y, 16 + 18 * k, this.stairs ? 'green' : 'moon', 0.35 + 0.55 * k);
       }
     }
   }
@@ -2058,7 +2066,7 @@ export class Dungeon {
     // where the moonlight gathers.
     if (this.way) {
       ctx.globalCompositeOperation = 'lighter';
-      const trail = glow('#8fd3ff'), core = glow('#e8f6ff', 32);
+      const trail = glow(this.stairs ? '#8be85c' : '#8fd3ff'), core = glow(this.stairs ? '#e5ffbd' : '#e8f6ff', 32);
       for (const pt of this.way.path) {
         const x = (pt.x - cam.x) * S, y = (pt.y - cam.y) * S;
         if (x < -40 || y < -40 || x > cam.pxW + 40 || y > cam.pxH + 40) continue;
@@ -2071,9 +2079,11 @@ export class Dungeon {
           ctx.drawImage(core, x - c / 2, y - c / 2, c, c);
         }
       }
-      const e = this.exit, sz = (44 + 10 * Math.sin(time * 2.4)) * S;
-      ctx.globalAlpha = 0.55;
-      ctx.drawImage(trail, (e.x - cam.x) * S - sz / 2, (e.y + 4 - cam.y) * S - sz / 2, sz, sz);
+      if (!this.stairs) {
+        const e = this.exit, sz = (44 + 10 * Math.sin(time * 2.4)) * S;
+        ctx.globalAlpha = 0.55;
+        ctx.drawImage(trail, (e.x - cam.x) * S - sz / 2, (e.y + 4 - cam.y) * S - sz / 2, sz, sz);
+      }
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
     }
@@ -2171,7 +2181,7 @@ export class Dungeon {
   mapMarks(scale, fn) {
     const p = this.g.player;
     if (this.stairs) fn(this.stairs.x, this.stairs.y, '#63c74d', 5, 1);
-    if (this.way) for (const pt of this.way.path) fn(pt.x, pt.y, '#8fd3ff', Math.max(2, scale - 1), 0.35 + 0.6 * (this.wayGlow(pt) - 0.3));
+    if (this.way) for (const pt of this.way.path) fn(pt.x, pt.y, this.stairs ? '#8be85c' : '#8fd3ff', Math.max(2, scale - 1), 0.35 + 0.6 * (this.wayGlow(pt) - 0.3));
     if (this.entrance) fn(this.entrance.x, this.entrance.y, '#2ce8f5', 5, 1);
     if (this.refuge) fn(this.refuge.x, this.refuge.y, '#2ce8f5', 5, 1);
     if (this.exit && this.exit.hole) fn(this.exit.x, this.exit.y - T, '#2ce8f5', 5, 1);

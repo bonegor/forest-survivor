@@ -1170,7 +1170,13 @@ export class Hud {
     const drop = Math.round((1 - ease.outBack(clamp(since / ARRIVAL.slam, 0, 1))) * 8);
     const label = b.counterReady && b.counterUntil > g.clock ? 'OPEN' : (b.lord ? b.name : b.def.name).toUpperCase();
     const w = BAR_W(W), x = Math.round(clamp(AT.x - w / 2, 3, W - w - 3));
-    const y = this.barClear(x + w / 2, w, label, Math.round(clamp(AT.y - 6, this.topLines() + 16, H - 12)), H) - drop;
+    // The full bubble can be twice as wide as the bar. Place both as one unit.
+    const hw = textWidth(label) / 2 + 2, cx = Math.round(clamp(x + w / 2, hw, W - hw));
+    const sw = b.speech ? textWidth(b.speech.text) / 2 + 4 : hw;
+    const sx = b.speech ? Math.round(clamp(AT.x, sw + 1, W - sw - 1)) : cx;
+    const left = Math.min(x - 2, sx - sw), right = Math.max(x + w + 2, sx + sw);
+    const above = b.speech ? 16 : 12;
+    const y = this.barClear(left, right, above, Math.round(clamp(AT.y - 6, this.topLines() + 16, H - 12)) - drop, H);
     const f = clamp(b.hp / b.maxHp, 0, 1);
     b._shown = b._shown === undefined ? f : b._shown + (f - b._shown) * (1 - Math.pow(0.94, dt * 60)); // by time, as the orbs
     this.barPoint = { x, y, cx: x + w / 2 };
@@ -1178,12 +1184,7 @@ export class Hud {
     this.barId = b.id;
     this.barLabel = label;
     this.barShown = b._shown;
-    // What the edge markers keep off: the bar and its name over it, or its words' bubble (drawSpeech).
-    const hw = textWidth(label) / 2 + 2, cx = Math.round(clamp(x + w / 2, hw, W - hw));
-    if (b.speech) {
-      const sw = textWidth(b.speech.text) / 2 + 4, sx = clamp(AT.x, sw + 1, W - sw - 1);
-      this.barKeep(Math.min(x - 2, sx - sw), y - 16, Math.max(x + w + 2, sx + sw), y + 8);
-    } else this.barKeep(Math.min(x - 2, cx - hw), y - 12, Math.max(x + w + 2, cx + hw), y + 8);
+    this.barKeep(left, y - above, right, y + 8);
     barFrame(ctx, x, y, w);
     ctx.fillStyle = '#feae34';
     ctx.fillRect(x, y, Math.round(w * b._shown), 6);
@@ -1225,20 +1226,26 @@ export class Hud {
     this.barUp = true;
   }
 
-  // Where a boss's bar at y (its name over it, centred on cx) stands clear of the banners
-  // (bannerSpan): at y if they don't meet; else just above their block or just below it, whichever
-  // is nearer and on the screen. The banners keep their line (else a slain, dawn or swarm banner
-  // would run across the bar and its name); the bar, which moves with its boss anyway, gives way.
-  barClear(cx, w, label, y, H = view.H) {
-    const span = this.bannerSpan;
-    if (!span) return y;
-    const hw = Math.max(w, textWidth(label) + 4) / 2;
-    // The name's outline from y - 12, the bar's frame to y + 7.
-    if (cx + hw <= span.x0 || cx - hw >= span.x1 || y + 8 <= span.top || y - 12 >= span.bottom) return y;
-    const above = span.top - 9, below = span.bottom + 13;
-    const up = above >= this.topLines() + 16, down = below <= H - 12;
-    if (up && (!down || y - above <= below - y)) return above;
-    return down ? below : y;
+  // Keep the hero, including the plume and the health bar at their feet, in
+  // sight when a boss approaches from below. Prefer lifting its label over
+  // the fight. Near the upper edge the only room may be below both actors.
+  barClear(left, right, above, y, H) {
+    const { cam, player: p } = this.g, z = cam.S / view.S;
+    const hx = (p.x - cam.x) * z, hy = (p.y - cam.y) * z;
+    const guard = right > hx - 24 * z && left < hx + 24 * z;
+    const up = Math.floor(hy - 44 * z) - 9, down = Math.ceil(hy + 12 * z) + above + 1;
+    const min = this.topLines() + 16, max = H - 12;
+    if (guard && y > up && y < down) y = up >= min ? up : Math.min(max, down);
+    const s = this.bannerSpan;
+    if (!s || right <= s.x0 || left >= s.x1 || y + 8 <= s.top || y - above >= s.bottom) return y;
+    const a = s.top - 9, b = s.bottom + above + 1;
+    const fits = v => v >= min && v <= max && (!guard || v <= up || v >= down);
+    if (fits(a) && (!fits(b) || y - a <= b - y)) return a;
+    if (fits(b)) return b;
+    // The banner and hero can be too close together for a third row.
+    if (guard && up >= min && up < a) return up;
+    if (guard && down <= max && down > b) return down;
+    return y;
   }
 
   // How far the ultimate's launch has run (Game.launchUlt, ULT_LAUNCH), in seconds from its key:
@@ -1395,7 +1402,6 @@ export class Hud {
   barFall(ctx, W, dt, screenH = view.H) {
     const F = this.fall, H = BAR_FALL, w = BAR_W(W), { x, cx } = F.point;
     // Off the banners too: the slain banner comes up as it falls (barClear).
-    const y = this.barClear(cx, w, F.label, F.point.y, screenH);
     F.t += dt;
     const t = F.t;
     if (t >= H.hold + H.flash + H.drop) {
@@ -1403,7 +1409,9 @@ export class Hud {
       return;
     }
     const hw = textWidth(F.label) / 2 + 2;
-    this.barKeep(Math.min(x - 2, cx - hw), y - 12, Math.max(x + w + 2, cx + hw), y + 8);
+    const left = Math.min(x - 2, cx - hw), right = Math.max(x + w + 2, cx + hw);
+    const y = this.barClear(left, right, 12, F.point.y, screenH);
+    this.barKeep(left, y - 12, right, y + 8);
     if (t < H.hold + H.flash) {
       barFrame(ctx, x, y, w);
       if (t < H.hold) {

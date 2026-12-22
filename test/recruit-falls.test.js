@@ -1,4 +1,5 @@
 import test, { describe, before, after } from 'node:test';
+import { POLISHED_HERO_ART } from '../public/js/art/heroes-v1/index.js';
 import { V2_HERO_ART } from '../public/js/art/heroes-v2/index.js';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
@@ -11,8 +12,8 @@ import { mulberry32 } from '../public/js/engine/util.js';
 import { Game } from '../public/js/game/game.js';
 import { defaultProfile, metaBonuses } from '../public/js/shared/profile.js';
 
-for (const wild of [false, true]) describe(wild ? 'Mushroom V2' : 'Restored V1', () => {
-  before(() => buildSprites(wild ? V2_HERO_ART : undefined));
+for (const wild of [false, true]) describe(wild ? 'Archived V2' : 'Archived redraw', () => {
+  before(() => buildSprites(wild ? V2_HERO_ART : POLISHED_HERO_ART));
   after(() => buildSprites());
 
   test('the recruit fall rigs land in the native field plane, release a soul from the body, and leave settled gear', () => {

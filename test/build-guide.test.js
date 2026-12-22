@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
 import { Game } from '../public/js/game/game.js';
-import { HERO_ORDER, HEROES, SHARED_WEAPONS } from '../public/js/data/heroes.js';
+import { HERO_ORDER, HEROES, SHARED_WEAPONS, startWeapons } from '../public/js/data/heroes.js';
 import { WEAPONS, MAX_WEAPON_LEVEL } from '../public/js/data/weapons.js';
 import { PASSIVES } from '../public/js/data/passives.js';
 import { defaultProfile, openFor, metaBonuses } from '../public/js/shared/profile.js';
 import { buildPlan, buildTip, displacedPartner, starterRecipe, relicNeed } from '../public/js/ui/build-guide.js';
 import { choiceInfo, toldCompletes, UNTOLD, completesLine, weaponChange } from '../public/js/ui/card-info.js';
 import { evolutionEntries, evolutionDetail, evolutionRecipe, evolutionName } from '../public/js/ui/menu-copy.js';
+import { cardPreview } from '../public/js/ui/card-preview.js';
 
 const make = (hero = 'knight', profile = defaultProfile()) => new Game({
   hero, mode: 's15', diff: 'easy', open: openFor(profile, hero), meta: metaBonuses(profile), settings: {}, headless: true,
@@ -42,14 +43,19 @@ test('each hero sees the real starter recipe, its lock and the chest action with
     const g = make(id, profile), w = g.player.weapons.find(w => w.id === from);
     const { with: key, into } = WEAPONS[from].evo, name = PASSIVES[key].name;
     const steps = starterRecipe(hero, g.open);
-    assert.ok(steps[0].includes(name), id);
+    assert.ok(steps.some(line => line.includes(name)), id);
+    assert.match(steps[0], /Rank 8 .*chest/);
     assert.equal(g.evoKnown(from), false);
     assert.ok(lines(g).includes(name), id);
     if (!g.relicOpen(key)) {
-      assert.ok(relicNeed(key) && steps[1].includes(relicNeed(key)), id);
+      assert.ok(relicNeed(key) && steps.some(line => line.includes(relicNeed(key))), id);
       assert.ok(lines(g).includes(relicNeed(key)), id);
       g.open.relics.push(key);
-    } else assert.equal(steps.length, 1);
+    } else if (startWeapons(hero).length === 1) assert.equal(steps.length, 1);
+    for (const slot of startWeapons(hero)) {
+      const pair = PASSIVES[WEAPONS[slot].evo.with].name;
+      assert.ok(steps.some(line => line.includes(pair)), slot);
+    }
     assert.deepEqual(g.evoState(from), { state: 'open', relic: key });
     const tile = evolutionEntries(profile).find(e => e.id === into);
     assert.equal(evolutionName(tile), '???', id);
@@ -64,6 +70,63 @@ test('each hero sees the real starter recipe, its lock and the chest action with
     assert.equal(g.evolvable()[0], w);
     assert.ok(buildTip(g).includes(w.def.name) && buildTip(g).includes('{chest}'), id);
     assert.equal(g.rollChest().items[0].id, into, id);
+  }
+});
+
+test('the Necromancer gets a recipe for both starting weapons before discovering either result', () => {
+  const profile = defaultProfile();
+  profile.heroes.push('necromancer');
+  const g = make('necromancer', profile);
+  const steps = starterRecipe(g.player.hero, g.open);
+  assert.ok(steps.some(line => line.includes('Raise Dead') && line.includes("Scholar's Crown")));
+  assert.ok(steps.some(line => line.includes('Miasma') && line.includes('Troll Blood')));
+  assert.equal(g.evoKnown('miasma'), false);
+  assert.deepEqual(g.evoState('miasma'), { state: 'open', relic: 'regen' });
+  assert.match(lines(g), /Miasma .*Take Troll Blood/);
+  const next = { type: 'weapon', id: 'miasma', level: 2 };
+  assert.match(cardPreview(g, next, choiceInfo(g, next)).text, /Troll Blood/);
+  const tile = evolutionEntries(profile).find(e => e.from === 'miasma');
+  assert.equal(evolutionName(tile), '???');
+  assert.match(evolutionDetail(tile)[1].text, /Troll Blood/);
+  assert.match(evolutionRecipe(next, profile), /Troll Blood .*\?\?\?/);
+  assert.doesNotMatch(evolutionRecipe(next, defaultProfile()), /Troll Blood/);
+});
+
+test('the Copper Merchant learns both recipes, the Whip prerequisite and the Heart return delay', () => {
+  const profile = defaultProfile();
+  profile.heroes.push('eanasir');
+  for (const bought of [false, true]) {
+    const g = make('eanasir', profile), p = g.player;
+    if (bought) g.open.relics.push('phoenix');
+    const steps = starterRecipe(p.hero, g.open).join('\n');
+    assert.match(steps, /Whip .*Gauntlets of Might/);
+    assert.match(steps, /Medium Copper .*Phoenix Heart/);
+    assert.match(steps, /Evolve Whip this run/);
+    assert.doesNotMatch(steps + lines(g), /Knight|Longsword|High Quality Copper/);
+    assert.match(lines(g), /Medium Quality Copper .*Evolve Whip this run/);
+    const card = { type: 'weapon', id: 'goodcopper', level: 2 };
+    const plan = () => cardPreview(g, card, choiceInfo(g, card)).text;
+    assert.match(plan(), /Evolve Whip this run/);
+    assert.match(choiceInfo(g, card).hint.line2, /Evolve Whip this run/);
+    const tile = evolutionEntries(profile).find(e => e.from === 'goodcopper');
+    assert.equal(evolutionName(tile), '???');
+    assert.match(evolutionDetail(tile)[1].text, /Phoenix Heart/);
+    assert.match(evolutionDetail(tile)[2].text, /Evolve Whip this run/);
+    const whip = g.mainWeapon();
+    while (whip.level < MAX_WEAPON_LEVEL) whip.levelUp();
+    g.addPassive('might');
+    g.rollChest('boss');
+    assert.match(lines(g), /Medium Quality Copper .*Take Phoenix Heart/);
+    assert.match(plan(), /Phoenix Heart .*chest/);
+    g.addPassive('phoenix');
+    g.spendRelic('phoenix');
+    assert.match(plan(), /returns in 5 levels/);
+    assert.match(lines(g), /returns in 5 levels/);
+    p.level += 4;
+    assert.match(plan(), /returns in 1 level$/);
+    p.level++;
+    assert.match(plan(), /Phoenix Heart .*chest/);
+    assert.ok(g.relicOffered('phoenix'));
   }
 });
 

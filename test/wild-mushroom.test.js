@@ -4,7 +4,6 @@ import '../tools/headless.mjs';
 import { HERO_ORDER } from '../public/js/data/heroes.js';
 import { SPR, heroSprite, heroPose, idleFrame, walkFrame } from '../public/js/engine/sprites.js';
 import { input } from '../public/js/engine/input.js';
-import { V2_HERO_ART } from '../public/js/art/heroes-v2/index.js';
 import { heroAttackPose, strikeClip } from '../public/js/game/hero-animation.js';
 import { placeHero, drawWildSpores } from '../public/js/game/hero-stage.js';
 import { Pickup } from '../public/js/game/pickups.js';
@@ -34,7 +33,7 @@ function eat(g) {
 }
 
 const camera = { x: 0, y: 0, S: 2 };
-test('eating a Wild Mushroom changes only the runner, for every hero and every kind of action', () => {
+test('the Wild Mushroom preserves every original hero and portrait through all actions', () => {
   for (const id of HERO_ORDER) {
     const g = run(id),
       p = g.player,
@@ -47,15 +46,12 @@ test('eating a Wild Mushroom changes only the runner, for every hero and every k
     assert.equal(heroSprite(p), source);
     assert.equal(heroPose(p), portrait);
     eat(g);
-    const wild = heroSprite(p);
+    assert.ok(p.buff('wildcap'));
     assert.equal(heroSprite(other), source, id + ' leaves the camp alone');
     assert.equal(heroPose(other), portrait);
-    assert.notEqual(wild, source);
-    assert.equal(heroSprite(p), wild);
-    assert.notEqual(heroPose(p), portrait);
+    assert.equal(heroSprite(p), source);
+    assert.equal(heroPose(p), portrait);
     assert.ok(heroPose(p).frames[0].buf.d.some((c) => c));
-    assert.deepEqual(idleFrame(wild, 0).buf.d, V2_HERO_ART[id].drawFrame(wild.idle[0]).d);
-    assert.deepEqual(strikeClip(wild), strikeClip(source));
     assert.deepEqual([p.x, p.y, p.r, p.hp, p.maxHp, p.face], position);
     assert.equal(p.hero, hero);
     assert.equal(g.mainWeapon(), w);
@@ -64,17 +60,17 @@ test('eating a Wild Mushroom changes only the runner, for every hero and every k
     for (const face of [-1, 1]) {
       Object.assign(p, { face, moving: false, walking: false, idleAnim: 0 });
       placeHero(g, camera);
-      assert.equal(p._rect[4], idleFrame(wild, 0));
+      assert.equal(p._rect[4], idleFrame(source, 0));
       assert.equal(p._rect[5], face === -1);
       const step = 5;
-      Object.assign(p, { moving: true, walking: true, anim: (step + 0.5) / (1.4 * wild.motionRate) });
+      Object.assign(p, { moving: true, walking: true, anim: (step + 0.5) / (1.4 * source.motionRate) });
       placeHero(g, camera);
-      assert.equal(p._rect[4], walkFrame(wild, step));
+      assert.equal(p._rect[4], walkFrame(source, step));
       g.inCrypt = {};
       p.strikeAng = face === 1 ? 0 : Math.PI;
-      p.strikeAt = g.clock - strikeClip(wild).delay;
+      p.strikeAt = g.clock - strikeClip(source).delay;
       placeHero(g, camera);
-      assert.equal(p._rect[4], heroAttackPose(g, wild, step).frame);
+      assert.equal(p._rect[4], heroAttackPose(g, source, step).frame);
       assert.equal(p._rect[5], face === -1);
       g.inCrypt = null;
     }
@@ -86,7 +82,7 @@ test('eating a Wild Mushroom changes only the runner, for every hero and every k
   }
 });
 
-test('one twenty-second gameplay timer controls the look, speed and damage and refreshes without stacking', (t) => {
+test('one twenty-second gameplay timer controls speed and damage and refreshes without stacking', (t) => {
   const random = Math.random,
     previous = input.bot;
   t.after(() => {
@@ -113,28 +109,27 @@ test('one twenty-second gameplay timer controls the look, speed and damage and r
   assert.match(POWER_UPS.wildcap[1], /20s/);
   eat(g);
   assert.deepEqual(p.buffs.get('wildcap'), { t: 20, max: 20 });
-  const alternate = heroSprite(p);
-  assert.notEqual(alternate, base);
+  assert.equal(heroSprite(p), base);
   assert.equal(p.moveSpeed, speed * 1.3);
   assert.equal(hit(), ordinary * 2);
   for (const state of ['paused', 'chest', 'levelup']) {
     g.state = state;
     for (let i = 0; i < 30; i++) g.update(1 / 30);
     assert.equal(p.buffs.get('wildcap').t, 20);
-    assert.equal(heroSprite(p), alternate);
+    assert.equal(heroSprite(p), base);
   }
   g.state = 'play';
   const tick = () => p.update(1 / 32);
   for (let i = 0; i < 11 * 32; i++) tick();
   assert.equal(p.buffs.get('wildcap').t, 9, 'still active past the previous duration');
-  assert.equal(heroSprite(p), alternate);
+  assert.equal(heroSprite(p), base);
   eat(g);
   assert.deepEqual(p.buffs.get('wildcap'), { t: 20, max: 20 });
-  assert.equal(heroSprite(p), alternate);
+  assert.equal(heroSprite(p), base);
   assert.equal(hit(), ordinary * 2);
   assert.equal(p.moveSpeed, speed * 1.3);
   for (let i = 0; i < 20 * 32 - 1; i++) tick();
-  assert.equal(heroSprite(p), alternate);
+  assert.equal(heroSprite(p), base);
   tick();
   assert.ok(!p.buffs.has('wildcap'));
   assert.equal(heroSprite(p), base);
@@ -142,7 +137,7 @@ test('one twenty-second gameplay timer controls the look, speed and damage and r
   assert.equal(hit(), ordinary);
 });
 
-test('a fall uses the costume at defeat and a fresh run starts in its regular clothes', () => {
+test('a hero falls and starts the next run in the same original armour', () => {
   for (const id of ['knight', 'mage', 'rogue', 'eanasir']) {
     const g = run(id),
       p = g.player;
@@ -152,7 +147,7 @@ test('a fall uses the costume at defeat and a fresh run starts in its regular cl
     eat(g);
     p.face = -1;
     g.placePlayer(g.cam);
-    const alternate = heroSprite(p);
+    const original = SPR[id];
     p.hurt(99999, null, 'Ghoul');
     assert.equal(g.state, 'dying');
     const ctx = document.createElement('canvas').getContext('2d');
@@ -162,7 +157,7 @@ test('a fall uses the costume at defeat and a fresh run starts in its regular cl
     };
     g.deathT = 0.6;
     g.drawFallen(ctx, g.cam);
-    assert.equal(image, alternate.fall.frames[alternate.fall.frameAt(0.6)].get(true), id);
+    assert.equal(image, original.fall.frames[original.fall.frameAt(0.6)].get(true), id);
     assert.equal(heroSprite(run(id).player), SPR[id]);
   }
 });

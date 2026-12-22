@@ -58,14 +58,18 @@ const taps = new Map();
 // press when switching to it nor a reason to take control from the pad currently in hand.
 const controllers = new Map();
 const NAV = ['', 'up', 'down', 'left', 'right'];
-function pollControllers(pads, active) {
+// Browsers can keep reporting gamepads to a background tab or store embed.
+// A hidden tab may skip every frame until it regains focus, so also guard
+// the first reading back. Each held control must be released independently.
+let guardPad = false;
+function pollControllers(pads, active, background) {
   let best = null, priority = -1;
   for (const c of controllers.values()) c.connected = false;
   for (const gp of pads) {
     if (!gp?.connected) continue;
     let c = controllers.get(gp.index);
     if (!c || c.id !== gp.id) {
-      c = { index: gp.index, id: gp.id, buttons: [], prev: [], nav: 0, tilted: false,
+      c = { index: gp.index, id: gp.id, buttons: [], prev: [], muted: [], nav: 0, tilted: false,
         ps: /054c|playstation|dualshock|dualsense/i.test(gp.id || '') };
       controllers.set(gp.index, c);
     }
@@ -77,10 +81,14 @@ function pollControllers(pads, active) {
     c.pressed = false;
     for (let i = 0; i < gp.buttons.length; i++) {
       const b = gp.buttons[i];
-      c.buttons[i] = b.pressed || b.value > 0.5;
+      const down = b.pressed || b.value > 0.5;
+      c.muted[i] = down && (background || c.muted[i]);
+      c.buttons[i] = down && !c.muted[i];
       if (c.buttons[i] && !c.prev[i]) c.pressed = true;
     }
-    const x = c.ax = gp.axes[0] || 0, y = c.ay = gp.axes[1] || 0;
+    const rawX = gp.axes[0] || 0, rawY = gp.axes[1] || 0;
+    c.center = (background || c.center) && rawX * rawX + rawY * rawY > 0.35 ** 2;
+    const x = c.ax = background || c.center ? 0 : rawX, y = c.ay = background || c.center ? 0 : rawY;
     // Let go nearer the centre than the point of engagement. A stick wavering on the
     // threshold mustn't flick through a row of choices or keep stealing the focus.
     const dir = y < -0.6 ? 1 : y > 0.6 ? 2 : x < -0.6 ? 3 : x > 0.6 ? 4 :
@@ -199,7 +207,10 @@ export const input = {
     } catch {}
     const pad = this.pad;
     const active = controllers.get(pad.index);
-    const c = pollControllers(pads, active);
+    const doc = globalThis.document;
+    const background = doc?.hidden || doc?.hasFocus?.() === false;
+    const c = pollControllers(pads, active, background || guardPad);
+    guardPad = background;
     // Pause on losing the pad in hand even if a spare is still connected. Don't let a
     // simultaneous press on the spare confirm a decision in the newly opened menu.
     const lost = active && !active.connected && this.device === 'pad';
@@ -289,6 +300,7 @@ export function initInput(canvas) {
   // Fingers and the mouse button too: switching apps with a thumb on the stick sends no touchend,
   // and the hero would walk on when the game came back.
   const away = () => {
+    guardPad = true;
     diagonal = input.stopAim = null;
     input.held.clear();
     input.releaseTouches();
@@ -426,6 +438,11 @@ export function initInput(canvas) {
       }
     }
   };
-  canvas.addEventListener('touchend', e => end(e, false), { passive: false });
+  canvas.addEventListener('touchend', e => {
+    // preventDefault suppresses the synthetic mouse click. Once the tap
+    // grants activation, ensure leaving an embedded game will pause it.
+    if (globalThis.top && globalThis.top !== globalThis && document.activeElement !== canvas) canvas.focus({ preventScroll: true });
+    end(e, false);
+  }, { passive: false });
   canvas.addEventListener('touchcancel', e => end(e, true), { passive: false });
 }

@@ -1,3 +1,4 @@
+import { readFrame } from './baked.js';
 import {
   SOUL_RELEASE, appendDecay, blank, cut, departingSoul, easeBetween, fallFrameAt,
   mix, paint, segment, turn,
@@ -132,7 +133,7 @@ export function sentinelFall(knight) {
     ],
     gen() {
       if (!frames) {
-        const standing = knight.gen()[knight.idle[0]];
+        const standing = readFrame(knight, knight.idle[0]);
         const parts = pieces(standing);
         frames = poses.map((pose, index) => index ? drawPose(standing, parts, pose) : standing);
         const landed = frames.at(-1);

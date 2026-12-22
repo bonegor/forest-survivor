@@ -2,6 +2,8 @@
 // floor), each track with a separate ten-second preview for the music menus. Settings keep
 // only track ids, role -> id (settings.musicTracks).
 
+import { DEMO } from './build.js';
+
 // The fifteen-minute combat recordings.
 export const LONG_COMBAT_TRACKS = Object.freeze([
   Object.freeze({"id": "clockwork-charge", "name": "Clockwork Charge", "genre": "Orchestral", "piece": "combat-clockwork-charge", "file": "combat/clockwork-charge-15m.mp3", "seconds": 900, "preview": "combat/previews/clockwork-charge-10s.mp3", "previewStart": 445, "previewSeconds": 10}),
@@ -113,7 +115,7 @@ export function currentSongId(id) {
   return byCue.get(previousCues.get(id))?.id ?? id;
 }
 
-export const MUSIC_TRACKS = Object.freeze([
+export const MUSIC_TRACKS = Object.freeze(DEMO ? FANG_AND_FEATHER : [
   ...FANG_AND_FEATHER,
   ...WATCHFIRE,
   curated('menu-harp', 'Style of Harp', 'Harp', 81.824989, ['menu']),
@@ -155,7 +157,7 @@ export const CLASSIC_MUSIC = Object.freeze({
 // remain available to pin to a particular role.
 const options = new Map(MUSIC_ROLES.map(({ id: role }) => {
   const allowed = MUSIC_TRACKS.filter(track => (track.roles || ['battle', 'boss', 'crypt']).includes(role));
-  const previous = role === 'battle' ? [MAPS] : role === 'crypt' ? [FLOORS] : [];
+  const previous = DEMO ? [] : role === 'battle' ? [MAPS] : role === 'crypt' ? [FLOORS] : [];
   return [role, Object.freeze([Object.freeze(AUTO[role]), ...allowed.filter(t => t.role === role),
     ...allowed.filter(t => t.role && t.role !== role), ...previous, ...allowed.filter(t => !t.role)])];
 }));

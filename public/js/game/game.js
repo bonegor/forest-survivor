@@ -320,7 +320,7 @@ export class Game {
     // The map's name over its night; Ranked has its own.
     if (this.mode === 's15') this.banner(this.map.name, 'Survive 15 minutes and defeat the final boss', this.map.color, 3.5);
     else if (this.mode === 'ranked') {
-      this.banner('The Endless Night', 'No dawn will come. Last as long as you can.', '#f6757a', 3.5);
+      this.banner('Unlimited Survival', 'Collect gems early. Full horde at 2:00.', '#f6757a', 3.5);
     }
     // A night under oaths (Survival's only) names them as it starts, a Daily Night its day, with the
     // gold they raise: the dare the player took (or the day dealt him) is on the field, not only on

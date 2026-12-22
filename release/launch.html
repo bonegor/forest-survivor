@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forest Survivor · itch.io launch kit</title>
+<link rel="icon" href="Store/cover.png">
+<style>
+:root{color-scheme:dark;--sky:#0e0d18;--panel:#1a1725;--rim:#433548;--ink:#f4ebdf;--ash:#c3b9c9;--gold:#ffcf80;--ember:#ff9b72;--moss:#c2dea4}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:radial-gradient(ellipse 75% 46rem at 19% 1%,#2c1e30 0%,transparent 96%),var(--sky);font:16px/1.6 "Segoe UI",system-ui,sans-serif}
+header,main,footer{max-width:71rem;margin:auto;padding:0 2rem}header,nav,.row,figcaption,.actions,.modes{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.7rem 1rem}
+header{margin-top:1.75rem;margin-bottom:2rem}nav{gap:1.5rem}nav a{text-decoration:none}
+a{color:var(--gold);text-underline-offset:.2em;text-decoration-color:#8e6745}a:hover{color:white;text-decoration:underline}
+img,video{display:block;width:100%;height:auto;background:var(--sky)}img{image-rendering:pixelated}
+h1,h2,h3,p,ul,ol,figure{margin:0}h1,h2,h3{font-family:Georgia,serif;font-weight:normal;line-height:1.13;text-wrap:balance}
+h1{font-size:clamp(2.5rem,5.6vw,4.6rem);letter-spacing:-.04em;margin:.75rem 0}h2{font-size:clamp(1.9rem,3.8vw,2.4rem)}
+h3{font-size:1.48rem}p,li{color:var(--ash)}strong{color:var(--ink);font-weight:600}
+p+p,li+li,ol,ul{margin-top:.65rem}ol,ul{padding-left:1.35rem}li::marker{color:var(--ember)}
+.kicker{font:600 .76rem/1.6 "Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.16em;color:var(--ember)}
+.brand{color:var(--gold);display:inline-flex;align-items:center;gap:.75rem}
+.brand:before{content:"";width:.63rem;height:.63rem;background:var(--gold);transform:rotate(45deg);box-shadow:0 0 0 3px #643f35}
+section{margin-bottom:3.75rem;scroll-margin-top:1rem}
+.intro,.columns,.gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2rem}
+.intro{grid-template-columns:1fr 1.45fr;gap:clamp(1.4rem,4.4vw,3.75rem);align-items:center}
+.cover,.preview,video,.gallery img{outline:1px solid var(--rim);border-radius:.55rem;overflow:hidden}
+.cover{box-shadow:0 1.4rem 2rem #08060d75;display:block}
+.lead{font-size:1.13rem;max-width:47ch;color:#f5dec8;margin-bottom:.75rem}
+.divider{display:flex;align-items:center;gap:1rem;margin-bottom:1.3rem}
+.divider:after{content:"";height:1px;background:var(--rim);flex:1}
+.divider span{font-size:.875rem;letter-spacing:.1em;color:var(--ember);font-weight:600}
+button,.download{color:var(--gold);background:#2b2030;border:1px solid #745243;border-radius:.375rem;padding:.5rem .85rem;font-size:.9rem;line-height:1.4;cursor:pointer;min-height:2.55rem;font-family:inherit;font-weight:600}
+button:hover,.download:hover{background:#412d39;color:white}
+button[aria-pressed=true]{color:#241724;background:var(--gold);border-color:var(--gold)}
+:focus-visible{outline:3px solid #fc9;outline-offset:4px}
+.modes,.actions{justify-content:flex-start;gap:.5rem}
+.modes{margin:0 0 1.45rem}.modes button{font-size:1rem;padding:.6rem 1rem}
+.actions{margin-top:1rem}.actions a{margin-right:.5rem}
+.files{background:var(--panel);border:1px solid var(--rim);padding:1.5rem;border-radius:.65rem}
+.files .row{margin-bottom:.55rem}.files h3{margin-bottom:.4rem}
+.download{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;text-decoration:none;margin-top:1rem}
+.download small{font-weight:400;color:var(--ash)}
+.fileline{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.7rem}.fileline .download{flex:1 0 11rem;margin-top:0}
+.path{background:transparent;font-size:.84rem}.fileline .path{flex:auto}
+#manual{display:block;width:100%;border:1px solid var(--gold);padding:.6rem;background:var(--sky);color:var(--ink);margin-top:.65rem}
+#manual[hidden]{display:none}
+.sub{font-size:.91rem;color:var(--ash);margin-top:.6rem}
+.meta{border-top:1px solid var(--rim);padding:1rem 0;display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:1rem;align-items:center}
+.meta p{color:var(--ink)}.meta small{display:block;color:var(--ember);margin-bottom:.25rem;font-weight:600}
+summary{cursor:pointer;color:var(--gold);font-weight:600}
+.preview{margin-top:1rem;padding:clamp(1rem,3vw,2rem);background:var(--panel)}
+.preview h2{font-size:1.55rem;margin:1.35rem 0 .55rem}.preview h2:first-child{margin-top:0}
+.preview p,.preview ul{max-width:78ch}.preview h2,.preview strong{color:#ffdcaa}
+figcaption{padding:.75rem 0 0;gap:.5rem}figcaption button{font-size:.84rem;min-height:2.2rem}figcaption .actions{margin:0}
+.gallery{gap:1.6rem;margin-top:2rem}
+.media{grid-template-columns:1.42fr 1fr;align-items:center}
+footer{padding-bottom:3rem;color:var(--ash);font-size:.93rem}
+#notice{position:fixed;pointer-events:none;left:50%;bottom:max(1.25rem,env(safe-area-inset-bottom));width:max-content;max-width:calc(100vw - 2rem);font-size:.9rem;transform:translateX(-50%);border-radius:.35rem;background:var(--moss);color:var(--sky);padding:.6rem 1rem;font-weight:bold;text-align:center;z-index:2;box-shadow:0 6px 22px #09060d}
+#notice:empty,[hidden]{display:none}
+@media(max-width:760px){header,main,footer{padding:0 1.15rem}.intro,.columns,.gallery{grid-template-columns:1fr;gap:1.4rem}
+.intro{align-items:start}.cover{max-width:26rem;margin:auto}section{margin-bottom:3rem}nav{gap:.9rem}.modes button{flex:auto;font-size:.95rem}
+.files{padding:1rem}header{margin:1rem auto 1.5rem}figcaption{font-size:.95rem}.meta{gap:.75rem}}
+@media print{body{background:white;color:black}header,button,video,#notice{display:none}p,li,a,strong,small,.lead,.sub,.meta p{color:#111}.files,.preview,.download{background:none}.gallery{grid-template-columns:1fr 1fr}figure{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header><span class="kicker brand">Publisher’s kit</span><nav aria-label="On this page">
+<a href="#builds">Builds</a><a href="#listing">Listing</a><a href="#media">Media</a><a href="#checks">Preflight</a>
+</nav></header>
+<main>
+<section class="intro">
+<a class="cover" href="Store/cover.png"><img alt="Forest Survivor cover with five heroes at the campfire under a crescent moon" width="1260" height="1000" src="Store/cover.png"></a>
+<div><div class="kicker">itch.io &nbsp; / &nbsp; Local launch kit</div>
+<h1 id="game">Forest Survivor</h1>
+<p class="lead">One Knight. One gate. Fifteen minutes.</p>
+<p>Select a build to see its files and store description. Keep the ZIPs intact and the <strong>Store</strong> folder beside this page. Everything here works offline except external links. Nothing uploads automatically.</p>
+<div class="actions"><a href="Store/cover.png">Cover · 1260 × 1000</a><a href="Store/share.png">Social card</a><a href="SHA256SUMS.txt">SHA-256 hashes</a></div>
+</div></section>
+<section id="builds">
+<div class="divider"><span>01</span><h2>Choose your build</h2></div>
+<div class="modes" role="group" aria-label="Listing format">
+<button type="button" aria-pressed="true" data-mode="windows">Windows + free demo</button>
+<button type="button" aria-pressed="false" data-mode="browser">Full browser game</button>
+<button type="button" aria-pressed="false" data-mode="demo">Browser demo</button>
+</div>
+<div class="files columns" data-pane="windows">
+<div><h3>Downloadable · Windows x64</h3>
+<p>To sell the offline edition, mark both ZIPs for Windows and flag the demo as free. Tell buyers that <a href="https://gamevibe.si/">the full browser game</a> is already free.</p></div>
+<div><a class="download" href="forest-survivor-windows-x64.zip">Full Windows ZIP <small>@@WIN@@</small></a>
+<a class="download" href="forest-survivor-demo-windows-x64.zip">Free Windows demo <small>@@TRIAL@@</small></a>
+<p class="sub">Both builds are unsigned. The demo has its own save.</p></div></div>
+<div class="files columns" data-pane="browser" hidden>
+<div><h3>HTML · Free to play</h3><p>Choose HTML and mark the full ZIP for browser play. Use this edition for a free release with optional donations.</p></div>
+<div><a class="download" href="forest-survivor-itch.zip">Full HTML ZIP <small>@@WEB@@</small></a><p class="sub">Try 960 × 540 with click to play and fullscreen. Keep scrollbars off. Check portrait play before enabling mobile.</p></div></div>
+<div class="files columns" data-pane="demo" hidden>
+<div><h3>HTML · Trial build</h3><p>Use this ZIP for a limited browser playtest or a preview. It includes Sunscorch and the three starting heroes. The demo description explains how to carry progress over.</p></div>
+<div><a class="download" href="forest-survivor-demo-itch.zip">Browser demo ZIP <small>@@DEMO@@</small></a><p class="sub">Mark it for browser play. Use 960 × 540 with click to play, fullscreen and no scrollbars. Try it in a private preview.</p></div></div>
+<p class="sub"><span id="path-help" hidden>Paste a copied path into the file picker when uploading. </span>Pick one browser build for the embed. Keep the press kit separate from the playable files. Read the <a href="https://itch.io/docs/creators/html5">HTML hosting rules</a> and <a href="https://itch.io/docs/creators/getting-started">project setup guide</a>.</p>
+</section>
+<section id="listing">
+<div class="divider"><span>02</span><h2>Store listing</h2></div>
+<div class="meta"><div><small>Game title</small><p>Forest Survivor</p></div><button data-copy="game">Copy title</button></div>
+<div class="meta"><div><small>Short description</small><p id="pitch">Survive a 15-minute siege, evolve your weapons and recruit a band of heroes around the campfire.</p></div><button data-copy="pitch">Copy pitch</button></div>
+<div class="meta"><div><small>Suggested tags</small><p id="tags">Action Roguelike, Bullet Heaven, Survival, Pixel Art, Fantasy, Singleplayer, 2D, Top-Down, Dungeon Crawler, Controller</p></div><button data-copy="tags">Copy tags</button></div>
+<div class="meta"><div><small>AI disclosure</small><p>Complete itch.io’s disclosure fields for the generated content. The text below includes a public statement and explains how the footage was recorded.</p></div><button data-copy="statement">Copy note</button></div>
+<div class="row"><h3 id="caption" aria-live="polite">Windows + free demo</h3>
+<div class="actions"><button type="button" data-copy="text">Copy text</button><button type="button" data-copy="html">Copy HTML</button></div></div>
+<p class="sub">Use the HTML version in the source editor. If clipboard access is blocked, the field below lets you copy manually.</p>
+<textarea id="manual" hidden readonly rows="6" aria-label="Text for manual copying" style="width:100%"></textarea>
+<div class="preview" data-pane="windows">@@WINDOWS_COPY@@</div>
+<div class="preview" data-pane="browser" hidden>@@BROWSER_COPY@@</div>
+<div class="preview" data-pane="demo" hidden>@@DEMO_COPY@@</div>
+</section>
+<section id="media">
+<div class="divider"><span>03</span><h2>Gameplay &amp; artwork</h2></div>
+<div class="columns media">
+<video controls playsinline preload="none" poster="Store/trailer-poster.png" width="1920" height="1080" aria-label="Gameplay trailer. Contains flashes.">
+<source src="Store/forest-survivor.mp4" type="video/mp4">
+<track kind="captions" label="English" srclang="en" src="@@TRACK@@">
+</video>
+<div><h3>Launch trailer</h3>
+<p>46 seconds of gameplay set to <em>Sky Hunt</em>. The clip shows a progressed save and contains flashes. Add captions when uploading to a supported video host.</p>
+<div class="actions"><a href="Store/forest-survivor.mp4">1080p MP4</a><a href="Store/forest-survivor.vtt">English VTT</a><a href="Store/captions.md">Shot list</a></div>
+<a class="download" href="forest-survivor-press-kit.zip">Press kit <small>@@PRESS@@</small></a>
+</div></div>
+<div class="gallery">@@GALLERY@@</div>
+</section>
+<section id="checks">
+<div class="divider"><span>04</span><h2>Before going public</h2></div>
+<div class="columns">
+<div><h3>Test delivery</h3><ol>
+<li>Keep the project private. Download from the preview on a clean Windows PC. Try both the game and the demo with a physical controller and a mouse.</li>
+<li>Check the page on mobile. Try sound, fullscreen, focus changes, quitting a run, exporting a save and loading it in the full game.</li>
+<li>If signing the Windows builds, repackage, check the hashes again and repeat the download test.</li></ol></div>
+<div><h3>Review the offer</h3><ol>
+<li>Confirm support contact, pricing, payment setup and any required age or content ratings.</li>
+<li>Check account-specific rights for the art, instruments and sounds. Keep the included notices. Verify <a href="https://itch.io/docs/creators/quality-guidelines">AI disclosure and quality settings</a>.</li>
+<li>Try a blind playtest. Ask someone new to find the gate, level up, spend gold and explain what they would do on a second run.</li></ol></div>
+</div>
+</section>
+</main>
+<footer><a href="https://gamevibe.si/">Play online</a> &nbsp; · &nbsp; <a href="https://gamevibe.si/guide/">Field guide</a> &nbsp; · &nbsp; <a href="https://gamevibe.si/soundtrack/">Fang &amp; Feather</a> &nbsp; · &nbsp; <a href="Store/store-copy.md">Store copy</a></footer>
+<div role="status" id="notice"></div>
+<script>
+const find = query => document.querySelector(query);
+const manual = find('#manual'), notice = find('#notice');
+let clock;
+for (const choice of document.querySelectorAll('[data-mode]')) {
+  choice.addEventListener('click', () => {
+    for (const other of document.querySelectorAll('[data-mode]')) other.setAttribute('aria-pressed', String(other === choice));
+    for (const panel of document.querySelectorAll('[data-pane]')) panel.hidden = panel.dataset.pane !== choice.dataset.mode;
+    find('#caption').textContent = choice.textContent;
+    manual.hidden = true;
+    manual.value = '';
+    notice.textContent = '';
+  });
+}
+async function copy(value, button) {
+  clearTimeout(clock);
+  manual.hidden = true;
+  try {
+    await navigator.clipboard.writeText(value);
+    notice.textContent = 'Copied';
+  } catch {
+    const block = button.closest('.meta, .row, .files, figcaption, .intro .actions, .media .actions') || button;
+    block.after(manual);
+    manual.rows = value.length > 240 ? 6 : 2;
+    manual.value = value;
+    manual.hidden = false;
+    manual.focus();
+    manual.select();
+    notice.textContent = 'Text selected. Choose Copy.';
+  }
+  clock = setTimeout(() => notice.textContent = '', 3200);
+}
+// Derive paths when the kit is opened. No workstation paths go into the
+// listing, archives or generated HTML. These controls only copy on a click.
+if (location.protocol === 'file:') {
+  function addPath(link, label, parent) {
+    const url = new URL(link.href);
+    const path = decodeURIComponent(url.pathname);
+    const absolute = url.host ? '//' + url.host + path : path;
+    const native = /^\/[a-z]:\//i.test(path) ? path.slice(1).replaceAll('/', '\\')
+      : url.host && /Win/.test(navigator.platform) ? absolute.replaceAll('/', '\\') : absolute;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'path';
+    button.textContent = label;
+    button.setAttribute('aria-label', label + ' for ' + path.split('/').pop());
+    button.addEventListener('click', () => copy(native, button));
+    parent.append(button);
+  }
+  find('#path-help').hidden = false;
+  addPath(find('.cover'), 'Copy cover path', find('.intro .actions'));
+  for (const link of document.querySelectorAll('.files .download')) {
+    const line = document.createElement('div');
+    line.className = 'fileline';
+    link.replaceWith(line);
+    line.append(link);
+    addPath(link, 'Copy path', line);
+  }
+  for (const caption of document.querySelectorAll('figure figcaption')) {
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    caption.append(actions);
+    actions.append(caption.querySelector('[data-alt]'));
+    addPath(caption.closest('figure').querySelector('a'), 'Copy path', actions);
+  }
+}
+for (const button of document.querySelectorAll('[data-copy],[data-alt]')) {
+  button.addEventListener('click', () => {
+    const view = find('.preview:not([hidden])');
+    switch (button.dataset.copy) {
+      case undefined: return copy(button.closest('figure').querySelector('img').alt, button);
+      case 'html': return copy(view.innerHTML.trim(), button);
+      case 'text': return copy(view.innerText.trim(), button);
+      case 'statement': return copy(view.lastElementChild.textContent, button);
+      default: return copy(document.getElementById(button.dataset.copy).textContent, button);
+    }
+  });
+}
+</script>
+</body>
+</html>

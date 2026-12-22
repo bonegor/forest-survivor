@@ -336,6 +336,11 @@ export class Projectile {
     if (this.dmg > 0) {
       const ux = Math.cos(this.ang) * this.hl, uy = Math.sin(this.ang) * this.hl;
       const ax = ox - ux, ay = oy - oz - uy, bx = this.x + ux, by = this.y - this.z + uy;
+      // The arrow appears a shaft's length ahead. Cover the tail as it
+      // leaves the bow too, or a small foe touching the archer can be
+      // skipped depending on aim. The launch plane still excludes rear hits.
+      const release = this.forwardFrom && this.t === dt;
+      const fromX = release ? ax : ox, fromY = release ? oy - uy : oy;
       const far = Math.hypot(this.x - ox, this.y - oy) / 2 + this.hl + this.hw + Math.max(this.z, oz);
       const mx = (ox + this.x) / 2, my = (oy + this.y) / 2;
       const cands = g.grid.foes(mx, my, far, NEAR);
@@ -343,7 +348,7 @@ export class Projectile {
         const e = cands[i];
         if (e.dead || (e.x - mx) ** 2 + (e.y - my) ** 2 > (far + e.reach) ** 2) continue;
         if (this.forwardFrom && (e.x - this.forwardFrom[0]) * Math.cos(this.ang) + (e.y - this.forwardFrom[1]) * Math.sin(this.ang) < -1e-7) continue;
-        if (!reachesFeet(e, ox, oy, this.x, this.y, this.r) && !reachesBody(e, ax, ay, bx, by, this.hw)) continue;
+        if (!reachesFeet(e, fromX, fromY, this.x, this.y, this.r) && !reachesBody(e, ax, ay, bx, by, this.hw)) continue;
         // A wide shaft or a tall target can overlap the far side of the impact
         // tile. A foe reachable before the wall can still take the hit.
         if (wall && g.world.wallEntry?.(ox, oy, e.x, e.y) != null) continue;

@@ -1,3 +1,4 @@
+import { readFrame } from './baked.js';
 import { merchantFallParts, merchantSoulWalk } from './eanasir-source.js';
 import { hexPack } from '../engine/pixels.js';
 import { SOUL_RELEASE, appendDecay, blank, fallFrameAt, keyframe, paint, turn } from './hero-fall.js';
@@ -98,7 +99,7 @@ export function merchantFall(merchant, makeParts = merchantFallParts) {
     gen() {
       if (frames) return frames;
       parts??=makeParts();
-      const standing=merchant.gen()[merchant.idle[0]];
+      const standing=readFrame(merchant, merchant.idle[0]);
       const empty=()=>blank(standing.w+2*margin,standing.h);
       frames=samples.map(([time])=>{
         const out=empty();

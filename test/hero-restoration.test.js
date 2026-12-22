@@ -12,7 +12,7 @@ import { figures } from '../tools/hero-restoration/studio.mjs';
 
 const hash = (data) => createHash('sha256').update(data).digest('hex');
 
-test('restored heroes retain the original timing, foot line, strides and drop cues', () => {
+test('archived redraws retain the original timing, foot line, strides and drop cues', () => {
   for (const id of HERO_ORDER) {
     const source = ART[id],
       s = POLISHED_HERO_ART[id];
@@ -31,7 +31,6 @@ test('restored heroes retain the original timing, foot line, strides and drop cu
     assert.deepEqual(s.fall.cues, source.fall.cues);
     assert.equal(s.fall.frameAt, source.fall.frameAt);
     const idle = s.drawFrame(s.idle[0]);
-    assert.deepEqual(SPR[id].frames[s.idle[0]].buf.d, idle.d, id + ' is restored by default');
     const fall = s.fall.drawFrame(0);
     const offset = (s.fall.anchorY - s.anchorY) * fall.w + (fall.w - idle.w) / 2;
     const visible = new Uint32Array(fall.d.length);
@@ -71,7 +70,7 @@ test('restored heroes retain the original timing, foot line, strides and drop cu
   }
 });
 
-test('the shipping atlas reproduces each authored pose including every aimed, moving, bash and fall frame', () => {
+test('the archived atlas reproduces each authored pose including every aimed, moving, bash and fall frame', () => {
   for (const id of HERO_ORDER) {
     const sheet = POLISHED_HERO_ART[id],
       art = figures(id);
@@ -91,7 +90,7 @@ test('the shipping atlas reproduces each authored pose including every aimed, mo
   }
 });
 
-test('every seat fits any restored recruit, both entrance positions and every breath of the idle loop', () => {
+test('every seat fits any original recruit, both entrance positions and every breath of the idle loop', () => {
   const camp = new Village({ heroes: HERO_ORDER, hero: 'knight' });
   // Union of all the possible outfits at a seat, in both directions.
   // This includes early recruits taller than the usual first row.

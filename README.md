@@ -2,7 +2,7 @@
 
 A medieval horde survival game for the browser and Windows x64. Pick a hero, auto-attack your way through ever-growing hordes, level up into evolved weapons, **survive** on five maps, each opening the next (the Sunscorch's dunes and the snows of the Frostfell by day, then by night the Bloomvale in flower, the Darkwood and the fires of the Abyss), **delve three dungeon floors** to slay the Lord of Cinders, and see how long you last in **Unlimited Survival (Ranked)**.
 
-[Play Forest Survivor](https://gamevibe.si/) · [Watch the trailer and find your hero’s build](https://gamevibe.si/guide/) · [Listen to Fang & Feather](https://gamevibe.si/soundtrack/) · [Release kit](release/README.md)
+[Play Forest Survivor](https://gamevibe.si/) · [Watch the trailer and find your hero’s build](https://gamevibe.si/guide/) · [Listen to Fang & Feather](https://gamevibe.si/soundtrack/) · [Release kit](release/README.md) · [itch.io launch review](reviews/2026-12-22-itch-launch.md)
 
 The game is plain ES modules with no runtime dependencies: pixel-art sprites authored as palette strings or baked sheets, procedurally painted ground, trees and dungeon tiles, a dynamic light map, and sound effects synthesized in `public/js/engine/audio.js` or recorded. Every third-party asset keeps its credits and licence beside it:
 
@@ -28,9 +28,9 @@ Listen for the opening call from [Through the Gate](https://gamevibe.si/soundtra
 
 **By place** plays Through the Gate in the menus and Fox & Firkin in camp. **By map** follows the landscape. **By floor** follows each Dungeon Run floor. **By boss** plays Bull Rush, Wingclap and Sky Hunt. The field song picks up where it left off after each fight. Warm Ash follows a fall. Gilded Leaves plays after a win.
 
-New saves use **Fang & Feather**. Old Second Wind links and pins select the new song for the same destination. Earlier default slots move to the new score. Other selections and volume settings stay as they were. An old save without a defaults marker cannot distinguish an explicit selection of its original default from an automatic one.
+New saves use **Fang & Feather**. Old Second Wind links and pins select the new song for the same destination. Earlier default slots move to the new score. Other available selections and volume settings stay as they were. The demo contains the 15 Fang & Feather tracks. An older demo selection outside the album follows the current destination. An old save without a defaults marker cannot distinguish an explicit selection of its original default from an automatic one.
 
-Use **New Score** to switch every tab to Fang & Feather. **Classic** and **Watchfire** recall earlier settings. **Undo Score** restores the previous choices until you edit a slot or close the panel. You can also choose an individual song for any tab.
+Use **New Score** to switch every tab to Fang & Feather. In the full game, **Classic** and **Watchfire** recall earlier settings. **Undo Score** restores the previous choices until you edit a slot or close the panel. You can also choose an individual song for any tab.
 
 `node tools/music-flow-check.mjs` checks the previews, loop boundaries, map changes, boss return, dungeon floors, endings and saved choices in disposable local browser profiles. Use `--channel=msedge` for Edge, `--engine=firefox` or `--engine=webkit` with the corresponding Playwright browser, and `--dir=dist/itch` for a packaged full build.
 
@@ -81,11 +81,13 @@ There is no game server on Pages, and the Pages copy never asks for one, so:
 
 ## Release for itch.io
 
-`node tools/build-itch.mjs` (or `npm run itch`) builds the game into `dist/itch/` and zips it to `dist/forest-survivor-itch.zip`, to upload as an HTML game played in the browser (embed 960×540 with the fullscreen button; not started on page load, so the click that starts it lets the music play). The build copies the repository's game and switches its copy of `public/js/engine/build.js` to `RELEASE`, which never asks for a game server and has no debug address and no developer panel. Only what a player needs goes in: the page, the game's code without `js/dev/` and `js/bots/`, `assets/`, the music `tracks.json` plays and the selectors' previews, the weapon sound dashboard (`sound-lab/`) and its recordings, and their credits and licences. The build fails if a module the game imports is missing from the copy, or if it is past itch.io's limits (1,000 files, 500 MB; `test/itch.test.js`).
+After `npm ci`, run `npm run itch` for `dist/forest-survivor-itch.zip` and `dist/itch/`. For a free desktop-sized embed, start at 960 × 540 and enable click to play and fullscreen. The self-contained HTML release bundles the game with esbuild, leaves out developer tools and checks imports and [itch.io’s hosting limits](https://itch.io/docs/creators/html5). It includes sound controls, preview recordings and licences. The Node and Pages tools can still use `node tools/build-itch.mjs` to make an unbundled copy from the same release inputs.
 
-The save there is in localStorage: itch.io frames the game from another site (itch.zone), where browsers block or partition cookies.
+Progress uses local storage where available. In a session-only embed, choose **Save to File** on the results screen before leaving. Restore the file from the title screen with **Options → Save File**.
 
-`node tools/build-itch.mjs --demo` builds the free demo into `dist/itch-demo/` and `dist/forest-survivor-demo-itch.zip`; its save is its own, apart from the full game's. `--product-url=<absolute HTTPS URL>` adds a **Full Game Store Page** button under **About the Demo** that opens that page in a new tab.
+`npm run itch -- --demo` writes `dist/forest-survivor-demo-itch.zip` and `dist/itch-demo/`. The demo keeps its own profile, the three starters and Sunscorch. It ships the 15 Fang & Feather songs with combat layers and browser fallbacks. Add `--product-url=<absolute HTTPS URL>` to link **About the Demo** to a real store page.
+
+Follow the [release checklist](release/README.md) to package Windows, run cross-site save checks and assemble `dist/itch-launch/index.html`. This offline kit includes the two browser archives, two Windows downloads, a media ZIP, listing text, a captioned trailer and SHA-256 checksums.
 
 ## Releases go forward only
 
@@ -134,7 +136,7 @@ Never publish an older tree to undo a bad release. Saves are at version 5 (`VERS
 
 **Planning a build.** During a fight, the gold line under your health bar fills as your main attack recovers. A full line means the weapon is ready. Some weapons still need a target in range. Walk over the starter chest to upgrade something you already have.
 
-At **LEVEL UP**, check your free weapon and relic slots. The cards describe changes for this run and warn when the last relic slot would shut out a known partner. **Pause → Details** lists the ranks you have learned, which partners you need and when to open a chest. Your hero's starting recipe is visible from the first run. Other pairings and evolution names are discoveries.
+At **LEVEL UP**, check your free weapon and relic slots. The cards describe changes for this run and warn when the last relic slot would shut out a known partner. **Pause → Details** lists the ranks you have learned, which partners you need and when to open a chest. Each starting weapon shows its recipe from the first run. The Necromancer and Copper Merchant each have two. Discover other pairings and evolution names by making them.
 
 When a Shieldbearer blocks a hit, look for a blue glint. Its guard holds that direction for 0.9 seconds. Circle behind it or use Lightning Strike from above.
 
@@ -162,7 +164,7 @@ Twenty-three heroes, in the order they join (`HERO_ORDER` in `public/js/shared/p
 
 | Hero | Signature weapon (+ relic → evolution) | Perk | Ultimate | Joins after |
 | --- | --- | --- | --- | --- |
-| Sir Aldric, Knight | Longsword (+ Gauntlets of Might → Excalibur) | Bulwark: +1 armor, regenerates, every regeneration +50% | Whirlwind | from the start |
+| Sir Aldric, Knight | Longsword (+ Gauntlets of Might → Excalibur) | Bulwark: +1 armor, passive healing and +50% to all regeneration | Whirlwind | from the start |
 | Lyra, Ranger | Hunting Bow (+ Eagle Feather → Stormstring) | Eagle Eye: +20% damage & attack speed, +12% crit | Arrow Storm | 5:00 |
 | Eldrin, Sorcerer | Fireball (+ Spellbook → Meteor Storm) | Arcane Mind: -10% cooldowns, +10% area, +5% XP | Cataclysm | 5:00 |
 | Kael, Shadow | Shadow Blade (+ Swift Boots → Shadowstrike) | Shadowstep: +18% crit, +20% speed & luck | Shadow Dance | 5:00 |
@@ -191,9 +193,9 @@ Each hero's `targeting` line in `public/js/data/heroes.js` (the recruits' in `pu
 ### Modes
 
 - **Survival: 15 minutes and the final boss.** Night falls and three bosses arrive at 4:30, 9:00 and 13:00 (`SURVIVAL_BOSSES` in `public/js/data/waves.js`, each map naming its own). Both the clock and the final boss must be beaten to win; if the clock runs out first, the fight goes on without fresh hordes. Once both are done the field is safe: gather what is left, open chests, then **FINISH** banks the rewards.
-- **Dungeon Run: 3 floors.** Each floor's guardian sleeps behind a seal that breaks once enough foes are slain and enough time spent on the floor; blows on it thaw the seal faster. Kill it, take the stairs, and defeat Azgaroth, Lord of Cinders, on floor 3. The guardians have 0.65, 2.6 and 6 times their own health (`GUARDIAN_HP` in `public/js/game/tuning.js`). The build carries over between floors.
+- **Dungeon Run: 3 floors.** Each floor's guardian sleeps behind a seal that breaks once enough foes are slain and enough time spent on the floor; blows on it thaw the seal faster. Kill it, take the stairs, and defeat Azgaroth, Lord of Cinders, on floor 3. The guardians have 0.65, 2.6 and 6 times their own health (`GUARDIAN_HP` in `public/js/game/tuning.js`). The build carries over between floors. On Elite, the first floor’s steady stream builds to full pressure over two minutes. Early gems from those foes are worth up to three times as much XP. Nightmare uses full pressure from the start.
 - **The Daily Night** (`public/js/data/daily.js`): one Survival night a day, the same for everyone (by its date in UTC): its map, on Veteran, under two oaths, with its own seed. **RECORDS → DAILY** plays it with any hero, on its map whether the save has opened it or not. The first try each day counts and is kept with the settings with the streak of days played; **COPY** gives its result as a line to paste anywhere. No server is needed: the pasted lines are the leaderboard.
-- **Unlimited Survival (Ranked)** has no dawn. The night keeps getting deadlier, and the four lords (`RANKED_BOSSES` in `public/js/data/waves.js`) return in rotation every 4½ minutes. The score is how long you last, kept as a personal best per hero with a rank title (`RANKS` in `public/js/shared/profile.js`: Peasant up to Immortal at an hour). Ranked is always Elite, so each hero keeps one comparable best.
+- **Unlimited Survival (Ranked)** has no dawn. The night keeps getting deadlier, and the four lords (`RANKED_BOSSES` in `public/js/data/waves.js`) return in rotation every 4½ minutes. The score is how long you last, kept as a personal best per hero with a rank title (`RANKS` in `public/js/shared/profile.js`: Peasant up to Immortal at an hour). Ranked is always Elite, so each hero keeps one comparable best. The steady stream of enemies builds to its full rate at 2:00. Early kills in that stream give up to triple XP. The bosses and timed packs keep their schedule.
 
 ### The Survival maps
 
@@ -256,7 +258,11 @@ During a Survival night **Nanni's roadside stall** sets up at 3:35, 5:50, 8:10 a
 
 ### Weapons, relics and evolutions
 
-Each hero's signature weapons (table above) are his alone; every other weapon is **shared by all** (`SHARED_WEAPONS` in `public/js/data/heroes.js`, the weapons in `public/js/data/weapons.js`), and so are the relics (`public/js/data/passives.js`). Learn all eight weapon ranks, hold its matching relic and open a chest to evolve. A bonus weapon rank from gear improves the attack but cannot substitute for learning the final rank. Gear that supplies the right relic counts while you wear it. The **Phoenix Heart** (bought once in the Armory, for sale once the Knight has evolved his Longsword) gives a revive and, while held, lets any weapon at level 8 evolve; it is offered only once the hero's own signature has evolved, and spent on a fall.
+Each hero's signature weapons (table above) are his alone; every other weapon is **shared by all** (`SHARED_WEAPONS` in `public/js/data/heroes.js`, the weapons in `public/js/data/weapons.js`), and so are the relics (`public/js/data/passives.js`). Learn all eight weapon ranks, hold its matching relic and open a chest to evolve. A bonus weapon rank from gear improves the attack but cannot substitute for learning the final rank. Gear that supplies the right relic counts while you wear it. The **Phoenix Heart** gives one revive. While you hold it, it can replace a matching relic for evolution. If a revival uses it up, it can return to the card pool five levels later.
+
+- Normally, evolve the Knight's Longsword to put the Heart on sale in the Armory. Buy that rank once. In each run evolve a signature weapon to find the Heart on level-up.
+- As the Copper Merchant, evolve the Whip in that run to unlock the Heart for Medium Quality Copper. You can skip the Armory purchase.
+- Carrying a cursed copper disc also opens the Heart for that run, even if you lost your signature weapon.
 
 | Shared weapon | Opened by | + Relic | Evolves into |
 | --- | --- | --- | --- |
@@ -409,15 +415,13 @@ reviews/                   design and code review notes
 
 **Options → WEAPON SOUNDS** opens the weapon sound dashboard (`public/sound-lab/`): hear each weapon's level 1, max-level and evolved attacks, or a fusion's, audition the recordings, and **Apply** one for that weapon in this browser and the open game. The **Field Studio** (`public/field-studio/`) shows each hero's looks side by side at the same scale, walking, striking and falling, with a combat trial (**Playtest**) and a shortlist kept in this browser (**My picks**).
 
-### Comparing hero sprites
+### Original hero sprites
 
-The game starts with the restored V1 outfits for all 23 heroes. A Wild Mushroom changes the active hero to their V2 outfit for 20 seconds of play. It doubles damage and adds 30% movement speed. Another mushroom refreshes the same timer. The portraits and field animation switch back together. The choice of art never changes the save.
+All 23 heroes use their original V1 sheets throughout the game. A Wild Mushroom doubles damage and adds 30% movement speed for 20 seconds of play. A second mushroom refreshes the timer. The character, portrait, attack and fall keep their original art. Old links with `?heroes=v1` or `?heroes=v2` open the same game.
 
-Use [the default game](https://gamevibe.si/), [the untouched originals](https://gamevibe.si/?heroes=v1) or [a V2 preview](https://gamevibe.si/?heroes=v2) to compare a full run. Each link applies just to that tab.
+The original art files remain intact. [Hero framing](public/js/art/hero-framing.js) holds portrait centers, the Footman’s thrust alignment and the Sentinel’s shield flare position. The sprite engine decodes frames as it needs them. Changing a registration point leaves the hero’s collision circle and attack range alone.
 
-For a closer look, run `node tools/hero-versions/serve.mjs` and open [original and restored](http://127.0.0.1:3019/) or [restored and mushroom](http://127.0.0.1:3019/?compare=wild). The preview uses the game's renderer and a temporary unlocked roster. Step through idles, walks, field combat, crypt strikes, hero selection and falls. **Eight directions** lets you check the angle of a bow, crossbow, thrown blade or spell as its target circles the hero.
-
-The original sheets supply the timing, stride and fall cues. Edit the native pixel recipes in `tools/hero-restoration/`, then run `node tools/hero-restoration/bake.mjs` to update the packed atlas. Use `--check` to verify it. Chrome and the development dependencies are required for these browser checks.
+Earlier redraws are available in the source comparison tool. Run `node tools/hero-versions/serve.mjs`, then open [redraw and original](http://127.0.0.1:3019/) or [V2 and original](http://127.0.0.1:3019/?compare=wild). The right side shows the game. Check idles, walks, field combat, crypt strikes, selection and falls. **Eight directions** lets you follow the aim of a bow, crossbow, thrown blade or spell. Both archives stay out of the store builds.
 
 ```sh
 node tools/hero-versions/check.mjs
@@ -425,9 +429,9 @@ node tools/hero-versions/check.mjs --wild
 node tools/hero-versions/wild-check.mjs
 ```
 
-The first two write roster comparisons to `output/hero-versions/`. The third collects a mushroom in the field and tests both transitions, pausing and the HUD timer. Pass `firefox` or `webkit` to run it with those Playwright browsers installed.
+The first two write roster comparisons to `output/hero-versions/`. The third collects a mushroom in the field and checks the same hero remains visible through collection, pausing and expiry. Pass `firefox` or `webkit` to run it with those Playwright browsers installed.
 
-The [third edition review](reviews/2026-12-18-second-wind-3.md) covers forward guards, new performances and the latest playtest. The [Watchfire playtest](reviews/2026-12-16-watchfire.md) covers the prior hero designs, camp, menu help and score. The [earlier gameplay review](reviews/2026-12-15-gameplay.md) covers progression and the original V1 to V2 comparison.
+The [third edition review](reviews/2026-12-18-second-wind-3.md) covers the earlier forward guards and performances. The [Watchfire playtest](reviews/2026-12-16-watchfire.md) covers the prior hero designs, camp, menu help and score. The [earlier gameplay review](reviews/2026-12-15-gameplay.md) covers progression and the original V1 to V2 comparison.
 
 ### Sprite Lab
 

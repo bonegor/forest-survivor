@@ -11,7 +11,8 @@ import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
-import { buildItch, releaseFiles, zipFiles, crc32, checkBuildDestination } from '../tools/build-itch.mjs';
+import { createHash } from 'node:crypto';
+import { buildItch, checkWebFiles, releaseFiles, zipFiles, crc32, checkBuildDestination } from '../tools/build-itch.mjs';
 import { MUSIC_TRACKS } from '../public/js/engine/combat-music.js';
 import approved from '../public/assets/heroes-approved/index.js';
 import decoded from '../public/assets/heroes-approved/game.js';
@@ -93,11 +94,26 @@ test('the release holds the game and its music, not the developer\'s tools, the 
   assert.ok(files.length <= 1000, 'within itch.io\'s 1,000 files');
 });
 
+test('itch.io embeds have an unambiguous entry and fit the uncompressed upload limits', () => {
+  const file = (name, length = 1) => ({ name, data: { length } });
+  const index = file('index.html');
+  assert.equal(checkWebFiles([index, file('js/game.js', 9)]), 10);
+  assert.throws(() => checkWebFiles([file('game/index.html')]), /root index/);
+  assert.throws(() => checkWebFiles([index, file('Index.html')]), /Duplicate/);
+  for (const bad of ['../sprite', './test', 'foo//x', 'C:\\foo.js', '/index.html', 'é'.repeat(121)]) {
+    assert.throws(() => checkWebFiles([index, file(bad)]), /Invalid itch/);
+  }
+  assert.throws(() => checkWebFiles([index, file('album', 200_000_001)]), /200 MB/);
+  assert.throws(() => checkWebFiles([index, ...['a', 'b', 'c'].map(n => file(n, 166_666_667))]), /500 MB/);
+  assert.throws(() => checkWebFiles([index, ...Array.from({ length: 1000 }, (_, i) => file(String(i)))]), /1000/);
+});
+
 test('the release leaves out the hero table and sheets only the tool pages import', () => {
   const files = releaseFiles();
   assert.ok(!files.some(f => f.startsWith('guide/') || f === 'camp.png'), 'website guide and preview are separate from the offline release');
   for (const f of ['js/art/heroes.js', 'assets/heroes-approved/index.js']) assert.ok(!files.includes(f), `${f}: left out`);
   assert.ok(files.includes('assets/heroes-approved/game.js'));
+  assert.ok(!files.some(f => /^js\/art\/heroes-v[12]\//.test(f)), 'archived variants stay in the studio');
   for (const id of Object.keys(approved)) {
     assert.equal(files.includes(`assets/heroes-approved/${id}.js`), id in decoded, `${id}: shipped only if the game decodes it`);
   }
@@ -124,7 +140,12 @@ test('a page of the release importing a module the release leaves out fails the 
     put('sound-lab/audition.js', "import '../js/art/heroes.js';\n");
     assert.throws(() => buildItch({ pub, out, zip: null, outputRoot }), /leaves out js\/art\/heroes\.js/, 'the auditions are followed too');
     put('sound-lab/audition.js', "import '../js/engine/build.js';\n");
-    const r = buildItch({ pub, out, zip: null, outputRoot });
+    assert.throws(() => buildItch({ pub, out, zip: join(out, 'bundle.zip'), outputRoot }), /outside the extracted/);
+    const zip = join(outputRoot, 'bundle.zip');
+    writeFileSync(zip + '.sha256', 'old build');
+    const r = buildItch({ pub, out, zip, outputRoot });
+    const sha = createHash('sha256').update(readFileSync(zip)).digest('hex');
+    assert.equal(readFileSync(zip + '.sha256', 'utf8'), sha + '  bundle.zip\n');
     assert.equal(r.modules, 3, 'js/main.js, js/engine/build.js and sound-lab/audition.js');
     assert.ok(!existsSync(join(out, 'js/art/heroes.js')) && !existsSync(join(out, 'assets/heroes-approved/index.js')));
   } finally {
@@ -193,6 +214,41 @@ test('the demo build has its own identity and declared playable scope without ch
     assert.ok(!existsSync(join(out, 'js/dev')));
     assert.ok(!existsSync(join(out, 'js/bots')));
 
+    await t.test('demo music has the entire new score and no dangling previews, legacy choices or fallbacks', async () => {
+      const songs = await import(pathToFileURL(join(out, 'js/engine/combat-music.js')).href);
+      const folder = join(out, 'audio/music');
+      const tracks = JSON.parse(readFileSync(join(folder, 'tracks.json')));
+      const portable = JSON.parse(readFileSync(join(folder, 'portable/manifest.json')));
+      assert.equal(songs.MUSIC_TRACKS.length, 15);
+      assert.deepEqual(songs.MUSIC_TRACKS, songs.FANG_AND_FEATHER);
+      for (const album of ['combat', 'watchfire', 'curated']) {
+        assert.ok(!existsSync(join(folder, album)));
+        assert.ok(!existsSync(join(folder, 'portable', album)));
+      }
+      for (const [id, entry] of Object.entries(tracks)) {
+        const file = entry.file || entry;
+        assert.ok(file.startsWith('fang-and-feather/') && existsSync(join(folder, file)), id);
+      }
+      for (const path of Object.keys(portable)) {
+        assert.ok(existsSync(join(folder, path)), path);
+        assert.ok(existsSync(join(folder, 'portable', path.slice(0, -4) + '.mp3')), path);
+      }
+      for (const song of songs.MUSIC_TRACKS) {
+        const entry = tracks[song.piece];
+        assert.equal(entry?.file || entry, song.file, song.name);
+        assert.ok(existsSync(join(folder, song.preview)), song.preview);
+        for (const path of [song.file, song.preview]) assert.ok(portable[path], path);
+      }
+      for (const { id } of songs.MUSIC_ROLES) {
+        for (const option of songs.musicTracksForRole(id)) {
+          assert.ok(songs.MUSIC_TRACKS.includes(songs.recordingFor(option.id, 'desert')), option.id);
+        }
+      }
+      for (const older of [songs.CLASSIC_MUSIC, songs.WATCHFIRE_MUSIC]) {
+        assert.deepEqual(songs.normalizeMusicTracks(older), songs.DEFAULT_MUSIC);
+      }
+    });
+
     await t.test('only the demo hero who survives the required time earns an ultimate', async () => {
       const profile = await import(pathToFileURL(join(out, 'js/shared/profile.js')).href);
       const reload = p => profile.sanitizeProfile(profile.packProfile(p));
@@ -206,6 +262,56 @@ test('the demo build has its own identity and declared playable scope without ch
       const earned = profile.applyRun(short.profile, { ...run, time: profile.PROGRESS.ultTime });
       assert.ok(earned.ok);
       assert.deepEqual(openUltimates(reload(earned.profile)), ['knight']);
+    });
+
+    await t.test('a demo file carries progress to the full edition without changing either automatic save', async () => {
+      const { store: trial } = await import(pathToFileURL(join(out, 'js/engine/storage.js')).href);
+      const { store: full } = await import('../public/js/engine/storage.js');
+      const P = await import('../public/js/shared/profile.js');
+      trial.kept = false;
+      trial.profile.gold = 123;
+      trial.profile.runs = 4;
+      trial.profile.up.might = 2;
+      const before = P.packProfile(full.profile);
+      const file = trial.exportSave();
+      assert.equal(full.saveFileEdition(file), 'demo');
+      const moved = full.readSaveFile(file);
+      assert.equal(moved.gold, 123);
+      assert.equal(moved.runs, 4);
+      assert.equal(moved.up.might, 2);
+      assert.deepEqual(moved.heroes, policy.DEMO_HEROES);
+      assert.equal(trial.saveFileEdition(P.encodeState(before)), null, 'legacy exports');
+      for (const source of [null, 'full']) {
+        assert.match(policy.saveTransferNote(source, trial.profile.heroes, moved.heroes), /three demo heroes.*Keep the original file/);
+      }
+      assert.equal(policy.saveTransferNote('demo', trial.profile.heroes, moved.heroes), '');
+      assert.deepEqual(P.packProfile(full.profile), before);
+      assert.equal(trial.profile.gold, 123);
+    });
+
+    await t.test('any starter can carry a demo victory into the full game and open both new destinations', async () => {
+      const D = await import(pathToFileURL(join(out, 'js/shared/profile.js')).href);
+      const { store: trial } = await import(pathToFileURL(join(out, 'js/engine/storage.js')).href);
+      const { store: full } = await import('../public/js/engine/storage.js');
+      const P = await import('../public/js/shared/profile.js');
+      const first = trial.profile, kept = trial.kept;
+      trial.kept = false;
+      try {
+        for (const hero of policy.DEMO_HEROES) {
+          const win = D.applyRun(D.defaultProfile(), { mode: 's15', hero, map: 'desert', diff: 'easy',
+            time: 900, bosses: 3, gold: 1337, kills: 10000, level: 95, victory: true });
+          assert.ok(win.ok, win.error);
+          assert.equal(D.modeUnlocked(win.profile, 'dungeon'), false);
+          assert.equal(D.mapOpen(win.profile, 'frozen'), false);
+          trial.profile = win.profile;
+          const p = full.readSaveFile(trial.exportSave());
+          assert.equal(p.gold, win.profile.gold);
+          assert.ok(P.openFor(p, hero).ult);
+          assert.ok(P.mapWon(p, 'desert'));
+          assert.ok(P.mapOpen(p, 'frozen'));
+          assert.ok(P.modeUnlocked(p, 'dungeon'));
+        }
+      } finally { trial.profile = first; trial.kept = kept; }
     });
 
     await t.test('demo runs keep their own history on the same origin', async () => {
@@ -410,6 +516,7 @@ test('a local save goes to a file and back; loading one clears the waiting run a
     store.profile = P.sanitizeProfile({ ...P.defaultProfile(), gold: 4321, runs: 7 });
     store.saveLocal();
     const text = store.exportSave();
+    assert.equal(store.saveFileEdition(text), 'full');
     const read = store.readSaveFile(`${text}\n`);
     assert.equal(read.gold, 4321);
     assert.equal(read.runs, 7);

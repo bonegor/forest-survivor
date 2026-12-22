@@ -17,7 +17,7 @@ function evoHint(g, id) {
   const s = g.evoState(id);
   if (!s) return null;
   if (s.state === 'unknown') return { unknown: true, name: `Rank ${MAX_WEAPON_LEVEL} + matching relic + chest`, icon: null, line1: `Evolve at rank ${MAX_WEAPON_LEVEL}`, line2: 'Matching relic + chest', short: 'Pair + chest', color: '#a8b7ce' };
-  const r = PASSIVES[s.relic], need = s.state === 'locked' ? relicNeed(s.relic) : '';
+  const r = PASSIVES[s.relic], need = s.state === 'locked' ? relicNeed(s.relic, g.player.id) : '';
   const [word, line2, color, short] = {
     owned: ['held', 'Relic held', '#feae34'],
     open: ['needed to evolve', 'Needed to evolve', '#fee761'],

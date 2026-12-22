@@ -1,4 +1,5 @@
 import { input, padKey } from '../engine/input.js';
+import { view } from '../engine/view.js';
 import { SPR, idleFrame } from '../engine/sprites.js';
 import { sfx, playMusic } from '../engine/audio.js';
 import { clamp, fmtTime } from '../engine/util.js';
@@ -25,21 +26,57 @@ import { DEMO_HEROES, DEMO_DETAILS } from '../shared/demo.js';
 
 const SHOWN_HEROES = DEMO ? DEMO_HEROES : HERO_ORDER;
 
+// Give one practical detail beyond the aim line. The full weapon entry
+// stays in the Codex. Dual starters use this space for the second recipe.
+const STARTER_TIPS = {
+  knight: 'Longsword rank 2 also covers your back.',
+  archer: 'Line up a row of foes to pierce them.',
+  mage: 'Circle the pack to catch more foes in each blast.',
+  rogue: 'Lead the pack into a line behind you.',
+  paladin: 'Branded foes take 15% more damage for 3s.',
+  druid: 'Slip past a pack while the roots hold it.',
+  berserker: 'Steer toward a gap before you land.',
+  witchhunter: 'Bolts pierce and hit strong foes harder.',
+  footman: 'Stagger the lead foe to slow a column.',
+  marksman: 'Hit the middle of a row to catch both sides.',
+  templar: 'Crossing a seal recovers 30% of a swing.',
+  trailblazer: 'Turn a corner to lead foes across your lines.',
+  thornkeeper: 'Every other cast can trap a foe behind you.',
+  wraith: 'Draw foes past your shade before the next cut.',
+  gravebinder: 'Keep lesser foes near a champion to fuel the final strike.',
+  arcanist: 'Move close for a wider arc.',
+  praetorian: 'Dodge shots. They charge your cut but still hurt.',
+  seraph: 'Keep the nearest enemy just ahead of you.',
+  boltguard: 'Line up lesser foes in front of a champion.',
+  swordbearer: 'Catch foes at the tip for the strongest hit.',
+  sentinel: 'Aim the bash at a crowd to stagger lesser foes.',
+};
+
 const ROW_H = 34, ROW_STEP = 36, ROSTER_HEADER = 19;
 // Whether the save's longest run with any hero (shared/profile.js longestRun) is as long as a
 // recruit's time already: one recruit joins a run (applyRun), so the next run must last it again.
 const recruitTimeMet = (p, id) => longestRun(p) >= heroUnlockTime(id);
 
-export function heroSelectionLayout(W, H, count = SHOWN_HEROES.length) {
-  const width = Math.min(620, W - (W < 400 ? 12 : 24)), x = Math.round((W - width) / 2);
+export function heroSelectionLayout(W, H, count = SHOWN_HEROES.length, tapHeight = 0, safe = {}) {
+  const usable = W - (safe.left || 0) - (safe.right || 0);
+  const width = Math.min(620, usable - (usable < 400 ? 12 : 24));
+  const x = (safe.left || 0) + Math.round((usable - width) / 2);
+  H -= safe.bottom || 0;
   const rosterW = clamp(Math.round(width * .31), 78, 170);
   const right = x + rosterW + 6, rightW = width - rosterW - 6;
   const top = 30, twoFooters = width < 340;
-  const bottom = H - (twoFooters ? 50 : 30);
+  // Keep the stage at its original scale. On phones borrow room from the
+  // two scrollable panels for the hero actions, including after rotation.
+  const base = H - (twoFooters ? 50 : 30), rows = twoFooters ? 2 : 1;
+  const extra = clamp(tapHeight - 15, 0, Math.max(0, Math.floor((base - top - 136) / rows)));
+  const bottom = base - rows * extra, by = H - 21 - extra, bh = 15 + extra;
+  const wide = twoFooters && tapHeight && width >= 180;
+  const bw = wide ? Math.floor((width - 12) / 3) : 44, gw = wide ? bw : 48;
+  const jw = wide ? width - 12 - bw - gw : 64;
   const portrait = H >= 490 && H > W * 1.15;
   // A phone held upright has room for a full-width stage above the loadout.
   // Leave the left roster in place, including its independent scroll window.
-  const stageH = portrait ? clamp(Math.round((bottom - top) * .32), 110, 250)
+  const stageH = portrait ? clamp(Math.round((base - top) * .32), 110, 250)
     : clamp(Math.round((bottom - top) * .34), 38, 68);
   // Keep the first stat row and both scroll arrows usable on short displays.
   // A stacked header takes 41 px above the stage, plus 5 px before the stats.
@@ -55,7 +92,10 @@ export function heroSelectionLayout(W, H, count = SHOWN_HEROES.length) {
     x, width, stacked, portrait, stage, header,
     roster: { x, y: top, w: rosterW, h: Math.min(bottom - top, ROSTER_HEADER + count * ROW_STEP + 3) },
     info: { x: right, y: infoY, w: rightW, h: bottom - infoY },
-    play: { x: twoFooters ? x : x + width - 148, y: H - (twoFooters ? 45 : 23), w: twoFooters ? width : 148, h: 17 },
+    back: [x, by, bw, bh],
+    gear: [x + bw + 6, by, gw, bh],
+    journey: [x + bw + gw + 12, by, jw, bh],
+    play: { x: twoFooters ? x : x + width - 148, y: bottom + (twoFooters ? 5 : 7), w: twoFooters ? width : 148, h: 17 + extra },
   };
 }
 
@@ -68,6 +108,7 @@ function heading(ctx, W) {
 export class HeroScreen {
   enter(app, params = {}) {
     this.app = app;
+    this.touchLayout = input.device === 'touch' || globalThis.navigator?.maxTouchPoints > 0;
     this.t = 0;
     const owned = SHOWN_HEROES.filter(id => app.store.profile.heroes.includes(id));
     this.lastHero = owned.includes(app.choice.hero) ? app.choice.hero : owned[0] || 'knight';
@@ -110,7 +151,8 @@ export class HeroScreen {
     const next = nextHeroUnlock(profile) || SHOWN_HEROES.find(id => !profile.heroes.includes(id));
     const roster = SHOWN_HEROES.filter(id => profile.heroes.includes(id));
     if (next && SHOWN_HEROES.includes(next)) roster.push(next);
-    const L = this.layout = heroSelectionLayout(W, H, roster.length);
+    const tap = this.touchLayout ? Math.round(40 * view.dpr / view.S) : 0;
+    const L = this.layout = heroSelectionLayout(W, H, roster.length, tap, this.touchLayout ? view.safe : undefined);
     // Let a swipe finish outside the panel without activating the hero, stage or
     // footer underneath the finger when it lifts.
     const m = input.mouse, box = L.info;
@@ -161,9 +203,9 @@ export class HeroScreen {
     this.details(ctx, ui, L.info, h, locked, dt);
     if (doll) drawGearDoll(ctx, ui, this, L, id, locked);
 
-    if (button(ctx, ui, 'back', L.x, H - 21, 44, 15, 'BACK', { fallback: true })) app.go('title');
-    if (button(ctx, ui, 'equipment', L.x + 50, H - 21, 48, 15, 'GEAR', { disabled: locked, help: locked ? 'Recruit this hero to change their equipment.' : 'Equip items from your {shared inventory}. Each hero keeps their own gear.' })) this.equipment(id);
-    if (button(ctx, ui, 'journey', L.x + 104, H - 21, 64, 15, 'JOURNEY', { help: 'See your progress and the goals that unlock more heroes.' })) this.journey();
+    if (button(ctx, ui, 'back', ...L.back, 'BACK', { fallback: true })) app.go('title');
+    if (button(ctx, ui, 'equipment', ...L.gear, 'GEAR', { disabled: locked, help: locked ? 'Recruit this hero to change their equipment.' : 'Equip items from your {shared inventory}. Each hero keeps their own gear.' })) this.equipment(id);
+    if (button(ctx, ui, 'journey', ...L.journey, 'JOURNEY', { help: 'See your progress and the goals that unlock more heroes.' })) this.journey();
     if (button(ctx, ui, 'hero_continue', L.play.x, L.play.y, L.play.w, L.play.h, locked ? 'HERO LOCKED' : 'ENTER VILLAGE', {
       disabled: locked, color: '#fee761', pointer: L.play.x >= 18,
       help: locked ? 'Check {Journey} for recruitment goals.' : 'Trade and upgrade in town. Each {gate} leads to a different mode.',
@@ -371,9 +413,7 @@ export class HeroScreen {
     for (const id of startWeapons(h)) { const name = WEAPONS[id].name; loadout.set(name, (loadout.get(name) || 0) + 1); }
     const weapons = wrapText([...loadout].map(([name, count]) => count > 1 ? `${name} x${count}` : name).join(' + '), inner - 20);
     const targeting = wrapText(`Auto · ${h.targeting}`, inner);
-    // The Knight's aiming line already describes the entire attack.
-    // Keep room for the perk and unlock goal on short displays.
-    const weaponDesc = h.id === 'knight' ? [] : wrapText(h.startDesc || WEAPONS[h.weapon].desc, inner);
+    const weaponDesc = STARTER_TIPS[h.id] ? wrapText(STARTER_TIPS[h.id], inner) : [];
     const open = openFor(profile, h.id), ownedUltimate = open.ult;
     const recipe = locked ? [] : starterRecipe(h, open, p).flatMap(line => wrapText(line, inner));
     const next = nextHeroUnlock(profile);
@@ -391,7 +431,13 @@ export class HeroScreen {
     const statsY = locked ? notes.length * 9 + 20 : 0;
     const roomy = this.layout.portrait && height >= 360;
     const cols = inner < 165 || (roomy && inner < 250) ? 2 : 4;
-    const rates = wrapText(`Attack rate ${Math.round(100 / p.cooldown)}% · Crit ${Math.round(p.crit * 100)}% · Regen ${Number(p.regen.toFixed(2))}`, inner);
+    // Keep numbers with their labels when the hero panel narrows.
+    const rates = [`Attack rate ${Math.round(100 / p.cooldown)}%`];
+    for (const stat of [`Crit ${Math.round(p.crit * 100)}%`, `Regen ${Number(p.regen.toFixed(2))} HP/s`]) {
+      const row = rates.at(-1) + ' · ' + stat;
+      if (textWidth(row) <= inner) rates[rates.length - 1] = row;
+      else rates.push(stat);
+    }
     const ratesY = statsY + 14 + (4 / cols) * 28;
     const gap = roomy ? 12 : 0;
     const weaponY = ratesY + rates.length * 9 + 7 + gap;

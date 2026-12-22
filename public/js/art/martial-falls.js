@@ -1,3 +1,4 @@
+import { readFrame } from './baked.js';
 import { armFromSheet } from './fall-limbs.js';
 import { fromRows } from '../engine/pixels.js';
 import {
@@ -224,7 +225,7 @@ export function paladinFall(sprite, swordFromGuard) {
     cues: [{ time: .88, sound: 'shieldfall' }, { time: SOUL_RELEASE, sound: 'souldepart' }],
     gen() {
       if (frames) return frames;
-      const standing = sprite.gen()[sprite.idle[0]];
+      const standing = readFrame(sprite, sprite.idle[0]);
       const parts = paladinParts(standing);
       if (swordFromGuard) parts.gear[0] = swordFromGuard(standing);
       const arm = (out, [shoulder, elbow, wrist]) => {
@@ -262,7 +263,7 @@ export function witchHunterFall(sprite) {
     cues:[{time:SOUL_RELEASE,sound:'souldepart'}],
     gen(){
       if(frames)return frames;
-      const standing=sprite.gen()[sprite.idle[0]],parts=witchHunterParts(standing);
+      const standing=readFrame(sprite, sprite.idle[0]),parts=witchHunterParts(standing);
       frames=hunterTimes.map(([t],i)=>i?seatedHunter(standing,parts,t):standing);
       const rest=blank(standing.w,standing.h);
       drawGear(rest,parts.gear,keyframe(hunterDrop,SOUL_RELEASE));

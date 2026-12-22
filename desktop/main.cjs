@@ -39,7 +39,7 @@ function mountRelease() {
   ses.setPermissionRequestHandler((wc, permission, reply) => reply(permitted(wc, permission)));
   ses.on('will-download', (event, item, wc) => {
     if (!game || game.isDestroyed() || wc !== game.webContents || !item.getURL().startsWith('blob:' + ORIGIN) ||
-        !/^forest-survivor-save-\d{4}-\d\d-\d\d\.txt$/.test(item.getFilename())) {
+        !/^forest-survivor-(?:demo-)?save-\d{4}-\d\d-\d\d\.txt$/.test(item.getFilename())) {
       event.preventDefault();
       return;
     }

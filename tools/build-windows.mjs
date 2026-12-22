@@ -70,6 +70,8 @@ async function build(demo, compress) {
     const target = join(stage, title);
     renameSync(folder, target);
     copyNotices(game, target);
+    // Both the playable folder and its ZIP put the action beside the executable.
+    writeFileSync(join(target, '.itch.toml'), '[[actions]]\nname = "play"\npath = ' + JSON.stringify(title + '.exe') + '\n');
     const guide = readFileSync(join(desktop, 'Welcome.txt'), 'utf8').replaceAll('{title}', title);
     writeFileSync(join(target, 'Start here.txt'), guide.replace(/\r?\n/g, '\r\n'));
     for (const file of [title + '.exe', 'resources/app.asar', 'LICENSES.chromium.html', 'LICENSE', 'Credits/audio/music/CREDITS.md']) {
@@ -79,9 +81,10 @@ async function build(demo, compress) {
     const archive = join(stage, slug + '.zip');
     let sha;
     if (compress) {
-      // Windows tar includes ZIP support. Keep the executable and its
-      // resources together in a named folder when a player extracts it.
-      execFileSync('tar.exe', ['-a', '-cf', archive, '-C', stage, title], { windowsHide: true });
+      // Name each root entry explicitly so .itch.toml really is at the
+      // top level, even for an upload through the itch.io web form.
+      const entries = readdirSync(target).sort();
+      execFileSync('tar.exe', ['-a', '-cf', archive, '-C', target, ...entries], { windowsHide: true });
       const digest = createHash('sha256');
       for await (const chunk of createReadStream(archive)) digest.update(chunk);
       sha = digest.digest('hex');

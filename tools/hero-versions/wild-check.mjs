@@ -12,7 +12,7 @@ const server = previewServer();
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const url = 'http://127.0.0.1:' + server.address().port;
 const browser = await engine.launch(target === 'chromium' ? { channel: 'chrome' } : {});
-const folder = 'output/hero-versions/mushroom-' + target + '/';
+const folder = 'output/hero-versions/mushroom-' + target + '-' + Date.now() + '/';
 mkdirSync(folder, { recursive: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
@@ -45,7 +45,7 @@ try {
         const buff = loadoutItems(g).powers.find((b) => b.buff === 'wildcap');
         poses.push({
           name,
-          wild: s !== base,
+          changed: s !== base,
           portrait: heroPose(p) !== portrait,
           seconds: buff?.seconds || 0,
           sameWeapon: w === g.mainWeapon(),
@@ -90,8 +90,8 @@ try {
         delete pose[key];
       }
       const active = ['active', 'last'].includes(pose.name);
-      assert.equal(pose.wild, active, id + ' ' + pose.name);
-      assert.equal(pose.portrait, active);
+      assert.equal(pose.changed, false, id + ' ' + pose.name);
+      assert.equal(pose.portrait, false);
       assert.equal(pose.seconds, active ? (pose.name === 'last' ? 1 : 20) : 0);
       assert.ok(pose.sameWeapon && pose.sameRoster && pose.rendered);
     }

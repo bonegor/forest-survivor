@@ -1,7 +1,6 @@
 // V1 lives in ART, including its original playback clocks and field picks.
 // These replacement sheets inherit combat events, not pixels, from V1.
 import { ART } from '../defs.js';
-import { POLISHED_HERO_ART } from '../heroes-v1/index.js';
 import { idlePose } from '../idle-pose.js';
 import { COSTUMES } from './costumes.js';
 import { X, Y } from './ink.js';
@@ -93,12 +92,4 @@ for (const [id, hero] of Object.entries(COSTUMES)) {
   const sprite = costumeSheet(id, hero, ART[id]);
   V2_HERO_ART[id] = sprite;
   V2_HERO_ART[id + '_pose'] = idlePose({ ...sprite, gen: () => sprite.idle.map(sprite.drawFrame) });
-}
-
-// One explicit per-tab switch for visual comparisons. No save mutation.
-export function gameHeroArt(search = '') {
-  const look = new URLSearchParams(search).get('heroes');
-  if (look === 'v1') return {}; // untouched original source
-  if (look === 'v2') return V2_HERO_ART; // preview the Wild Mushroom costumes
-  return POLISHED_HERO_ART;
 }

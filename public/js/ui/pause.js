@@ -112,7 +112,11 @@ export class PauseOverlay {
     const relicRows = powers.slice(0, p.passives.size + gearRelics), otherRows = powers.slice(relicRows.length);
     const rightRows = otherRows.length ? [...(relicRows.length ? relicRows : [NONE_ROW]), POWERS_ROW, ...otherRows] : relicRows;
     const belt = g.hud.loadout(W, H, this.touchLayout), above = belt.y - 6 - 14;
-    const tall = this.touchLayout ? 22 : 0; // on a touch screen the four buttons 17 high at a 24 pitch: room for a thumb
+    // On a tall phone, use the spare height for fingers. On a short
+    // screen keep room to read the build above the action buttons.
+    const pad = this.touchLayout ? Math.max(0, Math.min(14, 2 * Math.floor((H - 340) / 38))) : 0;
+    const buttonH = this.touchLayout ? 17 + pad : 13, pitch = this.touchLayout ? 24 + pad : 18;
+    const tall = buttonH - 13 + 3 * (pitch - 18) + pad + (auto ? pad : 0);
     const rowsIn = (room) => Math.floor((room - 122 - tall - (auto ? 18 : 0)) / 15);
     const clear = Math.max(1, p.weapons.length) <= rowsIn(above);
     const visiblePowers = Math.max(1, Math.min(6, rowsIn(clear ? above : H - 22)));
@@ -138,8 +142,8 @@ export class PauseOverlay {
     // (Game.fuseState), or a ? while that fusion is unknown.
     const mid = x + Math.round(pw / 2), top = y + 26;
     const column = (cx, right, title, rows) => {
-      drawText(ctx, title, cx, top, { color: '#8b9bb4' });
-      let ry = top + 12;
+      drawText(ctx, title, cx, top + pad / 2, { color: '#8b9bb4' });
+      let ry = top + 12 + pad;
       if (!rows.length) drawText(ctx, 'None yet', cx, ry + 1, { color: '#5a6988' });
       for (const row of rows) {
         // A heading part way down (POWERS_ROW), or a heading's empty line (NONE_ROW).
@@ -171,7 +175,7 @@ export class PauseOverlay {
     ctx.fillStyle = '#3a4466';
     ctx.fillRect(mid, top, 1, Math.max(wy, ry) - top - 4);
     ui.begin(dt);
-    if (button(ctx, ui, 'pause_powers', x + pw - 61, top - 4, 51, 12, 'DETAILS', { pointer: false, help: buildTip(g) })) {
+    if (button(ctx, ui, 'pause_powers', x + pw - 61, top - 4, 51, 12 + pad, 'DETAILS', { pointer: false, help: buildTip(g) })) {
       const lines = [
         { text: `${p.hero.name} · ${MODES[g.mode].name} · ${g.nightmare ? NIGHTMARE.name : g.diff.name}`, color: '#fee761' },
         { text: `Health ${Math.ceil(p.hp)}/${p.maxHp} · Armor ${Number(p.armor.toFixed(1))} · Revives ${p.revives}` },
@@ -200,20 +204,21 @@ export class PauseOverlay {
     // BAG, the twin of DETAILS at the end of the WEAPONS column's header, or I: the inventory, there
     // from the first pause, for the stash every hero shares is always open. No row moves for it; the
     // key answers from the first moment, as it does in play (GameScreen.frame).
-    const bag = button(ctx, ui, 'pause_bag', mid - 44, top - 4, 36, 12, 'BAG', {
+    const bag = button(ctx, ui, 'pause_bag', mid - 44, top - 4, 36, 12 + pad, 'BAG', {
       pointer: false, help: 'Equip or store your finds. Worn gear takes effect {right away}.',
     });
     if (bag || (input.pressed('bag') && ui.lockT <= 0)) this.openBag();
     // RESUME, MUSIC, OPTIONS and QUIT RUN one under another at the foot, so up and down move
     // through them as on every menu, the way out last.
-    const bw = 110, bx = Math.round(W / 2 - bw / 2), row = (k) => y + ph - 20 - (tall ? 4 : 0) - (3 - k) * (tall ? 24 : 18);
+    const bw = Math.min(110 + pad * 3, pw - 86), bx = Math.round(W / 2 - bw / 2);
+    const row = k => y + ph - 7 - buttonH - (3 - k) * pitch;
     // The filler every level-up takes once the player ticked ALWAYS on it, and the way back to
     // being asked (Game.autoPick).
     if (auto) {
       const label = g.autoPick === 'heal' ? 'Heal or Valor at full HP' : `Level-ups: always ${auto}`, aw = 64, lw = textWidth(label);
-      const lx = Math.round(W / 2 - (lw + 6 + aw) / 2), ay = row(0) - 18;
-      drawText(ctx, label, lx, ay + 3, { color: '#fee761' });
-      if (button(ctx, ui, 'ask', lx + lw + 6, ay, aw, 12, 'ASK AGAIN', {
+      const lx = Math.round(W / 2 - (lw + 6 + aw) / 2), ay = row(0) - 18 - pad;
+      drawText(ctx, label, lx, ay + 3 + pad / 2, { color: '#fee761' });
+      if (button(ctx, ui, 'ask', lx + lw + 6, ay, aw, 12 + pad, 'ASK AGAIN', {
         color: '#2ce8f5', pointer: false, help: 'Turn off {Always} and choose a card at your next level.',
       })) {
         g.autoPick = null;
@@ -227,24 +232,24 @@ export class PauseOverlay {
       ui.focus('quit');
       return null;
     }
-    if (button(ctx, ui, 'resume', bx, row(0), bw, tall ? 17 : 13, 'RESUME') || back) {
+    if (button(ctx, ui, 'resume', bx, row(0), bw, buttonH, 'RESUME') || back) {
       g.state = g.playState;
       return 'close';
     }
     const track = currentMusicTrack();
     const music = track ? fitText('MUSIC · ' + track.name, bw - 9) : 'MUSIC';
-    if (button(ctx, ui, 'music', bx, row(1), bw, tall ? 17 : 13, music, { help: MUSIC_HELP })) {
+    if (button(ctx, ui, 'music', bx, row(1), bw, buttonH, music, { help: MUSIC_HELP })) {
       this.musicMenu = new MusicMenu(app);
       if (g.boss) this.musicMenu.setRole('boss');
       else if (g.mode === 'dungeon' || g.inCrypt) this.musicMenu.setRole('crypt');
     }
     const grants = [...new Set(Object.values(g.gear || {}).filter(it => itemIdentified(it) && canEquipItem(it, g.player.id)).map(it => it.grant).filter(Boolean))];
     const gearX = x + pw - 71, optsX = grants.length ? Math.min(bx, gearX - bw - 5) : bx;
-    if (button(ctx, ui, 'opts', optsX, row(2), bw, tall ? 17 : 13, 'OPTIONS')) {
+    if (button(ctx, ui, 'opts', optsX, row(2), bw, buttonH, 'OPTIONS')) {
       this.options = new OptionsScreen();
       this.options.enter(app);
     }
-    if (grants.length && button(ctx, ui, 'rank_gear', gearX, row(2), 62, 13, 'GEAR RANKS', { color: '#cdb3ee' })) {
+    if (grants.length && button(ctx, ui, 'rank_gear', gearX, row(2), 62, 13 + pad, 'GEAR RANKS', { color: '#cdb3ee' })) {
       const lines = grants.map(grant => `+1 rank · ${rankGrantName(grant)}`);
       lines.push('Gear ranks respect rank caps. A specific grant works without a learned slot. Evolve at learned rank 8. A matching relic granted by gear counts.');
       this.rankGear = new MenuDialog('Worn rank grants', lines);
@@ -256,7 +261,7 @@ export class PauseOverlay {
     const quitHelp = g.levelComplete ? 'Pick up any drops you want before you leave for {Results}.'
       : dailyTry ? "Ending now counts as {today's attempt}. Further runs are for practice."
       : "Go to {Results} and bank your rewards. You can't resume this run.";
-    if (button(ctx, ui, 'quit', bx, row(3), bw, tall ? 17 : 13, g.levelComplete ? 'FINISH LEVEL' : this.confirm ? 'SURE? QUIT RUN' : 'QUIT RUN', {
+    if (button(ctx, ui, 'quit', bx, row(3), bw, buttonH, g.levelComplete ? 'FINISH LEVEL' : this.confirm ? 'SURE? QUIT RUN' : 'QUIT RUN', {
       color: g.levelComplete ? '#fee761' : '#e43b44', help: quitHelp,
     })) {
       if (g.levelComplete) {

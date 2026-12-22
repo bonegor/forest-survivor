@@ -1,11 +1,12 @@
 // Short labels for browsing; mechanics and full descriptions stay in the game data.
 import { MAX_WEAPON_LEVEL, WEAPONS } from '../data/weapons.js';
 import { PASSIVES, TORC } from '../data/passives.js';
-import { HEROES, HERO_ORDER } from '../data/heroes.js';
+import { HEROES, HERO_ORDER, isStarter } from '../data/heroes.js';
 import { IDENTIFICATION_STEP, knownEvos } from '../shared/profile.js';
 import { PROGRESS } from '../shared/progress.js';
 import { reactionLine } from '../data/reactions.js';
 import { COPPER_IDS } from '../data/copper.js';
+import { runRequirement } from './build-guide.js';
 import { demoHeroAllowed } from '../shared/demo.js';
 import { input, padKey } from '../engine/input.js';
 import { fusionWith } from '../data/fusions.js';
@@ -89,7 +90,7 @@ export function codexReaction(e) {
 
 // The starting recipe of each recruit is taught in hero selection. Keep the
 // result secret until it is actually found, just as on the level-up cards.
-const starterKnown = (id, prof) => prof.heroes?.some(hero => HEROES[hero]?.weapon === id);
+const starterKnown = (id, prof) => prof.heroes?.some(hero => HEROES[hero] && isStarter(HEROES[hero], id));
 export function evolutionRecipe(e, prof) {
   if (e.hidden || e.type !== 'weapon') return null;
   const evo = WEAPONS[e.id].evo;
@@ -143,15 +144,17 @@ export function evolutionSummary(e) {
 
 // All undiscovered results stay secret, even for known starter recipes.
 export function evolutionDetail(e) {
+  const local = runRequirement(WEAPONS[e.from]?.evo?.with, e.owner);
+  const note = local ? [{ text: `${local} to find Phoenix Heart. No Armory purchase needed.`, color: '#8fb8ff' }] : [];
   if (!e.open) {
     if (e.starter) return [`It grows from ${evolvesFrom(e)}.`, {
       text: `Learned rank ${MAX_WEAPON_LEVEL} + ${PASSIVES[WEAPONS[e.from].evo.with].name} + chest → ???`, color: '#fee761',
-    }];
+    }, ...note];
     return [e.copper ? 'One of the six forms a cursed copper disc can be forged into. Not yet made.' : `Not yet made. It grows from ${evolvesFrom(e)}.`,
       { text: `Learned rank ${MAX_WEAPON_LEVEL} + unknown relic + chest. Its recipe is told once a run has made it.`, color: '#feae34' }];
   }
   const base = WEAPONS[e.from], relic = PASSIVES[base.evo.with].name;
-  const lines = [WEAPONS[e.id].desc, { text: `${base.name} rank ${MAX_WEAPON_LEVEL} + ${relic} + chest → ${WEAPONS[e.id].name}`, color: '#fee761' }];
+  const lines = [WEAPONS[e.id].desc, { text: `${base.name} rank ${MAX_WEAPON_LEVEL} + ${relic} + chest → ${WEAPONS[e.id].name}`, color: '#fee761' }, ...note];
   if (e.copper) lines.push({ text: 'Each of the six cursed discs is forged into a form of its own.', color: '#8b9bb4' });
   if (e.owner) lines.push({ text: `The ${HEROES[e.owner].title}'s signature weapon: no other hero can make it.`, color: '#8b9bb4' });
   return lines;

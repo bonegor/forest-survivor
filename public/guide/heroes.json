@@ -447,8 +447,8 @@
         "rank": 8,
         "partner": "Phoenix Heart",
         "evolution": "High Quality Copper (not for sale)",
-        "need": "Evolve the Knight's Longsword",
-        "buy": true
+        "need": "Evolve Whip this run",
+        "buy": false
       }
     ]
   }

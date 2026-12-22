@@ -7,12 +7,9 @@ fights is generated from each hero's current frame. The Bone King and Demon
 Lord costumes retain the animation bases credited below. The other six large
 encounters use the game's own rigs.
 
-The restored V1 outfits build on the original Forest Survivor roster and
-the licensed sheets credited with the game. New pixel work includes faces,
-cloth, armour, equipment, directional releases and the first stages of falls.
-The source drawings and original attack timings are preserved.
-
-The Wild Mushroom outfits (V2), camp pavilions, standards, bedrolls and
+The game uses the original Forest Survivor roster and the licensed sheets
+credited here. Portrait crops, the Footman’s thrust position and the Sentinel’s
+shield light are set in code. The camp pavilions, standards, bedrolls and
 central hearth were drawn in code for Forest Survivor.
 
 Sprites cut from the Creative Commons library kept beside the game

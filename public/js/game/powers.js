@@ -14,7 +14,7 @@ import { Minion } from './minions.js';
 import { MAX_SKULLS, MOMENT, POWER_UPS } from './tuning.js';
 
 export const Powers = {
-  // The Wild Mushroom's appearance, speed and damage all use this same
+  // The Wild Mushroom’s speed and damage use the same
   // refreshable gameplay clock. Menus and pauses stop it together.
   takePowerUp(kind) {
     const p = this.player;

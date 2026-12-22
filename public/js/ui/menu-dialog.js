@@ -1,4 +1,5 @@
 import { input, padKey } from '../engine/input.js';
+import { view } from '../engine/view.js';
 import { SPR } from '../engine/sprites.js';
 import { clamp } from '../engine/util.js';
 import { panel, button, dim, drawRich, drawText, wrapText, fitText } from './ui.js';
@@ -22,6 +23,7 @@ function frame(ctx, x, y, w, h, color) {
 // while it has the focus) }, chosen as its id; opts.cols: the most a row.
 export class MenuDialog {
   constructor(title, lines, actions = [], opts = {}) {
+    this.touchLayout = input.device === 'touch' || globalThis.navigator?.maxTouchPoints > 0;
     this.title = title;
     this.lines = lines;
     this.actions = actions;
@@ -67,7 +69,16 @@ export class MenuDialog {
     const rows = wrap(this.cell ? [...(this.cell.lines || []), ' ', ...this.lines] : this.lines);
     if (!cells) content = rows.length * 10;
     const actions = [...this.actions, { id: 'close', label: this.closeLabel }];
-    const actionStep = actions.length >= 4 && H < 250 ? 18 : 21;
+    const minStep = actions.length >= 4 && H < 250 ? 18 : 21;
+    let actionStep = minStep;
+    if (this.touchLayout) {
+      // A phone held sideways can still have space for two finger-sized choices.
+      // Grow short confirmations into the spare room, keeping all the text visible.
+      const fit = Math.floor((H - gridH - content - 78) / actions.length);
+      const thumb = Math.round(40 * view.dpr / view.S) + minStep - 16;
+      const reading = Math.min(37, Math.floor(H / 15), Math.floor((H - gridH - 110) / actions.length));
+      actionStep = Math.max(minStep, reading, Math.min(thumb, fit));
+    }
     // Keep room for two separate scroll buttons even above a full set of actions.
     // On the shortest screens use the spare space above the panel before reducing its padding.
     const actionH = actions.length * actionStep;
@@ -80,6 +91,9 @@ export class MenuDialog {
     const y = Math.max(tight ? 14 : 38, Math.round((H - h) / 2)), grid = y + 14, top = grid + gridH, room = h - foot - 22 - gridH;
     // Keep a full line in common between pages, with no fractional line at
     // the foot. A sheet just a few pixels too tall still uses all its room.
+    // The final paragraph gap pads the panel. Never offer a scroll to an
+    // empty row when the last word already fits.
+    if (!this.compact && rows.at(-1)?.text === '') rows.pop();
     const visible = room >= 10 && rows.length * 10 - room >= 10 ? Math.floor(room / 10) * 10 : room;
     const most = Math.max(0, rows.length * 10 - visible);
     ui.begin(dt);
@@ -149,7 +163,7 @@ export class MenuDialog {
       });
     }
     actions.forEach((a, i) => {
-      if (button(ctx, ui, 'detail_' + a.id, x + 14, y + h - foot + i * actionStep + 3, w - 28, 16, fitText(a.label, w - 38), { disabled: a.disabled, color: a.color || (i === 0 && this.actions.length ? '#fee761' : '#c0cbdc') })) result = a.id;
+      if (button(ctx, ui, 'detail_' + a.id, x + 14, y + h - foot + i * actionStep + 3, w - 28, 16 + actionStep - minStep, fitText(a.label, w - 38), { disabled: a.disabled, color: a.color || (i === 0 && this.actions.length ? '#fee761' : '#c0cbdc') })) result = a.id;
     });
     ui.end();
     if (input.pressed('back')) result = 'close';

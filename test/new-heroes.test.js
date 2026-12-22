@@ -344,8 +344,10 @@ test('a leap never crosses what the hero cannot walk through: it lands short of 
     if (spot) assert.ok(g.world.open(spot.x, spot.y, p.r));
   }));
 
-test('Bloodrage: the lower his health, the harder and faster he strikes', () =>
+test('Ylva starts at full health and Bloodrage scales with her missing fraction', () =>
   gameCase('berserker', (g, p, w) => {
+    assert.equal(p.maxHp, 65);
+    assert.equal(p.hp, p.maxHp);
     const e = foe(g, 200, 0);
     const full = blow(g, e);
     assert.equal(w.haste, 1);
@@ -355,7 +357,7 @@ test('Bloodrage: the lower his health, the harder and faster he strikes', () =>
     assert.ok(p.moveSpeed > 70 * 1.14);
   }));
 
-test('Bloodstorm chops twice where he lands, and its kills heal him a little', () =>
+test('Bloodstorm chops twice where Ylva lands and its kills heal her a little', () =>
   gameCase('berserker', (g, p, w) => {
     w.evolve();
     assert.equal(w.id, 'bloodstorm');

@@ -27,7 +27,7 @@ export function goalText(goal) {
   if (!goal) return 'Every gate is open. Set a new best in Unlimited Survival!';
   switch (goal.type) {
     case 'demo':
-      return goal.complete ? 'Demo mastered! Try new builds and hunt rare crypt gear.' : 'Survive the Sunscorch with each of the three demo heroes';
+      return goal.complete ? 'Demo cleared! Hunt rare crypt gear' : `Win the Sunscorch · ${goal.cleared}/3 heroes`;
     case 'survive':
       return goal.met
         ? `Survive ${goal.minutes} minutes in your next run with any hero to unlock ${title(goal.unlocks)} (one recruit joins per run)`

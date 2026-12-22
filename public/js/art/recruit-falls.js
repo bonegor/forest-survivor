@@ -1,3 +1,4 @@
+import { readFrame } from './baked.js';
 import { bounds, flipX } from '../engine/pixels.js';
 import {
   SOUL_RELEASE, appendDecay, blank, departingSoul, easeBetween, fallFrameAt, keyframe, lowest, mix, paint, sinkingSoul,
@@ -243,7 +244,7 @@ export function recruitFall(id, sprite, rig = recruitPoses[id]) {
     wisp: { ...(rig.sinks ? sinkingSoul : departingSoul), offsetX, offsetY }, cues,
     gen() {
       if (frames) return frames;
-      const standing = sprite.gen()[sprite.idle[0]], parts = separate(standing, rig);
+      const standing = readFrame(sprite, sprite.idle[0]), parts = separate(standing, rig);
       frames = times.map(([t]) => t < .1 ? standing : physical(standing, rig, parts, t, ground));
       const remains = blank(standing.w, standing.h);
       paintGear({ ...remains, h: ground + 1 }, rig, parts, times.at(-1)[0], ground);

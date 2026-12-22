@@ -1,5 +1,5 @@
 import { buildSprites, buildSprite, SPR } from '/js/engine/sprites.js';
-import { ART } from '/js/art/defs.js';
+import { ART, GAME_ART } from '/js/art/defs.js';
 import { POLISHED_HERO_ART } from '/js/art/heroes-v1/index.js';
 import { V2_HERO_ART } from '/js/art/heroes-v2/index.js';
 import { Game } from '/js/game/game.js';
@@ -15,16 +15,15 @@ import { MenuScene } from '/js/ui/background.js';
 const el = id => document.getElementById(id);
 const { hero, action, area } = Object.fromEntries(['hero', 'action', 'area'].map(k => [k, el(k)]));
 const sides = ['old', 'current'], shown = [];
-const sets = [ART, POLISHED_HERO_ART], caches = [{}, {}];
+const sets = [POLISHED_HERO_ART, GAME_ART], caches = [{}, {}];
 const compare = el('compare');
 function setPair() {
   const wild = compare.value === 'wild';
-  sets[0] = wild ? POLISHED_HERO_ART : ART;
-  sets[1] = wild ? V2_HERO_ART : POLISHED_HERO_ART;
+  sets[0] = wild ? V2_HERO_ART : POLISHED_HERO_ART;
   caches[0] = {};
   caches[1] = {};
-  el('oldTitle').textContent = wild ? 'Restored V1 · Default' : 'Original V1';
-  el('currentTitle').textContent = wild ? 'Wild Mushroom · V2' : 'Restored V1 · Default';
+  el('oldTitle').textContent = wild ? 'Archive · V2' : 'Archive · Redraw';
+  el('currentTitle').textContent = 'Original V1 · In game';
 }
 const profile = { ...defaultProfile(), heroes: [...HERO_ORDER] };
 const settings = { diff: 'easy', numbers: false, softFlash: true };
