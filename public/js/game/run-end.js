@@ -237,7 +237,9 @@ export const RunEnd = {
       if (onScreen(c, e.x, e.y, 20)) this.particles.burst(e.x, e.y - 6, 4, 8, [PC.y, PC.o, PC.w], 50, 0.8, 1, P.GLOW | P.FADE, { vz: 50 });
     }
     if (this.dawnBurned !== before && this.dawnFoes >= 10) {
-      if (this.dawnBanner) this.dawnBanner.sub = `${this.dawnSay} · ${this.dawnBurned} ${this.look.sun && this.victoryKind === 'survival' ? 'routed' : 'burned away'}`;
+      // Burned away by a dawn; routed under a sun already up; swept away where no dawn reaches (the Dungeon).
+      const gone = this.victoryKind !== 'survival' ? 'swept away' : this.look.sun ? 'routed' : 'burned away';
+      if (this.dawnBanner) this.dawnBanner.sub = `${this.dawnSay} · ${this.dawnBurned} ${gone}`;
       const step = Math.max(1, Math.ceil(this.dawnFoes / B.tick));
       if (Math.floor(this.dawnBurned / step) > Math.floor(before / step)) sfx('tally', { pitch: 0.8 + k });
     }
@@ -284,10 +286,14 @@ export const RunEnd = {
     if (this.hints) this.hints.done();
     const p = this.player;
     // The Dungeon Run won: the last floor's guardian falls as dawn comes, its chest and gold still
-    // lying where it fell, and they are his (sweepLoot). Then a chest still waiting for its screen,
-    // which never opens now, pays its gold all the same (chestGold; its draws go unseen, so none is
-    // made). The finds stay in the results' ledger (runReport spoils).
-    if (victory && this.mode === 'dungeon') this.sweepLoot(false);
+    // lying where it fell, and they are his (sweepLoot). A won Survival run finished by FINISH RUN
+    // the same: what he has not yet walked over is his, so a press of FINISH never leaves a boss's
+    // chest or a piece of gear behind. (A page closed on the won field parks the run as it stands:
+    // GameScreen.parkFinishedRun.) Then a chest still waiting for its screen, which never opens
+    // now, pays its gold all the same (chestGold; its draws go unseen, so none is made: a chest
+    // opened by hand before FINISH can still evolve a weapon). The finds stay in the results'
+    // ledger (runReport spoils).
+    if (victory && (this.mode === 'dungeon' || this.levelComplete)) this.sweepLoot(false);
     let paid = 0;
     for (const kind of this.chestQueue) paid += this.chestGold(kind);
     this.chestQueue.length = 0;

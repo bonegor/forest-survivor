@@ -743,7 +743,7 @@ export class Game {
     if (this.state === 'play' && this.mode === 's15' && this.time >= this.duration && !this.inCrypt) {
       if (!this.victory('survival') && !this.overtimeWarned) {
         this.overtimeWarned = true;
-        this.banner('Time survived!', 'Defeat the final boss to complete the level', '#fee761', 3.5);
+        this.banner('Time survived!', 'Defeat the final boss to win', '#fee761', 3.5);
       }
     }
     // Crypt doors: on the steps, pushing up for CRYPT_PUSH goes in (cryptDoor: the one he is on,

@@ -123,6 +123,7 @@ export const Rewards = {
     const pk = this.addPickup('stall', x, y, 0, { pop: false, t: 0 });
     this.stall = pk ? { pk, until: this.time + STALL.stay } : null;
     this.banner('Nanni sets up his stall', 'Gold banked or found, all of it spends', '#feae34', 2.4);
+    sfx('shopbell'); // his bell, so the stall is heard coming by a player whose eyes are on the horde
   },
 
   // Nanni's stall walked up to (pickups.js): his shop opens once the screens before it have had their

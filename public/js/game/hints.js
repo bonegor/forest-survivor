@@ -169,9 +169,11 @@ export class Hints {
     if (g.player.fury >= 100) this.say('fury');
     // After the opening's lines have had their say, not on top of them.
     if (g.clock > 10 && !this.said('crypt') && g.crypts.some((d) => !d.sealed && onScreen(g.cam, d))) this.say('crypt');
-    // The nearest crypt far off, by its arrow (Hud.drawIndicators), after the opening's first line;
-    // a crypt on the screen has its own hint above.
-    if (g.clock > 7 && g.cryptsOpen && !this.said('farCrypt')) {
+    // The nearest crypt far off, by its arrow (Hud.drawIndicators), after the opening's lines: a
+    // save is told how weapons and gems work first (said once that banner has played out, after its
+    // first level-up), so a side road is not pointed out among the hints on moving, aiming and
+    // gems, nor beside that one. A crypt on the screen has its own hint above.
+    if (g.clock > 7 && g.cryptsOpen && !this.said('farCrypt') && this.said('weapons')) {
       const n = nearCrypt(g);
       if (n && n.dist > FAR_CRYPT && !onScreen(g.cam, n.d)) this.say('farCrypt');
     }

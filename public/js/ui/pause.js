@@ -6,7 +6,7 @@ import { currentMusicTrack } from '../engine/audio.js';
 import { SPR } from '../engine/sprites.js';
 import { fmtTime, fmtNum } from '../engine/util.js';
 import { POWER_UPS } from '../game/tuning.js';
-import { clockCountsDown, clockTime, SHRINE_INFO } from '../game/hud.js';
+import { clockCountsDown, clockShown, SHRINE_INFO } from '../game/hud.js';
 import { loadoutItems } from '../game/loadout.js';
 import { MAX_WEAPON_LEVEL } from '../data/weapons.js';
 import { PASSIVES, FILLERS } from '../data/passives.js';
@@ -132,7 +132,7 @@ export class PauseOverlay {
     // day yet, that the try it ends is the one that counts (data/daily.js recordDaily). While the
     // game is without the focus (a click on the store page around its frame paused it, and took the
     // keyboard and the pad with it: engine/input.js), the line says how to get them back instead.
-    const stats = `${clockCountsDown(g) ? 'TIME LEFT' : 'TIME'} ${fmtTime(clockTime(g))} · LV ${p.level} · KILLS ${fmtNum(g.kills)} · GOLD ${fmtNum(g.gold)}`;
+    const stats = `${clockCountsDown(g) ? 'TIME LEFT' : 'TIME'} ${fmtTime(clockShown(g))} · LV ${p.level} · KILLS ${fmtNum(g.kills)} · GOLD ${fmtNum(g.gold)}`;
     if (this.confirm && ui.focusId !== 'quit') this.confirm = false;
     const dailyTry = !!g.daily && app.settings?.daily?.key !== g.daily;
     const unfocused = !this.confirm && input.device !== 'touch' && globalThis.document?.hasFocus?.() === false;
@@ -265,7 +265,7 @@ export class PauseOverlay {
     const quitHelp = g.levelComplete ? 'Pick up any drops you want before you leave for {Results}.'
       : dailyTry ? "Ending now counts as {today's attempt}. Further runs are for practice."
       : "Go to {Results} and bank your rewards. You can't resume this run.";
-    if (button(ctx, ui, 'quit', bx, row(3), bw, buttonH, g.levelComplete ? 'FINISH LEVEL' : this.confirm ? 'SURE? QUIT RUN' : 'QUIT RUN', {
+    if (button(ctx, ui, 'quit', bx, row(3), bw, buttonH, g.levelComplete ? 'FINISH RUN' : this.confirm ? 'SURE? QUIT RUN' : 'QUIT RUN', {
       color: g.levelComplete ? '#fee761' : '#e43b44', help: quitHelp,
     })) {
       if (g.levelComplete) {

@@ -1031,9 +1031,10 @@ test("a won night's last seconds open on a white clock, at its own size", () => 
     assert.equal(images.length, 1, 'the clock alone');
     return images[0][1];
   }, { mode });
-  // The clock shows whole seconds left (fmtTime: 4.95 is 00:04), and turns white as each comes.
-  assert.equal(clock('s15', true, 4.95), textCanvas('00:04', '#ffffff'), 'white as the second opens');
-  assert.equal(clock('s15', true, 4.5), textCanvas('00:04', ['#ffffff', '#fee761', '#feae34']), 'then gold');
-  assert.equal(clock('s15', false, 4.95), textCanvas('00:04', ['#ffffff', '#fee761', '#feae34']), 'the boss still to come');
+  // The clock shows whole seconds left, rounded up as a countdown is read (clockShown: 4.95 is 00:05,
+  // and 00:00 only once the time is up), and turns white as each comes.
+  assert.equal(clock('s15', true, 4.95), textCanvas('00:05', '#ffffff'), 'white as the second opens');
+  assert.equal(clock('s15', true, 4.5), textCanvas('00:05', ['#ffffff', '#fee761', '#feae34']), 'then gold');
+  assert.equal(clock('s15', false, 4.95), textCanvas('00:05', ['#ffffff', '#fee761', '#feae34']), 'the boss still to come');
   assert.notEqual(clock('ranked', true, 0.95), textCanvas(fmtTime(100.95), '#ffffff'), 'never in Ranked');
 });

@@ -603,7 +603,8 @@ export const Combat = {
       const bosses = this.map.bosses;
       if (e.type === bosses.at(-1)?.id) {
         const left = this.duration - this.time;
-        if (left > 0) sub = `The final boss is down. ${this.look.sun ? 'Hold out' : 'Dawn in'} ${fmtTime(left)}`;
+        // Rounded up, as the clock above it reads (hud.js clockShown).
+        if (left > 0) sub = `The final boss is down. ${this.look.sun ? 'Hold out' : 'Dawn in'} ${fmtTime(Math.ceil(left))}`;
       } else if (bosses.some((b) => b.id === e.type)) {
         const n = this.stats.bossLog.filter((b) => b.kill !== undefined && bosses.some((m) => m.id === b.id)).length;
         sub = `${n} of ${bosses.length} bosses slain`;

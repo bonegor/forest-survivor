@@ -136,9 +136,18 @@ test('an evolution explains the champion drop, clears on pickup and waits behind
   }));
 
 test('a crypt far off is told once its arrow shows, with the walk; one near is not', () => {
+  // A new save hears how weapons and gems work first (its first level-up closed): the far crypt is
+  // not pointed out among the opening's hints.
+  game((g) => {
+    g.time = 20;
+    fresh(g);
+    g.hints.update();
+    assert.ok(!told(g).includes('A crypt, far off'), 'not before the first level-up of a new save');
+  }, { map: 'desert' });
   game((g, p) => {
     g.time = 20;
     fresh(g);
+    g.hints.mark('weapons');
     const d = Math.min(...g.crypts.filter((c) => !c.sealed).map((c) => Math.hypot(c.x - p.x, c.y - p.y)));
     assert.ok(d > FAR_CRYPT, `the Sunscorch's nearest crypt is far (${Math.round(d)} px)`);
     g.hints.update();

@@ -192,7 +192,13 @@ export const input = {
       const l = Math.hypot(dx, dy);
       const R = 18;
       if (l > 2) {
-        const m = Math.min(1, l / R);
+        // A thumb put down nearer an edge than the stick's reach cannot be pushed that far toward
+        // it: full speed is then what the screen leaves that way, so the hero runs toward the edge
+        // as fast as away from it.
+        const W = view.W || Infinity, H = view.H || Infinity;
+        const room = Math.min(dx > 0 ? (W - s.ox) * l / dx : dx < 0 ? s.ox * l / -dx : Infinity,
+          dy > 0 ? (H - s.oy) * l / dy : dy < 0 ? s.oy * l / -dy : Infinity);
+        const m = Math.min(1, l / Math.max(6, Math.min(R, room - 1)));
         return { x: (dx / l) * m, y: (dy / l) * m };
       }
     }

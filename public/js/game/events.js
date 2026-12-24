@@ -9,7 +9,7 @@ const WORDS = {
   'swarm:imp': ['Imps from the {side}!', ''],
   'ring:skeleton': ['The dead rise around you!', ''],
   'ring:zombie': ['The dead rise around you!', ''],
-  'ring:ghost': ['Ghosts close in around you!', ''],
+  'ring:ghost': ['Wraiths close in around you!', ''], // by the name the foe goes by (data/enemies.js)
   'ring:deathknight': ['Death knights surround you!', ''],
   'pack:wolf': ['Wolves on the hunt!', 'from the {side}'],
   'pack:goblin': ['A goblin raid!', 'from the {side}'],

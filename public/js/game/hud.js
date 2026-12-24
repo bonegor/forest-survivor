@@ -437,9 +437,16 @@ function barNotches(ctx, x, y, w) {
 // Dungeon Run's time so far.
 export const clockCountsDown = (g) => g.mode !== 'dungeon' && g.mode !== 'ranked';
 export const clockTime = (g) => (clockCountsDown(g) ? Math.max(0, g.duration - g.time) : g.time);
+// The clock as it is read, in whole seconds (the HUD's and the pause's): a countdown rounds up, as
+// the sun-seal's and the ultimate's do, so it reads 00:00 only when the time is up and not for the
+// whole of its last second; a clock counting up shows the seconds gone.
+export const clockShown = (g) => (clockCountsDown(g) ? Math.ceil(clockTime(g)) : clockTime(g));
+// Overtime: a Survival run past its time with the map's final boss still to fall (Game.update's
+// 'Time survived!'). The clock has nothing left to count, so it says what is left to do.
+export const inOvertime = (g) => g.mode === 's15' && g.time >= g.duration && !g.finalBossDefeated && !g.levelComplete;
 
 // The markers at the screen's edge: an arrow, and beside it, on the inner side, the icon of what it
-// points at, so that colour is not all that tells a boss from a Shrine of Fury, or a chest from the
+// points at, so that colour is not all that tells a boss from a Shrine of Might, or a chest from the
 // thief. The arrow keeps within MARK_R of where it stands (its tip, its bob, rounding); the icon's
 // middle is MARK_IN further in. The band's edges go round from the top: top, right, bottom, left.
 const MARK_R = 9, MARK_IN = 11;
@@ -895,7 +902,9 @@ export class Hud {
     const last = g.mode === 's15' && g.finalBossDefeated && remain > 0 && remain <= DAWN_COUNT;
     const color = last && Math.ceil(remain) - remain < 0.2 ? '#ffffff' : base;
     // On the level's line (topLines): at 8 its outline would run into the experience bar's frame.
-    const time = fmtTime(remain), mid = Math.floor(W / 2), side = Math.ceil(textWidth(time) / 2) + 6;
+    // In overtime the clock's place says what is left to do (in full where the top line has the
+    // room; a narrow phone's health number stands close beside the clock).
+    const time = inOvertime(g) ? (W >= 320 ? 'DEFEAT THE BOSS' : 'BOSS') : fmtTime(clockShown(g)), mid = Math.floor(W / 2), side = Math.ceil(textWidth(time) / 2) + 6;
     ctx.globalAlpha = 0.84;
     stepBacking(ctx, mid - side, 7, side * 2, 13);
     ctx.globalAlpha = 1;
@@ -2252,7 +2261,7 @@ export const SHRINE_COLORS = {
 };
 
 export const SHRINE_INFO = {
-  fury: ['Shrine of Fury', 'Damage +60% for 30s'],
+  fury: ['Shrine of Might', 'Damage +60% for 30s'], // not "of Fury": fury is the ultimate's charge, and this gives none
   haste: ['Shrine of Haste', 'Speed and attack speed up for 30s'],
   fortune: ['Shrine of Fortune', 'Double gold for 30s'],
   wisdom: ['Shrine of Wisdom', 'Experience +50% for 30s'],

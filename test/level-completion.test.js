@@ -105,6 +105,19 @@ test('completion stays safe and open for loot until the player deliberately fini
   assert.equal(g.result.victory, true);
 });
 
+test('FINISH on a won Survival field takes what still lies there, as a Dungeon win does', () => {
+  const g = make();
+  g.player.devGod = true;
+  complete(g);
+  g.pickups.length = 0;
+  step(g, 6);
+  assert.equal(g.state, 'cleared');
+  const gold = g.gold, coin = g.addPickup('coin', g.player.x + 400, g.player.y, 7, { pop: false });
+  assert.equal(g.finishLevel(), true);
+  assert.ok(coin.dead, 'the coin he had not walked to is taken');
+  assert.ok(g.result.gold >= gold + 7, 'and banked');
+});
+
 test('an unspawned final boss is retried after the timer, without more regular hordes', () => {
   const g = new Game({ hero: 'knight', mode: 's15', map: 'forest', diff: 'easy', meta: metaBonuses(defaultProfile()), settings: {} });
   g.time = g.duration;

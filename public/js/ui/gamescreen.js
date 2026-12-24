@@ -161,7 +161,7 @@ export class GameScreen {
   }
 
   open(overlay) {
-    this.away = false; // a screen up holds the run still: no pause waits behind it
+    this.away = this.pauseAsked = false; // a screen up holds the run still: no pause waits behind it
     this.overlay = overlay;
     this.app.ui.lock(overlay.lockTime ?? 0.35);
     this.app.ui.noSpace = !!overlay.noSpace;
@@ -209,7 +209,11 @@ export class GameScreen {
     if (!this.overlay) {
       // Left behind on a stairway, at a crypt door or in a faint: paused once the run is back in play.
       this.away ||= input.away;
-      if (input.pressed('pause')) this.pause();
+      // A pause asked for during the dawn's sweep, at a crypt door, on the Dungeon's stairs or in a
+      // faint (no pause there) is kept like the one above, and opens as the run comes back into
+      // play: the press is not lost.
+      if (input.pressed('pause')) this.pauseAsked = !this.pause() && ['dawn', 'travel', 'descend', 'faint'].includes(g.state);
+      else if (this.pauseAsked && this.pause()) this.pauseAsked = false;
       else if (this.away) this.pause(true);
       else if (input.pressed('bag') && this.pause(true)) this.overlay.openBag(true); // the inventory by its key (ui/bag.js): a quiet pause, and it is up at once
       if (input.pressed('map') && (g.mode === 'dungeon' || g.inCrypt)) {
@@ -311,10 +315,11 @@ export class GameScreen {
     const bh = input.device === 'touch' ? 32 : 18;
     const pw = Math.min(260, W - 20), x = Math.round((W - pw) / 2);
     const y = Math.min(H - bh - 70, this.game.hud.loadout(W, H).y - bh - 47);
-    panel(ctx, x, y, pw, bh + 44, { title: 'LEVEL COMPLETE' });
+    // VICTORY and FINISH RUN, not "level": a level is the hero's, and QUIT RUN is this button's other face.
+    panel(ctx, x, y, pw, bh + 44, { title: 'VICTORY' });
     drawText(ctx, 'Collect loot, then finish to bank rewards', W / 2, y + 15, { align: 'center', color: '#c0cbdc' });
     ui.begin(dt);
-    const label = input.device === 'touch' ? 'FINISH LEVEL' : `FINISH · ${input.device === 'pad' ? padKey('A') : 'ENTER'}`;
+    const label = input.device === 'touch' ? 'FINISH RUN' : `FINISH · ${input.device === 'pad' ? padKey('A') : 'ENTER'}`;
     this.finishRect = { x: Math.round(W / 2 - 70), y: y + 38, w: 140, h: bh };
     const r = this.finishRect;
     const finish = button(ctx, ui, 'finish-level', r.x, r.y, r.w, r.h, label) || (ui.lockT <= 0 && input.pressed('finish-level'));
