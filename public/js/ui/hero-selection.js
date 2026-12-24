@@ -208,7 +208,7 @@ export class HeroScreen {
     if (button(ctx, ui, 'journey', ...L.journey, 'JOURNEY', { help: 'See your progress and the goals that unlock more heroes.' })) this.journey();
     if (button(ctx, ui, 'hero_continue', L.play.x, L.play.y, L.play.w, L.play.h, locked ? 'HERO LOCKED' : 'ENTER VILLAGE', {
       disabled: locked, color: '#fee761', pointer: L.play.x >= 18,
-      help: locked ? 'Check {Journey} for recruitment goals.' : 'Trade and upgrade in town. Each {gate} leads to a different mode.',
+      help: locked ? 'Check {Journey} for recruitment goals.' : 'Trade and upgrade in the village. Each {gate} leads to a different mode.',
     })) {
       app.choice.hero = id;
       app.go('village', { again: this.again === id });
@@ -411,7 +411,7 @@ export class HeroScreen {
     const ult = wrapText(h.ultDesc, inner);
     const loadout = new Map();
     for (const id of startWeapons(h)) { const name = WEAPONS[id].name; loadout.set(name, (loadout.get(name) || 0) + 1); }
-    const weapons = wrapText([...loadout].map(([name, count]) => count > 1 ? `${name} x${count}` : name).join(' + '), inner - 20);
+    const weapons = wrapText([...loadout].map(([name, count]) => count > 1 ? `${name} ×${count}` : name).join(' + '), inner - 20);
     const targeting = wrapText(`Auto · ${h.targeting}`, inner);
     const weaponDesc = STARTER_TIPS[h.id] ? wrapText(STARTER_TIPS[h.id], inner) : [];
     const open = openFor(profile, h.id), ownedUltimate = open.ult;
@@ -545,7 +545,7 @@ export class HeroScreen {
     if (source === 'gear') return this.equipment(hero);
     const profile = this.app.store.profile, items = profile.stash.map((item, index) => ({ item, index }));
     const lines = [`${HEROES[hero].title} · ${profile.gold} gold`, 'Shared by all heroes. Equip to wear gear now.', `Next identification: ${identificationCost(profile)} gold`, IDENTIFICATION_RULE];
-    if (!items.length) lines.push('No items stored yet. Choose KEEP ALL & CONTINUE after a run to keep your finds.');
+    if (!items.length) lines.push('No items stored yet. Crypt lords drop gear. Keep your finds after a run and they wait here.');
     const cells = Array.from({ length: MAX_STASH }, (_, index) => {
       const item = profile.stash[index];
       if (!item) return { id: 'e' + index, inert: true };
@@ -574,6 +574,8 @@ export class HeroScreen {
     // Why it cannot be worn: a stored piece by every rule the save keeps, a worn one by its fighting style.
     const refusal = source === 'stash' ? wearRefusal(profile.gear[hero], item, hero) : canEquipItem(item, hero) ? null : WEAR_WHY.fit;
     if (refusal) lines.push(refusal);
+    // Why a worn piece's MOVE TO INVENTORY is greyed: the gear row shows no count of the inventory.
+    if (source === 'gear' && profile.stash.length >= MAX_STASH) lines.push({ text: `Inventory full (${MAX_STASH}/${MAX_STASH}). Sell a stored item to make room.`, color: '#feae34' });
     if (!itemIdentified(item)) lines.splice(1, 0, IDENTIFICATION_RULE);
     if (error) lines.unshift({ text: error, color: '#f6757a' });
     // SELL asks twice, as the village's does: armed, it reads SURE?; the focus leaving it disarms it (draw).

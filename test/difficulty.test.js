@@ -246,7 +246,7 @@ test('a Holy Relic leaves a crypt lord standing, the same share of it gone on Ve
 test('the gold a difficulty pays is the profile\'s alone, and its card says so', () => {
   for (const d of [NORMAL, VETERAN, ELITE]) {
     assert.equal(d.gold, undefined, `${d.name} keeps no gold of its own`);
-    assert.ok(d.desc.endsWith(`Gold x${DIFF_GOLD[d.id]}.`), d.desc);
+    assert.ok(d.desc.endsWith(`Gold ×${DIFF_GOLD[d.id]}.`), d.desc);
     const run = { mode: 's15', diff: d.id, victory: false, gold: 100 };
     assert.equal(runReward(run).collected, Math.round(100 * DIFF_GOLD[d.id]));
   }

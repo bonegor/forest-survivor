@@ -11,7 +11,7 @@ export const BOONS = {
   hollowcrown: { name: 'Hollow Crown', icon: 'i_hollowcrown', desc: ECHO_EFFECT.replace('+1', '{+1}') + '. Blocks evolutions and fusions this run.' },
   wolfsoath: { name: "Wolf's Oath", icon: 'i_wolfsoath', desc: 'Move speed {+25%}, but armor counts {half}.' },
   bloodpact: { name: 'Blood Pact', icon: 'i_bloodpact', desc: 'Every kill heals {0.2%}, but potions and elixirs heal {nothing}.' },
-  moonedge: { name: 'Moonlit Edge', icon: 'i_moonedge', desc: 'Crits strike {x3}, but come {half} as often.' },
+  moonedge: { name: 'Moonlit Edge', icon: 'i_moonedge', desc: 'Crits strike {×3}, but come {half} as often.' },
   misersring: { name: "Miser's Ring", icon: 'i_misersring', desc: 'Gold fills the fury orb ({1%} a coin), but fury orbs give {nothing}.' },
   truthlantern: { name: 'Lantern of Truth', icon: 'i_truthlantern', desc: 'Shrines bless {twice} as long, but potions and elixirs heal {half}.' },
   embercrown: { name: 'Ember Crown', icon: 'i_embercrown', desc: 'Hits {+20%} to set foes burning, but you take {10%} more damage.' },

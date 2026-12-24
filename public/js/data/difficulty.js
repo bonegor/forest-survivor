@@ -47,7 +47,7 @@ export const ELITE = {
   health: HARDER,
   late: null,
   // Each line says how it differs from the button before it: NORMAL, VETERAN, ELITE.
-  desc: `The night at full strength. Bring Armory ranks. A faster horde with over 3x health hits twice as hard. Gold x${DIFF_GOLD.hard}.`,
+  desc: `The night at full strength. Bring Armory ranks. A faster horde with over 3× health hits twice as hard. Gold ×${DIFF_GOLD.hard}.`,
 };
 
 // The share of Elite's health a Veteran monster keeps.
@@ -73,7 +73,7 @@ export const VETERAN = {
   pace: 0.8,
   // Every monster, bosses too, walks 10% slower again (Enemy.update); the hero does not.
   foePace: 0.9,
-  desc: `Normal's monsters in a much bigger horde, and everyone moves faster. Gold x${DIFF_GOLD.medium}.`,
+  desc: `Normal's monsters in a much bigger horde, and everyone moves faster. Gold ×${DIFF_GOLD.medium}.`,
 };
 
 // Normal, the easiest: Veteran with an eighth of its horde, no opening burst (headStart 0) and its
@@ -95,7 +95,7 @@ export const NORMAL = {
   contactGrace: 0.34, // time to step clear after an ordinary horde enemy touches the hero
   biteRest: 1, // a single foe has to recover after landing a bite, even a champion
   gasWarning: 0.65, // enough time to walk from a newly bursting Bloater to the edge of its cloud
-  desc: `A steady stream with smaller swarms; everyone moves 15% slower, the monsters slower still. Gold x${DIFF_GOLD.easy}.`,
+  desc: `A steady stream with smaller swarms; everyone moves 15% slower, the monsters slower still. Gold ×${DIFF_GOLD.easy}.`,
 };
 
 // A new save's first nights on Normal open under the caravan's blessing: a Protection shrine's buff
@@ -119,7 +119,7 @@ export const diffFor = (mode, id) => (mode === 'ranked' ? ELITE : DIFFS[id] || E
 export const NIGHTMARE = {
   name: 'Nightmare',
   more: NIGHTMARE_MORE,
-  desc: `3x monsters, 6x from 1:00. Gold x${NIGHTMARE_GOLD} over Elite.`,
+  desc: `3× monsters, 6× from 1:00. Gold ×${NIGHTMARE_GOLD} over Elite.`,
 };
 
 // Whether a run is a Nightmare: only as chosen, only on Elite (a modifier of Elite, not a difficulty

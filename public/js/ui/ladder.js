@@ -46,7 +46,7 @@ export function goalText(goal) {
 }
 
 // Why a hero can't enter a mode yet (short enough for a mode card); for Survival, why a map of it is
-// still shut: the night before it on the ladder (shared/progress.js mapLadder) is not yet won.
+// still shut: the map before it on the ladder (shared/progress.js mapLadder) is not yet won.
 export function lockReason(p, mode, hero, map) {
   if (DEMO && (!demoModeAllowed(mode) || (map && !demoMapAllowed(map)))) return 'Available in the full game';
   if (mode === 'dungeon') {
@@ -55,7 +55,7 @@ export function lockReason(p, mode, hero, map) {
   }
   if (mode === 'ranked') return 'Beat the Dungeon with the Necromancer';
   const i = PROGRESS.mapLadder.indexOf(map);
-  if (i > 0) return `Survive the night in ${land(PROGRESS.mapLadder[i - 1])}`;
+  if (i > 0) return `Win in ${land(PROGRESS.mapLadder[i - 1])}`;
   return '';
 }
 

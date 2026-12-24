@@ -37,13 +37,13 @@ const RELIC_SUMMARY = {
   projspeed: `${signed(S.projspeed.projSpeed)} projectile speed`,
   duration: `${signed(S.duration.duration)} duration`, movespeed: `${signed(S.movespeed.speed)} move speed`,
   magnet: `${signed(S.magnet.magnet)} pickup range`,
-  luck: `${signed(S.luck.luck)} luck, ${signed(S.luck.crit)} crit`, hunter: `${signed(S.hunter.bane)} boss and elite damage`,
+  luck: `${signed(S.luck.luck)} luck, ${signed(S.luck.crit)} crit`, hunter: `${signed(S.hunter.bane)} champion, lord and boss damage`,
   torc: `${signed(TORC.full * S.torc.torc)} damage, up to ${signed(S.torc.torc)} at low health`,
   thornmail: 'Struck: spikes hit foes close by', cloak: `${pct(S.cloak.dodge)} dodge chance`,
   ember: `${pct(S.ember.ember)} burn chance`,
   ramhorn: `${signed(S.ramhorn.knock)} knockback`, fang: `${pct(S.fang.fang)} damage as healing`,
   rime: 'Freeze foes when hit',
-  amount: `+${S.amount.amount} projectile`, growth: `${signed(S.growth.growth)} experience`,
+  amount: `+${S.amount.amount} shot, strike or target`, growth: `${signed(S.growth.growth)} experience`,
   phoenix: 'Revive + evolution aid',
   bulwarkseal: `Big hits deal ${pct(S.bulwarkseal.wardReduction)} less`,
   wardrum: `${signed(S.wardrum.battleFury)} fury from strong foes`,
@@ -51,7 +51,7 @@ const RELIC_SUMMARY = {
 };
 // By ultimate (data/heroes.js ult), so every hero who shares one has its line.
 const ULT_SUMMARY = {
-  whirlwind: 'Spinning attack · less melee damage', arrowstorm: 'Arrow rain across the screen',
+  whirlwind: 'Spin attack · take half melee damage', arrowstorm: 'Arrow rain across the screen',
   cataclysm: 'Meteors across the battlefield', shadowdance: 'Invulnerable blade storm',
   deadrise: 'Summon empowered death knights', sanctum: 'Healing dome burns and stuns foes',
   overgrowth: 'Roots every foe on screen', frenzy: 'Relentless swings · kills heal',
@@ -78,7 +78,7 @@ export const EFFORT_NOTE = 'Kills count as on Veteran: a Normal kill counts abou
 
 export function codexDescription(e) {
   if (e.type === 'feature') return 'Each level gives one more exclusion slot, five in all: switch a weapon off here and no run offers it, until you switch it back on. Your hero always keeps their signature weapon.';
-  if (e.hidden) return 'Win your first night to reveal this weapon.';
+  if (e.hidden) return e.hiddenCount > 1 ? 'Win your first night to reveal these weapons.' : 'Win your first night to reveal this weapon.';
   return e.type === 'weapon' ? WEAPONS[e.id].desc : e.type === 'relic' ? PASSIVES[e.id].desc : HEROES[e.id].ultDesc;
 }
 
@@ -204,8 +204,8 @@ export function controlLines(device = input.device) {
   const note = (text) => ({ text, color: '#8b9bb4' });
   if (device === 'touch') {
     return ['Move: put a finger down anywhere and drag', 'Ultimate: tap the fury orb, bottom right',
-      'Crypt strike: hold a second finger down; it keeps striking while held', 'Pause: the pause button, bottom centre', 'Potion: tap the flask · Inventory: BAG in Pause or Inventory in the village',
-      `Map: the map button beside it ${MAP_WHERE}`, 'Menus: tap to choose', 'Hold a menu button for a tip. Lift to dismiss it.', 'Tap Trade beside Pause to revisit a nearby stall.',
+      'Crypt strike: hold a second finger down; it keeps striking while held', 'Pause: the pause button, bottom center', 'Potion: tap the flask · Inventory: BAG in Pause or Inventory in the village',
+      `Map: the map button right of Pause ${MAP_WHERE}`, 'Menus: tap to choose', 'Hold a menu button for a tip. Lift to dismiss it.', 'Tap Trade beside Pause to revisit a nearby stall.',
       'Village: drag to walk, tap a stop to visit or pick a gate to choose a mode',
       'Level-up: tap a card to take it; REROLL and BANISH under the cards',
       note('A keyboard\'s or a gamepad\'s controls show here once one is used.')];
@@ -229,7 +229,7 @@ export function controlLines(device = input.device) {
     'Hover or use the arrows to see a tip. Turn menu tips off in Options.',
     `Press ${keys('select')} or click Trade near Nanni to revisit his stall.`,
     `Village: ${moveKeys()} to walk · ${keys('select')} to talk · 1–4 visit a stop · 5 walks to Survival or lists open gates · ${keys('bag')} inventory · ${keys('back')} to the heroes`,
-    `Level-up: 1–${n} take a card · ${keys('always')} + number takes it at every level-up (ALWAYS) · ${keys('reroll')} reroll · ${keys('banish')} banish`,
+    `Level-up: 1–${n} take a card · ${keys('reroll')} reroll · ${keys('banish')} banish · build maxed: ${keys('always')} + number takes that filler at every level-up (ALWAYS)`,
     note('A gamepad\'s or touch controls show here once one is used.')];
 
 }

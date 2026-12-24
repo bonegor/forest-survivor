@@ -44,7 +44,7 @@ export const HEROES = {
     perk: 'Bulwark: +1 armor, passive healing and +50% to all regeneration',
     ult: 'whirlwind',
     ultName: 'Whirlwind',
-    ultDesc: 'Spin for 3.5s, shredding nearby foes and halving melee and area damage.',
+    ultDesc: 'Spin for 3.5s, shredding nearby foes and taking half melee and area damage.',
   },
   archer: {
     id: 'archer',
@@ -146,7 +146,7 @@ export const HEROES = {
     // Devotion: every heal, regeneration of any kind included, does healMul as much (Player.heal,
     // regenMul); each kill heals killHeal, at most KILL_HEAL.most a second.
     stats: { maxHp: 55, regen: 0.1, regenMul: 1.5, healMul: 1.5, killHeal: 0.15 },
-    perk: 'Devotion: all healing x1.5, kills heal a little',
+    perk: 'Devotion: all healing ×1.5, kills heal a little',
     ult: 'sanctum',
     ultName: 'Sanctum',
     ultDesc: 'A dome of light for 5s: foes in it are stunned and burn; the hero heals.',
@@ -181,7 +181,7 @@ export const HEROES = {
     pose: 'berserker_pose',
     weapon: 'twinaxes',
     unique: ['twinaxes'],
-    targeting: 'Leaps ahead and chops. Briefly blocks mob contact',
+    targeting: 'Leaps ahead and chops. Briefly blocks common foes.',
     color: '#e43b44',
     // Bloodrage: the lower her health, the harder and faster she strikes, up to rage.might more
     // damage and rage.haste faster weapons at none left (Player.rage).

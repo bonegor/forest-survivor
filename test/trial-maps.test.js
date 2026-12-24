@@ -117,7 +117,7 @@ test('moving along the row picks an open map and remembers it; a shut one says w
   press(s, 'ArrowRight');
   press(s, 'ArrowRight');
   assert.deepEqual([app.ui.focusId, app.choice.map, loadSettings().map], ['map_meadow', 'frozen', 'frozen'], 'a shut one is in focus, not picked');
-  assert.equal(s.desc, 'To unlock: Survive the night in the Frostfell');
+  assert.equal(s.desc, 'To unlock: Win in the Frostfell');
   input.justDown.add('Enter');
   frame(s);
   assert.equal(app.choice.map, 'frozen', 'nor taken with Enter');
@@ -310,8 +310,8 @@ test("the ladder's words: the results tell a map opened, the row what opens one 
   assert.equal(unlockText('map:hell'), 'The Abyss is open!');
   assert.equal(unlockText('map:nope'), '');
   const p = defaultProfile();
-  assert.equal(lockReason(p, 's15', 'knight', 'frozen'), 'Survive the night in the Sunscorch');
-  assert.equal(lockReason(p, 's15', 'knight', 'hell'), 'Survive the night in the Darkwood');
+  assert.equal(lockReason(p, 's15', 'knight', 'frozen'), 'Win in the Sunscorch');
+  assert.equal(lockReason(p, 's15', 'knight', 'hell'), 'Win in the Darkwood');
   assert.equal(lockReason(p, 's15', 'knight', 'desert'), '', 'the first is never shut');
   assert.equal(lockReason(p, 's15', 'knight'), '', 'nor Survival itself');
 });

@@ -23,9 +23,9 @@ export const RECRUITS = [
     targeting: 'Aimed bolt splits sideways on its first impact', ultimate: 'archer' },
   { id: 'templar', design: 'heroes5-paladin', minutes: 5, name: 'Edric', title: 'Templar',
     color: '#fee761', stats: { maxHp: 84, healMul: 1.2 }, perk: 'Oathkeeper: potions, kill-heals and Sanctum ×1.2',
-    targeting: 'Ward cuts passing foes. Step on its seal to ready your blade', ultimate: 'paladin' },
+    targeting: 'Ward cuts passing foes. Step on its seal to ready your blade.', ultimate: 'paladin' },
   { id: 'trailblazer', design: 'heroes5-hunter', minutes: 5, name: 'Sylva', short: 'Trail', title: 'Trailblazer',
-    color: '#63c74d', stats: { maxHp: 74, speed: 1.12 }, perk: 'Wayfarer: +12% movement speed',
+    color: '#63c74d', stats: { maxHp: 74, speed: 1.12 }, perk: 'Wayfarer: +12% speed',
     targeting: 'Fires at a foe and one behind; each arrow leaves a tripline', ultimate: 'archer' },
   { id: 'thornkeeper', design: 'heroes5-druid', minutes: 6, name: 'Rowan', short: 'Thorn', title: 'Thornkeeper',
     color: '#9ee562', stats: { maxHp: 92, area: 1.1 }, perk: 'Bramblecraft: +10% area',
@@ -37,7 +37,7 @@ export const RECRUITS = [
     color: '#7ac89d', stats: { maxHp: 76, summonDur: 1.15 }, perk: 'Gravecraft: the Army of the Dead stands 15% longer',
     targeting: 'Crows at a foe and one behind; nearby lesser foes feed them', ultimate: 'necromancer' },
   { id: 'arcanist', design: 'heroes5-mage', minutes: 7, name: 'Solas', short: 'Arcane', title: 'Arcanist',
-    color: '#b55088', stats: { maxHp: 80, cooldown: 0.92 }, perk: 'Quick Study: cooldowns −8%',
+    color: '#b55088', stats: { maxHp: 80, cooldown: 0.92 }, perk: 'Quick Study: −8% cooldowns',
     targeting: 'Sweeps an arc at the nearest foe, and a twin at one behind', ultimate: 'mage' },
   { id: 'praetorian', design: 'heroes6-praetorian', minutes: 8, name: 'Cassian', short: 'Praetor', title: 'Praetorian',
     color: '#c0cbdc', stats: { maxHp: 100, armor: 1, speed: 0.95 }, perk: 'Heavy Plate: +1 armor, −5% speed',
@@ -54,8 +54,8 @@ export const RECRUITS = [
   // Maera wears the heroes7-sentinel sheet already packed as knight.js (art/field-heroes.js sheetOf),
   // so she has no design of her own.
   { id: 'sentinel', minutes: 10, name: 'Dame Maera', title: 'Sentinel',
-    color: '#d6b674', stats: { maxHp: 96, armor: 2, speed: 0.94 }, perk: 'Tower Guard: +2 armor, −6% movement speed',
-    targeting: 'Face left or right. Land two cuts, then bash a lane when your shield glints', ultimate: 'paladin' },
+    color: '#d6b674', stats: { maxHp: 96, armor: 2, speed: 0.94 }, perk: 'Tower Guard: +2 armor, −6% speed',
+    targeting: 'Face left or right. Land two cuts, then bash a lane when your shield glints.', ultimate: 'paladin' },
 ];
 
 export const APPROVED_DESIGNS = { ...LEGACY_DESIGNS, ...Object.fromEntries(RECRUITS.filter(h => h.design).map(h => [h.id, h.design])) };

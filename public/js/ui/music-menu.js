@@ -11,7 +11,7 @@ const optionId = (id) => 'soundtrack_' + id;
 const roleId = (id) => 'music_role_' + id;
 export const MUSIC_HELP = 'Play {Fang & Feather}. The music builds as enemies close in.';
 const TAB_HELP = {
-  menu: 'Choose what plays at the {title}, in camp and while picking a hero.',
+  menu: 'Choose what plays at the {title}, in the village and while picking a hero.',
   battle: DEMO ? 'Choose {By map} for Saltwind or pick any battle song.' : 'Choose {By map} for a different theme in each land, or pick one tune for all five.',
   boss: 'Choose {By boss} for three different fights, or pick one tune for all bosses.',
   crypt: DEMO ? 'Choose {By floor} for Bellwether or pick any crypt song.' : 'Choose {By floor} for the three {dungeon} themes. A side crypt uses the first one.',
