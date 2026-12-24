@@ -79,7 +79,7 @@ COPPER_WEAPONS[HIGH_COPPER_ID] = {
 
 COPPER_WEAPONS[WHIP_ID] = {
   name: 'Whip', icon: 'i_merchantwhip', kind: 'merchant_whip', special: true,
-  desc: 'A long lash cracks foes and boxes, and a backlash the nearest foe on your other side. It seals one surviving foe for the next private copper disc. Rank 8 + Gauntlets of Might + a chest opens Phoenix Heart.',
+  desc: 'A long lash cracks foes and boxes; a backlash strikes the nearest foe on your other side. It seals one surviving foe for the next private copper disc. Rank 8 + Gauntlets of Might + a chest opens Phoenix Heart.',
   // A signature's strength, rank 8 at 56 damage every 0.85 s. Level 1's 15 and Lion's Lash's 165
   // keep them, backlash included, under the signature band's top (tools/dps.mjs). The lash's
   // width: game/merchant-whip.js.

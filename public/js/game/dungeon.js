@@ -1494,7 +1494,8 @@ export class Dungeon {
     if (hole) this.openHole(hole);
     this.way = { path: [], at: -1, t: 0 };
     this.updateWay(0);
-    this.g.banner(hole ? 'The wall breaks open' : 'The way out is lit', 'Follow the moonlight up', '#2ce8f5', 2.8);
+    // Under a map spent by day (the Sunscorch, the Frostfell) the light that comes down is the sun's.
+    this.g.banner(hole ? 'The wall breaks open' : 'The way out is lit', this.g.look?.sun ? 'Follow the light up' : 'Follow the moonlight up', '#2ce8f5', 2.8);
   }
 
   // Where the wall gives way: a stretch of wall face (solid wall above it and to both sides, open

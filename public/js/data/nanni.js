@@ -28,10 +28,12 @@ export const NANNI = {
     bundle: 'Wrapped as I got it. Could be gold, could be gravel.',
     rare: 'Sound work. Nothing to complain of.',
     legendary: 'By my seal... I should have kept that one.',
-    // As the shop opens after the night is won.
+    // As the shop opens after the night is won; on a map spent by day (the Sunscorch, the
+    // Frostfell), the day.
     won: 'The night is won. Trade as you like.',
+    wonDay: 'The day is won. Trade as you like.',
     // Why he has no potions: the Oath of Famine, the Blood Pact.
-    famine: 'No draughts tonight. Your oath, not my doing.',
+    famine: 'No draughts for you. Your oath, not my doing.',
     pact: 'Draughts are wasted on the pact-bound.',
     stashFull: 'Your inventory is full.',
     beltFull: 'Your belt is full.',

@@ -100,10 +100,10 @@ Never publish an older tree to undo a bad release. Saves are at version 5 (`VERS
 | Move | WASD / arrows | left stick / d-pad | drag anywhere |
 | Ultimate (when the fury orb is full) | Space / E / Q | X / triggers | tap the fury orb |
 | Strike (in crypts; held, it keeps striking) | X / Shift | LB / RB | hold a second finger down |
-| Pause | Esc / P | Start | ⏸ button |
-| Dungeon or crypt map (only there) | Tab / M | Back | the map button beside pause |
+| Pause | Esc / P | Menu (Start) | ⏸ button |
+| Dungeon or crypt map (only there) | Tab / M | View (Back) | the map button beside pause |
 | Drink a potion from the belt | C / H | right-stick press | the flask button left of ⏸ (there while a potion is held) |
-| Inventory (in the village: the stash) | I, or BAG in the pause menu | BAG in the pause menu | BAG in the pause menu (the STASH button in the village) |
+| Inventory (in the village: the stash) | I, or BAG in the pause menu | BAG in the pause menu | BAG in the pause menu (the Inventory button in the village) |
 | Revisit Nanni's roadside stall | Enter or click Trade nearby | A nearby | tap Trade next to Pause |
 | Nanni's shop, and the village's panels: the tab before or after | Page Up / Page Down, or Left / Right on the tab row | LB / RB | tap the tab |
 | Talk in camp or set out at a gate | Enter | A | TALK or SET OUT |
@@ -134,7 +134,7 @@ Never publish an older tree to undo a bad release. Saves are at version 5 (`VERS
 
 **Weapons fire by themselves**, except in the crypts. Monsters drop soul gems; every level offers cards: new weapons (the hero's own signature and the shared ones), weapon ranks and relics. Cards provide lasting upgrades for the run. The level-up screen pops up mid-fight, so its cards stay greyed for their first 0.75 s and a press then takes nothing (`LEVELUP_DELAY` in `public/js/ui/levelup.js`); Space, the ultimate's key, never takes a card. Rerolls and banishes come from the Armory's Insight and Exile ranks; a banished weapon or relic is never offered again that run. Once few upgrades are left, fillers fill the cards (`FILLERS` in `public/js/data/passives.js`): Blessings of Valor, Haste and Reach, an Overcharge for the strongest weapon at its top, Roast Chicken and a Purse of Gold. **ALWAYS** under a filler takes it at every later level-up without a screen, for the rest of the run (the pause menu's **ASK AGAIN** undoes it). Roast Chicken heals when hurt and grants Valor at full health. Its automatic choice keeps checking your health at each draw. Champions drop chests. A chest evolves the first ready rank-8 weapon in loadout order, or fuses a ready pair when no evolution is due. Other draws improve held weapons and relics while they have ranks left.
 
-**Planning a build.** During a fight, the gold line under your health bar fills as your main attack recovers. A full line means the weapon is ready. Some weapons still need a target in range. Walk over the starter chest to upgrade something you already have.
+**Planning a build.** During a fight, the gold bar under your health fills as your main attack recovers. A full bar means the weapon is ready. Some weapons still need a target in range. Walk over the starter chest to upgrade something you already have.
 
 At **LEVEL UP**, check your free weapon and relic slots. The cards describe changes for this run and warn when the last relic slot would shut out a known partner. **Pause → Details** lists the ranks you have learned, which partners you need and when to open a chest. Each starting weapon shows its recipe from the first run. The Necromancer and Copper Merchant each have two. Discover other pairings and evolution names by making them.
 
@@ -169,23 +169,23 @@ Twenty-three heroes, in the order they join (`HERO_ORDER` in `public/js/shared/p
 | Eldrin, Sorcerer | Fireball (+ Spellbook → Meteor Storm) | Arcane Mind: -10% cooldowns, +10% area, +5% XP | Cataclysm | 5:00 |
 | Kael, Shadow | Shadow Blade (+ Swift Boots → Shadowstrike) | Shadowstep: +18% crit, +20% speed & luck | Shadow Dance | 5:00 |
 | Morvath, Necromancer | Raise Dead (+ Scholar's Crown → Legion of the Damned) and Miasma (+ Troll Blood → Pestilence), both from the start | Grave Pact: minions last 30% longer, +10% XP | Army of the Dead | 5:00 |
-| Dame Seraphine, Paladin | Smite (+ Vitality Amulet → Judgement) | Devotion: all healing x1.5, kills heal a little | Sanctum | 5:00 |
+| Dame Seraphine, Paladin | Smite (+ Vitality Amulet → Judgement) | Devotion: all healing ×1.5, kills heal a little | Sanctum | 5:00 |
 | Bramwyn, Druid | Snaring Roots (+ Hourglass → World Root) | Grove Warden: +25% damage near trees, regenerates | Overgrowth | 5:00 |
 | Ylva Wolf-Tooth, Berserker | Twin Axes (+ Gauntlets of Might → Bloodstorm) | Bloodrage: up to +30% damage & +15% attack speed as health falls, +15% speed | Red Frenzy | 5:00 |
 | Mercy Crane, Witch Hunter | Silver Crossbow (+ Eagle Feather → Purifier) | Inquisition: +30% damage to champions, lords & bosses, +10% crit | Purge | 5:00 |
 | Garran, Footman | Linebreaker (+ Plate Armor → Iron Advance) | Drilled Guard: +1 armor | Whirlwind | 5:00 |
 | Isolde, Marksman | Splitpin Crossbow (+ Eagle Feather → Splinterline) | True Aim: +10% projectile speed | Arrow Storm | 4:00 |
 | Edric, Templar | Votive Edge (+ Giant's Belt → Hallowed Boundary) | Oathkeeper: potions, kill-heals and Sanctum ×1.2 | Sanctum | 5:00 |
-| Sylva, Trailblazer | Wayline Bow (+ Hourglass → Runewire) | Wayfarer: +12% movement speed | Arrow Storm | 5:00 |
+| Sylva, Trailblazer | Wayline Bow (+ Hourglass → Runewire) | Wayfarer: +12% speed | Arrow Storm | 5:00 |
 | Rowan, Thornkeeper | Briar Compass (+ Giant's Belt → Heartwood Convergence) | Bramblecraft: +10% area | Overgrowth | 6:00 |
 | Vesper, Wraith | Aftercut Blade (+ Swift Boots → Echo of the Veil) | Phantom Edge: +10% speed and +6% crit | Shadow Dance | 6:00 |
 | Nerezza, Gravebinder | Carrion Tithe (+ Spellbook → Ravenous Edict) | Gravecraft: the Army of the Dead stands 15% longer | Army of the Dead | 7:00 |
-| Solas, Arcanist | Meridian Pendulum (+ Eagle Feather → Astral Meridian) | Quick Study: cooldowns −8% | Cataclysm | 7:00 |
+| Solas, Arcanist | Meridian Pendulum (+ Eagle Feather → Astral Meridian) | Quick Study: −8% cooldowns | Cataclysm | 7:00 |
 | Cassian, Praetorian | Shieldward Blade (+ Vitality Amulet → Aegis Reprisal) | Heavy Plate: +1 armor, −5% speed | Whirlwind | 8:00 |
 | Aurelia, Seraph | Sunwing Edge (+ Giant's Belt → Aureole Sundering) | Celestial Grace: regenerates 0.25 health per second | Sanctum | 8:00 |
 | Bran, Boltguard | Ratchet Crossbow (+ Hunter's Mark → Bastion Crank) | Siege Training: +15% damage to champions, lords and bosses | Arrow Storm | 9:00 |
 | Leopold, Swordbearer | Marchsteel Greatsword (+ Swift Boots → Roadbreaker) | Masterwork Steel: +8% damage | Whirlwind | 10:00 |
-| Dame Maera, Sentinel | Watchblade (+ Plate Armor → Last Bastion) | Tower Guard: +2 armor, −6% movement speed | Sanctum | 10:00 |
+| Dame Maera, Sentinel | Watchblade (+ Plate Armor → Last Bastion) | Tower Guard: +2 armor, −6% speed | Sanctum | 10:00 |
 | Ea-nāṣir, Copper Merchant | Whip (+ Gauntlets of Might → Lion's Lash) and Medium Quality Copper (+ Phoenix Heart → High Quality Copper (not for sale)), both from the start | Private stock: +25% gold; never encounters himself | Liquidation | a run won with six cursed copper slots |
 
 Each hero's `targeting` line in `public/js/data/heroes.js` (the recruits' in `public/js/expansion/roster.js`) says how his weapon aims. Outside the crypts a standing hero idles and a moving one walks, his weapons firing either way; in a crypt the attack animation plays only on a manual strike, landing on the sprite's strike frame.
@@ -293,7 +293,7 @@ Each hero's signature weapons (table above) are his alone; every other weapon is
 | Grave Hollow | a Dungeon Run won | Lodestone | Abyss |
 | Puffcap Spores | 3 nights won | Lucky Clover | Fairy Ring |
 | Reaper's Scythe | 120,000 monsters slain | Scholar's Crown | Harvest Moon |
-| Hex Hourglass | a night won with 3 heroes | Hourglass | Doom |
+| Hex Hourglass | a night won with 3 different heroes | Hourglass | Doom |
 
 Monsters slain count as on Veteran. Any open shared weapon can be **left at home** in the Codex, never offered in a run until taken along again: up to five at once, a slot opening at each of 10, 500, 3,000, 10,000 and 30,000 monsters slain (`exclusionAt` in `public/js/shared/progress.js`).
 

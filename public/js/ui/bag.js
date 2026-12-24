@@ -30,7 +30,7 @@ const HINT = {
   kb: 'Arrows to inspect. Enter for actions.',
 };
 const hint = () => HINT[input.device] || `Move to inspect. ${padKey('A')} for actions.`;
-const purseLine = (g) => `Purse: ${fmtNum(g.gold)} tonight + ${fmtNum(g.kit.bank)} banked.`;
+const purseLine = (g) => `Purse: ${fmtNum(g.gold)} this run + ${fmtNum(g.kit.bank)} banked.`;
 
 export class BagPanel {
   // direct: opened by I straight from the fight, so closing it goes back there and not to the

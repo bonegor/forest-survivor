@@ -134,7 +134,7 @@ const FLOORS = Object.freeze({ id: 'floor-themes', name: 'Watchfire', genre: 'By
 
 const AUTO = {
   menu: { id: 'by-place', name: 'By place', genre: 'Fang & Feather', cue: 'title',
-    help: 'Play {Through the Gate} on the title screen and {Fox & Firkin} in camp.' },
+    help: 'Play {Through the Gate} on the title screen and {Fox & Firkin} in the village.' },
   battle: { id: 'by-map', name: 'By map', genre: 'Fang & Feather', cue: 'desert',
     help: 'Each map has its own theme. Drums join as the horde closes in.' },
   boss: { id: 'by-boss', name: 'By boss', genre: 'Fang & Feather', cue: 'boss',

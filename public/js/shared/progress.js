@@ -155,7 +155,7 @@ export function needText(lock) {
     case 'evolution': return `Evolve ${lock.what}`;
     case 'veteran': return n === 1 ? 'Win a night on Elite' : `Win ${n} nights on Elite`;
     case 'dungeon': return n === 1 ? 'Win a Dungeon Run' : `Win ${n} Dungeon Runs`;
-    case 'heroes': return `Win a night with ${n} heroes`;
+    case 'heroes': return `Win a night with ${n} different heroes`;
     case 'deaths': return n === 1 ? 'Fall once' : `Fall ${n} times`;
     default: return '';
   }

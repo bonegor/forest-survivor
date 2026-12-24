@@ -205,8 +205,8 @@ export class SpoilsSelection {
       const gold = finds.reduce((sum, { item }, i) => sum + (kept.has(i) ? 0 : itemPrice(item)), 0);
       const count = finds.length - kept.size;
       this.confirm = new MenuDialog('Confirm overflow sale', [
-        `${kept.size} marked finds will remain available to keep in inventory, equip, identify or sell.`,
-        `${count} unmarked finds will be sold for ${gold} gold.`,
+        `${kept.size} marked ${kept.size === 1 ? 'find' : 'finds'} will remain available to keep in inventory, equip, identify or sell.`,
+        `${count} unmarked ${count === 1 ? 'find' : 'finds'} will be sold for ${gold} gold.`,
       ], [{ id: 'sell', label: `SELL ${count} FOR ${gold} GOLD`, color: '#feae34' }]);
       ui.focus('detail_close');
       ui.lock(0.2);

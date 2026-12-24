@@ -309,14 +309,14 @@ export class ShopOverlay {
     return out;
   }
 
-  // SELL's captions: WORN, STASH (over both its rows) and FINDS, above their rows or in the room
+  // SELL's captions: WORN, STORED (over both its rows) and FINDS, above their rows or in the room
   // left of them as the layout has it (lay.captions); with no find yet the FINDS row says so, and
   // a paged row has a counter by its caption (findPager).
   captions(ctx, lay) {
     const mid = (lay.cs - 7) >> 1, above = lay.captions === 'above';
     const caption = (text, [x, y]) => drawText(ctx, text, above ? x : x - 38, above ? y - 10 : y + mid, { color: CAPTION });
     caption('WORN', lay.worn[0]);
-    caption(above ? 'INVENTORY' : 'STORED', lay.stash[0]);
+    caption('STORED', lay.stash[0]);
     if (!lay.more) caption('FINDS', lay.findsAt);
     if (!lay.finds.length) drawText(ctx, 'None yet', lay.findsAt[0], lay.findsAt[1] + mid, { color: FAINT });
   }

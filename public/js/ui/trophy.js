@@ -41,7 +41,7 @@ const CARD_LEAST = 70; // px: the narrowest the cards stand side by side; narrow
 // name.
 const VGAP = 3;
 const RED = '#f6757a';
-const SUB = { TROPHY: 'Take one boon for the rest of the night, or none', ALTAR: 'The altar grants one thing, or none' };
+const SUB = { TROPHY: 'Take one boon for the rest of the run, or none', ALTAR: 'The altar grants one thing, or none' };
 
 // A card face down in its screen's colours (THEME back), as a level-up's: a lattice and a ? in the
 // middle.
@@ -150,7 +150,7 @@ export class TrophyOverlay {
     const infos = this.cards.map((c) => g.cardInfo(c));
     // A trophy's names the boss it came from, in his colour, where the line fits.
     const fits = (str) => textWidth(str.replace(/[{}]/g, '')) <= W - 12;
-    const named = this.title === 'TROPHY' && this.from ? `{${this.from}}'s trophy: one boon for the rest of the night, or none` : null;
+    const named = this.title === 'TROPHY' && this.from ? `{${this.from}}'s trophy: one boon for the rest of the run, or none` : null;
     if (named && fits(named)) drawRich(ctx, named, W / 2, top, { align: 'center', color: '#c0cbdc', hi: this.color });
     else drawText(ctx, SUB[this.title] || '', W / 2, top, { align: 'center', color: '#c0cbdc' });
     ui.begin(dt);

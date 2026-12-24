@@ -183,7 +183,7 @@ export const Rewards = {
       const W = WARES[c.id], cost = ` {${c.price}} gold.`, disabled = this.purse() < c.price;
       if (c.id === 'whet') {
         const def = WEAPONS[c.target], w = p.weapons.find((x) => x.id === c.target);
-        const desc = c.over ? `{${def.name}} takes an Overcharge.` : `{${def.name}} rises to level {${(w?.level || 1) + 1}}.`;
+        const desc = c.over ? `{${def.name}} takes an Overcharge.` : `{${def.name}} rises to rank {${(w?.level || 1) + 1}}.`;
         return { name: W.name, icon: def.icon, desc: desc + cost, color: '#feae34', disabled };
       }
       if (c.id === 'polish') {
@@ -203,7 +203,7 @@ export const Rewards = {
     }
     if (c.kind === 'rank' || c.kind === 'over') {
       const w = p.weapons.find((x) => x.id === c.id), def = WEAPONS[c.id];
-      const desc = c.kind === 'rank' ? `{${def.name}} rises to level {${(w?.level || 1) + 1}}.` : `{${def.name}} takes an Overcharge.`;
+      const desc = c.kind === 'rank' ? `{${def.name}} rises to rank {${(w?.level || 1) + 1}}.` : `{${def.name}} takes an Overcharge.`;
       return { name: c.kind === 'rank' ? 'Whetstone' : 'Overcharge', icon: def.icon, desc, color: '#fee761' };
     }
     const blessed = `three Blessings of Valor (might {+${Math.round(BLESSING.might * 300)}%}, health {+${Math.round(BLESSING.maxHp * 300)}%})`;
@@ -249,7 +249,7 @@ export const Rewards = {
     if (c.kind === 'boon') {
       p.boons.add(c.id);
       p.recompute();
-      return { name: BOONS[c.id].name, sub: 'Yours for the rest of the night' };
+      return { name: BOONS[c.id].name, sub: 'Yours for the rest of the run' };
     }
     if (c.kind === 'rank') {
       if (!p.weapons.some((w) => w.id === c.id && !w.maxed)) return null;

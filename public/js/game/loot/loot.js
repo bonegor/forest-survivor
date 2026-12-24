@@ -422,13 +422,13 @@ function moved(L, res, sound) {
 }
 
 // Nanni's line as his shop opens, by what he sees: Ea-nāṣir himself; copper on anyone else; a
-// night already won; an oath or a pact that leaves him no draughts to sell; else his greetings in
-// turn.
+// night (on a map spent by day, a day) already won; an oath or a pact that leaves him no draughts
+// to sell; else his greetings in turn.
 function opening(L) {
   const g = L.g, p = g.player, n = L.visits - 1;
   if (p.id === 'eanasir') return say('eanasir', n);
   if (p.weapons.some(isCopper)) return say('copper');
-  if (g.levelComplete) return say('won');
+  if (g.levelComplete) return say(g.look?.sun ? 'wonDay' : 'won');
   if (g.oath.famine) return say('famine');
   if (p.potionMul <= 0) return say('pact');
   return say('greet', n);
@@ -594,7 +594,7 @@ function sundryRow(L, v, id) {
   const sold = potion ? v.potions <= 0 : L.potionCap >= LOOT.potion.most, why = sundryBar(L, v, id);
   const told = potion
     ? { title: 'Healing Potion', sub: potionWords(g.player) }
-    : { title: 'Belt Pouch', sub: 'One more place on your belt, for the rest of the night.' };
+    : { title: 'Belt Pouch', sub: 'One more place on your belt, for the rest of the run.' };
   return {
     key: id, kind: id, id, ref: { sundry: id }, icon: potion ? 'potion' : 'i_pouch', cover: false, q: 0, color: TEXT,
     title: told.title, line: told.sub, tag: potion && !sold ? '×' + v.potions : '', price, poor: g.purse() < price, sold,

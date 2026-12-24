@@ -536,7 +536,10 @@ export class Game {
   eventWarning(ev) {
     const R = Math.hypot(this.cam.W, this.cam.H) * 0.55;
     const from = ev.type === 'swarm' ? [-Math.cos(ev.dir) * R, -Math.sin(ev.dir) * R] : ev.type === 'pack' && ev.off ? ev.off : null;
-    const [title, sub] = eventWords(ev, from ? sideWord(from) : '', this.map.side);
+    const words = eventWords(ev, from ? sideWord(from) : '', this.map.side), title = words[0];
+    // The last stand on a map spent by day (the Sunscorch, the Frostfell) has no night to name: its
+    // horrors are the map's own beyond (data/maps.js side: the dunes, the snows).
+    const sub = ev.type === 'stand' && this.look.sun ? `Every horror of the ${this.map.side} closes in` : words[1];
     // A batch's swarms each say which they are (data/waves.js batchEvents), "2 of 4".
     const which = ev.of > 1 ? `${ev.batch + 1} of ${ev.of}` : '';
     this.banner(title, [sub, which].filter(Boolean).join(' · '), '#e43b44', WARN.lead + 0.4);

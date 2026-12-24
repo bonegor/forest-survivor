@@ -95,7 +95,7 @@ test('a trophy\'s boon is given at once, held in its flash HOLD s, then a beam r
   assert.equal(count(g, Beam), beams + 1, 'a beam at the hero');
   assert.equal(count(g, Ring), rings + 1, 'and a ring');
   const b = g.banners.at(-1);
-  assert.equal(b.sub, 'Yours for the rest of the night', 'its banner raised as it closes');
+  assert.equal(b.sub, 'Yours for the rest of the run', 'its banner raised as it closes');
 }));
 
 test('TAKE NONE closes in the frame it is pressed, with nothing given', () => screen((g, gs, p) => {

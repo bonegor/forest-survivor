@@ -11,7 +11,7 @@ export const WARES = {
   heal: { name: 'Healing Draught', icon: 'potion', base: 40, share: DRAUGHT, desc: `Heal {${Math.round(DRAUGHT * 100)}%} of your health.` },
   whet: { name: 'Whetstone', base: 90 },
   polish: { name: 'Relic Polish', base: 70 },
-  reroll: { name: 'Fortune Cards', icon: 'i_reroll', base: 50, desc: '{+1} reroll for the rest of the night.' },
+  reroll: { name: 'Fortune Cards', icon: 'i_reroll', base: 50, desc: '{+1} reroll for the rest of the run.' },
   // The gamble: a champion's chest, opened on the spot as one picked up is (Game.takeCard), its luck
   // and its draws the chest's own. Dearer than a Whetstone, which is sure and aimed.
   casket: { name: 'Sealed Casket', icon: 'chest', base: 150, desc: "A champion's chest, still sealed. Luck decides what is inside." },
