@@ -34,7 +34,7 @@ def descriptions():
     _, notes = rest.split('## Before playing\n\n')
     web = """## Playing in your browser
 
-Click inside the game for sound. Progress saves in this browser when storage is available. If you see a session-only warning, use **Save to File** on the results screen before leaving. Restore your profile with **Options → Save File**.
+Click inside the game for sound. Progress saves in this browser when storage is available. If you see a session-only warning, use **Save to File** on the results screen before leaving. **Options → Save File** keeps a backup of your profile, restores it and moves it to another browser or the Windows game.
 
 """
     about = '## Before playing\n\n' + notes
