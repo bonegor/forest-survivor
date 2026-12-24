@@ -100,7 +100,7 @@ const TITLE_TIPS = {
   play: 'Choose a hero and visit the {village} to trade, equip gear and start a run.',
   armory: 'Spend gold on {permanent upgrades} shared by every hero. You can refund ranks here.',
   codex: 'Look up discoveries and the recipes you have unlocked.',
-  records: 'Check your best runs and see which goals will unlock more heroes.',
+  records: 'See your Journey progress, each hero’s wins, the Daily Night and your last runs.',
   daily: 'See today’s challenge and its rules before you play.',
   options: 'View controls and adjust sound and effects. Turn {Menu tips} on or off here.',
 };
@@ -157,7 +157,10 @@ export class TitleScreen {
     flank(ctx, W / 2 - mw / 2 - 5, W / 2 + mw / 2 + 5, my + 6, Math.min(40, W / 2 - mw / 2 - 12), '#b86f50');
 
     if (!this.ready) {
-      const prompt = input.device === 'touch' ? 'TAP TO BEGIN' : input.device === 'pad' ? `PRESS ${padKey('A')} TO BEGIN` : 'CLICK OR PRESS ANY KEY';
+      // A frame the page has not given the keys to (a portal's embed before its first click) hears
+      // no key and no pad: only a click wakes it, and the prompt says so until the frame has them.
+      const unfocused = globalThis.document?.hasFocus?.() === false;
+      const prompt = input.device === 'touch' ? 'TAP TO BEGIN' : unfocused ? 'CLICK TO BEGIN' : input.device === 'pad' ? `PRESS ${padKey('A')} TO BEGIN` : 'CLICK OR PRESS ANY KEY';
       const box = Math.max(136, textWidth(prompt) + 32), py = Math.min(Math.round(H * 0.52), campTop(H) - 36);
       const pulse = !app.settings.softFlash && Math.sin(this.t * 3) > 0;
       buttonFace(ctx, Math.round((W - box) / 2), py, box, 21, pulse ? 'pulse' : 'focus');
@@ -743,7 +746,7 @@ export class ModeScreen {
     const w = Math.min(340, W - 20 - 2 * Math.max(view.safe.left, view.safe.right)), x = Math.round((W - w) / 2);
     const next = MAP_LADDER[MAP_LADDER.indexOf(land) + 1];
     const reward = !DEMO && !modeUnlocked(p, 'dungeon') ? 'Win to open the north gate to Dungeon Run'
-      : next && !DEMO && !mapOpen(p, next.id) ? 'Win here to open ' + next.name
+      : next && !DEMO && !mapOpen(p, next.id) ? 'Win here to open ' + next.name.replace(/^The /, 'the ')
       : 'Survive 15 minutes and defeat the final boss';
     const art = h >= 50 && w >= 295;
     const center = W / 2 + (art ? 34 : 0), room = w - (art ? 86 : 16);
@@ -851,7 +854,7 @@ export class ModeScreen {
       if (mode === 's15') this.oathPicker.draw(ctx, ui, boxX + boxW + 8, modifierY, oathW, app.choice.oaths || [], modifierH);
       const d = diffs.find(d => d.id === app.choice.diff) || NORMAL;
       const detail = mode === 'dungeon' && elite && !nightmare
-        ? `Floor 1 starts with bonus XP. Full horde at 2:00. Foes hit twice as hard. Gold x${DIFF_GOLD.hard}.`
+        ? `Floor 1 starts with bonus XP. Full horde at 2:00. Foes hit twice as hard. Gold ×${DIFF_GOLD.hard}.`
         : d.desc;
       const lines = wrapText(detail, width - 8);
       const n = compact && elite ? 2 : 3;
@@ -1027,14 +1030,14 @@ export class ArmoryScreen {
     goldTag(ctx, app, W - 6, 9, 'right', purse);
     if (this.dialog) {
       const action = this.dialog.draw(ctx, ui, W, H, dt);
-      if (action === 'refund' && !this.busy) { this.busy = true;this.bought = null;Promise.resolve(app.store.refund()).then(() => { this.message = unkept(app); }).catch(() => { this.message = 'Refund failed. Please try again.'; }).finally(() => { this.busy = false; }); }
+      if (action === 'refund' && !this.busy) { this.busy = true;this.bought = null;Promise.resolve(app.store.refund()).then(() => { sfx('sell');this.message = unkept(app); }).catch(() => { this.message = 'Refund failed. Please try again.'; }).finally(() => { this.busy = false; }); }
       if (action) { this.dialog = null;ui.focus(action === 'refund' ? 'u_' + this.selected : 'refund');ui.lock(0.2); }
       return;
     }
     ui.begin(dt);
     const grantAt = PROGRESS.exclusionAt[0];
     const owned = UPGRADES.reduce((n, u) => n + Math.min(p.up[u.id] || 0, u.max), 0);
-    const subtitle = p.effort < grantAt ? `All heroes · ${PROGRESS.armoryGrant} gold at ${grantAt} kills · ${Math.floor(p.effort)}/${grantAt}` : `Permanent · all heroes · ${owned}/${ALL_RANKS} ranks`;
+    const subtitle = p.effort < grantAt ? `Armory grant · ${PROGRESS.armoryGrant} gold at ${grantAt} kills · ${Math.floor(p.effort)}/${grantAt}` : `Permanent · all heroes · ${owned}/${ALL_RANKS} ranks`;
     drawText(ctx, subtitle, W / 2, 26, { align: 'center', color: p.effort < grantAt ? '#fee761' : '#8b9bb4' });
     const tap = this.touchLayout ? Math.min(40, Math.round(40 * view.dpr / view.S)) : 0;
     const safe = this.touchLayout ? view.safe : {};
@@ -1083,10 +1086,14 @@ export class ArmoryScreen {
         const noMouse = dragged || m.y < top || m.y >= top + height;
         const hit = ui.item('u_' + id, cx, cy, cellW, cellH, { noMouse, disabled });
         const f = ui.focused('u_' + id);
-        if (f) this.selected = id;
-        if (hit && !inspect) this.buy(u);
+        // The keys' focus is the rank chosen; a pointer only passing over a row lights it and
+        // chooses nothing (BUY keeps the rank the panel shows), and its click or tap chooses.
+        // Enter buys the rank already chosen: on a row the mouse merely rests on, it chooses first.
+        const chosen = this.selected === id;
+        if (f && (ui.focusSource !== 'pointer' || hit)) this.selected = id;
+        if (hit && !inspect && chosen) this.buy(u);
         const selected = this.selected === id;
-        panel(ctx, cx, cy, cellW, cellH, { rivets: false, fill: selected ? '#241b2c' : '#15131f', trim: selected ? ['#fee761', '#be4a2f'] : ['#3a4466', '#262b44'] });
+        panel(ctx, cx, cy, cellW, cellH, { rivets: false, fill: selected ? '#241b2c' : '#15131f', trim: selected ? ['#fee761', '#be4a2f'] : f ? ['#8b9bb4', '#3a4466'] : ['#3a4466', '#262b44'] });
         rowWash(ctx, this.bought, id, cx, cy, cellW, cellH, soft);
         const icon = cellH >= 37 && cellW >= 124 ? 32 : 16;
         ctx.drawImage(SPR[UP_ICONS[id]].frames[0].c, cx + 3, cy + Math.floor((cellH - icon) / 2), icon, icon);
@@ -1162,7 +1169,7 @@ export class ArmoryScreen {
       if (y >= dy + 7) advice.forEach((line, i) => drawText(ctx, line, detailX + detailW / 2, y + i * 9, { align: 'center', color: '#c0cbdc' }));
     }
     const canBuy = !this.busy && (DEBUG || (!maxed && open && p.gold >= cost));
-    const buyLabel = this.busy ? 'SAVING...' : DEBUG ? (maxed ? 'CLEAR RANKS' : 'ADD RANK - FREE') : maxed ? 'FULLY UPGRADED' : !open ? 'LOCKED' : cost > p.gold ? `NEED ${cost - p.gold} G MORE` : `BUY - ${cost} G`;
+    const buyLabel = this.busy ? 'SAVING...' : DEBUG ? (maxed ? 'CLEAR RANKS' : 'ADD RANK - FREE') : maxed ? 'FULLY UPGRADED' : !open ? 'LOCKED' : cost > p.gold ? `NEED ${cost - p.gold} MORE GOLD` : `BUY RANK · ${cost}`;
     const buyHelp = DEBUG || this.busy ? null : maxed ? 'Every hero already has the highest rank.'
       : !open ? needText(PROGRESS.locks.find(l => l.id === selected.lock))
         : cost > p.gold ? `Earn {${cost - p.gold} more gold} in a run or sell spare gear in the village.`
@@ -1189,7 +1196,11 @@ export class ArmoryScreen {
       help: DEBUG ? null : 'Review a refund of {all ranks}. Confirming returns your gold and removes the bonuses for every hero.',
     })) {
       if (DEBUG) app.store.setUpgrades(Object.fromEntries(UPGRADES.map(u => [u.id, 0])));
-      else { this.dialog = new MenuDialog('Refund upgrades?', ['Return all purchased ranks to gold.', 'This removes their bonuses from future runs. You can buy them again.'], [{ id: 'refund', label: 'REFUND ALL UPGRADES' }]);ui.focus('detail_close');ui.lock(0.2); }
+      else {
+        // What comes back: each rank's own price, as the refund pays it (shared/profile.js refundUpgrades).
+        const returns = UPGRADES.reduce((n, u) => { for (let k = 0; k < Math.min(p.up[u.id] || 0, u.max); k++) n += upgradeCost(u.id, k);return n; }, 0);
+        this.dialog = new MenuDialog('Refund upgrades?', [`Return ${owned === 1 ? 'your purchased rank' : `all ${owned} purchased ranks`} for ${fmtNum(returns)} gold.`, 'This removes their bonuses from future runs. You can buy them again.'], [{ id: 'refund', label: 'REFUND ALL UPGRADES' }]);ui.focus('detail_close');ui.lock(0.2);
+      }
     }
     if (DEBUG && button(ctx, ui, 'maxall', portrait ? x : Math.round(W / 2 - 40), portrait ? 5 : H - 20, portrait ? 47 : 80, 13, 'MAX ALL')) app.store.setUpgrades(Object.fromEntries(UPGRADES.map(u => [u.id, u.max])));
     if (ui.lockT <= 0) {
@@ -1397,7 +1408,12 @@ export class CodexScreen {
     ctx.save();ctx.beginPath();ctx.rect(L.x0, L.y0, L.view, L.ch);ctx.clip();
     list.forEach((e, i) => {
       const x = Math.round(L.x0 + i * L.step - this.scroll), y = L.y0, fid = tileId(e);
-      if (ui.item(fid, x, y, L.cw, L.ch, { noMouse: out, disabled: !codexSwitchable(e, prof) })) this.toggle(e);
+      const can = codexSwitchable(e, prof), pointer = input.device === 'touch' || input.device === 'mouse';
+      // A tile with nothing to switch: a pointer's press on it is a plain look, not a refusal.
+      const showOnly = pointer && !(e.type === 'weapon' && e.open);
+      // A finger has no hover to look first: its first tap on a tile not in focus only shows it.
+      const look = input.device === 'touch' && ui.focusId !== fid;
+      if (ui.item(fid, x, y, L.cw, L.ch, { noMouse: out, disabled: !can && !showOnly, held: look }) && can) this.toggle(e);
       const f = ui.focused(fid);
       if (f) this.shown = fid;
       if (x + L.cw >= L.x0 && x <= L.x0 + L.view) this.tile(ctx, e, x, y, L.cw, L.ch, f);
@@ -1413,7 +1429,9 @@ export class CodexScreen {
     const clipped = shown && this.drawDetail(ctx, shown, L.x0, L.y0 + L.ch + 34, L.gw, L.detail);
     const shownIndex = Math.max(0, list.indexOf(shown));
     // A finger moves the strip by dragging it sideways (scrollGrid); a mouse also by its wheel.
-    drawText(ctx, `${shownIndex + 1} / ${list.length} · ${input.device === 'touch' ? 'DRAG THE TILES' : 'SCROLL TO BROWSE'}`, W / 2, L.y0 + L.ch + 11, { align: 'center', color: '#8b9bb4' });
+    // Said only where the strip is longer than its window, in the words of the device in hand.
+    const how = !L.most ? '' : input.device === 'touch' ? ' · DRAG THE TILES' : input.device === 'pad' ? ' · D-PAD TO BROWSE' : input.device === 'kb' ? ' · ARROWS TO BROWSE' : ' · SCROLL TO BROWSE';
+    drawText(ctx, `${shownIndex + 1} / ${list.length}${how}`, W / 2, L.y0 + L.ch + 11, { align: 'center', color: '#8b9bb4' });
     if (button(ctx, ui, 'back', 14, H - 20, 50, 13, 'BACK', { fallback: true })) return this.exit();
     if (clipped && button(ctx, ui, 'read_entry', W - 82, H - 20, 68, 13, 'READ MORE')) {
       this.detailDialog = new MenuDialog(tileName(shown), codexDetail(shown, prof));
@@ -1484,7 +1502,7 @@ export class CodexScreen {
   }
 
   // Enter, Space or a click on an open weapon: out of runs, or back in (codexSwitchable; on any
-  // other tile the UI denies it).
+  // other tile the UI denies the keys, and a pointer's press only shows it).
   toggle(e) {
     if (this.busy) return;
     this.busy = true;
@@ -1819,7 +1837,9 @@ export class RecordsScreen {
       this.copied = this.copyFailed = null;
       copyText(line).then((ok) => { if (ok) this.copied = line; else this.copyFailed = line; });
     }
-    drawText(ctx, `${today ? 'Today' : 'Last ' + dailyDate(done.key)} · ${done.streak || 1} day${(done.streak || 1) === 1 ? '' : 's'} in a row`, cx, 170, { align: 'center', color: '#8fb8ff' });
+    // The days in a row only while they still run on: played today, or yesterday with today's to come.
+    const n = done.streak || 1, alive = today || done.key === dailyKey(Date.now() - 864e5);
+    drawText(ctx, `${today ? 'Today' : 'Last ' + dailyDate(done.key)}${alive ? ` · ${n} day${n === 1 ? '' : 's'} in a row` : ''}`, cx, 170, { align: 'center', color: '#8fb8ff' });
   }
 
   // HEROES: what each hero has won, by mode and difficulty. A column for a night won, then one
@@ -1866,6 +1886,11 @@ export class RecordsScreen {
 // Use the same portable file on the desktop and in the browser so players can
 // take an existing profile with them. A server keeps its own authoritative save.
 const saveFiles = (app) => app.store.mode === 'local' && typeof app.store.exportSave === 'function';
+
+// A pad's button is no gesture to the browser, which then opens no new tab and no file picker and
+// says nothing: true where the browser tells so and the press was a pad's. Elsewhere (a key, a
+// click, a browser without userActivation) the old way runs unchanged.
+const noGesture = () => input.device === 'pad' && globalThis.navigator?.userActivation?.isActive === false;
 
 // A mouse and keyboard share a page. PlayStation shows its own button names.
 const controlsDevice = () => input.device === 'mouse' ? 'kb' : input.device === 'pad' && input.pad.ps ? 'ps' : input.device;
@@ -1942,8 +1967,10 @@ export class OptionsScreen {
     else this.say('Save file', ['Could not export the save.']);
   }
 
-  // LOAD FROM FILE: a file picked, then offered (offerSave).
+  // LOAD FROM FILE: a file picked, then offered (offerSave). A pad's press opens no picker
+  // (noGesture): said, with the button again for a key or a click.
   importSave() {
+    if (noGesture()) return this.say('Load from file', ['A gamepad button cannot open the file picker. Press Enter or click LOAD FROM FILE.'], [{ id: 'import', label: 'LOAD FROM FILE' }]);
     const visit = this.visit;
     pickSaveFile().then((text) => {
       if (text !== null && visit === this.visit) this.offerSave(text);
@@ -2017,7 +2044,11 @@ export class OptionsScreen {
       const shown = this.dialog, action = shown.draw(ctx, ui, W, H, dt);
       if (action === 'reset') {
         const visit = this.visit;
-        app.store.reset().then(() => forgetSave(app), () => {
+        // Said once it is done: the Options under the dialog show nothing of an erase.
+        app.store.reset().then(() => {
+          forgetSave(app);
+          if (visit === this.visit) this.say('Progress erased', ['Your adventure starts over. Sound and display settings were kept.'], [], 'back');
+        }, () => {
           if (visit === this.visit) this.say('Erase save', [app.store.newerSave ? app.store.unsavedChange : 'Your adventure could not be erased. Please try again.'], [], 'o_reset');
         });
       }
@@ -2048,8 +2079,10 @@ export class OptionsScreen {
     if (button(ctx, ui, 'o_weapon_sounds', x + half + 4, y, w - half - 4, h, 'WEAPON SOUNDS')) {
       // The page by its file name: a host without folder pages (itch.io) refuses 'sound-lab/'. This
       // game stays its opener, which hears each sound applied there (weapon-sounds.js) even where the
-      // page's storage is not this frame's, and which its way back returns to.
-      window.open(new URL('sound-lab/index.html', document.baseURI).href, '_blank');
+      // page's storage is not this frame's, and which its way back returns to. A pad's press opens
+      // no tab in a browser (noGesture): said instead of nothing.
+      if (noGesture() && !globalThis.forestDesktop) this.say('Weapon sounds', ['A gamepad button cannot open the sound page in a new tab. Press Enter or click WEAPON SOUNDS.'], [], 'o_weapon_sounds');
+      else window.open(new URL('sound-lab/index.html', document.baseURI).href, '_blank');
     }
     y += step;
     d = stepper(ctx, ui, 'o_sfx', x, y, w, 'SOUND EFFECTS', `${Math.round(s.sfx * 100)}%`, { h, level: s.sfx });
@@ -2100,10 +2133,14 @@ export class OptionsScreen {
       app.toggleFullscreen(reason => {
         if (this.visit !== visit || this.dialog || this.musicMenu) return;
         const host = reason === 'host';
+        // Fullscreen is there and the request was still turned down: the press was no gesture to
+        // the browser (a pad's button), so a key or a click is what it needs.
+        const refused = !host && input.device !== 'touch' && fullscreenState() === 'available';
         const exit = input.device === 'touch' ? 'Use the hosting page or browser to leave fullscreen.' : 'Press Esc or use the hosting page to leave fullscreen.';
-        const lines = host ? ['The game already fills this screen.', exit] :
-          ['Fullscreen is unavailable here.', 'Try the fullscreen control on the hosting page or in the browser menu.'];
-        this.say(host ? 'Host fullscreen' : 'Fullscreen unavailable', lines, [], 'o_full');
+        const lines = host ? ['The game already fills this screen.', exit]
+          : refused ? ['Fullscreen needs a key press or a click.', 'Press F11, or click FULLSCREEN with the mouse.']
+            : ['Fullscreen is unavailable here.', 'Try the fullscreen control on the hosting page or in the browser menu.'];
+        this.say(host ? 'Host fullscreen' : refused ? 'Fullscreen' : 'Fullscreen unavailable', lines, [], 'o_full');
       });
     }
     if (button(ctx, ui, 'o_effects', x + half + 4, y, w - half - 4, h, 'EFFECTS PRESETS')) {
@@ -2158,19 +2195,23 @@ export class OptionsScreen {
         'Art: drawn for the game, with CC0 packs by Foozle, Luis Zuno (ansimuz), 0x72, Pixel-Boy and AAA, ETTiNGRiNDER and the Dungeon Crawl Stone Soup artists; the Knight by Mattz Art; weapon effects from Sprite Fusion\'s pixel-art VFX by Hugo Duprez (MIT).',
         'UI: Foozle Lucifer RPG UI and Kenney Fantasy UI Borders (CC0).',
         'Fonts: Pixtura12 by eishiya; Jacquard by Sarah Cadigan-Fried (SIL OFL).',
-        'Full credits and licences for the music, sounds and art are included with the game.',
+        'Full credits and licenses for the music, sounds and art are included with the game.',
       ]);ui.focus('detail_close');ui.lock(0.2);
     }
     if (!layout.compact) keysHint(ctx, W, H, 'ARROWS adjust · ENTER select · ESC back');
     // Enter the two audio choices from either full-width volume row. Geometric
     // navigation otherwise skips the pair for the next centred control. The same goes for
     // FULLSCREEN and EFFECTS PRESETS under the Bone King's row, and Left and Right keep to that row.
+    // Where SAVE FILE shares RESET PROGRESS's row, each of the two is under one of that pair: Down
+    // from FULLSCREEN is SAVE FILE, and Up from RESET PROGRESS is EFFECTS PRESETS.
     if (ui.lockT <= 0) {
       const inAudioRow = ui.focusId === 'o_tracks' || ui.focusId === 'o_weapon_sounds';
       const inScreenRow = ui.focusId === 'o_full' || ui.focusId === 'o_effects';
+      const saves = !embedded && saveFiles(app);
       let target = null;
       if (ui.focusId === 'o_music' && input.pressed('down') || ui.focusId === 'o_sfx' && input.pressed('up')) target = 'o_tracks';
-      else if (ui.focusId === 'o_bone_king' && input.pressed('down') || ui.focusId === 'o_reset' && input.pressed('up')) target = 'o_full';
+      else if (ui.focusId === 'o_bone_king' && input.pressed('down')) target = 'o_full';
+      else if (ui.focusId === 'o_reset' && input.pressed('up')) target = saves ? 'o_effects' : 'o_full';
       else if (inAudioRow) {
         if (input.pressed('left')) target = 'o_tracks';
         else if (input.pressed('right')) target = 'o_weapon_sounds';
@@ -2180,7 +2221,7 @@ export class OptionsScreen {
         if (input.pressed('left')) target = 'o_full';
         else if (input.pressed('right')) target = 'o_effects';
         else if (input.pressed('up')) target = 'o_bone_king';
-        else if (input.pressed('down')) target = !embedded ? 'o_reset' : ui.focusId === 'o_full' ? 'controls' : 'credits';
+        else if (input.pressed('down')) target = !embedded ? (saves && ui.focusId === 'o_full' ? 'o_savefile' : 'o_reset') : ui.focusId === 'o_full' ? 'controls' : 'credits';
       }
       if (target) { ui.take('up', 'down', 'left', 'right');ui.focusId = target;ui.focusSource = 'keys'; }
     }
