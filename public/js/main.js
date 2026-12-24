@@ -195,9 +195,10 @@ function loop(now) {
   // Input inside the try too: a throw there would otherwise stop the loop for good.
   try {
     input.update();
-    // F11 at any time; F only off the battlefield and out of the village, where the hand is on WASD
-    // and a stray F would leave the window (mid-fight with nothing paused).
-    const plainF = app.screen?.game?.state !== 'play' && app.screenName !== 'village';
+    // F11 at any time; F not while a run is on the screen with no panel up (the fight, its dawn, the
+    // loot walk after it, the stairs) nor in the village, where the hand is on WASD and a stray F
+    // would leave the window (mid-fight with nothing paused).
+    const plainF = (!s?.game || !!s.overlay) && app.screenName !== 'village';
     if (input.pressed('fullscreen') && (input.justDown.has('F11') || plainF)) app.toggleFullscreen();
     if (s.frame) s.frame(dt);
     else s.draw(view.uctx, view.W, view.H, dt);
@@ -210,7 +211,9 @@ function loop(now) {
       c.fillStyle = 'rgba(0,0,0,0.6)';
       c.fillRect(0, view.pxH - 12 * view.S, 44 * view.S, 12 * view.S);
       c.restore();
-      const g = app.screen.game;
+      // A release shows the frame rate alone, which is what the option promises and what its plate
+      // holds; the enemy and particle counts are for development.
+      const g = !RELEASE && app.screen.game;
       drawFps(c, `${fps} FPS${g ? ' · ' + g.enemies.length + 'E ' + g.particles.n + 'P' : ''}`);
     }
     if (frames.ok()) hideCrash();
@@ -264,10 +267,11 @@ async function boot() {
   };
   for (const ev of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(ev, unlock, { passive: true });
   // The desktop window asks before closing over a live run. Death and
-  // victory already have a receipt or can park one in pagehide below.
+  // victory already have a receipt or can park one in pagehide below; so does a Dungeon Run
+  // whose last guardian is down (Game.gearThenWin), which pagehide parks as won.
   if (globalThis.forestDesktop) window.addEventListener('beforeunload', e => {
     const game = app.screen?.game;
-    if (!game || game.result || game.levelComplete || game.state === 'dying') return;
+    if (!game || game.result || game.levelComplete || game.gearThenWin || game.state === 'dying') return;
     e.preventDefault();
     e.returnValue = true;
   });
@@ -282,7 +286,8 @@ async function boot() {
     app.go(!store.unreadable && (store.pendingRun || store.pendingReveal) ? 'spoils' : 'title');
   } catch (e) {
     const loading = document.getElementById('loading');
-    if (loading) loading.textContent = 'THE GAME COULD NOT START: ' + (e?.message || e) + ' · RELOAD THE PAGE TO TRY AGAIN.';
+    // The Windows build has no page to reload (desktop/main.cjs).
+    if (loading) loading.textContent = 'THE GAME COULD NOT START: ' + (e?.message || e) + (globalThis.forestDesktop ? ' · CLOSE THE GAME AND START IT AGAIN.' : ' · RELOAD THE PAGE TO TRY AGAIN.');
     throw e;
   }
   document.getElementById('loading')?.remove();

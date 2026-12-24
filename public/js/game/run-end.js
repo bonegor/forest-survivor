@@ -279,6 +279,7 @@ export const RunEnd = {
 
   finish(victory) {
     const died = this.state === 'dying'; // fallen, not quit (Game.update's death, DEATH.end)
+    if (this.gearThenWin && !died) victory = true; // the last guardian is down: the run is won, its dawn only waited
     this.state = 'over';
     if (this.hints) this.hints.done();
     const p = this.player;

@@ -29,7 +29,7 @@ Use **Options → Save File** to export your demo progress and load it in the fu
 
 The [full browser game](https://gamevibe.si/) is free. The Windows x64 download lets you play offline in a standalone window, with a local profile and a backup of your previous save. No sign-in required.
 
-Extract the entire ZIP into its own folder and open **Forest Survivor.exe** or **Forest Survivor Demo.exe**. The Windows builds are unsigned. Windows may show an unknown publisher warning.
+Extract the entire ZIP into its own folder and open **Forest Survivor.exe** or **Forest Survivor Demo.exe**. The Windows builds are unsigned. Windows may show an unknown publisher warning. Choose **More info**, then **Run anyway**.
 
 ## Before playing
 

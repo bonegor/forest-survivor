@@ -70,7 +70,8 @@ function pollControllers(pads, active, background) {
     let c = controllers.get(gp.index);
     if (!c || c.id !== gp.id) {
       c = { index: gp.index, id: gp.id, buttons: [], prev: [], muted: [], nav: 0, tilted: false,
-        ps: /054c|playstation|dualshock|dualsense/i.test(gp.id || '') };
+        ps: /054c|playstation|dualshock|dualsense/i.test(gp.id || ''),
+        nin: /057e|nintendo|joy-con/i.test(gp.id || '') };
       controllers.set(gp.index, c);
     }
     c.connected = true;
@@ -118,7 +119,7 @@ export const input = {
   joystickEnabled: false,
   touchRegions: null, // (x, y) => action | null, set by the active screen
   device: 'kb',
-  pad: { index: -1, buttons: [], prev: [], ax: 0, ay: 0, nav: null, navHeld: '', ps: false },
+  pad: { index: -1, buttons: [], prev: [], ax: 0, ay: 0, nav: null, navHeld: '', ps: false, nin: false },
   anyKey: false,
   typed: [],
   // The game was left this frame (initInput): its window lost the focus or its tab was hidden.
@@ -223,7 +224,11 @@ export const input = {
     pad.ax = c?.ax ?? 0;
     pad.ay = c?.ay ?? 0;
     pad.ps = c?.ps ?? false;
+    pad.nin = c?.nin ?? false;
     if (c?.action) this.device = 'pad';
+    // A pad taken up in play (or on the village walk) hides the mouse's arrow left over the field;
+    // the mouse moved brings it back (initInput). The tests' stand-in canvases have no style.
+    if (c?.action && this.joystickEnabled && view.canvas?.style) view.canvas.style.cursor = 'none';
     if (!lost && c?.pressed) this.anyKey = true;
   },
 
@@ -243,9 +248,11 @@ export const input = {
 };
 
 // The standard mapping's buttons as the pad in hand names them: the same places, a PlayStation
-// pad's symbols and names for an Xbox pad's.
+// pad's symbols and names for an Xbox pad's, or a Nintendo pad's letters (its A and B, and its X
+// and Y, sit the other way round: the bottom button, which confirms, is its B).
 const PS_KEYS = { A: '×', B: '○', X: '□', Y: '△', LB: 'L1', RB: 'R1', LT: 'L2', RT: 'R2', View: 'Share', Menu: 'Options', LS: 'L3', RS: 'R3' };
-export const padKey = (k) => (input.pad.ps ? PS_KEYS[k] || k : k);
+const NINTENDO_KEYS = { A: 'B', B: 'A', X: 'Y', Y: 'X', LB: 'L', RB: 'R', LT: 'ZL', RT: 'ZR', View: 'Minus', Menu: 'Plus' };
+export const padKey = (k) => (input.pad.ps ? PS_KEYS[k] : input.pad.nin ? NINTENDO_KEYS[k] : null) || k;
 
 function toUI(clientX, clientY) {
   const r = view.canvas.getBoundingClientRect();
@@ -262,6 +269,12 @@ export function initInput(canvas) {
   // slow frame or slow motion. A fresh turn always cancels a pending stop.
   const held = (dir) => BIND[dir].keys.some(k => input.held.has(k));
   let diagonal = null;
+  // The mouse's arrow over the game: hidden while the hero is steered by keys or a pad (a run or
+  // the village walk with no panel up: joystickEnabled), else it would lie over the horde or the
+  // HUD all run; back the moment the mouse moves or clicks. The tests' stand-in canvases have no style.
+  const pointer = (shown) => {
+    if (canvas.style) canvas.style.cursor = shown ? '' : 'none';
+  };
   window.addEventListener('keydown', (e) => {
     if (typing(e)) return;
     // Let the browser handle its own shortcut in a locked or already expanded
@@ -276,6 +289,8 @@ export function initInput(canvas) {
       if (MOVE_KEYS.has(e.code)) diagonal = input.stopAim = null;
       input.justDown.add(e.code);
       input.anyKey = true;
+      // (A key held repeats: only a fresh press hides it, or a moving mouse's arrow would flicker.)
+      if (input.joystickEnabled) pointer(false);
     }
     input.held.add(e.code);
     input.device = 'kb';
@@ -331,6 +346,9 @@ export function initInput(canvas) {
 
   canvas.addEventListener('mousemove', (e) => {
     const p = toUI(e.clientX, e.clientY);
+    // Only a mouse that went somewhere: a browser may send a move of its own, to the same spot,
+    // as the arrow is hidden under it.
+    if (p.x !== input.mouse.x || p.y !== input.mouse.y) pointer(true);
     input.mouse.x = p.x;
     input.mouse.y = p.y;
     input.mouse.moved = true;
@@ -351,6 +369,7 @@ export function initInput(canvas) {
     if (e.button === 0) input.mouse.down = true;
     input.device = 'mouse';
     input.anyKey = true;
+    pointer(true);
   });
   window.addEventListener('mouseup', (e) => {
     noHistory(e);
@@ -364,7 +383,30 @@ export function initInput(canvas) {
   });
   canvas.addEventListener('auxclick', noHistory);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-  canvas.addEventListener('wheel', (e) => { input.mouse.wheel += Math.sign(e.deltaY); }, { passive: true });
+  // The wheel in steps for the lists, by the distance turned, not by the event: a trackpad's swipe
+  // or a smooth wheel sends dozens of small events, about one a frame, and a step for each would
+  // fling a list to its end. A fresh gesture (a pause of 200 ms, or a turn the other way) steps at
+  // once; after that a step for every notch's worth (100 px, or 3 lines). A notched wheel's click
+  // is one step, as ever.
+  let wheelRest = 0, wheelDir = 0, wheelAt = -Infinity;
+  canvas.addEventListener('wheel', (e) => {
+    const dir = Math.sign(e.deltaY);
+    if (!dir) return;
+    const notches = Math.abs(e.deltaY) / (e.deltaMode === 1 ? 3 : e.deltaMode === 2 ? 1 : 100);
+    const fresh = dir !== wheelDir || !(e.timeStamp - wheelAt <= 200);
+    wheelDir = dir;
+    wheelAt = e.timeStamp;
+    let steps;
+    if (fresh) {
+      steps = Math.max(1, Math.round(notches));
+      wheelRest = 0;
+    } else {
+      wheelRest += notches;
+      steps = Math.floor(wheelRest);
+      wheelRest -= steps;
+    }
+    input.mouse.wheel += dir * steps;
+  }, { passive: true });
 
   // Touch: buttons registered by the active screen fire instantly; any other
   // touch either drives the virtual joystick (in game) or acts as a click. A

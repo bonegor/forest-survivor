@@ -2,12 +2,14 @@
 
 Extract the whole ZIP into its own folder. Keep the files together.
 Launch {title}.exe.
+Windows may say it protected your PC, because the game is not signed.
+Choose More info, then Run anyway.
 The game runs offline on Windows x64. No installation or sign-in is required.
 
 Start playing
   Move with WASD, the arrow keys or a controller. You attack automatically.
-  Collect gems for new powers. Spend gold in camp to improve future runs.
-  Esc pauses. F11 toggles fullscreen. Options lists all controls.
+  Collect gems for new powers. Spend gold in the village to improve future runs.
+  Esc or P pauses. F11 toggles fullscreen. Options lists all controls.
   Choose Music on the title screen to preview and select songs.
 
 Keep your progress

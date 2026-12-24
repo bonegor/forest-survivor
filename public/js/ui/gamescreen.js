@@ -141,11 +141,12 @@ export class GameScreen {
   // A reload between the fatal hit or the win and the results screen must
   // not throw away the run. Park only what has already been collected.
   // Leave the field, its queues and dice untouched. No network request or
-  // asynchronous lock can be relied on during pagehide.
+  // asynchronous lock can be relied on during pagehide. A Dungeon Run whose last guardian is down
+  // is won already (Game.gearThenWin): its dawn only waits for his fall and the reward screens.
   parkFinishedRun() {
-    const g = this.game;
-    if (this.parked || g.result || !(g.levelComplete || g.state === 'dying')) return;
-    const res = g.runReport(g.levelComplete, g.state === 'dying');
+    const g = this.game, dying = g.state === 'dying', won = g.levelComplete || (g.gearThenWin && !dying);
+    if (this.parked || g.result || !(won || dying)) return;
+    const res = g.runReport(won, dying);
     this.app.store.stow(settlementReport(this, res));
     this.parked = true;
     recordResults(this, { ...res, stats: g.stats });
@@ -224,9 +225,11 @@ export class GameScreen {
         g.takeStall();
       }
       if (input.pressed('fps')) app.settings.fps = !app.settings.fps;
-      // A fall can be cut short once it has played a second: Enter, a pad's A or a click go to the
-      // results. Never Space, the ultimate's key. Unpressed it plays in full.
-      if (g.state === 'dying' && g.deathT >= 1 && (input.pressed('select') || input.mouse.clicked)) g.finish(false);
+      // A fall can be cut short once it has played a second: Enter, a pad's A, a click or a finger put
+      // down go to the results (on a touch screen the first finger down is the stick, never a click;
+      // one still held from the fight skips nothing). Never Space, the ultimate's key. Unpressed it
+      // plays in full.
+      if (g.state === 'dying' && g.deathT >= 1 && (input.pressed('select') || input.mouse.clicked || (input.device === 'touch' && input.anyKey))) g.finish(false);
       if (!app.devHold) {
         if (this.returningToStick(dt)) g.fadeReal(dt);
         else g.update(dt);

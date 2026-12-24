@@ -33,11 +33,11 @@ const RUN_OUTBOX = DEMO ? 'fs_demo_spoils' : DEBUG ? 'fs_dspoils' : 'fs_spoils';
 const RUN_PARKED = DEMO ? 'fs_demo_parked' : DEBUG ? 'fs_dparked' : 'fs_parked';
 const REPORTS = [RUN_OUTBOX, RUN_PARKED];
 // Said while the save is one a newer build of the game wrote (store.newerSave), in full and in short,
-// with the way to the newer build for the store's mode: a reload of the page, or the game server
-// updated.
+// with the way to the newer build for the store's mode: a reload of the page, the game server
+// updated or, in the Windows build (which has no page to reload), the game itself.
 export const NEWER = 'This save is from a newer version of the game';
 export const NEWER_SHORT = 'Save from a newer version';
-export const newerFix = (mode) => (mode === 'server' ? 'Update the game server' : 'Reload the page');
+export const newerFix = (mode) => (mode === 'server' ? 'Update the game server' : globalThis.forestDesktop ? 'Update the game' : 'Reload the page');
 // Said when a change could not be saved and trying again may help.
 const SAVE_FAILED = 'Could not save. Try again.';
 let queuedProfileWrite = Promise.resolve();

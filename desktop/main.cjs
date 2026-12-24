@@ -97,7 +97,11 @@ async function start() {
     webPreferences: { ...prefs, preload: join(__dirname, 'preload.cjs') },
   });
   const wc = game.webContents;
-  wc.on('will-navigate', event => event.preventDefault());
+  // The game goes nowhere but back to itself: its own RELOAD and TRY AGAIN, offered when a screen is
+  // stuck or a load failed. The close question below still guards a run in play.
+  wc.on('will-navigate', (event, url) => {
+    if (url !== GAME) event.preventDefault();
+  });
   wc.setWindowOpenHandler(({ url }) => {
     if (url === LAB) openLab();
     return { action: 'deny' };
