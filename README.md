@@ -2,7 +2,7 @@
 
 A medieval horde survival game for the browser and Windows x64. Pick a hero, auto-attack your way through ever-growing hordes, level up into evolved weapons, **survive** on five maps, each opening the next (the Sunscorch's dunes and the snows of the Frostfell by day, then by night the Bloomvale in flower, the Darkwood and the fires of the Abyss), **delve three dungeon floors** to slay the Lord of Cinders, and see how long you last in **Unlimited Survival (Ranked)**.
 
-[Play Forest Survivor](https://gamevibe.si/) · [Watch the trailer and find your hero’s build](https://gamevibe.si/guide/) · [Listen to Fang & Feather](https://gamevibe.si/soundtrack/) · [Release kit](release/README.md) · [itch.io launch review](reviews/2026-12-22-itch-launch.md)
+[Play Forest Survivor](https://gamevibe.si/) · [Watch the trailer and find your hero’s build](https://gamevibe.si/guide/) · [Listen to Fang & Feather](https://gamevibe.si/soundtrack/) · [Release kit](release/README.md) · [itch.io launch review](reviews/2026-12-22-itch-launch.md) · [Polish pass](reviews/2026-12-24-polish.md)
 
 The game is plain ES modules with no runtime dependencies: pixel-art sprites authored as palette strings or baked sheets, procedurally painted ground, trees and dungeon tiles, a dynamic light map, and sound effects synthesized in `public/js/engine/audio.js` or recorded. Every third-party asset keeps its credits and licence beside it:
 
