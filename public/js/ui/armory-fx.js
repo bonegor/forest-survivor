@@ -2,15 +2,18 @@
 // upgrade's icon pops, its Current line says what it was and is, its rank pips light the new one,
 // the gold counts down as the price's coins fly from the purse to the upgrade, and a last rank is
 // stamped MAXED. All of it is drawn from the screen's own clock (b.t, advanced by draw's dt):
-// no dice, nothing saved, nothing held up (a second rank bought at once starts the beat anew).
+// no dice, nothing saved. Only a press within BUY_FX.lock of a purchase is held up (ArmoryScreen.buy):
+// the second click of a double-click buys no second, dearer rank; the next rank bought after it
+// starts the beat anew.
 // b: the purchase, { id, t, rank, max, cost, from, was } (ArmoryScreen.buy), or null.
 import { SPR } from '../engine/sprites.js';
 import { ease, fmtNum } from '../engine/util.js';
 import { stepPitch } from './card-fx.js';
 import { drawText, textCanvas } from './ui.js';
 
-// How long each part lasts, in seconds; coins: how many fly; soft: the row's wash under FLASHES: SOFT.
-export const BUY_FX = { life: 1.2, wash: 0.3, stamp: 0.12, pop: 0.2, fresh: 0.8, count: 0.4, coins: 6, fly: 0.35, stagger: 0.04, soft: 0.2, blink: 0.5, maxed: 0.25 };
+// How long each part lasts, in seconds; coins: how many fly; soft: the row's wash under FLASHES: SOFT;
+// lock: how long after a purchase the next press buys nothing (as Nanni's shelf holds for 0.35 s).
+export const BUY_FX = { lock: 0.35, life: 1.2, wash: 0.3, stamp: 0.12, pop: 0.2, fresh: 0.8, count: 0.4, coins: 6, fly: 0.35, stagger: 0.04, soft: 0.2, blink: 0.5, maxed: 0.25 };
 // Each rank rings a step higher up the menus' pentatonic run (ui/card-fx.js STEPS), the first rank
 // on its root, held on its top step past its end.
 export const buyPitch = (rank) => stepPitch(Math.max(0, rank - 1));

@@ -205,9 +205,10 @@ export class TitleScreen {
         window.open(PRODUCT_URL, '_blank', 'noopener,noreferrer');
         ui.focus('detail_close');
         ui.lock(0.2);
-      } else if (action === 'close') {
+      } else if (action === 'quit') globalThis.forestDesktop?.window?.quit?.();
+      else if (action === 'close') {
         this.dialog = null;
-        ui.focus('demo');
+        ui.focus(this.dialogFrom || 'demo'); // back on the button that opened it
         ui.lock(0.2);
       }
       return;
@@ -320,6 +321,21 @@ export class TitleScreen {
       this.musicMenu = new MusicMenu(app);
       this.musicMenu.setRole('menu');
     }
+    // The Windows build's way out (desktop/preload.cjs), in the corner across from the music's card:
+    // the window's X and Alt+F4 are no part of a game played on a pad or in fullscreen. Under the
+    // logo's line where the logo reaches that corner. Asked once more, as a stray press would close
+    // the game.
+    if (app.ui === ui && globalThis.forestDesktop?.window?.quit) {
+      const qw = textWidth('QUIT GAME') + 16, qy = (W - lw) / 2 > qw + 10 ? 7 : top;
+      if (button(ctx, ui, 'quit_game', W - qw - 7, qy, qw, 13, 'QUIT GAME', { fallback: true, help: 'Close the game.' })) {
+        this.dialogFrom = 'quit_game';
+        // What the footer warns of is said here too: a save this PC could not keep goes with the window.
+        const unsaved = saveWarning(app, 320);
+        this.dialog = new MenuDialog('Quit the game?', [unsaved ? { text: unsaved, color: '#f6757a' } : 'Your progress is saved after each run.'], [{ id: 'quit', label: 'QUIT GAME' }], { closeLabel: 'KEEP PLAYING' });
+        ui.focus('detail_close');
+        ui.lock(0.2);
+      }
+    }
     ui.end();
     // Footer.
     const p = app.store.profile, warning = saveWarning(app, W - 112);
@@ -423,6 +439,7 @@ export class TitleScreen {
     const app = this.app;
     if (id === 'demo' && DEMO) {
       const actions = PRODUCT_URL ? [{ id: 'store', label: 'FULL GAME STORE PAGE' }] : [];
+      this.dialogFrom = 'demo';
       this.dialog = new MenuDialog('Free demo', DEMO_DETAILS, actions);
       app.ui.focus('detail_close'); app.ui.lock(0.2);
       return;
@@ -986,7 +1003,8 @@ export class ArmoryScreen {
     const group = UPGRADE_GROUPS.find(([, , ids]) => ids.includes(focus));
     this.app = app;this.selected = group ? focus : DEBUG || !app.store?.profile ? 'might' : armoryStartRow(app.store.profile);this.busy = false;this.scroll = 0;this.seen = null;this.drag = null;
     this.bought = null; // the rank just bought, for its beat (armory-fx.js)
-    app.ui.lock(0.2);app.ui.focusId = 'u_' + this.selected;playMusic('title');
+    app.ui.lock(0.2);app.ui.focusId = 'u_' + this.selected;
+    if (!this.fromVillage) playMusic('title'); // the lodge's door keeps the village's own music playing
   }
   // Back where it was opened from: the title, onto UPGRADES; the village, before the lodge's door;
   // or, after a run's results, the village gate.
@@ -999,6 +1017,9 @@ export class ArmoryScreen {
   buy(u) {
     this.selected = u.id;
     if (this.busy) return;
+    // A press right behind a purchase buys nothing (BUY_FX.lock): the second click of a double-click
+    // would take the next, dearer rank.
+    if (this.bought && this.bought.t < BUY_FX.lock) return;
     const app = this.app, p = app.store.profile, rank = p.up[u.id] || 0;
     if (!DEBUG && (rank >= u.max || !upgradeOpen(p, u) || p.gold < upgradeCost(u.id, rank))) return;
     this.busy = true;this.message = null;
@@ -1987,6 +2008,7 @@ export class OptionsScreen {
       return this.say('Load from file', [why]);
     }
     this.incoming = prof;
+    this.incomingFusions = store.saveFileFusions?.(text) || []; // the fusion recipes the file's save had learned
     const source = store.saveFileEdition?.(text);
     const warning = saveTransferNote(source, store.profile.heroes, prof.heroes);
     const total = DEMO ? DEMO_HEROES.length : HERO_ORDER.length;
@@ -2000,9 +2022,9 @@ export class OptionsScreen {
   // LOAD THIS SAVE: in place of this browser's, and the settings' memory of the old one forgotten
   // as on an erase (forgetSave).
   loadSave() {
-    const visit = this.visit, app = this.app, prof = this.incoming;
-    this.incoming = null;
-    app.store.importSave(prof).then((kept) => {
+    const visit = this.visit, app = this.app, prof = this.incoming, fusions = this.incomingFusions || [];
+    this.incoming = this.incomingFusions = null;
+    app.store.importSave(prof, fusions).then((kept) => {
       if (kept) forgetSave(app);
       if (visit !== this.visit) return;
       // Held for this visit only where the browser keeps no save (store.kept false): the file is

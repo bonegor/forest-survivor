@@ -53,7 +53,8 @@ export function saveHistory(list) {
 // evolution's relic is, and the save's cookie has no room for it, so it is kept here alone
 // (FUSIONS_KEY), as the history is. Where localStorage can't be used they are known for the page's
 // life only. Read once, then kept (knownFusions); forgotten with the save they were made in
-// (clearFusions, at an erase or a save loaded from a file).
+// (clearFusions, at an erase or a save loaded from a file). A save file carries them along
+// (engine/storage.js exportSave), and loading it puts the file's own back (keepFusions).
 export const FUSIONS_KEY = DEMO ? 'fs_demo_fusions' : DEBUG ? 'fs_dfusions' : 'fs_fusions';
 let fusionsMade = null;
 export function knownFusions() {
@@ -79,6 +80,18 @@ export function recordFusions(evos) {
     /* a full or blocked storage keeps them for the page only */
   }
   return fresh;
+}
+// The fusions a loaded save file lists, in place of this browser's: only ids the game knows, so a
+// file from elsewhere names no recipe that is not one.
+export function keepFusions(list) {
+  fusionsMade = Array.isArray(list) ? FUSION_IDS.filter((id) => list.includes(id)) : [];
+  try {
+    if (fusionsMade.length) globalThis.localStorage?.setItem(FUSIONS_KEY, JSON.stringify(fusionsMade));
+    else globalThis.localStorage?.removeItem(FUSIONS_KEY);
+  } catch {
+    /* a full or blocked storage keeps them for the page only */
+  }
+  return fusionsMade;
 }
 export function clearFusions() {
   fusionsMade = [];

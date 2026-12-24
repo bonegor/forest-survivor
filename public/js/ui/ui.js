@@ -161,7 +161,7 @@ export class UI {
     // Tap slop: on a touch screen a tap that landed on no widget goes to the nearest small one within
     // TAP_SLOP, pressed on the next frame if it still stands there (item). A finger is wider than a
     // 13-high row; widgets TAP_SMALL or more across are finger-sized already and left out, so no
-    // level-up card or FINISH LEVEL is ever pressed by a near miss.
+    // level-up card or FINISH RUN is ever pressed by a near miss.
     if (input.device === 'touch' && input.mouse.clicked && !this.fired) {
       const m = input.mouse;
       let near = null, nd = TAP_SLOP;
@@ -371,8 +371,10 @@ export function stepper(ctx, ui, id, x, y, w, label, value, o = {}) {
   }
   if (f) ui.take('left', 'right');
   if (!f || ui.lockT > 0) return hit ? 1 : 0;
-  if (input.pressed('left')) return -1;
-  if (input.pressed('right')) return 1;
+  // A volume's row repeats while its arrow is held, as a long list does (listStep): from one end
+  // to the other is ten presses otherwise. A switch between two or three values steps once a press.
+  const dir = level ? ui.listStep(Math.round(units), 11, true) : input.pressed('right') - input.pressed('left');
+  if (dir) return dir;
   if (hit) {
     // Enter, Space or a pad's A steps up; only a click or a tap goes by its side of the row, never
     // the mouse's last place.

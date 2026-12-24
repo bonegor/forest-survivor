@@ -1,6 +1,7 @@
 // The Armory's purchase beat (ui/armory-fx.js): the gold counts down to the purse, each rank rings a
 // step higher, and the beat (row, icon, Current line, pips, coins, MAXED) lives on the screen's own
-// clock, gone after BUY_FX.life; a failed buy starts none, and nothing in it holds the next buy up.
+// clock, gone after BUY_FX.life; a failed buy starts none. A press within BUY_FX.lock of a purchase
+// buys nothing, so a double-click buys one rank; past it nothing holds the next buy up.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../tools/headless.mjs';
@@ -55,10 +56,15 @@ test('a rank bought starts its beat; a failed buy starts none; the beat ends on 
   assert.equal(a.store.profile.gold, 200 - upgradeCost('might', 0));
   frame(s, a, 0.1);
   assert.ok(s.bought.t > 0);
-  // A second rank at once: no wait, its beat starts from the gold as shown.
+  // A second press right behind the first, as a double-click's: it buys nothing.
   a.store.profile = { ...a.store.profile, gold: 1000 };
   a.ui.focusId = 'u_might';input.justDown.add('Enter');frame(s, a);await settle();
-  assert.equal(s.bought.rank, 2, 'bought at once');
+  assert.equal(s.bought.rank, 1, 'a double-click buys one rank');
+  assert.equal(a.store.profile.gold, 1000);
+  // Past the lock the next rank is bought, its beat starting from the gold as shown.
+  for (let t = 0; t < BUY_FX.lock; t += 0.05) frame(s, a, 0.05);
+  a.ui.focusId = 'u_might';input.justDown.add('Enter');frame(s, a);await settle();
+  assert.equal(s.bought.rank, 2, 'the next press past the lock buys the next rank');
   for (let i = 0; i < 30; i++) frame(s, a, 0.05);
   assert.equal(s.bought, null, `gone after ${BUY_FX.life} s`);
   // A buy the store turns down leaves the screen as it was.

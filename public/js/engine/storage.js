@@ -16,7 +16,7 @@
 
 import * as P from '../shared/profile.js';
 import { supportsTradeReport } from '../shared/trade.js';
-import { clearFusions } from '../shared/history.js';
+import { clearFusions, keepFusions, knownFusions } from '../shared/history.js';
 import { DEBUG_FLAG } from './debugflag.js';
 import { RELEASE, DEMO, STATIC } from './build.js';
 import { CLASSIC_MUSIC, WATCHFIRE_MUSIC, DEFAULT_MUSIC, normalizeMusicTracks } from './combat-music.js';
@@ -877,15 +877,25 @@ export const store = {
   },
 
   // Save files (Options, SAVE TO FILE and LOAD FROM FILE), to back the save up or move it to
-  // another browser. Only exports need the edition label. Older games ignore
-  // that extra field and older files still load. Leave future versions intact.
+  // another browser. Only exports need the edition label, and the fusion recipes this browser has
+  // learned (shared/history.js knownFusions), which live beside the save, not in it: left out, a
+  // backup put back would have forgotten them. Listed only when there are any. Older games ignore
+  // both extra fields and older files still load. Leave future versions intact.
   exportSave() {
     if (this.mode !== 'local') return null;
     this.reload(); // A newer build could have saved in a different tab.
     if (this.newerSave) return saveBox.read(LOCAL_PROFILE);
-    const packed = P.packProfile(this.profile);
-    const file = P.encodeState({ ...packed, edition: DEMO ? 'demo' : 'full' });
+    const packed = P.packProfile(this.profile), edition = DEMO ? 'demo' : 'full', fusions = knownFusions();
+    const full = fusions.length ? P.encodeState({ ...packed, edition, fusions }) : null;
+    if (full && full.length <= P.MAX_STATE) return full;
+    const file = P.encodeState({ ...packed, edition });
     return file.length <= P.MAX_STATE ? file : P.encodeState(packed);
+  },
+
+  // The fusion recipes a save file lists (exportSave), for importSave; none in an older file.
+  saveFileFusions(text) {
+    const list = P.decodeState(typeof text === 'string' ? text.trim() : '')?.fusions;
+    return Array.isArray(list) ? list.filter((id) => typeof id === 'string').slice(0, 64) : [];
   },
 
   saveFileEdition(text) {
@@ -905,12 +915,13 @@ export const store = {
   },
 
   // A save read from a file (readSaveFile) in place of this browser's: the NEW marks, the fusions
-  // seen and the runs waiting to be saved go with the old one, as at reset. Where the browser does
+  // seen and the runs waiting to be saved go with the old one, as at reset; the fusions the file
+  // lists (saveFileFusions) are then known in their place. Where the browser does
   // not keep it (replaceLocal false, the old save left as it was), it is played in hand for the
   // session (kept false, which the title says), unless a run of the old save waits in the browser
   // to be saved: that one would be offered to the file's save. True when the save is loaded; never
   // over a newer build's save.
-  async importSave(profile) {
+  async importSave(profile, fusions = []) {
     if (this.mode !== 'local' || !profile || this.newerSave) return false;
     return withProfileLock(async () => {
       const replacement = P.sanitizeProfile(profile);
@@ -920,6 +931,7 @@ export const store = {
       this.profile = replacement;
       this.kept = kept;
       this.finishReplacement();
+      if (fusions.length) keepFusions(fusions);
       return true;
     });
   },

@@ -266,10 +266,14 @@ async function boot() {
     app.audioUnlocked = true;
   };
   for (const ev of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(ev, unlock, { passive: true });
-  // The desktop window asks before closing over a live run. Death and
-  // victory already have a receipt or can park one in pagehide below; so does a Dungeon Run
-  // whose last guardian is down (Game.gearThenWin), which pagehide parks as won.
-  if (globalThis.forestDesktop) window.addEventListener('beforeunload', e => {
+  // Leaving over a live run is asked about first: a run cannot be resumed, and one left this way
+  // banks nothing. The desktop window puts its own question (desktop/main.cjs); a browser puts its
+  // own too, on a reload, a closed tab or a link followed, once the page has been clicked or keyed.
+  // Death and victory already have a receipt or can park one in pagehide below; so does a Dungeon
+  // Run whose last guardian is down (Game.gearThenWin), which pagehide parks as won. A browser
+  // driven by a test harness is asked nothing: the question would hold its scripted reload.
+  window.addEventListener('beforeunload', e => {
+    if (!globalThis.forestDesktop && globalThis.navigator?.webdriver) return;
     const game = app.screen?.game;
     if (!game || game.result || game.levelComplete || game.gearThenWin || game.state === 'dying') return;
     e.preventDefault();
