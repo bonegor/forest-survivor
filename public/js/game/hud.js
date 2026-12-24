@@ -1052,7 +1052,8 @@ export class Hud {
       }
     } else if (p.ult) {
       if (!cutIn && named) drawText(ctx, this.ultLabel(), fx + fImg.width, this.ultLabelY(W, H, belt), { align: 'right', color: '#f6757a' });
-    } else if (full) {
+    } else if (full && !g.levelComplete) {
+      // (On a won level's loot walk the ultimate cannot fire: a full orb shows its plain figure.)
       const key = input.device === 'pad' ? padKey('X') : input.device === 'touch' ? 'TAP' : 'SPACE';
       const blink = Math.floor(t * 3) % 2 === 0;
       drawText(ctx, key, fx + fImg.width / 2, fy + fImg.height / 2 - 4, { align: 'center', color: blink ? '#ffffff' : '#fee761' });
@@ -1720,7 +1721,7 @@ export class Hud {
   mapHint() {
     const g = this.g, visit = g.inCrypt;
     if (!visit || visit.mapHintSeen || g.showMap || !Number.isFinite(visit.enteredAt) || g.clock - visit.enteredAt >= 12) return null;
-    return input.device === 'touch' ? 'TAP MAP TO EXPLORE' : input.device === 'pad' ? `PRESS ${input.pad.ps ? 'SHARE' : 'VIEW'} FOR MAP` : 'PRESS M FOR MAP';
+    return input.device === 'touch' ? 'TAP MAP TO EXPLORE' : input.device === 'pad' ? `PRESS ${padKey('View').toUpperCase()} FOR MAP` : 'PRESS M FOR MAP';
   }
 
   drawMapHint(ctx, W, H, belt = this.loadout(W, H)) {
@@ -1925,8 +1926,11 @@ export class Hud {
       const s = g.world.seals.nearest(g.player);
       if (s) this.pointer(ctx, W, H, t, s.x, s.y - 10, '#2ce8f5', m.sun);
     }
-    for (const s of g.shrines) if (!s.used) this.pointer(ctx, W, H, t, s.x, s.y - 10, SHRINE_COLORS[s.type], m.shrine[s.type]);
-    for (const d of g.crypts) if (!d.sealed) this.pointer(ctx, W, H, t, d.x, d.y - 12, '#b55088', m.crypt);
+    // Not on a won level's loot walk: a shrine blesses no one then and no crypt opens.
+    if (!g.levelComplete) {
+      for (const s of g.shrines) if (!s.used) this.pointer(ctx, W, H, t, s.x, s.y - 10, SHRINE_COLORS[s.type], m.shrine[s.type]);
+      for (const d of g.crypts) if (!d.sealed) this.pointer(ctx, W, H, t, d.x, d.y - 12, '#b55088', m.crypt);
+    }
     for (const pk of g.pickups) {
       if (pk.dead || pk.hold > 0) continue;
       if (pk.kind === 'chest' || pk.kind === 'stall') this.pointer(ctx, W, H, t, pk.x, pk.y, '#feae34', pk.kind === 'stall' ? m.stall : m.chest); // and the merchant's stall (game/stall.js)
@@ -1939,15 +1943,19 @@ export class Hud {
       if (w) this.pointer(ctx, W, H, t, w[0], w[1], w[2], m[w[3]]);
     }
     // An event about to come: an orange arrow from its side, a warning's own icon (events.js), not
-    // the boss's red skull.
+    // the boss's red skull. Not once the run has ended (won, or the hero fallen for good): the
+    // event will never fire, and its warning is only cleared when it does.
     const p = g.player;
-    for (const w of g.warnings) if (w.from) this.pointer(ctx, W, H, t, p.x + w.from[0], p.y + w.from[1], '#f77622', m.warn);
+    if (!g.levelComplete && g.state !== 'dying' && g.state !== 'over') {
+      for (const w of g.warnings) if (w.from) this.pointer(ctx, W, H, t, p.x + w.from[0], p.y + w.from[1], '#f77622', m.warn);
+    }
   }
 
   // A ring about to close, or the last stand (a ring too): for its last WARN.ring s, a faint ring
-  // on the ground round the hero.
+  // on the ground round the hero. None once the run has ended, as with the arrows (drawIndicators).
   drawRingWarnings(ctx, W, H, t) {
     const g = this.g, cam = g.cam, z = cam.S / view.S;
+    if (g.levelComplete || g.state === 'dying' || g.state === 'over') return;
     for (const w of g.warnings) {
       if ((w.ev.type !== 'ring' && w.ev.type !== 'stand') || w.t < WARN.lead - WARN.ring) continue;
       const k = clamp((w.t - (WARN.lead - WARN.ring)) / WARN.ring, 0, 1);

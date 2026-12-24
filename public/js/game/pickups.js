@@ -309,10 +309,11 @@ export class Pickup {
         g.cursedSkull();
         break;
       case 'fury': {
-        // The fury is his at once; the look follows: a comet to the HUD orb (Hud.comet).
+        // The fury is his at once; the look follows: a comet to the HUD orb (Hud.comet), only when
+        // the orb gained something (none from a full orb, nor under Miser's Ring).
         const was = p.fury;
         if (!p.goldFury) p.addFury(40); // nothing under Miser's Ring (data/boons.js)
-        g.hud.comet(this.x, this.y, p.fury - was);
+        if (p.fury > was) g.hud.comet(this.x, this.y, p.fury - was);
         sfx('pick');
         g.particles.burst(p.x, p.y - 8, 2, 16, [PC.P, PC.i, PC.w], 70, 0.6, 1, P.GLOW | P.FADE, { vz: 60 });
         break;

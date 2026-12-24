@@ -94,11 +94,11 @@ export const Powers = {
 
   useShrine(s) {
     s.used = true;
-    const p = this.player;
-    p.addBuff(s.type, 30 * p.shrineMul); // twice as long under the Lantern of Truth (data/boons.js)
+    const p = this.player, secs = 30 * p.shrineMul; // twice as long under the Lantern of Truth (data/boons.js)
+    p.addBuff(s.type, secs);
     if (s.type === 'protection') p.heal(p.maxHp * 0.25);
     const [title, sub] = SHRINE_INFO[s.type];
-    this.banner(title, sub, SHRINE_COLORS[s.type], 2.6);
+    this.banner(title, sub.replace('30s', `${secs}s`), SHRINE_COLORS[s.type], 2.6); // the banner tells the time it really gave
     sfx('shrine');
     this.effects.push(new Beam(this, s.x, s.y, SHRINE_COLORS[s.type], 1.2, 140));
     this.effects.push(new Ring(this, p.x, p.y, 4, 50, 0.5, SHRINE_COLORS[s.type], true));

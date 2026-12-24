@@ -289,18 +289,18 @@ export function choiceInfo(g, c) {
     const w = p.weapons.find((x) => x.id === c.id) || g.overTarget(), r = (w?.over || 0) + 1;
     const area = Math.round(Math.min(OVERCHARGE.areaMost, OVERCHARGE.area * r) * 100);
     const desc = `${w ? w.def.name : 'Best weapon'} total bonus · Damage {+${Math.round(overDamage(r) * 100)}%}, area {+${area}%}.`;
-    return { name, icon: w ? w.def.icon : icon, desc, brief: `+${Math.round(overDamage(r) * 100)}% · ${w?.def.name || name}`, tag: `x${r}`, color: '#f77622', synergy: g.overRiderLine(w), max: 0 };
+    return { name, icon: w ? w.def.icon : icon, desc, brief: `+${Math.round(overDamage(r) * 100)}% · ${w?.def.name || name}`, tag: `×${r}`, color: '#f77622', synergy: g.overRiderLine(w), max: 0 };
   }
   // The three Blessings, each counted on its tag.
-  if (c.type === 'bless') return { name, icon, brief: `+${B.might * 100}% DMG +${B.maxHp * 100}% HP`, desc: `Might {+${B.might * 100}%}, health {+${B.maxHp * 100}%}. Stacks.`, tag: `x${p.blessings + 1}`, color: '#fee761', max: 0 };
+  if (c.type === 'bless') return { name, icon, brief: `+${B.might * 100}% DMG +${B.maxHp * 100}% HP`, desc: `Might {+${B.might * 100}%}, health {+${B.maxHp * 100}%}. Stacks.`, tag: `×${p.blessings + 1}`, color: '#fee761', max: 0 };
   if (c.type === 'haste') {
     // At the floor it says so, as Reach at its most (a capped one isn't offered: Game.blessingCapped).
     const desc = g.blessingCapped('haste') ? 'Cooldowns at their floor: {no more}.' : `Cooldowns {${B.cooldown * 100}%}. Stacks.`;
-    return { name, icon, desc, brief: `${B.cooldown * 100}% cooldowns`, tag: `x${p.hastes + 1}`, color: '#fee761', max: 0 };
+    return { name, icon, desc, brief: `${B.cooldown * 100}% cooldowns`, tag: `×${p.hastes + 1}`, color: '#fee761', max: 0 };
   }
   if (c.type === 'reach') {
     const desc = p.reaches < B.reachMost ? `Area {+${B.area * 100}%}. Stacks to {+${Math.round(B.area * B.reachMost * 100)}%}.` : 'Area at its most: {no more}.';
-    return { name, icon, desc, brief: `+${B.area * 100}% area`, tag: `x${p.reaches + 1}`, color: '#fee761', max: 0 };
+    return { name, icon, desc, brief: `+${B.area * 100}% area`, tag: `×${p.reaches + 1}`, color: '#fee761', max: 0 };
   }
   if (c.type === 'gold') return { name, icon, brief: `+${c.value} gold`, desc: `Gain {${c.value}} gold.`, tag: '', color: '#feae34', max: 0 };
   // The heal as this hero has it (Player.heal: the Paladin's Devotion, x1.5), full health at most.

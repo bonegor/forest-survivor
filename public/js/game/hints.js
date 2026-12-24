@@ -50,7 +50,7 @@ const DOUBLE_CUT = 'Face left or right. You slash ahead, then behind.';
 function words(id, g, firstChoice) {
   const dev = input.device, p = g.player;
   if (id === 'move') {
-    return [dev === 'pad' ? 'Left stick to move' : dev === 'touch' ? 'Drag anywhere to move' : 'WASD or arrows to move', 'Your weapon attacks automatically as the gold line fills'];
+    return [dev === 'pad' ? 'Left stick to move' : dev === 'touch' ? 'Drag anywhere to move' : 'WASD or arrows to move', 'Your weapon attacks automatically as the gold bar fills'];
   }
   if (id === 'gem') return ['A soul gem', 'Circle foes and collect gems to level up'];
   if (id === 'weapons') return [firstChoice || 'Upgrade chosen', 'Cards last this run · Gather gems for your next choice'];
@@ -65,7 +65,8 @@ function words(id, g, firstChoice) {
     const d = nearCrypt(g), secs = d && p.moveSpeed > 0 ? Math.max(10, Math.round(d.dist / p.moveSpeed / 10) * 10) : 0;
     return ['A crypt, far off', secs ? `Follow the pink arch · about ${secs} s on foot` : 'Follow the pink arch at the edge of the screen'];
   }
-  return ['A crypt', 'Hold up on the steps. The clock stops while you hunt the lords.'];
+  // The door's own sign says PUSH on touch (Hud), HOLD elsewhere.
+  return ['A crypt', `${dev === 'touch' ? 'Push' : 'Hold'} up on the steps. The clock stops while you hunt the lords.`];
 }
 
 // The nearest crypt still open to the hero, and how far it is (world px); null if none.

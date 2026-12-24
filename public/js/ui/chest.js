@@ -1,7 +1,7 @@
 // A chest's screen (ChestOverlay): it shakes and opens, its things land one by one on reels (an
 // evolution's ceremony last), and its gold is counted and carried to the HUD. GameScreen opens it
 // (ui/gamescreen.js).
-import { input } from '../engine/input.js';
+import { input, padKey } from '../engine/input.js';
 import { sfx } from '../engine/audio.js';
 import { SPR, heroPose, loopFrame } from '../engine/sprites.js';
 import { clamp, ease, rand, TAU, makeCanvas, ctx2d } from '../engine/util.js';
@@ -354,7 +354,10 @@ export class ChestOverlay {
     let res = null;
     const done = this.goldShown && t >= tl.end;
     if (done) {
-      if (button(ctx, ui, 'take', Math.round(W / 2 - 40), H - 22, 80, 14, 'COLLECT') || input.pressed('back')) {
+      // Space is dead here (noSpace), so the button names the key that does collect.
+      const label = 'COLLECT' + (input.device === 'pad' ? ` · ${padKey('A')}` : input.device === 'kb' ? ' · ENTER' : '');
+      const bw = Math.max(80, textWidth(label) + 26);
+      if (button(ctx, ui, 'take', Math.round(W / 2 - bw / 2), H - 22, bw, 14, label) || input.pressed('back')) {
         this.g.state = this.g.playState;
         g.hud.held = null;
         if (this.evo) g.evolutionLanded(iconColor(WEAPONS[this.evo.id].icon)); // it lands on the hero
@@ -651,7 +654,7 @@ function chestItemInfo(g, it) {
   }
   // A filler, once the whole build is maxed: the run's auto-pick, else a Blessing.
   const { icon, name, color } = choiceInfo(g, it);
-  return { icon, name, color, sub: FILLERS[it.type]?.count ? `x${it.level}` : it.type === 'gold' ? `+${it.value}` : `+${it.healed} HP` };
+  return { icon, name, color, sub: FILLERS[it.type]?.count ? `×${it.level}` : it.type === 'gold' ? `+${it.value}` : `+${it.healed} HP` };
 }
 
 // What a chest's draws of one weapon or relic changed, from before its first to its last shown, as

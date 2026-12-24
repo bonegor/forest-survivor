@@ -23,9 +23,10 @@ const LEFT = 5, FOOT = 65, PITCH = 10;
 // A drink: the emptied place flashes white for `flash` s and the health it gave reads over the row
 // for `shown` s, both from Loot.drinkAt on Game.clock (which runs in a crypt too).
 const DRINK = { flash: 0.15, shown: 0.9 };
-// Under this share of his health, call out the flask only when he can use it.
+// Under this share of his health, call out the flask only when he can use it: never on a won
+// level's loot walk, where no potion can be drunk (Loot.drink: only in play).
 const LOW = 0.35;
-export const urgentPotion = g => g.player.hp < g.player.maxHp * LOW && g.loot?.canDrink() === null;
+export const urgentPotion = g => !g.levelComplete && g.player.hp < g.player.maxHp * LOW && g.loot?.canDrink() === null;
 // Where the revive feather's box starts from the safe left edge (Hud.drawOrbs). Under the safe
 // width NARROW the plates stand above the orbs (game/loadout.js loadoutLayout), their foot on the
 // line over the row.

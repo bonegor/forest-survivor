@@ -41,7 +41,7 @@ function drawSlots(ctx, W, y, g, level, color, forRun) {
   const weapons = g.player.weapons.length, relics = g.player.passives.size;
   const left = `WEAPONS ${weapons}/${g.maxWeapons}`, right = `RELICS ${relics}/${g.maxRelics}`;
   const side = Math.max(textWidth(left), textWidth(right));
-  const prompt = level + (forRun ? ' · THIS RUN' : ' · choose one');
+  const prompt = level + (forRun ? ' · THIS RUN' : ' · CHOOSE ONE');
   const caption = W >= 2 * (side + 9) + textWidth(prompt) ? prompt : level;
   const counts = W >= 2 * (side + 9) + textWidth(caption);
   const pips = W >= 2 * (side + 20 + 6 * Math.max(g.maxWeapons, g.maxRelics)) + textWidth(caption);
@@ -600,7 +600,7 @@ export class LevelUpOverlay {
           drawText(ctx, fitText(line2, w - 12), x + w / 2, hy + 8, { align: 'center', color: eh.color });
         }
       }
-      if (!touch) drawText(ctx, String(i + 1), x + 7, y + lift + 6, { color: lit ? '#8b9bb4' : '#5a6988', outline: null });
+      if (!touch && input.device !== 'pad') drawText(ctx, String(i + 1), x + 7, y + lift + 6, { color: lit ? '#8b9bb4' : '#5a6988', outline: null });
       if (held) {
         // Not yet: the card drained of its colours and darkened; the focused one is framed in grey
         // (above) over a bar that fills to the moment it can be taken.
@@ -678,11 +678,11 @@ export class LevelUpOverlay {
         p.rerolls--;
         sfx('teleport');
         this.roll(this.choices);
-      }
+      } else if (hasR && !busy && !rerolled && input.pressed('reroll')) sfx('deny'); // none left, or nothing else to draw: heard, as B with nothing to banish
       // The line of help over them: what the focused button does, the armed BANISH, else the keys;
       // the first level-up screen's teaching line keeps them too, on the one screen a new player
       // needs them most.
-      const take = touch ? ['Tap a card to take it', 'Tap: take'] : pad ? [`${padKey('A')} takes the card in focus`, `${padKey('A')}: take`] : [`Enter or 1-${n} takes a card`, `Enter/1-${n}: take`];
+      const take = touch ? ['Tap a card to take it', 'Tap: take'] : pad ? [`${padKey('A')} takes the card in focus`, `${padKey('A')}: take`] : kb ? [`Enter or 1-${n} takes a card`, `Enter/1-${n}: take`] : [`Click or 1-${n} takes a card`, `Click/1-${n}: take`];
       let tip, color = '#8b9bb4'; // light enough to read over the dimmed day's snow and sand
       if (this.banishing) {
         tip = fit(['Choose a card to banish: it is gone for the rest of the run', 'Choose a card to banish', 'Banish which?']);
