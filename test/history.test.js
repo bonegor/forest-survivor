@@ -46,8 +46,9 @@ test('a blow taken is kept a few seconds, and the run tells its last moments', (
 
 test('the history keeps the last runs, the latest first, and tells each in a row', () => {
   let list = [];
-  for (let i = 0; i < HISTORY_MOST + 3; i++) list = recordRun(list, { hero: 'knight', mode: 's15', map: 'frozen', time: 741, kills: i, level: 30, died: true, stats: { killedBy: 'a Death Knight' } }, Date.UTC(2026, 10, 21));
+  for (let i = 0; i < HISTORY_MOST + 3; i++) list = recordRun(list, { hero: 'knight', mode: 's15', map: 'frozen', time: 741, kills: i, level: 30, died: true, stats: { killedBy: 'a Death Knight' } }, new Date(2026, 10, 21, 12).getTime());
   assert.equal(list.length, HISTORY_MOST);
+  assert.equal(list[0].d, '2026-11-21', 'the day of the player\'s own calendar, at local noon');
   assert.equal(list[0].k, HISTORY_MOST + 2, 'the latest first');
   assert.deepEqual(historyRow(list[0], 'Sir Aldric', 'The Frostfell'), ['21 Nov · Sir Aldric · The Frostfell · 12:21', `slain by a Death Knight · Lv 30 · ${HISTORY_MOST + 2} kills`]);
   list = recordRun(list, { hero: 'knight', mode: 'ranked', time: 60, victory: false, kills: 1, level: 2 });

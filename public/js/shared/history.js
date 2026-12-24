@@ -95,8 +95,10 @@ export const lastHero = (list, owned) => (Array.isArray(list) && owned.includes(
 
 // A run ended (res: Game.result): first of the list (a copy), the oldest let go past HISTORY_MOST.
 export function recordRun(list, res, now = Date.now()) {
+  // The day as the player's own calendar has it, not UTC's: an evening's run is today's.
+  const day = new Date(now), d = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
   const entry = {
-    d: new Date(now).toISOString().slice(0, 10), h: res.hero, m: res.mode === 's15' ? res.map || 'forest' : res.mode,
+    d, h: res.hero, m: res.mode === 's15' ? res.map || 'forest' : res.mode,
     t: Math.floor(res.time || 0), v: res.victory ? 1 : 0, k: res.kills || 0, l: res.level || 1,
     x: res.died ? res.stats?.killedBy || res.killedBy || '' : '', o: (res.oaths || []).length,
   };

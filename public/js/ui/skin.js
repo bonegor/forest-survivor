@@ -87,11 +87,15 @@ const BUTTON = {
   pulse: { '#8d8d8d': '#fff6c2', '#757575': '#613d42', '#393a3b': '#473144', '#28221f': '#0d0b14', '#000000': '#f77622' },
   on: { '#8d8d8d': '#feae34', '#757575': '#343f5c', '#393a3b': '#171a30', '#28221f': '#0d0b14', '#000000': INK },
   off: { '#8d8d8d': '#3a425d', '#757575': '#1b1e2d', '#393a3b': '#131522', '#28221f': '#0d0b14', '#000000': INK },
+  // A disabled one the keys or the pad stand on: the same dead face, its rim pale, so the focus
+  // can still be seen there.
+  offFocus: { '#8d8d8d': '#c0cbdc', '#757575': '#1b1e2d', '#393a3b': '#131522', '#28221f': '#0d0b14', '#000000': INK },
 };
 export function buttonFace(ctx, x, y, w, h, state = 'idle') {
   // Keep the pointed shape on small controls and disabled actions. Full controls
   // have room for the brass shoulders of the village's signs.
-  if (state !== 'off' && w >= 22 && h >= 13) {
+  const off = state === 'off' || state === 'offFocus';
+  if (!off && w >= 22 && h >= 13) {
     enamel(ctx, x, y, w, h, state === 'focus' || state === 'pulse', state === 'on', state === 'pulse');
     return;
   }

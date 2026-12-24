@@ -70,6 +70,12 @@ const HINT = {
   kb: 'Arrows pick an item. Enter chooses what to do with it. Esc leaves.',
 };
 const hint = () => HINT[input.device] || `The stick picks an item. ${padKey('A')} chooses what to do with it.`;
+// What it says instead while the hero wears nothing and the chest is empty: there is no item to
+// pick, so where gear comes from.
+const BARE = {
+  sell: 'Nothing to sell yet. Crypt lords drop gear. Keep your finds after a run.',
+  stash: 'No gear yet. Crypt lords drop it. Nanni and Kessa sell it.',
+};
 
 // "Saving...", centred over a rect veiled dark: a trade waits on the store.
 function saving(ctx, [x, y, w, h]) {
@@ -161,7 +167,7 @@ export class VillagePanel {
     const pressed = input.pressed('select') || input.mouse.clicked;
     kit.begin(dt);
     const keys = !held && !busy && kit.lockT <= 0;
-    let leave = false, armory = false, open = null, act = null;
+    let leave = false, armory = false, open = null, act = null, toBar = false;
     const tabs = this.def.tabs;
     const onTab = tabs.some((_, i) => kit.focused('vp_tab' + i));
     if (onTab) kit.take('left', 'right');
@@ -202,6 +208,13 @@ export class VillagePanel {
       }
       const draw = lay.list ? drawRow : itemCell;
       const r = draw(ctx, kit, id, rect, cell, { selected: cell.key === this.sel, preview: cell === preview, held, purse: m.profile.gold });
+      // A row of a list in focus keeps Left and Right, as the run's shop does: by the kit's geometry
+      // either would land on a tab. Right reaches the action bar (below). The grids' cells keep
+      // nothing: the arrows walk them.
+      if (lay.list && kit.focused(id)) {
+        kit.take('left', 'right');
+        if (keys && input.pressed('right')) toBar = true;
+      }
       if (held || busy) return;
       if (r === 'select') this.sel = cell.key;
       else if (r === 'act' && cell.ref && !cell.empty) open = id;
@@ -219,7 +232,7 @@ export class VillagePanel {
     let whole = false;
     if (!this.reveal) {
       if (sheet) whole = itemPane(ctx, lay.pane, sheet.pane, inspect);
-      else paneNote(ctx, lay.pane, cur ? 'Empty.' : hint());
+      else paneNote(ctx, lay.pane, cur ? 'Empty.' : (!lay.list && flat.length && flat.every((c) => c.empty) && BARE[this.tabName]) || hint());
     }
     if (lay.primary && cur && sheet && !this.reveal) {
       const acts = sheet.actions.filter((a) => a.id !== 'keep');
@@ -237,6 +250,12 @@ export class VillagePanel {
       const [x, y, w, h] = lay.primary;
       const label = input.device === 'touch' ? 'Tap a row for actions' : input.device === 'mouse' ? 'Click a row for actions' : 'Choose a row for actions';
       drawText(ctx, label, x + 3, y + ((h - 7) >> 1), { color: CAPTION });
+    }
+    // Right from a row: onto the chosen row's first action, where the bar shows one.
+    if (toBar && kit.items.some((it) => it.id === 'vp_primary')) {
+      kit.focusId = 'vp_primary';
+      kit.focusSource = 'keys';
+      sfx('ui');
     }
     if (this.tabName === 'upgrades' && lay.secondary && !this.reveal) {
       // The short shelf never hides the full catalogue or its refund action.

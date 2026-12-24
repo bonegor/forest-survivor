@@ -261,7 +261,7 @@ export class VillageTrade {
       why = full ? FULL : null;
     }
     if (!itemIdentified(it)) {
-      const cost = identificationCost(p), poor = p.gold < cost ? `Identification costs ${cost} gold` : null;
+      const cost = identificationCost(p), poor = p.gold < cost ? `Need ${cost - p.gold} more gold to identify.` : null;
       actions.push(action('identify', identifyLabel(cost), { disabled: !!poor, why: poor }));
       why ||= poor;
     }

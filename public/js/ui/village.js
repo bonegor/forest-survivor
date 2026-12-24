@@ -272,7 +272,9 @@ export class VillageScreen {
     const app = this.app, ui = app.ui, W = view.W, H = view.H, ctx = view.uctx;
     this.t += dt;
     if (this.departure) return this.walkOut(dt);
-    this.welcome = Math.max(0, this.welcome - dt);
+    // The welcome's seconds run only while it can be read: not behind the return tip (nor in the
+    // half second before that tip comes up), nor under a panel.
+    if (!this.tipRect && !this.panel && !(this.returnTip && this.t < 0.55)) this.welcome = Math.max(0, this.welcome - dt);
     this.refit();
     // A panel up as the frame starts has this frame's input to itself, even if it closes in it.
     const up = !!this.panel;
@@ -838,7 +840,7 @@ export class VillageScreen {
       const mid = (safe.left + W - safe.right) / 2;
       caption(ctx, mid, 7, textWidth(label));
       drawText(ctx, label, mid, 7, { align: 'center', color: WORDS, outline: null });
-    } else if (!this.near?.gate && (tip || camp || (walking && !pad) || (this.welcome > 0 && !this.walkTo && !this.tipRect && !this.near))) {
+    } else if (!this.near?.gate && (tip || camp || (walking && !pad) || (this.welcome > 0 && !this.walkTo && !this.tipRect && !this.near && !(this.returnTip && this.t < 0.55)))) {
       // Along the top, between BACK and the purse: over the stops' buttons it would cover a sign.
       const room = W - safe.left - safe.right - 2 * Math.max(50, purse + 17), y = 7;
       const key = dev === 'pad' ? padKey('A') : destinations.indexOf(walking) + 1;

@@ -327,9 +327,13 @@ export function button(ctx, ui, id, x, y, w, h, label, o = {}) {
   x = Math.round(x);
   y = Math.round(y);
   const lit = f && !o.disabled;
-  const state = o.disabled ? 'off' : lit ? (Math.sin(ui.t * 6) > 0 ? 'pulse' : 'focus') : o.on ? 'on' : 'idle';
+  // A greyed button the keys or the pad stand on keeps a pale rim and a paler label: the cursor
+  // never vanishes on it. No arrow, and it still refuses a press. Under a mouse or a finger it
+  // stays dead, as a greyed button should.
+  const dimLit = f && !!o.disabled && !o.pointerOnly && ui.focusSource !== 'pointer' && input.device !== 'touch';
+  const state = o.disabled ? (dimLit ? 'offFocus' : 'off') : lit ? (Math.sin(ui.t * 6) > 0 ? 'pulse' : 'focus') : o.on ? 'on' : 'idle';
   buttonFace(ctx, x, y, w, h, state);
-  const color = o.disabled ? '#808aa0' : f ? ['#ffffff', '#fee761', '#feae34'] : o.color || '#fff0c4';
+  const color = o.disabled ? (dimLit ? '#c0cbdc' : '#808aa0') : f ? ['#ffffff', '#fee761', '#feae34'] : o.color || '#fff0c4';
   drawText(ctx, label, x + w / 2 + (o.offset || 0), y + Math.floor((h - 8) / 2), { align: 'center', color, ...onFace(state) });
   // The arrow reaches 17 to the left. Not in a row of choices (o.group: tabs, difficulties), whose
   // pulsing rim marks the one in focus, nor where it would land on a control drawn before this one
