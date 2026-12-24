@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, screen, session } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, powerSaveBlocker, protocol, screen, session } = require('electron');
 const { readdirSync } = require('node:fs');
 const { join } = require('node:path');
 const { ORIGIN, GAME, LAB, assetHandler } = require('./host.cjs');
@@ -47,9 +47,11 @@ function mountRelease() {
   });
 }
 
+// Only the game's own page, in its own window, is answered.
+const trusted = e => game && !game.isDestroyed() && e.sender === game.webContents &&
+  e.senderFrame === e.sender.mainFrame && e.senderFrame.url === GAME;
+
 function installStorage(store) {
-  const trusted = e => game && !game.isDestroyed() && e.sender === game.webContents &&
-    e.senderFrame === e.sender.mainFrame && e.senderFrame.url === GAME;
   ipcMain.on('save:read', (e, key) => {
     try { e.returnValue = trusted(e) ? store.read(key) : false; }
     catch { e.returnValue = false; }
@@ -58,6 +60,15 @@ function installStorage(store) {
     try { e.returnValue = trusted(e) && store.write(key, value); }
     catch { e.returnValue = false; }
   });
+}
+
+// The window's own fullscreen and its way out (preload.cjs). A page's fullscreen is left by Esc
+// before the page hears the key, so Esc could neither pause a run nor go back in a menu without
+// also dropping to a window; the window's fullscreen leaves the key to the game. QUIT GAME closes
+// the window as its X does, so the question over a run in play still stands.
+function installWindow() {
+  ipcMain.on('window:fullscreen', e => { if (trusted(e)) game.setFullScreen(!game.isFullScreen()); });
+  ipcMain.on('window:quit', e => { if (trusted(e)) game.close(); });
 }
 
 function openLab() {
@@ -87,6 +98,7 @@ function openLab() {
 async function start() {
   const store = new SaveStore(join(app.getPath('userData'), 'Progress'));
   installStorage(store);
+  installWindow();
   mountRelease();
   Menu.setApplicationMenu(null);
   const { width, height } = screen.getPrimaryDisplay().workAreaSize;
@@ -115,8 +127,29 @@ async function start() {
     // Electron keeps the window open unless this event is cancelled.
     if (selection === 1) event.preventDefault();
   });
+  // The page is told how the window stands at every change and each time it has loaded (its own
+  // RELOAD starts the page over in a window that may be fullscreen). Each event says which way it
+  // went: the window's own answer may not have turned yet while the event is being sent.
+  const tellFullscreen = on => { if (game && !game.isDestroyed()) wc.send('window:fullscreen', on); };
+  game.on('enter-full-screen', () => tellFullscreen(true));
+  game.on('leave-full-screen', () => tellFullscreen(false));
+  wc.on('did-finish-load', () => tellFullscreen(game.isFullScreen()));
+  // A pad's stick and buttons are no input to Windows, which would dim and then sleep the display in
+  // the middle of a run played on one. Kept awake only while the game's window is the one in use.
+  let awake = null;
+  const stayAwake = on => {
+    if (on === (awake !== null)) return;
+    if (on) awake = powerSaveBlocker.start('prevent-display-sleep');
+    else {
+      powerSaveBlocker.stop(awake);
+      awake = null;
+    }
+  };
+  game.on('focus', () => stayAwake(true));
+  game.on('blur', () => stayAwake(false));
   game.once('ready-to-show', () => focus(game));
   game.on('closed', () => {
+    stayAwake(false);
     game = null;
     if (lab && !lab.isDestroyed()) lab.close();
   });

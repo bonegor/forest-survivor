@@ -8,7 +8,18 @@ function fills(win, width, height) {
   return width > 0 && height > 0 && Math.abs(win.innerWidth - width) <= 2 && Math.abs(win.innerHeight - height) <= 2;
 }
 
+// The Windows build puts its own window into fullscreen (desktop/preload.cjs), never the page:
+// Chromium leaves a page's fullscreen on Esc before the page hears the key, so Esc there would drop
+// to a window at every pause and never go back in a menu. The window's fullscreen leaves Esc to the
+// game, and needs no key press or click to be allowed (a pad's button toggles it too).
+const desktopWindow = () => {
+  const w = globalThis.forestDesktop?.window;
+  return w?.isFullscreen && w.toggleFullscreen ? w : null;
+};
+
 export function fullscreenState(doc = globalThis.document, win = globalThis.window) {
+  const desk = desktopWindow();
+  if (desk) return desk.isFullscreen() ? 'game' : 'available';
   if (doc?.fullscreenElement) return 'game';
   if (win?.top && win !== win.top) {
     const s = win.screen;
@@ -19,6 +30,11 @@ export function fullscreenState(doc = globalThis.document, win = globalThis.wind
 }
 
 export async function toggleFullscreen(explain, doc = globalThis.document, win = globalThis.window) {
+  const desk = desktopWindow();
+  if (desk) {
+    desk.toggleFullscreen();
+    return;
+  }
   const mode = fullscreenState(doc, win);
   if (mode === 'host' || mode === 'blocked') {
     explain?.(mode);

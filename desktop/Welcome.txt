@@ -11,11 +11,12 @@ Start playing
   Collect gems for new powers. Spend gold in the village to improve future runs.
   Esc or P pauses. F11 toggles fullscreen. Options lists all controls.
   Choose Music on the title screen to preview and select songs.
+  To close the game, choose Quit Game on the title screen.
 
 Keep your progress
   Runs cannot be resumed after exit. To leave early and keep rewards,
   choose Pause, Quit Run and confirm. After victory, collect your loot
-  and finish the level. Wait for your results before closing the game.
+  and choose Finish. Wait for your results before closing the game.
 
   On the title screen, choose Options and Save File to export your
   profile or load a copy from another device. Loading replaces your
